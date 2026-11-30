@@ -807,7 +807,11 @@ final class FrontierV3OwnedFieldWork {
                         job.stock().orElseThrow().access(), new ResourceStockColdChange.Actor(body, coldActor.orElseThrow().vacancy()), order, source, capacity));
             }
         }
-        boolean unavailable = sourceUnavailable || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
+        var navigator = home.navigation.get(actor);
+        boolean deliveryRouteRejected = job != null && job.phase() == CultivationJob.Phase.TO_STORE && navigator != null
+                && navigator.movementFailure(environment.geometry()).filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
+        if (deliveryRouteRejected) home.cargo.rejectedContact(job.delivery().orElseThrow(), environment.geometry());
+        boolean unavailable = sourceUnavailable || deliveryRouteRejected || job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent() && transfer.isEmpty();
         if (sourceUnavailable) home.cargo.rejected(job.delivery().orElseThrow(), level.getGameTime(), bootstrap.ruleset());
         int dispatchBatch = consumerBatch.minimum();
@@ -822,7 +826,6 @@ final class FrontierV3OwnedFieldWork {
                     Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
         var unreachable = Optional.<ResourceFieldWorkTarget>empty();
-        var navigator = home.navigation.get(actor);
         if (job != null && job.phase() == CultivationJob.Phase.TO_CELL && navigator != null
                 && job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()
                     && !work.progress().running() && work.progress().completedMilliWork() == 0).isPresent()

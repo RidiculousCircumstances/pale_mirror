@@ -632,6 +632,22 @@ class CultivationOwnerContinuationTest {
         var yielding = CultivationWorkReview.review(cleared, rules, yield).orElseThrow().apply(cleared).jobs().get(job.actor());
         assertEquals(CultivationJob.Phase.TO_STORE, yielding.phase(), "an ordinary-work offer withdrawal must deliver even a partial pocket before returning tools");
         assertEquals(order, yielding.delivery().orElseThrow());
+        var travelling = departing.jobs().get(job.actor());
+        var pendingRoute = new CultivationWorkReview.Input(job.actor(), Optional.of(travelling), authority, f.resources().body(), withdrawn, tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 5, Optional.empty(), Optional.empty());
+        assertTrue(CultivationWorkReview.review(departing, rules, pendingRoute).isEmpty(), "pending movement retains the same delivery");
+        var refusedRoute = new CultivationWorkReview.Input(job.actor(), Optional.of(travelling), authority, f.resources().body(), withdrawn, tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), true, true, true, 64, 5, Optional.empty(), Optional.empty());
+        var retry = CultivationWorkReview.review(departing, rules, refusedRoute).orElseThrow().apply(departing);
+        var reselecting = retry.jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.SELECT_CELL, reselecting.phase());
+        assertTrue(reselecting.delivery().isEmpty());
+        assertEquals(travelling.cargoAccount(), reselecting.cargoAccount());
+        assertEquals(Optional.of(f.resources().claim()), tool.reservation());
+        assertEquals(cargo, stock.resources().accounts().get(reselecting.cargoAccount()), "route refusal cannot lose or duplicate the harvest");
+        assertTrue(CultivationWorkReview.review(retry, rules, refusedRoute).isEmpty(), "a late refusal cannot reset the successor");
     }
     @Test void unusedSourceToolReturnClearsTheSuspendedFarmersRequestWithoutDepositingHisHoe() {
         var f = fixture(); var grant = f.resources().grant(); var tool = f.resources().tool(); var controller = grant.controller();

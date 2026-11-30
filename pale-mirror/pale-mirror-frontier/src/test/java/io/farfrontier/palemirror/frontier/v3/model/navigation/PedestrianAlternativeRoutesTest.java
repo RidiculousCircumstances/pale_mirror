@@ -104,6 +104,50 @@ class PedestrianAlternativeRoutesTest {
         assertTrue(routes.exhausted());
     }
 
+    @Test void publicationsBetweenEverySliceCannotStarveTheFirstContactQuery() {
+        var contacts = java.util.stream.IntStream.rangeClosed(1, 10).mapToObj(x -> GROUND.supportAt(x, 0)).toList();
+        var routes = new PedestrianAlternativeRoutes<>(List.of("store"), ignored -> contacts, 2);
+        var queried = new HashSet<List<SurfaceAnchor>>();
+        for (int turn = 0; turn < 32; turn++) {
+            routes.refreshDescriptions();
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner(queried),
+                    PedestrianCalculationMemory.empty(), () -> advance(routes, 2));
+            var selected = prepared.observation().result().flatMap(value -> value);
+            if (selected.isPresent()) {
+                assertEquals(READY, selected.orElseThrow().route().destination().orElseThrow());
+                return;
+            }
+        }
+        fail("geometry publications kept restarting a finite contact scan");
+    }
+
+    @Test void refreshRechecksOldContactsAndEventuallyFindsOneThatOpened() {
+        var blocked = SurfaceAnchor.at(3, 63, 0);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("opens", "closes"),
+                key -> List.of(key.equals("opens") ? READY : blocked), 2);
+        var queries = new HashSet<List<SurfaceAnchor>>();
+        var current = new java.util.concurrent.atomic.AtomicReference<>(blocked);
+        for (int turn = 0; turn < 4; turn++) {
+            PedestrianRoutePlanning.prepareCursor(planner(queries), PedestrianCalculationMemory.empty(), () ->
+                    routes.advance((start, targets) -> PedestrianRouteRequest.toAny(GROUND, start, targets),
+                            START, point -> point.equals(current.get()), PreparationSliceBudget.bounded(8)));
+        }
+        assertEquals(Set.of(List.of(blocked)), queries);
+        queries.clear(); current.set(READY); routes.refreshDescriptions();
+        for (int turn = 0; turn < 8; turn++) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner(queries), PedestrianCalculationMemory.empty(), () ->
+                    routes.advance((start, targets) -> PedestrianRouteRequest.toAny(GROUND, start, targets),
+                            START, point -> point.equals(current.get()), PreparationSliceBudget.bounded(8)));
+            var selected = prepared.observation().result().flatMap(value -> value);
+            if (selected.isPresent()) {
+                assertEquals("opens", selected.orElseThrow().value());
+                assertEquals(Set.of(List.of(READY)), queries, "a formerly clear contact is not a current route target");
+                return;
+            }
+        }
+        fail("the refreshed scan lost the contact that opened");
+    }
+
     @Test void unusableEndpointsDoNotEachRequireAnOwnerRoundTrip() {
         var alternatives = java.util.stream.IntStream.rangeClosed(0, 12)
                 .mapToObj(i -> i == 12 ? "ready" : "empty-" + i).toList();

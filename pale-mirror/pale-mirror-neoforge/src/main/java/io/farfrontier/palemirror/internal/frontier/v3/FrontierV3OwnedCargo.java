@@ -92,7 +92,7 @@ final class FrontierV3OwnedCargo {
                 knowledge = profile.map(value -> PedestrianLocalDeparture.forOwnedResident(geometry, value, facts, passages))
                         .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
             }
-            if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
+            if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
                     .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8);
             if (pickup == null) {

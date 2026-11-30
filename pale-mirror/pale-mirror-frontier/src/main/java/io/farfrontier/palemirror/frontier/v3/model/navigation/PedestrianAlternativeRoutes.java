@@ -26,7 +26,7 @@ public final class PedestrianAlternativeRoutes<T> {
     private PedestrianRouteCandidates<Group<T>> routes;
     private PedestrianContactSet contacts;
     private int next;
-    private boolean selectionTurn, exhausted;
+    private boolean selectionTurn, exhausted, refreshPending;
 
     public PedestrianAlternativeRoutes(List<T> alternatives, Function<T, List<SurfaceAnchor>> describeContacts, int window) {
         this(alternatives, describeContacts, window, false);
@@ -54,12 +54,22 @@ public final class PedestrianAlternativeRoutes<T> {
     }
 
     public void refreshDescriptions() {
+        // A publication rebases route requests, not the finite metadata cursor.
+        // Repeated observations must not prevent a large contact set from ever
+        // reaching its first query. Old contacts are proposals: select rechecks
+        // them against the current predicate before issuing a current request.
+        routes.refreshDescriptions();
+        refreshPending = true;
+        exhausted = false;
+    }
+
+    private void restartMetadata() {
         groups.clear();
         sharedContacts.clear();
         routes = new PedestrianRouteCandidates<>(0, window);
         contacts = null;
         next = 0;
-        selectionTurn = exhausted = false;
+        selectionTurn = exhausted = refreshPending = false;
     }
 
     public Optional<Optional<PedestrianRouteCandidates.Selected<T>>> advance(BiFunction<SurfaceAnchor, List<SurfaceAnchor>, PedestrianRouteRequest> request,
@@ -69,8 +79,14 @@ public final class PedestrianAlternativeRoutes<T> {
             if (complete || (selectionTurn && !groups.isEmpty())) {
                 if (complete) addSharedGroup();
                 selectionTurn = false;
-                var selected = complete ? select(request, start, budget)
-                        : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, budget));
+                var selected = complete ? select(request, start, eligible, budget)
+                        : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, eligible, budget));
+                if (complete && selected.flatMap(result -> result).isEmpty() && refreshPending) {
+                    // Previously rejected contacts may have opened. Finish the
+                    // current scan first, then reconsider them in one new pass.
+                    restartMetadata();
+                    return Optional.empty();
+                }
                 if (complete || selected.flatMap(result -> result).isPresent()) {
                     exhausted = selected.isPresent() && selected.orElseThrow().isEmpty();
                     return selected;
@@ -116,10 +132,12 @@ public final class PedestrianAlternativeRoutes<T> {
     }
 
     private Optional<Optional<PedestrianRouteCandidates.Selected<T>>> select(BiFunction<SurfaceAnchor, List<SurfaceAnchor>, PedestrianRouteRequest> request,
-            SurfaceAnchor start, PreparationSliceBudget budget) {
+            SurfaceAnchor start, Predicate<SurfaceAnchor> eligible, PreparationSliceBudget budget) {
         return routes.advance(index -> {
             var group = groups.get(Math.toIntExact(index));
-            return Optional.of(new PedestrianRouteCandidates.Choice<>(group, request.apply(start, group.targets())));
+            var current = group.targets().stream().filter(eligible).toList();
+            return current.isEmpty() ? Optional.empty()
+                    : Optional.of(new PedestrianRouteCandidates.Choice<>(group, request.apply(start, current)));
         }, budget).map(result -> result.map(choice ->
                 new PedestrianRouteCandidates.Selected<>(choice.value().selected().apply(choice.route()), choice.route())));
     }

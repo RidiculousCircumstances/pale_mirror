@@ -38,7 +38,7 @@ final class FrontierV3OwnedEquipmentReceiving {
                 input.stores().forEach(value -> passages.addAll(ShipmentEndpointComposition.passages(geometry, value.container().storage().orElseThrow().endpoint())));
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.profile(), input.actor(), passages);
             }
-            if (approaches == null) approaches = new PedestrianAlternativeRoutes<>(input.stores().stream()
+            if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(input.stores().stream()
                     .filter(selected -> !input.excluded().contains(selected.container().id()) && ResourceStorageSelection.permits(selected.container(),
                             input.item().item().economicOwnerId(), input.item().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))).toList(),
                     selected -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station()), 8);

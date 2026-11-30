@@ -228,6 +228,10 @@ public final class CultivationWorkReview {
             return Optional.empty();
         }
         if (job.phase() == CultivationJob.Phase.TO_STORE) {
+            // A conclusive receiving-approach refusal returns the same held
+            // cargo to receiver selection. PLANNING is never such a refusal.
+            if (input.transferUnavailable()) return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL,
+                    job.toolRequest(), job.work(), job.stock(), Optional.empty(), job.release(), tick)));
             return arrived(input, job.delivery().orElseThrow().station()) ? change(input, Optional.of(job.phase(CultivationJob.Phase.DEPOSIT, tick))) : Optional.empty();
         }
         if (job.phase() == CultivationJob.Phase.DEPOSIT) {
