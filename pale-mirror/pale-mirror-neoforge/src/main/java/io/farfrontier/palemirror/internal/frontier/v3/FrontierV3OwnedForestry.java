@@ -109,8 +109,7 @@ final class FrontierV3OwnedForestry {
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
     private final Map<SubjectId, Long> nextProspect = new HashMap<>();
-    private final Map<SubjectId, Integer> prospectCursors = new HashMap<>();
-    private final Map<SubjectId, List<Region>> prospectColumns = new HashMap<>();
+    private final Map<SubjectId, FrontierV3ResourceProspecting.Columns> prospectColumns = new HashMap<>();
     private final FrontierV3OwnedForestrySources sources;
     private final FrontierV3OwnedForestryWork work;
     FrontierV3OwnedForestrySources sources() { return sources; }
@@ -154,7 +153,7 @@ final class FrontierV3OwnedForestry {
             var selected = task.planning.join();
             nextReview.put(id, tick + bootstrap.ruleset().forestry().reviewTicks());
             if (selected.isEmpty()) {
-                if (!task.cursor.exhausted || !requestProspect(home, environment, task, rawRequirements, tick)) tasks.remove(id);
+                if (!task.cursor.exhausted || !requestProspect(level, home, environment, task, rawRequirements, tick)) tasks.remove(id);
                 return;
             }
             var proposal = selected.orElseThrow();
@@ -181,19 +180,21 @@ final class FrontierV3OwnedForestry {
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources)));
     }
 
-    private boolean requestProspect(FrontierV3SecurityOwners.ForestryHandle home, FrontierV3ResidentEnvironment environment,
+    private boolean requestProspect(ServerLevel level, FrontierV3SecurityOwners.ForestryHandle home, FrontierV3ResidentEnvironment environment,
             Task task, Map<String, Long> required, long tick) {
         if (bootstrap.ruleset().forestry().source() != ForestryRules.Source.NATIVE_TREES || !requiresTimber(required)) return false;
         var id = home.owner.subject();
         if (tick < nextProspect.getOrDefault(id, 0L)) return false;
-        var columns = prospectColumns.computeIfAbsent(id, key -> FrontierV3ResourceProspecting.columns(bootstrap,
+        var columns = prospectColumns.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Columns(bootstrap,
                 FrontierWorldStateSupport.settlement(bootstrap, key)));
-        if (columns.isEmpty()) return false;
-        int index = Math.floorMod(prospectCursors.getOrDefault(id, 0), columns.size());
-        var request = environment.prospect(columns.get(index), false);
+        var column = columns.current();
+        if (column.isEmpty()) return false;
+        var request = environment.prospect(column.orElseThrow(), false);
         if (request.isEmpty()) return false;
         task.scouting = request.orElseThrow();
-        prospectCursors.put(id, index + 1);
+        ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
+                "SCOUT_REQUESTED", "", "source-discovery", tick, home.state().orElseThrow().revision(), "",
+                Map.of("column", column.orElseThrow().toString(), "rawRequirements", required));
         nextProspect.put(id, tick + bootstrap.ruleset().cadence().strategicReviewInterval());
         task.scouting.whenComplete((ignored, failure) -> bindings.signalEconomicReady(home.owner, ready));
         return true;
@@ -231,6 +232,10 @@ final class FrontierV3OwnedForestry {
         if (!task.scouting.isDone()) return;
         if (task.scouting.isCompletedExceptionally()) { tasks.remove(id); return; }
         var result = task.scouting.join();
+        prospectColumns.get(id).observed(result.region());
+        ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
+                "SCOUT_OBSERVED", "", "source-discovery", level.getGameTime(), current.revision(), "",
+                Map.of("column", result.region().toString(), "observedTrees", result.trees().size()));
         var rights = land.state().orElseThrow().rights();
         var occupied = new HashSet<BlockPosition>();
         var region = new ForestRegion(result.region().x(), result.region().z());

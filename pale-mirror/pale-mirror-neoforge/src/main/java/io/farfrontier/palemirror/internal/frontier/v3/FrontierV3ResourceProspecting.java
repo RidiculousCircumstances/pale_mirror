@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
 import io.farfrontier.palemirror.frontier.v3.model.Settlement;
+import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
@@ -19,6 +20,72 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Spatial eligibility shared by economic native surveys and their readback scope. */
 final class FrontierV3ResourceProspecting {
     private FrontierV3ResourceProspecting() { }
+    /** Demand-owned survey order. A rejected/failed request keeps its current
+     * column; a successful observation advances into a new finite annulus. */
+    static final class Columns {
+        private final WorldBounds bounds;
+        private final BlockPosition origin;
+        private final int increment;
+        private final int maximumRadius;
+        private int radius;
+        private int index;
+        private List<Region> pending;
+
+        Columns(FrontierBootstrap bootstrap, Settlement home) {
+            this(bootstrap.bounds(), home.anchor(),
+                    bootstrap.ruleset().genesis().natural().orElseThrow().settlementSurveyRadius()
+                            + 2 * bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks() * 16,
+                    bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks() * 16, columns(bootstrap, home));
+        }
+
+        Columns(WorldBounds bounds, BlockPosition origin, int radius, int increment, List<Region> initial) {
+            if (radius < 0 || increment < 16 || !bounds.contains(origin))
+                throw new IllegalArgumentException("invalid source survey envelope");
+            this.bounds = bounds;
+            this.origin = origin;
+            this.increment = increment;
+            this.radius = radius;
+            maximumRadius = Math.max(Math.max(origin.x() - bounds.minX(), bounds.maxXExclusive() - 1 - origin.x()),
+                    Math.max(origin.z() - bounds.minZ(), bounds.maxZExclusive() - 1 - origin.z()));
+            pending = List.copyOf(initial);
+        }
+
+        Optional<Region> current() {
+            if (index < pending.size()) return Optional.of(pending.get(index));
+            if (radius >= maximumRadius) return Optional.empty();
+            int previous = radius;
+            radius = Math.min(maximumRadius, Math.addExact(radius, increment));
+            pending = annulus(previous, radius);
+            index = 0;
+            return pending.isEmpty() ? Optional.empty() : Optional.of(pending.getFirst());
+        }
+
+        void observed(Region region) {
+            if (current().filter(region::equals).isEmpty())
+                throw new IllegalArgumentException("survey completion changed its requested column");
+            index++;
+        }
+
+        private List<Region> annulus(int before, int after) {
+            int left = (origin.x() - before) >> 4, right = (origin.x() + before) >> 4;
+            int front = (origin.z() - before) >> 4, back = (origin.z() + before) >> 4;
+            var result = new ArrayList<Region>();
+            for (int x = (origin.x() - after) >> 4; x <= (origin.x() + after) >> 4; x++) {
+                for (int z = (origin.z() - after) >> 4; z <= (origin.z() + after) >> 4; z++) {
+                    if (x >= left && x <= right && z >= front && z <= back) {
+                        z = back;
+                        continue;
+                    }
+                    if (bounds.contains(new BlockPosition(x * 16, 0, z * 16))
+                            && bounds.contains(new BlockPosition(x * 16 + 15, 0, z * 16 + 15))) result.add(new Region(x, z));
+                }
+            }
+            result.sort(Comparator.comparingInt((Region point) -> Math.abs(point.x() - (origin.x() >> 4))
+                    + Math.abs(point.z() - (origin.z() >> 4))).thenComparingInt(Region::x).thenComparingInt(Region::z));
+            return List.copyOf(result);
+        }
+    }
+
     static final class Survey {
         private final SubjectId home;
         private final List<Region> columns;
