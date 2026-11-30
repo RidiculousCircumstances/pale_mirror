@@ -85,7 +85,7 @@ final class FrontierV3TransportBody {
             var source = addresses.resources().get(handle.owner.subject()).sources.get(supply.containerEndpoint().containerId());
             if (source != null) ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(), handle.owner.subject(),
                     ((ActorContainerItemOrder.Portion.Fungible) supply.portion()).sourceCustody(), true)
-                    .ifPresent(endpoint -> passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint.withStation(supply.station()))));
+                    .ifPresent(endpoint -> passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint)));
         }
         var goal = new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var facts = ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority);
@@ -94,6 +94,10 @@ final class FrontierV3TransportBody {
         }, hint, pace);
         var contact = body.location().contact();
         boolean local = Math.hypot(contact.x() - target.x() - .5, contact.z() - target.z() - .5) <= 96;
+        if (!local && corridor.isPresent()) {
+            var approach = corridor.orElseThrow().points().getLast();
+            local = Math.hypot(contact.x() - approach.x(), contact.z() - approach.z()) <= 32;
+        }
         return Optional.of(local ? goal : corridor.map(goal::along).orElse(goal));
     }
     private static SurfaceAnchor projected(ActorBodyOwnerState body, long tick) {

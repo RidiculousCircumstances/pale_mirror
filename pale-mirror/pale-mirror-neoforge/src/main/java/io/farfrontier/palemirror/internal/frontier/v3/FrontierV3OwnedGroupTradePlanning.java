@@ -425,6 +425,12 @@ final class FrontierV3OwnedGroupTradePlanning {
                 routeReason = "GEOGRAPHIC_FORECAST";
                 sourceAccount = account == null ? null : account.id();
                 pickup = store.container().storage().orElseThrow().endpoint().withStation(point);
+                try { validateArrival(choice, pickup); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    pickup = null;
+                    if (awaitRoute(wait)) return Optional.empty();
+                    sourcePoints.remove(point); sourcePoint++; return empty();
+                }
                 departure = homePoint;
                 return empty();
             }
@@ -441,10 +447,15 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (receivingPoints.isEmpty()) { nextReceiver(); return empty(); }
             if (receivingContact == null) {
                 gate = "DELIVERY_ROUTE";
-                try { receivingContact = geographicEstimate(pickup.station(), receivingPoints).destination(); }
+                try {
+                    receivingContact = geographicEstimate(pickup.station(), receivingPoints).destination();
+                    validateArrival(choice, receiverEndpoint.withStation(receivingContact));
+                }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    var rejected = receivingContact; receivingContact = null;
                     if (awaitRoute(wait)) return Optional.empty();
-                    nextReceiver(); return empty();
+                    if (rejected == null) nextReceiver(); else { receivingPoints.remove(rejected); receivingPoint++; }
+                    return empty();
                 }
             }
             gate = "RETURN_ROUTE";
@@ -495,6 +506,18 @@ final class FrontierV3OwnedGroupTradePlanning {
             return new ArrayList<>(StorageInteractionStations.potential(storage.surface().position(),
                     storage.container().storage().orElseThrow().endpoint().station()).stream().filter(this::supported).toList());
         }
+        private List<UnitGroup.Member> formation(Candidate choice) {
+            var actors = new ArrayList<SubjectId>(); choice.asset().ifPresent(asset -> actors.add(asset.actorId()));
+            choice.crew().forEach(person -> actors.add(person.authority().owner().subject()));
+            return actors.stream().map(actor -> new UnitGroup.Member(actor,
+                    choice.asset().filter(asset -> asset.actorId().equals(actor)).isPresent() ? UnitGroup.Role.CARRIER : UnitGroup.Role.GUIDE,
+                    ActorActivityKind.GROUP_MEMBER, missionId)).toList();
+        }
+        private void validateArrival(Candidate choice, ShipmentEndpoint endpoint) {
+            gate = "LOCAL_TERMINAL_APPROACH";
+            GroupFormation.atApproach(formation(choice), ShipmentEndpointComposition.exteriorApproach(geometry, endpoint),
+                    endpoint.station(), knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+        }
         private boolean awaitRoute(KnownPedestrianNavigation.RouteUnavailable wait) {
             routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
             if (wait.awaitable()) return true;
@@ -539,6 +562,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var homePoint = asset.map(TransportAsset::homeStation).orElse(selectedPath.home());
             knowledge = journey(choice, Optional.of(homePoint), pickup, endpoint);
             if (!supported(homePoint) || !supported(pickup.station()) || !supported(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
+            validateArrival(choice, pickup); validateArrival(choice, endpoint);
             var merchandise = seller.stock().resources();
             var account = FungibleResourceCustodySupport.accountsAt(merchandise, pickup.custody()).stream()
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);

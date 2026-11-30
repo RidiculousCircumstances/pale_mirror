@@ -62,9 +62,15 @@ final class FrontierV3OwnedTransportPlanning {
                     gate = "GEOGRAPHIC_FORECAST";
                     var body = members.get(departure.actorId()).body(); var contact = body.body().location().contact();
                     var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());
-                    var estimate = geography.estimate(from, List.of(destination));
+                    var endpoint = job.allCargo().stream().flatMap(permit -> java.util.stream.Stream.of(permit.pickup(), permit.receiving()))
+                            .filter(value -> value.station().equals(destination)).findFirst();
+                    var exterior = endpoint.map(value -> ShipmentEndpointComposition.exteriorApproach(geometry, value)).orElse(destination);
+                    var estimate = geography.estimate(from, List.of(exterior));
                     gate = "DESTINATION_FORMATION";
-                    var stations = GroupFormation.atDestination(living, destination, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+                    int spacing = geometry.bootstrap().ruleset().expedition().formationSpacing();
+                    var stations = endpoint.map(value -> GroupFormation.atApproach(living,
+                            exterior, destination, knowledge, spacing))
+                            .orElseGet(() -> GroupFormation.atDestination(living, destination, knowledge, spacing));
                     var journey = UnitGroup.Journey.geographic(destination, estimate.corridor(), stations);
                     var points = new ArrayList<>(stations.values()); points.addAll(origins.values());
                     gate = "READY_GEOGRAPHIC";

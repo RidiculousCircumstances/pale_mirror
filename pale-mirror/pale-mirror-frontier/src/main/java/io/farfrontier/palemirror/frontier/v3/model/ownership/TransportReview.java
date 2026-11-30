@@ -33,7 +33,16 @@ public final class TransportReview {
     }
     public record Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
             Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving,
-            Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady, Optional<TransportPurchaseReview.Input> procurement) {
+            Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady, Optional<TransportPurchaseReview.Input> procurement,
+            boolean journeyUnavailable) {
+        public Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
+                Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving,
+                Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady, Optional<TransportPurchaseReview.Input> procurement) {
+            this(members, stocks, journey, inventory, refused, tick, provision, receiving, replenishment, noContact, mobileReady, procurement, false);
+        }
+        public Input withUnavailableJourney() {
+            return new Input(members, stocks, journey, inventory, refused, tick, provision, receiving, replenishment, noContact, mobileReady, procurement, true);
+        }
         public Input(Map<SubjectId, Member> members, Map<CanonicalOwnerId, ResourceStockState> stocks, Optional<UnitGroup.Journey> journey,
                 Inventory inventory, Optional<ResourceStockChange> refused, long tick, Optional<ActorContainerItemOrder> provision, Optional<ShipmentEndpoint> receiving,
                 Optional<TransportRest> replenishment, boolean noContact, boolean mobileReady) {
@@ -124,6 +133,9 @@ public final class TransportReview {
             if (!permit.equals(before)) return request(state, job, new ResourceCargoChange.Retarget(permit.destination(),
                     operation(state, job, OwnerOperationId.Kind.CARGO_RETARGET), permit, before.receiving()));
         }
+        if (in.journeyUnavailable() && job.group().journey().isEmpty()
+                && (job.phase() == TransportJob.Phase.ASSEMBLING || job.phase() == TransportJob.Phase.TO_SOURCE))
+            return phase(state, job, TransportJob.Phase.CANCELLING);
         if (job.travelling()) return travel(state, job, in);
         switch (job.phase()) {
             case ADMITTING -> { return phase(state, job, TransportJob.Phase.WAITING_FUNDING); }

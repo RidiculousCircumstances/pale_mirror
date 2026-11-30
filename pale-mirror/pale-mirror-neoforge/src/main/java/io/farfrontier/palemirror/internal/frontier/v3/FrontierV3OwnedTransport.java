@@ -304,6 +304,8 @@ final class FrontierV3OwnedTransport {
                 input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact,
                         mobileReady(job, members, actuations), commercial);
             }
+            if (job.travelling() && job.group().journey().isEmpty() && planning.unavailable(job, members, environment.geometry()))
+                input = input.withUnavailableJourney();
             owner.input = input;
             trace(level, state);
             var submitted = input;

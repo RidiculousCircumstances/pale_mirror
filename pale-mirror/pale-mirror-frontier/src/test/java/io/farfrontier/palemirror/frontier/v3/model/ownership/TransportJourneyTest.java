@@ -109,6 +109,19 @@ class TransportJourneyTest {
         assertEquals(TransportJob.Phase.TO_SOURCE, f.state.job().orElseThrow().phase());
         assertTrue(f.state.job().orElseThrow().group().journey().isEmpty());
     }
+    @Test void unavailableUnloadedJourneyCancelsButAPendingCalculationKeepsTheSameMission() {
+        var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.ASSEMBLING), Optional.empty());
+        var waiting = f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty());
+        var retained = f.state;
+        f.step(waiting);
+        assertEquals(retained, f.state, "waiting for a calculation is not a failed transport");
+        f.step(waiting.withUnavailableJourney());
+        assertEquals(TransportJob.Phase.CANCELLING, f.state.job().orElseThrow().phase(),
+                "an unloaded mission must not retain its crew and finance forever after a final route refusal");
+        f.step(waiting);
+        assertEquals(TransportJob.Phase.RELEASING, f.state.job().orElseThrow().phase());
+        assertTrue(f.state.resource().isEmpty(), "cancellation before departure cannot invent a cargo transfer");
+    }
     @Test void releasingFirstParticipantDoesNotPreventReleaseOfTheSecond() {
         var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.RELEASING), Optional.empty());
         for (int i = 0; i < 6 && f.state.job().orElseThrow().phase() == TransportJob.Phase.RELEASING; i++) {

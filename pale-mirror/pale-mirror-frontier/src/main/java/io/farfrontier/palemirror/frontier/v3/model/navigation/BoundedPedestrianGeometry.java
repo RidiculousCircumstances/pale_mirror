@@ -5,9 +5,36 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import java.util.*;
 
 /** A hard horizontal search scope over an existing immutable geometry; no copied world or new planner. */
-public record BoundedPedestrianGeometry(PedestrianRouteGeometry source, WorldBounds bounds) implements PedestrianRouteGeometry {
-    public BoundedPedestrianGeometry { Objects.requireNonNull(source); Objects.requireNonNull(bounds); }
-    @Override public Object version() { return List.of(source.version(), bounds); }
+public final class BoundedPedestrianGeometry implements PedestrianRouteGeometry {
+    private final PedestrianRouteGeometry source;
+    private final WorldBounds bounds;
+    private final Optional<PedestrianGeometryRevision> revision;
+    private final Object version;
+    public BoundedPedestrianGeometry(PedestrianRouteGeometry source, WorldBounds bounds) {
+        this.source = Objects.requireNonNull(source); this.bounds = Objects.requireNonNull(bounds);
+        revision = source.regionalRevision().flatMap(original -> {
+            long regions = ((long) ((bounds.maxXExclusive() - 1) >> 4) - (bounds.minX() >> 4) + 1)
+                    * (((long) (bounds.maxZExclusive() - 1) >> 4) - (bounds.minZ() >> 4) + 1);
+            if (regions > PedestrianGeometryRevision.MAX_REGIONS) return Optional.empty();
+            var dependencies = new HashSet<PedestrianGeometryRevision.Region>();
+            for (int x = bounds.minX() >> 4; x <= (bounds.maxXExclusive() - 1) >> 4; x++)
+                for (int z = bounds.minZ() >> 4; z <= (bounds.maxZExclusive() - 1) >> 4; z++)
+                    dependencies.add(new PedestrianGeometryRevision.Region(x, z));
+            var local = original.restrictedTo(dependencies);
+            return Optional.of(new PedestrianGeometryRevision(List.of(original.scope(), bounds),
+                    List.of(original.geometryScope(), bounds), local.baseline(), local.revisions()).publishedAt(original.publicationOrder()));
+        });
+        version = revision.<Object>map(value -> value).orElseGet(() -> List.of(source.version(), bounds));
+    }
+    public PedestrianRouteGeometry source() { return source; }
+    @Override public WorldBounds bounds() { return bounds; }
+    @Override public Object version() { return version; }
+    @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
+    @Override public boolean equals(Object other) {
+        return this == other || other instanceof BoundedPedestrianGeometry value && bounds.equals(value.bounds) && version.equals(value.version)
+                && (revision.isPresent() && value.revision.isPresent() || source.equals(value.source));
+    }
+    @Override public int hashCode() { return Objects.hash(bounds, version); }
     @Override public SurfaceAnchor supportAt(int x, int z) { return bounds.contains(new BlockPosition(x, 0, z)) ? source.supportAt(x, z) : null; }
     @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return bounds.contains(new BlockPosition(x, 0, z)) ? source.surfacesAt(x, z) : List.of(); }
     @Override public boolean supportColumnKnown(int x, int z) { return source.supportColumnKnown(x, z); }
