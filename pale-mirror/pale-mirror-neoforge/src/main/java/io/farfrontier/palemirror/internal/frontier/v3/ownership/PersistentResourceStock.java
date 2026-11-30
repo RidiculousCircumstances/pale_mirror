@@ -143,7 +143,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     }
     private Effect<ResourceStockChange,ResourceStockState> change(ResourceStockState state,Change command) {
         if (command.request() instanceof ResourceCargoChange.Admit admission && !genesis.admits(admission, state.owner().world()))
-            return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+            return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state, "CARGO_GENESIS_SCOPE"));
         if (command.request() instanceof ResourceCargoChange.Retarget receiver && !genesis.admits(new ResourceCargoChange.Admit(receiver.target(),
                 new OwnerOperationId(receiver.operation().producer(), OwnerOperationId.Kind.CARGO_ADMIT, receiver.operation().sequence()), receiver.permit(), receiver.role()), state.owner().world()))
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
@@ -157,13 +157,13 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if (command.request() instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder
                 && !genesis.admits(transfer, state.owner().world())) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
-        if (!stationScope(command.request(), state)) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+        if (!stationScope(command.request(), state)) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state, "STATION_SCOPE"));
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
         if (command.request() instanceof ResourceStockChange.Prepared transfer && ResourceAllocationState.transfer(transfer) != null
                 && withdrawnDelivery(state, transfer.access())
                 || command.request() instanceof ResourceStockColdChange.Transfer cold && withdrawnDelivery(state, cold.access()))
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state, "ECONOMIC_DELIVERY_WITHDRAWN"));
-        if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state,"RESOURCE_RULE_ADMISSION"));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){
             String reason = Objects.toString(unavailable.getMessage(), "UNAVAILABLE");

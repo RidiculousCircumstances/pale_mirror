@@ -50,6 +50,21 @@ public final class GeographicRouteRefinement {
             return local(escape, origin, exits);
         }
     }
+    /** A free surface is only a candidate. Select a connected contact with one bounded search. */
+    public static List<SurfaceAnchor> toward(PedestrianRouteGeometry geometry, SurfaceAnchor origin, TravelCorridor.Point target) {
+        int x = (int) Math.floor(target.x()), z = (int) Math.floor(target.z());
+        var targets = new LinkedHashSet<SurfaceAnchor>();
+        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
+            for (var at : geometry.surfacesAt(x + dx, z + dz))
+                if (!at.equals(origin) && geometry.clearStation(at)) targets.add(at);
+        if (targets.isEmpty()) targets.add(SurfaceAnchor.at(x, (int) Math.floor(target.y()) - 1, z));
+        int minX = Math.max(geometry.bounds().minX(), Math.min(origin.x(), x) - 16);
+        int minZ = Math.max(geometry.bounds().minZ(), Math.min(origin.z(), z) - 16);
+        int maxX = Math.min(geometry.bounds().maxXExclusive(), Math.max(origin.x(), x) + 17);
+        int maxZ = Math.min(geometry.bounds().maxZExclusive(), Math.max(origin.z(), z) + 17);
+        return KnownPedestrianNavigation.plannedToAny(PedestrianRouteRequest.toAny(
+                new BoundedPedestrianGeometry(geometry, new WorldBounds(minX, minZ, maxX - minX, maxZ - minZ)), origin, targets));
+    }
     private static void collect(PedestrianRouteGeometry geometry, Set<SurfaceAnchor> targets, int x, int z) {
         var surfaces = geometry.surfacesAt(x, z); surfaces.stream().filter(geometry::clearStation).forEach(targets::add);
         if (surfaces.isEmpty() && !geometry.supportColumnKnown(x, z)) {

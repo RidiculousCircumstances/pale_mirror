@@ -221,3 +221,25 @@ retained; the generic normalized report exceeded its512MiB output bound, so only
 an explicit bounded aggregate is available. No normal-time throughput claim follows.
 Physical paid trade, native mode switching and multiple renewable regional cycles
 remain the outstanding acceptance boundaries.
+
+
+The next native journey (Clearwater resident7-30) progressed through assembly,
+continuous COLD corridor travel, actual source contact and the return home.
+Merchandise admission was refused at source (tick229624), so the mission closed
+LOST at251761 with zero acquired goods/payment. This proves travel and autonomous
+cleanup, not successful trade. Exact refusal diagnostics now retain the stock
+owner's reason instead of reporting only cancellation; late reservation of a
+concrete source lot remains a source-visible exposure to local consumption.
+
+A bounded player-free hot_region at x48..95,z5984..6047 materialized the same body
+at a fractional boundary pose, then released all tickets/bodies on expiry and
+resumed COLD. During HOT the old steering selected an isolated nearby surface and
+stalled. Steering now uses the existing addressed planner for one bounded search
+to any suitable forward contact, retains the connected route and its exact
+knowledge basis, and passes that route to native actuation. Local geometry changes
+refresh that calculation; ordinary forecast refusal is a diagnostic outcome.
+Definitive local failure triggers the existing learned-area/refinement and a
+fresh forecast from the actual pose. No second local pathfinder or chunk loader.
+PassageRefinementTest covers an isolated closest layer with a connected alternative
+and continued movement toward the next segment. Native HOT progress remains to
+be rechecked on this corrected artifact.

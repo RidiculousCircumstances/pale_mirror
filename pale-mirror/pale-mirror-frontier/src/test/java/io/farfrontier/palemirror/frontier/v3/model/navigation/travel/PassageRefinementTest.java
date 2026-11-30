@@ -26,6 +26,23 @@ class PassageRefinementTest {
         assertFalse(marker.area().contains(prepared.local().getLast().support()));
         assertTrue(prepared.local().stream().noneMatch(world::blocked));
     }
+    @Test void nearbySteeringChoosesAConnectedSurfaceInsteadOfTheClosestIsolatedLayer() {
+        var from = SurfaceAnchor.at(0, 64, 0);
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, x == 20 && z == 0 ? 28 : 64, z); }
+            public boolean supportColumnKnown(int x, int z) { return true; }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var target = new TravelCorridor.Point(20.5, 29, .5);
+        var route = GeographicRouteRefinement.toward(world, from, target);
+        assertEquals(from, route.getFirst());
+        assertNotEquals(SurfaceAnchor.at(20, 28, 0), route.getLast());
+        assertTrue(route.getLast().x() >= 17, "a valid nearby contact must advance toward the geographic leg");
+        for (int n = 1; n < route.size(); n++) assertTrue(world.canTraverse(route.get(n - 1), route.get(n)));
+        var onward = GeographicRouteRefinement.toward(world, route.getLast(), new TravelCorridor.Point(29.5, 65, .5));
+        assertTrue(onward.getLast().x() > route.getLast().x(), "the next segment continues rather than reselecting the isolated target");
+    }
     @Test void learnedLocalFailureSurvivesCheckpointWithoutClaimingGlobalDisconnection() throws IOException {
         var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(5, 64, 0);
         PedestrianRouteGeometry world = new PedestrianRouteGeometry() {

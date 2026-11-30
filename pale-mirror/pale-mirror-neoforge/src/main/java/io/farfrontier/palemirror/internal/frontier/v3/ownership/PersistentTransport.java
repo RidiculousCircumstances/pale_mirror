@@ -111,7 +111,11 @@ public final class PersistentTransport extends EventSourcedBehavior<PersistentTr
                 .onCommand(ResourceDelivered.class, (state, command) -> {
                     if (!lifetime.equals(command.lifetime())) return Effect().none(); sending.remove(command.request());
                     if (command.error() != null) { retry(); return Effect().none(); } sent.add(command.request());
-                    if (command.receipt().status() == PersistentResourceStock.Status.REFUSED) { refused = Optional.of(command.request()); publishAndResume(state); } else resume(state);
+                    if (command.receipt().status() == PersistentResourceStock.Status.REFUSED) {
+                        context.getLog().warn("PMV3_TRANSPORT_RESOURCE_REFUSED owner={} mission={} request={} target={} reason={}", state.owner().subject().value(),
+                                state.job().map(job -> job.id().value()).orElse(""), command.request().operation(), command.request().target().subject().value(), command.receipt().reason());
+                        refused = Optional.of(command.request()); publishAndResume(state);
+                    } else resume(state);
                     return Effect().none();
                 })
                 .onCommand(CheckpointDelivered.class, (state, command) -> {
