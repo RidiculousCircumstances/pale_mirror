@@ -64,6 +64,32 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && purchase.equals(input.manufacturing().economy().purchase(bid.itemKind()));
         }
     }
+    private record MinimumFreight(ExpeditionRules policy, Map<SubjectId, ResourceStockGenesis.Source> sources,
+            Map<SubjectId, ResourceStockGenesis.Source> receivers, long journeyTicks) {
+        static MinimumFreight forAvailableTopology(Input input, FrontierV3OwnedTrade.Seller seller) {
+            var policy = input.geometry().bootstrap().ruleset().expedition();
+            var from = seller.sources(); var to = input.stores();
+            // Include all declared contacts, even currently empty or ineligible
+            // stores. Moving stock or changing its eligibility cannot open a
+            // shorter trip than this bound. A later topology change can.
+            long ticks = ExpeditionJourneyBounds.minimumCargoRoundTrip(policy, storagePositions(from.values()), storagePositions(to.values()));
+            return new MinimumFreight(policy, from, to, ticks);
+        }
+        boolean stillUnfunded(Input input, Candidate current) {
+            return policy.equals(input.geometry().bootstrap().ruleset().expedition()) && sources.equals(current.seller().sources())
+                    && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.ask().limit().raw(),
+                        freightExpense(input, current.seller(), journeyTicks, current.crew().size()), availableCash(input)) == 0;
+        }
+    }
+    private static List<BlockPosition> storagePositions(Collection<ResourceStockGenesis.Source> stores) {
+        return stores.stream().map(value -> value.surface().position()).toList();
+    }
+    private static long freightExpense(Input input, FrontierV3OwnedTrade.Seller seller, long duration, int crew) {
+        var life = input.geometry().bootstrap().ruleset().residentLife();
+        var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+        var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity(input, food.itemKind()));
+        return GoodsTransportValuation.estimate(life, food, price, duration, crew).resourceExpense().raw();
+    }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
             List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup) {
@@ -144,6 +170,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         long retryAt;
         long provisioningReviewAfter;
         long minimumFreightTicks;
+        MinimumFreight rejectedFreight;
         Input provisionedInput;
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> provisionObservation = Map.of();
@@ -388,23 +415,22 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (seller == null) return true;
             var ask = currentAsk(input, seller, choice, choice.bid());
             if (ask == null) return true;
-            var rules = geometry.bootstrap().ruleset();
             if (minimumFreightTicks == 0)
-                minimumFreightTicks = ExpeditionJourneyBounds.minimumCargoRoundTrip(rules.expedition(),
-                        sources.stream().map(value -> value.surface().position()).toList(),
-                        receivers.stream().map(value -> value.surface().position()).toList());
-            var food = rules.residentLife().foods().foods().values().stream()
-                    .min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-            var ration = commodity(input, food.itemKind());
-            var foodPrice = GoodsParticipantPricing.ask(seller.trade().participant(), ration);
-            var expense = GoodsTransportValuation.estimate(rules.residentLife(), food, foodPrice, minimumFreightTicks, choice.crew().size());
+                minimumFreightTicks = ExpeditionJourneyBounds.minimumCargoRoundTrip(geometry.bootstrap().ruleset().expedition(),
+                        storagePositions(sources), storagePositions(receivers));
             long cash = availableCash(input);
-            long freight = expense.resourceExpense().raw();
+            int workers = choice.crew().size();
+            long freight = freightExpense(input, seller, minimumFreightTicks, workers);
             // A seller delivery charges freight in cash. The buyer-collection
             // option remains independently eligible and prices its own effort.
             boolean funded = FundedCargoLot.quantity(1, ask.limit().raw(), freight, cash) > 0;
-            if (!funded) valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight,
-                    "askRaw", ask.limit().raw(), "availableCashRaw", cash);
+            if (!funded) {
+                valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight,
+                        "askRaw", ask.limit().raw(), "availableCashRaw", cash);
+                var independentOfStock = MinimumFreight.forAvailableTopology(input, seller);
+                var broadFreight = freightExpense(input, seller, independentOfStock.journeyTicks(), workers);
+                if (FundedCargoLot.quantity(1, ask.limit().raw(), broadFreight, cash) == 0) rejectedFreight = independentOfStock;
+            }
             return funded;
         }
         private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
@@ -864,7 +890,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
                 var fresh = currentOptions.stream().filter(choice -> sameOption(previous, choice)).findFirst();
-                if (fresh.isEmpty()) { chosen.retryAt = tick + retryInterval(input); continue; }
+                if (fresh.isEmpty() || chosen.rejectedFreight != null && chosen.rejectedFreight.stillUnfunded(input, fresh.orElseThrow())) {
+                    chosen.retryAt = tick + retryInterval(input);
+                    continue;
+                }
                 if (chosen.deferredQuote()) {
                     chosen.complete = false; // Recheck provisions against the retained endpoints.
                 } else {
@@ -965,7 +994,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         // bounded drain must arrange another visit for its remaining results.
         if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.future.isDone()
                 || cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key))) ready.run();
-        if (tasks.stream().allMatch(cursor -> cursor.complete && !cursor.deferredQuote())) {
+        if (tasks.stream().allMatch(cursor -> cursor.complete && !cursor.deferredQuote() && cursor.rejectedFreight == null)) {
             clear(); retryAfter = tick + retryInterval(input);
         }
         return Optional.empty();
@@ -1143,6 +1172,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
         result.put("activeRouteSlots", routeSlots(null, Set.of()));
+        result.put("unfundedFreightCandidates", tasks.stream().filter(cursor -> cursor.complete && cursor.rejectedFreight != null).count());
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
             result.put("preparationPending", current.future != null && !current.future.isDone());
