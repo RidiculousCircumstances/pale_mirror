@@ -7,18 +7,45 @@ import java.util.List;
 import java.util.Objects;
 
 /** Exact volatile calculation address; geometry/version are knowledge, never execution authority. */
-public record PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version,
-                                     SurfaceAnchor start, List<SurfaceAnchor> targets, PedestrianRouteExtent extent) {
+public final class PedestrianRouteRequest {
+    private final PedestrianRouteGeometry geometry;
+    private final Object version;
+    private final SurfaceAnchor start;
+    private final List<SurfaceAnchor> targets;
+    private final PedestrianRouteExtent extent;
+    private final int hash;
     public static final int MAX_TARGETS = 4_096;
     private static final Comparator<SurfaceAnchor> ORDER = Comparator.comparingInt(SurfaceAnchor::x)
             .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y);
 
-    public PedestrianRouteRequest {
-        Objects.requireNonNull(geometry); Objects.requireNonNull(version);
-        Objects.requireNonNull(start);
-        targets = targets.size() == 1 ? List.copyOf(targets) : targets.stream().distinct().sorted(ORDER).toList();
-        if (targets.isEmpty() || targets.size() > MAX_TARGETS) throw new IllegalArgumentException("invalid pedestrian target count");
-        Objects.requireNonNull(extent);
+    public PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version,
+            SurfaceAnchor start, List<SurfaceAnchor> targets, PedestrianRouteExtent extent) {
+        this.geometry = Objects.requireNonNull(geometry); this.version = Objects.requireNonNull(version);
+        this.start = Objects.requireNonNull(start);
+        this.targets = targets.size() == 1 ? List.copyOf(targets) : targets.stream().distinct().sorted(ORDER).toList();
+        if (this.targets.isEmpty() || this.targets.size() > MAX_TARGETS) throw new IllegalArgumentException("invalid pedestrian target count");
+        this.extent = Objects.requireNonNull(extent);
+        // The admission queues revisit this immutable address many times per
+        // slice. Compute its complete value hash once, including every target;
+        // hash equality never replaces the full equality check below.
+        int value = geometry.hashCode(); value = 31 * value + version.hashCode();
+        value = 31 * value + start.hashCode(); value = 31 * value + this.targets.hashCode();
+        hash = 31 * value + extent.hashCode();
+    }
+    public PedestrianRouteGeometry geometry() { return geometry; }
+    public Object version() { return version; }
+    public SurfaceAnchor start() { return start; }
+    public List<SurfaceAnchor> targets() { return targets; }
+    public PedestrianRouteExtent extent() { return extent; }
+    @Override public int hashCode() { return hash; }
+    @Override public boolean equals(Object other) {
+        return this == other || other instanceof PedestrianRouteRequest value && hash == value.hash
+                && geometry.equals(value.geometry) && version.equals(value.version) && start.equals(value.start)
+                && targets.equals(value.targets) && extent.equals(value.extent);
+    }
+    @Override public String toString() {
+        return "PedestrianRouteRequest[geometry=" + geometry + ", version=" + version + ", start=" + start
+                + ", targets=" + targets + ", extent=" + extent + "]";
     }
     public PedestrianRouteRequest(PedestrianRouteGeometry geometry, Object version, SurfaceAnchor start, SurfaceAnchor target,
             PedestrianRouteExtent extent) {

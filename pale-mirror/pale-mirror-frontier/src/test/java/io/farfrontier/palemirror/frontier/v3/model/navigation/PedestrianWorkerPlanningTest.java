@@ -27,6 +27,37 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void expiredWorkGrantAcceptsReturnsWithoutReadmittingWaitersUntilCapacityReturns() {
+        var workers = new ManualWorkers(); var admissions = new java.util.concurrent.atomic.AtomicInteger();
+        var ids = new java.util.concurrent.atomic.AtomicLong();
+        var observer = new CooperativePedestrianPlanner.Observer() {
+            public boolean active() { return true; }
+            public long request(PedestrianRouteRequest request, boolean fresh) { return ids.incrementAndGet(); }
+            public void phase(long id, String phase, String detail, long work) { if (phase.equals("ADMITTED")) admissions.incrementAndGet(); }
+        };
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 2048, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        try (var planner = new CooperativePedestrianPlanner(workers, observer);
+             var expired = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK)) {
+            for (int x = 20; x < 44; x++) planner.query(geometry, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(x, 63, 1));
+            planner.advance(expired, () -> true); assertEquals(1, workers.queue.size());
+            int admitted = admissions.get();
+            expired.close(); workers.grantChecks = 1; workers.drain();
+            planner.advance(expired, () -> true);
+            assertTrue(workers.queue.isEmpty());
+            assertEquals(admitted, admissions.get(), "accepting a returned slice must not rotate deferred work without a usable grant");
+            workers.grantChecks = Integer.MAX_VALUE;
+            for (int turn = 0; turn < 32 && planner.completedCount() == 0; turn++) {
+                planner.advance(BUDGET); workers.drain();
+            }
+            assertTrue(planner.completedCount() > 0, "a new grant must resume the retained searches");
+        }
+        workers.drain();
+    }
+
     @Test void registeredBurstWaitsForItsGrantAndDeliversWithoutProducerPolling() {
         var workers = new ManualWorkers(); var version = new Object();
         var geometry = new PedestrianRouteGeometry() {

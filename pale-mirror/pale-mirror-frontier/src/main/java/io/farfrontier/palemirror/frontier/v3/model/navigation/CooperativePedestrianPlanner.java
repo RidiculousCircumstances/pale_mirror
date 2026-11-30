@@ -280,9 +280,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 ready.add(request);
             } else complete(request, task, step.result(), false);
         }
-        if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
-        var inventory = admitDeferred(mayContinue);
         int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
+        // Returned results above still belong to their consumers when this
+        // turn has no CPU left. Admission itself is useful only if a flight can
+        // actually be submitted; otherwise callbacks repeatedly rotate saved
+        // searches and spend the owner budget without doing any route work.
+        int admissions = Math.min(MAX_PENDING - inFlight.size(), allowance.available() / slice);
+        if (admissions == 0 || !mayContinue.getAsBoolean()) return;
+        if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
+        var inventory = admitDeferred(admissions, mayContinue);
         while (allowance.available() >= slice && !ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
             var request = fairness.take(ready, inventory::runnable);
             if (request == null) break;
@@ -336,6 +342,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private ReservationInventory admitDeferred() { return admitDeferred(() -> true); }
     private ReservationInventory admitDeferred(java.util.function.BooleanSupplier mayContinue) {
+        return admitDeferred(MAX_PENDING, mayContinue);
+    }
+    private ReservationInventory admitDeferred(int maximumAdmissions, java.util.function.BooleanSupplier mayContinue) {
         var inventory = refreshReservations();
         // A local probe can finish its bounded phase without a regional permit.
         // It yields its CPU slot immediately, retaining its exact prefix.
@@ -350,7 +359,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         // Admission resumes the exact deferred calculation, never broadcasts a free slot to all processes.
         // Also used after invalidation frees capacity, before a new caller can overtake retained waiters.
-        int visits = MAX_PENDING;
+        int visits = maximumAdmissions;
         while (!deferred.isEmpty() && visits-- > 0 && mayContinue.getAsBoolean()) {
             if (pending.size() == MAX_PENDING && ready.isEmpty()) break;
             var candidates = new java.util.ArrayList<PedestrianRouteRequest>();
