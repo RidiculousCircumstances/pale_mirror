@@ -208,16 +208,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         static List<Candidate> bySupplyPriority(Input input, Collection<Candidate> options) {
             if (options.size() < 2) return List.copyOf(options);
-            var rules = input.geometry().bootstrap().ruleset().goodsTrade();
-            var plan = input.manufacturing().economy().production().orElse(null);
             var priorities = new HashMap<String, SupplyPriority>();
-            for (var bid : input.buyer().intents()) {
-                if (bid.side() != GoodsTradeOrder.Side.BUY) continue;
-                var demand = Optional.ofNullable(plan == null ? null : plan.supply().demands().get(bid.itemKind()));
-                long target = plan == null ? bid.quantity() : plan.targets().getOrDefault(bid.itemKind(), (long) bid.quantity());
-                var policy = rules.supplyPlanning().commodities().get(bid.itemKind());
-                priorities.put(bid.itemKind(), SupplyPriority.from(bid.quantity(), target, demand, policy == null ? 0 : policy.leadTicks()));
-            }
+            for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY)
+                priorities.put(bid.itemKind(), priority(input, bid));
             var bootstrap = input.geometry().bootstrap();
             var buyer = FrontierWorldStateSupport.settlement(bootstrap, input.buyer().owner().subject()).anchor();
             var distances = new HashMap<SubjectId, Long>();
@@ -242,6 +235,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             first.addAll(alternatives);
             return List.copyOf(first);
+        }
+        private static SupplyPriority priority(Input input, GoodsParticipantPolicy.Intent bid) {
+            var item = bid.itemKind();
+            var plan = input.manufacturing().economy().production().orElse(null);
+            var demand = Optional.ofNullable(plan == null ? null : plan.supply().demands().get(item));
+            long target = plan == null ? bid.quantity() : plan.targets().getOrDefault(item, (long) bid.quantity());
+            var policy = input.geometry().bootstrap().ruleset().goodsTrade().supplyPlanning().commodities().get(item);
+            return SupplyPriority.from(bid.quantity(), target, demand, policy == null ? 0 : policy.leadTicks());
         }
         Optional<Step> advance() {
             var budget = PreparationSliceBudget.bounded(8);
@@ -923,7 +924,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 } else {
                     var needed = result.observation().requests().stream().map(PedestrianDemandKey::of)
                             .collect(java.util.stream.Collectors.toUnmodifiableSet());
-                    if (routeSlots(cursor, needed) > MAX_ACTIVE_ROUTES) {
+                    if (routeSlots(cursor, needed) > MAX_ACTIVE_ROUTES
+                            && !yieldUnstartedOutward(cursor, result.observation().requests(), currentOptions, input, outcomes)) {
                         // A detached step may attach to an existing calculation.
                         // A new physical leg waits for a free slot, even when
                         // the previous leg shared its grant with another quote.
@@ -990,6 +992,31 @@ final class FrontierV3OwnedGroupTradePlanning {
             nextInspectionTask = next;
             ready.run();
         }
+    }
+    private boolean yieldUnstartedOutward(Task cursor, List<PedestrianRouteRequest> requests, List<Candidate> current,
+            Input input, Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
+        // Give a short, genuinely quoted option a chance when every grant is
+        // occupied, without stopping ongoing searches or adding a regional slot.
+        if (requests.size() != 1 || !requests.getFirst().canProbeLocally() || !"OUTWARD_ROUTE".equals(cursor.gate)) return false;
+        var choice = current.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value) && !value.prospective()
+                && value.ask().limit().compareTo(value.bid().limit()) <= 0).findFirst().orElse(null);
+        if (choice == null) return false;
+        var tier = Task.priority(input, choice.bid()).tier();
+        for (var waiting : tasks) {
+            if (waiting == cursor || !waiting.waiting || waiting.future != null || waiting.waitingRoutes.size() != 1
+                    || waiting.pickup != null || !"OUTWARD_ROUTE".equals(waiting.gate)) continue;
+            var displaced = waiting.candidates.getFirst();
+            if (!displaced.prospective() && Task.priority(input, displaced.bid()).tier().compareTo(tier) < 0) continue;
+            var demand = waiting.waitingRoutes.iterator().next();
+            if (tasks.stream().anyMatch(other -> other != waiting && other.waiting && other.waitingRoutes.contains(demand))) continue;
+            if (!FrontierV3ResidentNavigation.yieldUnstartedDistantRoute(waiting.key)) continue;
+            waiting.waiting = false;
+            waiting.waitingRoutes = Set.of();
+            waiting.nextInspection = input.tick() + retryInterval(input);
+            outcomes.ifPresent(sink -> sink.accept(waiting.outcome("YIELDED", "UNSTARTED_ROUTE_FOR_LOCAL_PROBE")));
+            return true;
+        }
+        return false;
     }
     private int routeSlots(Task excluded, Set<PedestrianDemandKey> prospective) {
         var routes = new HashSet<>(prospective);

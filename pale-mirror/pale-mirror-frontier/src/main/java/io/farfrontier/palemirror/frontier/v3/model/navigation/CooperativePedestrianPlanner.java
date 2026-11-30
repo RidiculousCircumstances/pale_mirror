@@ -585,6 +585,16 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     @Override public synchronized boolean hasCalculation(PedestrianRouteRequest request) {
         return calculationAddresses.containsKey(PedestrianDemandKey.of(request));
     }
+    /** A consumer can withdraw this parked demand without discarding work, a
+     * completed answer or terrain requested by an earlier search generation. */
+    public synchronized boolean unstartedDeferred(PedestrianDemandKey demand) {
+        var addresses = calculationAddresses.getOrDefault(demand, Set.of());
+        return !addresses.isEmpty() && !retrySurveys.containsKey(demand) && addresses.stream().allMatch(request -> {
+            var task = suspended.get(request);
+            return deferred.containsKey(request) && !pending.containsKey(request)
+                    && (task == null || task.workUnits() == 0 && task.restarts() == 0);
+        });
+    }
     /** Diagnostic counter only. Addressed changes, not this global counter, wake continuations. */
     public synchronized long progressRevision() { return progressRevision; }
     private void rememberAddress(PedestrianRouteRequest request, long since) {

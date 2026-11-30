@@ -61,6 +61,27 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
+    @Test void parkedEstimateCanBeReleasedUntilItsWorkerHasAcceptedAFlight() {
+        var workers = new ManualWorkers();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return this; }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 2048, 4); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var request = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(1, 63, 1),
+                SurfaceAnchor.at(1500, 63, 1), PedestrianRouteExtent.ESTIMATE);
+        var demand = PedestrianDemandKey.of(request);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            assertFalse(planner.unstartedDeferred(demand));
+            assertTrue(planner.query(request, PedestrianPlanningService.ORDINARY).awaitable());
+            assertTrue(planner.unstartedDeferred(demand));
+            planner.advance(BUDGET * 4);
+            assertFalse(workers.queue.isEmpty());
+            assertFalse(planner.unstartedDeferred(demand), "a running route must be retained even before the worker returns work");
+        } finally { workers.drain(); }
+    }
+
     @Test void reservedGraphsFinishWhileCostlyNewLocalProbesKeepArriving() {
         int reference = reservedGraphScenario(false, 2048);
         // One same-service stream must not multiply the reserved batch's

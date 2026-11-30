@@ -206,6 +206,14 @@ final class FrontierV3ResidentNavigation {
         var retained = waits.retainedKeys();
         for (var request : requests) if (!retained.contains(PedestrianDemandKey.of(request))) planner.discardUnobserved(request);
     }
+    static synchronized boolean yieldUnstartedDistantRoute(PedestrianPreparationWaitIndex.Key key) {
+        if (planner == null || waits.ready(key)) return false;
+        var requests = waits.requests(key);
+        if (requests.size() != 1 || requests.getFirst().canProbeLocally()) return false;
+        if (!planner.unstartedDeferred(PedestrianDemandKey.of(requests.getFirst()))) return false;
+        releaseNative(key);
+        return true;
+    }
     static synchronized Map<String, Object> queueDiagnostic() {
         return planner == null ? Map.of("ready", false) : FrontierV3NavigationQueueDiagnostic.snapshot(planner.queueSnapshot(), waits);
     }
