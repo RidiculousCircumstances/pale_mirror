@@ -1099,3 +1099,36 @@ The preceding80TPS trade observation ended at its900s wall bound and restored20T
 Trade10-1 progressed9 coarse continuations but has not acquired/paid/closed. One
 current-edge detour exhausted and was excluded; another is pending. This is not
 regional stability, a native curved-passage success or ordinary-speed latency proof.
+
+### Renewable window and personal provisioning prefixes (Dec 1)
+
+68e07 work-completion-renewal:1539439->1587903/48464ticks at40TPS,
+2929wheat harvested/3093used,1031bread produced/1045eaten,hungry256->217.
+20TPS restored. This improves the previous functional window but still consumes
+164stored wheat and misses regional~1320bread/two days. NOT stability/acceptance.
+Forest7-13 took newjob83, travelled/worked/deposited/returnedtool/released normally.
+A new funded trade7-3 orders54oakplanks from8; its internal resource valuation is
+not its cash charge.149999958cash held, no final payment yet. Pinned10-1 continues
+through coarse negatives/reselection; global detourready>0 does not identify a
+particular guide's successful curved path.
+
+Canonical resource+transport cut (provision-cut.sql/tsv/txt) finds trade7-3 waiting
+PROVISIONING at its oven: original6bread source lot39067/account are gone, target
+account absent, stock access empty. Native replacement required minimum=maximum6,
+although bread is released and eaten in small batches. The unchanged immutable
+requirement now allows personal pickup prefixes; remaining derives only from
+settled exact destination custody. APPLIED keeps the same item through stock
+Release, then the next review advances when the original amount is actually held.
+The common supply planner refills that same personal pocket/account, validates
+actor/item/claims and64item capacity, and may select1..remaining. Attached shared
+loads retain their previous whole-load policy; no schema/save compatibility path
+or resource gift is added. Native transfers already merge existing destinations.
+
+The regression uses actual Borrow->COLD Transfer->APPLIED->Release receipts for
+three2item prefixes, serializes owner events/snapshots, verifies no advance on a
+borrow, duplicate-effect idempotency, original6target, sole pocket and wrong
+actor/item rejection. Native partial provisioning is the next delivery check.
+Shared-planner refill is explicit input policy, enabled by personal transport
+provisioning. Other consumers retain their fresh-destination policy. Focused
+transport lifecycle/recovery/three-prefix receipt tests and packaging pass68s;
+final packaging incorporates the explicit refill policy.

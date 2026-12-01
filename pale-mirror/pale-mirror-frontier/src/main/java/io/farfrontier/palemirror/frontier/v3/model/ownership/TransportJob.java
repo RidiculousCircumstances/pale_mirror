@@ -135,7 +135,8 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
     static void requireProvisionReplacement(ActorContainerItemOrder before, ActorContainerItemOrder after) {
         if (!before.actorId().equals(after.actorId()) || !before.ownerId().equals(after.ownerId()) || after.direction() != ActorContainerItemOrder.Direction.TAKE
                 || !(after.portion() instanceof ActorContainerItemOrder.Portion.Fungible next) || next.claimId().isPresent()
-                || !before.portion().itemKind().equals(next.itemKind()) || before.portion().quantity() != next.quantity()
+                || !before.portion().itemKind().equals(next.itemKind()) || (next.quantity() > before.portion().quantity()
+                    || before.actorSlot() instanceof ActorItemSlot.AttachedStorage && before.portion().quantity() != next.quantity())
                 || !((ActorContainerItemOrder.Portion.Fungible) before.portion()).destinationAccountId().equals(next.destinationAccountId())
                 || !((ActorContainerItemOrder.Portion.Fungible) before.portion()).destinationCustody().equals(next.destinationCustody())
                 || before.actorSlot() instanceof ActorItemSlot.AttachedStorage && !before.actorSlot().equals(after.actorSlot()))

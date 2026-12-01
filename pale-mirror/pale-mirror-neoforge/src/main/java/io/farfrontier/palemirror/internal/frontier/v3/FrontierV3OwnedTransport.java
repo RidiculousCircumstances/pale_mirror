@@ -335,6 +335,8 @@ final class FrontierV3OwnedTransport {
             if (job.phase() != TransportJob.Phase.PROVISIONING || job.item() >= job.supplyOrders().size()) { supplies.clear(); return Optional.empty(); }
             unavailableSupplies.entrySet().removeIf(entry -> entry.getValue() <= level.getGameTime());
             var order = job.supplyOrders().get(job.item()); var stock = bindings.resources().get(owner.owner.subject());
+            int remaining = TransportReview.provisionRemaining(job, stock.state().orElseThrow());
+            if (remaining == 0) return Optional.empty();
             boolean contactRejected = rejectedContact(job, order.actorId(), order.movementOrder(), environment.geometry());
             if (contactRejected) unavailableSupplies.put(order.station(), level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
             if (foodPilot.allowsPickup(owner.owner.world(), order) && TransportReview.currentProvision(job, stock.state().orElseThrow(), order) && !unavailableSupplies.containsKey(order.station())) { supplies.clear(); return Optional.empty(); }
@@ -354,8 +356,8 @@ final class FrontierV3OwnedTransport {
                             passages.addAll(ShipmentEndpointComposition.passages(geometry, source.endpoint()));
                         return member.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, passages))
                                 .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, facts.location().supportingSurface(), passages).forOwnedActor(facts));
-                    }, portion.quantity(), portion.quantity(), unavailableSupplies.keySet(), List.of(), attached,
-                        unavailable, true), level.getGameTime());
+                    }, remaining, attached.isPresent() ? remaining : 1, unavailableSupplies.keySet(), List.of(), attached,
+                        unavailable, true, attached.isEmpty()), level.getGameTime());
             return result.selected().map(FrontierV3OwnedSupplyPlanning.Selection::order);
         }
         void trace(ServerLevel level, TransportOwnerState state) {

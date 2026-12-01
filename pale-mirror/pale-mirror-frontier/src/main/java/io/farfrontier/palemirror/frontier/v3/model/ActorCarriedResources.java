@@ -120,6 +120,19 @@ public final class ActorCarriedResources {
         return !ledger.accounts().containsKey(accountId) && accounts(ledger, actorId).size() < MAX_STACK_ACCOUNTS;
     }
 
+    /** Refill this exact personal account without claiming a second pocket.
+     * A different actor, item, claim or presentation is never a merge target. */
+    public static java.util.Optional<ActorItemSlot> refillSlot(FungibleResourceLedger ledger, SubjectId actor,
+            SubjectId accountId, String item) {
+        var account = ledger.accounts().get(accountId);
+        if (account == null || !account.custody().equals(new ResourceCustody.Actor(actor))
+                || !account.claimQuantities().isEmpty() || !(account.actorPresentation().orElse(null) instanceof ActorItemSlot.Pocket)
+                || account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= MAX_STACK_ITEMS
+                || account.lotQuantities().keySet().stream().anyMatch(id -> !ledger.lots().get(id).itemKind().equals(item)))
+            return java.util.Optional.empty();
+        return account.actorPresentation();
+    }
+
     public static void requireNewAccountCapacity(FungibleResourceLedger ledger, SubjectId actorId, SubjectId accountId) {
         if (!canAddAccount(ledger, actorId, accountId))
             throw new IllegalArgumentException("actor resource account exists or carry capacity is exhausted");

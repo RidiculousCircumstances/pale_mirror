@@ -149,6 +149,7 @@ public final class TransportReview {
                 if (!in.members().get(job.supplyOrders().get(job.item()).actorId()).authority().alive()) return changed(state, job.nextItem(), Optional.empty());
                 var order = job.supplyOrders().get(job.item());
                 var stock = in.stock(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, state.owner().subject()));
+                if (provisionRemaining(job, stock) == 0) return changed(state, job.nextItem(), Optional.empty());
                 return currentProvision(job, stock, order) ? borrow(state, job, in, order) : Optional.empty();
             }
             case RESERVING -> {
@@ -269,6 +270,16 @@ public final class TransportReview {
                         take ? permit.cargoAccount() : fixedAccount, take ? permit.carriedCustody() : fixed, Optional.of(permit.claim().id()), permit.claim().itemKind(), lots),
                 take ? endpoint.pickupPort() : endpoint.receivingPort(), endpoint.station(), slot, job.transition(), 1);
     }
+    /** Progress comes from settled custody, not an attempted pickup or a mutable desired count. */
+    public static int provisionRemaining(TransportJob job, ResourceStockState stock) {
+        var original = job.declaredSupplies().get(job.item());
+        var portion = (ActorContainerItemOrder.Portion.Fungible) original.portion();
+        var held = stock.resources().accounts().get(portion.destinationAccountId());
+        int quantity = held != null && held.custody().equals(portion.destinationCustody()) && held.claimQuantities().isEmpty()
+                && held.lotQuantities().keySet().stream().allMatch(id -> stock.resources().lots().get(id).itemKind().equals(portion.itemKind()))
+                ? held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() : 0;
+        return Math.max(0, original.portion().quantity() - quantity);
+    }
     /** A stale preparation is a reason to choose another actual supply, not to
      * keep borrowing against a vanished lot indefinitely. */
     public static boolean currentProvision(TransportJob job, ResourceStockState stock, ActorContainerItemOrder order) {
@@ -280,13 +291,17 @@ public final class TransportReview {
         // Manifest currency and native source custody are different facts.
         // DETACHED retains saved stock; loading/leases gate the later actual
         // transfer rather than pretending that its provisions disappeared.
-        return source != null && account != null && account.custody().equals(portion.sourceCustody())
+        return order.portion().quantity() <= provisionRemaining(job, stock)
+                && source != null && account != null && account.custody().equals(portion.sourceCustody())
                 && stock.nativeEffects().available(Set.of(account.id(), portion.destinationAccountId()))
                 && FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()))
                 && (order.actorSlot() instanceof ActorItemSlot.AttachedStorage attached
                     ? stock.mobile().get(attached.containerId()) != null && stock.mobile().get(attached.containerId()).actorId().equals(order.actorId())
-                    : order.actorSlot() instanceof ActorItemSlot.Pocket && ActorCarriedResources.canAddAccount(stock.resources(), order.actorId(), portion.destinationAccountId())
-                        && ActorCarriedResources.accounts(stock.resources(), order.actorId()).stream().noneMatch(value -> value.actorPresentation().equals(Optional.of(order.actorSlot()))));
+                    : order.actorSlot() instanceof ActorItemSlot.Pocket && (ActorCarriedResources.canAddAccount(stock.resources(), order.actorId(), portion.destinationAccountId())
+                        && ActorCarriedResources.accounts(stock.resources(), order.actorId()).stream().noneMatch(value -> value.actorPresentation().equals(Optional.of(order.actorSlot())))
+                        || ActorCarriedResources.refillSlot(stock.resources(), order.actorId(), portion.destinationAccountId(), portion.itemKind())
+                            .filter(order.actorSlot()::equals).isPresent()
+                            && stock.resources().accounts().get(portion.destinationAccountId()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum() + portion.quantity() <= ActorCarriedResources.MAX_STACK_ITEMS));
     }
     static Optional<TransportOwnerState.Changed> borrow(TransportOwnerState state, TransportJob job, Input in, ActorContainerItemOrder order) {
         if (!in.members().get(order.actorId()).arrived(order.station())) return Optional.empty();
@@ -363,7 +378,7 @@ public final class TransportReview {
     private static Optional<TransportOwnerState.Changed> transferred(TransportOwnerState state, TransportJob job, ResourceStockChange.Borrow access, boolean applied) {
         var next = job.purchasing() ? job.purchase(Optional.of(job.purchase().orElseThrow().phase(applied ? TransportPurchase.Phase.EXPORTING
                 : TransportPurchase.Phase.CANCELLING, job.purchase().orElseThrow().reviewedAt()))) : job.rest().isPresent() ? job.rest(Optional.empty()) : applied ? switch (job.phase()) {
-            case PROVISIONING -> job.nextItem(); case TAKE -> job.phase(TransportJob.Phase.EXPORTING, job.item()); case PLACE -> job.phase(TransportJob.Phase.RECEIPT, job.item());
+            case PROVISIONING -> job; case TAKE -> job.phase(TransportJob.Phase.EXPORTING, job.item()); case PLACE -> job.phase(TransportJob.Phase.RECEIPT, job.item());
             default -> throw new IllegalArgumentException("transport inventory effect has no retained action");
         } : job;
         return release(state, next, access);
