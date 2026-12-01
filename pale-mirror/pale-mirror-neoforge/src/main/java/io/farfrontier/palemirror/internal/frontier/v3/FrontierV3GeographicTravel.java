@@ -296,7 +296,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         GeographicSurfacePassage straight;
         GeographicPassageDetour detour;
         private final long createdNanos = System.nanoTime();
-        private volatile long slices, checkedColumns, cpuNanos, wallNanos, maximumGapNanos;
+        private volatile long slices, checkedColumns, cpuNanos, wallNanos, maximumGapNanos, completedNanos;
         private long previousSliceEnd = createdNanos;
         private volatile String stage = "QUEUED";
         PassagePreparation(TravelCorridor.Point from,TravelCorridor.Point to) {
@@ -305,7 +305,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         Optional<Optional<TravelCorridor>> advance() {
             long start = System.nanoTime(), cpu = FrontierV3CpuTime.read();
             maximumGapNanos = Math.max(maximumGapNanos, start - previousSliceEnd);
-            try { return advancePortion(); }
+            try {
+                var result = advancePortion();
+                if (result.isPresent()) completedNanos = System.nanoTime();
+                return result;
+            }
             finally {
                 cpuNanos += FrontierV3CpuTime.read() - cpu;
                 previousSliceEnd = System.nanoTime(); wallNanos += previousSliceEnd - start;
@@ -332,7 +336,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             return Map.of("from", from, "to", to, "stage", stage, "slices", slices, "checkedColumns", checkedColumns,
                     "cpuMicros", TimeUnit.NANOSECONDS.toMicros(cpuNanos), "wallMicros", TimeUnit.NANOSECONDS.toMicros(wallNanos),
                     "maximumSliceGapMillis", TimeUnit.NANOSECONDS.toMillis(maximumGapNanos),
-                    "ageMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - createdNanos));
+                    "ageMillis", TimeUnit.NANOSECONDS.toMillis((completedNanos == 0 ? System.nanoTime() : completedNanos) - createdNanos));
         }
     }
     private static GeographicSurfacePassage.Footprint passageKey(TravelCorridor.Point a, TravelCorridor.Point b) {
@@ -403,6 +407,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided, boolean movement, Read read) {
         var imageFuture = image();
+        imageFuture.ifPresent(future -> environment.prioritizePreparation(future, read.urgency));
         read.stage = "IMAGE"; read.currentPassage = null;
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();

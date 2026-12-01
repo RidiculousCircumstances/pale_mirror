@@ -1299,7 +1299,7 @@ Bounded c1c03bce0 functional observation at40TPS: trade10-1/resident10-24 progre
 441columns/429slices, actor still moving. No paid completion;20TPS restored.
 retained-field-trade-native retains exact inputs/results. This cannot be used
 as ordinary-time capacity or a matched performance comparison.
-# Shared forecast execution priority (Dec 1)
+## Shared forecast execution priority (Dec 1)
 
 The7da native observation exposed stopped active journeys: guides1-30 and7-30
 waited on128m continuations for244489ms/342slices/351columnchecks and225035ms/
@@ -1325,3 +1325,14 @@ execution, continued background progress and cancellation returning the original
 combat-planning admission slot. Existing runtime/calculation/geographic tests and
 packaging passed. Native movement and regional renewal after this increment remain
 to be measured on the preserved prepared world.
+
+The compatible c0352ae36 ordinary20TPS observation confirms both formerly stopped
+guides advancing through new geographic legs; no chunks were loaded for them.
+Individual retained passage diagnostics show about2–5seconds CPU and maximum
+between-slice gaps of137–418ms. Their READY/EXHAUSTED age previously kept growing
+after completion, so it cannot be used as completed preparation latency. The
+clock now freezes at the terminal result. Active reads also promote the shared
+initial image producer; otherwise a restart made active routes await an image
+that retained its speculative BACKGROUND class. No new admission is created.
+Compilation and packaged-JAR verification pass. Regional food and paid-trade
+acceptance remain open; movement alone is insufficient.
