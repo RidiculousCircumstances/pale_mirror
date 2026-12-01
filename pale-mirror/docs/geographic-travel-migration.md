@@ -1368,3 +1368,29 @@ This changes pool capacity, not ownership, queues, service weights or writer
 parallelism; the same runtime already supports1–4workers. Additional sampler and
 geometry working images remain per existing worker and require memory monitoring.
 It is not evidence that geometry costs or food balance are solved.
+
+### Temporal bridge starvation during renewal observation
+
+The following ordinary-day observation (288583–313211) harvested1958wheat but
+produced only106bread. A fixed Mossbrook cohort matured, was harvested and
+resown; this is recurrence of field work, not regional food sufficiency.
+Temporal stage adoption stopped around294351 although later physical SUPPLY
+and BAKE observations were still logged. The bridge process remained alive,
+but even its loopback/health timed out.
+
+The worker's thread dump pins the cause to transport: all16virtual-thread
+carriers were blocked inFoodWorker.read -> JDK HTTP FixedLengthInputStream ->
+SocketChannelImpl.read. Around13914additional virtual tasks had no executing
+stack. An incomplete upload had no read deadline and exhausted the shared
+virtual-thread scheduler; it was not waiting for economic resources or a route.
+Raw dumps and ordinary food flows are retained inordinary-mature-cohort.
+
+The bridge now uses at most32platform HTTP handlers, no pending handler queue,
+64connections,2second request-body and5second response deadlines. Temporal
+normal/query RPC deadlines are5seconds; workflow state/identity and stage rules
+are unchanged. The supported JDK21/22 implementation converts maxReqTime and
+maxRspTime from seconds (despite the JDK22 module documentation saying
+milliseconds). The regression opens32incomplete actual TCP uploads, leaves them
+open, and requires server expiry followed by health and a successful complete
+request on the same bridge. Existing workflow/replay tests also pass.
+Native recovery and renewed output after this transport change remain open.

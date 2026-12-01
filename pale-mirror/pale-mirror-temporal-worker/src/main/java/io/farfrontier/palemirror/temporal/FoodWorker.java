@@ -18,6 +18,7 @@ public final class FoodWorker {
     private static final Gson JSON = new Gson();
     public static void main(String[] args) throws Exception {
         var service = WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder()
+                .setRpcTimeout(Duration.ofSeconds(5)).setRpcQueryTimeout(Duration.ofSeconds(5))
                 .setTarget(System.getenv().getOrDefault("PM_TEMPORAL_ADDRESS", "127.0.0.1:7233")).build());
         service.connect(Duration.ofSeconds(30));
         var namespace = System.getenv().getOrDefault("PM_TEMPORAL_NAMESPACE", "pale-mirror-food-pilot");
@@ -33,10 +34,8 @@ public final class FoodWorker {
         var worker = factory.newWorker(TASK_QUEUE);
         worker.registerWorkflowImplementationTypes(BreadWorkflowImpl.class, FieldWorkflowImpl.class);
         factory.start();
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.parseInt(System.getenv().getOrDefault("PM_TEMPORAL_BRIDGE_PORT", "8097"))), 16);
-        var executor = Executors.newVirtualThreadPerTaskExecutor();
-        server.setExecutor(executor);
-        server.createContext("/health", exchange -> respond(exchange, 200, java.util.Map.of("ready", true)));
+        var bridge = createBridge(Integer.parseInt(System.getenv().getOrDefault("PM_TEMPORAL_BRIDGE_PORT", "8097")));
+        var server = bridge.server();
         HttpHandler orders = exchange -> {
             try {
                 if (!exchange.getRequestMethod().equals("POST")) { respond(exchange, 405, "POST required"); return; }
@@ -70,10 +69,31 @@ public final class FoodWorker {
         });
         registerFields(server, client);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            server.stop(0); factory.shutdown(); factory.awaitTermination(15, TimeUnit.SECONDS); executor.close(); service.shutdown();
+            bridge.close(); factory.shutdown(); factory.awaitTermination(15, TimeUnit.SECONDS); service.shutdown();
         }, "pm-food-worker-stop"));
         server.start();
         System.out.println("PM_TEMPORAL_FOOD_READY bridge=" + server.getAddress() + " taskQueue=" + TASK_QUEUE);
+    }
+    /** JDK 21/22 HTTP input reads can pin virtual-thread carriers. Incomplete
+     * uploads must neither exhaust that shared scheduler nor retain a handler
+     * forever. Use bounded platform handlers and the server's socket deadlines.
+     * These properties are seconds in the supported JDK 21/22 implementation. */
+    static Bridge createBridge(int port) throws IOException {
+        System.setProperty("sun.net.httpserver.maxReqTime", "2");
+        System.setProperty("sun.net.httpserver.maxRspTime", "5");
+        System.setProperty("jdk.httpserver.maxConnections", "64");
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 16);
+        var executor = new ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS,
+                new SynchronousQueue<>(), Thread.ofPlatform().name("pm-food-http-", 0).factory());
+        server.setExecutor(executor);
+        server.createContext("/health", exchange -> respond(exchange, 200, java.util.Map.of("ready", true)));
+        return new Bridge(server, executor);
+    }
+    record Bridge(HttpServer server, ExecutorService executor) implements AutoCloseable {
+        @Override public void close() {
+            server.stop(0);
+            executor.shutdownNow();
+        }
     }
     private static void registerFields(HttpServer server, WorkflowClient client) {
         HttpHandler orders = exchange -> {
@@ -104,12 +124,12 @@ public final class FoodWorker {
         return WorkflowOptions.newBuilder().setWorkflowId(id).setTaskQueue(TASK_QUEUE)
                 .setWorkflowIdReusePolicy(io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE).build();
     }
-    private static <T> T read(HttpExchange exchange, Class<T> type) throws IOException {
+    static <T> T read(HttpExchange exchange, Class<T> type) throws IOException {
         byte[] body = exchange.getRequestBody().readNBytes(131073);
         if (body.length > 131072) throw new IllegalArgumentException("request too large");
         return JSON.fromJson(new String(body, StandardCharsets.UTF_8), type);
     }
-    private static void respond(HttpExchange exchange, int status, Object value) throws IOException {
+    static void respond(HttpExchange exchange, int status, Object value) throws IOException {
         var body = JSON.toJson(value).getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(status, body.length);
