@@ -591,3 +591,8 @@ index0/checkpoint0. Local pending plans and negative reuse compare the actual
 owned departure contact. No adjacency, target arrival or physical custody check
 is relaxed. A connected regression covers this edge through route, interruption
 and snapshot; focused checks pass. Native pickup/delivery confirmation is next.
+
+The first-edge view also reports missing geometry for the actual retained
+footprint. A known blocked nominal centre cannot turn a missing neighbouring
+body cell into terminal NO_PATH: the query retains that concrete survey/wakeup.
+The native/current-contact checks remain shared, with no synthetic support.

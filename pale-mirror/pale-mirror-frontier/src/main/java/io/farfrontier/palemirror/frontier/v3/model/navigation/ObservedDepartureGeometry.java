@@ -16,6 +16,7 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     private final NavigationCollisionView collisions;
     private final Object version;
     private final Optional<PedestrianGeometryRevision> revision;
+    private volatile Set<BlockPosition> missingContact;
     public ObservedDepartureGeometry(ProfiledPedestrianGeometry delegate,UnitNavigationProfile profile,ActorDeparturePose pose) {
         this(delegate, profile, Objects.requireNonNull(pose).contact(), pose);
     }
@@ -41,6 +42,21 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     private SurfaceAnchor origin(){return contact.support();}
     private boolean valid(){return bounds().contains(origin().support()) && delegate.knowsSupport(origin())
             && !delegate.supportExcluded(origin()) && NavigationBodyGeometry.supports(collisions,profile,contact);}
+    /** Missing facts belong to the actual footprint, not the blocked centred
+     * alternative. Its refusal must wake when these columns become known. */
+    private Set<BlockPosition> missingContact() {
+        var retained = missingContact;
+        if (retained != null) return retained;
+        var missing = new LinkedHashSet<BlockPosition>();
+        NavigationBodyGeometry.supports(position -> {
+            var cell = collisions.cell(position);
+            if (cell.isEmpty()) missing.add(position);
+            return cell;
+        }, profile, contact);
+        var result = Set.copyOf(missing);
+        missingContact = result;
+        return result;
+    }
     @Override public Object version(){return version;}
     @Override public Optional<PedestrianGeometryRevision> regionalRevision(){return revision;}
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return delegate.knownRegionCoverage(); }
@@ -52,8 +68,8 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     @Override public boolean supportExcluded(SurfaceAnchor p){return delegate.supportExcluded(p);}
     @Override public boolean blockKnown(BlockPosition p){return delegate.blockKnown(p);}
     @Override public Optional<NavigationCollisionView> collisions(){return delegate.collisions();}
-    @Override public boolean clearanceKnown(SurfaceAnchor p){return delegate.clearanceKnown(p);}
-    @Override public Set<BlockPosition> missingGeometry(SurfaceAnchor p){return delegate.missingGeometry(p);}
+    @Override public boolean clearanceKnown(SurfaceAnchor p){return p.equals(origin()) ? missingContact().isEmpty() : delegate.clearanceKnown(p);}
+    @Override public Set<BlockPosition> missingGeometry(SurfaceAnchor p){return p.equals(origin()) ? missingContact() : delegate.missingGeometry(p);}
     @Override public boolean blocked(SurfaceAnchor p){return p.equals(origin())?!valid():delegate.blocked(p);}
     @Override public boolean clearBody(SurfaceAnchor p){return p.equals(origin())?valid():delegate.clearBody(p);}
     @Override public boolean supportAvailable(SurfaceAnchor p){return p.equals(origin())?valid():delegate.supportAvailable(p);}

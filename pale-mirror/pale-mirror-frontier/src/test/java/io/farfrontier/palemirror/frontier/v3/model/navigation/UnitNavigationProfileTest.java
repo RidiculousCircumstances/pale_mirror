@@ -48,6 +48,9 @@ class UnitNavigationProfileTest {
                     UnitNavigationProfile.VILLAGER, pose);
             assertTrue(changed.blocked(origin), "changed or unknown current footprint invalidates the old pose");
             assertFalse(changed.canTraverse(origin, east));
+            assertEquals(!unknown, changed.clearanceKnown(origin), "unknown actual footprint is a wait, not a known blocked centre");
+            if (unknown) assertTrue(changed.missingGeometry(origin).contains(new BlockPosition(1, 65, 0)),
+                    "the missing first-edge fact must have a concrete survey wakeup");
         }
     }
     private static ProfiledPedestrianGeometry fenceDepartureGeometry(Optional<BlockPosition> changed, boolean unknown) {
