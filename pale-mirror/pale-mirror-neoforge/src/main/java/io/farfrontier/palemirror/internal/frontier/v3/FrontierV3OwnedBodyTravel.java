@@ -78,7 +78,7 @@ final class FrontierV3OwnedBodyTravel {
             return new Route(goal, List.of(), profile, Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.of(wait), Optional.empty());
         }
     }
-    private record Blocked(FrontierV3OwnedRouteRejection rejection, String reason) { }
+    private record Blocked(FrontierV3OwnedRouteRejection rejection, String reason, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact) { }
     private final FrontierV3ResidentOwners.ResidentHandle resident;
     private final FrontierV3OwnedBodyConfirmation confirmation;
     private final Source source;
@@ -89,6 +89,7 @@ final class FrontierV3OwnedBodyTravel {
     private CompletableFuture<PreparedNavigationGeometry.Image> preparingGeometry;
     private Goal retained;
     private SurfaceAnchor preparationOrigin;
+    private io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact preparationContact;
     private MovementOrder travellingGoal;
     private Blocked blocked;
     private boolean waiting;
@@ -204,13 +205,14 @@ final class FrontierV3OwnedBodyTravel {
             // releasing ownership. Do not start the obsolete remainder again.
             clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
         }
-        if (blocked != null && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, Optional.of(selected.knowledge()))) {
+        if (blocked != null && blocked.contact().equals(body.location().contact()) && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, Optional.of(selected.knowledge()))) {
             gate = blocked.rejection().failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
         }
         blocked = null;
         var origin = body.location().supportingSurface();
         if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order())
-                || retained.urgency() != selected.urgency() || !origin.equals(preparationOrigin))) { goalRejections++; clear(); }
+                || retained.urgency() != selected.urgency() || !origin.equals(preparationOrigin)
+                || !speculative && !body.location().contact().equals(preparationContact))) { goalRejections++; clear(); }
         routeKey(state);
         if (forecastWait != null) {
             if (forecastWait.dependency.filter(value -> !value.isDone()).isPresent()) { gate = "WAITING_GEOGRAPHIC_FORECAST"; return true; }
@@ -303,7 +305,7 @@ final class FrontierV3OwnedBodyTravel {
             }
             if (route.path().isEmpty()) {
                 clear(); var rejection = failed.orElseThrow(); var failure = rejection.failure();
-                blocked = new Blocked(rejection, route.reason());
+                blocked = new Blocked(rejection, route.reason(), body.location().contact());
                 if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT)
                     resident.rejectedRoute(rejection);
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
@@ -402,6 +404,7 @@ final class FrontierV3OwnedBodyTravel {
         preparationPasses = 0;
         preparationStage = "QUEUED";
         preparationOrigin = origin;
+        preparationContact = location.contact();
         speculative = vacancy.isEmpty();
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
         var geographic = geographicRead;
@@ -460,6 +463,6 @@ final class FrontierV3OwnedBodyTravel {
         preparingGeometry = null;
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
         admittedPassages = null; approachRecovery.clear(); geographicRead = new FrontierV3GeographicTravel.Read();
-        preparation = null; retained = null; preparationOrigin = null; key = null; waiting = false; speculative = false; forecastWait = null;
+        preparation = null; retained = null; preparationOrigin = null; preparationContact = null; key = null; waiting = false; speculative = false; forecastWait = null;
     }
 }

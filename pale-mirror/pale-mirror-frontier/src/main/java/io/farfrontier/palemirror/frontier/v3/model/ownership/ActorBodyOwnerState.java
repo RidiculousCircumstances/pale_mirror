@@ -19,7 +19,11 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             var journey = travel.orElseThrow().journey();
             if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney geographic)
                 return new ActorBodyPose.Transit(geographic.pointAt(tick), geographic.paused());
-            var surface = ((io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute) journey).surfaceAt(tick);
+            var local = (io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute) journey;
+            // The graph's semantic origin may be an edge support. Until the
+            // first actual step, the owned fractional contact remains the pose.
+            if (local.indexAt(tick) == 0) return new ActorBodyPose.Supported(body.location().contact());
+            var surface = local.surfaceAt(tick);
             return new ActorBodyPose.Supported(new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(surface, surface.x() + .5, surface.y() + 1, surface.z() + .5));
         }
         return new ActorBodyPose.Supported(body.location().contact());

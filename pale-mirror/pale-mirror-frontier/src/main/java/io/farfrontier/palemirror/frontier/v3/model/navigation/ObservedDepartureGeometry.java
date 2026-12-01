@@ -8,30 +8,39 @@ import java.util.*;
 /** One outward first edge from a real supported pose. The underlying graph and
  * centred station policy remain authoritative everywhere else. */
 public final class ObservedDepartureGeometry implements PedestrianRouteGeometry {
-    private record Version(Object geometry,ActorDeparturePose pose) { }
-    private record Region(Object previous,ActorDeparturePose pose) { }
+    private record Version(Object geometry,Object evidence) { }
+    private record Region(Object previous,Object evidence) { }
     private final ProfiledPedestrianGeometry delegate;
     private final UnitNavigationProfile profile;
-    private final ActorDeparturePose pose;
+    private final NavigationContact contact;
     private final NavigationCollisionView collisions;
     private final Object version;
     private final Optional<PedestrianGeometryRevision> revision;
     public ObservedDepartureGeometry(ProfiledPedestrianGeometry delegate,UnitNavigationProfile profile,ActorDeparturePose pose) {
-        this.delegate=Objects.requireNonNull(delegate);this.profile=Objects.requireNonNull(profile);this.pose=Objects.requireNonNull(pose);
-        collisions=delegate.collisions().orElseThrow();version=new Version(delegate.version(),pose);
+        this(delegate, profile, Objects.requireNonNull(pose).contact(), pose);
+    }
+    /** A model-owned contact carries no native lease or observation epoch.
+     * It receives the same current support/clearance/sweep checks as a physical departure. */
+    public ObservedDepartureGeometry(ProfiledPedestrianGeometry delegate, UnitNavigationProfile profile, NavigationContact contact) {
+        this(delegate, profile, contact, contact);
+    }
+    private ObservedDepartureGeometry(ProfiledPedestrianGeometry delegate, UnitNavigationProfile profile,
+            NavigationContact contact, Object evidence) {
+        this.delegate=Objects.requireNonNull(delegate);this.profile=Objects.requireNonNull(profile);this.contact=Objects.requireNonNull(contact);
+        collisions=delegate.collisions().orElseThrow();version=new Version(delegate.version(),evidence);
         revision=delegate.regionalRevision().map(base->{
             var updates=new HashMap<PedestrianGeometryRevision.Region,Optional<Object>>();
             for(int dx:new int[]{-1,0,1})for(int dz:new int[]{-1,0,1}) {
                 var region=new PedestrianGeometryRevision.Region((origin().x()+dx)>>4,(origin().z()+dz)>>4);
-                updates.put(region,Optional.of(new Region(base.at(region.x(),region.z()),pose)));
+                updates.put(region,Optional.of(new Region(base.at(region.x(),region.z()),evidence)));
             }
-            return new PedestrianGeometryRevision(new Version(base.scope(),pose),base.geometryScope(),base.baseline(),
+            return new PedestrianGeometryRevision(new Version(base.scope(),evidence),base.geometryScope(),base.baseline(),
                     ImmutableRegionMap.copyOf(base.revisions()).with(updates)).publishedAt(base.publicationOrder());
         });
     }
-    private SurfaceAnchor origin(){return pose.contact().support();}
+    private SurfaceAnchor origin(){return contact.support();}
     private boolean valid(){return bounds().contains(origin().support()) && delegate.knowsSupport(origin())
-            && !delegate.supportExcluded(origin()) && NavigationBodyGeometry.supports(collisions,profile,pose.contact());}
+            && !delegate.supportExcluded(origin()) && NavigationBodyGeometry.supports(collisions,profile,contact);}
     @Override public Object version(){return version;}
     @Override public Optional<PedestrianGeometryRevision> regionalRevision(){return revision;}
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return delegate.knownRegionCoverage(); }
@@ -57,6 +66,6 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
         if(!from.equals(origin()))return delegate.canTraverse(from,to);
         if(!valid() || Math.abs((long)from.x()-to.x())+Math.abs((long)from.z()-to.z())!=1
                 || !bounds().contains(to.support()) || !delegate.knowsSupport(to) || delegate.blocked(to))return false;
-        return delegate.canDepart(pose.contact(),to);
+        return delegate.canDepart(contact,to);
     }
 }

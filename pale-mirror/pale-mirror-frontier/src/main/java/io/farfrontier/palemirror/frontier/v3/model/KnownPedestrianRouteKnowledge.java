@@ -22,7 +22,10 @@ import java.util.Set;
 /** One read-only known-geometry policy for pedestrian routes and typed area overlays. */
 public final class KnownPedestrianRouteKnowledge {
     private final Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose;
-    private final Map<Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose>,KnownPedestrianRouteKnowledge> poseViews=new LinkedHashMap<>();
+    private final Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> coldContact;
+    private record Departure(Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> nativePose,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> modelContact) { }
+    private final Map<Departure,KnownPedestrianRouteKnowledge> poseViews=new LinkedHashMap<>();
     /** Computing-thread scratch only: an advisory snapshot must never replace the owner's
      * geometry basis or evict its route views. Every returned view remains immutable and
      * region proofs compare actual facts across threads, not this cache's identity. */
@@ -156,7 +159,7 @@ public final class KnownPedestrianRouteKnowledge {
             java.util.Map<TerrainColumn, List<SurfaceAnchor>> overlay, Set<BlockPosition> raisedDepartureSupports,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision capturedGround) {
         this.bootstrap = bootstrap;
-        this.departurePose=Optional.empty();
+        this.departurePose=Optional.empty();this.coldContact=Optional.empty();
         this.hard = RegionalBlockSet.copyOf(hard);
         this.raisedDepartureSupports = Set.copyOf(raisedDepartureSupports);
         this.surveyed = access.surface(); this.accessRestrictions = access.restrictions();
@@ -170,7 +173,7 @@ public final class KnownPedestrianRouteKnowledge {
 
     private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,
             UnitNavigationProfile profile) {
-        this.departurePose=source.departurePose;
+        this.departurePose=source.departurePose;this.coldContact=source.coldContact;
         this.bootstrap = source.bootstrap; this.hard = source.hard; this.raisedDepartureSupports = source.raisedDepartureSupports;
         this.surveyed = source.surveyed; this.accessRestrictions = source.accessRestrictions; this.scopeKey = source.scopeKey; this.overlay = source.overlay;
         this.capturedGround = source.capturedGround;
@@ -179,7 +182,7 @@ public final class KnownPedestrianRouteKnowledge {
         this.geometry = restrict(profiled(terrainGeometry));
     }
     private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,Set<ServiceAccessBoundary> boundaries) {
-        this.departurePose=source.departurePose;
+        this.departurePose=source.departurePose;this.coldContact=source.coldContact;
         this.bootstrap=source.bootstrap;this.hard=source.hard;this.raisedDepartureSupports=source.raisedDepartureSupports;
         this.surveyed=source.surveyed;this.accessRestrictions=source.accessRestrictions;this.scopeKey=source.scopeKey;this.overlay=source.overlay;
         this.capturedGround=source.capturedGround;this.terrainGeometry=source.terrainGeometry;this.profile=source.profile;
@@ -199,7 +202,7 @@ public final class KnownPedestrianRouteKnowledge {
     public KnownPedestrianRouteKnowledge forActor(FrontierWorldState state, SubjectId actorId) {
         var actor = Objects.requireNonNull(state.actorLocations().get(actorId), "navigation actor declaration");
         actor.departurePose().ifPresent(pose->{if(!pose.body().actorId().equals(actorId))throw new IllegalArgumentException("foreign actor departure pose");});
-        return forProfile(actor.navigationProfile()).withDeparturePose(actor.departurePose());
+        return forProfile(actor.navigationProfile()).withDeparture(actor.departurePose(), actor.coldContact());
     }
     /** Current owned contact is bound after reusable geometry; geometry freshness alone cannot retain an old pose. */
     public KnownPedestrianRouteKnowledge forOwnedActor(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts facts) {
@@ -210,22 +213,25 @@ public final class KnownPedestrianRouteKnowledge {
                     pose.requireActor(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(facts.actorId(), binding.authorityEpoch()),
                             facts.location().body(), true));
         });
-        return forProfile(facts.location().navigationProfile()).withDeparturePose(facts.location().departurePose());
+        return forProfile(facts.location().navigationProfile()).withDeparture(facts.location().departurePose(), facts.location().coldContact());
     }
-    private synchronized KnownPedestrianRouteKnowledge withDeparturePose(
-            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
-        if(departurePose.equals(pose))return this;
-        var retained=poseViews.get(pose);if(retained!=null)return retained;
-        var result=new KnownPedestrianRouteKnowledge(this,pose);
+    private synchronized KnownPedestrianRouteKnowledge withDeparture(
+            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> contact) {
+        if(departurePose.equals(pose) && coldContact.equals(contact))return this;
+        var key=new Departure(pose,contact);
+        var retained=poseViews.get(key);if(retained!=null)return retained;
+        var result=new KnownPedestrianRouteKnowledge(this,pose,contact);
         if(poseViews.size()>=32)poseViews.remove(poseViews.keySet().iterator().next());
-        poseViews.put(pose,result);return result;
+        poseViews.put(key,result);return result;
     }
     private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,
-            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
+            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> contact) {
         bootstrap=source.bootstrap;hard=source.hard;raisedDepartureSupports=source.raisedDepartureSupports;
         surveyed=source.surveyed;accessRestrictions=source.accessRestrictions;scopeKey=source.scopeKey;overlay=source.overlay;
         capturedGround=source.capturedGround;terrainGeometry=source.terrainGeometry;profile=source.profile;
-        outwardBoundaries=source.outwardBoundaries;departurePose=pose;geometry=restrict(profiled(terrainGeometry));
+        outwardBoundaries=source.outwardBoundaries;departurePose=pose;coldContact=contact;geometry=restrict(profiled(terrainGeometry));
     }
     public synchronized KnownPedestrianRouteKnowledge forProfile(UnitNavigationProfile requested) {
         Objects.requireNonNull(requested);
@@ -246,7 +252,9 @@ public final class KnownPedestrianRouteKnowledge {
         if(profile==null)return terrain;
         var bound=new io.farfrontier.palemirror.frontier.v3.model.navigation.ProfiledPedestrianGeometry(terrain, profile, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard));
         return departurePose.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(pose->
-                new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,pose)).orElse(bound);
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,pose))
+                .orElseGet(() -> coldContact.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(contact ->
+                        new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,contact)).orElse(bound));
     }
 
     public static List<SurfaceAnchor> path(FrontierWorldState state, SubjectId settlementId,

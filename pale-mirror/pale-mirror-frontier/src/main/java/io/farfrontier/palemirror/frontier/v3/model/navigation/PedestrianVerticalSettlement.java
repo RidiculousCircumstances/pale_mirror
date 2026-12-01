@@ -50,12 +50,11 @@ public final class PedestrianVerticalSettlement {
      * Preserve exact sub-cell contact while it still fits the current terrain. */
     public static Optional<SurfaceAnchor> confirmed(ActorLocation location, PedestrianRouteGeometry geometry) {
         var result = confirmed(location.body(), geometry, location.navigationProfile());
-        return result.filter(ignored -> location.departurePose().map(pose -> {
-            var contact = pose.contact();
-            return geometry.clearanceKnown(contact.support()) && geometry.collisions().filter(view ->
-                    NavigationBodyGeometry.contacts(view, contact.support(), location.navigationProfile(),
-                            contact.x() - contact.support().x(), contact.z() - contact.support().z()).stream()
-                            .noneMatch(current -> Math.abs(current.feetY() - contact.feetY()) < 0.00001)).isPresent();
-        }).orElse(true));
+        if (location.departurePose().isEmpty() && location.coldContact().isEmpty()) return result;
+        var contact = location.contact();
+        return result.filter(ignored -> geometry.clearanceKnown(contact.support()) && geometry.collisions().filter(view ->
+                NavigationBodyGeometry.contacts(view, contact.support(), location.navigationProfile(),
+                        contact.x() - contact.support().x(), contact.z() - contact.support().z()).stream()
+                        .noneMatch(current -> Math.abs(current.feetY() - contact.feetY()) < 0.00001)).isPresent());
     }
 }

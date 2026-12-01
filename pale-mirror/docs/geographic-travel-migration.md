@@ -573,3 +573,21 @@ A saved-native-MCA probe of(192,6208)→(192,6080),8block lattice/bbox+64,
 full1.5swept footprints, found no dry bypass after399reachable vertices and
 16,707unique columns, with no missing chunks. This limited negative does not
 justify a new curved-connector mechanism or prove global disconnection.
+
+
+The completed ordinary48,246tick window harvested2782wheat/used3204, produced1068
+bread/consumed1076; wheat stock1244→819,bread30→23,165/330hungry,no newpaid sales.
+This still fails renewable economy acceptance. A later100TPSfunctional choice
+capture was stopped on pack5's exact local NO_PATH near pickup;20TPSwasrestored.
+
+That failure exposed a common handoff defect: geographical landing retains a
+NavigationContact, but forOwnedActor/forActor formerly bound only native departurePose.
+A wide body was routed from the support's centred cell rather than its confirmed
+feet pose. Both evidence forms now use the existing outward-first-edge geometry,
+with current full-footprint support/clearance/sweep validation and distinct cache
+identities. Model contacts create no native epoch or lease. The vertical-settlement
+guard also preserves a valid COLDcontact, and body poseAt retains it through local
+index0/checkpoint0. Local pending plans and negative reuse compare the actual
+owned departure contact. No adjacency, target arrival or physical custody check
+is relaxed. A connected regression covers this edge through route, interruption
+and snapshot; focused checks pass. Native pickup/delivery confirmation is next.

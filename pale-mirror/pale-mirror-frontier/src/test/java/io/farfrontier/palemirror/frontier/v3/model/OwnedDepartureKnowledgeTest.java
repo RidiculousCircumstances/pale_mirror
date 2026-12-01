@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,4 +102,61 @@ class OwnedDepartureKnowledgeTest {
                 Optional.of(new ActorDeparturePose(new ActorBodyId(actor, 2), pose.contact())));
         assertThrows(IllegalArgumentException.class, () -> geometry.forOwnedActor(new ActorActuationFacts(world, actor, stale, binding, Optional.empty(), false)));
     }
+    @Test void coldWideContactCanLeaveAndCheckpointWithoutRecenteringOrInventingNativeEvidence() {
+        var world = new WorldId("frontier:cold-wide-contact");
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 140L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var bounds = state.bootstrap().bounds();
+        var start = SurfaceAnchor.at(bounds.minX() + 16, state.bootstrap().terrain().baselineSupportY(), bounds.minZ() + 16);
+        var target = SurfaceAnchor.at(start.x() + 1, start.y(), start.z());
+        var samples = new HashMap<BlockPosition, NavigationObservation>();
+        for (int dx = -2; dx <= 3; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 0; dy <= 4; dy++)
+            samples.put(start.support().offset(dx, dy, dz), NavigationObservation.known(dy == 0 ? NavigationCell.SOLID : NavigationCell.AIR));
+        samples.put(start.support().offset(0, 1, 0), NavigationObservation.known(new NavigationCell(
+                new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, .4, .625, 1))), true)));
+        state = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(0, samples)));
+        var actor = new SubjectId("pack:cold-contact");
+        var contact = new NavigationContact(start, start.x() + 1.15, start.y() + 1, start.z() + .5);
+        var location = ActorLocation.standingOn(start, ActorKind.PACK_ANIMAL, UnitNavigationProfile.DONKEY).withColdContact(contact);
+        var facts = new ActorActuationFacts(world, actor, location, Optional.empty(), Optional.empty(), false);
+        var base = KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(UnitNavigationProfile.DONKEY);
+        var duty = new SubjectId("transport:cold-contact");
+        var order = new MovementOrder(duty, actor, 1, 1, List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> base.path(start, order));
+        assertTrue(PedestrianVerticalSettlement.confirmed(location.body(), base.geometry(), location.navigationProfile()).isPresent(),
+                "the nominal cell alone would incorrectly settle the body onto the higher partial block");
+        var owned = base.forOwnedActor(facts);
+        assertTrue(PedestrianVerticalSettlement.confirmed(location, base.geometry()).isEmpty(), "the current exact contact is already valid");
+        var route = owned.path(start, order);
+        assertEquals(List.of(start, target), route);
+        assertFalse(owned.clearStation(start), "a departure is not a centred receiving station");
+        var centred = new ActorActuationFacts(world, actor, ActorLocation.standingOn(start, ActorKind.PACK_ANIMAL, UnitNavigationProfile.DONKEY),
+                Optional.empty(), Optional.empty(), false);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> owned.forOwnedActor(centred).path(start, order),
+                "a cached contact cannot survive removal of its owner fact");
+        var unknown = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry()
+                .observe(1, Map.of(start.support().offset(1, 1, 0), NavigationObservation.unavailable(NavigationObservation.Kind.CHUNK_UNAVAILABLE)))));
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> KnownPedestrianRouteKnowledge.forFrontier(unknown)
+                .forOwnedActor(facts).path(start, order), "a retained COLD pose cannot supply missing current footprint geometry");
+        var bodyOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, location, FencedRecoveryState.empty()), Optional.empty());
+        var controller = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.TRANSPORT, duty);
+        var request = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, duty, ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(request, request.successor());
+        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var travel = new ActorColdTravel(grant, new TimedKnownRoute(order, route, 100, 4, grant.execution().generation()), vacancy);
+        body = body.apply(new ActorBodyOwnerEvent(bodyOwner, UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), bounds);
+        body = io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec.snapshot(body));
+        assertEquals(contact, ((ActorBodyPose.Supported) body.poseAt(100)).contact());
+        assertEquals(contact, ((ActorBodyPose.Supported) body.poseAt(103)).contact());
+        assertEquals(target.x() + .5, body.poseAt(104).point().x());
+        body = body.apply(new ActorBodyOwnerEvent(bodyOwner, UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.TravelCheckpointed(travel, 103, 0)), bounds);
+        assertEquals(contact, body.body().location().contact());
+        assertTrue(body.body().location().departurePose().isEmpty());
+    }
+
 }
