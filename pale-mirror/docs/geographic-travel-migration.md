@@ -652,3 +652,26 @@ removed. Native compilation passed; no new mechanism-only test was introduced.
 The deployed mission-food slice already shows no home meal plan for the exact
 crew and no pending detailed queries longer than256blocks in the observed cut;
 paid delivery and full regional stability remain open.
+
+
+## Enforce the existing CPU grant between batch members
+
+Pekko's owner Run bound one CPU lease around an entire staged batch, but started
+every Work even after the lease expired. Each handler's guaranteed first algorithm
+checkpoint then bypassed that enclosing lease again. Charging debt at Finished
+protected later fairness but did not bound this uninterrupted burst.
+The worker now checks the same lease before starting another member, guarantees
+one attempt, and retains the unstarted tail ahead of already-yielded members.
+Admission/cancellation and inFlight still settle only through the existing Work
+and Finished protocol. No pool, urgency class, owner vote or arbitration change.
+One indivisible expensive handler can still overrun; this is not preemption.
+
+Actual Pekko regressions check another owner's service before a large expensive
+batch finishes, cancelled unstarted work, and progress past a yielding prefix.
+The old cross-handler memo test was narrowed to its valid within-handler scope:
+a legal CPU yield need not preserve one thread-local memo across handlers.
+All23runtime checks pass (batch-cpu-check-fixed.log); the initial failure was a
+test-side argument-evaluation race, fixed by waiting before reading its witness.
+An ordinary20TPS native control JFR is retained at mission-food-native/
+ordinary-batch-control.jfr. Native latency improvement and paid terminal delivery
+are still unproved until the combined increment is installed and observed.

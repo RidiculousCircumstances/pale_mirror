@@ -268,27 +268,77 @@ class FrontierV3PekkoRuntimeTest {
             assertEquals(2, second.get(3, TimeUnit.SECONDS));
         } finally { release.countDown(); }
     }
-    @Test void oneOwnerBatchReusesExactImmutableBranchesWithoutPublishingDecisions() throws Exception {
+    @Test void anOwnerBatchCannotSpendANewLeaseForEveryMemberBeforeServingAnotherOwner() throws Exception {
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var completed=new AtomicInteger();
+        var cancelledRan=new AtomicBoolean();var results=new java.util.ArrayList<CompletableFuture<Integer>>();
+        try(var runtime=new FrontierV3PekkoRuntime(1)) {
+            try(var turn=runtime.openDispatchTurn()) {
+                for(int i=0;i<32;i++) {
+                    int index=i;var result=new CompletableFuture<Integer>();results.add(result);
+                    runtime.queuedAdvice(owner("large-batch"),ScheduledExecutionUrgency.ORDINARY,result,()->{
+                        spendOrdinaryLease();
+                        if(index==0) {
+                            entered.countDown();
+                            try{assertTrue(release.await(3,TimeUnit.SECONDS));}catch(InterruptedException failure){throw new AssertionError(failure);}
+                        }
+                        if(index==1)cancelledRan.set(true);
+                        completed.incrementAndGet();result.complete(index);
+                    }).orElseThrow();
+                }
+            }
+            assertTrue(entered.await(3,TimeUnit.SECONDS));
+            results.get(1).cancel(false);
+            var other=new CompletableFuture<Integer>();
+            runtime.queuedAdvice(owner("other-batch"),ScheduledExecutionUrgency.ORDINARY,other,()->other.complete(completed.get())).orElseThrow();
+            // The separate executor fences coordinator admission while the owner
+            // worker is held; this is not a timing assumption about mailbox delivery.
+            var admitted=new FutureTask<>(()->1);assertTrue(runtime.critical(admitted));admitted.get(3,TimeUnit.SECONDS);
+            release.countDown();
+            assertTrue(other.get(3,TimeUnit.SECONDS)<31,"the other owner must run before the entire expensive batch finishes");
+            for(int i=0;i<results.size();i++)if(i!=1)assertEquals(i,results.get(i).get(3,TimeUnit.SECONDS));
+            assertFalse(cancelledRan.get());assertEquals(31,completed.get());
+        }finally{release.countDown();}
+    }
+    @Test void yieldingPrefixCannotStarveUnstartedMembersAfterTheCpuCut() throws Exception {
+        var lastRan=new AtomicBoolean();var first=new CompletableFuture<Integer>();var second=new CompletableFuture<Integer>();var last=new CompletableFuture<Integer>();
+        try(var runtime=new FrontierV3PekkoRuntime(1)) {
+            try(var turn=runtime.openDispatchTurn()) {
+                runtime.queuedAdvice(owner("rotating-batch"),ScheduledExecutionUrgency.ORDINARY,first,()->{
+                    spendOrdinaryLease();if(lastRan.get())first.complete(1);
+                }).orElseThrow();
+                runtime.queuedAdvice(owner("rotating-batch"),ScheduledExecutionUrgency.ORDINARY,second,()->{
+                    spendOrdinaryLease();if(lastRan.get())second.complete(2);
+                }).orElseThrow();
+                runtime.queuedAdvice(owner("rotating-batch"),ScheduledExecutionUrgency.ORDINARY,last,()->{
+                    lastRan.set(true);last.complete(3);
+                }).orElseThrow();
+            }
+            assertEquals(3,last.get(3,TimeUnit.SECONDS));
+            assertEquals(1,first.get(3,TimeUnit.SECONDS));assertEquals(2,second.get(3,TimeUnit.SECONDS));
+        }
+    }
+    private static void spendOrdinaryLease() {
+        long began=FrontierV3CpuTime.read();
+        while(FrontierV3CpuTime.read()-began<CpuServiceScheduler.Service.ORDINARY.sliceNanos()*2)Thread.onSpinWait();
+    }
+    @Test void oneHandlerReusesExactImmutableBranchesWithoutPublishingDecisions() throws Exception {
         var view = new io.farfrontier.palemirror.frontier.v3.model.ImmutableInputView<Object>();
         var a = new Object(); var b = new Object(); var computes = new AtomicInteger();
         var firstValue = new AtomicReference<Object>();
         try (var runtime = new FrontierV3PekkoRuntime(2)) {
             var first = new FutureTask<>(() -> {
                 firstValue.set(view.get(java.util.List.of(a), () -> { computes.incrementAndGet(); return new Object(); }));
-                return view.get(java.util.List.of(b), () -> { computes.incrementAndGet(); return new Object(); });
+                view.get(java.util.List.of(b), () -> { computes.incrementAndGet(); return new Object(); });
+                return view.get(java.util.List.of(a), () -> { computes.incrementAndGet(); return new Object(); });
             });
-            var second = new FutureTask<>(() -> view.get(java.util.List.of(a),
-                    () -> { computes.incrementAndGet(); return new Object(); }));
             try (var turn = runtime.openDispatchTurn()) {
                 runtime.advice(owner("one"), first).orElseThrow();
-                runtime.advice(owner("one"), second).orElseThrow();
-                assertFalse(first.isDone()); assertFalse(second.isDone());
+                assertFalse(first.isDone());
                 assertThrows(IllegalStateException.class, runtime::openDispatchTurn);
             }
-            first.get(3, TimeUnit.SECONDS);
-            assertSame(firstValue.get(), second.get(3, TimeUnit.SECONDS));
-            assertEquals(2, computes.get(), "A->B->A uses exact inputs retained across this owner batch");
-            assertEquals(1, runtime.batches()); assertEquals(2, runtime.batchedCalculations());
+            var result = first.get(3, TimeUnit.SECONDS);
+            assertSame(firstValue.get(), result);
+            assertEquals(2, computes.get(), "A->B->A uses exact inputs retained in this handler's planning scope");
         }
     }
     @Test void closingAnEpochCancelsStagedBatchAndOldTurnCannotFlushANewTurn() {

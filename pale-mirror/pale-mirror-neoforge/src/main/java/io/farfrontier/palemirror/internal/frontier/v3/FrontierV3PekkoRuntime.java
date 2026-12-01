@@ -219,7 +219,22 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                                     var ordered=new ArrayList<>(run.dispatch().work());
                                     // Each batch has one declared CPU urgency; reserve rights
                                     // do not change its CPU class or owner serialization.
-                                    for(var work:ordered)if(work.run())unfinished.add(work);
+                                    var yielded=new ArrayList<Work>();
+                                    int next=0;
+                                    while(next<ordered.size()) {
+                                        // Each handler guarantees its first algorithm checkpoint.
+                                        // That guarantee cannot renew the enclosing batch's CPU
+                                        // lease for every additional handler in the same Run.
+                                        if(next>0 && FrontierV3CpuTime.read()-began>=run.lease().request().service().sliceNanos()) {
+                                            unfinished.addAll(ordered.subList(next,ordered.size()));
+                                            break;
+                                        }
+                                        var work=ordered.get(next++);
+                                        if(work.run())yielded.add(work);
+                                    }
+                                    // Never replay a yielding prefix ahead of members that
+                                    // have not received their first attempt yet.
+                                    unfinished.addAll(yielded);
                                     return true;
                                 });
                             } finally {
