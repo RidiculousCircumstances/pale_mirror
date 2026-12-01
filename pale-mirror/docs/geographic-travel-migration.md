@@ -1254,3 +1254,31 @@ this change is not yet measured. The five-minute Redwillow capture is complete:
 19546events, start/end, no internal loss; the west oven received fuel, completed
 its old batch and began seven more bread. A transient empty worker snapshot was
 not a persistent admission failure. Ordinary regional renewal remains in flight.
+
+### Ordinary renewable window and the next commercial boundary
+
+Current-world207232ce0 ordinary20TPS window1698294->1746750 (48456ticks):
+3105wheat harvested,3222observed production input,1074bread produced/1028eaten.
+Household maintenance667bread/day; hungry199->149. Grain1532->1394; bread1->54.
+Not sustained balance. Seven generic observer_overrun gaps mix snapshot/event
+loss; grain reconciles with a21unit discrepancy, so do not claim exact flow
+completeness. combined-column-renewal/result.json retains all12 graphs/cuts.
+New paid trade5-5: one iron_arrowhead6->5,71645724raw, tick1734601;
+buyer FINANCE_SETTLE and RETURNING confirmed. This is not a food trade claim.
+
+Complete Southgate trace2486bdeb:4411events, no internal loss;23FOOD_STOCK,
+18minimumNO_TRANSPORT,18PACK_REQUIRED,74DEFERREDvaluations,2unfundedfreight.
+Viable pack fuel trip requires12bread/123088ticks while home has0food,416wheat,
+8planks,100mfreecash. The current provisionTarget is extra demand only, selected
+as minimum ration among current quotations; it is not a funded economic trip
+commitment. Deferred offers are excluded by sourcingOffers' READY filter.
+No protected accumulation for a selected trip exists before actual admission.
+
+Next map: one real economically selected/funded deferred trip -> explicit
+consumer provision commitment -> actual food assignment across STOCK and OUTPUT
+-> unchanged complete trip admission -> one-time handoff to ordinary loading.
+Keep crew free during quotation; release on economic withdrawal. Existing
+production-only Step/warehouse allowance must not be repurposed as a fictitious
+trip. Existing ledger claims may support actual-food protection, but their
+handoff/selection lifecycle still requires analysis. No implementation or proof
+of household interception of produced bread is claimed yet.
