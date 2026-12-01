@@ -68,6 +68,25 @@ class TransportJourneyTest {
             state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(state));
         }
     }
+    @Test void departingCollectionRetiresHomeFoodAccessUntilTheParticipantIsReleased() {
+        var fixture = new Fixture(); var participant = fixture.offer.grant(GUIDE);
+        fixture.state = fixture.state.working(fixture.offer.phase(TransportJob.Phase.PROVISIONING), Optional.empty());
+        assertTrue(fixture.state.job().orElseThrow().permitsHomeFood(participant));
+        for (var phase : List.of(TransportJob.Phase.TO_SOURCE, TransportJob.Phase.TAKE, TransportJob.Phase.TO_DESTINATION,
+                TransportJob.Phase.RETURNING, TransportJob.Phase.RELEASING)) {
+            fixture.state = fixture.state.working(fixture.state.job().orElseThrow().phase(phase), Optional.empty());
+            fixture.state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(fixture.state));
+            assertFalse(fixture.state.job().orElseThrow().permitsHomeFood(participant),
+                    "a retained mission cannot start a detailed meal search back to home: " + phase);
+        }
+        var request = acquire(GUIDE);
+        var foreign = new ResidentAuthorityChange.Acquire(request.target(),
+                new OwnerOperationId(owner(CanonicalOwnerId.Kind.TRANSPORT, OTHER), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                request.expectedGeneration(), request.predecessor(), request.activity(), request.admission(), request.continuation());
+        assertFalse(fixture.offer.phase(TransportJob.Phase.PROVISIONING)
+                .permitsHomeFood(new ResidentAuthorityState.Grant(foreign, foreign.successor())),
+                "another controller's grant cannot authorize home provisioning");
+    }
     @Test void intermediateSegmentAndOneArrivedMemberCannotAwardTheWholeGroupDestination() {
         var f = new Fixture(); var initial = Map.of(PACK, ZERO, GUIDE, ZERO);
         f.step(f.input(initial, Optional.empty()));

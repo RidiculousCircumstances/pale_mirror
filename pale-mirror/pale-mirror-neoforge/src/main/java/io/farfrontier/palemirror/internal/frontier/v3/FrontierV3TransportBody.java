@@ -21,6 +21,10 @@ final class FrontierV3TransportBody {
         return handle == null ? null : handle.state().flatMap(TransportOwnerState::job).filter(value -> value.admissions().containsKey(grant.execution().actorId())
                 && value.grant(grant.execution().actorId()).equals(grant)).orElse(null);
     }
+    static boolean permitsHomeFood(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var job = addresses == null ? null : job(handle(addresses, grant), grant);
+        return job != null && job.permitsHomeFood(grant);
+    }
     static boolean birth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var handle = handle(addresses, grant); var job = job(handle, grant);
         if (job == null || job.handingOff()) return false;

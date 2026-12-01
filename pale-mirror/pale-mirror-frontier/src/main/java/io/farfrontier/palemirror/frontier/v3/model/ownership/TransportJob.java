@@ -170,6 +170,16 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         if (purchase.isEmpty()) return cargo();
         var result = new ArrayList<>(cargo()); result.add(purchase.orElseThrow().permit()); return List.copyOf(result);
     }
+    /** Home stores belong to pre-departure provisioning. Personal carried food
+     * remains available throughout a mission, including the return journey. */
+    public boolean permitsHomeFood(ResidentAuthorityState.Grant participant) {
+        if (!admissions.containsKey(participant.execution().actorId()) || !grant(participant.execution().actorId()).equals(participant)) return false;
+        return switch (phase) {
+            case ADMITTING, WAITING_FUNDING, PROVISIONING, ASSEMBLING -> true;
+            case RESERVING, TAKE, EXPORTING, IMPORTING, ACKNOWLEDGING -> itinerary == TransportOrganization.Itinerary.SOURCE_DELIVERY;
+            default -> false;
+        };
+    }
     public boolean travelling() { return phase == Phase.ASSEMBLING || phase == Phase.TO_SOURCE || phase == Phase.TO_DESTINATION || phase == Phase.RETURNING; }
     public boolean handingOff() { return purchase.filter(value -> value.phase() == TransportPurchase.Phase.EXPORTING || value.phase() == TransportPurchase.Phase.IMPORTING
             || value.phase() == TransportPurchase.Phase.ACKNOWLEDGING).isPresent() || phase == Phase.EXPORTING || phase == Phase.IMPORTING || phase == Phase.ACKNOWLEDGING; }

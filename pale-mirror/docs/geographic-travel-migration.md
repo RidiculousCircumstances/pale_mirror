@@ -619,3 +619,23 @@ regression checks that an outstanding producer and its later water refusal survi
 that real sequence while a changed width or horizontal endpoint does not alias.
 Focused surface/graph checks and native compilation pass. Delivery/payment and
 ordinary food-renewal acceptance remain open.
+
+
+## Mission food policy retires unrelated distant cell searches
+
+A pending CELLS/64query(-704,67,3392)→(-1525,66,3091), 6.63Mwork/1061regions,
+was attributed through the exact actor diagnostic to executor:carried-supply/meal,
+not the geographical transport. The expedition participant was still controlled
+by mission5-4. The old mission capability allowed home stores only before
+ departure; the owned meal entry had retained only the interruption check.
+
+TransportJob now grants home-food access only to its exact participant grant
+while provisioning/assembling, and during home loading for source delivery.
+Returned-but-not-released participants remain mission-owned. The native adapter
+reads that current owner's publication; a missing view does not mean free access.
+The meal composition keeps personal carried food first and suppresses only new
+home-store discovery when the mission denies it. It also clears the retained
+supply cursor/future and native subscriptions. Already admitted meals, stock
+operations and release still settle through their existing paths. Ordinary remote
+workers are not suppressed by a distance heuristic. The focused lifecycle and
+existing portable-meal/group-replenishment checks pass; native adoption is next.

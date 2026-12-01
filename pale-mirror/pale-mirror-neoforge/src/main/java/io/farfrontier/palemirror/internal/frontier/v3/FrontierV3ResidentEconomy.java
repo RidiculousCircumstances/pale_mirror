@@ -831,6 +831,14 @@ final class FrontierV3ResidentEconomy {
             if (activity.meal().isPresent() && hot.isEmpty() && body.travel().isEmpty())
                 coldActor = FrontierV3BodyVacancy.read(level, body).map(vacancy -> new ResourceStockColdChange.Actor(body, vacancy));
             if (activity.production().isPresent()) { reviewProduction(level, environment, actor, activity, authority, body, facts, hot); return; }
+            // The activity family owns permission to leave its mission for a
+            // home-store meal. A missing publication does not release its grant.
+            boolean homeFood = authority.current().map(grant -> grant.controller().kind() != CanonicalOwnerId.Kind.TRANSPORT
+                    || FrontierV3TransportBody.permitsHomeFood(bindings, grant)).orElse(true);
+            if (!homeFood && activity.meal().isEmpty()) {
+                var planner = plans.get(actor);
+                if (planner != null) planner.suspendHomeSupply();
+            }
             var offer = Optional.<SettlementMealReview.Offer>empty();
             if (activity.meal().isEmpty() && authority.alive() && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
                 var policy = authority.current().map(value -> value.request().activity().interruption());
@@ -843,7 +851,7 @@ final class FrontierV3ResidentEconomy {
                     offer = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), body.body().location().supportingSurface(), nutrition, bootstrap.ruleset().residentLife(), level.getGameTime());
                     // Eligible retained work can be suspended for a storage meal,
                     // just as for carried food. The planner carries the exact predecessor.
-                    if (offer.isEmpty()) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
+                    if (offer.isEmpty() && homeFood) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
                             new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, Set.of(),
                                     unavailableMealPortions(state)), level.getGameTime());
                     offer = offer.filter(value -> value.storageSupply().isEmpty() || foodPilot.allowsPickup(home.owner.world(), value.supply()));

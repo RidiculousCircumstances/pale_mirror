@@ -258,6 +258,12 @@ final class FrontierV3OwnedMealPlanning {
         parking.clear();
         clearDiningRoute();
     }
+    void suspendHomeSupply() {
+        supply.clear();
+        preparing = false;
+        gate = "MISSION_PROVISIONS";
+        lastReset = "HOME_SUPPLY_NOT_PERMITTED";
+    }
     private void clearDiningRoute() {
         var previous = task;
         task = null;
