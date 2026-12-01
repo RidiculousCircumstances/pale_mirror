@@ -156,3 +156,33 @@ Under ignored `build/navigation-parallelism-20261201/native-final/`:
 samples by thread AND quantum interval, and distinguishes initial admission,
 executor residence, interflight continuation and terminal publication. No new
 recording, forced region, player or timing acceleration was used.
+
+## Caller clarification: local export preparation versus macro travel
+
+Do not describe the two measured searches as detailed construction of a caravan's
+inter-settlement macro corridor. Their request contains start/targets/extent and
+pedestrian geometry; no macro corridor is passed to this calculator. A subsequent
+bounded genesis read finds **both starts exactly equal to pack home stations**:
+8481 belongs spatially to settlement:10, 31131 to settlement:9. Receipt:
+`native-final/consumer-locations.log`. This identifies the locations, not an absent
+JFR operation edge.
+
+A concrete reachable consumer is `FrontierV3OwnedExportStaging.Task`: stage2
+calls `route(pack, input.packHome(), goalWindow)` to choose a loading store;
+stage4 estimates porter travel between that dock and source containers. Its
+`route` explicitly uses `forLocalTransferEstimate -> knowledge.estimateToAny`.
+This local loading preparation is separate from the geographic macro corridor.
+Group trade's ordinary `estimateLeg` chooses geographic estimation if any target
+is farther than96 blocks; the first targets in both measured searches exceed96.
+These facts strongly indicate local export staging, but the old JFR has no
+ROUTE_WAIT dependency for either ID, so exact caller attribution remains an
+inference, not a traced fact. A full target/profile/requester receipt is still
+needed for an exact replay.
+
+Geographic execution itself is also more nuanced than “COLD never refines”:
+`FrontierV3OwnedBodyTravel.prepare` first handles local departure and then calls
+`geography.nextLeg`. That method checks the **current** macro leg and one
+lookahead through `PassagePreparation` using generator height/wetness forecasts;
+known explicit passage areas can invoke `GeographicRouteRefinement`. These are
+separate mechanisms from the measured compact regional estimates. None proves
+that every future macro leg builds a detailed collision graph in advance.
