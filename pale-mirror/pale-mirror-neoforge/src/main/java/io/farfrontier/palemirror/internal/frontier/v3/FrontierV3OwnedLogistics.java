@@ -491,7 +491,9 @@ final class FrontierV3OwnedLogistics {
                     var exit = parking.computeIfAbsent(actor, ignored -> new FrontierV3OwnedServiceParking());
                     var execution = job.admission().successor();
                     var previous = job.returnTo();
-                    if (!exit.selected(execution, previous, geometry) || navigation.get(actor).goalRejected())
+                    if (!exit.selected(execution, previous, geometry,
+                            point -> ServiceClearanceRoutes.publicParkingPosition(geometry, facts.location().navigationProfile(), point))
+                            || navigation.get(actor).goalRejected())
                         clearance = exit.select(environment, geometry, authority, facts, execution, previous,
                                 () -> FrontierV3ResidentBodyActivities.courierPassages(bindings, geometry, job),
                                 point -> ServiceClearanceRoutes.publicParkingPosition(geometry, facts.location().navigationProfile(), point),
@@ -505,6 +507,8 @@ final class FrontierV3OwnedLogistics {
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
                 diagnostic.put("receivingPending", receivingPending);
+                var exit = parking.get(actor);
+                if (exit != null) diagnostic.put("parking", exit.diagnostic());
                 if (onwardReadiness != null) {
                     diagnostic.put("onward", onwardReadiness.name());
                     diagnostic.put("allocationWithdrawn", withdrawn);

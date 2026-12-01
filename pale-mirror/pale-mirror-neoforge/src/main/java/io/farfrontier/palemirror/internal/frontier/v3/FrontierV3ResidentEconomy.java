@@ -881,7 +881,7 @@ final class FrontierV3ResidentEconomy {
                 if (pendingDining && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS && body.travel().isEmpty()
                         && (at.equals(currentMeal.supply().station()) || at.equals(currentMeal.activity().clearingSurface()) || rejected)
                         && !FrontierV3MealContact.safeParking(environment.geometry(), body.body().location().navigationProfile(), pickup, at)
-                        && (rejected || !planner.parkingSelected(currentMeal, environment.geometry()))) {
+                        && (rejected || !planner.parkingSelected(currentMeal, environment.geometry(), body.body().location().navigationProfile(), pickup))) {
                     dining = planner.parking(environment, environment.geometry(), authority, facts, currentMeal, pickup,
                             () -> {
                                 wake(actor);
@@ -920,6 +920,22 @@ final class FrontierV3ResidentEconomy {
                     if (hot.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident
                             && FrontierV3SemanticMovement.arrived(level, resident, at))
                         arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), at));
+                }
+            }
+            if (currentMeal != null && currentMeal.activity().phase() == ResidentMeal.Phase.CLEAR_ACCESS) {
+                var trace = FrontierV3ActivityTrace.scope(level, home.owner.subject());
+                if (trace != null) {
+                    var planner = plans.get(actor);
+                    var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(trace, currentMeal.activity().executionId(),
+                            "meal-clearance", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                            "CLEAR_ACCESS", "CONTACT_FACTS", currentMeal.activity().claimId().value(), level.getGameTime(), state.revision(), "",
+                            Map.of("at", at, "target", currentMeal.activity().clearingSurface(),
+                                    "pickup", currentMeal.supply().station(), "clearOfPickup", FrontierV3MealContact.clearOfPickup(pickup, at),
+                                    "publicParking", ServiceClearanceRoutes.publicParkingPosition(environment.geometry(), body.body().location().navigationProfile(), at),
+                                    "nativeAtContact", entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, at),
+                                    "arrival", arrival.isPresent(), "publicClearance", publicClearance.isPresent(),
+                                    "parking", planner == null ? "ABSENT" : planner.parkingDiagnostic()));
                 }
             }
             var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance, dining);

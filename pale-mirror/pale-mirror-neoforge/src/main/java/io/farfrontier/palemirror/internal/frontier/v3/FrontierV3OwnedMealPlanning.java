@@ -112,6 +112,7 @@ final class FrontierV3OwnedMealPlanning {
                 + ",\"mealPlanningPendingContacts\":" + (task == null || task.alternatives == null ? 0 : task.alternatives.progress().pending())
                 + ",\"mealPlanningRejectedSources\":" + rejectedSources.size() + ",\"mealPlanningRejectedDining\":" + rejectedDining.size()
                 + ",\"mealPlanningLastReset\":" + JSON.toJson(lastReset)
+                + ",\"mealParking\":" + JSON.toJson(parking.diagnostic())
                 + ",\"mealPlanningRouteWait\":" + JSON.toJson(supply.diagnostic())
                 + ",\"mealPlanningDiningWait\":" + JSON.toJson(task == null || task.key == null ? Map.of("registered", false)
                         : FrontierV3ResidentNavigation.diagnostic(task.key));
@@ -238,8 +239,10 @@ final class FrontierV3OwnedMealPlanning {
         }, point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), parkingReady)
                 .map(point -> new SettlementMealReview.DiningUpdate.Clearance(from, previous, point));
     }
-    boolean parkingSelected(SettlementActivityState.Meal job, FrontierWorldState geometry) {
-        return parking.selected(job.activity().executionId(), job.activity().clearingSurface(), geometry);
+    Map<String, Object> parkingDiagnostic() { return parking.diagnostic(); }
+    boolean parkingSelected(SettlementActivityState.Meal job, FrontierWorldState geometry, UnitNavigationProfile profile, ResourceStockGenesis.Source source) {
+        return parking.selected(job.activity().executionId(), job.activity().clearingSurface(), geometry,
+                point -> FrontierV3MealContact.safeParking(geometry, profile, source, point));
     }
     private static Optional<SettlementMealReview.DiningUpdate> diningUpdate(Result result) {
         return Optional.of(result.choice().<SettlementMealReview.DiningUpdate>map(value -> value)

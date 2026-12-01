@@ -156,3 +156,55 @@ merely by visiting regions. Their original cancellation/progress assertions rema
 The new movement regression explores a warmed 82-region corridor, pauses at actual
 refinement admission, then returns a valid first segment without fetching all its
 detailed regional graphs. Native integration remains the next verification step.
+
+## Native a17 result and remaining handoffs
+
+The preserved world/DB restarted with330resident owners recovered,0failed.
+Source a17da2529, installed SHA-512
+ed7b1bce5c1782d751a4190c8adaebe0002291fc12277cf88c4d54aa213d8ed9109b5f79abae27782bbc1dcacd114db2fe77956899eabfeaaa9c5e3bdf83f019.
+Receipts: ignored build/navigation-improvement-20261201/deployment-topology/.
+
+The completed same-input CELLS comparison (12saved geographic queries, two rounds,
+activity prefixes, all24terminal statuses equal) used6.243/0.235s CPU before and
+7.297/0.197s after. Cold topology projection costs more; warm reuse costs less.
+An earlier128slice cap shifted unfinished cold work into the warm round and is
+not a valid independent warm-speed comparison. This change is justified by
+retaining connectivity through detailed-graph pressure, not a universal speedup.
+During subsequent native warm operation:5802full builds,337recent-evicted rebuilds,
+5456compact entries/113838hits/0compact evictions. Older runtime had26881/19891
+full/rebuilds. These different workloads/durations do not establish a speed ratio.
+
+Ordinary player-free HOT in Mossbrook:156core/272FULL columns,30tracked bodies,
+120s active. Complete activity capture3a62c5eb:5960events,0loss/errors/conflicts.
+Confirmed HOT harvest7/replant6, wooden hoe manufactured, courier10-12 took8birch
+planks then placed the same8 at storage. Meal10-10 took2bread, but remained at
+CLEAR_ACCESS through554727; repeated native arrival alone did not complete that
+meal while HOT. After unloading COLD's distinct fallback completed it. Therefore
+HOT meal/parking continuation remains a real open boundary, not a passed check.
+Tickets released and all bodies drained, scopeSTOPPED, traceclosed.
+
+Thirty-second native navigation queue p95/p99:0.585/0.960ms before HOT,
+1.852/5.975ms during HOT; HOT maximum946.692ms. Native ready-turn queue p99
+23.851ms/max770.871ms. No causal claim that all spikes are navigation. No ordinary
+or accelerated regional renewable/trade acceptance follows from this short check.
+
+The parking handoff still used a global structural identity to cancel an in-flight
+local computation. Replace it with existing PreparedNavigationGeometry local
+proofs: finish the immutable calculation, then check its physical footprint and
+current destination policy. A selected point must still satisfy today's parking
+policy before it can suppress replanning. Both meals and courier release consume
+this shared mechanism. Additional bounded meal-clearance facts distinguish native
+arrival, pickup clearance, public parking and the retained parking future; the
+old trace lacks those facts and does not prove which predicate caused10-10's wait.
+
+The same HOT profile attributes substantial owner-worker work to
+RetainedNavigationGeometry.project (repeated HashMap insertion). Its contextual
+index expanded49horizontal neighbours for every observed block, including many
+heights at the same X/Z. Build the column lists first, then expand each unique
+column once. The resulting detailed-column set is exactly the same; no observed
+state, height, shape or dependency is discarded. Existing shape/proof/meal checks
+exercise this geometry boundary; it adds no cache or pool.
+
+Parking rejects and replans a completed positive result whose current policy is
+no longer valid. It does not cache an empty policy result forever: subsequent
+ordinary wake can search again, without an immediate empty-result retry loop.

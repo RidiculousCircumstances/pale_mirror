@@ -165,9 +165,12 @@ final class RetainedNavigationGeometry {
             var columns = new HashMap<TerrainColumn, List<BlockPosition>>(); var detailed = new HashSet<TerrainColumn>();
             for (var position : cells.in(region).keySet()) {
                 columns.computeIfAbsent(new TerrainColumn(position.x(), position.z()), ignored -> new ArrayList<>()).add(position);
-                for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-                    detailed.add(new TerrainColumn(position.x() + dx, position.z() + dz));
             }
+            // Contextual collision is indexed horizontally. Multiple observed
+            // heights in one column share this same halo; expand it only once.
+            for (var column : columns.keySet())
+                for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
+                    detailed.add(new TerrainColumn(column.x() + dx, column.z() + dz));
             columns.replaceAll((key, values) -> List.copyOf(values));
             index.put(region, Optional.of(new Index(Map.copyOf(columns), Set.copyOf(detailed))));
         }
