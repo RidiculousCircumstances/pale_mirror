@@ -266,17 +266,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var imageFuture = image();
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
-        var targetByCell = new LinkedHashMap<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
-        for (var target : targets) for (int cell : atlas.candidates(point(target))) {
-            var centre = atlas.graph().point(cell).orElseThrow();
-            // A far endpoint remains advisory. Only an already completed
-            // refusal removes this connector; preparing the tail cannot gate departure.
-            if (movement && knownPassage(centre,point(target)).filter(value -> !value).isPresent()) continue;
-            var previous = targetByCell.get(cell);
-            if (previous == null || centre.distance(point(target)) < centre.distance(point(previous))) targetByCell.put(cell,target);
-        }
+        var targetByCell = endpointConnectors(atlas, targets, movement);
         var targetCells = List.copyOf(targetByCell.keySet());
-        if (targetCells.isEmpty()) throw new Unavailable(movement ? GeographicTravelGraph.Status.NO_FORECAST_ROUTE : GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no usable endpoint connector");
         var fieldFuture = goals(atlas, targetCells, avoided, read);
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
@@ -307,9 +298,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 if (!passage(points.get(0),points.get(1),read)) {
                     if (Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7) {
                         if (route.points().size()>1) excludeArc(atlas,route.points().get(0),route.points().get(1));
-                        // Otherwise the final connector's retained negative will
-                        // remove this goal on the next selection.
-                        throw new Waiting(Optional.empty());
+                        // Do not retry against a field that still contains the
+                        // rejected arc (or a goal whose connector just failed).
+                        throw reconsider(atlas, targets, avoided, read);
                     }
                     continue;
                 }
@@ -317,12 +308,17 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 // Only one lookahead transition. It shares the same producer
                 // and memo, but cannot block the current validated departure.
                 int lookahead = Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7 ? 1 : 0;
+                boolean rejected = false;
                 if (lookahead+1<route.points().size()) try {
                     var a=route.points().get(lookahead); var b=route.points().get(lookahead+1);
-                    if (!passage(a,b,read)) excludeArc(atlas,a,b);
+                    if (!passage(a,b,read)) { excludeArc(atlas,a,b); rejected = true; }
                 } catch (Waiting pending) { /* addressed producer continues */ }
                 else if (route.points().size()==1 && Math.hypot(from.x()-centre.x(),from.z()-centre.z())>=1e-7)
-                    try { passage(centre,point(target),read); } catch (Waiting pending) { /* final connector is only lookahead */ }
+                    try { rejected = !passage(centre,point(target),read); }
+                    catch (Waiting pending) { /* final connector is only lookahead */ }
+                // Pending lookahead must not gate a valid departure. A known
+                // refusal is different: this field no longer describes a route.
+                if (rejected) throw reconsider(atlas, targets, avoided, read);
             }
             var estimate = new Estimate(target, accepted);
             if (movement) {
@@ -335,6 +331,28 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         }
         if (best == null) throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, "geographic endpoint components are disconnected");
         return best;
+    }
+    private Map<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> endpointConnectors(Image atlas,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, boolean movement) {
+        var targetByCell = new LinkedHashMap<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
+        for (var target : targets) for (int cell : atlas.candidates(point(target))) {
+            var centre = atlas.graph().point(cell).orElseThrow();
+            // A far endpoint remains advisory. Only an already completed
+            // refusal removes this connector; preparing the tail cannot gate departure.
+            if (movement && knownPassage(centre,point(target)).filter(value -> !value).isPresent()) continue;
+            var previous = targetByCell.get(cell);
+            if (previous == null || centre.distance(point(target)) < centre.distance(point(previous))) targetByCell.put(cell,target);
+        }
+        if (targetByCell.isEmpty()) throw new Unavailable(movement ? GeographicTravelGraph.Status.NO_FORECAST_ROUTE : GeographicTravelGraph.Status.MISSING_GEOGRAPHY,
+                "forecast has no usable endpoint connector");
+        return targetByCell;
+    }
+    private Waiting reconsider(Image atlas,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets,
+            Set<WorldBounds> avoided, Read read) {
+        // Rebuild from all alternatives: the failed nearest connector must not
+        // hide another legal contact that shares its coarse goal cell.
+        return new Waiting(goals(atlas, endpointConnectors(atlas, targets, true).keySet(), avoided, read));
     }
     static TravelCorridor.Point point(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
         return new TravelCorridor.Point(surface.x() + .5, surface.y() + 1, surface.z() + .5);

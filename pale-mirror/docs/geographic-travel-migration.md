@@ -716,3 +716,21 @@ A saved-MCA8block/full1.5footprint probe from(-960,3008)to(-1520,3032),bbox+256,
 found no dry bypass (1648reachable vertices/72993columns/missing0). This limited
 negative does not prove regional disconnection. The 900sec mixed20/60functional
 observation ended without another paid sale;20TPS restored and trace saved.
+
+
+## Reselect after a confirmed geographic continuation refusal
+
+A dry departure prefix was still published after its selected lookahead arc
+was confirmed wet and excluded. The prefix itself was safe, but choosing it
+still relied on the disproved old goal field. A negative final connector was
+also ignored during lookahead. This permits avoidable backtracking; it does not
+prove an infinite loop or establish that a different dry route exists.
+
+A known refusal now requests a field for the new exclusion/endpoint set and
+suspends through its exact existing future. All original endpoint alternatives
+are reconsidered, including another contact sharing the same coarse cell.
+Pending lookahead remains nonblocking, and unrelated new exclusions impose no
+global barrier. Current actual origin/custody and physical refinement remain
+unchanged; one selection yields instead of recursively scanning blocked arcs.
+Focused graph/surface checks and native compilation passed. Native delivery,
+renewable food balance and paid food trade remain open.
