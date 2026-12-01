@@ -6,6 +6,9 @@ import java.util.*;
 
 /** One optional initial-terrain provider. No task-specific geometry or route advice. */
 final class GrayboxTerrainKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        return Optional.of(PreparedNavigationGeometry.identity(state.bootstrap()));
+    }
     private static final ImmutableResultView<String, KnownSpatialGeometry.Snapshot> SNAPSHOTS = new ImmutableResultView<>(8);
     @Override public KnownSpatialGeometry.Key key() { return KnownSpatialGeometry.Key.GRAYBOX_TERRAIN; }
     @Override public Set<NavigationBlockState> palette(FrontierWorldState state) { return plan(state).palette(); }

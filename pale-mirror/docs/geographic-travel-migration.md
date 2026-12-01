@@ -487,4 +487,48 @@ can support a prepared/current local-facts boundary. Do not treat a completed ol
 worker snapshot as current: local explicit cells, physical unknown, site/storage,
 profile and access scope also matter. Hold and revalidate ready paths on a cold
 facts miss; do not restart search merely because those facts are not prepared.
-This shared correction is pending after the connected height replay.
+The connected height replay passed; the prepared/current regional correction below replaces this gate.
+
+
+## Prepared local geometry adoption
+
+Native height replay on730 verified the same carrier event531 lands at68 and
+continues local COLD travel (height-replay/carrier-landings.txt), after joint
+world/Postgres/Temporal restoration of the pre-roof checkpoint. No pose gifts.
+
+The common motor now retains its completed path while the current physical image
+is prepared off-thread. PreparedNavigationGeometry publishes bounded immutable
+regional revisions through the existing ImmutableResultView; native find never
+builds geometry, starts search or grants authority. The closed spatial/site
+providers declare cheap complete input identities. Crop/job/stock quantities are
+not base-world geometry. Actual forest regions, extraction geometry, authored
+structure conditions, installed/storage footprints, explicit native observations,
+unknown scars and permission-related facts remain inputs. The route's own profile,
+grant, semantic order, source/contact and vacancy checks remain at adoption.
+Query-specific field overlays still use their existing separate checks.
+
+A positive route captures only its bounded physical footprint. A remote physical
+publication may require a new prepared image but cannot discard that path if its
+local facts match. An actual changed local obstacle/unknown rejects it. Negative
+route results retain the existing searched-scope proof rather than borrowing a
+positive path footprint. Geographic landing and approach adoption use the same
+prepared/current fence: merely completing an old future is not freshness evidence.
+This changes the common body consumer across food, courier, production, field,
+forestry, mining, trade and personal activities, without another scheduler/pool.
+Native effect on food renewal and trade completion remains to be measured.
+
+The initial global-image key was rejected during review: continuously changing
+remote geometry could otherwise withhold adoption forever. The cache is keyed by
+local provider inputs and footprint, not global world publication. Native local
+keys use existing regional pages/tree directories; fixed storage gets a prepared
+surface directory and physical fields only, excluding independent slot grants.
+Extraction uses co-located worksite inputs and regional geology/exclusions. Rare
+bootstrap/hive/road/legacy semantic-delta epochs remain conservative. A new surface
+catalogue may need its directory prepared; ordinary stock/observation updates do not.
+The regression requires adoption under16continuous remote publications before
+any preparation of those remote snapshots, plus true local obstruction/unknown.
+
+Focused PreparedNavigationGeometry tests pass. An exploratory broader run of
+KnownPedestrianRouteKnowledgeTest had14of31 old authored-fixture failures, in
+unmodified callers that do not use the new API; it is not an all-suite green claim.
+Do not restore removed production paths to satisfy those stale authored fixtures.

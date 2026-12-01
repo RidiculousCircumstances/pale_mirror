@@ -15,6 +15,34 @@ final class KnownStorageGeometry {
         Set<BlockPosition> fixedSupports = Set.of();
     }
     private static final ThreadLocal<Working> CURRENT = ThreadLocal.withInitial(Working::new);
+    private static final ImmutableResultView<String, Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, java.util.List<SubjectId>>> DIRECTORIES = new ImmutableResultView<>(4);
+    private record PhysicalSurface(BlockPosition position, ContainerSurfaceStatus status,
+                                   ContainerPurpose purpose, java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState> machine) { }
+    static void prepareAdoption(FrontierWorldState state) {
+        DIRECTORIES.get(java.util.List.of(state.inventory().surfaces()), "fixed-storage", () -> {
+            var regions = new java.util.HashMap<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region, java.util.List<SubjectId>>();
+            for (var surface : state.inventory().surfaces().values()) if (surface.fixed())
+                regions.computeIfAbsent(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(surface.position()), ignored -> new java.util.ArrayList<>()).add(surface.containerId());
+            regions.replaceAll((region, ids) -> ids.stream().sorted().toList());
+            return Map.copyOf(regions);
+        });
+    }
+    /** The directory is prepared once per surface catalogue. Slot reservations and
+     * stock changes never rebuild it or fence unrelated native movement. */
+    static java.util.Optional<Object> adoptionInputs(FrontierWorldState state,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        return DIRECTORIES.find(java.util.List.of(state.inventory().surfaces()), "fixed-storage").map(directory -> {
+            var ids = new java.util.TreeSet<SubjectId>();
+            for (var region : regions) ids.addAll(directory.getOrDefault(region, java.util.List.of()));
+            var result = new java.util.ArrayList<PhysicalSurface>();
+            for (var id : ids) {
+                var surface = state.inventory().surfaces().get(id); var record = state.inventory().containers().get(id);
+                result.add(new PhysicalSurface(surface.position(), surface.status(), record.purpose(), record.productionStation()
+                        .map(spec -> ProductionEquipment.installation(spec.equipmentType(), spec.facing()))));
+            }
+            return java.util.List.copyOf(result);
+        });
+    }
     private KnownStorageGeometry() { }
 
     static Set<BlockPosition> forState(FrontierWorldState state) {

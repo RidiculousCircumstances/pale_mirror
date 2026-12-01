@@ -24,6 +24,9 @@ final class KnownSpatialGeometry {
 
         Snapshot snapshot(FrontierWorldState state);
 
+        /** Cheap immutable source identities; must cover every input of the spatial projection. */
+        Optional<Object> adoptionInputs(FrontierWorldState state, Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions);
+
         Set<NavigationBlockState> palette(FrontierWorldState state);
     }
 
@@ -40,6 +43,17 @@ final class KnownSpatialGeometry {
         Set<Region> potentialSupportRegions();
 
         Optional<Object> token(Region region);
+    }
+
+    static Optional<List<Object>> adoptionInputs(FrontierWorldState state,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        var inputs = new ArrayList<Object>();
+        for (var provider : PROVIDERS) {
+            var input = provider.adoptionInputs(state, regions);
+            if (input.isEmpty()) return Optional.empty();
+            inputs.add(input.orElseThrow());
+        }
+        return Optional.of(List.copyOf(inputs));
     }
 
     private static final List<Provider> PROVIDERS =

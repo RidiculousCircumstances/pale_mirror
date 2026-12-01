@@ -7,6 +7,9 @@ import java.util.*;
 
 /** Immutable surveyed genesis facts. Later explicit observations retain their common precedence. */
 final class SurveyedTerrainKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        return Optional.of(PreparedNavigationGeometry.identity(state.bootstrap()));
+    }
     private static final ImmutableResultView<String, Snapshot> SNAPSHOTS = new ImmutableResultView<>(8);
     private static Snapshot snapshot(FrontierBootstrap bootstrap) {
         // The shared geometry composer keys complete immutable provider images by

@@ -10,33 +10,35 @@ import java.util.concurrent.CompletableFuture;
 
 /** Only the current frozen point needs exact geometry. Existing terrain leases supply missing contact columns. */
 final class FrontierV3GeographicBodyLanding {
-    private record Step(Optional<NavigationContact> contact, Set<PedestrianGeometryRevision.Region> missing, Map<String, Object> facts, Object revision) { }
+    private record Step(Optional<NavigationContact> contact, Set<PedestrianGeometryRevision.Region> missing, Map<String, Object> facts, Object revision, PreparedNavigationGeometry.Proof proof) { }
     private ActorColdTravel expected;
     private CompletableFuture<Step> preparing;
     private final Map<PedestrianGeometryRevision.Region, CompletableFuture<FrontierV3NavigationTerrain.Prospect>> surveys = new LinkedHashMap<>();
     private Step result;
-    private FrontierWorldState capturedGeometry;
+    private boolean currentResult;
     private UnitNavigationProfile capturedProfile;
     private String diagnostic = "WAITING_GEOGRAPHIC_CONTACT";
     private Map<String, Object> facts = Map.of();
     String diagnostic() { return diagnostic; }
     Map<String, Object> details() { return facts; }
-    boolean blocked() { return result != null && result.contact().isEmpty() && result.missing().isEmpty(); }
+    boolean blocked() { return currentResult && result != null && result.contact().isEmpty() && result.missing().isEmpty(); }
     Optional<NavigationContact> read(FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state, Runnable ready) {
+        currentResult = false;
         var travel = state.travel().orElseThrow();
         if (!travel.equals(expected)) { clear(); expected = travel; }
         boolean completed = preparing != null && preparing.isDone();
         if (completed) { result = preparing.join(); facts = result.facts(); preparing = null; }
         if (result != null) {
             if (!capturedProfile.equals(state.body().location().navigationProfile())) result = null;
-            else if ((completed || capturedGeometry == environment.geometry()) && result.contact().isPresent()) return result.contact();
+            else currentResult = PreparedNavigationGeometry.find(environment.geometry(), result.proof().regions()).filter(result.proof()::matches).isPresent();
+            if (currentResult && result.contact().isPresent()) return result.contact();
         }
         boolean refreshed = surveys.values().stream().anyMatch(CompletableFuture::isDone);
         if (refreshed) {
             for (var future : surveys.values()) if (future.isDone()) future.join();
             surveys.values().removeIf(CompletableFuture::isDone); result = null;
         }
-        if (result != null && (completed || capturedGeometry == environment.geometry())) {
+        if (result != null && currentResult) {
             diagnostic = result.missing().isEmpty() ? "GEOGRAPHIC_CONTACT_BLOCKED" : "WAITING_GEOGRAPHIC_CONTACT_GEOMETRY";
             for (var region : result.missing()) if (!surveys.containsKey(region))
                 environment.prospect(region, true).ifPresent(future -> {
@@ -47,12 +49,13 @@ final class FrontierV3GeographicBodyLanding {
         if (preparing == null) {
             var geometry = environment.geometry(); var profile = state.body().location().navigationProfile();
             var prior = result;
-            capturedGeometry = geometry; capturedProfile = profile;
+            capturedProfile = profile;
             var journey = (GeographicJourney) travel.journey(); var point = journey.pointAt(journey.departedAtTick());
             environment.<Step>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, state.body().owner().subject()),
                     ScheduledExecutionUrgency.ORDINARY, () -> {
                         var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(SurfaceAnchor.at(
                                 (int) Math.floor(point.x()), (int) Math.floor(point.y()) - 1, (int) Math.floor(point.z()))), profile.footprintRadius() + 3);
+                        var proof = PreparedNavigationGeometry.capture(geometry, footprint);
                         var revision = KnownPedestrianRouteKnowledge.forFrontier(geometry).forProfile(profile).stationRevision(footprint);
                         if (prior != null && prior.revision().equals(revision)) return Optional.of(prior);
                         var ground = KnownPedestrianGround.forFrontier(geometry);
@@ -81,7 +84,7 @@ final class FrontierV3GeographicBodyLanding {
                                 .map(cell -> Map.<String, Object>of("dry", cell.dry(), "supportSafe", cell.supportSafe(), "boxes", cell.shape().boxes().size(),
                                         "block", cell.observedState().map(Object::toString).orElse("unlabelled"))).orElse(Map.of());
                         return Optional.of(new Step(contact, Set.copyOf(missing), Map.of("point", point, "profile", profile,
-                                "footprintColumns", List.copyOf(columns), "candidateContacts", contacts.size(), "pointCell", pointCell), revision));
+                                "footprintColumns", List.copyOf(columns), "candidateContacts", contacts.size(), "pointCell", pointCell), revision, proof));
                     }).ifPresent(future -> { preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }
         diagnostic = "PREPARING_GEOGRAPHIC_CONTACT"; return Optional.empty();
@@ -89,6 +92,6 @@ final class FrontierV3GeographicBodyLanding {
     void clear() {
         if (preparing != null) preparing.cancel(false);
         // Survey futures are shared terrain capabilities, not owned by this waiter.
-        preparing = null; surveys.clear(); expected = null; result = null; capturedGeometry = null; capturedProfile = null; facts = Map.of();
+        currentResult = false; preparing = null; surveys.clear(); expected = null; result = null; capturedProfile = null; facts = Map.of();
     }
 }

@@ -21,6 +21,7 @@ final class FrontierV3GeographicApproachRecovery {
         final NavigationContact departure;
         final Set<PedestrianGeometryRevision.Region> regions;
         Object revision;
+        PreparedNavigationGeometry.Proof proof;
         Answer retained;
         final UnitNavigationProfile profile;
         final PedestrianPreparationWaitIndex.Key key;
@@ -44,6 +45,7 @@ final class FrontierV3GeographicApproachRecovery {
                     new CommandId("executor:geographic-approach/" + state.body().owner().subject().value().replace(':', '/') + "/" + state.sequence()));
         }
         Optional<Answer> advance(FrontierWorldState current) {
+            proof = PreparedNavigationGeometry.capture(current, regions);
             var latest = KnownPedestrianRouteKnowledge.forFrontier(current).forProfile(profile);
             var stamp = latest.stationRevision(regions);
             if (revision != null && !revision.equals(stamp)) {
@@ -134,7 +136,8 @@ final class FrontierV3GeographicApproachRecovery {
             if (!surveys.isEmpty()) return Optional.empty();
             clear(); cursor = new Cursor(state, geometry);
         }
-        if (result != null && cursor.geometry != geometry) result = null;
+        if (result != null && PreparedNavigationGeometry.find(geometry, cursor.regions)
+                .filter(cursor.proof::matches).isEmpty()) result = null;
         if (result != null) {
             if (result.approach().isPresent()) return result.approach();
             for (var region : result.missing()) environment.prospect(region, true).ifPresent(value -> {
@@ -148,7 +151,7 @@ final class FrontierV3GeographicApproachRecovery {
             if (!future.isDone()) return Optional.empty();
             var step = future.join(); future = null;
             if (step.observation().result().isEmpty()) waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready);
-            else { result = step.observation().result().orElseThrow(); status = result.status(); ready.run(); return result.approach(); }
+            else { result = step.observation().result().orElseThrow(); status = result.status(); ready.run(); return Optional.empty(); }
             return Optional.empty();
         }
         var selected = cursor;

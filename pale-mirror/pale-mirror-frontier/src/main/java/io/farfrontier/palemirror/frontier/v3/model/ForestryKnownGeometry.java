@@ -7,6 +7,14 @@ import java.util.*;
 
 /** Forest geometry provider only. No routes, extraction progress, resource issue or native chunk reads. */
 final class ForestryKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        var inputs = new ArrayList<Object>();
+        for (var region : regions.stream().sorted(Comparator.comparingInt(Region::x).thenComparingInt(Region::z)).toList()) {
+            var trees = state.forest().touching(new ForestRegion(region.x(), region.z()));
+            inputs.add(trees.stream().map(PreparedNavigationGeometry::identity).toList());
+        }
+        return Optional.of(List.copyOf(inputs));
+    }
     private final ImmutableResultView<String, KnownSpatialGeometry.Snapshot> snapshots = new ImmutableResultView<>(4);
     private final ImmutableInputView<Set<NavigationBlockState>> palettes = new ImmutableInputView<>();
     @Override public KnownSpatialGeometry.Key key() { return KnownSpatialGeometry.Key.FOREST; }

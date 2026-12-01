@@ -8,6 +8,16 @@ import java.util.function.Predicate;
 
 /** Compact native knowledge beyond genesis. No route, economic or body authority. */
 final class ObservedTerrainKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        var cells = RegionalBlockMap.copyOf(state.navigationGeometry().cells());
+        var inputs = new ArrayList<Object>();
+        inputs.add(PreparedNavigationGeometry.identity(state.navigationGeometry().definitions()));
+        for (var region : regions.stream().sorted(Comparator.comparingInt(Region::x).thenComparingInt(Region::z)).toList()) {
+            inputs.add(PreparedNavigationGeometry.identity(cells.in(region)));
+            inputs.add(PreparedNavigationGeometry.identity(state.navigationGeometry().surveys().get(region)));
+        }
+        return Optional.of(List.copyOf(inputs));
+    }
     private final ImmutableResultView<String, KnownSpatialGeometry.Snapshot> snapshots = new ImmutableResultView<>(4);
     @Override public KnownSpatialGeometry.Key key() { return KnownSpatialGeometry.Key.OBSERVED_TERRAIN; }
     @Override public Set<NavigationBlockState> palette(FrontierWorldState state) {

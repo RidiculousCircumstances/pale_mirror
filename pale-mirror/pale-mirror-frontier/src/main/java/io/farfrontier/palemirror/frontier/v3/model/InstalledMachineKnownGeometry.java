@@ -8,6 +8,9 @@ import java.util.*;
  * The closed initial equipment catalog uses full-cube blocks; current native
  * observations and write fences always supersede these pristine declarations. */
 final class InstalledMachineKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        return KnownStorageGeometry.adoptionInputs(state, regions);
+    }
     private record Image(RegionalBlockMap<NavigationCell> cells, Map<TerrainColumn, List<BlockPosition>> columns) { }
     private final ImmutableInputView<Image> images = new ImmutableInputView<>();
     private final BoundedValueMemo<Image, Image> publishedImages = new BoundedValueMemo<>(4);

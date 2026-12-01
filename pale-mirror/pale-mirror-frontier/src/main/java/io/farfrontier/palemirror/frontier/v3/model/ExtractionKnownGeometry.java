@@ -7,6 +7,26 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 
 /** Extraction supplies block facts; shared regional projection owns navigation interpretation. */
 final class ExtractionKnownGeometry implements KnownSiteGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        var sites = state.extractionSites(); var inputs = new ArrayList<Object>();
+        // Work/depletion in another worksite cannot withhold this local image.
+        for (var deposit : sites.deposits().values().stream().sorted(Comparator.comparing(value -> value.site().id())).toList()) {
+            if (Collections.disjoint(deposit.site().layout().worksitePositions().keySet(), regions)) continue;
+            inputs.add(PreparedNavigationGeometry.identity(deposit.site()));
+            inputs.add(PreparedNavigationGeometry.identity(deposit.cells()));
+            inputs.add(PreparedNavigationGeometry.identity(deposit.geometry()));
+            for (var region : regions.stream().sorted(Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region::x)
+                    .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region::z)).toList()) {
+                var matches = sites.geology().in(region);
+                inputs.add(matches);
+                inputs.add(matches.stream().map(match -> sites.knowledge().knows(deposit.site().settlementId(),
+                        sites.geology().deposits().get(match.depositId()))).toList());
+                inputs.add(PreparedNavigationGeometry.identity(RegionalBlockSet.copyOf(sites.geologicalExclusions().positions()).in(region)));
+            }
+        }
+        return Optional.of(List.copyOf(inputs));
+    }
     /** Published parts are quiescent. A later snapshot forks only a changed site's writer. */
     private record DepositView(ExtractionGeometryFacts facts, RegionalNavigationProjection projection,
             Object definitions, RegionalNavigationProjection.View view) {

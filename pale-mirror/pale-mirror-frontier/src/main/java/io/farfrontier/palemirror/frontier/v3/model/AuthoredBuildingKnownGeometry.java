@@ -12,6 +12,13 @@ import java.util.*;
  * private navigator, resource, placement executor or repair permission lives here.
  */
 final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provider {
+    @Override public Optional<Object> adoptionInputs(FrontierWorldState state, Set<Region> regions) {
+        return images.find(List.of(state.bootstrap()), "authored-image").map(image -> {
+            var owners = new TreeSet<SubjectId>();
+            for (var region : regions) owners.addAll(Optional.ofNullable(image.owners().get(region)).orElse(Set.of()));
+            return owners.stream().map(id -> PreparedNavigationGeometry.identity(state.structureConditions().get(id))).toList();
+        });
+    }
     private record Coverage(BuildingVolume volume, int airFromY, BuildingSpatialPlan plan, BuildingSitePlan site,
                             Map<TerrainColumn, List<BlockPosition>> workColumns) {
         Coverage(BuildingVolume volume, int airFromY, BuildingSpatialPlan plan, BuildingSitePlan site) {

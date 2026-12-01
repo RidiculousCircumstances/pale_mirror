@@ -57,23 +57,27 @@ final class FrontierV3OwnedBodyTravel {
             Set<PedestrianGeometryRevision.Region> regions, Optional<PedestrianRouteResult.Status> failure, String reason,
             Optional<ActorBodyOwnerEvent.ColdSettled> settling,
             Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor,
-            Optional<FrontierV3GeographicTravel.Waiting> forecastWait) {
+            Optional<FrontierV3GeographicTravel.Waiting> forecastWait, Optional<PreparedNavigationGeometry.Proof> geometryProof) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
-            this(goal, List.copyOf(path), profile, KnownPedestrianRouteKnowledge.geometryFootprint(path, profile.footprintRadius() + 3), Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.empty());
+            this(goal, List.copyOf(path), profile, KnownPedestrianRouteKnowledge.geometryFootprint(path, profile.footprintRadius() + 3), Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(proof(goal, path, profile)));
         }
         Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
-            this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason, Optional.empty(), Optional.empty(), Optional.empty());
+            this(goal, List.of(), profile, Set.of(), Optional.of(failure), reason, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
         Route(Goal goal, ActorBodyOwnerEvent.ColdSettled settling, UnitNavigationProfile profile) {
             this(goal, List.of(), profile, KnownPedestrianRouteKnowledge.geometryFootprint(List.of(settling.from().supportingSurface(), settling.landing()),
-                    profile.footprintRadius() + 3), Optional.empty(), "", Optional.of(settling), Optional.empty(), Optional.empty());
+                    profile.footprintRadius() + 3), Optional.empty(), "", Optional.of(settling), Optional.empty(), Optional.empty(),
+                    Optional.of(proof(goal, List.of(settling.from().supportingSurface(), settling.landing()), profile)));
+        }
+        private static PreparedNavigationGeometry.Proof proof(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
+            return PreparedNavigationGeometry.capture(goal.geometry(), KnownPedestrianRouteKnowledge.geometryFootprint(path, profile.footprintRadius() + 3));
         }
         static Route geographic(Goal goal, io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor corridor, UnitNavigationProfile profile) {
             return new Route(goal, List.of(), profile, KnownPedestrianRouteKnowledge.geometryFootprint(goal.order().legalStations(), profile.footprintRadius() + 3),
-                    Optional.empty(), "", Optional.empty(), Optional.of(corridor), Optional.empty());
+                    Optional.empty(), "", Optional.empty(), Optional.of(corridor), Optional.empty(), Optional.empty());
         }
         static Route waiting(Goal goal, UnitNavigationProfile profile, FrontierV3GeographicTravel.Waiting wait) {
-            return new Route(goal, List.of(), profile, Set.of(), Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.of(wait));
+            return new Route(goal, List.of(), profile, Set.of(), Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.of(wait), Optional.empty());
         }
     }
     private record Blocked(FrontierV3OwnedRouteRejection rejection, String reason) { }
@@ -84,6 +88,7 @@ final class FrontierV3OwnedBodyTravel {
     private final java.util.function.LongConsumer travelDue;
     private PedestrianPreparationWaitIndex.Key key;
     private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Route>>> preparation;
+    private CompletableFuture<PreparedNavigationGeometry.Image> preparingGeometry;
     private Goal retained;
     private SurfaceAnchor preparationOrigin;
     private MovementOrder travellingGoal;
@@ -217,12 +222,14 @@ final class FrontierV3OwnedBodyTravel {
         }
         if (preparation != null) {
             if (!preparation.isDone()) return true;
-            var step = preparation.join(); preparation = null;
+            var step = preparation.join();
             if (step.observation().result().isEmpty()) {
+                preparation = null;
                 waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
             if (route.forecastWait().isPresent()) {
+                preparation = null;
                 forecastWait = route.forecastWait().orElseThrow();
                 forecastWait.dependency.ifPresent(value -> value.whenComplete((ignored, failure) -> ready.run()));
                 if (forecastWait.dependency.isEmpty()) ready.run();
@@ -253,9 +260,22 @@ final class FrontierV3OwnedBodyTravel {
                         : Optional.<PedestrianCalculationMemory.Read>empty();
                 return new FrontierV3OwnedRouteRejection(route.goal().grant(), route.goal().order(), origin, route.goal().geometry(), status, proof);
             });
-            boolean currentGeometry = route.regions().isEmpty()
-                    ? failed.orElseThrow().geometryCurrent(geometry, Optional.of(selected.knowledge()))
-                    : KnownPedestrianRouteKnowledge.sameGeometryInputs(route.goal().geometry(), geometry, route.regions());
+            // Retain the completed route while current physical facts prepare.
+            // A new crop/job/stock publication is not a failed path. Native
+            // adoption only peeks a worker-produced image; no geometry rebuild.
+            boolean currentGeometry;
+            if (route.geometryProof().isPresent()) {
+                var image = PreparedNavigationGeometry.find(geometry, route.geometryProof().orElseThrow().regions());
+                if (image.isEmpty()) {
+                    if (preparingGeometry != null && preparingGeometry.isDone()) { preparingGeometry.join(); preparingGeometry = null; }
+                    if (preparingGeometry == null) environment.<PreparedNavigationGeometry.Image>prepareOwnerSlices(key.owner(), selected.urgency(),
+                            () -> Optional.of(PreparedNavigationGeometry.prepare(geometry, route.geometryProof().orElseThrow().regions()))).ifPresent(future -> {
+                        preparingGeometry = future; future.whenComplete((ignored, failure) -> ready.run());
+                    });
+                    gate = "WAITING_ROUTE_GEOMETRY_IMAGE"; return true;
+                }
+                currentGeometry = route.geometryProof().orElseThrow().matches(image.orElseThrow());
+            } else currentGeometry = failed.orElseThrow().geometryCurrent(geometry, Optional.of(selected.knowledge()));
             if (!currentGeometry || !route.profile().equals(body.location().navigationProfile())
                     || !route.path().isEmpty() && !route.path().getFirst().equals(body.location().supportingSurface())) {
                 geometryRejections++;
@@ -432,6 +452,8 @@ final class FrontierV3OwnedBodyTravel {
     }
     private void clear() {
         if (preparation != null) preparation.cancel(false);
+        if (preparingGeometry != null) preparingGeometry.cancel(false);
+        preparingGeometry = null;
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
         admittedPassages = null; approachRecovery.clear();
         preparation = null; retained = null; preparationOrigin = null; key = null; waiting = false; speculative = false; forecastWait = null;

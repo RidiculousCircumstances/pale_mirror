@@ -9,6 +9,9 @@ final class KnownSiteGeometry {
     interface Provider {
         Owner owner();
         View project(FrontierWorldState state);
+        /** Cheap immutable source identities; must cover every input of the spatial projection. */
+        Optional<Object> adoptionInputs(FrontierWorldState state, Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions);
+
         Set<NavigationBlockState> palette(FrontierWorldState state);
     }
     record View(Map<TerrainColumn, List<SurfaceAnchor>> supports, Set<BlockPosition> obstacles,
@@ -27,6 +30,17 @@ final class KnownSiteGeometry {
             retainedBlocks = RegionalBlockMap.copyOf(retainedBlocks);
         }
     }
+    static Optional<List<Object>> adoptionInputs(FrontierWorldState state,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+        var inputs = new ArrayList<Object>();
+        for (var provider : PROVIDERS) {
+            var input = provider.adoptionInputs(state, regions);
+            if (input.isEmpty()) return Optional.empty();
+            inputs.add(input.orElseThrow());
+        }
+        return Optional.of(List.copyOf(inputs));
+    }
+
     private static final List<Provider> PROVIDERS = List.of(new ExtractionKnownGeometry());
     static {
         if (!PROVIDERS.stream().map(Provider::owner).collect(java.util.stream.Collectors.toSet())
