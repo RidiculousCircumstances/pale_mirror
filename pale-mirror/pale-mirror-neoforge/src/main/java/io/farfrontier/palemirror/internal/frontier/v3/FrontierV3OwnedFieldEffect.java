@@ -25,6 +25,8 @@ final class FrontierV3OwnedFieldEffect {
             ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock, Villager body, Map<Region, SurveyedTerrain> surveys) {
         var work = job.work().orElseThrow();
         if (work.execution().isPresent() || !work.progress().complete() || tool.retired() || tool.nativePending()) return Optional.empty();
+        var cycle=fields.fields().cycle(job.site());var source=fields.surfaces().get(job.site());
+        if(source==null || !source.permitsNative(cycle,work.target().cellId()))return Optional.empty();
         var required = FieldEquipment.requirement(fields.fields().declarations().get(job.site()).kind(), fields.fields().cycle(job.site()), work.target().cellId());
         if (required.filter(value -> !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
         var use = required.map(value -> new CultivationJob.Tool(tool.owner(), job.toolClaim().operation(), ToolUse.prepare(tool.item(), bootstrap.ruleset().tools(), value)));
@@ -38,7 +40,9 @@ final class FrontierV3OwnedFieldEffect {
                     > Math.pow(io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.radiusMilli() / 1000.0, 2)) return Optional.empty();
             var kind = fields.fields().declarations().get(job.site()).kind();
             var definition = FieldHarvestExtraction.definition(kind, FieldAgronomy.yield(bootstrap, kind, work.cell().crop(), surveys));
-            var extraction = FrontierV3BlockLoot.prepare(level, body, work.intent().toString(), grant.execution(), target, level.getBlockState(target), body.getMainHandItem(), definition);
+            var observed = FrontierV3LoadedWorld.chunk(level, target).getBlockState(target);
+            if (!FrontierV3MinecraftBlockExtraction.describe(observed).equals(definition.before())) return Optional.empty();
+            var extraction = FrontierV3BlockLoot.prepare(level, body, work.intent().toString(), grant.execution(), target, observed, body.getMainHandItem(), definition);
             if (extraction.output().size() != 1 || !extraction.output().getFirst().itemKind().equals(kind.resourceKind())) throw new IllegalStateException("field loot has an undeclared crop output");
             var ledger = stock.resources(); var cargo = ledger.accounts().get(job.cargoAccount());
             Optional<ActorItemSlot.Pocket> slot;
@@ -63,8 +67,6 @@ final class FrontierV3OwnedFieldEffect {
                     new FungiblePhysicalObservation.Stack(FrontierV3ActorResourceSlots.address(job.actor(), body, slot.orElseThrow()), part.itemKind(), part.quantity()));
             output = Optional.of(new CultivationJob.Output(loan, part, job.cargoAccount(), slot.orElseThrow(), extraction));
         }
-        var cycle=fields.fields().cycle(job.site());var source=fields.surfaces().get(job.site());
-        if(source==null || !source.permitsNative(cycle,work.target().cellId()))return Optional.empty();
         return Optional.of(new CultivationJob.Execution(grant,new OwnedWorkEffect.NativeActor(hot),use,output,
                 CultivationJob.Source.at(job.site(),cycle,source,work.target().cellId(),CultivationJob.Source.Access.NATIVE)));
     }

@@ -1001,3 +1001,21 @@ retires its wait. Focused tests cover an external-only parked continuation and a
 ready local alternative winning while the far future remains unfinished,
 including an early wake. Native adoption and the actual topology failure remain
 runtime questions; these checks alone do not prove trade recovery or food balance.
+
+## Native field continuation must observe its harvest source
+
+The5998 runtime stopped during a human visit at07:44UTC: field prepare called
+BlockLoot with a source failing its exact loaded-before contract. The crash
+message alone does not discriminate unload from changed block; caller source
+already checks loading on the same server turn, but omitted the exact crop
+preimage check. No clean owner stop was emitted, so recovery uses the last joint
+Minecraft/PostgreSQL/Temporal checkpoint rather than crash-time files alone.
+
+Field prepare now checks native source authority before loot and declines a
+nonmatching observed crop before invoking strict extraction. The ready continuation
+lane now runs the same current-cell observation/presentation as the ordinary
+owner turn, under its exclusive command lane, before preparing native work.
+This closes the known accepted-age versus displayed-age prerequisite bypass.
+Existing cultivation-surface native/virtual age and protected-operation tests,
+native compilation and packaged checks pass. Exact crash-time block/worker is
+not retained, so no claim is made that its age or foreign mutation was observed.

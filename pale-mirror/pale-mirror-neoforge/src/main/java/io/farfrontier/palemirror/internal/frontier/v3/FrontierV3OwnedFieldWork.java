@@ -907,6 +907,14 @@ final class FrontierV3OwnedFieldWork {
         boolean workWindow = SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK;
         while (!pending.isEmpty() && budget.tryStart()) {
             var actor = home.turns.nextReady(pending, java.util.function.Function.identity(), home.readyActors::contains).orElseThrow(); pending.remove(actor);
+            var currentJob = state.jobs().get(actor);
+            // The ready lane can run before the ordinary observation turn.
+            // Present this worker's accepted biology before preparing its
+            // native harvest, using the same exclusive owner command lane.
+            if (inputs.isEmpty() && currentJob.phase() == CultivationJob.Phase.WORK && currentJob.work().isPresent()
+                    && observeCell(level, home, owner, state, new ObservedCell(currentJob.site(), currentJob.work().orElseThrow().cell()))) {
+                home.wake(actor); return;
+            }
             advanceNative(level, environment, owner, home, state, state.jobs().get(actor));
             prepareWorker(level, environment, owner, home, state, resources, economy, actor, Optional.empty(), workWindow, inputs, tentative);
             if (home.delivery != null) break;
