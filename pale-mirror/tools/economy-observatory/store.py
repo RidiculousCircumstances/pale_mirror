@@ -144,6 +144,10 @@ class Store:
 
     def view(self, params):
         with self.connect() as db:
+            # Python's connection context does not begin a transaction for SELECT.
+            # Keep history indexes, bodies and aggregates in one WAL snapshot while
+            # the collector commits retention or a checkpoint timeline rewind.
+            db.execute('BEGIN')
             worlds = [dict(r) for r in db.execute('SELECT * FROM worlds ORDER BY received DESC')]
             world = params.get('world') or (worlds[0]['world'] if worlds else None)
             info = next((w for w in worlds if w['world']==world),None)

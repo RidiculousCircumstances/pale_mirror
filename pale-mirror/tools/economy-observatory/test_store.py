@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +40,27 @@ class Observations(unittest.TestCase):
         self.assertEqual(result['flows'][0]['quantity'], 2)
         self.assertEqual(result['world']['last_tick'], 130)
         self.assertIn('checkpoint_restore', {gap['reason'] for gap in result['gaps']})
+
+    def test_history_read_survives_concurrent_retention_in_one_wal_snapshot(self):
+        self.store.ingest(self.batch([self.sample(100,1),self.sample(200,2)]))
+        connect=self.store.connect
+        deleted=[]
+        @contextmanager
+        def reader():
+            with connect() as db:
+                def prune_before_history_body(sql):
+                    if 'SELECT body FROM samples' in sql and 'AND revision=1' in sql:
+                        with connect() as writer:
+                            writer.execute('DELETE FROM samples WHERE world=? AND revision=1',('world',))
+                        deleted.append(True)
+                db.set_trace_callback(prune_before_history_body)
+                yield db
+        self.store.connect=reader
+        result=self.store.view({})
+        self.assertEqual(deleted,[True],"retention committed while the view was being assembled")
+        self.assertEqual([r['tick'] for r in result['history']],[100,200])
+        self.store.connect=connect
+        self.assertEqual([r['tick'] for r in self.store.view({})['history']],[200])
 
     def test_invalid_batch_is_atomic(self):
         bad=self.sale();bad['quantity']=-1
