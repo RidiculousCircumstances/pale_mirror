@@ -973,3 +973,31 @@ balance. The actual7-2fuel transaction completed before that crop fix: seller8
 retains COMPLETE at1296082 for2acacia logs, buyer7 has matching FINANCE_SETTLE,
 paidRaw50million, inactive trade, empty transport job and pack at home.
 Neither that commodity cycle nor the local attachment check proves food trade.
+
+## Receiving uses the same geographic preparation boundary
+
+The ordinary300-second5998 probe did not recover pinned guide10-24:
+startCandidates9/fieldReachable0/refusedStartConnectors0/goalCells7. This is
+not a local attachment case and does not establish physical impossibility.
+Transport did react to the explicit rejection: cargo-receiving entered a212-store
+scan, but still queried kilometre-scale detailed contact routes. The remaining
+caller, rather than rejection delivery, was the connected integration gap.
+
+Transport now explicitly supplies geographic receiving to the existing cargo
+selector. Shared contact groups partition local and far preparation: local
+contacts retain native route proofs; far contacts use shared geography and name
+only a proposed contact. The ordinary movement controller still proves actual
+local contact before storage interaction. Other local cargo consumers keep their
+existing backend. Exhausted forecasts discard a candidate rather than creating
+an unknown-geometry wait. Diagnostics distinguish proposals, native route proof,
+forecast waiting and original weak coarse components from later excluded arcs.
+
+An external wait now publishes a cursor continuation even without native reads.
+If a scan already acquired local route dependencies before encountering a far
+wait, it publishes both. Either ready backend wakes the same execution; a local
+completion racing the parking step is retained and consumed once. Shared far
+futures are neither cancelled nor disguised as native paths. Clearing a choice
+retires its wait. Focused tests cover an external-only parked continuation and a
+ready local alternative winning while the far future remains unfinished,
+including an early wake. Native adoption and the actual topology failure remain
+runtime questions; these checks alone do not prove trade recovery or food balance.

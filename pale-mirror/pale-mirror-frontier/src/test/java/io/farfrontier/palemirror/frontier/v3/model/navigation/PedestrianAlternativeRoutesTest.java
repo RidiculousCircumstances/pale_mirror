@@ -39,6 +39,35 @@ class PedestrianAlternativeRoutesTest {
                 START, ignored -> true, PreparationSliceBudget.bounded(budget));
     }
 
+    @Test void farProposalCanWinWhileLocalContactWaitsWithoutPretendingToHaveACellRoute() {
+        var local = SurfaceAnchor.at(2, 63, 0); var farA = SurfaceAnchor.at(12, 63, 0); var farB = SurfaceAnchor.at(14, 63, 0);
+        var contacts = Map.of("local", local, "farA", farA, "farB", farB);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("local", "farA", "farB"),
+                key -> List.of(contacts.get(key)), 8, contact -> contact.x() >= 12 ? 1 : 0);
+        var queried = new HashSet<List<SurfaceAnchor>>();
+        var prepared = PedestrianRoutePlanning.prepareCursor(planner(queried), PedestrianCalculationMemory.empty(), () ->
+                routes.advance((start, targets) -> PedestrianRouteRequest.toAny(GROUND, start, targets), START, ignored -> true,
+                        PreparationSliceBudget.bounded(64), (start, targets) -> targets.contains(farB) ? Optional.of(farB) : Optional.empty()));
+        var selected = prepared.observation().result().orElseThrow().orElseThrow();
+        assertEquals("farB", selected.value(), "the actual chosen contact must select its own receiver");
+        assertEquals(Optional.of(farB), selected.proposedContact()); assertTrue(selected.proof().isEmpty());
+        assertEquals(Set.of(List.of(local)), queried, "far contacts use their forecast backend, never the native cell solver");
+    }
+    @Test void exhaustedFarForecastDoesNotEraseAReadyLocalReceiverOrBecomeAnUnknownWait() {
+        var far = SurfaceAnchor.at(14, 63, 0);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("far", "local"), key -> List.of(key.equals("far") ? far : READY),
+                8, contact -> contact.equals(far) ? 1 : 0);
+        var queried = new HashSet<List<SurfaceAnchor>>();
+        var prepared = PedestrianRoutePlanning.prepareCursor(planner(queried), PedestrianCalculationMemory.empty(), () ->
+                routes.advance((start, targets) -> PedestrianRouteRequest.toAny(GROUND, start, targets), START, ignored -> true,
+                        PreparationSliceBudget.bounded(64), (start, targets) -> {
+                            if (targets.contains(far)) throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "no coarse route");
+                            return Optional.empty();
+                        }));
+        var selected = prepared.observation().result().orElseThrow().orElseThrow();
+        assertEquals("local", selected.value()); assertEquals(READY, selected.route().route().getLast());
+        assertEquals(Set.of(List.of(READY)), queried);
+    }
     @Test void aPendingWarehouseCannotHideAnotherReachableWarehouseBehindItsRemainingContacts() {
         var first = java.util.stream.IntStream.rangeClosed(1, 9).mapToObj(x -> GROUND.supportAt(x, 0)).toList();
         var routes = new PedestrianAlternativeRoutes<>(List.of("pending", "ready"), key -> key.equals("ready") ? List.of(READY) : first, 8);

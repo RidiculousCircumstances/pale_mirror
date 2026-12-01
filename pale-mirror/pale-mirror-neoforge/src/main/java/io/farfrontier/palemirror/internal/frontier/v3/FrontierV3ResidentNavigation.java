@@ -161,8 +161,14 @@ final class FrontierV3ResidentNavigation {
     /** A cursor's completed phase is a publication even without a final result or new route wait. */
     static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
             java.util.function.Supplier<Optional<T>> slice) {
+        return captureStep(view, reads, slice, () -> false);
+    }
+    /** A retained external continuation must leave the CPU lane even when it
+     * has no native route dependency or completed value to publish yet. */
+    static <T> Optional<PedestrianRoutePlanning.Prepared<Optional<T>>> captureStep(PedestrianRoutePlanner view, PedestrianCalculationMemory reads,
+            java.util.function.Supplier<Optional<T>> slice, java.util.function.BooleanSupplier externalContinuation) {
         var step = PedestrianRoutePlanning.prepareCursor(view, reads, slice);
-        return PedestrianRoutePlanning.completedStep(step);
+        return externalContinuation.getAsBoolean() ? Optional.of(step) : PedestrianRoutePlanning.completedStep(step);
     }
     /** Adopt an advanced CPU cursor's facts without manufacturing an external wait. */
     static synchronized void retainNativeReads(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step) {

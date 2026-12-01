@@ -452,6 +452,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     .filter(at -> read.refusedConnectors.contains(passageKey(from, at)) || knownPassage(from, at).filter(value -> !value).isPresent()).count();
             throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE,
                     "FORECAST_EXHAUSTED startCandidates=" + starts.size() + " fieldReachable=" + reachable.size()
+                        + " baseConnectedStarts=" + starts.stream().filter(start -> targetCells.stream().anyMatch(goal -> atlas.graph().sameCoarseComponent(start, goal))).count()
                         + " refusedStartConnectors=" + refused + " goalCells=" + targetCells.size(), attachments);
         }
         return best;

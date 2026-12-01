@@ -20,13 +20,18 @@ import org.apache.pekko.actor.typed.ActorSystem;
 final class FrontierV3OwnedCargo {
     private final FrontierV3SecurityOwners.Bindings bindings;
     record Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations,
-               boolean nativeSourceExecution, Optional<ActorContainerItemOrder> onward) {
+               boolean nativeSourceExecution, Optional<ActorContainerItemOrder> onward, boolean geographicTravel) {
         Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations) {
             this(admission, cargoAccount, retainedStations, false);
         }
         Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations, boolean nativeSourceExecution) {
             this(admission, cargoAccount, retainedStations, nativeSourceExecution, Optional.empty());
         }
+        Job(ResidentAuthorityChange.Acquire admission, SubjectId cargoAccount, List<SurfaceAnchor> retainedStations,
+                boolean nativeSourceExecution, Optional<ActorContainerItemOrder> onward) {
+            this(admission, cargoAccount, retainedStations, nativeSourceExecution, onward, false);
+        }
+        Job withGeographicTravel() { return new Job(admission, cargoAccount, retainedStations, nativeSourceExecution, onward, true); }
         Job {
             Objects.requireNonNull(admission); Objects.requireNonNull(cargoAccount); Objects.requireNonNull(onward);
             retainedStations = List.copyOf(retainedStations);
@@ -53,15 +58,31 @@ final class FrontierV3OwnedCargo {
         PedestrianAlternativeRoutes<ResourceStockGenesis.Source> approaches;
         final Set<SurfaceAnchor> disconnectedPickups = new HashSet<>();
         PedestrianRouteCandidates.Selected<ResourceStockGenesis.Source> pickup;
+        final Optional<FrontierV3GeographicTravel> geography;
+        final FrontierV3GeographicTravel.Read geographicRead;
+        FrontierV3GeographicTravel.Waiting forecastWait;
         Plan(FrontierWorldState geometry, Job job, AnticipatedCargo anticipated, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile,
-                List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts, Optional<ActorContainerItemOrder> fixedTemplate) {
+                List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts, Optional<ActorContainerItemOrder> fixedTemplate,
+                Optional<FrontierV3GeographicTravel> geography) {
             this.cold = cold; this.geometry = geometry; latestGeometry = geometry;
             this.job = job; this.anticipated = anticipated; this.kind = kind; this.facts = facts; this.profile = profile;
             origin = anticipated == null ? facts.location().supportingSurface() : anticipated.departure();
             this.stores = stores; this.excludedContacts = Set.copyOf(excludedContacts);
-            this.fixedTemplate = fixedTemplate;
+            this.fixedTemplate = fixedTemplate; this.geography = job.geographicTravel() ? geography : Optional.empty();
+            geographicRead = new FrontierV3GeographicTravel.Read(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.admission().operation().producer().subject()));
+        }
+        private Optional<SurfaceAnchor> propose(SurfaceAnchor start, List<SurfaceAnchor> targets) {
+            if (geography.isEmpty() || FrontierV3GeographicTravel.localContacts(start, targets)) return Optional.empty();
+            try { return Optional.of(geography.orElseThrow().estimate(FrontierV3GeographicTravel.point(start), targets, geographicRead).destination()); }
+            catch (FrontierV3GeographicTravel.Waiting wait) {
+                forecastWait = wait;
+                throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.PLANNING, "WAITING_GEOGRAPHIC_RECEIVER");
+            } catch (FrontierV3GeographicTravel.Unavailable failure) {
+                throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, failure.getMessage());
+            }
         }
         Optional<Optional<Destination>> advance() {
+            forecastWait = null;
             var latest = latestGeometry;
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest)) {
                 geometry = latest; knowledge = null;
@@ -94,19 +115,26 @@ final class FrontierV3OwnedCargo {
             }
             if (approaches == null) approaches = PedestrianAlternativeRoutes.sharedSearch(stores, selected -> fixedTemplate.filter(order -> order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation)
                     .map(order -> ProductionInteractionStations.potential(((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec(), facts.location().navigationProfile()))
-                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8);
+                    .orElseGet(() -> StorageInteractionStations.potential(selected.surface().position(), selected.container().storage().orElseThrow().endpoint().station())), 8,
+                    point -> geography.isPresent() && !FrontierV3GeographicTravel.localContacts(origin, List.of(point)) ? 1 : 0);
             if (pickup == null) {
-                var selectedContact = approaches.advance((origin, points) -> knowledge.routeToAnyRequest(origin, points, PedestrianRouteExtent.ACTIVITY_SEGMENT),
-                        origin,
-                        point -> !excludedContacts.contains(point) && !disconnectedPickups.contains(point)
-                                && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
-                        PreparationSliceBudget.bounded(128));
+                Optional<Optional<PedestrianRouteCandidates.Selected<ResourceStockGenesis.Source>>> selectedContact;
+                try {
+                    selectedContact = approaches.advance((origin, points) -> knowledge.routeToAnyRequest(origin, points, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                            origin,
+                            point -> !excludedContacts.contains(point) && !disconnectedPickups.contains(point)
+                                    && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
+                            PreparationSliceBudget.bounded(128), this::propose);
+                } catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    if (forecastWait != null && wait.awaitable()) return Optional.empty();
+                    throw wait;
+                }
                 if (selectedContact.isEmpty()) return Optional.empty();
                 if (selectedContact.orElseThrow().isEmpty()) return Optional.of(Optional.empty());
                 pickup = selectedContact.orElseThrow().orElseThrow();
             }
             var selected = pickup.value();
-            var point = pickup.route().destination().orElseThrow();
+            var point = pickup.proposedContact().orElseGet(() -> pickup.route().destination().orElseThrow());
             if (job.onward().isPresent()) {
                 try { KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(point, List.of(job.onward().orElseThrow().station()),
                         PedestrianRouteExtent.ACTIVITY_SEGMENT)); }
@@ -132,11 +160,20 @@ final class FrontierV3OwnedCargo {
     private final Runnable ready;
     private final java.util.function.Consumer<ActorExecutionId> actorReady;
     private ServerLevel nativeLevel;
-    private static final class Choice {
+    static final class Choice {
         Plan plan;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Optional<Destination>>>> preparing;
         PedestrianPreparationWaitIndex.Key key;
         boolean waiting;
+        FrontierV3GeographicTravel.Waiting forecastWait;
+        private final java.util.concurrent.atomic.AtomicBoolean localWake = new java.util.concurrent.atomic.AtomicBoolean();
+        void localReady() { localWake.set(true); }
+        boolean waitsForForecast() {
+            if (forecastWait == null) return false;
+            boolean localReady = localWake.getAndSet(false);
+            if (forecastWait.dependency.filter(future -> !future.isDone()).isPresent() && !localReady) return true;
+            forecastWait = null; waiting = false; return false;
+        }
         Optional<Destination> selected = Optional.empty();
         CargoReceivingRules receivingRules;
         ActorExecutionId receivingVisit;
@@ -319,18 +356,27 @@ final class FrontierV3OwnedCargo {
             clear(job.actor());
         }
         if (choice.plan != null && choice.preparing == null) choice.plan.latestGeometry = environment.geometry();
+        if (choice.waitsForForecast()) return Optional.empty();
         if (choice.waiting && FrontierV3ResidentNavigation.nativeReady(choice.key)) choice.waiting = false;
         if (choice.preparing != null && choice.preparing.isDone()) {
             FrontierV3DelayTrace.observed(choice.preparing);
             var step = choice.preparing.join(); choice.preparing = null;
             if (step.observation().result().isEmpty()) {
-                choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, () -> actorReady.accept(job.admission().successor()));
+                if (choice.plan.forecastWait != null) {
+                    choice.forecastWait = choice.plan.forecastWait;
+                    choice.forecastWait.dependency.ifPresent(future -> future.whenComplete((done, failure) -> actorReady.accept(job.admission().successor())));
+                    if (choice.forecastWait.dependency.isEmpty()) actorReady.accept(job.admission().successor());
+                    if (!step.observation().requests().isEmpty()) choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, () -> {
+                        choice.localReady(); actorReady.accept(job.admission().successor());
+                    });
+                } else choice.waiting = FrontierV3ResidentNavigation.awaitNative(choice.key, step, () -> actorReady.accept(job.admission().successor()));
             } else {
                 choice.selected = step.observation().result().orElseThrow();
                 var progress = choice.plan.approaches == null ? null : choice.plan.approaches.progress();
                 var trace = new LinkedHashMap<String, Object>();
                 trace.put("stores", choice.plan.stores.size()); trace.put("origin", choice.plan.facts.location().supportingSurface().toString());
                 trace.put("excludedContacts", choice.plan.excludedContacts.size());
+                trace.put("preparationKind", choice.plan.pickup != null && choice.plan.pickup.proposedContact().isPresent() ? "GEOGRAPHIC_PROPOSAL" : "LOCAL_ROUTE");
                 if (progress != null) {
                     trace.put("inspected", progress.inspected()); trace.put("routeStatus", progress.lastStatus()); trace.put("routeReason", progress.lastReason());
                 }
@@ -353,7 +399,7 @@ final class FrontierV3OwnedCargo {
                 return loaded ? Optional.of(order(job, fixedTemplate, stock, cargo, kind, target)) : Optional.empty();
             clear(job.actor());
         }
-        if (choice.preparing != null || choice.waiting || level.getGameTime() < choice.nextPlan) return Optional.empty();
+        if (choice.preparing != null || choice.waiting || choice.forecastWait != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
             if (currentOnly) return Optional.empty();
             choice.exhaustedFixedContact = null;
@@ -374,7 +420,7 @@ final class FrontierV3OwnedCargo {
                                 .thenComparing(value -> value.container().id())).toList();
             unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
             choice.plan = new Plan(environment.geometry(), job, anticipated, kind, facts, person.authorityView().orElseThrow().state().profile(),
-                    stores, cold, unavailableContacts.keySet(), fixedTemplate);
+                    stores, cold, unavailableContacts.keySet(), fixedTemplate, environment.geographicTravel());
             choice.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:cargo-receiving/" + job.id().value().replace(':', '/')));
         }
@@ -382,7 +428,7 @@ final class FrontierV3OwnedCargo {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(choice.key);
         try (var trace = FrontierV3DelayTrace.operation(owner, job.id(), level.getGameTime(), stock.revision())) {
             environment.prepareOwnerSlices(choice.key.owner(), ScheduledExecutionUrgency.ORDINARY,
-                    () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance)))
+                    () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance), () -> retained.forecastWait != null))
                     .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> actorReady.accept(job.admission().successor())); });
         }
         return Optional.empty();
@@ -431,10 +477,12 @@ final class FrontierV3OwnedCargo {
         var progress = plan == null || plan.approaches == null ? null : plan.approaches.progress();
         String phase = result.isPresent() ? "READY" : choice == null ? "NO_CHOICE"
                 : choice.preparing != null ? choice.preparing.isDone() ? "CPU_RESULT_READY" : "CALCULATING"
+                : choice.forecastWait != null ? "WAITING_FORECAST"
                 : choice.waiting ? "WAITING_ROUTE"
                 : level.getGameTime() < choice.nextPlan ? "RETRY_DELAY" : plan == null ? "NO_PLAN" : "PREPARING";
         var facts = new LinkedHashMap<String, Object>();
         facts.put("stores", plan == null ? 0 : plan.stores.size());
+        facts.put("geographicReceiving", plan != null && plan.geography.isPresent());
         var cargo = resource.state().orElseThrow().resources().accounts().get(job.cargoAccount());
         facts.put("cargo", cargo == null ? 0 : cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         if (choice != null && !choice.lastSearch.isEmpty()) facts.put("lastSearch", choice.lastSearch);
@@ -450,7 +498,7 @@ final class FrontierV3OwnedCargo {
         var choice = choices.get(actor); if (choice == null) return;
         if (choice.preparing != null) choice.preparing.cancel(false);
         if (choice.key != null) FrontierV3ResidentNavigation.releaseNative(choice.key);
-        choice.key = null; choice.waiting = false;
+        choice.key = null; choice.waiting = false; choice.forecastWait = null; choice.localWake.set(false);
         choice.preparing = null; choice.plan = null; choice.selected = Optional.empty(); choice.exhaustedFixedContact = null;
     }
     /** An impossible approach rejects only that contact, not an otherwise

@@ -99,6 +99,11 @@ public final class GeographicTravelGraph {
     public int vertices() { return points.size(); }
     public int arcs() { return graph.edgeSet().size(); }
     public Optional<TravelCorridor.Point> point(int vertex) { return Optional.ofNullable(points.get(vertex)); }
+    /** Diagnostic weak coarse component only; neither directed nor physical reachability. */
+    public boolean sameCoarseComponent(int from, int to) {
+        var component = components.get(from);
+        return component != null && component.equals(components.get(to));
+    }
     /** Build once per normalized goal set; starts share a directed distance field
      * and predecessor tree. No live-world reads or separate actor/body state. */
     public GoalPreparation prepareGoals(Collection<Integer> requested) { return prepareGoals(requested, Set.of()); }
