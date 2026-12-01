@@ -45,6 +45,16 @@ public final class TradeMarketPricing {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
                     Optional.of(new Preparation(consumption, deadline)));
         }
+        /** Price discovery may retain an above-bid quote. Reserving provisions
+         * still requires a currently affordable lot at the buyer's current limit. */
+        public Offer requalifyPreparation(FixedScalar deliveredLimit, long availableCash) {
+            if (preparation.isEmpty()) return this;
+            long freight = cashFreight();
+            int funded = FundedCargoLot.quantity(quantity, goods.raw(), freight, availableCash);
+            while (funded > 0 && Math.multiplyExact(funded, Math.addExact(goods.raw(), Math.ceilDiv(freight, funded))) > availableCash) funded--;
+            if (funded > 0 && Math.addExact(goods.raw(), Math.ceilDiv(freight, funded)) <= deliveredLimit.raw()) return this;
+            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+        }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
         Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,

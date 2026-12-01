@@ -107,6 +107,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         Priced { crew = List.copyOf(crew); supplies = List.copyOf(supplies); }
         String key() { return offer.seller().value() + "/" + offer.item() + "/" + offer.organizer().value() + "/" + crew.size()
                 + "/" + asset.map(SubjectId::value).orElse("foot") + "/" + prospective; }
+        Priced requalifyPreparation(Input input) {
+            if (offer.preparation().isEmpty()) return this;
+            var limit = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY
+                    && value.itemKind().equals(offer.item())).map(GoodsParticipantPolicy.Intent::limit).findFirst().orElse(FixedScalar.ZERO);
+            var current = offer.requalifyPreparation(limit, availableCash(input));
+            return current == offer ? this : new Priced(current, ask, bid, crew, asset, account, receiver, supplies, buyerSequence, prospective, pickup);
+        }
         boolean current(Input input, long tick) {
             if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return false;
             if (input.buyer().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY
@@ -956,6 +963,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         currentInput = null;
     }
     private void price(Priced next, Input input, long tick) {
+        next = next.requalifyPreparation(input);
         if (!next.current(input, tick)) return;
         prices.values().removeIf(value -> value.offer().expires() <= tick);
         var old = prices.put(next.key(), next);
@@ -966,6 +974,17 @@ final class FrontierV3OwnedGroupTradePlanning {
             priceRevision++;
             economyChanged.accept(next.prospective() ? next.offer().seller() : next.offer().buyer());
             if (next.offer().preparation().isPresent() && !next.offer().organizer().equals(next.offer().buyer())) economyChanged.accept(next.offer().organizer());
+            ready.run();
+        }
+    }
+    private void refreshPreparations(Input input) {
+        for (var previous : List.copyOf(prices.values())) {
+            var current = previous.requalifyPreparation(input);
+            if (current == previous) continue;
+            prices.put(current.key(), current);
+            priceRevision++;
+            economyChanged.accept(current.offer().buyer());
+            if (!current.offer().organizer().equals(current.offer().buyer())) economyChanged.accept(current.offer().organizer());
             ready.run();
         }
     }
@@ -994,6 +1013,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         geography = environment.geographicTravel().orElseThrow();
         currentInput = input;
+        refreshPreparations(input);
         if (!tasks.isEmpty() && (basis.buyer().sequence() != input.buyer().sequence()
                 || input.buyer().quoteExpires() <= tick)) clear();
         if (tasks.isEmpty()) {

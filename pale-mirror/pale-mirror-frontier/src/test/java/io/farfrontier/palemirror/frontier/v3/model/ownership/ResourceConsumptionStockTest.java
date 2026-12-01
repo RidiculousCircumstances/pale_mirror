@@ -40,6 +40,30 @@ class ResourceConsumptionStockTest {
         return new ProductionStationSpec(new SubjectId("test:oven"), new SubjectId("test:bakery"), BOX, ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING,
                 new ProductionStationSpec.WorkplaceId("baking"), END, FacilityFacing.SOUTH.step(END, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.empty());
     }
+    @Test void commercialConsentCanWithdrawFoodReservationWithoutDiscardingPriceAdvice() {
+        var intent = commitment();
+        var advice = new TradeMarketPricing.Offer(intent.justification(), OTHER, HOME, HOME, "minecraft:coal", 4,
+                new FixedScalar(10), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(20), 100),
+                false, 100, 0, 1000, io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED)
+                .preparing(intent, 100);
+        assertSame(advice, advice.requalifyPreparation(new FixedScalar(15), 60));
+        var stock = plan(stock(6), 1, advice.preparation().stream().map(TradeMarketPricing.Preparation::consumption).toList());
+        assertEquals(0, stock.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        var withdrawn = advice.requalifyPreparation(new FixedScalar(1), 60);
+        assertTrue(withdrawn.preparation().isEmpty());
+        assertEquals(advice.reference(), withdrawn.reference());
+        assertEquals(advice.goods(), withdrawn.goods());
+        assertEquals(advice.departure(), withdrawn.departure(), "deferred price advice never becomes executable stock");
+        stock = plan(stock, 2, withdrawn.preparation().stream().map(TradeMarketPricing.Preparation::consumption).toList());
+        assertEquals(6, stock.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertTrue(advice.requalifyPreparation(new FixedScalar(15), 50).preparation().isEmpty(),
+                "a smaller funded parcel still bears the whole fixed freight cost");
+        assertTrue(advice.requalifyPreparation(new FixedScalar(100), 29).preparation().isEmpty(), "no cash-funded unit remains");
+        var collection = new TradeMarketPricing.Offer(intent.justification(), HOME, OTHER, HOME, "minecraft:coal", 4,
+                advice.goods(), advice.delivery(), true, 100, 0, 1000, advice.departure()).preparing(intent, 100);
+        assertSame(collection, collection.requalifyPreparation(new FixedScalar(10), 10), "owned trip expense is not a fictitious cash freight debit");
+        assertTrue(collection.requalifyPreparation(new FixedScalar(10), 9).preparation().isEmpty());
+    }
     @Test void producedProvisionsLoadAtAReachableContactWithoutMovingTheInstalledMachine() {
         var stock = plan(stock(6), 1, List.of(commitment()));
         var station = oven();

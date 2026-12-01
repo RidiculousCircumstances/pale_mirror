@@ -209,3 +209,19 @@ into the actual order without changing the station. This is transient advice;
 no persisted grammar changes. A regression uses a distinct oven contact through
 accepted consumer reservation, load allocation, Borrow and real COLD transfer;
 it checks loaded receipt and edible carried stock, and rejects out-of-reach advice.
+
+Native7da319d35: Mossbrook candidate62 accumulated8bread, loaded4from the east
+oven OUTPUT and4from the main oven OUTPUT, settled loaded8/reserved0 and departed
+TO_SOURCE on trade10-1. Evidence consumer-contact-native/mossbrook-first-departure.*
+and stock/trade cuts. This is actual produced-food loading/departure, not payment
+or stable regional food. The trace has24reported effect-identity conflicts; use
+the exact stock receipts and transfer records, not a blanket conservation claim.
+
+Preparation qualification is separate from price-advice currency. A normal
+above-bid quote remains useful to price discovery, but cannot retain a food
+commitment after current buyer limit or free cash no longer admits a lot. The
+same rounded, fixed-freight whole-lot policy requalifies new advice and existing
+preparations; downgrading wakes buyer/organizer for ordinary stock reconciliation.
+No deferred advice is counted as executable incoming supply. A stock-owner check
+covers reservation/release, reduced funded parcels and owned collection expense.
+This follow-up is not yet part of the pinned7da native observation.
