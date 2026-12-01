@@ -16,6 +16,18 @@ final class PedestrianRegionCache {
     record ClosedComponent(Set<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> vertices,
                            boolean reverse, PedestrianRegionDependencies dependencies) { }
     private final ArrayDeque<ClosedComponent> closedComponents = new ArrayDeque<>();
+    private record ProbedComponent(PedestrianRegion.Tile tile, int component, PedestrianRegionDependencies dependencies) { }
+    private final ArrayDeque<ProbedComponent> probedComponents = new ArrayDeque<>();
+    synchronized boolean alreadyProbed(PedestrianRouteGeometry geometry, PedestrianRegion region, int component) {
+        return probedComponents.stream().anyMatch(proof -> proof.tile().equals(region.tile) && proof.component() == component
+                && proof.dependencies().matches(geometry));
+    }
+    synchronized void rememberProbe(PedestrianRegion region, int component, PedestrianRegionDependencies dependencies) {
+        if (probedComponents.size() == 64) probedComponents.removeFirst();
+        // This is only a receipt for an optional optimization. It grants no
+        // connectivity or negative answer; the regional search still runs.
+        probedComponents.addLast(new ProbedComponent(region.tile, component, dependencies));
+    }
     synchronized void rememberClosedComponent(PedestrianLocalSearch probe, PedestrianRegionDependencies dependencies) {
         if (!probe.disconnected()) return;
         var proof = new ClosedComponent(probe.reached(), probe.reverseEdges(), dependencies);
@@ -347,7 +359,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
-        boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear();
+        boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.clear();
     }

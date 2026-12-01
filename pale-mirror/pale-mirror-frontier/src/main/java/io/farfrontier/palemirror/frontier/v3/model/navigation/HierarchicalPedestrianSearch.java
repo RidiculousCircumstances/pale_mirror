@@ -746,6 +746,7 @@ public final class HierarchicalPedestrianSearch {
             destinationHasIncoming = true;
         }
         if (!multipleTargets() && reverseProbeAttempted) return 1;
+        if (destinationProbe == null && regionCache.alreadyProbed(geometry, local, goal.component())) return 1;
         // A finite island can have incoming portals from another tile. A
         // bounded reverse search tests that case without suppressing the
         // exact no-ingress proof above when nearby cell coverage is incomplete.
@@ -759,6 +760,7 @@ public final class HierarchicalPedestrianSearch {
             regionCache.rememberClosedComponent(destinationProbe, dependencies());
             return -1;
         }
+        regionCache.rememberProbe(local, goal.component(), dependencies());
         return 1;
     }
     private int probeIncomingLinks(Node goal, PedestrianRegion local) {

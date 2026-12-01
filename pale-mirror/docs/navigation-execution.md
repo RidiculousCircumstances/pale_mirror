@@ -47,6 +47,9 @@ single and multiple targets too. An already-performed local reverse probe is not
 repeated. Work/node limits remain inconclusive and fall through to regional search;
 only exhausted known connectivity proves `NO_PATH`. Missing facts produce an
 ordinary geometry wait with the observed missing positions.
+A bounded cache also remembers inconclusive optional goal probes by component
+and consulted dependencies. It skips repeating the optimization on unchanged
+facts; it never substitutes a path or negative result for the regional search.
 
 The region cache retains at most 64 closed-component proofs, each derived from
 an exhausted local search of at most 1024 nodes. Forward closure can reject goals
