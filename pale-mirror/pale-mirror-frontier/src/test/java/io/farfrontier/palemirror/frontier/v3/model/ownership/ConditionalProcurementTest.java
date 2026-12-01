@@ -1,0 +1,63 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.market.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceConsumptionStockTest.*;
+import static io.farfrontier.palemirror.frontier.v3.model.ownership.TransportJourneyTest.HOME;
+import static io.farfrontier.palemirror.frontier.v3.model.ownership.TransportJourneyTest.OTHER;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ConditionalProcurementTest {
+    private static final String COAL = "minecraft:coal";
+    private static TradeMarketPricing.Offer offer() {
+        var intent = commitment();
+        return new TradeMarketPricing.Offer(intent.justification(), OTHER, HOME, HOME, COAL, 4,
+                new FixedScalar(10), new DeliveryCost(new FixedScalar(20), 100), false, 100, 0, 1000,
+                ProcurementSelection.Departure.DEFERRED).preparing(intent, 100);
+    }
+    private static SupplyPlanner.Stock need(String item) {
+        return new SupplyPlanner.Stock(0, 0, 0, 4, 0, 0, 100,
+                new SupplyPolicy(1000, 1, 64, 100, 500, false));
+    }
+    @Test void buyerSelectionStartsOnePreparationWithoutInventingDeliveredGoodsAndWithdrawalReleasesOnlyTheHold() {
+        var quote = offer(); var facts = Map.of(COAL, need(COAL)); var planner = new SupplyPlanner();
+        var baseline = planner.plan(facts, List.of(), List.of());
+        var quotes = TradeMarketPricing.sourcingOffers(baseline, OTHER, List.of(quote), 0, 1);
+        var chosen = planner.assess(facts, List.of(), List.of(), new SourcingMarket(60, 0, Map.of(), quotes));
+        assertEquals(1, chosen.sourcingSelections().size());
+        var selected = chosen.sourcingSelections().getFirst();
+        assertEquals(quote.reference().value(), selected.offer()); assertEquals(4, selected.quantity()); assertEquals(60, selected.cash());
+        assertTrue(chosen.plan().preferredPurchaseQuantities().isEmpty());
+        assertEquals(4, chosen.plan().require(COAL).purchase());
+        assertTrue(chosen.plan().backedRecipes().isEmpty()); assertEquals(0, facts.get(COAL).incoming());
+        assertTrue(TradeMarketPricing.selectedPreparation(HOME, List.of(quote), Map.of(), List.of(), 0, 1).isEmpty());
+        var preparation = TradeMarketPricing.selectedPreparation(HOME, List.of(quote), Map.of(OTHER, chosen.sourcingSelections()), List.of(), 0, 1).orElseThrow();
+        var held = plan(stock(6), 1, List.of(preparation.preparation().orElseThrow().consumption()));
+        assertEquals(0, held.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        var released = plan(held, 2, List.of());
+        assertEquals(6, released.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertEquals(6, released.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        // The same preparation remains attributable when accumulated food makes
+        // the quote READY, before an actual mission takes over its custody.
+        var ready = new TradeMarketPricing.Offer(quote.reference(), OTHER, HOME, HOME, COAL, 4, quote.goods(), quote.delivery(),
+                false, 100, 0, 1000).preparing(commitment(), 100);
+        var readyChoice = planner.assess(facts, List.of(), List.of(), new SourcingMarket(60, 0, Map.of(), List.of(ready.sourcing(0))));
+        assertEquals(4L, readyChoice.plan().preferredPurchaseQuantities().get(COAL));
+        assertTrue(TradeMarketPricing.selectedPreparation(HOME, List.of(ready), Map.of(OTHER, readyChoice.sourcingSelections()), List.of(), 0, 1).isPresent());
+    }
+    @Test void conditionalCapacityAndReadyPurchaseShareTheSameCashWithoutBackingTheConditionalMaterial() {
+        var conditional = offer().sourcing(0);
+        var competing = new SourcingMarket.Offer("test:other-trip", "minecraft:iron_ingot", 4, 1, 1, 100,
+                LotTransportCost.fixed(4, 0, 0), ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        var ready = new SourcingMarket.Offer("test:ready", "minecraft:wheat", 4, 10, 10, 100, 0);
+        var facts = Map.of(COAL, need(COAL), "minecraft:iron_ingot", need("minecraft:iron_ingot"), "minecraft:wheat", need("minecraft:wheat"));
+        var chosen = new SupplyPlanner().assess(facts, List.of(), List.of(), new SourcingMarket(100, 0, Map.of(), List.of(conditional, competing, ready)));
+        assertEquals(1, chosen.sourcingSelections().stream().filter(value -> value.departure() == ProcurementSelection.Departure.DEFERRED).count());
+        assertEquals(100, chosen.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).sum());
+        assertEquals(Map.of("minecraft:wheat", 4L), chosen.plan().preferredPurchaseQuantities());
+    }
+}

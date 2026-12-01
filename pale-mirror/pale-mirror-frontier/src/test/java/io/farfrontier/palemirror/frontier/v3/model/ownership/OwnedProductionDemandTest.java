@@ -150,6 +150,32 @@ class OwnedProductionDemandTest {
                 () -> diagnostic(ready));
         assertFalse(ready.supply().preferredPurchaseQuantities().containsKey(alternate), () -> diagnostic(ready));
     }
+    @Test void selectedConditionalFuelAndAddedProvisionsKeepOnePortfolioWithoutInventingExecutableInputs() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("conditional", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:wheat", 6));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(),
+                0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var fuel = new SourcingMarket.Offer("test:conditional-fuel", "minecraft:oak_planks", 12, 2, 2, 30,
+                io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(12, 3, 3),
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        var selected = OwnedProductionDemand.calculatePortfolio(input, new SourcingMarket(27, 0, Map.of(), List.of(fuel)),
+                Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
+        assertFalse(selected.sourcingSelections().isEmpty());
+        var provisions = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(),
+                0, input.window());
+        var projected = OwnedProductionDemand.reconcile(provisions, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(selected.sourcingSelections(), projected.sourcingSelections());
+        assertEquals(selected.supply().economy(), projected.supply().economy());
+        assertEquals(2L, projected.targets().get(FoodCatalog.BREAD));
+        assertTrue(projected.supply().preferredPurchaseQuantities().isEmpty());
+        assertEquals(0, projected.supply().require(FoodCatalog.BREAD).production());
+        assertTrue(projected.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady));
+        assertTrue(projected.rawShortfalls().getOrDefault("minecraft:oak_planks", 0L) > 0);
+    }
     @Test void anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase() {
         String product = "minecraft:oak_planks";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

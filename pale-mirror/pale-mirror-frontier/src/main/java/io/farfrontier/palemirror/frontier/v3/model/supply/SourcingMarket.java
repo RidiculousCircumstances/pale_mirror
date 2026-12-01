@@ -2,12 +2,18 @@ package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.math.BigInteger;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure;
 
 /** Immutable external facts. Offers are alternatives, never incoming inventory or reserved money. */
 public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                              Map<String, Long> processUnitCosts, List<Offer> offers) {
     public record Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem,
-                        long deliveryTicks, LotTransportCost transport) {
+                        long deliveryTicks, LotTransportCost transport, Departure departure, Optional<SubjectId> preparationGroup) {
+        public Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem,
+                long deliveryTicks, LotTransportCost transport) {
+            this(id, item, quantity, cashPerItem, deliveredCostPerItem, deliveryTicks, transport, Departure.READY, Optional.empty());
+        }
         public Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem, long deliveryTicks, long tripCost, long tripCashCost) {
             this(id, item, quantity, cashPerItem, deliveredCostPerItem, deliveryTicks, LotTransportCost.fixed(quantity, tripCost, tripCashCost));
         }
@@ -18,10 +24,21 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             if (id == null || id.isBlank() || item == null || item.isBlank() || quantity < 1 || cashPerItem < 1
                     || deliveredCostPerItem < cashPerItem || deliveryTicks < 0 || transport == null)
                 throw new IllegalArgumentException("invalid priced supply offer");
+            Objects.requireNonNull(departure); Objects.requireNonNull(preparationGroup);
+            if (departure == Departure.DEFERRED && preparationGroup.isEmpty())
+                throw new IllegalArgumentException("conditional source needs its shared preparation capacity");
             transport.quote(quantity);
         }
         public long tripCost() { return transport.quote(quantity).economic(); }
         public long tripCashCost() { return transport.quote(quantity).cash(); }
+    }
+    /** One common-budget choice. It is not an arrival, financial hold or work grant. */
+    public record Selection(String offer, String item, long quantity, long cash, Departure departure, Optional<SubjectId> preparationGroup) {
+        public Selection {
+            Objects.requireNonNull(offer); Objects.requireNonNull(item); Objects.requireNonNull(departure); Objects.requireNonNull(preparationGroup);
+            if (offer.isBlank() || item.isBlank() || quantity < 1 || cash < 0 || departure == Departure.DEFERRED && preparationGroup.isEmpty())
+                throw new IllegalArgumentException("invalid selected source");
+        }
     }
     public SourcingMarket {
         processUnitCosts = Map.copyOf(processUnitCosts); offers = List.copyOf(offers);
@@ -45,6 +62,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         private final SourcingMarket market;
         private final Optional<SupplyPlanner.Plan> retained;
         private final Map<String, Long> used = new HashMap<>();
+        private final Map<SubjectId, String> preparationGroups = new HashMap<>();
         private final Map<String, LotTransportCost.Cost> transport = new HashMap<>();
         private final Map<String, Long> spending = new TreeMap<>();
         private final Map<String, Long> purchased = new TreeMap<>();
@@ -56,7 +74,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         boolean hasAvailableOffer(String item) {
             if (retained.isPresent()) return purchased.getOrDefault(item, 0L) < retained.orElseThrow().preferredPurchaseQuantities().getOrDefault(item, 0L);
             return remaining > 0 && market.offers().stream().anyMatch(offer -> offer.item().equals(item)
-                    && used.getOrDefault(offer.id(), 0L) < offer.quantity());
+                    && capacityAvailable(offer) && used.getOrDefault(offer.id(), 0L) < offer.quantity());
         }
         void limitToUncovered(String item, long uncovered) {
             if (retained.isPresent()) retainedLimits.put(item, uncovered);
@@ -134,6 +152,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                 long cost = Math.addExact(Math.multiplyExact(take, offer.cashPerItem()), purchase.totalTransport().cash() - priorCost.cash());
                 transport.put(offer.id(), purchase.totalTransport());
                 used.merge(offer.id(), take, Math::addExact); spending.merge(item, cost, Math::addExact);
+                if (offer.departure() == Departure.DEFERRED) preparationGroups.put(offer.preparationGroup().orElseThrow(), offer.id());
                 purchased.merge(item, take, Math::addExact);
                 remaining -= cost; bought += take;
                 if (bought == quantity) break;
@@ -145,6 +164,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                     .compareTo(BigInteger.valueOf(local).multiply(BigInteger.valueOf(1000L - market.switchingSavingsPermille()))) < 0;
         }
         private Optional<LotTransportCost.Purchase> funded(Offer offer, long quantity) {
+            if (!capacityAvailable(offer)) return Optional.empty();
             long prior = used.getOrDefault(offer.id(), 0L);
             return offer.transport().funded(prior, transport.getOrDefault(offer.id(), new LotTransportCost.Cost(0, 0)),
                     Math.min(quantity, offer.quantity() - prior), offer.cashPerItem(), remaining);
@@ -155,6 +175,50 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             var prior = transport.getOrDefault(offer.id(), new LotTransportCost.Cost(0, 0));
             return Math.addExact(offer.deliveredCostPerItem(), Math.ceilDiv(
                     purchase.orElseThrow().totalTransport().economic() - prior.economic(), purchase.orElseThrow().added()));
+        }
+        private boolean capacityAvailable(Offer offer) {
+            return offer.departure() == Departure.READY || preparationGroups.getOrDefault(offer.preparationGroup().orElseThrow(), offer.id()).equals(offer.id());
+        }
+        Map<String, Long> processUnitCosts() { return market.processUnitCosts(); }
+        /** Financial continuation starts from this exact choice, preserving supplier
+         * capacity and already-paid fixed freight. No second commodity budget. */
+        public Allocation retainSelections(List<Selection> selections) {
+            if (!used.isEmpty() || !purchased.isEmpty()) throw new IllegalStateException("source allocation already used");
+            var byId = market.offers().stream().collect(java.util.stream.Collectors.toMap(Offer::id, value -> value));
+            for (var selected : selections) {
+                var offer = Objects.requireNonNull(byId.get(selected.offer()), "selected source is absent");
+                long freightCash = Math.subtractExact(selected.cash(), Math.multiplyExact(selected.quantity(), offer.cashPerItem()));
+                // The economically cheapest mode can need more cash than the
+                // funded mode actually selected. Retain that affordable tariff.
+                var freight = offer.transport().options().stream().filter(option -> option.capacity() >= selected.quantity())
+                        .map(option -> option.quote(selected.quantity())).filter(cost -> cost.cash() == freightCash)
+                        .min(Comparator.comparingLong(LotTransportCost.Cost::economic))
+                        .orElseThrow(() -> new IllegalArgumentException("selected source lost its funded transport mode"));
+                long cash = Math.addExact(Math.multiplyExact(selected.quantity(), offer.cashPerItem()), freight.cash());
+                if (!selected.item().equals(offer.item()) || selected.quantity() > offer.quantity() || cash != selected.cash()
+                        || selected.departure() != offer.departure() || !selected.preparationGroup().equals(offer.preparationGroup())
+                        || cash > remaining || used.containsKey(offer.id()) || !capacityAvailable(offer))
+                    throw new IllegalArgumentException("selected source lost its common budget or capacity");
+                used.put(offer.id(), selected.quantity()); transport.put(offer.id(), freight);
+                purchased.merge(offer.item(), selected.quantity(), Math::addExact); spending.merge(offer.item(), cash, Math::addExact);
+                remaining -= cash;
+                if (offer.departure() == Departure.DEFERRED) preparationGroups.put(offer.preparationGroup().orElseThrow(), offer.id());
+            }
+            return this;
+        }
+        public Allocation fork() {
+            var copy = new Allocation(market, retained);
+            copy.used.putAll(used); copy.transport.putAll(transport); copy.spending.putAll(spending);
+            copy.purchased.putAll(purchased); copy.retainedLimits.putAll(retainedLimits); copy.preparationGroups.putAll(preparationGroups);
+            copy.remaining = remaining;
+            return copy;
+        }
+        public long purchase(String item, long quantity, long deadline) { return preferPurchase(item, quantity, deadline, Optional.empty()); }
+        public List<Selection> selections() {
+            return market.offers().stream().filter(offer -> used.getOrDefault(offer.id(), 0L) > 0)
+                    .map(offer -> new Selection(offer.id(), offer.item(), used.get(offer.id()),
+                            Math.addExact(Math.multiplyExact(used.get(offer.id()), offer.cashPerItem()), transport.get(offer.id()).cash()),
+                            offer.departure(), offer.preparationGroup())).sorted(Comparator.comparing(Selection::offer)).toList();
         }
         public Map<String, Long> spending() { return Map.copyOf(spending); }
         public Map<String, Long> purchased() { return Map.copyOf(purchased); }

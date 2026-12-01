@@ -232,8 +232,9 @@ public final class SupplyPlanner {
         }
     }
     /** Ephemeral dependency advice from the same source-selection pass, never another durable plan. */
-    public record Assessment(Plan plan, List<Restart> restarts) {
-        public Assessment { Objects.requireNonNull(plan); restarts = List.copyOf(restarts); }
+    public record Assessment(Plan plan, List<Restart> restarts, List<SourcingMarket.Selection> sourcingSelections) {
+        public Assessment(Plan plan, List<Restart> restarts) { this(plan, restarts, List.of()); }
+        public Assessment { Objects.requireNonNull(plan); restarts = List.copyOf(restarts); sourcingSelections = List.copyOf(sourcingSelections); }
     }
     public Plan plan(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments, SourcingMarket market) {
         return assess(facts, capacities, commitments, market).plan();
@@ -340,8 +341,26 @@ public final class SupplyPlanner {
             expand(stocks, processes, demands, allocatedBatches, resources,
                     entry.getKey(), missing, deadline, reasons, new HashSet<>(), sourcing);
         }
-        return new Assessment(new Plan(demands, Map.of(), sourcing.spending(), sourcing.purchased(), resources.inputRequirements(),
-                Optional.empty(), resources.backedRecipes()), resources.restarts());
+        var decision = new Plan(demands, Map.of(), sourcing.spending(), sourcing.purchased(), resources.inputRequirements(),
+                Optional.empty(), resources.backedRecipes());
+        var selections = sourcing.selections();
+        if (selections.stream().anyMatch(value -> value.departure()
+                == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED)) {
+            var readyQuantities = new TreeMap<String, Long>(); var readySpending = new TreeMap<String, Long>();
+            for (var selected : selections) if (selected.departure()
+                    == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY) {
+                readyQuantities.merge(selected.item(), selected.quantity(), Math::addExact);
+                readySpending.merge(selected.item(), selected.cash(), Math::addExact);
+            }
+            var executable = new Plan(demands, Map.of(), readySpending, readyQuantities, decision.inputRequirements(), Optional.empty(), decision.backedRecipes());
+            // Preserve the common economic choice, but reconcile actual work using
+            // only ready sources. Conditional imports neither back recipes nor
+            // erase the raw dependency while their preparation is outstanding.
+            var physical = assess(facts, capacities, commitments, directUses,
+                    SourcingMarket.retained(executable, sourcing.processUnitCosts()), local, unsecuredOutput);
+            return new Assessment(physical.plan(), physical.restarts(), selections);
+        }
+        return new Assessment(decision, resources.restarts(), selections);
     }
     private void expand(Map<String, Stock> stocks, List<Process> capacities, Map<String, Demand> demands, Map<String, Long> allocatedBatches, SupplyResources resources,
                         String item, long amount, long deadline, Set<Reason> reasons, Set<String> ancestors, SourcingMarket.Allocation sourcing) {

@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.time.Duration;
@@ -17,12 +18,15 @@ final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions) {
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
+            List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
+            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
-                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries) && consumptions.equals(other.consumptions);
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries)
+                    && consumptions.equals(other.consumptions) && peerSelections.equals(other.peerSelections);
         }
     }
     private final class Home {
@@ -31,6 +35,7 @@ final class FrontierV3OwnedProductionAllocation {
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
         Prepared delivering;
         Basis preparedBasis, acceptedBasis;
+        List<SourcingMarket.Selection> acceptedSources = List.of();
         long nextAudit;
         Home(SubjectId id) { this.id = id; }
     }
@@ -62,6 +67,17 @@ final class FrontierV3OwnedProductionAllocation {
                 // before the derived assessment was available.
                 var trade = bindings.trades().get(home.id);
                 if (trade != null) bindings.economicClientReady(trade.owner);
+                var organizers = new HashSet<SubjectId>();
+                var selectedSources = home.delivering.demand().sourcingSelections();
+                if (!home.acceptedSources.equals(selectedSources)) {
+                    home.acceptedSources.forEach(value -> value.preparationGroup().ifPresent(organizers::add));
+                    selectedSources.forEach(value -> value.preparationGroup().ifPresent(organizers::add));
+                    home.acceptedSources = selectedSources;
+                }
+                for (var organizer : organizers) if (!organizer.equals(home.id)) {
+                    var peer = bindings.economies().get(organizer);
+                    if (peer != null) bindings.economicClientReady(peer.owner);
+                }
             } else home.acceptedBasis = null;
             home.delivering = null;
             bindings.economicClientReady(economy.owner);
@@ -71,7 +87,8 @@ final class FrontierV3OwnedProductionAllocation {
             if (selected.isEmpty()) return;
             var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
             var actualConsumptions = FrontierV3OwnedManufacturing.activeConsumptions(bindings, home.id);
-            if (!home.preparedBasis.consumptions().equals(actualConsumptions)
+            if (!home.preparedBasis.peerSelections().equals(FrontierV3OwnedManufacturing.peerSelections(bindings, home.id))
+                    || !home.preparedBasis.consumptions().equals(actualConsumptions)
                     || !home.preparedBasis.deliveries().equals(SettlementProductionPlanning.deliveryCommitments(couriers))) {
                 // An old absence cannot revoke a newly accepted/loaded delivery.
                 // Revisit only this home's preparation, not a world revision.
@@ -108,7 +125,7 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions());
+                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections());
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
                 && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
         home.preparedBasis = basis;

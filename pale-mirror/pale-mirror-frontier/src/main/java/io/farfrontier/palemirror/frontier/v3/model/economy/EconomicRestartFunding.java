@@ -10,52 +10,39 @@ final class EconomicRestartFunding {
         var supply = assessment.plan();
         var available = new TreeMap<String, Long>();
         for (var entry : facts.stocks().entrySet()) available.put(entry.getKey(), entry.getValue().covered());
-        var purchased = new TreeMap<String, Long>();
-        var budgets = new TreeMap<String, Long>();
-        var deadlines = new TreeMap<String, Long>();
+        var allocation = facts.market().allocate().retainSelections(assessment.sourcingSelections());
+        // This is financial coverage only. It never enters stock/arrival or the
+        // physical recipe projection, especially for conditional purchases.
+        for (var entry : allocation.purchased().entrySet()) available.merge(entry.getKey(), entry.getValue(), Math::addExact);
+        var funded = new HashSet<String>();
         var order = assessment.restarts().stream().sorted(Comparator
                 .<SupplyPlanner.Restart>comparingLong(restart -> supply.require(restart.product()).deadlineTicks())
                 .thenComparing(restart -> !facts.stocks().get(restart.product()).policy().essential())
                 .thenComparing(SupplyPlanner.Restart::product)).toList();
         for (var restart : order) {
-            var remaining = new TreeMap<>(available);
-            var wanted = new TreeMap<>(purchased);
-            var dates = new TreeMap<>(deadlines);
-            boolean obtainable = true;
-            for (var entry : restart.inputs().entrySet()) {
-                String item = entry.getKey(); long used = Math.min(entry.getValue(), remaining.get(item));
-                remaining.put(item, remaining.get(item) - used);
-                long missing = entry.getValue() - used;
-                long total = Math.addExact(wanted.getOrDefault(item, 0L), missing);
-                // Own production remains its own dependency, not an invented market offer.
-                if (total > supply.require(item).purchase()) { obtainable = false; break; }
-                if (missing > 0) {
-                    wanted.put(item, total);
-                    dates.merge(item, supply.require(item).deadlineTicks(), Math::min);
+            for (boolean allowLate : new boolean[]{false, true}) {
+                var remaining = new TreeMap<>(available); var candidate = allocation.fork();
+                boolean obtainable = true;
+                for (var entry : restart.inputs().entrySet()) {
+                    String item = entry.getKey(); long used = Math.min(entry.getValue(), remaining.get(item));
+                    remaining.put(item, remaining.get(item) - used);
+                    long missing = entry.getValue() - used;
+                    long total = Math.addExact(candidate.purchased().getOrDefault(item, 0L), missing);
+                    if (missing > 0 && (total > supply.require(item).purchase()
+                            || candidate.purchase(item, missing, allowLate ? Long.MAX_VALUE : supply.require(item).deadlineTicks()) != missing)) {
+                        obtainable = false; break;
+                    }
                 }
+                if (!obtainable) continue;
+                allocation = candidate; available = remaining;
+                for (var item : restart.inputs().keySet()) if (allocation.purchased().getOrDefault(item, 0L) > 0) funded.add(item);
+                break;
             }
-            if (!obtainable) continue;
-            var quoted = quotes(facts.market(), wanted, dates, false);
-            if (quoted.isEmpty() || cost(quoted.orElseThrow()) > facts.market().availableMoney())
-                quoted = quotes(facts.market(), wanted, dates, true);
-            if (quoted.isEmpty() || cost(quoted.orElseThrow()) > facts.market().availableMoney()) continue;
-            available = remaining; purchased = wanted; deadlines = dates; budgets = quoted.orElseThrow();
         }
         var prices = new TreeMap<String, Long>();
-        for (var item : purchased.keySet()) prices.put(item, Math.ceilDiv(budgets.get(item), purchased.get(item)));
-        return new Allocation(Map.copyOf(budgets), Map.copyOf(prices), Set.copyOf(purchased.keySet()));
+        var budgets = allocation.spending();
+        allocation.purchased().forEach((item, count) -> prices.put(item, Math.ceilDiv(budgets.get(item), count)));
+        return new Allocation(budgets, Map.copyOf(prices), Set.copyOf(funded));
     }
-    private static Optional<TreeMap<String, Long>> quotes(SourcingMarket market, Map<String, Long> quantities,
-            Map<String, Long> deadlines, boolean allowLate) {
-        var result = new TreeMap<String, Long>();
-        for (var entry : quantities.entrySet()) {
-            var quote = SourcingPurchaseCost.quote(market, entry.getKey(), entry.getValue(),
-                    allowLate ? Long.MAX_VALUE : deadlines.get(entry.getKey()));
-            if (quote.quantity() != entry.getValue()) return Optional.empty();
-            result.put(entry.getKey(), quote.cash());
-        }
-        return Optional.of(result);
-    }
-    private static long cost(Map<String, Long> budgets) { return budgets.values().stream().reduce(0L, Math::addExact); }
     private EconomicRestartFunding() { }
 }

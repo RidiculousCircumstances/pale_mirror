@@ -43,7 +43,7 @@ final class FrontierV3OwnedTrade {
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home));
+                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {
@@ -359,6 +359,18 @@ final class FrontierV3OwnedTrade {
         var production = economic == null ? Optional.<SettlementProductionPlan>empty() : economic.state().flatMap(SettlementEconomyState::production);
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
+        var selections = new com.google.gson.JsonArray();
+        (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
+            for (var selected : assessment.sourcingSelections()) {
+                var value = new com.google.gson.JsonObject();
+                value.addProperty("offer", selected.offer()); value.addProperty("item", selected.item());
+                value.addProperty("quantity", selected.quantity()); value.addProperty("cash", selected.cash());
+                value.addProperty("departure", selected.departure().name());
+                selected.preparationGroup().ifPresent(group -> value.addProperty("organizer", group.value()));
+                selections.add(value);
+            }
+        });
+        result.add("selectedSources", selections);
         result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());

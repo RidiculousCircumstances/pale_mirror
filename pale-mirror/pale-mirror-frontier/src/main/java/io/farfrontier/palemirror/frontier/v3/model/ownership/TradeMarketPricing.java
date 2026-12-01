@@ -35,11 +35,13 @@ public final class TradeMarketPricing {
                 throw new IllegalArgumentException("invalid qualified trade price advice");
         }
         public io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer sourcing(long labourPerTick) {
-            if (departure != ProcurementSelection.Departure.READY)
-                throw new IllegalStateException("conditional price advice cannot supply a purchase");
+            if (departure == ProcurementSelection.Departure.DEFERRED && preparation.isEmpty())
+                throw new IllegalStateException("conditional source needs qualified preparation");
             long expense = Math.addExact(delivery.resourceExpense().raw(), Math.multiplyExact(delivery.workerTicks(), labourPerTick));
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
-                    goods.raw(), goods.raw(), deliveryTicks, expense, cashFreight());
+                    goods.raw(), goods.raw(), deliveryTicks,
+                    io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, cashFreight()),
+                    departure, preparation.isPresent() ? Optional.of(organizer) : Optional.empty());
         }
         public Offer preparing(ResourceConsumptionCommitment consumption, long deadline) {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
@@ -61,6 +63,22 @@ public final class TradeMarketPricing {
                 Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), departure); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
                 delivery.workerTicks(), 1, departure); }
+    }
+    /** One free organizer prepares only a currently selected buyer intent.
+     * Existing accepted missions are retained by their authority, not this advice. */
+    public static Optional<Offer> selectedPreparation(SubjectId organizer, List<Offer> offers,
+            Map<SubjectId, List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection>> selections,
+            Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
+        return offers.stream().filter(offer -> offer.organizer().equals(organizer) && offer.preparation().isPresent()
+                    && offer.atTick() <= tick && offer.expires() > tick)
+                .filter(offer -> selections.getOrDefault(offer.buyer(), List.of()).stream().anyMatch(selected ->
+                    selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item())
+                        && selected.quantity() <= offer.quantity() && selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight())
+                        && selected.preparationGroup().filter(organizer::equals).isPresent()))
+                .min(Comparator.<Offer>comparingInt(offer -> previous.contains(offer.preparation().orElseThrow().consumption().use()) ? 0 : 1)
+                        .thenComparingLong(offer -> offer.preparation().orElseThrow().deadline())
+                        .thenComparingLong(offer -> Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour)))
+                        .thenComparing(Offer::reference));
     }
     public record Preparation(ResourceConsumptionCommitment consumption, long deadline) {
         public Preparation { Objects.requireNonNull(consumption); if (deadline < 0) throw new IllegalArgumentException("negative trade need deadline"); }
@@ -248,7 +266,7 @@ public final class TradeMarketPricing {
     public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
             SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, Collection<ProductionCatalog.Fuel> fuels, long labour, long tick) {
         var alternatives = interchangeableFuelNeeds(fuels, needs);
-        var groups = offers.stream().filter(offer -> offer.departure() == ProcurementSelection.Departure.READY
+        var groups = offers.stream().filter(offer -> (offer.departure() == ProcurementSelection.Departure.READY || offer.preparation().isPresent())
                         && offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
                 .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
         var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();

@@ -45,7 +45,13 @@ public final class OwnedProductionDemand {
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections) {
+        public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
+                List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
+                List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
+                Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions) {
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, List.of());
+        }
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
                 List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
@@ -57,9 +63,17 @@ public final class OwnedProductionDemand {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, List.of());
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections);
         }
-        public Result { consumptions = List.copyOf(consumptions); capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
+        public Result withSources(List<SourcingMarket.Selection> values) {
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values);
+        }
+        public Result {
+            sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
+            capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation);
+            requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked);
+            toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain);
+        }
     }
     /** Explicit arrivals for activity-owned cargo. Only the accepting store makes it available. */
     public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) {
@@ -81,12 +95,14 @@ public final class OwnedProductionDemand {
     private final List<ProductionCost> valuations;
     private final Map<String, Long> costs;
     private final SourcingMarket sourcing;
-    private final Optional<SettlementProductionPlan> accepted;
+    private record AcceptedSupply(SupplyPlanner.Plan supply, Optional<Map<String, Long>> targets,
+            List<SourcingMarket.Selection> selections) { }
+    private final Optional<AcceptedSupply> accepted;
     private final TimedSupply timed;
     private final OptionalLong portfolioReceivables;
     private final List<TradeMarketPricing.ProspectiveExport> exports;
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
-            Optional<SettlementProductionPlan> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
+            Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
             OptionalLong portfolioReceivables) {
         this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
@@ -121,6 +137,9 @@ public final class OwnedProductionDemand {
         accepted.ifPresent(plan -> plan.supply().preferredPurchaseQuantities().forEach((item, quantity) -> {
             if (quantity > 0) fuelChoices.add(item);
         }));
+        // A conditional source may name the eventual fuel alternative without
+        // supplying any of it to the executable recipe calculation.
+        accepted.ifPresent(plan -> plan.selections().forEach(source -> fuelChoices.add(source.item())));
         var selected = new ArrayList<SupplyPlanner.Process>();
         for (var recipe : recipes) {
             var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities).orElseGet(() -> ProductionRecipeInputs.select(recipe,
@@ -156,7 +175,7 @@ public final class OwnedProductionDemand {
     private record ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
             List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local) {
         SupplyPlanner.Assessment assess(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market,
-                Optional<SettlementProductionPlan> accepted, Map<String, Long> unsecured) {
+                Optional<AcceptedSupply> accepted, Map<String, Long> unsecured) {
             var direct = new TreeMap<String, Long>(); facts.forEach((item, value) -> direct.put(item, value.target()));
             var planner = new SupplyPlanner();
             var scoped = market(market);
@@ -400,7 +419,15 @@ public final class OwnedProductionDemand {
         return calculate(input, accepted, incoming, TimedSupply.EMPTY);
     }
     public static Result calculate(Input input, SettlementProductionPlan accepted, Map<String, Long> incoming, TimedSupply timed) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming), Optional.of(accepted), timed, List.of(), OptionalLong.empty()).calculate();
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
+                Optional.of(new AcceptedSupply(accepted.supply(), Optional.of(accepted.targets()), List.of())), timed, List.of(), OptionalLong.empty()).calculate();
+    }
+    /** Add the selected transport's provision need without choosing another
+     * procurement portfolio or treating its conditional goods as arrivals. */
+    public static Result reconcile(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
+                Optional.of(new AcceptedSupply(decision.supply(), Optional.empty(), decision.sourcingSelections())), timed, List.of(), OptionalLong.empty())
+                .calculate().withSources(decision.sourcingSelections());
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -475,7 +502,7 @@ public final class OwnedProductionDemand {
         // Freeze consumer roots separately from transient station obligations.
         // Every independent current order contributes its own still-undelivered
         // inputs once; completed or already delivered obligations disappear.
-        var roots = new TreeMap<>(accepted.map(SettlementProductionPlan::targets).orElse(targets));
+        var roots = new TreeMap<>(accepted.flatMap(AcceptedSupply::targets).orElse(targets));
         targets.clear(); targets.putAll(roots);
         for (var station : input.stations()) station.supply().ifPresent(order -> {
             var account = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
@@ -560,7 +587,7 @@ public final class OwnedProductionDemand {
         selectedSources.forEach((item, quantity) -> raw.merge(item, quantity, Math::max));
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, plan,
-                GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores);
+                GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections());
     }
     private SupplyPlanner.Plan describePlan(Map<String, SupplyPlanner.Stock> stocks, ScopedAllocation scoped,
             SupplyPlanner.Assessment assessment) {

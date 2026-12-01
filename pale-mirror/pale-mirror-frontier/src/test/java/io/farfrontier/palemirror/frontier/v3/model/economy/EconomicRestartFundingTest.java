@@ -53,6 +53,36 @@ class EconomicRestartFundingTest {
                 "the recipe cannot require its own finished output merely because work needs that output");
     }
 
+    @Test void commonConditionalChoiceKeepsItsCashAndFixedFreightWithoutBecomingPhysicalFuel() {
+        var conditional = new SourcingMarket.Offer("conditional-fuel", "fuel", 100, 2, 2, 0,
+                LotTransportCost.fixed(100, 2, 2),
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED,
+                Optional.of(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("test:organizer")));
+        var facts = facts(200, 10, Map.of("stone", 2), List.of(conditional));
+        var decision = new SupplyPlanner().assess(facts.stocks(), facts.processes(), facts.commitments(), facts.market());
+        assertFalse(decision.sourcingSelections().isEmpty());
+        long selected = decision.sourcingSelections().stream().filter(value -> value.item().equals("fuel"))
+                .mapToLong(SourcingMarket.Selection::cash).sum();
+        assertTrue(selected > 0);
+        var described = EconomicPlanProjection.describe(facts, new EconomicPlanningRules(4, 4, 256), decision);
+        assertTrue(described.preferredPurchaseQuantities().isEmpty());
+        assertEquals(0, described.require("food").production());
+        assertTrue(described.economy().orElseThrow().purchaseBudgets().get("fuel") >= selected);
+        assertTrue(described.economy().orElseThrow().purchaseBudgets().values().stream().mapToLong(Long::longValue).sum() <= 10);
+    }
+
+    @Test void financialContinuationRetainsTheFundedTransportModeWhenTheCheapestModeNeedsUnavailableCash() {
+        var modes = new LotTransportCost(List.of(new LotTransportCost.Option(100, 100, 10, 10),
+                new LotTransportCost.Option(100, 100, 12, 0)));
+        var supplier = new SourcingMarket.Offer("low-cash-fuel", "fuel", 100, 1, 1, 0, modes);
+        var facts = facts(200, 2, Map.of("stone", 2), List.of(supplier));
+        var decision = new SupplyPlanner().assess(facts.stocks(), facts.processes(), facts.commitments(), facts.market());
+        assertEquals(2, decision.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).sum());
+        var described = EconomicPlanProjection.describe(facts, new EconomicPlanningRules(4, 4, 256), decision);
+        assertEquals(2L, described.economy().orElseThrow().purchaseBudgets().get("fuel"));
+        assertEquals(2L, described.preferredPurchaseQuantities().get("fuel"));
+    }
+
     private static SupplyPlanner.Plan plan(EconomicSnapshot facts) {
         return new EconomicPlanner().plan(facts, new EconomicPlanningRules(4, 4, 256));
     }
