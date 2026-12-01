@@ -25,7 +25,7 @@ final class FrontierV3OwnedTransportPlanning {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, blocked;
         final FrontierV3GeographicTravel geography;
-        final FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
+        final FrontierV3GeographicTravel.Read geographicRead;
         FrontierV3GeographicTravel.Waiting forecastWait;
         volatile String gate = "ADMITTED", reason = "";
         Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography) {
@@ -37,6 +37,7 @@ final class FrontierV3OwnedTransportPlanning {
             endpoints = KnownPedestrianRouteKnowledge.geometryFootprint(points, 4);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.controller().subject()),
                     new CommandId("executor:transport-route/" + job.id().value().replace(':', '/') + "/" + job.phase().tag() + "/" + job.group().revision()));
+            geographicRead = new FrontierV3GeographicTravel.Read(key.owner());
         }
         Optional<Step> advance() {
             gate = "DEPARTURE"; reason = "";

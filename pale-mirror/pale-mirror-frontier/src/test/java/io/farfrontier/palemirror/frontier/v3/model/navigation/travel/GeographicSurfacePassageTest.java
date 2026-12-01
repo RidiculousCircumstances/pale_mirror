@@ -23,4 +23,25 @@ class GeographicSurfacePassageTest {
         assertEquals(Optional.of(false),side.advance(c -> !(c.x()==1 && c.z()==5),()->true));
         assertEquals(Optional.of(true),a.advance(c -> true,()->true));
     }
+    @Test void heightRefinementKeepsTheSameOutstandingHorizontalProducer() {
+        var memo = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<GeographicSurfacePassage.Footprint,
+                java.util.concurrent.CompletableFuture<Boolean>>(4);
+        var calls = new AtomicInteger();
+        java.util.function.Supplier<java.util.concurrent.CompletableFuture<Boolean>> produce = () -> {
+            calls.incrementAndGet(); return new java.util.concurrent.CompletableFuture<>();
+        };
+        var lookahead = memo.get(GeographicSurfacePassage.footprint(p(.5,.5),p(128.5,.5),1.5), produce);
+        var confirmedFrom = new TravelCorridor.Point(.5,65,.5);
+        var confirmedTo = new TravelCorridor.Point(128.5,94,.5);
+        var departure = memo.get(GeographicSurfacePassage.footprint(confirmedFrom,confirmedTo,1.5), produce);
+        assertSame(lookahead, departure, "a height-only landing must keep the actual pending producer");
+        assertEquals(1, calls.get());
+        lookahead.complete(false);
+        assertFalse(departure.join(), "the completed water refusal survives height refinement too");
+        assertSame(lookahead, memo.get(GeographicSurfacePassage.footprint(confirmedTo,confirmedFrom,1.5), produce));
+        assertNotSame(lookahead, memo.get(GeographicSurfacePassage.footprint(confirmedFrom,confirmedTo,.5), produce));
+        assertNotSame(lookahead, memo.get(GeographicSurfacePassage.footprint(confirmedFrom,p(256.5,.5),1.5), produce));
+        assertEquals(3, calls.get());
+    }
+
 }

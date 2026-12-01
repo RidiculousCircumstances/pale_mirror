@@ -596,3 +596,26 @@ The first-edge view also reports missing geometry for the actual retained
 footprint. A known blocked nominal centre cannot turn a missing neighbouring
 body cell into terminal NO_PATH: the query retains that concrete survey/wakeup.
 The native/current-contact checks remain shared, with no synthetic support.
+
+
+## Geographic preparation ownership and horizontal producer identity
+
+A 30s native JFR during a functional100TPS probe found173geographic terrain slices:
+1.799s CPU/1.892s running wall, with16.849s between slices (median75.449ms,
+p95=304.814ms,max505.260ms). These are ordered preparation events, not an exact
+critical path of one arc and not ordinary regional capacity evidence. All atlas,
+field and passage producers formerly charged one world terrain owner. Existing
+consumer readers now carry their established settlement/body scheduling owner;
+shared fields and current passage producers charge their first initiator. Atlas
+sampling remains world/background work. Shared consumers do not create another
+producer or CPU vote; neither pools nor scheduling policy change.
+
+The dry-passage producer classifies X/Z generator columns and a swept width. Its
+old key also included endpointY. Native landing can refine forecast height, so a
+previously prefetched transition was silently a different key at departure. The
+bounded shared memo now keys canonical horizontal footprint+width, preserving
+pending and completed outcomes across height refinement and reversal. A focused
+regression checks that an outstanding producer and its later water refusal survive
+that real sequence while a changed width or horizontal endpoint does not alias.
+Focused surface/graph checks and native compilation pass. Delivery/payment and
+ordinary food-renewal acceptance remain open.

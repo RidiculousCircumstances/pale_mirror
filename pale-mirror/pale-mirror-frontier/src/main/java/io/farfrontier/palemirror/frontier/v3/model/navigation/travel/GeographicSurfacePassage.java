@@ -6,6 +6,22 @@ import java.util.function.*;
 /** Generator-column coverage of a horizontal swept footprint, not collision or arrival authority. */
 public final class GeographicSurfacePassage {
     public record Column(int x, int z) { }
+    /** This producer classifies horizontal generator columns. Refining height
+     * cannot change its question or start a second lookahead producer. */
+    public record Footprint(double fromX, double fromZ, double toX, double toZ, double width) {
+        public Footprint {
+            if (!Double.isFinite(fromX) || !Double.isFinite(fromZ) || !Double.isFinite(toX) || !Double.isFinite(toZ)
+                    || !Double.isFinite(width) || width <= 0 || width > 8) throw new IllegalArgumentException("invalid forecast footprint");
+            fromX = fromX == 0 ? 0 : fromX; fromZ = fromZ == 0 ? 0 : fromZ;
+            toX = toX == 0 ? 0 : toX; toZ = toZ == 0 ? 0 : toZ;
+            if (fromX > toX || fromX == toX && fromZ > toZ) {
+                double x = fromX, z = fromZ; fromX = toX; fromZ = toZ; toX = x; toZ = z;
+            }
+        }
+    }
+    public static Footprint footprint(TravelCorridor.Point a, TravelCorridor.Point b, double width) {
+        return new Footprint(a.x(), a.z(), b.x(), b.z(), width);
+    }
     private final List<Column> columns;
     private int next;
     private Boolean result;

@@ -31,6 +31,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
      * passage waits; shared discovery-cache eviction cannot restart that work.
      * Two entries cover the advisory mask and its unmasked fallback. */
     static final class Read {
+        private final ScheduledExecutionOwner schedulingOwner;
+        Read(ScheduledExecutionOwner schedulingOwner) { this.schedulingOwner = Objects.requireNonNull(schedulingOwner); }
         private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldKey, CompletableFuture<GeographicTravelGraph.GoalField>> fields =
                 new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(2);
         private FieldKey selectedField;
@@ -42,14 +44,16 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private volatile long sampledPassageColumns;
     private final Set<Long> excludedArcs = new HashSet<>();
     private final ArrayDeque<Map<String, Object>> rejectedTransitions = new ArrayDeque<>();
-    private record PassageKey(TravelCorridor.Point a, TravelCorridor.Point b) { }
-    private final LinkedHashMap<PassageKey, CompletableFuture<Boolean>> passages = new LinkedHashMap<>(16, .75f, true);
+    private final LinkedHashMap<GeographicSurfacePassage.Footprint, CompletableFuture<Boolean>> passages = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<GeographicSurfacePassage.Column, Boolean> dryColumns = new LinkedHashMap<>(256, .75f, true);
     private final LinkedHashMap<FieldKey, Field> fields = new LinkedHashMap<>(16, .75f, true);
     private static final class Field {
         final GeographicTravelGraph.GoalPreparation cursor;
+        final ScheduledExecutionOwner schedulingOwner;
         CompletableFuture<GeographicTravelGraph.GoalField> future;
-        Field(GeographicTravelGraph.GoalPreparation cursor) { this.cursor = cursor; }
+        Field(GeographicTravelGraph.GoalPreparation cursor, ScheduledExecutionOwner schedulingOwner) {
+            this.cursor = cursor; this.schedulingOwner = schedulingOwner;
+        }
     }
     record Image(String identity, WorldBounds bounds, int cellSize, int minCellX, int minCellZ, int width, int depth,
                  GeographicTravelGraph graph) {
@@ -157,11 +161,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 if (retired.isEmpty()) return Optional.empty();
                 fields.remove(retired.orElseThrow().getKey()); fieldEvictions++;
             }
-            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided(), key.excluded())); fields.put(key, field); fieldBuilds++;
+            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided(), key.excluded()), read.schedulingOwner); fields.put(key, field); fieldBuilds++;
         }
         if (field.future == null) {
             var selected = field;
-            environment.prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND, () -> {
+            environment.prepareOwnerSlices(selected.schedulingOwner, ScheduledExecutionUrgency.BACKGROUND, () -> {
                 if (closed.get()) throw new CancellationException("geographic world closed");
                 var allowance = PreparationSliceBudget.bounded(256);
                 selected.cursor.advance(256, allowance::tryAcquire);
@@ -172,7 +176,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         return future == null ? Optional.empty() : Optional.of(read.fields.get(key, () -> future));
     }
     /** Shared generator evaluation, sliced on the existing preparation lane. */
-    private synchronized boolean passage(TravelCorridor.Point a, TravelCorridor.Point b) {
+    private synchronized boolean passage(TravelCorridor.Point a, TravelCorridor.Point b, Read read) {
         if (a.equals(b)) return true;
         var key = passageKey(a,b); var pending = passages.get(key);
         if (pending == null) {
@@ -184,7 +188,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             // The largest present ground transport footprint is below 1.5 blocks.
             // This conservative envelope is shared across current resident/pack queries.
             var cursor = new GeographicSurfacePassage(a,b,1.5);
-            var accepted = environment.<Boolean>prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY,
+            var accepted = environment.<Boolean>prepareOwnerSlices(read.schedulingOwner, ScheduledExecutionUrgency.ORDINARY,
                     () -> { var allowance=PreparationSliceBudget.bounded(4); return cursor.advance(this::dry, allowance::tryAcquire); });
             if (accepted.isEmpty()) throw new Waiting(Optional.empty());
             pending=accepted.orElseThrow(); passages.put(key,pending);
@@ -192,8 +196,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (!pending.isDone()) throw new Waiting(Optional.of(pending));
         return pending.join();
     }
-    private static PassageKey passageKey(TravelCorridor.Point a, TravelCorridor.Point b) {
-        return a.x()>b.x() || a.x()==b.x() && a.z()>b.z() ? new PassageKey(b,a) : new PassageKey(a,b);
+    private static GeographicSurfacePassage.Footprint passageKey(TravelCorridor.Point a, TravelCorridor.Point b) {
+        return GeographicSurfacePassage.footprint(a,b,1.5);
     }
     private synchronized Optional<Boolean> knownPassage(TravelCorridor.Point a, TravelCorridor.Point b) {
         var value=passages.get(passageKey(a,b));
@@ -278,7 +282,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var found = field.from(start);
             if (found.status() != GeographicTravelGraph.Status.READY) continue;
             var route = found.corridor().orElseThrow(); var last = route.points().getLast();
-            if (movement && !passage(from, centre)) continue;
+            if (movement && !passage(from, centre, read)) continue;
             int goalX=(int)Math.floor(last.x()/atlas.cellSize())-atlas.minCellX(), goalZ=(int)Math.floor(last.z()/atlas.cellSize())-atlas.minCellZ();
             var target = targetByCell.get(goalZ*atlas.width()+goalX);
             if (target == null) throw new IllegalStateException("prepared geographic goal lost its validated endpoint connector");
@@ -294,7 +298,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var full = new TravelCorridor(atlas.identity(), points, costs);
             var accepted = full;
             if (movement && points.size()>1) {
-                if (!passage(points.get(0),points.get(1))) {
+                if (!passage(points.get(0),points.get(1),read)) {
                     if (Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7) {
                         if (route.points().size()>1) excludeArc(atlas,route.points().get(0),route.points().get(1));
                         // Otherwise the final connector's retained negative will
@@ -309,16 +313,16 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 int lookahead = Math.hypot(from.x()-centre.x(),from.z()-centre.z())<1e-7 ? 1 : 0;
                 if (lookahead+1<route.points().size()) try {
                     var a=route.points().get(lookahead); var b=route.points().get(lookahead+1);
-                    if (!passage(a,b)) excludeArc(atlas,a,b);
+                    if (!passage(a,b,read)) excludeArc(atlas,a,b);
                 } catch (Waiting pending) { /* addressed producer continues */ }
                 else if (route.points().size()==1 && Math.hypot(from.x()-centre.x(),from.z()-centre.z())>=1e-7)
-                    try { passage(centre,point(target)); } catch (Waiting pending) { /* final connector is only lookahead */ }
+                    try { passage(centre,point(target),read); } catch (Waiting pending) { /* final connector is only lookahead */ }
             }
             var estimate = new Estimate(target, accepted);
             if (movement) {
                 read.selection = Map.of("origin", from, "startCell", start, "start", centre,
                         "next", accepted.points().getLast(), "destination", target,
-                        "field", read.selectedField.diagnostic());
+                        "field", read.selectedField.diagnostic(), "requestedBy", read.schedulingOwner);
                 return estimate;
             }
             if (best == null || full.totalCost() < bestCost) { best = estimate; bestCost=full.totalCost(); }

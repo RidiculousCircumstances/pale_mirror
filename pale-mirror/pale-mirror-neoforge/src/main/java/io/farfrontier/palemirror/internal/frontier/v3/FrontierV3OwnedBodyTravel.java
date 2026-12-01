@@ -95,7 +95,8 @@ final class FrontierV3OwnedBodyTravel {
     private boolean waiting;
     private boolean speculative;
     private FrontierV3GeographicTravel.Waiting forecastWait;
-    private FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
+    private final ScheduledExecutionOwner calculationOwner;
+    private FrontierV3GeographicTravel.Read geographicRead;
     private Map<String, Object> lastGeographicSelection = Map.of();
     private Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> admittedPassages;
     private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
@@ -108,6 +109,8 @@ final class FrontierV3OwnedBodyTravel {
     FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
             java.util.function.LongConsumer travelDue) {
         this.resident = resident; this.confirmation = confirmation; this.source = source; this.ready = ready;
+        this.calculationOwner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId());
+        this.geographicRead = new FrontierV3GeographicTravel.Read(calculationOwner);
         this.travelDue = java.util.Objects.requireNonNull(travelDue);
     }
     String diagnostic() { return gate; }
@@ -380,8 +383,7 @@ final class FrontierV3OwnedBodyTravel {
         gate = landing.diagnostic(); return true;
     }
     private void routeKey(ActorBodyOwnerState state) {
-        if (key == null) key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
-                resident.declaration().settlementId()), command("cold-route", state.sequence()));
+        if (key == null) key = new PedestrianPreparationWaitIndex.Key(calculationOwner, command("cold-route", state.sequence()));
     }
     private void prefetch(FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state, Goal selected, SurfaceAnchor origin) {
         routeKey(state);
@@ -462,7 +464,7 @@ final class FrontierV3OwnedBodyTravel {
         if (preparingGeometry != null) preparingGeometry.cancel(false);
         preparingGeometry = null;
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
-        admittedPassages = null; approachRecovery.clear(); geographicRead = new FrontierV3GeographicTravel.Read();
+        admittedPassages = null; approachRecovery.clear(); geographicRead = new FrontierV3GeographicTravel.Read(calculationOwner);
         preparation = null; retained = null; preparationOrigin = null; preparationContact = null; key = null; waiting = false; speculative = false; forecastWait = null;
     }
 }

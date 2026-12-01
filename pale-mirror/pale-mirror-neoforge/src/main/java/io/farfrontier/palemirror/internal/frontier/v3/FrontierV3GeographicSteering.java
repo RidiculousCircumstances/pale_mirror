@@ -21,7 +21,7 @@ final class FrontierV3GeographicSteering {
         final SubjectId home;
         final PedestrianPreparationWaitIndex.Key key;
         final Set<PassageRefinementArea> passages;
-        final FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
+        final FrontierV3GeographicTravel.Read geographicRead;
         KnownPedestrianRouteKnowledge knowledge;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Prepared>>> future;
         boolean waiting;
@@ -30,6 +30,7 @@ final class FrontierV3GeographicSteering {
             var all = new LinkedHashSet<>(goal.geometry().navigationGeometry().passages()); all.addAll(extra); passages = Set.copyOf(all);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.BODY, goal.order().actorId()),
                     new CommandId("executor:geographic-steering/" + goal.order().actorId().value().replace(':', '/') + "/" + goal.grant().execution().generation()));
+            geographicRead = new FrontierV3GeographicTravel.Read(key.owner());
         }
         Optional<Prepared> advance(FrontierV3ResidentEnvironment environment) {
             if (knowledge == null) knowledge = goal.knowledge().get(); // same snapshot as the result's geometry label
