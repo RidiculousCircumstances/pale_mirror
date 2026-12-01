@@ -90,3 +90,9 @@ rejects multiple usable machines. The former reproduces using predecessor
 `HierarchicalPedestrianSearch`; the latter reproduces with the installed predecessor
 JAR (the ad-hoc baseline launcher also lacks a Minecraft class for another case).
 Neither is presented as a green whole-suite result or repaired in this task.
+
+The [remaining expensive-search diagnosis](navigation-expensive-search-analysis.md)
+separates exact elapsed intervals, statistical per-phase attribution and a bounded
+saved-geometry mechanism check. It identifies cold detailed-region preparation
+and cumulative continuation waits; it does not establish a pool-size limit or
+attribute every off-CPU pause to one cause.
