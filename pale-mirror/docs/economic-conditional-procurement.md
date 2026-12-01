@@ -129,3 +129,20 @@ and operation progress. `station-attendance` includes required work and actual
 worker speed. Both carry the saved world's ruleset identity: a recipe quantity
 from another source profile is not the denominator for a live world's progress.
 These are observations only; they neither load chunks nor assign workers.
+
+### A waiting delivery still checks its own next action
+
+An unstarted pickup validates its selected source units in both TO_SOURCE and
+TAKE before waiting for receiving-route/capacity advice. If another consumer has
+used those units, the existing abandonment path releases that obsolete job;
+already gathered cargo keeps its normal delivery/return continuation. A body
+displaced from TAKE or PLACE returns to its approach before optional rerouting
+can reject or suspend. An admitted stock effect remains the first continuation:
+Borrow is released through its receipt; Prepared/Transfer settles its actual
+outcome before movement or retirement.
+
+Native evidence: Sunreach courier12-18 retained job73 at TAKE with a missing
+one-bread source while waiting for a different receiving contact. The source was
+NEVER_WRITTEN with no native bindings: this was an obsolete manifest, not an
+unloaded-source requirement. The old receiver wait hid the existing source
+validation and movement re-entry. The correction is shared by all fungible cargo.

@@ -137,12 +137,31 @@ public final class LogisticsReview {
             if (!permittedPickup(stock, job, material.trip().take()))
                 return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
-        if (job.phase() == LogisticsJob.Phase.TO_SOURCE && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
+        // A receiver wait cannot keep an unstarted pickup alive after its
+        // selected units disappear. Admitted stock effects were settled above.
+        if (job.pendingPickup() && grant != null && job.cargo() instanceof LogisticsJob.Materials material) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
             if (input.unavailable() || portion.claimId().isEmpty() && !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(),
                     new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities())))
                 return change(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         }
+        if (grant != null && job.cargo() instanceof LogisticsJob.Materials material
+                && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) {
+            var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            var carried = stock.resources().accounts().get(portion.sourceAccountId());
+            if (carried == null || carried.lotQuantities().isEmpty())
+                return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
+            if (job.phase() == LogisticsJob.Phase.PLACE && !carriedMatches(stock, material.trip().place()))
+                return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock()));
+        }
+        // Interruption can move the body away from an inventory contact.
+        // Restore the actionable approach before inspecting an optional onward
+        // reply: even a rejected reply must not hide this continuation.
+        if (grant != null && job.cargo() instanceof LogisticsJob.Materials
+                && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE)
+                && !arrived(input, job.target()))
+            return change(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE
+                    ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), state.stock()));
         if ((job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                 && grant != null && !input.unavailable() && input.rerouting().isPresent()
                 && job.cargo() instanceof LogisticsJob.Materials material && input.rerouting().orElseThrow() instanceof LogisticsJob.Materials replacement
@@ -185,18 +204,11 @@ public final class LogisticsReview {
         if (grant == null) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.ADMITTING) return change(state, state.changed(job.advance(LogisticsJob.Phase.TO_SOURCE), state.stock()));
         if (!grant.execution().equals(job.admission().successor())) return change(state, state.changed(job.resumed(grant), state.stock()));
-        if (job.cargo() instanceof LogisticsJob.Materials material && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) {
-            var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
-            var carried = stock.resources().accounts().get(portion.sourceAccountId());
-            if (carried == null || carried.lotQuantities().isEmpty())
-                return change(state, state.changed(job.advance(LogisticsJob.Phase.CLEARING), state.stock()));
-            // Arrival is not permission to use a manifest invalidated by a
-            // suspended meal. Keep the receiving continuation until its actual
-            // remaining portion has been selected and adopted by this owner.
-            if (!carriedMatches(stock, material.trip().place()))
-                return job.phase() == LogisticsJob.Phase.PLACE
-                        ? change(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock())) : Optional.empty();
-        }
+        // A partial legitimate consumption is adopted by rerouting above.
+        // Until that happens, the old manifest grants no delivery effect.
+        if (job.cargo() instanceof LogisticsJob.Materials material
+                && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
+                && !carriedMatches(stock, material.trip().place())) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.CLEARING) {
             // A local delivery owns only clearing shared access. A confirmed
             // public exit need not finish the optional journey to its old origin.

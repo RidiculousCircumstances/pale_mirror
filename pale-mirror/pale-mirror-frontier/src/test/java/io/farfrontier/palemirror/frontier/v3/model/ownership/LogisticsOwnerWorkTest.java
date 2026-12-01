@@ -118,6 +118,49 @@ class LogisticsOwnerWorkTest {
         assertEquals(TO, interrupted.jobs().get(ACTOR).target(), "return the approach to the body owner at its observed position");
         assertTrue(interrupted.stock().isEmpty());
     }
+    private static LogisticsReview.Input waitingForReceiver(LogisticsReview.Input input) {
+        return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
+                input.coldAction(), input.sourceAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), input.equipment(), input.equipmentAction(),
+                input.equipmentRejected(), input.publicClearance(), input.unavailable(), input.materialNeed(), input.tick(), true, input.clearance(), input.nativeBodyAbsent());
+    }
+    @Test void consumedPickupCannotKeepAnUnstartedCourierWaitingForItsReceiver() {
+        var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:consumed-while-receiver-pending"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var original = stock();
+        var consumed = ResourceStockState.fresh(STOCK, FungibleResourceLedger.empty(), original.controllers(), original.sources());
+        var input = waitingForReceiver(input(ACTOR, authority(ACTOR, true), consumed, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var result = review(state, input);
+        assertEquals(LogisticsJob.Phase.CLEARING, result.jobs().get(ACTOR).phase());
+        assertTrue(result.stock().isEmpty(), "no source loan for vanished merchandise");
+        assertTrue(consumed.resources().lots().isEmpty(), "retirement must not recreate the old manifest");
+    }
+    @Test void aDisplacedPickupCanReapproachWhileTheReceiverIsStillBeingPrepared() {
+        var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:displaced-pickup"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var trip = ((LogisticsJob.Materials) courier.cargo()).trip();
+        var replacedPickup = new LogisticsJob.Materials(trip.withTake(trip.take().withStation(new SurfaceAnchor(FROM.support().offset(1, 0, 0)))));
+        var input = waitingForReceiver(input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(replacedPickup), false));
+        var result = review(state, input);
+        assertEquals(LogisticsJob.Phase.TO_SOURCE, result.jobs().get(ACTOR).phase());
+        assertEquals(FROM, result.jobs().get(ACTOR).target());
+        assertTrue(result.stock().isEmpty());
+    }
+    @Test void aDisplacedDeliveryKeepsItsActualCargoAndReapproachesBeforeWaitingForCapacity() {
+        var courier = job(ACTOR, LogisticsJob.Phase.PLACE, new SubjectId("delivery:displaced-delivery"));
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
+        var original = stock(); var trip = ((LogisticsJob.Materials) courier.cargo()).trip();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var warehouse = original.resources().accounts().values().iterator().next();
+        var carried = new CustodyAccount(portion.sourceAccountId(), portion.sourceCustody(), portion.lotQuantities(), Map.of(), Optional.of(trip.place().actorSlot()));
+        var ledger = new FungibleResourceLedger(original.resources().lots(), Map.of(), Map.of(
+                warehouse.id(), new CustodyAccount(warehouse.id(), warehouse.custody(), Map.of(LOT, 2), Map.of()), carried.id(), carried), Map.of());
+        var resources = ResourceStockState.fresh(STOCK, ledger, original.controllers(), original.sources());
+        var input = waitingForReceiver(input(ACTOR, authority(ACTOR, true), resources, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false));
+        var result = review(state, input);
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, result.jobs().get(ACTOR).phase());
+        assertEquals(courier.cargo(), result.jobs().get(ACTOR).cargo());
+        assertSame(ledger, resources.resources()); assertTrue(result.stock().isEmpty());
+    }
     @Test void aCourierAtPickupAdoptsAnotherApproachToTheSameReceiverBeforeBorrowing() {
         var courier = job(ACTOR, LogisticsJob.Phase.TAKE, new SubjectId("delivery:another-receiving-contact"));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);
