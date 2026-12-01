@@ -1148,3 +1148,22 @@ The three-prefix lifecycle now asserts both merchandise reservations and zero
 unclaimed goods before the first food Borrow. Existing vanished-food recovery
 fixture starts with already admitted goods and preserves its unique once-only
 replacement/custody contract. No new journal, claim kind or state field.
+
+### Fractional soil must retain the native one-step jump (Dec 1)
+
+Only unchanged job across the48k all-town cut: farmer6-14 TO_RETURN_TOOL since
+60002, source(-518,70,3056), KNOWN_ISOLATED_SOURCE_COMPONENT. Saved native NBT
+5x5 in isolated-field-source/native-saved-neighbours.json: source farmland at70,
+all cardinal neighbours have full collision at71 (stone, leaves, grass). The
+actual required rise is1.0625, not1. Native compile dependency Minecraft1.21.1
+`WalkNodeEvaluator.getMobJumpHeight` uses max(1.125,mob.maxUpStep); our collision
+gates used exactly the profile's integer1. Update the common profile's derived
+maximumAscent and all four fractional contact/height/prefilter comparisons.
+Integer semantic grade, drop policy, full swept clearance and canonical fields
+remain unchanged. Explicit0ascent remains0; a1.5rise still fails. The same fixture
+tests edge traversal and placement projection, with existing ceiling/thin-wall/
+layered/profile cases; package verification passes127s. Native6-14 release is
+next, not yet claimed. ModLens adapter was bound to a removed old keyFile; used
+the exact local NeoForm sourcesAndCompiledWithNeoForge dependency JAR instead,
+not a guessed source/API or game launch. Fix that stale tool binding separately
+when needed; do not print capability keys.

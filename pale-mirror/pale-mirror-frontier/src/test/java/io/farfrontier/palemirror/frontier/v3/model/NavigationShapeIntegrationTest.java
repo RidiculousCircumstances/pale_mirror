@@ -114,6 +114,24 @@ class NavigationShapeIntegrationTest {
         assertThrows(IllegalArgumentException.class,()->io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCollisionCatalog.decode(
                 row.replace("false,true","false").getBytes(java.nio.charset.StandardCharsets.UTF_8)),"missing contact safety is not an old-world default");
     }
+    @Test void recessedFieldCanJumpOntoItsOneBlockHigherBankWithoutGrantingAOneAndAHalfBlockJump() {
+        var from = SurfaceAnchor.at(0, 63, 0); var to = SurfaceAnchor.at(1, 64, 0);
+        for (double soilTop : List.of(.9375, .5)) {
+            var soil = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, 1, soilTop, 1))), true);
+            PedestrianRouteGeometry raw = new PedestrianRouteGeometry() {
+                public WorldBounds bounds() { return new WorldBounds(-2, -2, 5, 5); }
+                public SurfaceAnchor supportAt(int x, int z) { return x == 0 && z == 0 ? from : SurfaceAnchor.at(x, 64, z); }
+                public boolean blocked(SurfaceAnchor at) { return false; }
+                public Optional<NavigationCollisionView> collisions() { return Optional.of(p -> Optional.of(
+                        p.equals(from.support()) ? soil : p.y() <= (p.x() == 0 && p.z() == 0 ? 62 : 64) ? NavigationCell.SOLID : NavigationCell.AIR)); }
+            };
+            var walker = new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
+            assertEquals(soilTop == .9375, walker.canTraverse(from, to), "native jump ceiling is1.125 actual feet, including recessed soil");
+            assertEquals(soilTop == .9375, walker.canProjectPlacement(from, to));
+            var flat = new UnitNavigationProfile(600_000, 1_950_000, 0, 1, Set.of(TraversalCapability.PEDESTRIAN));
+            assertFalse(new ProfiledPedestrianGeometry(raw, flat, ignored -> false).canTraverse(from, to));
+        }
+    }
     @Test void recessedPathEntersTheLowEdgeOfAStairWithoutCrossingAHeadObstacle() {
         var stair=new NavigationCell(new NavigationShape(List.of(
                 new NavigationShape.Box(0,0,0,1,.5,1),new NavigationShape.Box(.5,.5,0,1,1,1))),true);

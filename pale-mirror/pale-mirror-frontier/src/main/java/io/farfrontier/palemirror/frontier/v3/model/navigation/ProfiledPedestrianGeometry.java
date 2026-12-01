@@ -205,7 +205,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             });
             if (source.isEmpty()) return false;
             return NavigationBodyGeometry.contacts(view, target, profile, .5, .5).stream().anyMatch(contact ->
-                    contact.feetY() - source.orElseThrow() <= profile.stepUpBlocks() + 1e-7
+                    contact.feetY() - source.orElseThrow() <= profile.maximumAscent() + 1e-7
                             && source.orElseThrow() - contact.feetY() <= profile.dropBlocks() + 1e-7);
         }
         return Math.abs((long) retained.x() - target.x()) + Math.abs((long) retained.z() - target.z()) == 1
@@ -271,7 +271,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
                 if (NavigationBodyGeometry.traversable(view, profile, origin, target)) return true;
             for (var origin : contacts(from)) for (var target : contacts(to)) {
                 double rise=target.feetY()-origin.feetY();
-                if(rise<=profile.stepUpBlocks()+1e-7 && -rise<=profile.dropBlocks()+1e-7) return false;
+                if(rise<=profile.maximumAscent()+1e-7 && -rise<=profile.dropBlocks()+1e-7) return false;
             }
             // A clear stair centre can still be too high to enter from a recessed
             // path. Try connected edge contacts only after the cheap centre edge fails.
@@ -309,7 +309,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         if(origin.isEmpty() || target.isEmpty() || !origin.orElseThrow().supportSafe() || !target.orElseThrow().supportSafe())return false;
         for(var first:origin.orElseThrow().shape().boxes())for(var second:target.orElseThrow().shape().boxes()) {
             double rise=(to.y()+second.maxY())-(from.y()+first.maxY());
-            if(rise<=profile.stepUpBlocks()+1e-7 && -rise<=profile.dropBlocks()+1e-7)return true;
+            if(rise<=profile.maximumAscent()+1e-7 && -rise<=profile.dropBlocks()+1e-7)return true;
         }
         return false;
     }

@@ -24,6 +24,11 @@ public record UnitNavigationProfile(int widthMicros, int heightMicros, int stepU
     }
     public double width() { return widthMicros / 1_000_000.0; }
     public double height() { return heightMicros / 1_000_000.0; }
+    /** Minecraft1.21.1 WalkNodeEvaluator.getMobJumpHeight allows1.125 blocks
+     * for the ordinary one-step walker. Recessed soil must not erase that jump.
+     * An explicitly non-climbing profile still has no ascent permission. */
+    public double maximumAscent() { return stepUpBlocks == 0 ? 0 : Math.max(1.125, stepUpBlocks); }
+
     public int footprintRadius() { return (int) Math.ceil((width() - 1.0) / 2.0); }
     public int bodyLayers() { return (heightMicros + 999_999) / 1_000_000; }
     public boolean permitsGrade(int fromFeetY, int toFeetY) {

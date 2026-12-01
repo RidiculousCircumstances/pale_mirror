@@ -145,7 +145,7 @@ public final class NavigationBodyGeometry {
     public static boolean traversable(NavigationCollisionView view, UnitNavigationProfile profile,
                                       NavigationContact from, NavigationContact to) {
         double rise = to.feetY() - from.feetY();
-        if (rise > profile.stepUpBlocks() + 1e-7 || -rise > profile.dropBlocks() + 1e-7) return false;
+        if (rise > profile.maximumAscent() + 1e-7 || -rise > profile.dropBlocks() + 1e-7) return false;
         // A horizontal swept body at the upper contact plus vertical ascent/descent.
         // Boxes give exact continuous collision checks, not sparse samples that can miss a thin wall.
         double top = Math.max(from.feetY(), to.feetY());
