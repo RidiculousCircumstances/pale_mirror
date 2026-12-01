@@ -85,8 +85,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces(), state.plantTick());
         }
     }
-    /** An actual loaded observation changes biology/obstruction, never issues
-     * resources or accounts labour. A retained cell operation excludes it. */
+    /** Actual native interference retires unprepared work without harvest or
+     * wear. A prepared physical effect still excludes this observation. */
     public record CellObserved(ResourceFieldWorkTarget target, ResourceFieldCycle.CellState before, ResourceFieldCycle.CellState after) implements Change {
         public CellObserved { Objects.requireNonNull(target); Objects.requireNonNull(before); Objects.requireNonNull(after); }
         public CultivationOwnerState apply(CultivationOwnerState state) {
@@ -95,14 +95,20 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             if (surface != null && (surface.permitsCold(cycle,target.cellId()) || surface.loading().contains(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(target.cellId())))))
                 throw new IllegalArgumentException("native observation precedes field source exposure");
             if (!target.current(cycle) || !before.equals(cycle.cell(target.cellId())) || before.equals(after)
-                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(target.siteId()) && work.target().cellId().equals(target.cellId()))
+                    || CultivationGrowth.protectedCell(state, target)
                     || after.accounted() != before.accounted() || after.yielded() != before.yielded() || after.workAccessBlocked() != before.workAccessBlocked())
-                throw new IllegalArgumentException("field observation lost its exact unoccupied plant predecessor");
+                throw new IllegalArgumentException("field observation lost its exact unprepared plant predecessor");
             boolean growth = before.crop() == ResourceFieldCycle.Crop.GROWING && after.soil() == ResourceFieldCycle.Soil.FARMLAND
                     && (after.crop() == ResourceFieldCycle.Crop.GROWING || after.crop() == ResourceFieldCycle.Crop.MATURE) && after.growthStage() > before.growthStage();
             var next = growth ? cycle.observedGrowth(target.cellId(), ResourceFieldPhysicalSurface.Condition.of(after)) : cycle.observedInterference(target.cellId(), after);
+            var jobs = new HashMap<>(state.jobs());
+            state.jobs().forEach((actor, job) -> job.work().filter(work -> work.target().equals(target)).ifPresent(work ->
+                    jobs.put(actor, job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(),
+                            job.stock(), Optional.empty(), job.release(), job.changedAt()))));
+            // Any unused stock loan remains a real continuation. The normal
+            // SELECT_CELL review releases it before another cell is admitted.
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(),
-                    state.fields().replace(state.fields().site(target.siteId()), next), state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(),
+                    state.fields().replace(state.fields().site(target.siteId()), next), state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), jobs,
                     changedSurface(state, target.siteId(), next, target.cellId(), true), state.plantTick());
         }
     }

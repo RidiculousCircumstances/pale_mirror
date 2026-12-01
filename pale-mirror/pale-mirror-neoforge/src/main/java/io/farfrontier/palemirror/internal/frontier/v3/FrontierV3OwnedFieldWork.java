@@ -1187,7 +1187,6 @@ final class FrontierV3OwnedFieldWork {
             var presented = new CultivationGrowth.Presented(cycle.target(selected.cell().id()), saved, desired);
             send(home, owner, reply -> new PersistentCultivation.GrowthPresented(presented, reply)); return true;
         }
-        if (state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(selected.site()) && work.target().cellId().equals(selected.cell().id()))) return false;
         var after = reading instanceof FrontierV3ResourceFieldObservation.Owned value
                 ? new ResourceFieldCycle.CellState(value.condition().soil(), value.condition().crop(), value.condition().growthStage(), before.accounted(), before.yielded(), before.workAccessBlocked())
                 : new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked());

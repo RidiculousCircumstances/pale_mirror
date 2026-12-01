@@ -1019,3 +1019,14 @@ This closes the known accepted-age versus displayed-age prerequisite bypass.
 Existing cultivation-surface native/virtual age and protected-operation tests,
 native compilation and packaged checks pass. Exact crash-time block/worker is
 not retained, so no claim is made that its age or foreign mutation was observed.
+
+The connected mismatch case also needs progress: an actually removed/replaced
+crop was excluded from ordinary observation by its unprepared job, so declining
+loot alone would park WORK forever. CellObserved now rejects prepared effects
+but atomically retires matching unprepared work to SELECT_CELL while retaining
+its tool and stock references. The ordinary review releases any unused loan
+before another cell can be admitted. No crop output, wear or labour credit is
+issued by observation. Native observeCell uses the same protection boundary.
+The regression exercises an actual ripe harvest job with its accepted Borrow,
+serialized observation, withdrawal of work and normal stock release, and rejects
+that observation when a physical execution is already prepared.

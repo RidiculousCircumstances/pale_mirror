@@ -26,6 +26,44 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Cross-owner completion, not a native farming claim. In particular a direct
  * consumer reply must not substitute for adopted directory/index publication. */
 class CultivationOwnerContinuationTest {
+    @Test void nativeInterferenceRetiresUnpreparedHarvestAndReleasesItsLoanWithoutCreditingWork() {
+        var f = fixture(); var before = f.job().work().orElseThrow(); var cycle = f.fields().fields().cycle(f.job().site());
+        var unprepared = new CultivationJob.CellWork(before.intent(), before.target(), before.cell(), before.before(), before.outcome(),
+                before.progress(), Optional.empty(), Optional.empty());
+        var job = f.job().transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(unprepared), f.job().stock(), Optional.empty(), Optional.empty(), 1);
+        var surface = f.fields().surfaces().get(job.site()); var column = ResourceFieldPhysicalSurface.chunkOf(before.cell());
+        var nativeSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), surface.saved(), Set.of(),
+                Map.of(column, new CultivationSurface.Column(1, CultivationSurface.Residence.NATIVE)), surface.savedGenerations());
+        var working = new CultivationOwnerState(f.fields().owner(), f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(),
+                f.fields().pending(), f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), 0);
+        var missing = new ResourceFieldCycle.CellState(before.before().soil(), ResourceFieldCycle.Crop.ABSENT, 0,
+                before.before().accounted(), before.before().yielded(), before.before().workAccessBlocked());
+        var observed = new CultivationOwnerState.CellObserved(before.target(), before.before(), missing);
+        var current = io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.event(
+                io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.event(observed)).apply(working);
+        var next = current.jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.SELECT_CELL, next.phase()); assertTrue(next.work().isEmpty());
+        assertEquals(job.toolClaim(), next.toolClaim()); assertEquals(job.stock(), next.stock());
+        assertEquals(cycle.harvestedCount(), current.fields().cycle(job.site()).harvestedCount());
+        assertEquals(missing, current.fields().cycle(job.site()).cell(before.target().cellId()));
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(current.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .opened(job.admission()).completed();
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(current.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, current.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        var input = new CultivationWorkReview.Input(job.actor(), Optional.of(next), authority, f.resources().body(), economy, f.resources().tool(), f.stock(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, true, 64, 2, Optional.empty(), Optional.empty());
+        var releasing = CultivationWorkReview.review(current, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input)
+                .orElseThrow().apply(current).jobs().get(job.actor());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, releasing.stock().orElseThrow().request());
+        var released = f.stock().apply(release);
+        assertFalse(released.access().containsKey(current.owner()), "the discarded harvest cannot monopolize the resource owner");
+        assertEquals(f.stock().resources(), released.resources(), "observing a missing crop issues no harvest");
+        assertTrue(releasing.work().isEmpty());
+        var protectedState = new CultivationOwnerState(working.owner(), working.revision(), working.landRevision(), working.fields(), working.grants(),
+                working.pending(), working.nextReviewTick(), working.workSequence(), Map.of(f.job().actor(), f.job()), working.surfaces(), 0);
+        assertThrows(IllegalArgumentException.class, () -> observed.apply(protectedState), "a prepared effect remains protected");
+    }
     @Test void unusedNativeAttemptPreservesPaidCellButCannotReuseItsPhysicalIdentity() {
         var f=fixture();var work=f.job().work().orElseThrow();var retry=work.retryUnused();
         assertEquals(work.progress(),retry.progress());assertEquals(work.target(),retry.target());assertEquals(work.before(),retry.before());
