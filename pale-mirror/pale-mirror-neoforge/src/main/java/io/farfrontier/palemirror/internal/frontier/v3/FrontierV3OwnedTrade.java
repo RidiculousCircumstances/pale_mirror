@@ -46,6 +46,9 @@ final class FrontierV3OwnedTrade {
                 FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
+    void preparationCapacityChanged(SubjectId organizer) {
+        for (var home : homes) if (home.group.awaitsPreparation(organizer)) bindings.economicClientReady(home.owner.owner);
+    }
     private final class Home {
         final Runnable ready;
         final FrontierV3SecurityOwners.TradeHandle owner;
@@ -361,6 +364,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
+            result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(assessment.independentFoodCapacity()));
             for (var selected : assessment.sourcingSelections()) {
                 var value = new com.google.gson.JsonObject();
                 value.addProperty("offer", selected.offer()); value.addProperty("item", selected.item());

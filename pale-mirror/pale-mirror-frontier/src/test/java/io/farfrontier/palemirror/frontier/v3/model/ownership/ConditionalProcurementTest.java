@@ -49,6 +49,20 @@ class ConditionalProcurementTest {
         assertEquals(4L, readyChoice.plan().preferredPurchaseQuantities().get(COAL));
         assertTrue(TradeMarketPricing.selectedPreparation(HOME, List.of(ready), Map.of(OTHER, readyChoice.sourcingSelections()), List.of(), 0, 1).isPresent());
     }
+    @Test void movingSixFoodIntoAnIncompleteTwelveFoodHoldCannotCountItTwice() {
+        var old = commitment();
+        var twelve = new ResourceConsumptionCommitment(old.id(), old.justification(), old.consumer(), old.item(),
+                12, old.sources(), old.executionPurpose());
+        var before = stock(6);
+        var advice = IndependentFoodSupply.read(Map.of(FoodCatalog.BREAD, 6L), before);
+        var partial = plan(before, 1, List.of(twelve));
+        assertEquals(0, partial.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertFalse(advice.supports(twelve), "a new receipt cannot be added to this earlier free capacity");
+        assertFalse(IndependentFoodSupply.read(Map.of(FoodCatalog.BREAD, 0L), partial).supports(twelve));
+        var complete = plan(stock(12), 1, List.of(twelve));
+        assertTrue(IndependentFoodSupply.read(Map.of(FoodCatalog.BREAD, 0L), complete).supports(twelve),
+                "a fully assigned portion remains supported without any free food");
+    }
     @Test void conditionalCapacityAndReadyPurchaseShareTheSameCashWithoutBackingTheConditionalMaterial() {
         var conditional = offer().sourcing(0);
         var competing = new SourcingMarket.Offer("test:other-trip", "minecraft:iron_ingot", 4, 1, 1, 100,

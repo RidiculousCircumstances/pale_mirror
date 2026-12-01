@@ -23,7 +23,7 @@ class FrontierV3EconomicAssessmentTest {
     @Test void newerPlanAndRestartCannotExposeAnOlderAssessmentOrBeOverwrittenByItsLateReceipt() {
         // Only publication methods are exercised; the actor command port is unused.
         var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
-        var first = demand(10); var a = plan(1, first);
+        var first = demand(10).withIndependentFoodSupply(new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 6L), Map.of())); var a = plan(1, first);
         var state = new SettlementEconomyEvent.ProductionPlanned(0, a)
                 .apply(SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none()));
         handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
@@ -31,20 +31,24 @@ class FrontierV3EconomicAssessmentTest {
         assertTrue(handle.assessed(a, first));
         assertSame(first, handle.productionAssessment(a).orElseThrow());
 
-        var second = demand(20); var b = plan(2, second);
+        var second = demand(20).withIndependentFoodSupply(new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 3L), Map.of())); var b = plan(2, second);
         state = new SettlementEconomyEvent.ProductionPlanned(1, b)
                 .apply(new SettlementEconomyEvent.ProductionAdmitted(1).apply(state));
         var publication = new PersistentSettlementEconomy.Projection(state.revision(), state);
         handle.published(publication);
         assertTrue(handle.productionAssessment(b).isEmpty(), "a new plan cannot borrow the former plan's assessment");
+        assertEquals(Map.of(FoodCatalog.BREAD, 6L), handle.independentFoodSupply().capacity(),
+                "an independent owner fact does not disappear in the plan/assessment handoff");
         assertTrue(handle.assessed(b, second));
         assertFalse(handle.assessed(a, first), "an accepted old reply may arrive after a newer publication");
         assertSame(second, handle.productionAssessment(b).orElseThrow());
+        assertEquals(Map.of(FoodCatalog.BREAD, 3L), handle.independentFoodSupply().capacity());
         assertTrue(handle.productionAssessment(a).isEmpty());
 
         var recovered = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
         recovered.published(publication);
         assertTrue(recovered.productionAssessment(b).isEmpty());
+        assertTrue(recovered.independentFoodSupply().capacity().isEmpty(), "recovery needs a fresh capacity publication");
         assertTrue(recovered.assessed(b, second));
         assertSame(second, recovered.productionAssessment(b).orElseThrow());
     }

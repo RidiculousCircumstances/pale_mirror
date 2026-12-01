@@ -176,6 +176,27 @@ class OwnedProductionDemandTest {
         assertTrue(projected.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady));
         assertTrue(projected.rawShortfalls().getOrDefault("minecraft:oak_planks", 0L) > 0);
     }
+    @Test void tripFoodNeedsAnIndependentFiniteChainButMayUseAFutureLocalHarvest() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("independent", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:oak_log", 10));
+        var candidate = new SourcingMarket.Offer("test:grain-for-food", "minecraft:wheat", 20, 1, 1, 30,
+                io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(20, 0, 0),
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        for (boolean futureHarvest : new boolean[]{false, true}) {
+            var sources = futureHarvest ? List.of(new SupplyPlanner.Process("test:local-harvest", "minecraft:wheat", 3,
+                    Map.of(), 0, Map.of(), 0, 100, 100, 2, 1)) : List.<SupplyPlanner.Process>of();
+            var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), sources,
+                    0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+            var result = OwnedProductionDemand.calculatePortfolio(input, new SourcingMarket(20, 0, Map.of(), List.of(candidate)),
+                    Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
+            assertEquals(futureHarvest ? 2L : 0L, result.independentFoodCapacity().get(FoodCatalog.BREAD),
+                    "the trip's own grain cannot feed its preparation; a finite local future harvest can");
+            assertEquals(0, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        }
+    }
     @Test void anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase() {
         String product = "minecraft:oak_planks";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

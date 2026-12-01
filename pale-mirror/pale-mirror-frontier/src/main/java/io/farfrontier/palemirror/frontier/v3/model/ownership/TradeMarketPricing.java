@@ -57,6 +57,10 @@ public final class TradeMarketPricing {
             if (funded > 0 && Math.addExact(goods.raw(), Math.ceilDiv(freight, funded)) <= deliveredLimit.raw()) return this;
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty());
         }
+        public Offer withoutPreparation() {
+            return preparation.isEmpty() ? this : new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery,
+                    collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+        }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
         Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,

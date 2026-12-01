@@ -319,6 +319,7 @@ final class FrontierV3SecurityOwners {
         private volatile PersistentSettlementEconomy.Projection view;
         private record Assessment(long plan, OwnedProductionDemand.Result demand) { }
         private volatile Assessment assessment;
+        private volatile IndependentFoodSupply independentFoodSupply = IndependentFoodSupply.EMPTY;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<SettlementEconomyState> state() { return Optional.ofNullable(view).map(PersistentSettlementEconomy.Projection::state); }
@@ -328,9 +329,14 @@ final class FrontierV3SecurityOwners {
             return current != null && expected.owner().equals(owner) && current.plan() == expected.sequence()
                     ? Optional.of(current.demand()) : Optional.empty();
         }
+        // This owner fact is independent of the currently adopted source plan.
+        // A plan publication arriving before its assessment must not publish a
+        // fictitious zero capacity to foreign preparation readers.
+        IndependentFoodSupply independentFoodSupply() { return independentFoodSupply; }
         synchronized boolean assessed(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
             if (view == null || view.state().production().filter(plan::equals).isEmpty()) return false;
             assessment = new Assessment(plan.sequence(), demand);
+            independentFoodSupply = demand.independentFoodSupply();
             return true;
         }
         synchronized void published(PersistentSettlementEconomy.Projection next) {

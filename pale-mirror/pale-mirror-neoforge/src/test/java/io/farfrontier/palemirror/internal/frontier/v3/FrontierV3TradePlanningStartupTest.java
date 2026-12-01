@@ -38,7 +38,7 @@ class FrontierV3TradePlanningStartupTest {
                 new ActorActuationFacts(boot.worldId(), person, ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
                     Optional.empty(), Optional.empty(), false), Optional.of(ResidentNutrition.nourishedAtTick(0)));
         var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
-                null, store, Map.of(), List.of(worker), Map.of(), true);
+                null, store, Map.of(), List.of(worker), Map.of(), true, IndependentFoodSupply.EMPTY);
         var sellers = List.of(new FrontierV3OwnedTrade.Seller(seller, sellerSeed.initial(boot.worldId()), Map.of(), Set.of()));
         var initial = new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 0, List.of(home));
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(initial);
@@ -52,7 +52,7 @@ class FrontierV3TradePlanningStartupTest {
         var constructor = pathType.getDeclaredConstructors()[0]; constructor.setAccessible(true);
         var path = constructor.newInstance(choice, pickup, receiving, point, List.of(pickup.station()), List.of(receiving.station()));
         write(task, "selectedPath", path); write(task, "candidate", 1);
-        var busy = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(), List.of(), Map.of(), false);
+        var busy = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(), List.of(), Map.of(), false, IndependentFoodSupply.EMPTY);
         write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 1, List.of(busy)));
         var waiting = ((Optional<?>) call(task, "onePrepared")).orElseThrow();
         assertFalse((boolean) call(waiting, "exhausted"), "temporary crew use must not retire the prepared road");
@@ -119,7 +119,7 @@ class FrontierV3TradePlanningStartupTest {
         var actuation = new ActorActuationFacts(boot.worldId(), person, location, Optional.empty(), Optional.empty(), false);
         var worker = new FrontierV3OwnedGroupTradePlanning.Participant(authority, actuation, Optional.of(ResidentNutrition.nourishedAtTick(0)));
         var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
-                null, store, Map.of(), List.of(worker), Map.of(), false);
+                null, store, Map.of(), List.of(worker), Map.of(), false, IndependentFoodSupply.EMPTY);
         var geometry = FrontierWorldState.initial(boot);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
@@ -138,7 +138,7 @@ class FrontierV3TradePlanningStartupTest {
                 List.of(harvest), 0, List.of(home)));
         assertTrue(group.complete(), "a forecast harvest has no route study while the crew cannot feed itself");
         var fedHome = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(),
-                List.of(worker), Map.of(), true);
+                List.of(worker), Map.of(), true, IndependentFoodSupply.EMPTY);
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
                 List.of(harvest), 0, List.of(fedHome)));
         assertFalse(group.complete(), "the speculative study becomes eligible when the crew can depart");

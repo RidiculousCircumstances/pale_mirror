@@ -61,3 +61,29 @@ Runtime inspection: trade diagnostics selectedSources lists accepted derived
 quote ID, quantity, cash, departure and organizer. A restored plan exposes no
 such derived choices until its current assessment has been rebuilt. Sustained
 regional production/paid delivery remains a separate live acceptance criterion.
+
+## Independent preparation (live follow-up)
+
+Live793 buyer2 selected own collection of20wheat for100m cash, requiring54bread.
+Stock had0wheat/0bread and only a cotton field (2cells), no wheat field. The
+selected quote cannot serve as the source for its own food. Confirmed independent
+future deliveries/local capacity must be distinguished from its conditional cargo.
+
+The economic owner's derived result now publishes finite independent food
+capacity through the existing ProductionChainAllocation: real usable stock,
+finite local sources and real incoming/backed production, excluding unsecured
+promises and every unconfirmed market offer. A future local harvest may qualify;
+zero currently backed bread alone does not establish impossibility. This is
+feasibility advice within the planning window, never stock/dated-arrival authority.
+Only portfolio evaluation computes it, on the existing worker lane; reconciliation
+preserves it and native requalification reads a quantity, not another solver.
+
+Trade retains the potential preparation separately from current qualified advice.
+Capacity and the same consumption's held/covered portions come from one
+immutable stock snapshot (`IndependentFoodSupply`); combining old free capacity
+with a newer receipt would count the same food twice. The owner retains this
+independent fact through the plan/assessment handoff and clears it on restart.
+The joint snapshot qualifies food preparation. Infeasible advice retains its ordinary price; later capacity
+can restore preparation without rebuilding completed road legs. Changed owner
+capacity addresses only trade readers with retained preparation for that organizer.
+Accepted mission consumption/custody remains on its existing independent path.

@@ -36,6 +36,7 @@ final class FrontierV3OwnedProductionAllocation {
         Prepared delivering;
         Basis preparedBasis, acceptedBasis;
         List<SourcingMarket.Selection> acceptedSources = List.of();
+        IndependentFoodSupply acceptedFoodCapacity = IndependentFoodSupply.EMPTY;
         long nextAudit;
         Home(SubjectId id) { this.id = id; }
     }
@@ -46,10 +47,12 @@ final class FrontierV3OwnedProductionAllocation {
     private final Runnable ready;
     private final List<Home> homes;
     private final java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market;
+    private final java.util.function.Consumer<SubjectId> preparationCapacityChanged;
     FrontierV3OwnedProductionAllocation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
-            java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market) {
-        this.market = Objects.requireNonNull(market);
+            java.util.function.BiFunction<SubjectId, Long, FrontierV3OwnedManufacturing.Market> market,
+            java.util.function.Consumer<SubjectId> preparationCapacityChanged) {
+        this.market = Objects.requireNonNull(market); this.preparationCapacityChanged = Objects.requireNonNull(preparationCapacityChanged);
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bootstrap.settlements().stream().map(settlement -> new Home(settlement.id())).toList();
     }
@@ -67,6 +70,11 @@ final class FrontierV3OwnedProductionAllocation {
                 // before the derived assessment was available.
                 var trade = bindings.trades().get(home.id);
                 if (trade != null) bindings.economicClientReady(trade.owner);
+                var foodCapacity = home.delivering.demand().independentFoodSupply();
+                if (!home.acceptedFoodCapacity.equals(foodCapacity)) {
+                    home.acceptedFoodCapacity = foodCapacity;
+                    preparationCapacityChanged.accept(home.id);
+                }
                 var organizers = new HashSet<SubjectId>();
                 var selectedSources = home.delivering.demand().sourcingSelections();
                 if (!home.acceptedSources.equals(selectedSources)) {

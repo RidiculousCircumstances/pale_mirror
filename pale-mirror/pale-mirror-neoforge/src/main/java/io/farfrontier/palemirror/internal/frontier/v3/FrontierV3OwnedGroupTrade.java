@@ -41,6 +41,7 @@ final class FrontierV3OwnedGroupTrade {
     }
     boolean tradeCommandPending() { return reply != null; }
     long priceRevision() { return planning.priceRevision(); }
+    boolean awaitsPreparation(SubjectId organizer) { return planning.awaitsPreparation(organizer); }
     long productionPriceRevision(SubjectId home, long tick) { return planning.productionPriceRevision(home, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
@@ -152,7 +153,7 @@ final class FrontierV3OwnedGroupTrade {
             boolean minimumProspectiveRation = !people.isEmpty() && (minimumFood == 0
                     || resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()) >= minimumFood);
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    minimumProspectiveRation));
+                    minimumProspectiveRation, bindings.economies().get(handle.owner.subject()).independentFoodSupply()));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())

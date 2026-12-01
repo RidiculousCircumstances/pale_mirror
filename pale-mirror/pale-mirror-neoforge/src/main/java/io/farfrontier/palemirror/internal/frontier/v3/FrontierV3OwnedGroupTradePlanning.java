@@ -28,8 +28,8 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
             List<Participant> people, Map<SubjectId, Participant> assets,
-            boolean minimumProspectiveRation) {
-        Home { sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
+            boolean minimumProspectiveRation, IndependentFoodSupply independentFoodSupply) {
+        Home { Objects.requireNonNull(independentFoodSupply); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
             FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes) {
@@ -37,6 +37,9 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     record CandidateOutcome(SubjectId seller, SubjectId dispatcher, String item, int crew, boolean pack, boolean prospective, String phase,
             String reason, String route, long askRaw, long bidRaw, Map<String, Object> provisioning, Map<String, Object> valuation) { }
+    static boolean canPrepare(Home home, TradeMarketPricing.Preparation preparation) {
+        return home.independentFoodSupply().supports(preparation.consumption());
+    }
     private record Candidate(FrontierV3OwnedTrade.Seller seller, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             Home home, List<Participant> crew, Optional<TransportAsset> asset, boolean prospective) { Candidate { crew = List.copyOf(crew); } }
     private record OptionKey(CanonicalOwnerId seller, String item, CanonicalOwnerId dispatcher, int crew, Optional<SubjectId> asset, boolean prospective) {
@@ -103,16 +106,22 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
-            List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup) {
+            List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup,
+            Optional<TradeMarketPricing.Preparation> potentialPreparation) {
         Priced { crew = List.copyOf(crew); supplies = List.copyOf(supplies); }
         String key() { return offer.seller().value() + "/" + offer.item() + "/" + offer.organizer().value() + "/" + crew.size()
                 + "/" + asset.map(SubjectId::value).orElse("foot") + "/" + prospective; }
         Priced requalifyPreparation(Input input) {
-            if (offer.preparation().isEmpty()) return this;
+            if (potentialPreparation.isEmpty()) return this;
             var limit = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY
                     && value.itemKind().equals(offer.item())).map(GoodsParticipantPolicy.Intent::limit).findFirst().orElse(FixedScalar.ZERO);
-            var current = offer.requalifyPreparation(limit, availableCash(input));
-            return current == offer ? this : new Priced(current, ask, bid, crew, asset, account, receiver, supplies, buyerSequence, prospective, pickup);
+            var preparation = potentialPreparation.orElseThrow();
+            var candidate = offer.preparing(preparation.consumption(), preparation.deadline());
+            var current = candidate.requalifyPreparation(limit, availableCash(input));
+            var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer())).findFirst();
+            if (home.filter(value -> canPrepare(value, preparation)).isEmpty()) current = current.withoutPreparation();
+            return current.equals(offer) ? this : new Priced(current, ask, bid, crew, asset, account, receiver, supplies,
+                    buyerSequence, prospective, pickup, potentialPreparation);
         }
         boolean current(Input input, long tick) {
             if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return false;
@@ -749,7 +758,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && (!provisioned || consumption(choice.home()).isPresent()))
                 market = market.preparing(preparation(choice, forecast), calculated.require(choice.ask().itemKind()).deadlineTicks());
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
-                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId());
+                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation());
             if (!provisioned) {
                 return refuse("PROVISIONING_" + forecast.refusal());
             }
@@ -957,6 +966,10 @@ final class FrontierV3OwnedGroupTradePlanning {
         return () -> input == null ? List.of() : published.stream().filter(value -> value.current(input, tick))
                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
                         input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw())).toList();
+    }
+    boolean awaitsPreparation(SubjectId organizer) {
+        return prices.values().stream().anyMatch(value -> value.potentialPreparation().isPresent()
+                && value.offer().organizer().equals(organizer));
     }
     void clearPricing() {
         if (!prices.isEmpty()) { prices.clear(); priceRevision++; }
