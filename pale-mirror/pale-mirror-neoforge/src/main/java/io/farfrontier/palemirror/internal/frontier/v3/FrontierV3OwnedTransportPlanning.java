@@ -60,7 +60,7 @@ final class FrontierV3OwnedTransportPlanning {
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
             try {
                 var origin = origins.get(departure.actorId());
-                if (Math.hypot((double) origin.x() - destination.x(), (double) origin.z() - destination.z()) > 96) {
+                if (!FrontierV3GeographicTravel.localContacts(origin, List.of(destination))) {
                     gate = "GEOGRAPHIC_FORECAST";
                     var body = members.get(departure.actorId()).body(); var contact = body.body().location().contact();
                     var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());

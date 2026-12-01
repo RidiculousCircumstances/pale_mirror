@@ -639,3 +639,16 @@ supply cursor/future and native subscriptions. Already admitted meals, stock
 operations and release still settle through their existing paths. Ordinary remote
 workers are not suppressed by a distance heuristic. The focused lifecycle and
 existing portable-meal/group-replenishment checks pass; native adoption is next.
+
+
+Trade's advisory approach/return estimate also used a home-identity shortcut:
+if dispatcher and destination belonged to one settlement it requested a detailed
+local estimate even for distant contacts; a nearby foreign contact did the reverse.
+This is a separate static inconsistency, not the cause of the observed meal query.
+It now shares the existing96block locality rule with actual transport departure;
+all candidate contacts must be local to use that local estimator. Ownership still
+controls access, cargo and consent. The obsolete identity parameters/helper are
+removed. Native compilation passed; no new mechanism-only test was introduced.
+The deployed mission-food slice already shows no home meal plan for the exact
+crew and no pending detailed queries longer than256blocks in the observed cut;
+paid delivery and full regional stability remain open.

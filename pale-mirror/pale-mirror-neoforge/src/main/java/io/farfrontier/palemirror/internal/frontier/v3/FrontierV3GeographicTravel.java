@@ -27,6 +27,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     "excludedCount", excluded.size(), "complete", avoided.size() <= 32 && excluded.size() <= 128);
         }
     }
+    /** Ownership defines access, not distance. A local estimate must not
+     * investigate distant terrain just because both contacts share a home. */
+    static boolean localContacts(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
+            Collection<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
+        return targets.stream().allMatch(target -> Math.hypot((double) from.x() - target.x(), (double) from.z() - target.z()) <= 96);
+    }
     /** One caller-owned read phase. Retains the actual producer through field and
      * passage waits; shared discovery-cache eviction cannot restart that work.
      * Two entries cover the advisory mask and its unmasked fallback. */

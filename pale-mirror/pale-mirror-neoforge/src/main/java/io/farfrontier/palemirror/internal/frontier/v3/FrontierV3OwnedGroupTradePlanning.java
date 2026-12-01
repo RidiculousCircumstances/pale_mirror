@@ -423,7 +423,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
                 gate = "OUTWARD_ROUTE";
                 SurfaceAnchor point;
-                try { point = estimateHomeLeg(choice, choice.seller().trade().owner().subject(),
+                try { point = estimateLeg(
                         () -> knowledge.estimateToAny(homePoint, sourcePoints), homePoint, sourcePoints).destination(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     if (awaitRoute(wait)) return Optional.empty();
@@ -466,7 +466,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             gate = "RETURN_ROUTE";
-            try { estimateHomeLeg(choice, input.buyer().owner().subject(),
+            try { estimateLeg(
                     () -> journey(choice, Optional.of(departure), pickup, receiverEndpoint).estimateBetween(receivingContact, departure), receivingContact, List.of(departure)); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                 if (awaitRoute(wait)) return Optional.empty();
@@ -576,10 +576,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
-            long approach = estimateHomeLeg(choice, seller.trade().owner().subject(),
+            long approach = estimateLeg(
                     () -> confirmContact(journey(choice, Optional.of(homePoint), pickup), homePoint, selectedPath.pickupContacts(), pickup.station()), homePoint, List.of(pickup.station())).estimatedEdges();
             long delivery = geographicEstimate(pickup.station(), List.of(endpoint.station())).estimatedEdges();
-            long returning = estimateHomeLeg(choice, input.buyer().owner().subject(),
+            long returning = estimateLeg(
                     () -> knowledge.estimateBetween(endpoint.station(), homePoint), endpoint.station(), List.of(homePoint)).estimatedEdges();
             return prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
         }
@@ -593,9 +593,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     geographicReads.get(new GeographicLeg(start, targets), () -> new FrontierV3GeographicTravel.Read(key.owner())));
             return new PedestrianRouteEstimate(start, estimate.destination(), estimate.equivalentEdges());
         }
-        private PedestrianRouteEstimate estimateHomeLeg(Candidate choice, SubjectId destinationSettlement,
+        private PedestrianRouteEstimate estimateLeg(
                 java.util.function.Supplier<PedestrianRouteEstimate> local, SurfaceAnchor start, List<SurfaceAnchor> targets) {
-            return choice.home().transport().owner().subject().equals(destinationSettlement)
+            return FrontierV3GeographicTravel.localContacts(start, targets)
                     ? PedestrianRoutePlanning.forLocalTransferEstimate(local) : geographicEstimate(start, targets);
         }
         private KnownPedestrianRouteKnowledge journey(Candidate choice, Optional<SurfaceAnchor> assembly, ShipmentEndpoint... endpoints) {
