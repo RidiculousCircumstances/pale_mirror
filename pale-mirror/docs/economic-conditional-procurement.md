@@ -158,3 +158,27 @@ contacts and final route refusals. This observes the existing selection only;
 it neither makes held food available to another consumer nor stages any cargo.
 Food reserved for one quote must not be used as evidence for another quote's
 failure. An aggregate food count is not proof of a feasible loading plan.
+
+### Stage inputs at a loadable stock before protecting them for departure
+
+For shared pack provisions, preparation selects an ordinary food stock reachable
+by the actual group profile. One multi-goal navigation estimate selects the
+contact; actual supply admission still checks the carrier's exact pickup route.
+The accepted loading custody stays fixed across refresh/recovery, including
+temporary lack of free inventory capacity. A lost confirmed contact retires the
+quote rather than silently redirecting its existing deliveries.
+
+The commitment names this STOCK custody, rather than the indoor machine OUTPUT.
+`ConsumptionStagingNeeds` derives ordinary local deliveries from unclaimed output
+to the declared stock. The mechanism owns no resources and grants no execution.
+It coordinates the same output's ordinary warehouse collection so a selected
+loading requirement is not sent elsewhere. Explicit warehouse deliveries can
+use partial manifests and count all still-pending arrivals to their actual
+recipient. Existing logistics handles movement, capacity, cancellation and cargo;
+the stock owner reserves arrived units through its existing consumption protocol.
+Admitted stock effects and existing cargo finish normally if the quote changes.
+
+Native counterexample: candidate30/stock44928 reserved indoor bread; its human
+could pick up8, but the1.396485m pack could not reach either remaining output
+contact for its4. Both routes were final refusals, with15 free pack slots. The
+failure was a missing preparation delivery, not shortage or an undersized queue.

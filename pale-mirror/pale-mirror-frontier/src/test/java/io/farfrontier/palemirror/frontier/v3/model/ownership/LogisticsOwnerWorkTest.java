@@ -14,6 +14,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Actual shared COLD custody reducers plus counterexamples at admission and
  * receiving boundaries. These tests make no claim about native game effects. */
 class LogisticsOwnerWorkTest {
+    @Test void aWarehouseStagingRequestAcceptsPartialManifestsAndCountsTheirActualDestination() {
+        var request = new SubjectId("delivery:loading-stock");
+        var first = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, request);
+        var from = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
+        var to = new ShipmentEndpoint.Storage(HOME, RECEIVER, TO, Optional.empty(), TO);
+        var need = new CargoDeliveryNeed(first.requester(), request, new CargoDeliveryNeed.Relocate(from, to),
+                new CargoDeliveryNeed.Material("minecraft:iron_ingot", 4));
+        assertTrue(need.acceptsPart(first));
+        assertEquals(2, ((CargoDeliveryNeed.Material) need.remainingAfter(List.of(first)).orElseThrow().payload()).quantity());
+        var second = job(OTHER, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:another-output"));
+        assertTrue(need.remainingAfter(List.of(first, second)).isEmpty());
+    }
     @Test void aColdPrefixMustBeCheckpointedByTheBodyOwnerBeforePublicClearanceReleasesTheCourier() {
         var courier = job(ACTOR, LogisticsJob.Phase.CLEARING, new SubjectId("delivery:cold-clearance"));
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, courier), Optional.empty(), 1);

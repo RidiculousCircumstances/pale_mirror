@@ -81,7 +81,7 @@ public record LogisticsJob(ResidentAuthorityChange.Acquire admission, CanonicalO
         return Optional.of(station);
     }
     public boolean pendingDestination(CanonicalOwnerId producer, ResourceCustody destination, String kind) {
-        if (!(destination instanceof ResourceCustody.Container container) || container.section().equals(ContainerSectionId.STOCK)) return false;
+        if (!(destination instanceof ResourceCustody.Container)) return false;
         if (!requester.equals(producer) || phase == Phase.CLEARING || phase == Phase.RELEASING || !(cargo instanceof Materials material)) return false;
         var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
         return portion.destinationCustody().equals(destination) && portion.itemKind().equals(kind);

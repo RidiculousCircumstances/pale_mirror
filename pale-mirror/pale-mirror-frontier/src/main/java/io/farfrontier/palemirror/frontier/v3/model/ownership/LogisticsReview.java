@@ -291,7 +291,12 @@ public final class LogisticsReview {
                         new FungibleResourceCustodySupport.LotSelection(source.id(), take.lotQuantities()), state.unavailablePickupLots(source))) return true;
             }
             var portion = (ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion();
-            partitioned = offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
+            boolean warehouse = portion.destinationCustody() instanceof ResourceCustody.Container container
+                    && container.section().equals(ContainerSectionId.STOCK);
+            // A warehouse has a shared quantity limit only when its requester
+            // actually declares one; ordinary collections keep their own IDs.
+            partitioned = (!warehouse || materialNeed.flatMap(CargoDeliveryNeed::materialDestination).isPresent())
+                    && offered.pendingDestination(offered.requester(), portion.destinationCustody(), portion.itemKind());
         }
         if (partitioned && materialNeed.flatMap(need -> need.remainingAfter(state.jobs().values(), stock.allocations())).filter(need -> need.acceptsPart(offered)).isEmpty()) return true;
         boolean collection = materialNeed.filter(CargoDeliveryNeed::fungibleCollection).isPresent();
@@ -303,7 +308,9 @@ public final class LogisticsReview {
             if (job.cargo() instanceof LogisticsJob.Equipment current && offered.cargo() instanceof LogisticsJob.Equipment next) return current.item().equals(next.item());
             if (job.cargo() instanceof LogisticsJob.Materials current && offered.cargo() instanceof LogisticsJob.Materials next) {
                 var destination = (ActorContainerItemOrder.Portion.Fungible) next.trip().place().portion();
-                if (!quantityChecked && job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
+                if (!quantityChecked && destination.destinationCustody() instanceof ResourceCustody.Container container
+                        && !container.section().equals(ContainerSectionId.STOCK)
+                        && job.pendingDestination(offered.requester(), destination.destinationCustody(), destination.itemKind())) return true;
             }
             return false;
         });

@@ -43,7 +43,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
     public java.util.Optional<ResourceCustody> materialDestination() {
         var destination = route instanceof Supply supply ? supply.receiving() : route instanceof Relocate move ? move.receiving() : null;
         return payload instanceof Material && destination != null && destination.custody() instanceof ResourceCustody.Container container
-                && !container.section().equals(ContainerSectionId.STOCK) ? java.util.Optional.of(container) : java.util.Optional.empty();
+                ? java.util.Optional.of(container) : java.util.Optional.empty();
     }
     /** An unadmitted partial manifest still belongs to this exact current request. */
     public boolean acceptsPart(LogisticsJob job) {

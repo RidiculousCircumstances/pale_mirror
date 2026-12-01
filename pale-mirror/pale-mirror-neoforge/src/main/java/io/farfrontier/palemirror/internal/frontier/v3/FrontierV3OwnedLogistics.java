@@ -680,6 +680,8 @@ final class FrontierV3OwnedLogistics {
             environment.<DemandPreparation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY, () -> {
                 var result = new ArrayList<CargoDeliveryNeed>();
                 result.addAll(exportDemands);
+                var staging = ConsumptionStagingNeeds.read(bootstrap, resources, stores);
+                result.addAll(staging);
                 var heat = new HashMap<SubjectId, StationFuelReceiving.Requirement>();
                 var food = household.map(value -> HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, value, resources, tick));
                 for (var station : stations) {
@@ -709,7 +711,8 @@ final class FrontierV3OwnedLogistics {
                             .forEach((crop, batch) -> crops.put(crop.resourceKind(), (long) batch.buffer()));
                     result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, localBuffers, items, courierManifests, result, crops));
                 }
-                return Optional.of(new DemandPreparation(result, heat, localBuffers, tick, System.nanoTime()));
+                return Optional.of(new DemandPreparation(ConsumptionStagingNeeds.coordinateCollections(result, staging, courierManifests,
+                        resources.allocations()), heat, localBuffers, tick, System.nanoTime()));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> signalCurrent()); });
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {
