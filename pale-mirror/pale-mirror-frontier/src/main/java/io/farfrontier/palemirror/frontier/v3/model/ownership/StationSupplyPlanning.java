@@ -189,7 +189,7 @@ public final class StationSupplyPlanning {
         return required == 0 || fuelAtPort(rules.production(), station, stock) >= required;
     }
 
-    static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
+    public static long heatAtPort(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock, long tick) {
         return station.station().fuelSlot().isEmpty() ? 0
                 : Math.addExact(station.machine().burnRemaining(tick), fuelAtPort(catalog, station, stock));
     }

@@ -241,7 +241,10 @@ final class FrontierV3OwnedProductionStations {
                                 "completedMilliWork", operation.progress().map(WorkProgress::completedMilliWork).orElse(0L),
                                 "activeUntilTick", operation.progress().map(WorkProgress::activeUntilTick).orElse(-1L),
                                 "presenceUntilTick", operation.attendance().map(ProductionStationClock.Attendance::permittedUntilTick).orElse(-1L),
-                                "burnRemaining", state.machine().burnRemaining(level.getGameTime())));
+                                "burnRemaining", state.machine().burnRemaining(level.getGameTime()),
+                                "requiredMilliWork", operation.progress().map(WorkProgress::requiredMilliWork).orElse(-1L),
+                                "speedPermille", speed,
+                                "recipeWorkUnits", definition.workUnits(), "ruleset", bootstrap.ruleset().id()));
             }
             reviewed = level.getGameTime(); stockRevision = stock.revision(); authorityRevision = authorityView.sequence(); bodyRevision = bodyView.sequence();
             reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,

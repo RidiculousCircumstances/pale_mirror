@@ -119,3 +119,13 @@ match the priced road, and an existing food commitment must cover the updated
 forecast. A changed envelope or larger food requirement needs a refreshed quote.
 READY advice retains exact participant and actual supply-order validation.
 Neither quote validation nor replacement grants resident or cargo authority.
+
+### Reading actual station capacity
+
+`station-readiness` activity states use the same immutable stock image as the
+actual staffing input. They include input-backed batches, shared `heatAtPort`,
+heat per batch at the provisioning speed, retained allocation, pending effects
+and operation progress. `station-attendance` includes required work and actual
+worker speed. Both carry the saved world's ruleset identity: a recipe quantity
+from another source profile is not the denominator for a live world's progress.
+These are observations only; they neither load chunks nor assign workers.

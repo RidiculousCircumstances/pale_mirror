@@ -244,8 +244,9 @@ final class FrontierV3ResidentStaffing {
                     && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                 .map(person -> person.authority().profile().orElseThrow()).toList();
         var arrivedSupplies = FrontierV3OwnedProductionStations.arrivedSupplies(level, bindings.logistics().get(home.id()), residents);
+        var readinessStock = resource.state().orElseThrow();
         var supplied = machines.stream().filter(machine -> StationSupplyPlanning.readyForStaffing(rules, machine,
-                    resource.state().orElseThrow(), equipment, living, level.getGameTime(), arrivedSupplies))
+                    readinessStock, equipment, living, level.getGameTime(), arrivedSupplies))
                 .map(machine -> machine.station().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
                 && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())
@@ -265,7 +266,35 @@ final class FrontierV3ResidentStaffing {
                 timberSources, trade.opportunity, proposedCrew);
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());
-        if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
+        if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
+            for (var machine : machines) {
+                var order = machine.supply().orElse(null);
+                var recipe = order == null ? null : rules.production().require(order.recipe());
+                int speed = recipe == null ? 0 : StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
+                var inputBatch = order == null ? Optional.<StationSupplyOrder.ReadyBatch>empty()
+                        : order.readyBatch(recipe, readinessStock, machine.station(), home.id());
+                long heat = StationSupplyPlanning.heatAtPort(rules.production(), machine, readinessStock, level.getGameTime());
+                var operation = machine.machine().operation();
+                var facts = new LinkedHashMap<String, Object>();
+                facts.put("stockRevision", readinessStock.revision()); facts.put("stockPlan", readinessStock.allocations().sequence());
+                facts.put("ruleset", rules.id()); facts.put("supplied", supplied.contains(machine.station().id()));
+                facts.put("order", order == null ? "" : order.output().value());
+                facts.put("batches", order == null ? 0 : order.batches());
+                facts.put("inputBatches", inputBatch.map(StationSupplyOrder.ReadyBatch::batches).orElse(0));
+                facts.put("retainedAllocation", order != null && readinessStock.allocations().retains(machine.owner(), order.output()));
+                facts.put("heatAtPort", heat); facts.put("provisioningSpeedPermille", speed);
+                facts.put("heatPerBatchAtProvisioningSpeed", recipe == null || speed == 0 ? -1L : ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed));
+                facts.put("worker", machine.worker().map(value -> value.execution().toString()).orElse(""));
+                facts.put("pendingEffect", machine.pending().isPresent());
+                facts.put("operation", operation.map(value -> value.id().value().value()).orElse(""));
+                facts.put("transformed", operation.filter(ProductionOperation::transformed).isPresent());
+                facts.put("requiredMilliWork", operation.flatMap(ProductionOperation::progress).map(WorkProgress::requiredMilliWork).orElse(-1L));
+                facts.put("completedMilliWork", operation.flatMap(ProductionOperation::progress).map(WorkProgress::completedMilliWork).orElse(0L));
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "station-readiness",
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.STATE,
+                        supplied.contains(machine.station().id()) ? "READY" : "NOT_READY", "ACTUAL_STAFFING_INPUT",
+                        machine.station().id().value(), level.getGameTime(), machine.revision(), "BOOKKEEPING", facts);
+            }
             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "staffing-review",
                     io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "PREPARING",
                     readiness.equals(reviewedReadiness.get(home.id())) ? "REVIEW_DEADLINE" : "EXECUTABLE_INPUT_CHANGED", home.id().value(),
@@ -273,6 +302,7 @@ final class FrontierV3ResidentStaffing {
                             "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L),
                             "rawNeeds", new TreeSet<>(rawNeeds), "stockPlan", resource.state().orElseThrow().allocations().sequence(),
                             "economyPlan", state.production().map(SettlementProductionPlan::sequence).orElse(0L), "foresters", state.permissions().workers().getOrDefault(ResidentWorkKind.FORESTRY, Set.of()).size()));
+        }
         var production = Optional.<Production>empty();
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
