@@ -1,7 +1,8 @@
-# Economic provision commitment (implementation in progress)
+# Economic provision commitment
 
 Goal: autonomous renewable regional food and paid trade, no gifts, forced crews
-or starter depletion. This is a mapped implementation plan, not deployed behavior.
+or starter depletion. The connected reservation/loading slice is deployed as
+6b473ca01; autonomous regional renewal and paid provisioned trips remain unproved.
 Evidence and current runtime: canonical CONTINUITY.md; geographic-travel-migration.md.
 
 ## Observed and source-proven boundary
@@ -12,7 +13,7 @@ This proves absent provisions at admission, not that meals intercepted a batch:
 the captured station outputs were16planks and1ingot, no bread. Missing local fuel
 therefore remains a physical limitation as well.
 
-GroupTradePlanning.requireProvisions/provisionTarget publishes the minimum food
+The predecessor GroupTradePlanning.requireProvisions/provisionTarget published the minimum food
 quantity among current candidates. It is extra demand only, not economic selection.
 OwnedManufacturing.Market.calculate uses TradeMarketPricing.sourcingOffers, which
 filters READY. A funded deferred preparation must be compared by the economic
@@ -79,7 +80,7 @@ stock-owned commitment lifecycle; do not claim legacy forfeiture covers it.
 
 ## Required connections / files
 
-- New neutral ResourceConsumptionCommitment/Receipt records (currently WIP).
+- Neutral ResourceConsumptionCommitment/Receipt records.
 - SettlementProductionPlan.consumptions, equality/validation; ResourceAllocationState
   per-consumer receipts, all copy paths, budget confirmation and codec.
 - ResourceStockChange.Borrow typed optional consumption fragment; its codec and
@@ -165,3 +166,31 @@ cargo-capacity review use the same read; departure still checks actual food.
 No snapshot field changes: existing admitted missions keep their declarations.
 Focused policy/partial-load/journey checks passed; native repeated dispatch is
 not yet confirmed. The ongoing native observer is pinned to installed6b473ca01.
+
+## Preparation lifetime and station pickup contacts
+
+Native capture e98a9680 (Mossbrook, ticks67669–87839) exposed a concrete loss of
+continuation. Candidate591 had12 bread reserved; at72926 its refreshed load failed
+with PROVISION_SOURCE_OR_CAPACITY. Refresh had cleared its advice, so retry replaced
+the Task/key. The old deferred offer remained published and the economic owner
+preferred it; a replacement Task could not use591's exact consumption identity.
+That same obsolete offer was still valued at87526. The trace has five reported
+conflicting effect identities, so it is not an exact effect-conservation proof;
+the candidate/refusal/publication sequence and source establish this defect.
+
+An accepted consumer now retains its exact cursor across that supply refresh
+failure. Actual retirement/replacement withdraws the cursor's price publication
+and wakes the buyer and organizer to reconsider the obligation. Handoff of a
+prepared offer, including staffing reconsideration, preserves the selected cursor
+until the existing admission protocol accepts or rejects it.
+
+Supply selection also uses ProductionInteractionStations.potential with the
+visitor's actual profile. Previously this forecast tested only the authored
+operator point; the existing execution/supply planner already supported other
+legal container contacts. This aligns admission with that shared contact policy,
+without weakening support, clearance, reach or route checks.
+
+Focused saved-loading, consumption-stock and allocation checks plus native
+compilation and packaged-JAR verification passed. No new synthetic lifecycle
+fixture or full-suite success is claimed; the prepared geographic world provides
+the actual reserved-food handoff check after this compatible update.

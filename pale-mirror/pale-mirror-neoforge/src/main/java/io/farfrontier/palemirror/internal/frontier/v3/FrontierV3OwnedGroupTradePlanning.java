@@ -835,7 +835,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         private static boolean homeStockIsSeller(Candidate choice) {
             return choice.home().stock().owner().equals(choice.seller().stock().owner());
         }
-        boolean deferredQuote() { return advice != null && advice.offer().departure() == ProcurementSelection.Departure.DEFERRED; }
+        boolean deferredQuote() {
+            // A failed refresh may have no replacement advice. The accepted
+            // consumer still needs this exact continuation/key to use its food.
+            return advice != null && advice.offer().departure() == ProcurementSelection.Departure.DEFERRED
+                    || lastRefusal.equals("PROVISION_SOURCE_OR_CAPACITY")
+                        && latestInput.homes().stream().anyMatch(home -> consumption(home).isPresent());
+        }
         boolean dispatchAvailable(Input current) {
             var choice = candidates.getFirst();
             return current.homes().stream().anyMatch(home -> home.transport().owner().equals(choice.home().transport().owner())
@@ -891,8 +897,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                         if (!passages.contains(passage)) passages.add(passage);
                     var local = person.authority().profile().map(profile -> PedestrianLocalDeparture.forOwnedResident(geometry, profile, person.body(), passages))
                             .orElseGet(() -> PedestrianLocalDeparture.departure(geometry, origin, passages).forOwnedActor(person.body()));
-                    var contacts = endpoint instanceof ShipmentEndpoint.ProductionPort
-                            ? List.of(endpoint.station())
+                    var contacts = endpoint instanceof ShipmentEndpoint.ProductionPort station
+                            ? ProductionInteractionStations.potential(station.spec(), person.body().location().navigationProfile())
                             : StorageInteractionStations.potential(home.sources().get(endpoint.containerId()).surface().position(), endpoint.station());
                     for (var point : contacts) {
                         if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;
@@ -960,6 +966,17 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (next.offer().preparation().isPresent() && !next.offer().organizer().equals(next.offer().buyer())) economyChanged.accept(next.offer().organizer());
             ready.run();
         }
+    }
+    private void withdraw(Task retired) {
+        var removed = prices.values().stream().filter(value -> value.offer().reference().value().equals(retired.key.command().value())).toList();
+        if (removed.isEmpty()) return;
+        removed.forEach(value -> prices.remove(value.key()));
+        priceRevision++;
+        for (var value : removed) {
+            economyChanged.accept(value.offer().buyer());
+            if (!value.offer().organizer().equals(value.offer().buyer())) economyChanged.accept(value.offer().organizer());
+        }
+        ready.run();
     }
     private int nextTask;
     private int nextInspectionTask;
@@ -1031,6 +1048,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (chosen.deferredQuote()) {
                     chosen.complete = false; // Recheck provisions against the retained endpoints.
                 } else {
+                    withdraw(chosen);
                     var replacement = new Task(input, fresh.orElseThrow(), nextOrdinal++, geography);
                     var updated = new ArrayList<>(tasks); updated.set(tasks.indexOf(chosen), replacement); tasks = List.copyOf(updated);
                     chosen = replacement;
@@ -1097,7 +1115,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     if (step.exhausted()) {
                         cursor.complete = true; cursor.retryAt = tick + retryInterval(input); FrontierV3ResidentNavigation.releaseNative(cursor.key);
                         var selected = step.job().filter(value -> value.agreement().expiresAt() > tick);
-                        if (selected.isPresent()) { clear(); selectedTask = cursor; return selected; }
+                        if (selected.isPresent()) { clear(cursor); selectedTask = cursor; return selected; }
                         if (cursor.lastRefusal.equals(PACK_ANIMAL_REQUIRED)) preferPackAlternative(cursor, currentOptions, input);
                         continue;
                     }
@@ -1226,6 +1244,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RETIRED", interestLost(input, cursor))));
                 if (cursor.future != null) cursor.future.cancel(false);
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
+                withdraw(cursor);
             }
         }
         for (var choice : Task.bySupplyPriority(input, options.values())) retained.add(new Task(input, choice, nextOrdinal++, geography));
@@ -1277,7 +1296,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     void reconsider() {
         var selected = selectedTask;
         if (selected == null) return;
-        clear();
+        clear(selected);
         selected.complete = false; selected.waiting = false; selected.dispatchWaiting = false; selected.commercialWait = null;
         tasks = List.of(selected); task = selected; basis = selected.latestInput; nextInspectionTask = 0;
     }
@@ -1311,11 +1330,14 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         return Map.copyOf(result);
     }
-    void clear() {
+    void clear() { clear(null); }
+    private void clear(Task retained) {
         for (var cursor : tasks) {
             if (cursor.future != null) cursor.future.cancel(false);
             FrontierV3ResidentNavigation.releaseNative(cursor.key);
+            if (cursor != retained) withdraw(cursor);
         }
+        if (selectedTask != null && selectedTask != retained) withdraw(selectedTask);
         tasks = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0;
     }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
