@@ -301,6 +301,30 @@ class NavigationShapeIntegrationTest {
         assertTrue(after.changesSince(before).contains(new PedestrianGeometryRevision.Region(1, 1)));
         assertFalse(after.changesSince(before).contains(new PedestrianGeometryRevision.Region(20, 20)));
     }
+    @Test void deepObservedRockKeepsOneWalkableTopInsteadOfExhaustingTheLayeredRegionLimit() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:deep-observed-column"), 41);
+        var facts = new HashMap<BlockPosition, NavigationObservation>();
+        for (int y = -64; y <= 79; y++) facts.put(new BlockPosition(20, y, 20), NavigationObservation.known(NavigationCell.SOLID));
+        var observed = NavigationGeometryState.empty().observe(0, facts);
+        var base = (BoundedPedestrianApproach.SurveyedSurface) (x, z) -> SurfaceAnchor.at(x, 79, z);
+        var overlay = RetainedNavigationGeometry.overlay(base, observed, Map.of());
+        var revision = PedestrianGeometryRevision.initial();
+        var full = new ProfiledPedestrianGeometry(KnownPedestrianNavigation.geometry(bootstrap, Set.of(), overlay, revision, Optional.of(revision)),
+                UnitNavigationProfile.VILLAGER, ignored -> false);
+        var geometry = new BoundedPedestrianGeometry(full, new WorldBounds(16, 16, 48, 16));
+        var start = SurfaceAnchor.at(20, 79, 20); var target = SurfaceAnchor.at(50, 79, 20);
+        assertTrue(geometry.surfacesAt(20, 20).size() > 64, "retained support candidates include buried blocks");
+        assertFalse(geometry.blocked(start)); assertTrue(geometry.blocked(SurfaceAnchor.at(20, 78, 20)));
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var result = planner.query(geometry, start, target, PedestrianRouteExtent.ESTIMATE);
+            for (int turn = 0; result.awaitable() && turn < 200; turn++) {
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                result = planner.query(geometry, start, target, PedestrianRouteExtent.ESTIMATE);
+            }
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+            assertEquals(target, result.estimate().orElseThrow().destination());
+        }
+    }
     @Test void retainedOverlayDrivesTheActualProfiledPlannerAndUnknownNeverMeansAir() {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:shape-route"), 41);
         var from = SurfaceAnchor.at(20, 64, 20); var to = SurfaceAnchor.at(21, 64, 20);

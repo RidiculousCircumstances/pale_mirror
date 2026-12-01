@@ -11,6 +11,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The same production planner/profile/receipt boundary must distinguish vertically stacked routes. */
 class LayeredPedestrianNavigationTest {
+    @Test void genuinelyExcessiveWalkableStoreysStillRespectTheLayeredGraphBound() {
+        var map = geometry(new WorldBounds(0, 0, 48, 1), (x, z) -> java.util.stream.IntStream.rangeClosed(0, PedestrianRegionBuild.MAX_LEVELS)
+                .mapToObj(y -> SurfaceAnchor.at(x, y * 3, z)).toList(), Set.of(), UnitNavigationProfile.VILLAGER);
+        var request = PedestrianRouteRequest.of(map, SurfaceAnchor.at(1, 0, 0), SurfaceAnchor.at(46, 0, 0), PedestrianRouteExtent.ESTIMATE);
+        assertEquals(PedestrianRouteResult.Status.SAFETY_LIMIT,
+                finish(new HierarchicalPedestrianSearch(request, new PedestrianRegionCache(), null, null)).status());
+    }
     @Test void hostYieldRetainsRegionConstructionAndFairPeerWithoutReportingNoPath() {
         var map = geometry(new WorldBounds(0, 0, 32, 16),
                 (x, z) -> List.of(SurfaceAnchor.at(x, 63, z)), Set.of(), UnitNavigationProfile.VILLAGER);

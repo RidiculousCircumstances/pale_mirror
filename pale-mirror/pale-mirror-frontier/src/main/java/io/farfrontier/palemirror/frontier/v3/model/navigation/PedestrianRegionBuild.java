@@ -73,7 +73,10 @@ final class PedestrianRegionBuild {
         }
         if (pending == null) {
             pending = geometry.surfacesAt(x, z);
-            if (pending.size() > MAX_LEVELS) { limited = true; return; }
+            // The provider enumerates supporting blocks, including buried rock.
+            // Limit admitted walkable levels below; a deep solid column is not
+            // a many-storey navigation graph. Keep raw input bounded separately.
+            if (pending.size() > MAX_SURFACES) { limited = true; return; }
             if (pending.isEmpty() && !geometry.supportColumnKnown(x,z)) { unknown = true; missingColumns.add(new PedestrianRegion.MissingColumn(x, z)); }
             if (pending.stream().distinct().count() != pending.size())
                 throw new IllegalArgumentException("navigation column contains duplicate levels");
@@ -90,7 +93,7 @@ final class PedestrianRegionBuild {
         }
         if (surface.x() != x || surface.z() != z) throw new IllegalArgumentException("navigation survey returned a foreign column");
         if (!bounds.contains(surface.support()) || geometry.blocked(surface)) return;
-        if (surfaces.size() >= MAX_SURFACES) { limited = true; return; }
+        if (columns[column].size() >= MAX_LEVELS || surfaces.size() >= MAX_SURFACES) { limited = true; return; }
         if (surfaces.size() == parents.length) {
             int capacity = Math.min(MAX_SURFACES, parents.length * 2);
             parents = Arrays.copyOf(parents, capacity); components = Arrays.copyOf(components, capacity); edges = Arrays.copyOf(edges, capacity);

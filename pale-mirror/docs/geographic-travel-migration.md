@@ -845,3 +845,33 @@ new typed event13 carries a continuation, not an invented supporting surface.
 Model progress/interruption/codec checks, native compilation and packaged/isolated
 artifact checks pass (continuous-cold-delivery-check.log). Native acceptance is pending.
 This increment alone does not establish regional food or trade sustainability.
+
+
+Native93e6 verification: the existing7-2 pack accepted multiple GeographicContinued
+receipts while projectedChunkLoaded=false; positional progress and frozen waits
+were recorded in continuous-cold-native/. A bounded20TPS HOT-region probe then
+froze the virtual pose, obtained native contact and materialized the recorded
+body in11.3seconds including region preparation. After region release the same
+body retired and resumed geographic COLD, with the projected pose beyond that
+contact (continuous-cold-hot/{native-confirmed,after-stop}.json). No order/resource
+was supplied. This proves the handoff boundary, not terminal fuel delivery or
+renewable production. Selected coarse paths still backtrack as wet arcs are
+learned; no smooth-travel or capacity improvement is inferred from this probe.
+
+## Count walkable levels after clearance, not buried blocks
+
+Native resident:1-2 retained a FIELD_HARVEST return-tool operation since1210243;
+at1222986 its common body motor reported SAFETY_LIMIT/LAYERED_REGION_SAFETY_LIMIT
+for the ~40block return. Source mapping identifies a shared false rejection:
+retained block overlays enumerate all supportSafe solids (including buried
+rock), ProfiledPedestrianGeometry preserves them, and PedestrianRegionBuild
+rejected a raw column above64 entries before checking clearance. A deep solid
+column could therefore prevent an otherwise ordinary local regional route.
+
+The64level bound now applies to admitted walkable nodes. Raw input remains
+bounded by4096 candidates; total region4096nodes/32768edges and cooperative
+per-candidate cursor are unchanged. The retained observed-collision regression
+uses144solid supports with one free top and requests an actual regional estimate;
+a separate65free-storey case must remain SAFETY_LIMIT. Existing unknown clearance
+checks remain required. Native recovery of the specific worker is pending;
+not every aggregate LAYERED_REGION_SAFETY_LIMIT is proven to have this cause.
