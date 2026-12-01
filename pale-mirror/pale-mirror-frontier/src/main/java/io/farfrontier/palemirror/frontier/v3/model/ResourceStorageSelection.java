@@ -34,10 +34,16 @@ public final class ResourceStorageSelection {
     }
     private ResourceStorageSelection() { }
     /** Real unclaimed stock in eligible storage, independent of the task's cargo destination. */
-    public record Source(ShipmentEndpoint endpoint, SubjectId accountId, int quantity) {
+    public record Source(ShipmentEndpoint endpoint, SubjectId accountId, int quantity, SurfaceAnchor contact) {
+        public Source(ShipmentEndpoint endpoint, SubjectId accountId, int quantity) {
+            this(endpoint, accountId, quantity, endpoint.station());
+        }
         public Source {
-            Objects.requireNonNull(endpoint); Objects.requireNonNull(accountId);
+            Objects.requireNonNull(endpoint); Objects.requireNonNull(accountId); Objects.requireNonNull(contact);
             if (quantity < 1) throw new IllegalArgumentException("source must contain real available stock");
+            if (endpoint instanceof ShipmentEndpoint.ProductionPort station
+                    ? !ProductionInteractionStations.permits(station.spec(), contact) : !endpoint.station().equals(contact))
+                throw new IllegalArgumentException("source contact is outside its declared container reach");
         }
     }
     /** Withdraw actual owned stock independently of receiving filters; no route searches or reservations. */

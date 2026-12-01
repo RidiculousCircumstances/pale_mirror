@@ -903,8 +903,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                     for (var point : contacts) {
                         if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;
                         try {
-                            local.plannedBetween(origin, point); origins.put(need.actor(), point); previousPickups.put(need.actor(), endpoint.withStation(point));
-                            return Optional.of(new ResourceStorageSelection.Source(endpoint.withStation(point), option.accountId(), option.quantity()));
+                            local.plannedBetween(origin, point); origins.put(need.actor(), point);
+                            var selected = endpoint instanceof ShipmentEndpoint.ProductionPort ? endpoint : endpoint.withStation(point);
+                            previousPickups.put(need.actor(), selected);
+                            return Optional.of(new ResourceStorageSelection.Source(selected, option.accountId(), option.quantity(), point));
                         } catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) throw wait; }
                     }
                 }

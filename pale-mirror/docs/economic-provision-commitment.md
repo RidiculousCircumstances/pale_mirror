@@ -194,3 +194,18 @@ Focused saved-loading, consumption-stock and allocation checks plus native
 compilation and packaged-JAR verification passed. No new synthetic lifecycle
 fixture or full-suite success is claimed; the prepared geographic world provides
 the actual reserved-food handoff check after this compatible update.
+
+The first native contact check exposed an integration error in109337: its
+ProductionPort.withStation call rejects alternative operator coordinates. The
+server stopped at118714 after native world save, without a clean owner checkpoint.
+Recovery therefore restores the last joint95k world/database point, not the
+partially saved118k state. Region counters from that failed interval are diagnostic
+only, not a completed renewal check.
+
+ResourceStorageSelection.Source now separates the immutable installed endpoint
+from its selected inventory contact. Its constructor validates the existing
+ProductionInteractionStations reach policy, and allocateLoads carries that contact
+into the actual order without changing the station. This is transient advice;
+no persisted grammar changes. A regression uses a distinct oven contact through
+accepted consumer reservation, load allocation, Borrow and real COLD transfer;
+it checks loaded receipt and edible carried stock, and rejects out-of-reach advice.

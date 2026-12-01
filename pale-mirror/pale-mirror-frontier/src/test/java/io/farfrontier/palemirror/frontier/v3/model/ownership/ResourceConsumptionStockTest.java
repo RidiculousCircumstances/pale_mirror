@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionSupplyPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
 import java.util.*;
@@ -34,6 +36,38 @@ class ResourceConsumptionStockTest {
         return recover(stock.apply(event));
     }
     static ResourceStockState recover(ResourceStockState stock) { return ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock)); }
+    private static ProductionStationSpec oven() {
+        return new ProductionStationSpec(new SubjectId("test:oven"), new SubjectId("test:bakery"), BOX, ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING,
+                new ProductionStationSpec.WorkplaceId("baking"), END, FacilityFacing.SOUTH.step(END, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.empty());
+    }
+    @Test void producedProvisionsLoadAtAReachableContactWithoutMovingTheInstalledMachine() {
+        var stock = plan(stock(6), 1, List.of(commitment()));
+        var station = oven();
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, station, ActorContainerItemOrder.StationPort.OUTPUT, END);
+        var contact = ProductionInteractionStations.potential(station, UnitNavigationProfile.VILLAGER).stream()
+                .filter(point -> !point.equals(endpoint.station())).findFirst().orElseThrow();
+        var selected = new ResourceStorageSelection.Source(endpoint, ACCOUNT, 6, contact);
+        var loads = ExpeditionSupplyPlanning.allocateLoads(MISSION, HOME, FoodCatalog.BREAD, stock.resources(),
+                List.of(new ExpeditionSupplyPlanning.LoadNeed(GUIDE, 6, List.of(new ActorItemSlot.Pocket(0)))), Map.of(),
+                Optional.of(commitment().use()), (need, resources) -> Optional.of(selected)).orElseThrow();
+        var order = loads.orders().getFirst();
+        assertEquals(contact, order.station());
+        assertEquals(station, ((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) order.containerEndpoint()).spec());
+        var fixture = new Fixture();
+        var slice = ResourceConsumptionPlanning.slice(stock.resources(), commitment().use(), order).orElseThrow();
+        var access = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(OWNER, OwnerOperationId.Kind.RESOURCE_BORROW, 1),
+                OWNER, fixture.offer.grant(GUIDE), Optional.empty(), Optional.of(slice));
+        stock = recover(stock.apply(access));
+        var body = fixture.input(Map.of(GUIDE, contact, PACK, END), Optional.empty()).members().get(GUIDE).cold().orElseThrow();
+        stock = recover(stock.apply(new ResourceStockColdChange.Transfer(STOCK,
+                new OwnerOperationId(OWNER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1), access, body,
+                ResourceConsumptionPlanning.executing(order, slice), stock.sources().containers().get(BOX))));
+        assertEquals(6, stock.allocations().consumptions().get(OWNER).loaded());
+        var destination = ((ActorContainerItemOrder.Portion.Fungible) order.portion()).destinationAccountId();
+        assertEquals(6, stock.resources().unclaimedQuantity(destination, HOME, FoodCatalog.BREAD));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ResourceStorageSelection.Source(endpoint, ACCOUNT, 6, SurfaceAnchor.at(1000, 64, 1000)));
+    }
     @Test void anAcceptedNeedCreatesNeitherFoodNorAWorkerAndProtectsOnlyActualPartialOutput() {
         var empty = plan(stock(0), 1, List.of(commitment()));
         assertTrue(empty.resources().lots().isEmpty()); assertTrue(empty.resources().claims().isEmpty()); assertTrue(empty.access().isEmpty());
@@ -63,8 +97,7 @@ class ResourceConsumptionStockTest {
                     new OwnerOperationId(physical, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), List.of(layout)));
         }
         stock = plan(stock, 1, List.of(commitment()));
-        var station = new ProductionStationSpec(new SubjectId("test:oven"), new SubjectId("test:bakery"), BOX, ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING,
-                new ProductionStationSpec.WorkplaceId("baking"), END, FacilityFacing.SOUTH.step(END, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.empty());
+        var station = oven();
         var endpoint = new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.OUTPUT);
         var order = new ActorContainerItemOrder(MISSION, GUIDE, ActorContainerItemOrder.Direction.TAKE,
                 new ActorContainerItemOrder.Portion.Fungible(ACCOUNT, SOURCE, new SubjectId("test:personal"), new ResourceCustody.Actor(GUIDE), Optional.empty(), FoodCatalog.BREAD, Map.of(LOT, 2)),

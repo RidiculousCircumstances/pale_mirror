@@ -52,7 +52,7 @@ public final class ExpeditionSupplyPlanning {
                 var custody=pocket instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(need.actor());
                 orders.add(new ActorContainerItemOrder(mission,need.actor(),ActorContainerItemOrder.Direction.TAKE,
                         new ActorContainerItemOrder.Portion.Fungible(chosen.accountId(),chosen.endpoint().custody(),supplyAccount(claim),custody,Optional.empty(),food,portion.lotQuantities()),
-                        chosen.endpoint().pickupPort(),chosen.endpoint().station(),pocket,ordinal,1));
+                        chosen.endpoint().pickupPort(),chosen.contact(),pocket,ordinal,1));
                 var promise=new ClaimAllocation(claim,mission,owner,food,count,portion.lotQuantities(),ClaimPurpose.EXPEDITION_SUPPLY);
                 var bindings=allocated.bindingsAtAccount(chosen.accountId());
                 allocated = consumer.isPresent() ? ResourceConsumptionPlanning.allocate(allocated,
