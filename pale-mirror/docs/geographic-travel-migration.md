@@ -734,3 +734,32 @@ global barrier. Current actual origin/custody and physical refinement remain
 unchanged; one selection yields instead of recursively scanning blocked arcs.
 Focused graph/surface checks and native compilation passed. Native delivery,
 renewable food balance and paid food trade remain open.
+
+
+## Scope market invalidation to actual production consumers
+
+A30second ordinary native sample after401 contains440owner slices above20ms,
+32.597CPU seconds in those slices. Entry-stack classification assigns28.084seconds
+in354slices to canonical Market.calculate (unclassified slices remain separate),
+not to repeated explicit market comparisons. Execution samples corroborate the
+entry split:703canonical/4explicit/235geography/459other; these are sample counts,
+not exact CPU durations. The sample does not by itself establish an exact passage's
+critical path or prove that every calculation was redundant.
+
+The mapped production Basis included every settlement's group priceRevision.
+But Market.calculate consumes actual offers only for its own purchases and
+prospective offers only for its own exports. Thus a new unrelated quote made
+all other homes eligible for another whole allocation solve. The captured market
+basis now uses only revisions whose unexpired published offers can affect that
+home. Relevant buyer revisions remain whole: rival prospective export offers to
+the same buyer must still affect preferredProspective. Appearance/removal/expiry
+of the home's relevant publication changes its basis. Cash, receivables, provision
+targets, source quantities and physical custody checks remain current as before.
+Additionally, actual offers are filtered to this buyer before the empty-market
+check. Previously any foreign offer caused an extra full no-market solve, only
+to be discarded by sourcingOffers. Prospective exports still compare all rival
+sellers before selecting this home's exports. No debounce timer, dropped owner
+wake or accepted=0 shortcut was added.
+Idle station revisions were inspected but deliberately retained: prepared supply
+orders are tied to exact station.revision+1, so removing those revisions without
+changing the admission contract would lose a real dependency.

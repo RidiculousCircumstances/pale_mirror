@@ -41,7 +41,7 @@ final class FrontierV3OwnedTrade {
         long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
         long receivables = finance.flatMap(value -> bindings.trades().get(home).state()
                 .map(trade -> trade.fundedReceivables(value).raw())).orElse(0L);
-        return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.priceRevision()).toList(),
+        return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
                 homes.stream().mapToLong(value -> value.group.provisionTarget(home, tick)).max().orElse(0));

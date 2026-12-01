@@ -911,6 +911,15 @@ final class FrontierV3OwnedGroupTradePlanning {
                 .map(ProvisionNeed::items).orElse(0);
     }
     long priceRevision() { return priceRevision; }
+    /** Manufacturing reads purchases for this buyer and prospective exports
+     * from this seller. A different town's discovery is not its input. Keep
+     * the whole relevant buyer's revision: rival export offers to that buyer
+     * still participate in preferredProspective's choice. */
+    long productionPriceRevision(SubjectId home, long tick) {
+        return prices.values().stream().anyMatch(value -> value.offer().expires() > tick
+                && (value.prospective() ? value.offer().seller() : value.offer().buyer()).equals(home))
+                ? priceRevision : 0;
+    }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) {
         var input = currentInput; var published = prices.values().stream().filter(entry -> !entry.prospective()).toList();
         // Capture immutable references on the native thread; stock/provision/

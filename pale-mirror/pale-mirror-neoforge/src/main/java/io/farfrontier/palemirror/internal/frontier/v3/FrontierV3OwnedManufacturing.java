@@ -25,7 +25,11 @@ final class FrontierV3OwnedManufacturing {
         Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); }
         Object basis() { return List.of(cash, receivables, revisions, provisionTarget); }
         OwnedProductionDemand.Result calculate(Input input) {
-            var offered = prices.stream().flatMap(value -> value.get().stream()).toList();
+            // sourcingOffers consumes purchases for this home only. Filter
+            // before its empty check: a foreign offer must not trigger this
+            // home's additional no-market portfolio solve.
+            var offered = prices.stream().flatMap(value -> value.get().stream())
+                    .filter(offer -> offer.buyer().equals(input.home())).toList();
             var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
