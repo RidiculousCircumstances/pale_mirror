@@ -8,6 +8,7 @@
   ],
   "mixins": [
     "FrontierV3NbtOutputMixin",
+    "FrontierV3NoiseColumnAccessor",
     "FrontierV3NativeMobGenerationMixin",
     "FrontierV3BlockCollisionAccessor",
     "FrontierV3ServerTickTimingMixin",

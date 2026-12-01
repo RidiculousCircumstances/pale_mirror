@@ -49,6 +49,10 @@ public final class FrontierV3TerrainSearchCommands {
     private record ForecastRequest(FrontierRuleset rules,int index) { }
     public static LiteralArgumentBuilder<CommandSourceStack> branch() {
         return Commands.literal("terrain").requires(s -> s.hasPermission(4))
+                .then(Commands.literal("columns").then(Commands.argument("x", IntegerArgumentType.integer(-29_000_000,29_000_000))
+                        .then(Commands.argument("z", IntegerArgumentType.integer(-29_000_000,29_000_000))
+                                .executes(c -> reply(c.getSource(), () -> compareColumns(c.getSource(),
+                                        IntegerArgumentType.getInteger(c,"x"), IntegerArgumentType.getInteger(c,"z")))))))
                 .then(Commands.literal("search").then(Commands.argument("seed", LongArgumentType.longArg())
                         .then(Commands.argument("x", IntegerArgumentType.integer(-29_000_000,29_000_000))
                                 .then(Commands.argument("z", IntegerArgumentType.integer(-29_000_000,29_000_000))
@@ -96,11 +100,7 @@ public final class FrontierV3TerrainSearchCommands {
         if (previous != null && !previous.finished) throw new IllegalStateException("terrain search already active; use status/cancel");
         ServerLevel level = source.getLevel(); var generator = level.getChunkSource().getGenerator();
         if (!(generator instanceof NoiseBasedChunkGenerator)) throw new IllegalArgumentException("terrain search requires a noise generator; execute in minecraft:overworld");
-        Path reports = server.getServerDirectory().resolve("debug/pale-mirror/terrain-search");
-        try {
-            Files.createDirectories(reports);
-            try (var files = Files.list(reports)) { if (files.limit(MAX_REPORTS).count() >= MAX_REPORTS) throw new IllegalStateException("terrain search report limit reached; archive old reports first"); }
-        } catch (java.io.IOException error) { throw new IllegalStateException("cannot prepare terrain reports", error); }
+        Path reports = reports(server);
         // Capture immutable generation inputs on the owner thread. Worker never queries live chunks.
         var registry = level.registryAccess(); var ops = RegistryOps.create(JsonOps.INSTANCE, registry);
         JsonElement generatorJson = ChunkGenerator.CODEC.encodeStart(ops,generator).getOrThrow();
@@ -191,6 +191,39 @@ public final class FrontierV3TerrainSearchCommands {
         }, "PM-Natural-Terrain-Search");
         job.worker.setDaemon(true); job.worker.setPriority(Thread.NORM_PRIORITY); job.worker.start();
         return "Terrain search started: "+job.id+" seed="+seed+" dimension="+dimension+"; generator samples only";
+    }
+    private static Path reports(MinecraftServer server) {
+        Path reports = server.getServerDirectory().resolve("debug/pale-mirror/terrain-search");
+        try {
+            Files.createDirectories(reports);
+            try (var files = Files.list(reports)) { if (files.limit(MAX_REPORTS).count() >= MAX_REPORTS) throw new IllegalStateException("terrain search report limit reached; archive old reports first"); }
+            return reports;
+        } catch (java.io.IOException error) { throw new IllegalStateException("cannot prepare terrain reports", error); }
+    }
+    private static String compareColumns(CommandSourceStack source, int x, int z) {
+        var server = source.getServer(); var previous = JOBS.get(server);
+        if (previous != null && !previous.finished) throw new IllegalStateException("terrain search already active; use status/cancel");
+        var reports = reports(server);
+        var definition = FrontierV3GeneratorForecast.capture(source.getLevel());
+        var dimension = source.getLevel().dimension().location().toString(); var seed = source.getLevel().getSeed();
+        var job = new Job(); JOBS.put(server, job);
+        job.worker = new Thread(() -> {
+            try {
+                job.status = "COMPARING_NATIVE_COLUMNS";
+                var report = new JsonObject(); report.add("result", JSON.toJsonTree(FrontierV3GeneratorColumnsBenchmark.compare(
+                        definition, x, z, () -> job.cancelled || Thread.currentThread().isInterrupted())));
+                report.addProperty("dimension", dimension); report.addProperty("seed", seed);
+                var file = reports.resolve(job.id + ".json");
+                Files.writeString(file, JSON.toJson(report), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
+                job.status = "COMPLETE report=" + file;
+            } catch (CancellationException cancelled) { job.status = "CANCELLED";
+            } catch (Exception failure) {
+                job.status = "FAILED: " + failure.getMessage();
+                PaleMirrorMod.LOGGER.error("PMV3_COLUMN_COMPARISON_FAILED id={}", job.id, failure);
+            } finally { job.finished = true; }
+        }, "PM-Natural-Terrain-Search");
+        job.worker.setDaemon(true); job.worker.start();
+        return "Native column comparison started: " + job.id + "; use terrain status";
     }
     static String generationFingerprint(ServerLevel level) {
         var ops=RegistryOps.create(JsonOps.INSTANCE,level.registryAccess());

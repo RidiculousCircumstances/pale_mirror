@@ -1202,3 +1202,28 @@ shared passage cursor slices/checked-columns/stage/age and actual endpoints to
 continuation inspection; no route policy or canonical schema change. This is
 needed to locate the retained future rather than infer a new queue defect from
 WAITING alone.
+
+### One exact generator pass for floor and surface-water classification
+
+local-column-native/travel.log pins10-24's retained passage3648.5/68/3776.5 ->
+3520.5/68/3904.5:590slices/889checkedColumns/146seconds, real progress, not a lost
+future. Profiling30seconds passage-cost.jfr:817owner samples,147contain
+GeographicTravel.surface,82firstAir/63firstWorldSurface. Those are two native
+getBaseHeight scans. Raw sample shares are attribution, not elapsed-time speedup.
+The80TPSboundended/20restored;JFRdurationcompleted/no recordingsleft.
+
+Exact NeoForm1.21.1 source iterateNoiseColumn descends actual generated states,
+uses defaultBlock, returns first accepted y+1. WORLD_SURFACE_WG is non-air;
+OCEAN_FLOOR_WG motion-blocking. Invoke that same decoded generator iterator once,
+remembering any world-surface state strictly before the first floor. Floor
+height and wet test remain exact; no density approximation/new topography or
+chunk loading. No-floor retains native minimum-height fallback; all-air stays
+dry/fluid-only stays wet. Existing cancellation and sampler ownership retained.
+Use the project's Mixin Invoker bridge on the decoded instance, avoiding a
+replacement subclass that might lose mod overrides.
+
+Read-only `terrain columns x z` uses the existing bounded terrain job/status/
+cancel/report lifecycle:4warmup+16unique positions, alternating baseline/combined
+order, actual height/wet parity and per-sample CPU/wall cost. Native comparison
+is the unresolved engine/mixin boundary, not an assumed optimization benefit.
+Package check combined-column-package.log passes23s; native result next.

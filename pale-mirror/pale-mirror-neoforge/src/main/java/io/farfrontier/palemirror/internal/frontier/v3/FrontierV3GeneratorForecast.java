@@ -42,9 +42,10 @@ final class FrontierV3GeneratorForecast {
         });
     }
     Surface surface(int x, int z) {
-        int y = columns.firstAir(x, z);
+        var surface = columns.surface(x, z);
+        int y = surface.firstAir();
         var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
                 QuartPos.fromBlock(Math.max(y, generator.getSeaLevel())), QuartPos.fromBlock(z), random.sampler());
-        return new Surface(y, biome, columns.firstWorldSurface(x, z) > y);
+        return new Surface(y, biome, surface.wet());
     }
 }
