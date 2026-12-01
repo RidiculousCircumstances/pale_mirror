@@ -18,18 +18,30 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutionOwner owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, new SubjectId("terrain:geographic-travel"));
     private CompletableFuture<Image> image;
-    private record FieldKey(List<Integer> goals, Set<WorldBounds> avoided, Set<Long> excluded) { }
+    private record FieldKey(List<Integer> goals, Set<WorldBounds> avoided, Set<Long> excluded) {
+        Map<String, Object> diagnostic() {
+            return Map.of("goals", goals, "avoided", avoided.stream()
+                    .sorted(Comparator.comparingInt(WorldBounds::minX).thenComparingInt(WorldBounds::minZ)
+                            .thenComparingInt(WorldBounds::width).thenComparingInt(WorldBounds::depth)).limit(32).toList(),
+                    "avoidedCount", avoided.size(), "excluded", excluded.stream().sorted().limit(128).toList(),
+                    "excludedCount", excluded.size(), "complete", avoided.size() <= 32 && excluded.size() <= 128);
+        }
+    }
     /** One caller-owned read phase. Retains the actual producer through field and
      * passage waits; shared discovery-cache eviction cannot restart that work.
      * Two entries cover the advisory mask and its unmasked fallback. */
     static final class Read {
         private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldKey, CompletableFuture<GeographicTravelGraph.GoalField>> fields =
                 new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(2);
+        private FieldKey selectedField;
+        private Map<String, Object> selection = Map.of();
+        Map<String, Object> selection() { return selection; }
     }
     private long fieldBuilds, fieldEvictions, retainedFieldReads, retainedAfterEviction;
 
     private volatile long sampledPassageColumns;
     private final Set<Long> excludedArcs = new HashSet<>();
+    private final ArrayDeque<Map<String, Object>> rejectedTransitions = new ArrayDeque<>();
     private record PassageKey(TravelCorridor.Point a, TravelCorridor.Point b) { }
     private final LinkedHashMap<PassageKey, CompletableFuture<Boolean>> passages = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<GeographicSurfacePassage.Column, Boolean> dryColumns = new LinkedHashMap<>(256, .75f, true);
@@ -130,6 +142,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         requireOpen();
         if (image == null || !image.isDone() || image.join() != expected) throw new IllegalArgumentException("foreign geographic image");
         var key = new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs));
+        read.selectedField = key;
         if (key.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
         var retained = read.fields.find(key);
         if (retained.isPresent()) {
@@ -200,7 +213,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private synchronized void excludeArc(Image atlas, TravelCorridor.Point a, TravelCorridor.Point b) {
         int ax=(int)Math.floor(a.x()/atlas.cellSize())-atlas.minCellX(), az=(int)Math.floor(a.z()/atlas.cellSize())-atlas.minCellZ();
         int bx=(int)Math.floor(b.x()/atlas.cellSize())-atlas.minCellX(), bz=(int)Math.floor(b.z()/atlas.cellSize())-atlas.minCellZ();
-        excludedArcs.add(GeographicTravelGraph.arcKey(az*atlas.width()+ax,bz*atlas.width()+bx));
+        long arc = GeographicTravelGraph.arcKey(az*atlas.width()+ax,bz*atlas.width()+bx);
+        if (excludedArcs.add(arc)) {
+            if (rejectedTransitions.size() == 16) rejectedTransitions.removeFirst();
+            rejectedTransitions.addLast(Map.of("arc", arc, "from", a, "to", b, "exclusions", excludedArcs.size()));
+        }
     }
     /** A caller suspends its operation on the named future; no leased thread waits for another worker. */
     static final class Waiting extends RuntimeException {
@@ -298,7 +315,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     try { passage(centre,point(target)); } catch (Waiting pending) { /* final connector is only lookahead */ }
             }
             var estimate = new Estimate(target, accepted);
-            if (movement) return estimate;
+            if (movement) {
+                read.selection = Map.of("origin", from, "startCell", start, "start", centre,
+                        "next", accepted.points().getLast(), "destination", target,
+                        "field", read.selectedField.diagnostic());
+                return estimate;
+            }
             if (best == null || full.totalCost() < bestCost) { best = estimate; bestCost=full.totalCost(); }
         }
         if (best == null) throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, "geographic endpoint components are disconnected");
@@ -308,8 +330,10 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         return new TravelCorridor.Point(surface.x() + .5, surface.y() + 1, surface.z() + .5);
     }
     synchronized Map<String, Object> diagnostic() {
-        return Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
-                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fieldBuilds, "evictions", fieldEvictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns);
+        var facts = new LinkedHashMap<String, Object>(Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
+                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fieldBuilds, "evictions", fieldEvictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
+        facts.put("recentRejectedTransitions", List.copyOf(rejectedTransitions));
+        return Map.copyOf(facts);
     }
     private void requireOpen() { if (closed.get()) throw new CancellationException("geographic world closed"); }
     private static long cellCount(WorldBounds bounds, int cell) {

@@ -552,3 +552,24 @@ and releases them on candidate advancement. Body releases on goal/origin change
 or completed departure; transport/steering release with their current task.
 No weak cache, additional queue/pool or abandoned-reader pin in shared discovery.
 Field-build/eviction/retained-after-eviction counters make real reuse observable.
+
+## Ordinary-speed renewal and route attribution
+
+The 100TPS windows do not establish ordinary daily capacity: owner CPU and IO
+were not accelerated with hunger/crop clocks. The ordinary20TPS control retained
+all12towns/330residents, no starter bread/gifts or forced assignments. Its first
+24,244ticks harvested1413wheat, produced562bread and consumed566bread; wheat stock
+fell1244→968. This is not a sustainable balance or a new paid-trade proof.
+
+The pack7 journal contains real backtracking under the same semantic order.
+Growing wet-arc exclusions can legitimately force a return; a total counter
+cannot attribute a particular reversal. Body diagnostics therefore retain the
+last adopted origin/start/next/destination and its actual goal-field inputs.
+The world diagnostic retains only16most recent rejected transitions. Both reads
+are passive and bounded; clipped field descriptions explicitly say incomplete.
+No alternate body/route authority or new search lane is introduced.
+
+A saved-native-MCA probe of(192,6208)→(192,6080),8block lattice/bbox+64,
+full1.5swept footprints, found no dry bypass after399reachable vertices and
+16,707unique columns, with no missing chunks. This limited negative does not
+justify a new curved-connector mechanism or prove global disconnection.

@@ -95,6 +95,7 @@ final class FrontierV3OwnedBodyTravel {
     private boolean speculative;
     private FrontierV3GeographicTravel.Waiting forecastWait;
     private FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
+    private Map<String, Object> lastGeographicSelection = Map.of();
     private Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> admittedPassages;
     private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
     private final FrontierV3GeographicApproachRecovery approachRecovery = new FrontierV3GeographicApproachRecovery();
@@ -117,6 +118,7 @@ final class FrontierV3OwnedBodyTravel {
         facts.put("geometryRejections", geometryRejections);
         facts.put("goalRejections", goalRejections);
         facts.put("lastGeometryChanges", lastGeometryChanges);
+        if (!lastGeographicSelection.isEmpty()) facts.put("geographicSelection", lastGeographicSelection);
         if (!landing.details().isEmpty()) facts.put("landing", landing.details());
         if (landing.blocked()) facts.put("geographicApproach", approachRecovery.diagnostic());
         if (preparation != null) {
@@ -243,6 +245,8 @@ final class FrontierV3OwnedBodyTravel {
                 }
                 var trajectory = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor, level.getGameTime(), 1.0 / selected.ticksPerEdge());
                 var journey = new GeographicJourney(selected.order(), trajectory, selected.grant().execution().generation(), false);
+                lastGeographicSelection = Map.of("bodySequence", state.sequence(), "tick", level.getGameTime(),
+                        "order", selected.order().toString(), "choice", geographicRead.selection());
                 confirmation.change(command("geographic-departure", state.sequence()),
                         new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
                 clear(); admittedPassages = environment.geometry().navigationGeometry().passages(); gate = "RETAINING_GEOGRAPHIC_TRAJECTORY"; return true;
