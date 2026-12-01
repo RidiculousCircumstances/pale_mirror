@@ -45,6 +45,38 @@ class PedestrianRegionTopologyTest {
             public boolean blocked(SurfaceAnchor surface) { return false; }
         };
     }
+    @Test void movementRefinesItsFirstSegmentWithoutFetchingEveryExploredDetailedGraph() {
+        var geometry = ground(PedestrianGeometryRevision.initial(), false, new AtomicInteger());
+        var cache = new PedestrianRegionCache();
+        // Warm the reusable connectivity, as happens when estimates have already
+        // examined this corridor. Movement needs exact cells only for its prefix.
+        for (int x = 0; x < 82; x++)
+            assertNotNull(cache.topology(geometry, new PedestrianRegion.Tile(x, 0), 100_000, () -> true).region());
+        long before = cache.diagnostic().lookups();
+        var start = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(1298, 63, 1);
+        var search = new HierarchicalPedestrianSearch(
+                PedestrianRouteRequest.of(geometry, start, target, new PedestrianRouteExtent(16)), cache, null, null);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 4096; n++) {
+            result = search.advance(65_536, () -> true, false);
+            if (result.reason().equals("PLANNING_HEAVY_CAPACITY")) break;
+            assertEquals(PedestrianRouteResult.Status.PLANNING, result.status());
+        }
+        assertEquals("PLANNING_HEAVY_CAPACITY", result.reason(), "exact refinement must explicitly request its memory reservation");
+        long prepared = search.workUnits();
+        for (int n = 0; n < 4096; n++) {
+            result = search.advance(65_536, () -> true, true);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
+        assertTrue(search.workUnits() > prepared, "granting the reservation resumes the prepared search");
+        assertEquals(start, result.route().getFirst());
+        assertTrue(result.route().getLast().x() > start.x());
+        for (int n = 1; n < result.route().size(); n++)
+            assertTrue(geometry.canTraverse(result.route().get(n - 1), result.route().get(n)));
+        assertTrue(cache.diagnostic().lookups() - before < 8,
+                "a short movement prefix must not refetch dozens of detailed graphs for regional exploration");
+    }
     @Test void compactEstimatesKeepDirectedDropsAndCannotInventTheReturnAscent() {
         var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {

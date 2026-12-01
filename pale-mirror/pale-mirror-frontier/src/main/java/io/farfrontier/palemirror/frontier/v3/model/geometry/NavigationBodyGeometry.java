@@ -186,6 +186,13 @@ public final class NavigationBodyGeometry {
                 && sweep(view, profile, from.x(), top, from.z(), to.x(), top, to.z())
                 && (to.feetY() == top || sweep(view, profile, to.x(), top, to.z(), to.x(), to.feetY(), to.z()));
     }
+    /** Equal-height traversal has one symmetric swept box. Different heights
+     * retain both directions: permitted ascent and descent can differ. */
+    public static boolean mutuallyTraversable(NavigationCollisionView view, UnitNavigationProfile profile,
+                                               NavigationContact first, NavigationContact second) {
+        return traversable(view, profile, first, second)
+                && (first.feetY() == second.feetY() || traversable(view, profile, second, first));
+    }
     /** Vertical gravity continuation from a spatial pose, without inventing a source contact. */
     public static boolean canDescend(NavigationCollisionView view, UnitNavigationProfile profile,
                                     double x, double feetY, double z, NavigationContact landing) {

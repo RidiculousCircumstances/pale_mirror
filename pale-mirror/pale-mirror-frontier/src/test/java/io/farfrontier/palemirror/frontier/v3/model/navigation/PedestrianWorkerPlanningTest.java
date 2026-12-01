@@ -419,7 +419,7 @@ class PedestrianWorkerPlanningTest {
         var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
-            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            // This fixture deliberately requires full graphs, so the heavy window is actually occupied.
             public WorldBounds bounds() { return new WorldBounds(0, 0, 65536, 4); }
             public SurfaceAnchor supportAt(int x, int z) {
                 assertTrue(workers.calculating);
@@ -553,7 +553,7 @@ class PedestrianWorkerPlanningTest {
         var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
-            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            // This fixture deliberately requires full graphs, so the heavy window is actually occupied.
             public WorldBounds bounds() { return new WorldBounds(0, 0, 1152, 16); }
             public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
             public OptionalInt uniformSupport(WorldBounds area) { return OptionalInt.of(63); }

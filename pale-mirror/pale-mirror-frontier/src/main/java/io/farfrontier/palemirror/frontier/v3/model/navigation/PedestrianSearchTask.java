@@ -61,8 +61,7 @@ final class PedestrianSearchTask {
     boolean initialLocalProbe() {
         return lightweight && (progress.phase().equals("LOCAL") || request.usesCompactTopology() && !awaitingHeavyPermit());
     }
-    boolean compactEstimate() { return request.usesCompactTopology(); }
-    boolean prepareWarmItinerary() { return search.prepareWarmItinerary(); }
+    boolean prepareSharedReuse() { return search.prepareSharedReuse(); }
     boolean holdsHeavyPermit() { return heavyPermit; }
     boolean awaitingHeavyPermit() { return !heavyPermit && stage.equals("PLANNING_HEAVY_CAPACITY"); }
 

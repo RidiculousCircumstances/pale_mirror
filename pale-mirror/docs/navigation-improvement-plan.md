@@ -1,7 +1,8 @@
 # Settlement navigation improvement plan
 
-Status: proposed implementation sequence, December 1. No game changes are
-implemented by this document. Baseline Java source is `5e78f0cf0`; the measured
+Status: implementation in progress, December 1. Kernel/continuation increment
+`c36a90de4` is deployed; shared topology adoption is implemented and component-verified,
+with native verification next. Baseline Java source is `5e78f0cf0`; the measured
 causes and attribution limits are in [the diagnosis](navigation-expensive-search-analysis.md).
 
 ## Outcome and boundaries

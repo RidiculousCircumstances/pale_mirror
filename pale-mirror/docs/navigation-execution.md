@@ -125,3 +125,34 @@ was9482.950→8867.870ms and warm1456.896→1201.517ms. Without standing-volume 
 the same mechanism probe took9149.980/1254.492ms. Shared-host/JVM timing is not a
 native gameplay speedup proof, and these are not exact replays of the old two
 partially recorded requests. Receipts: ignored build/navigation-improvement-20261201/.
+
+## Shared connectivity for movement as well as estimates
+
+Versioned regional exploration now consumes the same compact topology for CELLS
+and ESTIMATE requests. Previously actual movement refetched full cell graphs for
+every explored region even while its compact connectivity remained cached. Exact
+refinement loads the current selected region separately, so explored alternatives
+do not pin detailed adjacency. Unknown/directed connectivity, dependency tokens,
+body/access scopes and final exact-cell validation retain their existing meaning.
+
+Full refinement and shared local/corridor/itinerary reuse all require the existing
+heavy-memory reservation. A search waiting for that reservation publishes
+PLANNING_HEAVY_CAPACITY and resumes the same cursor after admission. Summaries
+remain lightweight only within their existing byte bound and while no full graph
+is retained. Certified planes require no detailed graph. This is the existing
+hierarchy and cache, not another planner or a cache-size increase.
+
+Equal-height mutual body traversal shares its symmetric sweep. Different-height
+transitions still check both directions: a legal drop must not invent an ascent.
+The pack-profile saved-query comparison (12 queries, two rounds) retained all
+statuses/work/regions; CPU was20.655/2.731s before the kernel increment,
+21.621/2.734s after the first increment, and14.391/1.749s with the symmetric sweep.
+These shared-host results are mechanism evidence, not a whole-server speedup.
+
+Focused topology, worker admission/cancellation/fairness, layered geometry, shared
+goal-field and shape checks pass. Two capacity fixtures now explicitly use
+unversioned full graphs: versioned exploration no longer fills the heavy window
+merely by visiting regions. Their original cancellation/progress assertions remain.
+The new movement regression explores a warmed 82-region corridor, pauses at actual
+refinement admission, then returns a valid first segment without fetching all its
+detailed regional graphs. Native integration remains the next verification step.

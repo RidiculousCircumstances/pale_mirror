@@ -526,12 +526,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         boolean reserveHeavy(PedestrianSearchTask task) {
             if (task.holdsHeavyPermit()) return true;
-            if (task.compactEstimate() && !task.awaitingHeavyPermit()) return false;
             var lane = fairness.lane(task.request());
             if (!heavyAvailable(lane)) return false;
             // A probe uses bounded cell storage unless it can start with a
             // retained itinerary. A cold probe waits until actual promotion.
-            if (task.initialLocalProbe() && !task.prepareWarmItinerary()) return false;
+            if (task.initialLocalProbe() && !task.prepareSharedReuse()) return false;
             heavyLanes[lane.ordinal()]++; heavy++;
             return true;
         }

@@ -10,6 +10,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void mutualContactConnectivityKeepsAsymmetricAscentAndDescent() {
+        var low = SurfaceAnchor.at(0, 63, 0); var high = SurfaceAnchor.at(1, 64, 0);
+        NavigationCollisionView view = position -> Optional.of(position.y() <= 63 || position.equals(high.support())
+                ? NavigationCell.SOLID : NavigationCell.AIR);
+        var descending = new UnitNavigationProfile(600_000, 1_950_000, 0, 1, Set.of(TraversalCapability.PEDESTRIAN));
+        var bottom = new NavigationContact(low, .5, 64, .5);
+        var top = new NavigationContact(high, 1.5, 65, .5);
+        assertTrue(NavigationBodyGeometry.traversable(view, descending, top, bottom));
+        assertFalse(NavigationBodyGeometry.traversable(view, descending, bottom, top));
+        assertFalse(NavigationBodyGeometry.mutuallyTraversable(view, descending, top, bottom));
+        var level = new NavigationContact(low, .7, 64, .5);
+        assertTrue(NavigationBodyGeometry.mutuallyTraversable(view, descending, bottom, level));
+    }
+
     @Test void aBuriedContactIsKnownBlockedWithoutSurveyingTheUnrelatedHalo() {
         var support = SurfaceAnchor.at(-17, 63, -1);
         NavigationCollisionView view = position -> {

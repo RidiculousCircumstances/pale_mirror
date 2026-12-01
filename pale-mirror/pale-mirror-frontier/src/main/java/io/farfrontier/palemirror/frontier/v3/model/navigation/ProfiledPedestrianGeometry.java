@@ -160,8 +160,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             // single connected component so successive edges cannot teleport
             // between disconnected ledges inside the same voxel.
             result.removeIf(contact -> !contact.equals(reference)
-                    && (!NavigationBodyGeometry.traversable(view, profile, reference, contact)
-                        || !NavigationBodyGeometry.traversable(view, profile, contact, reference)));
+                    && !NavigationBodyGeometry.mutuallyTraversable(view, profile, reference, contact));
         }
         var immutable = java.util.List.copyOf(result);
         synchronized (contacts) {
@@ -183,8 +182,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         var view=transitCollisions.orElseThrow();var reference=regular.getFirst();
         var expanded=new java.util.ArrayList<>(regular);
         for(var contact:NavigationBodyGeometry.edgeContacts(view,surface,profile,this::transitClearance))
-            if(!expanded.contains(contact) && NavigationBodyGeometry.traversable(view,profile,reference,contact)
-                    && NavigationBodyGeometry.traversable(view,profile,contact,reference)) expanded.add(contact);
+            if(!expanded.contains(contact) && NavigationBodyGeometry.mutuallyTraversable(view,profile,reference,contact)) expanded.add(contact);
         var result=java.util.List.copyOf(expanded);
         synchronized (transitionContacts) {
             if(transitionContacts.size()>=MAX_VOLUME_RESULTS)transitionContacts.remove(transitionContacts.keySet().iterator().next());

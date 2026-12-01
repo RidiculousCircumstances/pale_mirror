@@ -60,7 +60,7 @@ public final class HierarchicalPedestrianSearch {
     private SurfaceAnchor refinementStart;
     private final List<SurfaceAnchor> route = new ArrayList<>();
     private long work;
-    private boolean initialized, unknown, heavyRetention, localReuseChecked;
+    private boolean initialized, unknown, heavyRetention, detailedRetention, localReuseChecked;
     private PedestrianRegion nearestUnknown;
     private long frontierLastAdvanced;
     private Optional<BlockPosition> frontierSuggestion = Optional.empty();
@@ -177,7 +177,9 @@ public final class HierarchicalPedestrianSearch {
     /** Only an initial pair of bounded local searches may use lightweight retention.
      * Once shared/regional state has been touched, keep the conservative full
      * reservation even if that hint later fails and its field is cleared. */
-    synchronized boolean lightweightRetention() { return compactTopology ? retainedTopologyBytes <= LIGHT_TOPOLOGY_BYTES : !heavyRetention; }
+    synchronized boolean lightweightRetention() {
+        return compactTopology ? !detailedRetention && retainedTopologyBytes <= LIGHT_TOPOLOGY_BYTES : !heavyRetention;
+    }
     synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
         if (preparedDependencies != null) return preparedDependencies;
@@ -303,7 +305,7 @@ public final class HierarchicalPedestrianSearch {
                 return finish(PedestrianRouteResult.Status.NO_PATH, "SHARED_CLOSED_COMPONENT");
             }
         }
-        if (allowHeavy || compactTopology) prepareLocalReuse();
+        if (allowHeavy) prepareLocalReuse();
         if (!coverageChecked) {
             coverageChecked = true;
             var coverage = geometry.knownRegionCoverage();
@@ -493,7 +495,7 @@ public final class HierarchicalPedestrianSearch {
                 continue;
             }
             if (segmentRefinement == null) {
-                var graph = region(PedestrianRegion.Tile.at(refinementStart));
+                var graph = detailedRegion(PedestrianRegion.Tile.at(refinementStart));
                 if (terminal != null) return terminal;
                 if (graph == null || work >= limit) break;
                 segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
@@ -520,6 +522,7 @@ public final class HierarchicalPedestrianSearch {
                 return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
                         : PedestrianRouteResult.Status.SEGMENT_READY, "KNOWN_ITINERARY_SEGMENT");
         }
+        if (topologyPermitNeeded && !allowHeavy) return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
     }
 
@@ -660,6 +663,24 @@ public final class HierarchicalPedestrianSearch {
         }
         return built;
     }
+
+    /** Regional exploration retains summaries. Only the selected route's
+     * current refinement holds a full cell graph; it never replaces the shared
+     * summary in regions or pins every explored alternative's adjacency. */
+    private PedestrianRegion detailedRegion(PedestrianRegion.Tile tile) {
+        if (!compactTopology) return region(tile);
+        var summary = regions.get(tile);
+        if (summary != null && summary.certifiedPlane()) return summary;
+        if (!currentHeavyPermit) { topologyPermitNeeded = true; return null; }
+        detailedRetention = true;
+        if (work >= turnLimit) return null;
+        var lookup = regionCache.region(geometry, tile, Math.toIntExact(turnLimit - work), mayContinue);
+        work += lookup.work();
+        dependencies.put(tile, geometry.regionalRevision().orElseThrow().at(tile.x(), tile.z()));
+        if (lookup.limited()) { finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "LAYERED_REGION_SAFETY_LIMIT"); return null; }
+        topologyPermitNeeded = false;
+        return lookup.region();
+    }
     /** Called by the planning owner between slices, never against a running worker.
      * Workers receive a fixed candidate, not a race against other workers' publications. */
     synchronized void prepareReuse() {
@@ -667,7 +688,7 @@ public final class HierarchicalPedestrianSearch {
     }
     synchronized void prepareReuse(boolean allowHeavy) {
         if (terminal != null || itinerary != null || rewind != null) return;
-        if (!allowHeavy && !compactTopology) return;
+        if (!allowHeavy) return;
         prepareLocalReuse();
         if (sharedLocal != null || corridorJoin != null || !canReuseItinerary()) return;
         // An actually warm source connection can avoid repeating both cell
@@ -683,7 +704,7 @@ public final class HierarchicalPedestrianSearch {
             if (candidate != null) {
                 var join = new PedestrianCorridorJoin(candidate, geometry, regionCache, start, target, dependencies::put, extent);
                 if (!localPending || join.warmCandidate()) {
-                    corridorPrepared = true; heavyRetention = true; corridorJoin = join;
+                    corridorPrepared = true; heavyRetention = detailedRetention = true; corridorJoin = join;
                     return;
                 }
             }
@@ -693,8 +714,11 @@ public final class HierarchicalPedestrianSearch {
         if (!localPending && !multipleTargets()) reusePrepared = true;
     }
     /** Warm promotion is owner-side and reads only completed cache entries. */
-    synchronized boolean prepareWarmItinerary() {
-        return itineraryJoin == null && (!reusePrepared || multipleTargets()) && canReuseItinerary() && prepareItinerary(true);
+    synchronized boolean prepareSharedReuse() {
+        // Caller has checked a heavy reservation before this owner-side
+        // preparation. All reuse paths that can retain full regions are fenced.
+        prepareReuse(true);
+        return sharedLocal != null || corridorJoin != null || itineraryJoin != null;
     }
     private boolean canReuseItinerary() {
         // An estimate may share the upper graph for alternative contacts in
@@ -711,7 +735,7 @@ public final class HierarchicalPedestrianSearch {
         boolean warm = join.warmCandidate();
         if (requireWarm && !warm) return false;
         if (multipleTargets()) attemptedTargetSetItinerary = candidates.generation();
-        reusePrepared = true; heavyRetention = true;
+        reusePrepared = true; heavyRetention = detailedRetention = true;
         itineraryJoin = join; warmItinerary = warm;
         return true;
     }
@@ -722,7 +746,7 @@ public final class HierarchicalPedestrianSearch {
                     : regionCache.sharedLocal(geometry, start, target);
             if (sharedLocal != null) {
                 if (!multipleTargets()) { localSearch = null; reverseLocalSearch = null; }
-                heavyRetention = true;
+                heavyRetention = detailedRetention = true;
                 var tile = PedestrianRegion.Tile.at(start);
                 dependencies.put(tile, geometry.regionalRevision().map(value -> value.at(tile.x(), tile.z())).orElse(geometry.version()));
             }
