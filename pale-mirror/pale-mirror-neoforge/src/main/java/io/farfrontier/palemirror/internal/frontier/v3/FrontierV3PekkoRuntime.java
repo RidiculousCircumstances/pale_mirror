@@ -26,12 +26,13 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private record Realtime(ScheduledExecutionOwner declaration) implements Address { }
     private record Critical() implements Address { }
     private record Auxiliary() implements Address { }
-    private sealed interface Message permits Dispatch, Finished { }
+    private sealed interface Message permits Dispatch, Finished, Reclassify { }
     private record Dispatch(Address address, List<Work> work) implements Message {
         Dispatch { work = List.copyOf(work); }
     }
     private record Run(Dispatch dispatch,CpuServiceScheduler.Lease<Address> lease) { }
     private record Finished(Address address,List<Work> continuing,CpuServiceScheduler.Lease<Address> lease,long cpu) implements Message { }
+    private record Reclassify(Work work) implements Message { }
     private enum Resource { OWNER, COMBAT, CRITICAL, REALTIME }
     private enum Admission { CAPACITY_SLOT, RETAINED_QUEUE }
     private static Resource resource(Address address) {
@@ -50,7 +51,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final AtomicLong cpuServiceNanos=new AtomicLong(),cpuServiceSlices=new AtomicLong();
     private final Map<Resource,Map<CpuServiceScheduler.Service,AtomicLong>> cpuByResource=new EnumMap<>(Resource.class);
     private final int workers;
-    private final Set<Work> accepted = new HashSet<>();
+    private final Map<Future<?>, Work> accepted = new IdentityHashMap<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
     private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
     private final Set<ScheduledExecutionOwner> realtimeOwners = new HashSet<>();
@@ -122,7 +123,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config)));
         system.getWhenTerminated().whenComplete((done, failure) -> {
             List<Work> remaining;
-            synchronized (this) { closed = true; remaining = List.copyOf(accepted); staged.clear(); }
+            synchronized (this) { closed = true; remaining = List.copyOf(accepted.values()); staged.clear(); }
             remaining.forEach(work -> { work.task.cancel(true); work.release(); });
         });
     }
@@ -145,25 +146,31 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         Behavior<Message> behavior() {
             return Behaviors.receiveMessage(message->{
                 if(message instanceof Dispatch dispatch) {
-                    var queue=ready.computeIfAbsent(dispatch.address(),ignored->new ArrayDeque<>());
                     // Charge each producer's declared class. Same-class members
                     // retain batching/memoization without promoting ordinary CPU
                     // into combat merely by sharing admission rights or an address.
-                    var classes=new LinkedHashMap<ScheduledExecutionUrgency,List<Work>>();
-                    for(var work:dispatch.work())classes.computeIfAbsent(work.urgency,ignored->new ArrayList<>()).add(work);
-                    classes.values().forEach(work->queue.addLast(new Dispatch(dispatch.address(),work)));
+                    enqueue(dispatch);
                     if(dispatch.address() instanceof Owner)batchedCalculations.addAndGet(dispatch.work().size());
+                } else if(message instanceof Reclassify changed) {
+                    changed.work().urgency = changed.work().requestedUrgency;
+                    var pending = ready.remove(changed.work().address);
+                    if (pending != null) pending.forEach(this::enqueue);
                 } else if(message instanceof Finished done) {
                     schedulers.get(resource(done.address())).complete(done.lease(),done.cpu());
                     cpuServiceNanos.addAndGet(done.cpu());cpuServiceSlices.incrementAndGet();
                     cpuByResource.get(resource(done.address())).get(done.lease().request().service()).addAndGet(done.cpu());
                     inFlight.remove(done.address());
-                    if(!done.continuing().isEmpty())ready.computeIfAbsent(done.address(),ignored->new ArrayDeque<>())
-                            .addLast(new Dispatch(done.address(),done.continuing()));
+                    if(!done.continuing().isEmpty())enqueue(new Dispatch(done.address(),done.continuing()));
                     retireCompletedTerrain(done.address());
                 }
                 pump();return Behaviors.same();
             });
+        }
+        private void enqueue(Dispatch dispatch) {
+            var queue = ready.computeIfAbsent(dispatch.address(), ignored -> new ArrayDeque<>());
+            var classes = new LinkedHashMap<ScheduledExecutionUrgency, List<Work>>();
+            for (var work : dispatch.work()) classes.computeIfAbsent(work.urgency, ignored -> new ArrayList<>()).add(work);
+            classes.values().forEach(work -> queue.addLast(new Dispatch(dispatch.address(), work)));
         }
         private void retireCompletedTerrain(Address address) {
             // A column is a finite preparation owner, unlike a settlement or
@@ -385,6 +392,16 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         send(new Owner(owner), result, slice, ScheduledAdviceService.ORDINARY, urgency, Admission.RETAINED_QUEUE);
         return Optional.of(result);
     }
+    /** Priority inheritance changes service of this same admitted computation.
+     * It cannot acquire another slot, change serialization or restart its cursor. */
+    synchronized boolean prioritize(Future<?> task, ScheduledExecutionUrgency urgency) {
+        Objects.requireNonNull(task); Objects.requireNonNull(urgency);
+        var work = accepted.get(task);
+        if (closed || work == null || task.isDone() || urgency.ordinal() >= work.requestedUrgency.ordinal()) return false;
+        work.requestedUrgency = urgency;
+        system.tell(new Reclassify(work));
+        return true;
+    }
     synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
         if (closed || commonOutstanding >= workers + 2) return Optional.empty();
         commonOutstanding++; return send(new Auxiliary(), task);
@@ -411,7 +428,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private void send(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service, ScheduledExecutionUrgency urgency, Admission admission) {
         if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
             throw new RejectedExecutionException("preparation runtime is stopped");
-        var work = new Work(address, task, slice, service, urgency, admission); accepted.add(work);
+        var work = new Work(address, task, slice, service, urgency, admission); accepted.put(task, work);
         if (dispatchOpen && address instanceof Owner)
             staged.computeIfAbsent(address, ignored -> new ArrayList<>()).add(work);
         else system.tell(new Dispatch(address, List.of(work)));
@@ -422,11 +439,15 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private final Runnable slice;
         private final ScheduledAdviceService service;
         private final Admission admission;
-        private final ScheduledExecutionUrgency urgency;
+        private volatile ScheduledExecutionUrgency urgency;
+        private volatile ScheduledExecutionUrgency requestedUrgency;
+        private final ScheduledExecutionUrgency admissionUrgency;
         private final AtomicBoolean released = new AtomicBoolean();
         Work(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service,ScheduledExecutionUrgency urgency, Admission admission) {
             this.admission = Objects.requireNonNull(admission);
             this.urgency=Objects.requireNonNull(urgency);
+            this.requestedUrgency = urgency;
+            this.admissionUrgency = urgency;
             this.service = Objects.requireNonNull(service);
             this.address = address; this.task = Objects.requireNonNull(task); this.slice = Objects.requireNonNull(slice);
         }
@@ -457,13 +478,13 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         void release() {
             if (!released.compareAndSet(false, true)) return;
             synchronized (FrontierV3PekkoRuntime.this) {
-                accepted.remove(this);
+                accepted.remove(task, this);
                 if (admission == Admission.RETAINED_QUEUE) {
                     queuedOutstanding--;
                 } else if (address instanceof Realtime owner) {
                     realtimeOwners.remove(owner.declaration());
                 } else if (address instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT) {
-                    combatPlanningSlots(urgency).remove(owner.declaration());
+                    combatPlanningSlots(admissionUrgency).remove(owner.declaration());
                 } else if (address instanceof Owner owner && service == ScheduledAdviceService.RESPONSIVE) {
                     criticalOutstanding--; responsiveOwners.remove(owner.declaration());
                 } else if (address instanceof Critical) criticalOutstanding--;
@@ -481,7 +502,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         List<Work> pending;
         synchronized (this) {
             if (closed) return;
-            closed = true; pending = List.copyOf(accepted); staged.clear();
+            closed = true; pending = List.copyOf(accepted.values()); staged.clear();
         }
         pending.forEach(work -> work.task.cancel(true));
         system.terminate();

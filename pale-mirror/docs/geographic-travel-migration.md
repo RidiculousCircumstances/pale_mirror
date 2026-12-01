@@ -1299,3 +1299,29 @@ Bounded c1c03bce0 functional observation at40TPS: trade10-1/resident10-24 progre
 441columns/429slices, actor still moving. No paid completion;20TPS restored.
 retained-field-trade-native retains exact inputs/results. This cannot be used
 as ordinary-time capacity or a matched performance comparison.
+# Shared forecast execution priority (Dec 1)
+
+The7da native observation exposed stopped active journeys: guides1-30 and7-30
+waited on128m continuations for244489ms/342slices/351columnchecks and225035ms/
+280slices/292checks. Evidence consumer-contact-native/far-guide-resident-*.json.
+Age includes service waiting; these cuts do not measure its CPU/monitor split.
+
+Trade studies now request BACKGROUND preparation; active body reads use ORDINARY
+or their explicit gameplay urgency. Shared goal/passage futures inherit a more
+urgent reader through the existing Pekko control actor. Reclassification partitions
+queued batches before leasing CPU; a running lease finishes under its original
+budget. Cursor, future, scheduling owner and admission remain unchanged. Cancellation
+releases the original admission class. Background service keeps its existing share.
+
+Passage sampling uses one independently decoded generator sampler per existing
+preparation worker. The shared bounded column cache locks only lookup/publication;
+noise evaluation runs outside that lock. Concurrent pure misses may compute twice,
+so diagnostics separately count computation attempts and cache publications.
+Passage diagnostics now expose CPU/wall time and maximum service gap between slices.
+No extra pool, Minecraft chunk generation or physical mutation authority is added.
+
+Focused runtime tests cover promotion of one member of a queued batch, serial
+execution, continued background progress and cancellation returning the original
+combat-planning admission slot. Existing runtime/calculation/geographic tests and
+packaging passed. Native movement and regional renewal after this increment remain
+to be measured on the preserved prepared world.

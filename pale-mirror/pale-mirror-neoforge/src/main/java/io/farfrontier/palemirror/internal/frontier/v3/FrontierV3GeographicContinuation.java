@@ -29,7 +29,7 @@ final class FrontierV3GeographicContinuation {
         var journey = (GeographicJourney) state.travel().orElseThrow().journey();
         var selected = new Key(goal.grant(), goal.order(), goal.ticksPerEdge(), state.body().location().navigationProfile(),
                 journey.trajectory().corridor().points().getLast(), goal.corridor().orElseThrow().points().getLast());
-        if (!selected.equals(key)) { clear(); key = selected; read = new FrontierV3GeographicTravel.Read(owner); }
+        if (!selected.equals(key)) { clear(); key = selected; read = new FrontierV3GeographicTravel.Read(owner, goal.urgency()); }
         if (handoff) return Optional.empty();
         if (waiting != null) {
             if (waiting.dependency.filter(future -> !future.isDone()).isPresent()) return Optional.empty();

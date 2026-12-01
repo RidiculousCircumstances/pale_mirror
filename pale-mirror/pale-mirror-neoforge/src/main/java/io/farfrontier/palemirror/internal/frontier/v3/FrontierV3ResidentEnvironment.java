@@ -45,6 +45,9 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);
     }
+    void prioritizePreparation(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
+        calculations.prioritize(future, urgency);
+    }
     <T> Optional<CompletableFuture<List<T>>> prepareRealtimeBatch(ScheduledExecutionOwner owner, List<? extends Supplier<T>> inputs) {
         return calculations.prepareRealtimeBatch(owner, inputs);
     }

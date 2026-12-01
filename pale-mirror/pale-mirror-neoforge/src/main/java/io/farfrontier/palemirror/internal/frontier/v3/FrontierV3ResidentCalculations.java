@@ -46,5 +46,9 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         if (admitted.isEmpty()) trace.mark("QUEUE_BUSY");
         return admitted;
     }
+    void prioritize(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
+        if (workers.prioritize(future, urgency) && future instanceof FrontierV3DelayTrace.TracedFuture<?> traced)
+            traced.trace.mark("URGENCY_INHERITED", urgency.name(), 0);
+    }
     @Override public void close() { closed = true; workers.close(); }
 }

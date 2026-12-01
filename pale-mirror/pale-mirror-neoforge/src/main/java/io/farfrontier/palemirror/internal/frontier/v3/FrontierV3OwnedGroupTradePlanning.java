@@ -598,7 +598,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private PedestrianRouteEstimate geographicEstimate(SurfaceAnchor start, List<SurfaceAnchor> targets) {
             var estimate = geography.estimate(FrontierV3GeographicTravel.point(start), targets,
-                    geographicReads.get(new GeographicLeg(start, targets), () -> new FrontierV3GeographicTravel.Read(key.owner())));
+                    geographicReads.get(new GeographicLeg(start, targets), () -> new FrontierV3GeographicTravel.Read(key.owner(), ScheduledExecutionUrgency.BACKGROUND)));
             return new PedestrianRouteEstimate(start, estimate.destination(), estimate.equivalentEdges());
         }
         private PedestrianRouteEstimate estimateLeg(

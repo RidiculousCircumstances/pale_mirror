@@ -44,7 +44,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
      * Two entries cover the advisory mask and its unmasked fallback. */
     static final class Read {
         private final ScheduledExecutionOwner schedulingOwner;
-        Read(ScheduledExecutionOwner schedulingOwner) { this.schedulingOwner = Objects.requireNonNull(schedulingOwner); }
+        private final ScheduledExecutionUrgency urgency;
+        Read(ScheduledExecutionOwner schedulingOwner) { this(schedulingOwner, ScheduledExecutionUrgency.ORDINARY); }
+        Read(ScheduledExecutionOwner schedulingOwner, ScheduledExecutionUrgency urgency) {
+            this.schedulingOwner = Objects.requireNonNull(schedulingOwner); this.urgency = Objects.requireNonNull(urgency);
+        }
         private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldBase, FieldRead> fields =
                 new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(2);
         FieldRead field(FieldKey requested, boolean refresh) {
@@ -72,7 +76,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     private long retainedFieldReads, retainedAfterEviction;
 
-    private volatile long sampledPassageColumns;
+    private volatile long sampledPassageColumns, publishedPassageColumns;
+    private final ThreadLocal<FrontierV3GeneratorForecast> passageSamplers;
     private final java.util.concurrent.atomic.AtomicLong detoursStarted=new java.util.concurrent.atomic.AtomicLong(),
             detoursReady=new java.util.concurrent.atomic.AtomicLong(),detoursExhausted=new java.util.concurrent.atomic.AtomicLong();
     private final Set<Long> excludedArcs = new HashSet<>();
@@ -211,6 +216,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     FrontierV3GeographicTravel(ServerLevel level, FrontierV3ResidentEnvironment environment, WorldBounds bounds, String world) {
         this.environment = environment; build = new Build(level, bounds, world);
+        passageSamplers = ThreadLocal.withInitial(() -> build.definition.open(closed::get));
     }
     /** Thread-safe admission only; all generator/graph work remains on the common bounded preparation lane. */
     synchronized Optional<CompletableFuture<Image>> image() {
@@ -226,6 +232,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var retained = read.field(requested, refresh);
         read.selectedField = retained.key;
         if (retained.future != null) {
+            environment.prioritizePreparation(retained.future, read.urgency);
             retainedFieldReads++;
             if (!fields.retains(retained.key, retained.future)) retainedAfterEviction++;
             return Optional.of(retained.future);
@@ -237,7 +244,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         retained.key = field.key; read.selectedField = field.key;
         if (field.future == null) {
             var selected = field;
-            environment.prepareOwnerSlices(selected.schedulingOwner, ScheduledExecutionUrgency.BACKGROUND, () -> {
+            environment.prepareOwnerSlices(selected.schedulingOwner, read.urgency, () -> {
                 if (closed.get()) throw new CancellationException("geographic world closed");
                 var allowance = PreparationSliceBudget.bounded(256);
                 selected.cursor.advance(256, allowance::tryAcquire);
@@ -246,6 +253,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         }
         var future = field.future;
         if (future == null) return Optional.empty();
+        environment.prioritizePreparation(future, read.urgency);
         retained.future = future;
         return Optional.of(future);
     }
@@ -260,11 +268,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 passages.remove(retired.orElseThrow().getKey());
             }
             var cursor = new PassagePreparation(a,b);
-            var accepted = environment.<Optional<TravelCorridor>>prepareOwnerSlices(read.schedulingOwner, ScheduledExecutionUrgency.ORDINARY, cursor::advance);
+            var accepted = environment.<Optional<TravelCorridor>>prepareOwnerSlices(read.schedulingOwner, read.urgency, cursor::advance);
             if (accepted.isEmpty()) throw new Waiting(Optional.empty());
             pending=new Passage(cursor,accepted.orElseThrow()); passages.put(key,pending);
         }
         read.stage = "PASSAGE"; read.currentPassage = pending.cursor();
+        environment.prioritizePreparation(pending.future(), read.urgency);
         if (!pending.future().isDone()) throw new Waiting(Optional.of(pending.future()));
         return pending.future().join().map(path -> oriented(path,a,b));
     }
@@ -287,12 +296,22 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         GeographicSurfacePassage straight;
         GeographicPassageDetour detour;
         private final long createdNanos = System.nanoTime();
-        private volatile long slices, checkedColumns;
+        private volatile long slices, checkedColumns, cpuNanos, wallNanos, maximumGapNanos;
+        private long previousSliceEnd = createdNanos;
         private volatile String stage = "QUEUED";
         PassagePreparation(TravelCorridor.Point from,TravelCorridor.Point to) {
             this.from=from;this.to=to;straight=new GeographicSurfacePassage(from,to,1.5);
         }
         Optional<Optional<TravelCorridor>> advance() {
+            long start = System.nanoTime(), cpu = FrontierV3CpuTime.read();
+            maximumGapNanos = Math.max(maximumGapNanos, start - previousSliceEnd);
+            try { return advancePortion(); }
+            finally {
+                cpuNanos += FrontierV3CpuTime.read() - cpu;
+                previousSliceEnd = System.nanoTime(); wallNanos += previousSliceEnd - start;
+            }
+        }
+        private Optional<Optional<TravelCorridor>> advancePortion() {
             slices++;
             requireOpen();var budget=PreparationSliceBudget.bounded(256);
             if(straight!=null) {
@@ -311,6 +330,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         private boolean dry(GeographicSurfacePassage.Column column) { checkedColumns++; return FrontierV3GeographicTravel.this.dry(column); }
         Map<String, Object> diagnostic() {
             return Map.of("from", from, "to", to, "stage", stage, "slices", slices, "checkedColumns", checkedColumns,
+                    "cpuMicros", TimeUnit.NANOSECONDS.toMicros(cpuNanos), "wallMicros", TimeUnit.NANOSECONDS.toMicros(wallNanos),
+                    "maximumSliceGapMillis", TimeUnit.NANOSECONDS.toMillis(maximumGapNanos),
                     "ageMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - createdNanos));
         }
     }
@@ -323,12 +344,17 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3GeneratorForecast.Surface surface(GeographicSurfacePassage.Column column) {
-        synchronized (build.sampler) {
+        synchronized (dryColumns) {
             var known=dryColumns.get(column); if (known != null) return known;
             sampledPassageColumns++;
-            var value=build.sampler.surface(column.x(),column.z());
+        }
+        // Noise samplers own mutable interpolation caches. Share the immutable
+        // result, not the sampler or a generator-sized monitor critical section.
+        var value = passageSamplers.get().surface(column.x(), column.z());
+        synchronized (dryColumns) {
+            var known = dryColumns.get(column); if (known != null) return known;
             if (dryColumns.size() >= 8192) dryColumns.remove(dryColumns.keySet().iterator().next());
-            dryColumns.put(column,value); return value;
+            dryColumns.put(column,value); publishedPassageColumns++; return value;
         }
     }
     private synchronized void excludeArc(Image atlas, TravelCorridor.Point a, TravelCorridor.Point b, String source) {
@@ -498,6 +524,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var facts = new LinkedHashMap<String, Object>(Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
                 "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fields.builds, "evictions", fields.evictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
         facts.put("recentRejectedTransitions", List.copyOf(rejectedTransitions));
+        facts.put("publishedPassageColumns", publishedPassageColumns);
         facts.put("localDetours",Map.of("started",detoursStarted.get(),"ready",detoursReady.get(),"exhausted",detoursExhausted.get()));
         return Map.copyOf(facts);
     }

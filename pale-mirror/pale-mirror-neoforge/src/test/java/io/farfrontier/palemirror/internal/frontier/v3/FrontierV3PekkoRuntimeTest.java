@@ -12,6 +12,63 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void anActiveReaderPromotesItsExistingSharedCursorWithoutPromotingBackgroundSiblings() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var first = new AtomicReference<String>(); var progress = new AtomicInteger(); var active = new AtomicInteger();
+        var shared = new CompletableFuture<Integer>(); var background = new CompletableFuture<Integer>();
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            var blocker = new CompletableFuture<Integer>();
+            runtime.queuedAdvice(owner("busy"), ScheduledExecutionUrgency.ORDINARY, blocker, () -> {
+                entered.countDown();
+                try { assertTrue(release.await(3, TimeUnit.SECONDS)); blocker.complete(0); }
+                catch (InterruptedException failure) { throw new AssertionError(failure); }
+            }).orElseThrow();
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            try (var turn = runtime.openDispatchTurn()) {
+                runtime.queuedAdvice(owner("shared"), ScheduledExecutionUrgency.BACKGROUND, background, () -> {
+                    assertEquals(1, active.incrementAndGet());
+                    try { first.compareAndSet(null, "background"); if (shared.isDone()) background.complete(4); }
+                    finally { active.decrementAndGet(); }
+                }).orElseThrow();
+                assertSame(shared, runtime.queuedAdvice(owner("shared"), ScheduledExecutionUrgency.BACKGROUND, shared, () -> {
+                    assertEquals(1, active.incrementAndGet());
+                    try { first.compareAndSet(null, "shared"); if (progress.incrementAndGet() == 3) shared.complete(3); }
+                    finally { active.decrementAndGet(); }
+                }).orElseThrow());
+            }
+            int admitted = runtime.outstanding();
+            assertTrue(runtime.prioritize(shared, ScheduledExecutionUrgency.ORDINARY));
+            assertFalse(runtime.prioritize(shared, ScheduledExecutionUrgency.BACKGROUND));
+            assertFalse(runtime.prioritize(new CompletableFuture<>(), ScheduledExecutionUrgency.COMBAT));
+            assertEquals(admitted, runtime.outstanding(), "inheriting urgency grants no additional admission");
+            var control = new FutureTask<>(() -> 0); assertTrue(runtime.critical(control)); control.get(3, TimeUnit.SECONDS);
+            release.countDown();
+            assertEquals(3, shared.get(3, TimeUnit.SECONDS));
+            assertEquals(4, background.get(3, TimeUnit.SECONDS), "background service must still progress");
+            assertEquals("shared", first.get(), "a mixed original batch must be split before its CPU lease");
+            assertEquals(3, progress.get(), "promotion must continue the same cursor");
+            assertFalse(runtime.prioritize(shared, ScheduledExecutionUrgency.COMBAT));
+        } finally { release.countDown(); }
+    }
+    @Test void cancellingAPromotedComputationReturnsItsOriginalAdmissionSlot() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var home = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, owner("promoted-slot").subject());
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            var result = new CompletableFuture<Integer>();
+            runtime.advice(home, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.BACKGROUND, result, () -> {
+                entered.countDown();
+                try { assertTrue(release.await(3, TimeUnit.SECONDS)); }
+                catch (InterruptedException failure) { throw new AssertionError(failure); }
+            }).orElseThrow();
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            assertTrue(runtime.prioritize(result, ScheduledExecutionUrgency.COMBAT)); result.cancel(false);
+            assertFalse(runtime.adviceAvailable(home, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.BACKGROUND));
+            var barrier = new CompletableFuture<Integer>();
+            runtime.advice(home, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.COMBAT, barrier, () -> barrier.complete(1)).orElseThrow();
+            release.countDown(); assertEquals(1, barrier.get(3, TimeUnit.SECONDS));
+            assertTrue(runtime.adviceAvailable(home, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.BACKGROUND));
+        } finally { release.countDown(); }
+    }
     @Test @Timeout(30) void completedTerrainColumnsCannotExhaustTheExecutionOwnerDirectory() throws Exception {
         try(var runtime=new FrontierV3PekkoRuntime(1)) {
             for(int i=0;i<4200;i++) {
