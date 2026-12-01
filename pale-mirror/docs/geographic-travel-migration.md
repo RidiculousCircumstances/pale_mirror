@@ -1030,3 +1030,51 @@ issued by observation. Native observeCell uses the same protection boundary.
 The regression exercises an actual ripe harvest job with its accepted Borrow,
 serialized observation, withdrawal of work and normal stock release, and rejects
 that observation when a physical execution is already prepared.
+
+## Current-edge curved preparation replaces whole-route water screening
+
+The ordinary ed269 guide10-24 probe completed with9startCandidates/0fieldReachable/
+9baseConnectedStarts/0refusedStartConnectors/7goalCells. This proves masked coarse
+connectivity exhaustion, not a missing original graph or a physical global
+NO_PATH. Receiver reselection is now geographically connected in the native
+trace; it was not sufficient to restore this guide's movement. Saved intermediate
+chunks are incomplete, so the disk-only topology probe cannot prove a wet barrier.
+The existing generator atlas at32-block detail covers24tiles and hints a land
+connection (9/9goal cells reached by a non-water-biome grid), not exact collision.
+Evidence geographic-receiving-native/ with recorded limits; no resources gifted.
+
+Source mapping exposes the representation gap: a wet straight segment permanently
+removed an entire128-block coarse transition, without trying a curve inside that
+area. Whole selected-corridor screening also made current departure wait for far
+future transitions. That predecessor and its now-orphaned classifier/test are
+removed. Forecast preparation returns advisory coarse direction; movement prepares
+its current passage and one lookahead, not all distant passages.
+
+Passage preparation tries the swept straight path, then a bounded16-block lattice
+with32-block halo and at most1024vertices. JGraphT A* proposes a local curve;
+existing generator-column swept-footprint checks validate its actual segments.
+Rejected edges are removed before reconsideration; graph/candidate/checking/height
+cursors survive CPU yields. Shared futures retain an optional polyline, never a
+fake native support. The existing continuous COLD trajectory consumes the whole
+current curve; HOT/semantic contact still use the ordinary exact geometry handoff.
+The undirected water footprint cache reorients points and recomputes directional
+height costs for each caller's current endpoints. Generator surface observations
+reuse wetness and firstAir together. Common leased CPU budgets cover cheap graph
+metadata; expensive column calls still yield on the host grant.
+
+Only bounded exhaustion excludes a graph arc. Endpoint connectors are identified
+by their role in constructing the current route, not by both coordinates being
+coarse centres (a connector need not be an existing graph edge). Pending lookahead
+never gates a current ready passage; a known exhausted lookahead does force
+reselection so a resident does not depart toward an already known dead end.
+Focused tests cover a dry curve around a blocked straight ray with quantum1,
+a complete barrier and bounded image exhaustion, reverse shared curves with
+changed endpoint heights, existing directed fields and COLD/trajectory continuity.
+These checks do not yet establish native recovery or regional renewal.
+
+Verification receipts: curved-passage-delivery-check.log PASS46s includes actual
+COLD/trajectory and detour cases; final native orientation/package PASS23s.
+The additional whole-repository guardrails run is NOT green: verifyJavaStyle
+stops on pre-existing ResourceStockColdRecoveryTest.java:69 (>250columns),
+confirmed unchanged in HEAD; architecture/continuity checks preceding it pass.
+This is a diagnostic candidate, not full release/product acceptance.

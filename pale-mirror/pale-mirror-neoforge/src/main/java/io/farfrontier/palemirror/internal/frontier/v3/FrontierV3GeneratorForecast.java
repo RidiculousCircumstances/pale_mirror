@@ -41,16 +41,10 @@ final class FrontierV3GeneratorForecast {
             return new FrontierV3GeneratorForecast(generator, random, height, cancelled);
         });
     }
-    Surface surface(int x, int z) { return surface(x, z, false); }
-    boolean riverOrOcean(int x, int z) {
-        var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
-                QuartPos.fromBlock(generator.getSeaLevel()), QuartPos.fromBlock(z), random.sampler());
-        return biome.is(net.minecraft.tags.BiomeTags.IS_RIVER) || biome.is(net.minecraft.tags.BiomeTags.IS_OCEAN);
-    }
-    Surface surface(int x, int z, boolean classifyWater) {
+    Surface surface(int x, int z) {
         int y = columns.firstAir(x, z);
         var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
                 QuartPos.fromBlock(Math.max(y, generator.getSeaLevel())), QuartPos.fromBlock(z), random.sampler());
-        return new Surface(y, biome, classifyWater && columns.firstWorldSurface(x, z) > y);
+        return new Surface(y, biome, columns.firstWorldSurface(x, z) > y);
     }
 }
