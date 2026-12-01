@@ -1167,3 +1167,38 @@ next, not yet claimed. ModLens adapter was bound to a removed old keyFile; used
 the exact local NeoForm sourcesAndCompiledWithNeoForge dependency JAR instead,
 not a guessed source/API or game launch. Fix that stale tool binding separately
 when needed; do not print capability keys.
+
+### Local probes must share admitted-column limits (Dec 1)
+
+14bd47772 native cut: resident6-14 moved from the isolated farmland, body8->12,
+oldfieldjobNONEat1630351; laterbody22/WORKat1638342. No resource/assignment/HOT
+intervention. Sameworld/processddb374b3/Java1126221 SHA16ca8f verified by
+recessed-field-step-deploy receipts; recessed-field-step-native retains cuts.
+
+Independent source review found the same raw64 bug remained in both local
+shortcut prefilters. This falls through to regional completeness, despite a
+column containing mostly buried supports. Share PedestrianColumnScan between
+region construction and local neighbour preparation: raw4096 bound, one support
+per cooperative step, missing-clearance recording before filtering, admitted
+clear64 bound. Probe cutoff remains an inconclusive shortcut, not NO_PATH.
+Deep144-support fixture now finds the short route and proves an isolated raised
+goal with zero regional builds. Existing unknown-clearance, directed/reverse,
+real65storey bound, shape/profile tests pass (local-column-scan-check.log,89s).
+
+The actual short4114/67/2294->4115/74/2320 search was1.48mwork/282regions;
+that input has not been independently shown to contain the raw-column defect,
+so no native attribution/performance improvement is claimed yet. Adviser found
+no new source-supported unfair-admission bug. Other goalfield/boundary paths use
+admitted region nodes already.
+
+Pinned trade10-1 (12oakplanks,11->10) stillTO_DESTINATION/paid0 after420seconds
+at80TPS, bounded observation1631829->1664334, physicalpose3520/69/3611, virtual
+3520.5/71/3648.5, WAITING_GEOGRAPHIC_CONTINUATION. Clock restored20. New negative
+arc3520.5/71/3648.5->3520.5/69/3776.5 was discovered during this window; no delivery
+claim. Trace083f7c3e has68067events/start/end/no internal sequence loss; state
+snapshots truncated, completeCapturefalse. recessed-step-trade-native retains
+full bounded evidence. Add read-specific IMAGE/GOAL_FIELD/PASSAGE diagnostics,
+shared passage cursor slices/checked-columns/stage/age and actual endpoints to
+continuation inspection; no route policy or canonical schema change. This is
+needed to locate the retained future rather than infer a new queue defect from
+WAITING alone.

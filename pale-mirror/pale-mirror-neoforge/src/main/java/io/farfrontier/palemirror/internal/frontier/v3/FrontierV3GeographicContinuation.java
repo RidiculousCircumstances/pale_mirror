@@ -79,7 +79,8 @@ final class FrontierV3GeographicContinuation {
                 .map(future -> ((FrontierV3DelayTrace.TracedFuture<?>) future).trace.id).orElse(0L);
         return Map.of("status", handoff ? "HANDOFF_REQUIRED" : prepared != null ? "READY" : waiting != null ? "WAITING_FORECAST" : preparing != null ? "PREPARING" : "IDLE",
                 "producerTask", task, "start", key == null ? "" : key.start().toString(),
-                "target", key == null ? "" : key.target().toString());
+                "target", key == null ? "" : key.target().toString(),
+                "preparation", read == null ? Map.of() : read.diagnostic());
     }
     void clear() {
         if (preparing != null) preparing.cancel(false);

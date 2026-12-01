@@ -24,6 +24,7 @@ final class PedestrianLocalSearch {
     private SurfaceAnchor expanding;
     private int direction, level;
     private List<SurfaceAnchor> neighbours;
+    private PedestrianColumnScan columnScan;
     private List<SurfaceAnchor> result;
     private boolean finished, unknown, exhausted;
     private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missing = new LinkedHashSet<>();
@@ -66,7 +67,7 @@ final class PedestrianLocalSearch {
                 var levels = geometry.surfacesAt(candidate.surface().x(), candidate.surface().z());
                 if (!levels.contains(candidate.surface()) && !geometry.supportExcluded(candidate.surface())) unknown = true;
                 if (!geometry.clearanceKnown(candidate.surface())) recordUnknown(candidate.surface());
-                if (levels.size() > PedestrianRegionBuild.MAX_LEVELS) { finished = true; break; }
+                if (levels.size() > PedestrianRegionBuild.MAX_SURFACES) { finished = true; break; }
                 if (levels.stream().distinct().count() != levels.size())
                     throw new IllegalArgumentException("local navigation column contains duplicate levels");
                 if (!levels.contains(candidate.surface()) || geometry.blocked(candidate.surface())) continue;
@@ -78,6 +79,7 @@ final class PedestrianLocalSearch {
                     result = List.copyOf(reverse); finished = true; break;
                 }
                 expanding = candidate.surface(); direction = level = 0; neighbours = null;
+                columnScan = null;
                 continue;
             }
             if (direction == 4) { expanding = null; continue; }
@@ -89,14 +91,22 @@ final class PedestrianLocalSearch {
             }
             if (neighbours == null) {
                 observed.accept(SurfaceAnchor.at(x, expanding.y(), z));
-                neighbours = geometry.surfacesAt(x, z);
-                for (var surface : neighbours) if (!geometry.clearanceKnown(surface)) recordUnknown(surface);
-                if (neighbours.isEmpty() && !geometry.supportColumnKnown(x,z)) recordUnknown(SurfaceAnchor.at(x, expanding.y(), z));
-                if (neighbours.size() > PedestrianRegionBuild.MAX_LEVELS) { finished = true; break; }
-                if (neighbours.stream().distinct().count() != neighbours.size())
-                    throw new IllegalArgumentException("local navigation column contains duplicate levels");
-                neighbours = neighbours.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList(); level = 0;
+                columnScan = new PedestrianColumnScan(geometry, x, z);
+                if (columnScan.empty() && !geometry.supportColumnKnown(x,z)) recordUnknown(SurfaceAnchor.at(x, expanding.y(), z));
+                neighbours = new ArrayList<>(); level = 0;
+                if (columnScan.limited()) { finished = true; break; }
                 continue;
+            }
+            if (columnScan != null) {
+                if (!columnScan.finished()) {
+                    var surface = columnScan.step(geometry, candidate -> {
+                        if (!geometry.clearanceKnown(candidate)) recordUnknown(candidate);
+                    });
+                    if (surface != null) neighbours.add(surface);
+                    if (columnScan.limited()) { finished = true; break; }
+                    continue;
+                }
+                neighbours.sort(Comparator.comparingInt(SurfaceAnchor::y)); columnScan = null;
             }
             if (level == neighbours.size()) { direction++; neighbours = null; continue; }
             var next = neighbours.get(level++);

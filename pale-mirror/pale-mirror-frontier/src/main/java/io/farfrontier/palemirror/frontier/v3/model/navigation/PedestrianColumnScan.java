@@ -1,0 +1,39 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import java.util.*;
+import java.util.function.Consumer;
+
+/** One raw support per step; buried supports do not consume the walkable-level bound. */
+final class PedestrianColumnScan {
+    private final int x, z;
+    private final List<SurfaceAnchor> raw;
+    private int next, admitted;
+    private boolean limited;
+
+    PedestrianColumnScan(PedestrianRouteGeometry geometry, int x, int z) {
+        this.x = x; this.z = z;
+        var supplied = geometry.surfacesAt(x, z);
+        limited = supplied.size() > PedestrianRegionBuild.MAX_SURFACES;
+        raw = limited ? supplied : supplied.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList();
+        if (!limited && raw.stream().distinct().count() != raw.size())
+            throw new IllegalArgumentException("navigation column contains duplicate levels");
+    }
+
+    boolean empty() { return raw.isEmpty(); }
+    boolean finished() { return limited || next == raw.size(); }
+    boolean limited() { return limited; }
+
+    /** The caller accounts one work unit and records missing clearance before filtering. */
+    SurfaceAnchor step(PedestrianRouteGeometry geometry, Consumer<SurfaceAnchor> observed) {
+        if (finished()) return null;
+        var surface = raw.get(next++);
+        if (surface.x() != x || surface.z() != z)
+            throw new IllegalArgumentException("navigation survey returned a foreign column");
+        observed.accept(surface);
+        if (!geometry.bounds().contains(surface.support()) || geometry.blocked(surface)) return null;
+        if (admitted == PedestrianRegionBuild.MAX_LEVELS) { limited = true; return null; }
+        admitted++;
+        return surface;
+    }
+}

@@ -47,6 +47,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         private final Set<GeographicSurfacePassage.Footprint> refusedConnectors = new HashSet<>();
         private Map<String, Object> selection = Map.of();
         Map<String, Object> selection() { return selection; }
+        private volatile String stage = "NOT_STARTED";
+        private volatile PassagePreparation currentPassage;
+        Map<String, Object> diagnostic() {
+            var passage = currentPassage;
+            return passage == null ? Map.of("stage", stage) : Map.of("stage", stage, "passage", passage.diagnostic());
+        }
     }
     private long fieldBuilds, fieldEvictions, retainedFieldReads, retainedAfterEviction;
 
@@ -55,7 +61,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             detoursReady=new java.util.concurrent.atomic.AtomicLong(),detoursExhausted=new java.util.concurrent.atomic.AtomicLong();
     private final Set<Long> excludedArcs = new HashSet<>();
     private final ArrayDeque<Map<String, Object>> rejectedTransitions = new ArrayDeque<>();
-    private final LinkedHashMap<GeographicSurfacePassage.Footprint, CompletableFuture<Optional<TravelCorridor>>> passages = new LinkedHashMap<>(16, .75f, true);
+    private record Passage(PassagePreparation cursor, CompletableFuture<Optional<TravelCorridor>> future) { }
+    private final LinkedHashMap<GeographicSurfacePassage.Footprint, Passage> passages = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<GeographicSurfacePassage.Column, FrontierV3GeneratorForecast.Surface> dryColumns = new LinkedHashMap<>(256, .75f, true);
     private final LinkedHashMap<FieldKey, Field> fields = new LinkedHashMap<>(16, .75f, true);
     private static final class Field {
@@ -192,17 +199,18 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var key = passageKey(a,b); var pending = passages.get(key);
         if (pending == null) {
             if (passages.size() >= 1024) {
-                var retired=passages.entrySet().stream().filter(e -> e.getValue().isDone()).findFirst();
+                var retired=passages.entrySet().stream().filter(e -> e.getValue().future().isDone()).findFirst();
                 if (retired.isEmpty()) throw new Waiting(Optional.empty());
                 passages.remove(retired.orElseThrow().getKey());
             }
             var cursor = new PassagePreparation(a,b);
             var accepted = environment.<Optional<TravelCorridor>>prepareOwnerSlices(read.schedulingOwner, ScheduledExecutionUrgency.ORDINARY, cursor::advance);
             if (accepted.isEmpty()) throw new Waiting(Optional.empty());
-            pending=accepted.orElseThrow(); passages.put(key,pending);
+            pending=new Passage(cursor,accepted.orElseThrow()); passages.put(key,pending);
         }
-        if (!pending.isDone()) throw new Waiting(Optional.of(pending));
-        return pending.join().map(path -> oriented(path,a,b));
+        read.stage = "PASSAGE"; read.currentPassage = pending.cursor();
+        if (!pending.future().isDone()) throw new Waiting(Optional.of(pending.future()));
+        return pending.future().join().map(path -> oriented(path,a,b));
     }
     static TravelCorridor oriented(TravelCorridor path, TravelCorridor.Point from, TravelCorridor.Point to) {
         if(path.points().size()==1)return new TravelCorridor(path.geography(),from.equals(to)?List.of(from):List.of(from,to),
@@ -222,21 +230,32 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         final TravelCorridor.Point from,to;
         GeographicSurfacePassage straight;
         GeographicPassageDetour detour;
+        private final long createdNanos = System.nanoTime();
+        private volatile long slices, checkedColumns;
+        private volatile String stage = "QUEUED";
         PassagePreparation(TravelCorridor.Point from,TravelCorridor.Point to) {
             this.from=from;this.to=to;straight=new GeographicSurfacePassage(from,to,1.5);
         }
         Optional<Optional<TravelCorridor>> advance() {
+            slices++;
             requireOpen();var budget=PreparationSliceBudget.bounded(256);
             if(straight!=null) {
-                var answer=straight.advance(FrontierV3GeographicTravel.this::dry,budget::tryAcquire);
+                stage = "STRAIGHT";
+                var answer=straight.advance(this::dry,budget::tryAcquire);
                 if(answer.isEmpty())return Optional.empty();
                 straight=null;
-                if(answer.orElseThrow())return Optional.of(Optional.of(new TravelCorridor(build.identity,List.of(from,to),List.of(from.distance(to)))));
+                if(answer.orElseThrow()) { stage = "READY"; return Optional.of(Optional.of(new TravelCorridor(build.identity,List.of(from,to),List.of(from.distance(to))))); }
                 detour=new GeographicPassageDetour(from,to,1.5);detoursStarted.incrementAndGet();
             }
-            var result=detour.advance(FrontierV3GeographicTravel.this::dry,column -> surface(column).firstAir(),budget::tryAcquire);
-            result.ifPresent(path -> {if(path.isPresent())detoursReady.incrementAndGet();else detoursExhausted.incrementAndGet();});
+            stage = "DETOUR";
+            var result=detour.advance(this::dry,column -> surface(column).firstAir(),budget::tryAcquire);
+            result.ifPresent(path -> {stage = path.isPresent() ? "READY" : "EXHAUSTED";if(path.isPresent())detoursReady.incrementAndGet();else detoursExhausted.incrementAndGet();});
             return result.map(path -> path.map(value -> new TravelCorridor(build.identity,value.points(),value.costs())));
+        }
+        private boolean dry(GeographicSurfacePassage.Column column) { checkedColumns++; return FrontierV3GeographicTravel.this.dry(column); }
+        Map<String, Object> diagnostic() {
+            return Map.of("from", from, "to", to, "stage", stage, "slices", slices, "checkedColumns", checkedColumns,
+                    "ageMillis", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - createdNanos));
         }
     }
     private static GeographicSurfacePassage.Footprint passageKey(TravelCorridor.Point a, TravelCorridor.Point b) {
@@ -244,7 +263,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     private synchronized Optional<Boolean> knownPassage(TravelCorridor.Point a, TravelCorridor.Point b) {
         var value=passages.get(passageKey(a,b));
-        return value!=null && value.isDone() ? Optional.of(value.join().isPresent()) : Optional.empty();
+        return value!=null && value.future().isDone() ? Optional.of(value.future().join().isPresent()) : Optional.empty();
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3GeneratorForecast.Surface surface(GeographicSurfacePassage.Column column) {
@@ -304,11 +323,13 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided, boolean movement, Read read) {
         var imageFuture = image();
+        read.stage = "IMAGE"; read.currentPassage = null;
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
         var targetByCell = endpointConnectors(atlas, targets, read);
         var targetCells = List.copyOf(targetByCell.keySet());
         var fieldFuture = goals(atlas, targetCells, avoided, read);
+        read.stage = "GOAL_FIELD";
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
         Estimate best = null; double bestCost=Double.POSITIVE_INFINITY;
@@ -404,6 +425,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             Set<WorldBounds> avoided, Read read) {
         // Rebuild from all alternatives: the failed nearest connector must not
         // hide another legal contact that shares its coarse goal cell.
+        read.stage = "GOAL_FIELD"; read.currentPassage = null;
         return new Waiting(goals(atlas, endpointConnectors(atlas, targets, read).keySet(), avoided, read));
     }
     private static boolean sameHorizontal(TravelCorridor.Point a, TravelCorridor.Point b) {
@@ -426,6 +448,6 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     @Override public synchronized void close() {
         closed.set(true); if (image != null) image.cancel(false);
-        fields.values().forEach(field -> { if (field.future != null) field.future.cancel(false); }); fields.clear(); passages.values().forEach(value -> value.cancel(false)); passages.clear();
+        fields.values().forEach(field -> { if (field.future != null) field.future.cancel(false); }); fields.clear(); passages.values().forEach(value -> value.future().cancel(false)); passages.clear();
     }
 }

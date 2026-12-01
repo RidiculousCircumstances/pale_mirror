@@ -13,8 +13,8 @@ final class PedestrianRegionBuild {
     private final List<Integer>[] columns;
     private List<Integer>[] edges;
     private int[] parents, components, penalties;
-    private List<SurfaceAnchor> pending;
-    private int column, level, node, direction, neighbour, edgeCount, componentNode;
+    private PedestrianColumnScan pending;
+    private int column, node, direction, neighbour, edgeCount, componentNode;
     private boolean unknown, limited;
     private final Set<PedestrianRegion.MissingColumn> missingColumns = new LinkedHashSet<>();
     private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance = new LinkedHashSet<>();
@@ -72,28 +72,16 @@ final class PedestrianRegionBuild {
             column++; return;
         }
         if (pending == null) {
-            pending = geometry.surfacesAt(x, z);
-            // The provider enumerates supporting blocks, including buried rock.
-            // Limit admitted walkable levels below; a deep solid column is not
-            // a many-storey navigation graph. Keep raw input bounded separately.
-            if (pending.size() > MAX_SURFACES) { limited = true; return; }
-            if (pending.isEmpty() && !geometry.supportColumnKnown(x,z)) { unknown = true; missingColumns.add(new PedestrianRegion.MissingColumn(x, z)); }
-            if (pending.stream().distinct().count() != pending.size())
-                throw new IllegalArgumentException("navigation column contains duplicate levels");
-            pending = pending.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList();
-            level = 0; return;
+            pending = new PedestrianColumnScan(geometry, x, z);
+            if (pending.empty() && !geometry.supportColumnKnown(x,z)) { unknown = true; missingColumns.add(new PedestrianRegion.MissingColumn(x, z)); }
+            if (pending.limited()) limited = true;
+            return;
         }
-        if (level == pending.size()) { column++; pending = null; return; }
-        var surface = pending.get(level++);
-        if (!geometry.clearanceKnown(surface)) {
-            unknown = true;
-            var missing = geometry.missingGeometry(surface);
-            if (missing.isEmpty()) missing = Set.of(surface.support());
-            for (var point : missing) { if (missingClearance.size() == 512) break; missingClearance.add(point); }
-        }
-        if (surface.x() != x || surface.z() != z) throw new IllegalArgumentException("navigation survey returned a foreign column");
-        if (!bounds.contains(surface.support()) || geometry.blocked(surface)) return;
-        if (columns[column].size() >= MAX_LEVELS || surfaces.size() >= MAX_SURFACES) { limited = true; return; }
+        if (pending.finished()) { column++; pending = null; return; }
+        var surface = pending.step(geometry, this::observeClearance);
+        if (pending.limited()) { limited = true; return; }
+        if (surface == null) return;
+        if (surfaces.size() >= MAX_SURFACES) { limited = true; return; }
         if (surfaces.size() == parents.length) {
             int capacity = Math.min(MAX_SURFACES, parents.length * 2);
             parents = Arrays.copyOf(parents, capacity); components = Arrays.copyOf(components, capacity); edges = Arrays.copyOf(edges, capacity);
@@ -101,6 +89,14 @@ final class PedestrianRegionBuild {
         }
         int index = surfaces.size(); surfaces.add(surface); columns[column].add(index); parents[index] = index; edges[index] = new ArrayList<>();
         penalties[index] = geometry.traversalPenalty(surface);
+    }
+    private void observeClearance(SurfaceAnchor surface) {
+        if (!geometry.clearanceKnown(surface)) {
+            unknown = true;
+            var missing = geometry.missingGeometry(surface);
+            if (missing.isEmpty()) missing = Set.of(surface.support());
+            for (var point : missing) { if (missingClearance.size() == 512) break; missingClearance.add(point); }
+        }
     }
     private void connect() {
         if (direction == 2) { node++; direction = 0; neighbour = 0; return; }

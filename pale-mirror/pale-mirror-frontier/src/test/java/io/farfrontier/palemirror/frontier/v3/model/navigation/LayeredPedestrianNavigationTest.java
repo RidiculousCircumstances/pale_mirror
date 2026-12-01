@@ -11,6 +11,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The same production planner/profile/receipt boundary must distinguish vertically stacked routes. */
 class LayeredPedestrianNavigationTest {
+    @Test void buriedRockDoesNotDisableShortLocalRoutesOrTheProofOfAnIsolatedRaisedGoal() {
+        var raised = SurfaceAnchor.at(20, 147, 1);
+        var map = geometry(new WorldBounds(0, 0, 48, 3), (x, z) -> {
+            var levels = new ArrayList<>(java.util.stream.IntStream.range(0, 144)
+                    .mapToObj(y -> SurfaceAnchor.at(x, y, z)).toList());
+            if (x == raised.x() && z == raised.z()) levels.add(raised);
+            return levels;
+        }, Set.of(), UnitNavigationProfile.VILLAGER);
+        var start = SurfaceAnchor.at(1, 143, 1);
+        var reachable = SurfaceAnchor.at(12, 143, 1);
+        var found = finish(map, start, reachable);
+        assertEquals(PedestrianRouteResult.Status.FOUND, found.status());
+        assertEquals(0, found.regions(), "buried supporting blocks must not force regional expansion for a short open route");
+        KnownPedestrianNavigation.requireRoute(map, found.route());
+        var isolated = finish(map, start, raised);
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, isolated.status());
+        assertEquals(0, isolated.regions(), "a fully known isolated goal is proved by the local reverse search");
+    }
     @Test void genuinelyExcessiveWalkableStoreysStillRespectTheLayeredGraphBound() {
         var map = geometry(new WorldBounds(0, 0, 48, 1), (x, z) -> java.util.stream.IntStream.rangeClosed(0, PedestrianRegionBuild.MAX_LEVELS)
                 .mapToObj(y -> SurfaceAnchor.at(x, y * 3, z)).toList(), Set.of(), UnitNavigationProfile.VILLAGER);
