@@ -105,9 +105,18 @@ final class FrontierV3DelayTrace {
         return operation(requester, request.value(), tick, revision);
     }
     static Scope operation(CanonicalOwnerId requester, String request, long tick, long revision) {
+        return operation(new Operation(request, requester.kind().name() + "/" + requester.subject().value(), tick, revision));
+    }
+    /** Native acquisition can occur after the preparation trace scope ended.
+     * Preserve its actual scheduling identity without inventing a domain revision. */
+    static Scope waitingOperation(ScheduledExecutionOwner requester, String request, long tick) {
+        return hasOperation() ? () -> { } : operation(new Operation(request,
+                "SCHEDULED/" + requester.kind().name() + "/" + requester.subject().value(), tick, 0));
+    }
+    private static Scope operation(Operation operation) {
         if (!pointsEnabled()) return () -> { };
         var local = CURRENT.get(); var previous = local.operation;
-        local.operation = new Operation(request, requester.kind().name() + "/" + requester.subject().value(), tick, revision);
+        local.operation = operation;
         return () -> local.operation = previous;
     }
     static boolean hasOperation() { return pointsEnabled() && CURRENT.get().operation != null; }

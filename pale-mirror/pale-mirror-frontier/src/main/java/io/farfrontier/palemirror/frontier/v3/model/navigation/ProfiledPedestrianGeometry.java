@@ -21,12 +21,15 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         return new EdgeFactsDiagnostic(EDGE_QUERIES.sum(), COMPUTATIONS.sum(), AREA_QUERIES.sum(), AREA_COMPUTATIONS.sum());
     }
     private record Volume(double x, double z, int feetY) { }
+    private record StandingVolume(double x, double feetY, double z) { }
+    private record StandingClearance(NavigationBodyGeometry.Clearance plain, NavigationBodyGeometry.Clearance transit) { }
     private record ColumnFacts(boolean detailed, java.util.List<SurfaceAnchor> surfaces) {
         ColumnFacts { surfaces = java.util.List.copyOf(surfaces); }
     }
     private final java.util.Map<WorldBounds, java.util.OptionalInt> planes = new java.util.LinkedHashMap<>(128, 0.75f, true);
     private final java.util.Map<Volume, Boolean> volumes = new java.util.LinkedHashMap<>(128, 0.75f, true);
     private final java.util.Map<SurfaceAnchor, Boolean> knownClearance = new java.util.LinkedHashMap<>(128, 0.75f, true);
+    private final java.util.Map<StandingVolume, StandingClearance> standingClearance = new java.util.LinkedHashMap<>(128, 0.75f, true);
     private final io.farfrontier.palemirror.frontier.v3.model.BoundedLongMemo<ColumnFacts> columns =
             new io.farfrontier.palemirror.frontier.v3.model.BoundedLongMemo<>(MAX_VOLUME_RESULTS);
     private record Version(Object terrain, UnitNavigationProfile profile) { }
@@ -101,16 +104,56 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         }
         return result;
     }
+    private NavigationBodyGeometry.Clearance plainClearance(double x, double feetY, double z) {
+        return standingClearance(x, feetY, z, false);
+    }
+    private NavigationBodyGeometry.Clearance transitClearance(double x, double feetY, double z) {
+        return standingClearance(x, feetY, z, true);
+    }
+    private NavigationBodyGeometry.Clearance standingClearance(double x, double feetY, double z, boolean transit) {
+        var key = new StandingVolume(x, feetY, z);
+        synchronized (standingClearance) {
+            var known = standingClearance.get(key);
+            if (known != null) {
+                var answer = transit ? known.transit() : known.plain();
+                if (answer != null) return answer;
+            }
+        }
+        var source = collisions().orElseThrow();
+        boolean[] passageSensitive = {false};
+        NavigationCollisionView read = position -> {
+            var cell = source.cell(position);
+            if (profile.operatesPassages() && cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
+                passageSensitive[0] = true;
+            return transit && profile.operatesPassages() ? cell.map(NavigationCell::passageTransit) : cell;
+        };
+        var answer = NavigationBodyGeometry.clearance(read, profile, x, feetY, z);
+        synchronized (standingClearance) {
+            var prior = standingClearance.get(key);
+            var plain = prior == null ? null : prior.plain();
+            var operated = prior == null ? null : prior.transit();
+            // A blocked result may stop early: its observed non-passage overlap
+            // is already decisive under both policies. CLEAR/UNKNOWN inspect the
+            // whole halo. A passage-sensitive read must retain separate answers.
+            if (!passageSensitive[0]) plain = operated = answer;
+            else if (transit) operated = answer;
+            else plain = answer;
+            if (standingClearance.size() >= MAX_VOLUME_RESULTS && prior == null)
+                standingClearance.remove(standingClearance.keySet().iterator().next());
+            standingClearance.put(key, new StandingClearance(plain, operated));
+        }
+        return answer;
+    }
     private java.util.List<NavigationContact> contacts(SurfaceAnchor surface) {
         synchronized (contacts) { var prior = contacts.get(surface); if (prior != null) return prior; }
         var view = transitCollisions.orElseThrow();
         var result = new java.util.ArrayList<NavigationContact>();
         for (double x : poseOffsets) for (double z : poseOffsets)
-            result.addAll(NavigationBodyGeometry.contacts(view, surface, profile, x, z));
+            result.addAll(NavigationBodyGeometry.contacts(view, surface, profile, x, z, this::transitClearance));
         // A physically supported pedestrian need not be able to centre on its support.
         // Only partial shapes with a blocked centre need this bounded footprint search.
         // Native movement still starts at the real pose and independently validates its path.
-        if (result.isEmpty()) result.addAll(NavigationBodyGeometry.edgeContacts(view, surface, profile));
+        if (result.isEmpty()) result.addAll(NavigationBodyGeometry.edgeContacts(view, surface, profile, this::transitClearance));
         if (!result.isEmpty()) {
             var reference = result.getFirst();
             // The strategic node is one support, not a sub-cell graph. Retain a
@@ -139,7 +182,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         if(regular.isEmpty()) return regular;
         var view=transitCollisions.orElseThrow();var reference=regular.getFirst();
         var expanded=new java.util.ArrayList<>(regular);
-        for(var contact:NavigationBodyGeometry.edgeContacts(view,surface,profile))
+        for(var contact:NavigationBodyGeometry.edgeContacts(view,surface,profile,this::transitClearance))
             if(!expanded.contains(contact) && NavigationBodyGeometry.traversable(view,profile,reference,contact)
                     && NavigationBodyGeometry.traversable(view,profile,contact,reference)) expanded.add(contact);
         var result=java.util.List.copyOf(expanded);
@@ -153,7 +196,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         return remembered(knownClearance, surface, () -> readClearanceKnown(surface));
     }
     private boolean readClearanceKnown(SurfaceAnchor surface) {
-        if (detailed(surface)) return NavigationBodyGeometry.known(collisions().orElseThrow(), surface, profile);
+        if (detailed(surface)) return NavigationBodyGeometry.known(collisions().orElseThrow(), surface, profile, this::plainClearance);
         int radius = profile.footprintRadius();
         for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
             var contact = SurfaceAnchor.at(surface.x() + dx, surface.y(), surface.z() + dz);

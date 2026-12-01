@@ -13,7 +13,29 @@ final class SectionNavigationCells {
     private static final int SECTION_CAPACITY = 2_048;
     private static final int CELLS_PER_SECTION = 16 * 16 * 16;
     private static final BoundedValueMemo<Address, Section> SECTIONS = BoundedValueMemo.readMostly(SECTION_CAPACITY);
-    private static final ThreadLocal<Section> RECENT = new ThreadLocal<>();
+    private static final ThreadLocal<RecentSections> RECENT = ThreadLocal.withInitial(RecentSections::new);
+
+    /** Body halos alternate between neighbouring sections. Keep the bounded
+     * neighbourhood on the worker, without a ThreadLocal.set on every switch.
+     * Entries retain opaque view identities and derived cells, never loaders. */
+    private static final class RecentSections {
+        private final Section[] sections = new Section[8];
+        private Section last;
+        private int next;
+
+        Section find(Object view, int x, int y, int z) {
+            if (last != null && last.matches(view, x, y, z)) return last;
+            for (var section : sections)
+                if (section != null && section.matches(view, x, y, z)) return last = section;
+            return null;
+        }
+
+        void remember(Section section) {
+            sections[next] = section;
+            next = (next + 1) & (sections.length - 1);
+            last = section;
+        }
+    }
 
     private record Address(Object view, int x, int y, int z) { }
 
@@ -39,11 +61,12 @@ final class SectionNavigationCells {
 
     Optional<NavigationCell> cell(BlockPosition position) {
         int x = position.x() >> 4, y = position.y() >> 4, z = position.z() >> 4;
-        var section = RECENT.get();
-        if (section == null || !section.matches(view, x, y, z)) {
+        var recent = RECENT.get();
+        var section = recent.find(view, x, y, z);
+        if (section == null) {
             var address = new Address(view, x, y, z);
             section = SECTIONS.get(address, () -> new Section(address));
-            RECENT.set(section);
+            recent.remember(section);
         }
         int offset = ((position.y() & 15) << 8) | ((position.z() & 15) << 4) | (position.x() & 15);
         var value = section.cells.get(offset);

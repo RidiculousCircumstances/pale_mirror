@@ -45,6 +45,10 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final PedestrianPlanningFairness fairness = new PedestrianPlanningFairness();
     private final java.util.concurrent.Executor executor;
     private final ArrayDeque<PedestrianSearchTask> inFlight = new ArrayDeque<>();
+    // Workers read only this hint, never the owner's mutable queues or lock.
+    // A newly registered/urgent demand revokes long flights immediately; the
+    // next owner checkpoint performs the existing lane/owner admission rotation.
+    private volatile boolean admissionContended = true;
     private volatile Runnable readiness = () -> { };
     /** Listener queues the owner; it must never execute world/planner work inline. */
     public void onReady(Runnable listener) { readiness = java.util.Objects.requireNonNull(listener); }
@@ -182,6 +186,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (reversed.isPresent()) return reversed.orElseThrow();
         }
         fairness.requested(request, service);
+        if (service == PedestrianPlanningService.IMMEDIATE_REACTION
+                || service == PedestrianPlanningService.PASSAGE_CLEARANCE
+                || service == PedestrianPlanningService.MOVEMENT_EXECUTION) admissionContended = true;
         rememberAddress(request, turns);
         boolean newDemand = false;
         if (!pending.containsKey(request)) {
@@ -204,6 +211,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (id != null) observer.linked(id);
         }
         if (newDemand) {
+            admissionContended = true;
             newDemandQueries++;
             if (request.multipleTargets()) { targetSetQueries++; targetSetPoints += request.targets().size(); }
             signalReady();
@@ -265,42 +273,54 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
     }
     private void advanceWorkers(java.util.function.BooleanSupplier mayContinue) {
-        // Each request has its own dependency proof. A completed slice cannot
-        // wait for an unrelated earlier request, including one in the same lane.
-        // Publication remains bounded and server-owned, never a worker callback.
-        for (var flights = inFlight.iterator(); flights.hasNext() && mayContinue.getAsBoolean();) {
-            var task = flights.next();
-            var step = task.poll();
-            if (step == null) continue;
-            flights.remove();
-            workUnits += step.spent();
-            var request = task.request();
-            // A cancelled flight still owns its executor slot up
-            // to this return. Its result cannot revive the retired demand.
-            if (pending.get(request) != task) continue;
-            retainRetrySurveys(request, step);
-            if (step.spent() > 0) progressRevision++;
-            if (step.result().status() == PedestrianRouteResult.Status.PLANNING) {
-                retainEarlySurvey(request, task, step);
-                fairness.sliceReturned(request, step.spent(), step.cpuYielded());
-                ready.add(request);
-            } else complete(request, task, step.result(), false);
-        }
-        int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
-        // Retention and executor slots bound admission. Coarse algorithm units
-        // bound a flight, never replenish on a native tick or deny idle workers.
-        int admissions = MAX_PENDING - inFlight.size();
-        if (admissions == 0 || !mayContinue.getAsBoolean()) return;
-        if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
-        var inventory = admitDeferred(admissions, mayContinue);
-        while (!ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
-            var request = fairness.take(ready, inventory::runnable);
-            if (request == null) break;
-            var task = pending.get(request);
-            var id = traceIds.isEmpty() ? null : traceIds.get(request);
-            var worker = id == null ? executor : (java.util.concurrent.Executor) work ->
-                    observer.submit(id, () -> executor.execute(work));
-            task.submit(worker, slice, this::signalReady, inventory.reserveHeavy(task)); inFlight.addLast(task);
+        try {
+            // Each request has its own dependency proof. A completed slice cannot
+            // wait for an unrelated earlier request, including one in the same lane.
+            // Publication remains bounded and server-owned, never a worker callback.
+            for (var flights = inFlight.iterator(); flights.hasNext() && mayContinue.getAsBoolean();) {
+                var task = flights.next();
+                var step = task.poll();
+                if (step == null) continue;
+                flights.remove();
+                workUnits += step.spent();
+                var request = task.request();
+                // A cancelled flight still owns its executor slot up
+                // to this return. Its result cannot revive the retired demand.
+                if (pending.get(request) != task) continue;
+                if (observer != NO_OBSERVER && observer.active()) {
+                    var progress = step.progress();
+                    trace(request, "WORKER_BATCH_RETURNED", "phase=" + progress.phase()
+                            + " quanta=" + task.lastFlightQuanta() + " regions=" + progress.regions()
+                            + " nodes=" + progress.nodes() + " localWork=" + progress.optimisticWork()
+                            + " goalProbeWork=" + progress.destinationProbeWork(), step.spent());
+                }
+                retainRetrySurveys(request, step);
+                if (step.spent() > 0) progressRevision++;
+                if (step.result().status() == PedestrianRouteResult.Status.PLANNING) {
+                    retainEarlySurvey(request, task, step);
+                    fairness.sliceReturned(request, step.spent(), step.cpuYielded());
+                    ready.add(request);
+                } else complete(request, task, step.result(), false);
+            }
+            int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
+            // Retention and executor slots bound admission. Coarse algorithm units
+            // bound a flight, never replenish on a native tick or deny idle workers.
+            int admissions = MAX_PENDING - inFlight.size();
+            if (admissions == 0 || !mayContinue.getAsBoolean()) return;
+            if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
+            var inventory = admitDeferred(admissions, mayContinue);
+            while (!ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
+                var request = fairness.take(ready, inventory::runnable);
+                if (request == null) break;
+                var task = pending.get(request);
+                var id = traceIds.isEmpty() ? null : traceIds.get(request);
+                var worker = id == null ? executor : (java.util.concurrent.Executor) work ->
+                        observer.submit(id, () -> executor.execute(work));
+                task.submit(worker, slice, this::signalReady, inventory.reserveHeavy(task), () -> !admissionContended);
+                inFlight.addLast(task);
+            }
+        } finally {
+            admissionContended = !ready.isEmpty() || !deferred.isEmpty();
         }
     }
     /** Passive scheduling hint. False does not prove no pending demand: workers,

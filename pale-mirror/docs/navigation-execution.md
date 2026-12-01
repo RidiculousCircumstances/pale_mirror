@@ -15,7 +15,11 @@ owners, it keeps its actor and CPU-service history while sleeping.
 The existing scheduler accounts for preparation CPU; local search workers retain
 their short CPU grants, weighted service/owner rotation and bounded executor.
 
-Each local flight has a finite algorithm bound and at most four executor quanta.
+Each local flight has a finite algorithm bound. Contested flights return after
+at most four short executor quanta; uncontested flights may continue for up to
+32 quanta, still rejoining the worker queue between grants. New or urgent demand
+revokes extension through a volatile hint. A finite checkpoint exposes progress,
+new knowledge and memory promotion, and allows deferred owners to reclaim slots.
 Eight flights, 128 saved cursors, sixteen heavy graphs, protected-result capacity
 and the regional caches remain bounded. Removing the native algorithm allowance
 does not remove these bounds. The retired `navigationSlicesPerTurn` setting and
@@ -96,3 +100,28 @@ separates exact elapsed intervals, statistical per-phase attribution and a bound
 saved-geometry mechanism check. It identifies cold detailed-region preparation
 and cumulative continuation waits; it does not establish a pool-size limit or
 attribute every off-CPU pause to one cause.
+
+## December 1 kernel and continuation increment
+
+Standing clearance checks a decisive local overlap before scanning the complete
+collision halo. Unknown/partial/protruding shapes retain the complete calculation.
+Immutable profiled views share standing-volume answers between knownness and
+contact checks; plain and operated-passage answers remain separate whenever a
+consulted cell has conditional passage geometry. Physical observation uses direct
+uncached overloads. The per-view cache stays bounded to8192 volumes.
+
+The section-cell hot path uses one fixed thread-local holder with eight recent
+sections; switching sections no longer repeatedly sets the ThreadLocal. Identity
+checks include the opaque view, and retained sections contain no terrain loaders.
+
+Native route acquisition supplies the actual scheduling owner/command to tracing
+when its original preparation scope has ended. Request receipts include all
+bounded targets and declared body profile; batch receipts include phase, work,
+regions and quantum count. Opaque geometry scopes are never stringified.
+
+On the retained geographic genesis/12 requests, both rounds matched baseline
+statuses, work, regions and route estimates. In one paired comparison, cold CPU
+was9482.950→8867.870ms and warm1456.896→1201.517ms. Without standing-volume reuse,
+the same mechanism probe took9149.980/1254.492ms. Shared-host/JVM timing is not a
+native gameplay speedup proof, and these are not exact replays of the old two
+partially recorded requests. Receipts: ignored build/navigation-improvement-20261201/.

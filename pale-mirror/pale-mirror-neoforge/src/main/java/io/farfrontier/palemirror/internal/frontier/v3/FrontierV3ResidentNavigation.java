@@ -65,7 +65,9 @@ final class FrontierV3ResidentNavigation {
             @Override public boolean active() { return FrontierV3DelayTrace.pointsEnabled(); }
             @Override public long request(PedestrianRouteRequest request, boolean newDemand) {
                 return FrontierV3DelayTrace.route(traceWorld, newDemand,
-                        request.start() + " → " + (request.multipleTargets() ? request.targets().size() + " targets" : request.target()) + " / " + request.extent()
+                        request.start() + " → " + request.targets() + " / " + request.extent()
+                                + " profile=" + request.geometry().regionalRevision().flatMap(value -> value.bodyProfile())
+                                        .map(Object::toString).orElse("undeclared")
                                 + " demand=" + PedestrianDemandKey.of(request).hashCode() + " view=" + request.version().hashCode());
             }
             @Override public void linked(long id) { FrontierV3DelayTrace.dependency(id, "DEPENDS_ON_ROUTE", ""); }
@@ -205,22 +207,24 @@ final class FrontierV3ResidentNavigation {
             wake.run();
             return false;
         }
-        var trace = FrontierV3DelayTrace.hasOperation() ? FrontierV3DelayTrace.task("ROUTE_WAIT", owner.geometry().bootstrap().worldId().value()) : FrontierV3DelayTrace.Task.OFF;
-        trace.mark("DEPENDENCIES_DECLARED", key.command().value(), step.observation().requests().size());
-        if (step.observation().awaitsDependency()) trace.mark("CONTINUATION_PARKED");
-        Runnable signal = wake;
-        if (trace.id != 0) {
-            var delivered = new AtomicBoolean();
-            signal = () -> {
-                if (delivered.compareAndSet(false, true)) trace.mark("DEPENDENCY_READY");
-                wake.run();
-            };
+        try (var operation = FrontierV3DelayTrace.waitingOperation(key.owner(), key.command().value(), tick)) {
+            var trace = FrontierV3DelayTrace.task("ROUTE_WAIT", owner.geometry().bootstrap().worldId().value(), key.owner());
+            trace.mark("DEPENDENCIES_DECLARED", key.command().value(), step.observation().requests().size());
+            if (step.observation().awaitsDependency()) trace.mark("CONTINUATION_PARKED");
+            Runnable signal = wake;
+            if (trace.id != 0) {
+                var delivered = new AtomicBoolean();
+                signal = () -> {
+                    if (delivered.compareAndSet(false, true)) trace.mark("DEPENDENCY_READY");
+                    wake.run();
+                };
+            }
+            wakes.put(key, signal); waits.retain(key, step).forEach(planner::discardUnobserved);
+            trace.run(() -> notifyReady(waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact)));
+            if (!waits.ready(key) && !step.observation().awaitsDependency()) wake.run();
+            refreshSubscriptions(); calculationPump.signal(); calculationReady.set(true); ready.run();
+            return step.observation().awaitsDependency();
         }
-        wakes.put(key, signal); waits.retain(key, step).forEach(planner::discardUnobserved);
-        trace.run(() -> notifyReady(waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact)));
-        if (!waits.ready(key) && !step.observation().awaitsDependency()) wake.run();
-        refreshSubscriptions(); calculationPump.signal(); calculationReady.set(true); ready.run();
-        return step.observation().awaitsDependency();
     }
     private static void notifyReady(Set<PedestrianPreparationWaitIndex.Key> keys) {
         for (var key : keys) {

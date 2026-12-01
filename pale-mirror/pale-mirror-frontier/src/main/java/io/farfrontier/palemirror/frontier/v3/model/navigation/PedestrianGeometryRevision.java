@@ -156,6 +156,10 @@ public final class PedestrianGeometryRevision {
     public long publicationOrder() { return publicationOrder; }
     public Object scope() { return scope; }
     public Object geometryScope() { return geometryScope; }
+    /** Bounded diagnostic identity; never stringify the opaque terrain scope. */
+    public java.util.Optional<UnitNavigationProfile> bodyProfile() {
+        return geometryScope instanceof ProfileScope value ? java.util.Optional.of(value.profile()) : java.util.Optional.empty();
+    }
     public Object baseline() { return baseline; }
     public Map<Region, Object> revisions() { return materialized(); }
     @Override public int hashCode() {

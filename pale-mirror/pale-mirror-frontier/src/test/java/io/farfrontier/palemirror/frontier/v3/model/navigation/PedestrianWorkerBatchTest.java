@@ -9,6 +9,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianWorkerBatchTest {
+    @Test void workerContinuationReturnsItsAdmissionSlotWhenCompetitionArrives() {
+        var queue = new ArrayDeque<Runnable>(); var ready = new AtomicInteger(); var task = task();
+        var uncontested = new java.util.concurrent.atomic.AtomicBoolean(true);
+        task.submit(queue::addLast, HierarchicalPedestrianSearch.MIN_SLICE_WORK, ready::incrementAndGet,
+                true, uncontested::get);
+        for (int n = 0; n < 8; n++) cpuGrant(queue.removeFirst());
+        assertEquals(0, ready.get(), "uncontested pure work must not repeatedly await owner adoption");
+        var peerRan = new java.util.concurrent.atomic.AtomicBoolean();
+        queue.addLast(() -> peerRan.set(true));
+        uncontested.set(false);
+        cpuGrant(queue.removeFirst());
+        assertEquals(1, ready.get(), "a new waiting demand must reclaim the admission checkpoint");
+        queue.removeFirst().run();
+        assertTrue(peerRan.get()); assertTrue(queue.isEmpty()); assertNotNull(task.poll());
+    }
+
+    @Test void anUncontestedSearchStillPublishesFiniteProgressBeforeCompleting() {
+        var queue = new ArrayDeque<Runnable>(); var ready = new AtomicInteger(); var task = task();
+        task.submit(queue::addLast, HierarchicalPedestrianSearch.MIN_SLICE_WORK, ready::incrementAndGet,
+                true, () -> true);
+        int grants = 0;
+        while (ready.get() == 0 && grants++ < 64) cpuGrant(queue.removeFirst());
+        assertEquals(1, ready.get()); assertTrue(queue.isEmpty());
+        assertTrue(task.poll().result().awaitable(), "a checkpoint publishes its saved unfinished cursor");
+    }
+
     private static final PedestrianRouteGeometry GROUND = new PedestrianRouteGeometry() {
         public WorldBounds bounds() { return new WorldBounds(0, 0, 64, 4); }
         public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }

@@ -10,6 +10,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void aBuriedContactIsKnownBlockedWithoutSurveyingTheUnrelatedHalo() {
+        var support = SurfaceAnchor.at(-17, 63, -1);
+        NavigationCollisionView view = position -> {
+            assertEquals(support.x(), position.x(), "a known local overlap needs no neighbouring survey");
+            assertEquals(support.z(), position.z(), "a known local overlap needs no neighbouring survey");
+            return Optional.of(NavigationCell.SOLID);
+        };
+        for (var profile : List.of(UnitNavigationProfile.VILLAGER, UnitNavigationProfile.DONKEY)) {
+            assertTrue(NavigationBodyGeometry.known(view, support, profile));
+            assertTrue(NavigationBodyGeometry.contacts(view, support, profile, .5, .5).isEmpty());
+        }
+    }
+
+    @Test void aClearFirstBodyCellDoesNotCertifyUnknownOrProtrudingNeighbours() {
+        var support = SurfaceAnchor.at(0, 63, 0);
+        var body = support.support().offset(0, 1, 0);
+        NavigationCollisionView unknown = position -> position.equals(body)
+                ? Optional.of(NavigationCell.AIR) : Optional.empty();
+        assertEquals(NavigationBodyGeometry.Clearance.UNKNOWN,
+                NavigationBodyGeometry.clearance(unknown, UnitNavigationProfile.VILLAGER, .5, 64, .5));
+        var protrusion = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(-1, 0, 0, 1, 1, 1))), true);
+        NavigationCollisionView blocked = position -> Optional.of(position.equals(body.offset(1, 0, 0))
+                ? protrusion : NavigationCell.AIR);
+        assertEquals(NavigationBodyGeometry.Clearance.BLOCKED,
+                NavigationBodyGeometry.clearance(blocked, UnitNavigationProfile.VILLAGER, .5, 64, .5));
+    }
+
     @Test void geographicLandingUsesSupportUnderTheWholeFootprintWithoutMovingItsCentre() {
         var lower = SurfaceAnchor.at(0, 63, 0); var edge = SurfaceAnchor.at(1, 64, 0);
         NavigationCollisionView view = position -> Optional.of(position.equals(edge.support()) || position.y() <= 63
@@ -176,6 +203,7 @@ class NavigationShapeIntegrationTest {
         };
         var station = SurfaceAnchor.at(20,63,20);
         var operatorGeometry = new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
+        assertTrue(operatorGeometry.clearanceKnown(station), "the closed passage is known before its operated transit is considered");
         assertTrue(operatorGeometry.clearBody(station), "a capable traveller can plan through a manual passage");
         assertFalse(operatorGeometry.clearStation(station), "conditional transit never grants exact physical placement");
         var nonOperator = new UnitNavigationProfile(600_000,1_950_000,1,1,Set.of(TraversalCapability.PEDESTRIAN));

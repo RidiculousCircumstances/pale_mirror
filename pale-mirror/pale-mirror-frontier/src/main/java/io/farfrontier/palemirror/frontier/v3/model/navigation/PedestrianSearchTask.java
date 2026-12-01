@@ -13,7 +13,7 @@ final class PedestrianSearchTask {
     // A flight rotates through the executor queue between short host grants.
     // Bound its CPU quanta independently of coarse algorithm work, so a slow
     // search cannot retain a scheduling slot until it accumulates MIN work.
-    private static final int MAX_CPU_QUANTA_PER_FLIGHT = 4;
+    private static final int CONTESTED_CPU_QUANTA = 4, MAX_CPU_QUANTA_PER_FLIGHT = 32;
     record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
                 boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
         Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
@@ -22,6 +22,7 @@ final class PedestrianSearchTask {
         }
     }
     private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
+    private int lastFlightQuanta;
     private PedestrianRouteRequest request;
     private HierarchicalPedestrianSearch search;
     private PedestrianRouteGeometry searchGeometry;
@@ -119,6 +120,13 @@ final class PedestrianSearchTask {
         submit(executor, budget, ready, true);
     }
     void submit(Executor executor, int budget, Runnable ready, boolean allowHeavy) {
+        submit(executor, budget, ready, allowHeavy, () -> false);
+    }
+    /** The admission owner may revoke extension through a lock-free hint when
+     * another demand arrives. Every quantum still rejoins the worker queue;
+     * even an uncontested flight has a finite admission/progress checkpoint. */
+    void submit(Executor executor, int budget, Runnable ready, boolean allowHeavy,
+                BooleanSupplier mayExtendFlight) {
         if (flight != null || cancelled) throw new IllegalStateException("pedestrian slice already running or retired");
         heavyPermit |= allowHeavy;
         search.prepareReuse(heavyPermit);
@@ -135,7 +143,10 @@ final class PedestrianSearchTask {
                         var step = calculate(captured, remaining, () -> !cancelled, capturedPermit);
                         spent = Math.addExact(spent, step.spent()); remaining -= step.spent();
                         yielded |= step.cpuYielded();
-                        if (!cancelled && ++quanta < MAX_CPU_QUANTA_PER_FLIGHT && step.spent() > 0 && remaining > 0
+                        quanta++;
+                        if (!cancelled && quanta < MAX_CPU_QUANTA_PER_FLIGHT
+                                && (quanta < CONTESTED_CPU_QUANTA || mayExtendFlight.getAsBoolean())
+                                && step.spent() > 0 && remaining > 0
                                 && step.cpuYielded() && step.result().status() == PedestrianRouteResult.Status.PLANNING
                                 && !step.result().reason().equals("PLANNING_HEAVY_CAPACITY")) {
                             executor.execute(this); // A fresh host grant; peers already queued run first.
@@ -144,6 +155,7 @@ final class PedestrianSearchTask {
                         completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded,
                                 step.surveyRequests(), step.frontier());
                     } catch (Throwable problem) { failure = problem; }
+                    lastFlightQuanta = quanta;
                     boolean published = failure == null ? result.complete(completed) : result.completeExceptionally(failure);
                     if (published) ready.run(); // One notification, including an inline executor or requeue rejection.
                 }
@@ -152,6 +164,7 @@ final class PedestrianSearchTask {
     }
     /** Nonblocking. New geometry is checked before publication, not in the worker. */
     boolean readyToAdopt() { return flight != null && flight.isDone(); }
+    int lastFlightQuanta() { return lastFlightQuanta; }
     Step poll() {
         if (flight == null || !flight.isDone()) return null;
         Step step = flight.join(); flight = null;

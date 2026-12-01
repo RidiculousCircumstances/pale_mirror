@@ -8,6 +8,10 @@ import java.util.*;
 /** Shared fractional contact/body-volume policy. No path search, task selection or block-name rules. */
 public final class NavigationBodyGeometry {
     public enum Clearance { CLEAR, BLOCKED, UNKNOWN }
+    @FunctionalInterface
+    public interface ClearanceQuery {
+        Clearance at(double x, double feetY, double z);
+    }
     private NavigationBodyGeometry() { }
 
     /** Exact missing reads from the same clearance calculation, not an invented survey radius. */
@@ -20,18 +24,24 @@ public final class NavigationBodyGeometry {
     }
 
     public static boolean known(NavigationCollisionView view, SurfaceAnchor support, UnitNavigationProfile profile) {
+        return known(view, support, profile, (x, y, z) -> clearance(view, profile, x, y, z));
+    }
+    /** A captured immutable planner view may share exact standing-volume facts
+     * between knowledge and contact checks. Physical readers use the direct overload. */
+    public static boolean known(NavigationCollisionView view, SurfaceAnchor support, UnitNavigationProfile profile,
+                                ClearanceQuery clearances) {
         var source = view.cell(support.support()); if (source.isEmpty()) return false;
         boolean unknown = false;
         for (double x : poseOffsets(profile)) for (double z : poseOffsets(profile))
             for (var box : source.orElseThrow().shape().boxes()) if (box.covers(x, z)) {
-                var result = clearance(view, profile, support.x() + x, support.y() + box.maxY(), support.z() + z);
+                var result = clearances.at(support.x() + x, support.y() + box.maxY(), support.z() + z);
                 if (result == Clearance.CLEAR) return true;
                 if (result == Clearance.UNKNOWN) unknown = true;
             }
         if (!source.orElseThrow().shape().equals(NavigationShape.FULL))
             for (double x : EDGE_OFFSETS) for (double z : EDGE_OFFSETS)
                 for (var box : source.orElseThrow().shape().boxes()) if (footprintOverlaps(box, x, z, profile.width()/2)) {
-                    var result = clearance(view, profile, support.x()+x, support.y()+box.maxY(), support.z()+z);
+                    var result = clearances.at(support.x()+x, support.y()+box.maxY(), support.z()+z);
                     if (result == Clearance.CLEAR) return true;
                     if (result == Clearance.UNKNOWN) unknown = true;
                 }
@@ -45,6 +55,10 @@ public final class NavigationBodyGeometry {
 
     public static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
                                                     UnitNavigationProfile profile, double offsetX, double offsetZ) {
+        return contacts(view, support, profile, offsetX, offsetZ, (x, y, z) -> clearance(view, profile, x, y, z));
+    }
+    public static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
+            UnitNavigationProfile profile, double offsetX, double offsetZ, ClearanceQuery clearances) {
         var cell = view.cell(support.support());
         if (cell.isEmpty() || !cell.orElseThrow().supportSafe()) return List.of();
         var levels = new TreeSet<Double>(Comparator.reverseOrder());
@@ -53,7 +67,7 @@ public final class NavigationBodyGeometry {
         var result = new ArrayList<NavigationContact>();
         for (double top : levels) {
             var contact = new NavigationContact(support, support.x() + offsetX, top, support.z() + offsetZ);
-            if (clearance(view, profile, contact.x(), top, contact.z()) == Clearance.CLEAR) result.add(contact);
+            if (clearances.at(contact.x(), top, contact.z()) == Clearance.CLEAR) result.add(contact);
         }
         return List.copyOf(result);
     }
@@ -96,12 +110,16 @@ public final class NavigationBodyGeometry {
      * Boundary centres deliberately permit a partially supported footprint, just
      * as the native contact observer does. Clearance and swept edges stay exact. */
     public static List<NavigationContact> edgeContacts(NavigationCollisionView view, SurfaceAnchor support, UnitNavigationProfile profile) {
+        return edgeContacts(view, support, profile, (x, y, z) -> clearance(view, profile, x, y, z));
+    }
+    public static List<NavigationContact> edgeContacts(NavigationCollisionView view, SurfaceAnchor support,
+            UnitNavigationProfile profile, ClearanceQuery clearances) {
         var cell = view.cell(support.support());
         if (cell.isEmpty() || cell.orElseThrow().shape().equals(NavigationShape.FULL)) return List.of();
         var result = new ArrayList<NavigationContact>();
         for (double x : EDGE_OFFSETS) for (double z : EDGE_OFFSETS) {
             if (x == .5 && z == .5) continue;
-            result.addAll(contacts(view, support, profile, x, z));
+            result.addAll(contacts(view, support, profile, x, z, clearances));
         }
         return List.copyOf(result);
     }
@@ -124,22 +142,35 @@ public final class NavigationBodyGeometry {
     public static Clearance clearance(NavigationCollisionView view, UnitNavigationProfile profile,
                                       double x, double feetY, double z) {
         double half = profile.width() / 2, top = feetY + profile.height();
+        // A known overlap is decisive even if another halo cell is unknown.
+        // Buried supports normally fail in this first body cell; do not scan
+        // dozens of neighbours before rediscovering that same obstruction.
+        int firstX = floor(x), firstY = floor(feetY), firstZ = floor(z);
+        var first = view.cell(new BlockPosition(firstX, firstY, firstZ));
+        if (first.isPresent() && overlaps(first.orElseThrow(), x - half - firstX, feetY - firstY,
+                z - half - firstZ, x + half - firstX, top - firstY, z + half - firstZ))
+            return Clearance.BLOCKED;
         boolean unknown = false;
         // One-cell halo includes protruding collision boxes; provider bounds are explicit.
         for (int bx = floor(x - half) - 1; bx <= floor(x + half - 1e-7) + 1; bx++)
             for (int bz = floor(z - half) - 1; bz <= floor(z + half - 1e-7) + 1; bz++)
                 for (int by = floor(feetY) - 1; by <= floor(top - 1e-7) + 1; by++) {
-                    var cell = view.cell(new BlockPosition(bx, by, bz));
+                    var cell = bx == firstX && by == firstY && bz == firstZ
+                            ? first : view.cell(new BlockPosition(bx, by, bz));
                     if (cell.isEmpty()) { unknown = true; continue; }
-                    var value = cell.orElseThrow();
-                    if (!value.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(
-                            x - half - bx, feetY - by, z - half - bz, x + half - bx, top - by, z + half - bz))
-                        return Clearance.BLOCKED;
-                    var boxes = value.shape().boxes();
-                    for (int shape = 0; shape < boxes.size(); shape++) if (boxes.get(shape).overlaps(
-                            x - half - bx, feetY - by, z - half - bz, x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
+                    if (overlaps(cell.orElseThrow(), x - half - bx, feetY - by, z - half - bz,
+                            x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
                 }
         return unknown ? Clearance.UNKNOWN : Clearance.CLEAR;
+    }
+
+    private static boolean overlaps(NavigationCell cell, double x0, double y0, double z0,
+                                    double x1, double y1, double z1) {
+        if (!cell.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(x0, y0, z0, x1, y1, z1)) return true;
+        var boxes = cell.shape().boxes();
+        for (int shape = 0; shape < boxes.size(); shape++)
+            if (boxes.get(shape).overlaps(x0, y0, z0, x1, y1, z1)) return true;
+        return false;
     }
 
     public static boolean traversable(NavigationCollisionView view, UnitNavigationProfile profile,
