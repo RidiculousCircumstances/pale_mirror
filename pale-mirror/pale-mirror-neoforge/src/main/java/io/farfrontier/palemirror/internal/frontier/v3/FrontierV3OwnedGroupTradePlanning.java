@@ -27,9 +27,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
     }
     record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
-            List<Participant> people, Map<SubjectId, Participant> assets, Map<SubjectId, Map<SubjectId, Integer>> unavailable,
+            List<Participant> people, Map<SubjectId, Participant> assets,
             boolean minimumProspectiveRation) {
-        Home { unavailable = unavailable.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, value -> Map.copyOf(value.getValue()))); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
+        Home { sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
             FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes) {
@@ -654,7 +654,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private List<ResourceStorageSelection.Source> provisionSources(Home home, FungibleResourceLedger ledger, String food) {
             return OwnedStockAvailability.withdrawable(geometry.bootstrap(), home.transport().owner().subject(), ledger,
-                    home.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), food, true, home.unavailable(), consumption(home).map(ResourceConsumptionCommitment::use));
+                    home.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), food, true, Map.of(), consumption(home).map(ResourceConsumptionCommitment::use));
         }
         private void observeProvisioning(ProvisioningFacts facts, ExpeditionProvisioning.Plan plan) {
             provisionObservation = Map.of("foodAvailable", facts.foodAvailable(), "foodRequired", plan.foodItems(),
@@ -888,7 +888,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
             var origins = new HashMap<SubjectId, SurfaceAnchor>();
             var previousPickups = new HashMap<SubjectId, ShipmentEndpoint>();
-            return ExpeditionSupplyPlanning.allocateLoads(missionId, home.transport().owner().subject(), forecast.foodKind(), ledger, needs, home.unavailable(), consumption(home).map(ResourceConsumptionCommitment::use), (need, allocated) -> {
+            return ExpeditionSupplyPlanning.allocateLoads(missionId, home.transport().owner().subject(), forecast.foodKind(), ledger, needs, Map.of(), consumption(home).map(ResourceConsumptionCommitment::use), (need, allocated) -> {
                 var options = new ArrayList<>(provisionSources(home, allocated, forecast.foodKind()).stream()
                         .filter(value -> need.slots().size() > 1 || Math.min(64, value.quantity()) >= need.quantity()).toList());
                 options.sort(Comparator.<ResourceStorageSelection.Source>comparingInt(value -> value.quantity() >= need.quantity() ? 0 : 1)

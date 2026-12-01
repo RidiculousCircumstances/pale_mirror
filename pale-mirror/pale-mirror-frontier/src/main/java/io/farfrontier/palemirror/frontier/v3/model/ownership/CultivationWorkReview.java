@@ -23,33 +23,28 @@ public final class CultivationWorkReview {
         }
     }
     public enum Disposition { ACCEPTED, NO_CHANGE, OVERTAKEN }
-    public record Decision(Input input, CultivationProcessControl.Operation control, CultivationOwnerState before,
+    public record Decision(Input input, CultivationOwnerState before,
             Optional<CultivationOwnerState.JobChanged> change, Disposition disposition) { }
     /** Different workers share preparation cost, never an obsolete predecessor.
      * A rejected input cannot discard another worker's independent progress. */
-    public static List<Decision> batch(CultivationOwnerState state, FrontierRuleset rules, List<Input> inputs,
-            java.util.function.Function<Input, CultivationProcessControl.Operation> controls) {
+    public static List<Decision> batch(CultivationOwnerState state, FrontierRuleset rules, List<Input> inputs) {
         inputs = List.copyOf(inputs);
         if (inputs.isEmpty() || inputs.stream().map(Input::actor).distinct().count() != inputs.size())
             throw new IllegalArgumentException("field review cohort requires distinct current workers");
         var decisions = new ArrayList<Decision>();
         for (var input : inputs) {
-            var control = Objects.requireNonNull(controls.apply(input)); var before = state;
+            var before = state;
             try {
-                var changed = review(before, rules, input, control);
+                var changed = review(before, rules, input);
                 if (changed.isPresent()) state = changed.orElseThrow().apply(before);
-                decisions.add(new Decision(input, control, before, changed, changed.isPresent() ? Disposition.ACCEPTED : Disposition.NO_CHANGE));
+                decisions.add(new Decision(input, before, changed, changed.isPresent() ? Disposition.ACCEPTED : Disposition.NO_CHANGE));
             } catch (IllegalArgumentException overtaken) {
-                decisions.add(new Decision(input, control, before, Optional.empty(), Disposition.OVERTAKEN));
+                decisions.add(new Decision(input, before, Optional.empty(), Disposition.OVERTAKEN));
             }
         }
         return List.copyOf(decisions);
     }
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
-        return review(state, rules, input, CultivationProcessControl.Operation.LOCAL);
-    }
-    public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input,
-            CultivationProcessControl.Operation control) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
         if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
                 || !input.body().body().owner().subject().equals(input.actor()) || !input.body().body().owner().world().equals(state.owner().world())
@@ -145,7 +140,6 @@ public final class CultivationWorkReview {
         if (job.phase() == CultivationJob.Phase.ADMITTING) {
             if (!assigned && grant != null && authority.permitsActuation(grant.execution()))
                 return change(input, Optional.of(job.phase(CultivationJob.Phase.CLEARING, tick)));
-            if (control != CultivationProcessControl.Operation.LOCAL && control != CultivationProcessControl.Operation.EQUIP) return Optional.empty();
             if (grant != null && authority.permitsActuation(grant.execution())) return change(input, Optional.of(job.transition(CultivationJob.Phase.RESERVING_TOOL,
                     Optional.of(job.toolClaim()), job.work(), job.stock(), job.delivery(), Optional.empty(), tick)));
             return Optional.empty();
@@ -201,7 +195,6 @@ public final class CultivationWorkReview {
             boolean taking = job.phase() == CultivationJob.Phase.TAKE_TOOL;
             boolean held = !tool.retired() && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()));
             if (taking && held) return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
-            if (taking && control != CultivationProcessControl.Operation.LOCAL && control != CultivationProcessControl.Operation.EQUIP) return Optional.empty();
             if (!taking && !held && tool.reservation().equals(Optional.of(job.toolClaim())))
                 return releaseToolClaim(state, input, job, tool);
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint();
@@ -240,23 +233,13 @@ public final class CultivationWorkReview {
         }
         if (job.phase() == CultivationJob.Phase.SELECT_STORE) return prepareDeposit(input, job);
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
-            // This is the macro-operation boundary. Already admitted stock,
-            // effects, interruptions and tool closure above never wait on it.
-            if (control == CultivationProcessControl.Operation.WAIT || control == CultivationProcessControl.Operation.EQUIP) return Optional.empty();
-            boolean coordinated = control != CultivationProcessControl.Operation.LOCAL;
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             boolean needsTool = tool.retired() || !FieldEquipment.requirements(state.fields().declarations().get(job.site()).kind()).serviceable(rules.tools(), tool.item());
             boolean carrying = cargo != null && !cargo.lotQuantities().isEmpty();
-            boolean delivering = carrying && (control == CultivationProcessControl.Operation.DEPOSIT
-                    || control == CultivationProcessControl.Operation.CLOSE || !coordinated && (needsTool
+            boolean delivering = carrying && (needsTool
                     || cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= input.harvestDeliveryQuantity()
-                    || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())));
+                    || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand()));
             if (delivering) return prepareDeposit(input, job);
-            if (control == CultivationProcessControl.Operation.CLOSE) return returnTool(input, job);
-            if (control == CultivationProcessControl.Operation.DEPOSIT) return Optional.empty();
-            if (coordinated && (needsTool || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())
-                    || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())
-                    || carrying && cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= input.harvestDeliveryQuantity())) return Optional.empty();
             if (needsTool || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())) return returnTool(input, job);
             if (!FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())) return returnTool(input, job);
             var target = input.selection().orElse(null); if (target == null || !target.siteId().equals(job.site())) return Optional.empty();

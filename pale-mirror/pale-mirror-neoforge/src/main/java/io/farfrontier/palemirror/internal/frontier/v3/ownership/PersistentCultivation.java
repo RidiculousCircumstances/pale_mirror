@@ -18,8 +18,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
     public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ReviewWorks, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
-            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented, ProcessGrant { }
-    public record ProcessGrant(SubjectId actor, CultivationProcessControl.Grant grant, ActorRef<Receipt> reply) implements Command { }
+            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented { }
     public record Grow(long tick, ActorRef<Receipt> reply) implements Command { }
     public record GrowthPresented(CultivationGrowth.Presented observation, ActorRef<Receipt> reply) implements Command { }
     public record ObserveSurface(CultivationOwnerState.SurfaceCaptured observation, ActorRef<Receipt> reply) implements Command { }
@@ -82,26 +81,20 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorRef<PersistentResourceStock.Command> stockPeer;
     private ResourceStockState stock;
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
-    private final boolean processControlled;
-    private final Map<SubjectId, CultivationProcessControl.Grant> processGrants = new HashMap<>();
     public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
-        return create(incarnation, initial, land, bootstrap, peers, publications, false);
-    }
-    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled) {
-        return create(incarnation, initial, land, bootstrap, peers, publications, processControlled, Map::of);
+        return create(incarnation, initial, land, bootstrap, peers, publications, Map::of);
     }
     public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land,
-            FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled,
+            FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications,
             java.util.function.Supplier<Map<Region, SurveyedTerrain>> surveys) {
-        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications, processControlled, surveys));
+        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications, surveys));
     }
-    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications, boolean processControlled,
+    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications,
             java.util.function.Supplier<Map<Region, SurveyedTerrain>> surveys) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
         this.bootstrap = bootstrap; this.rules = bootstrap.ruleset(); residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
-        this.processControlled = processControlled;
         this.surveys = surveys;
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
         peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
@@ -161,18 +154,6 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), job.delivery(), Optional.empty(), command.tick());
                     return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
-                })
-                .onCommand(ProcessGrant.class, (state, command) -> {
-                    var job = state.jobs().get(command.actor());
-                    processGrants.entrySet().removeIf(entry -> !state.jobs().containsKey(entry.getKey())
-                            || !state.jobs().get(entry.getKey()).id().equals(entry.getValue().visit()));
-                    var prior = processGrants.get(command.actor());
-                    if (!processControlled || job == null || !job.id().equals(command.grant().visit())
-                            || prior != null && (command.grant().step() < prior.step()
-                                || command.grant().step() == prior.step() && !command.grant().equals(prior)))
-                        return Effect().reply(command.reply(), new Receipt(false, state));
-                    processGrants.put(command.actor(), command.grant());
-                    return Effect().reply(command.reply(), new Receipt(true, state));
                 })
                 .onCommand(ReviewWork.class, (state, command) -> reviewWorks(state, List.of(command.input()), command.reply()))
                 .onCommand(ReviewWorks.class, (state, command) -> reviewWorks(state, command.inputs(), command.reply()))
@@ -429,15 +410,11 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         var growth = CultivationGrowth.advance(bootstrap, state, tick, surveys.get());
         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume)
                 .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, reply)));
-        var decisions = CultivationWorkReview.batch(state, rules, inputs, input -> {
-            var job = state.jobs().get(input.actor()); var grant = processGrants.get(input.actor());
-            return !processControlled ? CultivationProcessControl.Operation.LOCAL
-                    : job != null && grant != null && grant.visit().equals(job.id()) ? grant.operation() : CultivationProcessControl.Operation.WAIT;
-        });
+        var decisions = CultivationWorkReview.batch(state, rules, inputs);
         var accepted = new HashMap<SubjectId, Boolean>();
         decisions.forEach(value -> accepted.put(value.input().actor(), value.disposition() == CultivationWorkReview.Disposition.ACCEPTED));
         var changes = decisions.stream().flatMap(value -> value.change().stream()).map(value -> (CultivationOwnerState.Change) value).toList();
-        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.control(), value.disposition().name()));
+        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name()));
         if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted)); }
         return Effect().persist(changes).thenRun(next -> { trace.run(); publishAndResume(next); })
                 .thenReply(reply, next -> new Receipt(true, next, accepted));

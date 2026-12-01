@@ -53,21 +53,18 @@ by the next admitted generation. Recovery retains a pending proposal and resends
 it idempotently. The changed stock, economy and logistics formats require a
 fresh disposable world and owner database; no save migration is provided.
 
-## Temporal boundary and first slice
+## Execution boundary
 
-The configured Temporal pilot accepts both bread and station fuel products
-(including planks). Workflow progress distinguishes waiting for resources,
-allocation, running work, required replanning and cancellation. Progress signals
-cannot advance supply, manufacture or storage stages: their existing physical
-completion proofs remain necessary. Cancellation is terminal only when no
-accepted physical work or courier continuation remains.
+The economic owner admits station orders; the stock owner allocates their
+resources. The production station, household attendant and logistics owners
+advance through their existing typed messages and actual stock/attendance
+publications. There is no external workflow permission between these stages.
 
 The connected slice is wood → planks → fuel → bread → delivery. Forestry remains
-an independent work owner consuming the admitted raw shortfall. Temporal follows
-accepted station orders and their upstream material wait; it does not own
-resource quantities or choose between competing consumers. Other production
-chains retain their existing executors and must respect the same stock gate;
-their complete workflow integration is a subsequent slice.
+an independent work owner consuming the admitted raw shortfall. All production
+chains must respect the same stock gate. Completion, interruption and resource
+custody stay with their canonical owners; they are retained by the common joint
+world/owner-database checkpoint. See [retirement map](temporal-retirement.md).
 
 Verification must cover competing withdrawals, late HOT application after
 cancellation/recovery, finite fuel conversion, and physical recurring delivery.

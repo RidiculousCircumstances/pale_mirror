@@ -22,7 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedFieldWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold, boolean canonicalNative) { }
-    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedCropDemand.Advice demand, Set<SubjectId> pendingProcesses, long tick) { }
+    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedCropDemand.Advice demand, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record RejectedCell(SubjectId actor, ResourceFieldWorkTarget target, SurfaceAnchor origin) { }
     private record Result(Optional<CultivationJob> job) { }
@@ -77,7 +77,6 @@ final class FrontierV3OwnedFieldWork {
                 cropDemand = input.demand().missing();
                 cropDeadlines = input.demand().deadlines();
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
-                        && !input.pendingProcesses().contains(value.authority().owner().subject())
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.field().jobs().containsKey(value.authority().owner().subject())
@@ -296,12 +295,10 @@ final class FrontierV3OwnedFieldWork {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final ActorSystem<?> system;
     private final Runnable ready;
-    private final FrontierV3TemporalFields fieldPilot;
     private final Map<SubjectId, Home> homes = new HashMap<>();
     FrontierV3OwnedFieldWork(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, FrontierV3TemporalFields fieldPilot) {
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
-        this.fieldPilot = fieldPilot;
         FieldWorkRules.prepare();
     }
     OptionalLong nextDeadline(FrontierV3SecurityOwners.CultivationHandle owner, long tick) {
@@ -349,7 +346,6 @@ final class FrontierV3OwnedFieldWork {
                                     "adoptionMillis", Math.max(0, System.nanoTime() - delivered.answeredNanos()) / 1_000_000L,
                                     "expectedJobCurrent", input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))));
                 });
-                for (var input : home.reviewInputs) if (result.accepted(input.actor())) fieldPilot.deposited(input, result.state());
                 ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "ADOPTED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
                         level.getGameTime(), result.state().revision(), "", Map.of("inputs", home.reviewInputs.size(), "accepted", result.reviews().values().stream().filter(Boolean::booleanValue).count()));
                 home.reviewInputs = List.of();
@@ -373,7 +369,6 @@ final class FrontierV3OwnedFieldWork {
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> {
             Runnable signal = () -> { bindings.economyReady(owner.owner); ready.run(); };
             var created = new Home(owner.owner, signal, () -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
-            fieldPilot.onReady(owner.owner.subject(), created::wake);
             bindings.onEquipmentContainerChange(owner.owner, container -> owner.state().stream().flatMap(current -> current.jobs().values().stream())
                     .filter(job -> job.toolReturn().endpoint().containerId().equals(container)
                         && (job.phase() == CultivationJob.Phase.RETURN_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL))
@@ -475,8 +470,7 @@ final class FrontierV3OwnedFieldWork {
                 home.planning = null;
                 home.waiting = FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready);
             } else {
-                offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
-                        && !fieldPilot.pendingActors(owner.owner.subject()).contains(job.actor()));
+                offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor()));
                 if (offer.isEmpty()) {
                     home.planning = null; home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
                     home.nextPlan = level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
@@ -515,7 +509,7 @@ final class FrontierV3OwnedFieldWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId()))
                                 .filter(source -> source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING).isPresent()));
                 });
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, home.demand.current().orElseThrow(), fieldPilot.pendingActors(owner.owner.subject()), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, home.demand.current().orElseThrow(), level.getGameTime()));
             }
             var preparation = home.preparation; preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
@@ -615,28 +609,25 @@ final class FrontierV3OwnedFieldWork {
         if (job != null && job.goal().isPresent() && hot.isPresent() && entity instanceof Villager nativeBody && FrontierV3SemanticMovement.arrived(level, nativeBody, job.goal().orElseThrow()))
             arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.goal().orElseThrow()));
         var selection = Optional.<ResourceFieldWorkTarget>empty();
-        int eligibleCells = 0, waitingCells = 0;
+        int waitingCells = 0;
         var demandAdvice = home.demand.current();
         var harvestDemand = demandAdvice.map(value -> value.missing().getOrDefault(state.fields().declarations().get(retained.site()).kind(), 0L) > 0).orElse(false);
         var cropKind = state.fields().declarations().get(retained.site()).kind();
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
-        var process = job == null ? CultivationProcessControl.Operation.LOCAL : fieldPilot.operation(job);
         boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
         int cargoQuantity = 0;
         OwnedCropDemand.Dispatch dispatch = null;
         if (atWorkBoundary) {
-            var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
-                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
+            Set<SubjectId> departures = Set.of();
             dispatch = OwnedCropDemand.dispatch(state, currentStock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),
                     cropKind, consumerBatch, actor, departures, bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
             var held = currentStock.resources().accounts().get(job.cargoAccount());
             if (held != null) cargoQuantity = held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
         }
         // Dispatching the current load cannot depend on finding the next cell.
-        boolean delivering = atWorkBoundary && (job.phase() == CultivationJob.Phase.SELECT_STORE || process == CultivationProcessControl.Operation.DEPOSIT && cargoQuantity > 0
-                || process == CultivationProcessControl.Operation.LOCAL && cargoQuantity >= dispatch.quantity());
-        if (atWorkBoundary && admissionOpen && !delivering && process != CultivationProcessControl.Operation.CLOSE) {
+        boolean delivering = atWorkBoundary && (job.phase() == CultivationJob.Phase.SELECT_STORE || cargoQuantity >= dispatch.quantity());
+        if (atWorkBoundary && admissionOpen && !delivering) {
             // Existing effects and transfers settle without this advice. Only
             // starting the next cell waits for the first ordinary demand slice.
             if (demandAdvice.isEmpty()) return;
@@ -662,7 +653,7 @@ final class FrontierV3OwnedFieldWork {
                     "cohort:" + home.selectionCohorts.getOrDefault(actor, -1L), level.getGameTime(), state.revision(), "",
                     Map.of("selected", prepared.target().isPresent()));
             selection = prepared.target();
-            eligibleCells = prepared.eligible(); waitingCells = occupied.size();
+            waitingCells = occupied.size();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(scope)) {
                 ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
@@ -689,9 +680,7 @@ final class FrontierV3OwnedFieldWork {
             }
         }
         boolean mayTakeTool = job == null || job.phase() != CultivationJob.Phase.TAKE_TOOL
-                || economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor)
-                    && (fieldPilot.operation(job) == CultivationProcessControl.Operation.LOCAL
-                        || fieldPilot.operation(job) == CultivationProcessControl.Operation.EQUIP);
+                || economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor);
         if (job != null && mayTakeTool && OwnedFieldEquipmentVisit.requiresTransfer(job, item) && arrival.isPresent() && hot.isPresent()) {
             boolean taking = job.phase() == CultivationJob.Phase.TAKE_TOOL;
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn().endpoint(); var storage = bindings.equipmentSources().get(endpoint.containerId());
@@ -790,8 +779,6 @@ final class FrontierV3OwnedFieldWork {
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
                         "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
         var deposit = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE)
-                && (job.phase() == CultivationJob.Phase.SELECT_STORE || process == CultivationProcessControl.Operation.LOCAL || process == CultivationProcessControl.Operation.DEPOSIT
-                    || process == CultivationProcessControl.Operation.CLOSE)
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
@@ -829,10 +816,6 @@ final class FrontierV3OwnedFieldWork {
         int dispatchBatch = consumerBatch.minimum();
         if (atWorkBoundary) {
             dispatchBatch = dispatch.quantity();
-            fieldPilot.boundary(job, new io.farfrontier.palemirror.frontier.v3.process.temporal.FieldWorkflowProtocol.Boundary(
-                    ordinary && economy.state().orElseThrow().permissions().permits(ResidentWorkKind.AGRICULTURE, actor),
-                    !item.retired() && FieldEquipment.requirements(cropKind).serviceable(bootstrap.ruleset().tools(), item.item()),
-                    eligibleCells, waitingCells, cargoQuantity, dispatchBatch), level.getGameTime());
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
                     job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
                     Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream", dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
@@ -935,9 +918,7 @@ final class FrontierV3OwnedFieldWork {
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent() || job.phase() == CultivationJob.Phase.SELECT_STORE) return true;
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
-            var control = fieldPilot.operation(job);
-            return hasHarvest(state, job) || home.selections.containsKey(job.actor()) || control == CultivationProcessControl.Operation.CLOSE
-                    || control == CultivationProcessControl.Operation.DEPOSIT;
+            return hasHarvest(state, job) || home.selections.containsKey(job.actor());
         }
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
             return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
@@ -993,8 +974,7 @@ final class FrontierV3OwnedFieldWork {
         var current = new ArrayList<CultivationJob>();
         CultivationJob next = null;
         for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
-            if (home.selections.containsKey(job.actor()) || !home.readyActors.contains(job.actor())
-                    || fieldPilot.operation(job) == CultivationProcessControl.Operation.CLOSE) continue;
+            if (home.selections.containsKey(job.actor()) || !home.readyActors.contains(job.actor())) continue;
             if (job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) current.add(job);
             else if (next == null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE) next = job;
         }
@@ -1004,8 +984,7 @@ final class FrontierV3OwnedFieldWork {
         if (current.isEmpty()) return;
         var advice = home.demand.current().orElseThrow(); var stock = resources.state().orElseThrow();
         var containers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
-        var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
-                .map(CultivationJob::actor).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        Set<SubjectId> departures = Set.of();
         var deliveries = List.copyOf(bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
         var requests = new ArrayList<java.util.function.Supplier<FrontierV3FieldSelections.Request>>();
         var expected = new HashMap<SubjectId, CultivationJob>(); long tick = level.getGameTime();
@@ -1073,17 +1052,6 @@ final class FrontierV3OwnedFieldWork {
     void releaseNativeSources(ServerLevel level) {
         homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of()); home.equipment.values().forEach(executor -> executor.releaseNativeSources(level)); if(home.cargo!=null)home.cargo.releaseNativeSources(level);
             home.fieldRules.close(); home.selections.clear(); home.selectionJobs.clear();});
-    }
-    void finishTemporalEvidence() {
-        if (!fieldPilot.enabled()) return;
-        var selected = homes.entrySet().stream().filter(entry -> fieldPilot.manages(entry.getKey())).map(Map.Entry::getValue).toList();
-        var pending = selected.stream().map(home -> home.delivery).filter(Objects::nonNull).toArray(CompletableFuture[]::new);
-        try { CompletableFuture.allOf(pending).get(10, java.util.concurrent.TimeUnit.SECONDS); }
-        catch (Exception failure) { throw new IllegalStateException("cannot capture unresolved field transfer evidence", failure); }
-        for (var home : selected) if (home.delivery != null && !home.reviewInputs.isEmpty()) {
-            var reply = home.delivery.join().receipt();
-            for (var input : home.reviewInputs) if (reply.accepted(input.actor())) fieldPilot.deposited(input, reply.state());
-        }
     }
     private void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
         var retained = new HashSet<UUID>();

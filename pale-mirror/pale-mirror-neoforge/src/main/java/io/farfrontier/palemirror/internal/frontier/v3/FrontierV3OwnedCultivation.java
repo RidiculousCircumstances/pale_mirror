@@ -52,16 +52,15 @@ final class FrontierV3OwnedCultivation {
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline,
-            java.util.function.BiConsumer<CanonicalOwnerId, Long> currentDeadline, FrontierV3TemporalFields fieldPilot) {
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> currentDeadline) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready; this.deadline = Objects.requireNonNull(deadline);
         this.currentDeadline = Objects.requireNonNull(currentDeadline);
-        work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready, fieldPilot);
+        work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready);
         sources = new FrontierV3OwnedFieldSources(bindings, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
     }
     int size() { return homes.size(); }
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
-    void finishTemporalEvidence() { work.finishTemporalEvidence(); }
     void adoptCompleted(ServerLevel level, int index) { work.adoptCompleted(level, homes.get(index)); }
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         var home = homes.get(index);

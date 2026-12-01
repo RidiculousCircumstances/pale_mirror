@@ -318,9 +318,6 @@ class CultivationOwnerContinuationTest {
                 var adopted = change.orElseThrow().apply(state); var next = adopted.jobs().get(job.actor());
                 assertEquals(CultivationJob.Phase.EFFECT, next.phase()); assertTrue(next.work().orElseThrow().progress().complete());
                 assertTrue(next.work().orElseThrow().completed().isPresent(), "the detached consequence is retained without another pause-only review");
-                assertEquals(CultivationJob.Phase.EFFECT, CultivationWorkReview.review(state, rules, input,
-                        CultivationProcessControl.Operation.WAIT).orElseThrow().next().orElseThrow().phase(),
-                        "an absent macro grant cannot prevent an already admitted cell effect from settling");
                 assertEquals(state.fields(), adopted.fields(), "preparation is not a harvested crop");
                 assertThrows(IllegalArgumentException.class, () -> change.orElseThrow().apply(adopted));
             }
@@ -363,8 +360,7 @@ class CultivationOwnerContinuationTest {
         // Its job sequence belongs to a different predecessor. This input must
         // neither be persisted nor abort the other worker's valid admission.
         var overtaken = admission(f, afterValid, new SubjectId("resident:overtaken-farmer"), tool);
-        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(overtaken, valid),
-                ignored -> CultivationProcessControl.Operation.LOCAL);
+        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(overtaken, valid));
         assertEquals(List.of(CultivationWorkReview.Disposition.OVERTAKEN, CultivationWorkReview.Disposition.ACCEPTED),
                 decisions.stream().map(CultivationWorkReview.Decision::disposition).toList());
         var result = f.fields();
@@ -379,16 +375,14 @@ class CultivationOwnerContinuationTest {
         var afterFirst = CultivationWorkReview.review(f.fields(), rules, first).orElseThrow().apply(f.fields());
         var conflicting = admission(f, afterFirst, new SubjectId("resident:conflicting-farmer"), shared);
         var independent = admission(f, afterFirst, new SubjectId("resident:independent-farmer"), other);
-        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(first, conflicting, independent),
-                ignored -> CultivationProcessControl.Operation.LOCAL);
+        var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(first, conflicting, independent));
         assertEquals(List.of(CultivationWorkReview.Disposition.ACCEPTED, CultivationWorkReview.Disposition.NO_CHANGE,
                 CultivationWorkReview.Disposition.ACCEPTED), decisions.stream().map(CultivationWorkReview.Decision::disposition).toList());
         var result = f.fields();
         for (var decision : decisions) if (decision.change().isPresent()) result = decision.change().orElseThrow().apply(result);
         assertEquals(Set.of(f.job().actor(), first.actor(), independent.actor()), result.jobs().keySet());
         assertEquals(f.job().stock(), result.jobs().get(f.job().actor()).stock(), "a batch cannot replace the current stock borrower");
-        assertThrows(IllegalArgumentException.class, () -> CultivationWorkReview.batch(f.fields(), rules, List.of(first, first),
-                ignored -> CultivationProcessControl.Operation.LOCAL), "one worker cannot advance twice on the same prepared body");
+        assertThrows(IllegalArgumentException.class, () -> CultivationWorkReview.batch(f.fields(), rules, List.of(first, first)), "one worker cannot advance twice on the same prepared body");
     }
     @Test void aConfirmedStockReleaseContinuesWithoutAnotherBodyPollButAnUnconfirmedOneRetainsItsBarrier() {
         var f = fixture(); var access = f.job().stock().orElseThrow().access();
@@ -465,7 +459,7 @@ class CultivationOwnerContinuationTest {
         return new CultivationWorkReview.Input(actor, Optional.empty(), authority, body, economy, tool, f.stock(), Optional.empty(), Optional.empty(), Optional.of(offered),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty());
     }
-    @Test void externallyCoordinatedVisitWaitsForEquipBeforeRequestingItsTool() {
+    @Test void admittedVisitRequestsItsToolWithoutExternalCoordination() {
         var f = fixture(); var prior = f.job();
         var job = prior.transition(CultivationJob.Phase.ADMITTING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(prior), Optional.of(job)).apply(f.fields());
@@ -477,9 +471,7 @@ class CultivationOwnerContinuationTest {
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty());
         var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
-        assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
-        assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE).isEmpty());
-        var equipped = CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.EQUIP).orElseThrow().next().orElseThrow();
+        var equipped = CultivationWorkReview.review(state, rules, input).orElseThrow().next().orElseThrow();
         assertEquals(CultivationJob.Phase.RESERVING_TOOL, equipped.phase());
         assertEquals(Optional.of(job.toolClaim()), equipped.toolRequest());
     }
@@ -540,12 +532,7 @@ class CultivationOwnerContinuationTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, demand, 64, 3, Optional.empty(), Optional.empty());
             var next = CultivationWorkReview.review(state, rules, input).orElseThrow().apply(state).jobs().get(prior.actor());
             assertEquals(demand && permitted ? CultivationJob.Phase.TO_CELL : CultivationJob.Phase.TO_RETURN_TOOL, next.phase());
-            assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
-            var coordinated = CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE);
-            assertEquals(demand && permitted, coordinated.isPresent(), "a stale continue grant cannot fabricate current readiness");
-            assertEquals(CultivationJob.Phase.TO_RETURN_TOOL, CultivationWorkReview.review(state, rules, input,
-                    CultivationProcessControl.Operation.CLOSE).orElseThrow().next().orElseThrow().phase());
-            assertEquals(demand && permitted, next.work().isPresent());
+                assertEquals(demand && permitted, next.work().isPresent());
             assertEquals(f.resources().tool().reservation(), input.tool().reservation(), "withdrawing a future offer cannot release physical tool custody");
             assertEquals(f.fields().fields(), state.fields(), "selecting work cannot manufacture a harvest");
         }
@@ -608,14 +595,7 @@ class CultivationOwnerContinuationTest {
                     Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, threshold, 4, Optional.empty(), Optional.empty());
             var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().apply(state).jobs().get(job.actor());
             var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
-            assertTrue(CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.WAIT).isEmpty());
-            assertEquals(CultivationJob.Phase.TO_STORE, CultivationWorkReview.review(state, rules, input,
-                    CultivationProcessControl.Operation.CLOSE).orElseThrow().next().orElseThrow().phase());
-            assertEquals(CultivationJob.Phase.TO_STORE, CultivationWorkReview.review(state, rules, input,
-                    CultivationProcessControl.Operation.DEPOSIT).orElseThrow().next().orElseThrow().phase());
-            assertEquals(!sample.leaving(), CultivationWorkReview.review(state, rules, input, CultivationProcessControl.Operation.CULTIVATE).isPresent(),
-                    "continue cannot start another cell after the consumer batch boundary");
-            assertEquals(sample.leaving() ? CultivationJob.Phase.TO_STORE : CultivationJob.Phase.TO_CELL, next.phase());
+                assertEquals(sample.leaving() ? CultivationJob.Phase.TO_STORE : CultivationJob.Phase.TO_CELL, next.phase());
             assertEquals(sample.leaving() ? Optional.of(order) : Optional.empty(), next.delivery());
             assertEquals(1, stock.resources().accounts().get(job.cargoAccount()).lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), "travel advice is not a resource transfer");
         }
@@ -643,8 +623,7 @@ class CultivationOwnerContinuationTest {
                 Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), Optional.empty(), Optional.empty(),
                 false, false, false, 64, 4, Optional.empty(), Optional.empty());
-        var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input,
-                CultivationProcessControl.Operation.CLOSE).orElseThrow().next().orElseThrow();
+        var next = CultivationWorkReview.review(state, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), input).orElseThrow().next().orElseThrow();
         assertEquals(CultivationJob.Phase.TO_STORE, next.phase());
         assertEquals(Optional.of(order), next.delivery());
         assertEquals(cargo.lotQuantities(), stock.resources().accounts().get(job.cargoAccount()).lotQuantities());

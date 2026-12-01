@@ -260,7 +260,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     var worker = currentWorker.current().orElseThrow(); var machine = machines.get(job.station().id());
                     if (machine != null && machine.machine().operation().filter(value -> value.id().equals(job.operation().id())).isPresent()
                             && machine.worker().filter(value -> value.execution().equals(worker.execution())).isPresent()) return;
-                    if (machine == null || !io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TemporalBakery.allowsStart(machine, job.operation(), worker)) return;
+                    if (machine == null) return;
                     var start = new Starting(job.operation(), worker, resources.revision()); retained.add(start);
                     if (!delivering.contains(start) && !delivered.contains(start)) {
                         var station = stations.get(job.station().id()); if (station == null) throw new IllegalStateException("production job lost its registered station peer");

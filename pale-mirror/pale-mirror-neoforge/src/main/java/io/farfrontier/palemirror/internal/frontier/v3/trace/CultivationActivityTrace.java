@@ -26,7 +26,7 @@ public final class CultivationActivityTrace {
                     Map.of("required", value.progress().requiredMilliWork(), "completed", value.progress().completedMilliWork(), "activeUntil", value.progress().activeUntilTick(), "evaluatedAt", value.progress().evaluatedAtTick(), "rate", value.progress().ratePermille())));
         }
     }
-    public static void decision(ActivityTrace.Scope scope, CultivationOwnerState state, CultivationWorkReview.Input input, CultivationProcessControl.Operation control, String result) {
+    public static void decision(ActivityTrace.Scope scope, CultivationOwnerState state, CultivationWorkReview.Input input, String result) {
         if (!ActivityTrace.enabled(scope)) return;
         var job = input.expected().or(() -> input.offer()).orElse(null);
         var execution = job == null ? input.authority().current().map(ResidentAuthorityState.Grant::execution).orElse(null) : job.admission().successor();
@@ -34,7 +34,7 @@ public final class CultivationActivityTrace {
                 : input.tool().nativePending() ? "TOOL_PENDING" : input.stock().pending().containsKey(state.owner()) ? "STOCK_PENDING"
                 : input.authority().pending().isPresent() ? "AUTHORITY_PENDING" : "REVIEWED";
         var facts = new TreeMap<String, Object>();
-        facts.put("control", control.name()); facts.put("jobPhase", job == null ? "OFFER" : job.phase().name());
+        facts.put("jobPhase", job == null ? "OFFER" : job.phase().name());
         facts.put("selectedCell", input.selection().isPresent()); facts.put("returnDestination", input.toolReturn().isPresent());
         facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());

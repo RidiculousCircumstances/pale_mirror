@@ -23,12 +23,11 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     record Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
             Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
-            List<Worker> workers, List<CargoDeliveryNeed> needs, Set<SubjectId> buffers,
-            Map<SubjectId, Map<SubjectId, Integer>> withheld) {
+            List<Worker> workers, List<CargoDeliveryNeed> needs, Set<SubjectId> buffers) {
         Input(FrontierWorldState geometry, LogisticsOwnerState owner, ResourceStockState stock,
                 Map<SubjectId, ResourceStockGenesis.Source> sources, List<ExactEquipmentState> equipment,
                 List<Worker> workers, List<CargoDeliveryNeed> needs) {
-            this(geometry, owner, stock, sources, equipment, workers, needs, Set.of(), Map.of());
+            this(geometry, owner, stock, sources, equipment, workers, needs, Set.of());
         }
     }
     private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload) {
@@ -142,12 +141,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(selected.key().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))));
         }
         private Map<SubjectId, Integer> unavailablePickupLots(CustodyAccount account) {
-            var unavailable = input.owner().unavailablePickupLots(account);
-            var withheld = input.withheld().get(account.id());
-            if (withheld == null) return unavailable;
-            var combined = new HashMap<>(unavailable);
-            withheld.forEach((id, count) -> combined.merge(id, count, Math::max));
-            return combined;
+            return input.owner().unavailablePickupLots(account);
         }
         private int pickupQuantity(CustodyAccount account, String kind) {
             return FungibleResourceCustodySupport.unclaimedQuantity(input.stock().resources(), account.id(), input.owner().owner().subject(), kind,

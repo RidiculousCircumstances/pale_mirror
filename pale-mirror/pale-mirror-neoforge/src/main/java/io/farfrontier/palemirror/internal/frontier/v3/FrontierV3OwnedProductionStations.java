@@ -41,7 +41,6 @@ final class FrontierV3OwnedProductionStations {
     private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
     private final Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierBootstrap bootstrap;
-    private final FrontierV3TemporalBakery foodPilot;
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -49,8 +48,8 @@ final class FrontierV3OwnedProductionStations {
     FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture,
-            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline, FrontierV3TemporalBakery foodPilot) {
-        this.foodPilot = foodPilot;
+            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline) {
+
         this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.deadline = Objects.requireNonNull(deadline);
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
         byOwner = entries.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> entry.handle.owner, java.util.function.Function.identity()));
@@ -137,12 +136,6 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) return; // Includes a completed Read not yet adopted.
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
-            var authorizedSupply = foodPilot.prepare(state).filter(stock.allocations()::acceptsPreparation);
-            if (authorizedSupply.isPresent()) {
-                reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
-                        answer -> new PersistentProductionStation.Prepare(authorizedSupply.orElseThrow(), foodPilot.preparationBasis(authorizedSupply.orElseThrow()), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); }); return;
-            }
             // A pending material effect needs a stock publication, not repeated
             // unchanged review asks triggered by their own ready callbacks.
             if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
@@ -194,7 +187,6 @@ final class FrontierV3OwnedProductionStations {
             }
             if (state.machine().operation().isEmpty()) return;
             if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
-            if (!foodPilot.allowsWork(state) && state.pending().isEmpty() && !state.machine().operation().orElseThrow().transformed()) return;
             var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
             if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) {
                 if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()) return;
@@ -263,7 +255,7 @@ final class FrontierV3OwnedProductionStations {
             if (home != null) bindings.economicClientReady(home.owner);
         }
         private boolean prepareSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, ProductionStationOwnerState state, ResourceStockState stock) {
-            if (state.supply().isPresent() || !state.canPrepare() || foodPilot.manages(state)) return false;
+            if (state.supply().isPresent() || !state.canPrepare()) return false;
             var economy = bindings.economies().get(state.home());
             if (economy == null || economy.state().isEmpty()) return false;
             var decision = economy.state().orElseThrow();
@@ -277,7 +269,6 @@ final class FrontierV3OwnedProductionStations {
             catch (IllegalArgumentException changed) {
                 bindings.economicClientReady(economy.owner); preparationFinished(); return false;
             }
-            if (foodPilot.submit(state, order, preparation)) return true;
             reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                     answer -> new PersistentProductionStation.Prepare(order, Optional.of(preparation), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(handle.owner); ready.run(); });

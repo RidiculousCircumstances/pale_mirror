@@ -28,11 +28,10 @@ final class FrontierV3OwnedTrade {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors;
     private final ActorSystem<?> system;
     private final Runnable ready;
-    private final FrontierV3TemporalBakery foodPilot;
     private final List<Home> homes;
     FrontierV3OwnedTrade(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready, FrontierV3TemporalBakery foodPilot) {
-        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready; this.foodPilot = foodPilot;
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.actors = actors; this.system = system; this.ready = ready;
         homes = bindings.trades().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     FrontierV3OwnedManufacturing.Market market(SubjectId home, long tick) {
@@ -69,7 +68,7 @@ final class FrontierV3OwnedTrade {
         TradeOwnerState traced;
         Home(FrontierV3SecurityOwners.TradeHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedTrade.this.ready); destination = bindings.resources().get(owner.owner.subject());
-            group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready, foodPilot);
+            group = new FrontierV3OwnedGroupTrade(owner, bindings, actors, system, ready);
             staging = new FrontierV3OwnedExportStaging(ready);
             packHome = actors.values().stream().map(FrontierV3ResidentOwners.ResidentHandle::declaration)
                     .filter(value -> value.settlementId().equals(owner.owner.subject()) && value.initialLocation().kind() == ActorKind.PACK_ANIMAL)
