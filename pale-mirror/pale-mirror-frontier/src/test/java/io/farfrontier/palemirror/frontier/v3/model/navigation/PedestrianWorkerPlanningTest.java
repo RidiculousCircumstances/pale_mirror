@@ -27,33 +27,18 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
-    @Test void expiredWorkGrantAcceptsReturnsWithoutReadmittingWaitersUntilCapacityReturns() {
-        var workers = new ManualWorkers(); var admissions = new java.util.concurrent.atomic.AtomicInteger();
-        var ids = new java.util.concurrent.atomic.AtomicLong();
-        var observer = new CooperativePedestrianPlanner.Observer() {
-            public boolean active() { return true; }
-            public long request(PedestrianRouteRequest request, boolean fresh) { return ids.incrementAndGet(); }
-            public void phase(long id, String phase, String detail, long work) { if (phase.equals("ADMITTED")) admissions.incrementAndGet(); }
-        };
-        var geometry = new PedestrianRouteGeometry() {
-            public WorldBounds bounds() { return new WorldBounds(0, 0, 2048, 4); }
-            public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63, z); }
-            public boolean blocked(SurfaceAnchor surface) { return false; }
-        };
-        try (var planner = new CooperativePedestrianPlanner(workers, observer);
-             var expired = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK)) {
-            for (int x = 20; x < 44; x++) planner.query(geometry, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(x, 63, 1));
-            planner.advance(expired, () -> true); assertEquals(1, workers.queue.size());
-            int admitted = admissions.get();
-            expired.close(); workers.grantChecks = 1; workers.drain();
-            planner.advance(expired, () -> true);
-            assertTrue(workers.queue.isEmpty());
-            assertEquals(admitted, admissions.get(), "accepting a returned slice must not rotate deferred work without a usable grant");
-            workers.grantChecks = Integer.MAX_VALUE;
-            for (int turn = 0; turn < 32 && planner.completedCount() == 0; turn++) {
-                planner.advance(BUDGET); workers.drain();
+    @Test void readyCalculationsContinueWithoutNativeTickCreditsAndRespectCpuDenial() {
+        var workers = new ManualWorkers();
+        var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
+            for (int x = 2; x < 26; x++) planner.query(geometry, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(x, 63, 1));
+            planner.advanceReady(() -> false);
+            assertTrue(workers.queue.isEmpty(), "a denied CPU portion cannot admit calculations");
+            for (int callback = 0; callback < 128 && planner.completedCount() < 24; callback++) {
+                planner.advanceReady(() -> true); workers.drain();
+                assertTrue(planner.inFlightCount() <= 8 && workers.queue.size() <= 8);
             }
-            assertTrue(planner.completedCount() > 0, "a new grant must resume the retained searches");
+            assertEquals(24, planner.completedCount(), "readiness alone completes the burst without tick credits");
         }
         workers.drain();
     }
@@ -502,34 +487,23 @@ class PedestrianWorkerPlanningTest {
         }
     }
 
-    @Test void completionSignalsOwnerAndReturnsUnusedWorkOnlyToItsOriginalOpenTurn() {
+    @Test void workerCompletionRequiresCalculationAdoptionButNotAnotherNativeTick() {
         var workers = new ManualWorkers(); var notices = new java.util.concurrent.atomic.AtomicInteger();
         var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);
-        try (var planner = new CooperativePedestrianPlanner(workers);
-             var turn = new PedestrianPlanningAllowance(BUDGET)) {
+        try (var planner = new CooperativePedestrianPlanner(workers)) {
             planner.onReady(notices::incrementAndGet);
             for (int i = 0; i < 24; i++) {
                 var start = SurfaceAnchor.at(1 + i % 8 * 3, 63, i / 8 * 4);
                 planner.query(geometry, start, SurfaceAnchor.at(start.x() + 1, 63, start.z()));
             }
-            planner.advance(turn, () -> true); workers.drain();
-            assertEquals(0, planner.completedCount(), "worker notification cannot publish a route");
-            assertTrue(notices.get() > 24, "accepted demand and returned slices wake their owner");
+            planner.advanceReady(() -> true); workers.drain();
+            assertEquals(0, planner.completedCount(), "a search worker cannot publish its own result");
+            assertTrue(notices.get() > 24);
             for (int callback = 0; callback < 128 && planner.completedCount() < 24; callback++) {
-                planner.advance(turn, () -> true); workers.drain();
-                assertTrue(planner.inFlightCount() <= 8 && workers.queue.size() <= 8);
+                planner.advanceReady(() -> true); workers.drain();
             }
-            assertEquals(24, planner.completedCount(), "short queries share the original allowance without another host tick");
-            assertTrue(planner.workUnits() <= BUDGET, "refunds return unused work, never consumed work");
-            for (int i = 0; i < 3; i++) planner.query(geometry, SurfaceAnchor.at(30, 63, i * 4), SurfaceAnchor.at(32, 63, i * 4));
-            var expired = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
-            planner.advance(expired, () -> true); assertEquals(1, workers.queue.size()); expired.close();
-            try (var next = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK)) {
-                workers.drain(); planner.advance(next, () -> true);
-                assertEquals(1, workers.queue.size(), "a late prior-turn completion cannot increase the next turn's allowance");
-                workers.drain(); planner.advance(next, () -> true);
-                assertTrue(workers.queue.isEmpty(), "consumed work cannot be refunded a second time");
-            }
+            assertEquals(24, planner.completedCount());
+            assertFalse(planner.hasReadyCalculation(), "completed work must park instead of spinning");
         }
         workers.drain();
     }

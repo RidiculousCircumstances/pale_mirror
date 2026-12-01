@@ -1,0 +1,87 @@
+# Navigation calculation and publication
+
+Navigation uses immutable geometry. Minecraft owns physical execution, current
+world observations and the wait index for gameplay continuations. The disposable
+planner owns requests, search cursors, derived connectivity and route answers.
+
+## Event-driven calculation
+
+`FrontierV3ResidentNavigation` schedules a coalesced `FrontierV3PreparationPump`
+on the existing Pekko preparation service. A bounded portion polls completed
+searches, checks their dependencies, publishes derived answers and admits ready
+searches. It does not wait for a Minecraft tick to renew algorithm credits.
+The existing scheduler accounts for preparation CPU; local search workers retain
+their short CPU grants, weighted service/owner rotation and bounded executor.
+
+Each local flight has a finite algorithm bound and at most four executor quanta.
+Eight flights, 128 saved cursors, sixteen heavy graphs, protected-result capacity
+and the regional caches remain bounded. Removing the native algorithm allowance
+does not remove these bounds. The retired `navigationSlicesPerTurn` setting and
+`PedestrianPlanningAllowance` no longer control production work.
+
+A portion always completes its future. If it made progress and immediately
+serviceable work remains, it schedules another portion. In-flight-only waits and
+protected publication waits sleep until their actual producer signals them.
+Admission refusal remains dirty for a normal native-turn retry; it does not
+recursively enqueue native retries. Failure is surfaced to the native owner.
+
+New demand, flight completion, relevant geometry/coverage and changed consumer
+retention wake calculation. In particular, delivery of protected results releases
+capacity for parked publications and must signal the planner. Merely including
+all blocked publications in a runnable predicate would cause busy spinning.
+
+Minecraft drains published changes and wakes the actual gameplay continuations.
+The pump signals this boundary **after adoption**, not just when a worker finishes.
+Scheduling reads an immutable map of demand owners; worker code never calls the
+native `PedestrianPreparationWaitIndex` under the planner lock. Closed pump epochs
+and exact-future checks reject late callbacks. Search cancellation/dependency
+validation and the existing physical authority checks remain in force.
+
+## Avoiding repeated broad negative searches
+
+One incoming portal does not establish connectivity to the start: a finite island
+can cross a region boundary. A bounded reverse goal probe now applies to distant
+single and multiple targets too. An already-performed local reverse probe is not
+repeated. Work/node limits remain inconclusive and fall through to regional search;
+only exhausted known connectivity proves `NO_PATH`. Missing facts produce an
+ordinary geometry wait with the observed missing positions.
+
+The region cache retains at most 64 closed-component proofs, each derived from
+an exhausted local search of at most 1024 nodes. Forward closure can reject goals
+outside the source component; reverse closure can reject a start outside all ways
+into its goals. Reuse checks bounds, scope/profile and the complete consulted
+regional dependencies. Changed ingress invalidates the proof. A limited or
+unknown probe never becomes a reusable negative-connectivity fact.
+
+## December 1 comparison and evidence limits
+
+Baseline diagnosis and retained evidence are under ignored
+`build/navigation-parallelism-20261201/`. The original 30-second sample used
+~2.41 of four navigation cores; executor queue p95 was 0.848 ms. Native algorithm
+credits were below one new-flight reservation in nine of twelve snapshots.
+This motivated correcting admission, not blindly increasing thread count.
+
+A bounded Go experiment exported a directed graph from the current geographic
+genesis: 76,667 nodes, 270,202 edges, 48 single/multiple-goal queries from three
+settlements, including disconnected pairs. It deliberately clips the finite
+window (2,042 boundary edges); it is not a whole-world reachability verdict.
+Java and Go execute equivalent A* on identical arrays with the same tie order.
+Both use four execution threads/CPUs; the Go worker uses one goroutine per request.
+
+After two warm-up batches, five alternating batches of 384 queries matched every
+cost, expansion count and path checksum. Median Java wall/CPU was 53.693/170 ms;
+Go including response transfer was 71.697/235.3 ms. Initial Go startup was 35.532 ms,
+with another 31.643 ms for graph transfer/decode (3.39 MB). The host was shared:
+wall-clock spread is substantial, and this does not isolate language/compiler
+speed or test gameplay urgency/cancellation. The result does not justify a
+production Go migration. No Go runtime service or game dependency is installed.
+
+Regression coverage includes distant two-region goal islands, changed ingress,
+unknown ingress, independent continuation without tick credits, cancellation,
+idle parking, full protected-result release, refusal and late completion/failure.
+A wider navigation selection found two pre-existing failures: HintChurn expects
+one specific successful path implementation, and NavigationScope's trade fixture
+rejects multiple usable machines. The former reproduces using predecessor
+`HierarchicalPedestrianSearch`; the latter reproduces with the installed predecessor
+JAR (the ad-hoc baseline launcher also lacks a Minecraft class for another case).
+Neither is presented as a green whole-suite result or repaired in this task.

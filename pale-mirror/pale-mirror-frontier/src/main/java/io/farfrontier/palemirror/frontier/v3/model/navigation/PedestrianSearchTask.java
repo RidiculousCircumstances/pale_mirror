@@ -151,6 +151,7 @@ final class PedestrianSearchTask {
         } catch (RuntimeException rejected) { flight = null; throw rejected; }
     }
     /** Nonblocking. New geometry is checked before publication, not in the worker. */
+    boolean readyToAdopt() { return flight != null && flight.isDone(); }
     Step poll() {
         if (flight == null || !flight.isDone()) return null;
         Step step = flight.join(); flight = null;

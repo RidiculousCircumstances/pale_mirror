@@ -102,6 +102,7 @@ public final class HierarchicalPedestrianSearch {
     private boolean destinationChecked;
     private boolean destinationHasIncoming;
     private boolean coverageChecked;
+    private boolean componentReuseChecked, reverseProbeAttempted;
     private int endpointsChecked;
     private int destinationNode, destinationEdge, destinationDirection = -1, destinationPortal;
     private List<PedestrianItineraryCache.Portal> destinationLinks;
@@ -293,6 +294,15 @@ public final class HierarchicalPedestrianSearch {
         currentHeavyPermit = allowHeavy;
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
+        if (!componentReuseChecked) {
+            componentReuseChecked = true;
+            var closed = regionCache.blockingComponent(geometry, start, targets);
+            if (closed.isPresent()) {
+                work++;
+                dependencies.putAll(closed.orElseThrow().dependencies().revisions());
+                return finish(PedestrianRouteResult.Status.NO_PATH, "SHARED_CLOSED_COMPONENT");
+            }
+        }
         if (allowHeavy || compactTopology) prepareLocalReuse();
         if (!coverageChecked) {
             coverageChecked = true;
@@ -365,7 +375,10 @@ public final class HierarchicalPedestrianSearch {
                 var path = localSearch.result(); localSearch = null; reverseLocalSearch = null;
                 return finishLocal(path, "EXACT_LOCAL_ROUTE");
             }
-            if (localSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_SOURCE_COMPONENT");
+            if (localSearch.disconnected()) {
+                regionCache.rememberClosedComponent(localSearch, dependencies());
+                return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_SOURCE_COMPONENT");
+            }
             if (localSearch.knowledgeBlocked()) return knowledgeWait(localSearch, "SOURCE_COMPONENT_NEEDS_GEOMETRY");
             localSearch = null; // No positive proof: retain full regional completeness.
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
@@ -378,9 +391,12 @@ public final class HierarchicalPedestrianSearch {
                 var path = reverseLocalSearch.result(); reverseLocalSearch = null;
                 return finishLocal(path, "EXACT_REVERSE_LOCAL_ROUTE");
             }
-            if (reverseLocalSearch.disconnected()) return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENT");
+            if (reverseLocalSearch.disconnected()) {
+                regionCache.rememberClosedComponent(reverseLocalSearch, dependencies());
+                return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENT");
+            }
             if (reverseLocalSearch.knowledgeBlocked()) return knowledgeWait(reverseLocalSearch, "TARGET_COMPONENT_NEEDS_GEOMETRY");
-            reverseLocalSearch = null;
+            reverseLocalSearch = null; reverseProbeAttempted = true;
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
         if (!compactTopology && !heavyRetention && !allowHeavy || topologyPermitNeeded && !allowHeavy)
@@ -726,9 +742,10 @@ public final class HierarchicalPedestrianSearch {
         if (source.equals(goal)) { work++; return 1; }
         if (!local.unknown() && !destinationHasIncoming) {
             int access = probeIncomingLinks(goal, local);
-            if (access != 1 || !multipleTargets() || !PedestrianLocalSearch.nearby(start, station)) return access;
+            if (access != 1) return access;
             destinationHasIncoming = true;
         }
+        if (!multipleTargets() && reverseProbeAttempted) return 1;
         // A finite island can have incoming portals from another tile. A
         // bounded reverse search tests that case without suppressing the
         // exact no-ingress proof above when nearby cell coverage is incomplete.
@@ -738,7 +755,11 @@ public final class HierarchicalPedestrianSearch {
         work += destinationProbe.advance(Math.toIntExact(turnLimit - work), mayContinue);
         if (!destinationProbe.finished()) return 0;
         if (destinationProbe.knowledgeBlocked()) return -2;
-        return destinationProbe.disconnected() ? -1 : 1;
+        if (destinationProbe.disconnected()) {
+            regionCache.rememberClosedComponent(destinationProbe, dependencies());
+            return -1;
+        }
+        return 1;
     }
     private int probeIncomingLinks(Node goal, PedestrianRegion local) {
         if (destinationDirection < 0) {

@@ -10,6 +10,29 @@ final class PedestrianRegionCache {
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
+    // A complete finite component can reject many start/contact variants. Keep
+    // only positive closure proofs: a probe stopped by its budget or missing
+    // geometry is never a negative-connectivity fact. Each probe has <=1024 nodes.
+    record ClosedComponent(Set<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> vertices,
+                           boolean reverse, PedestrianRegionDependencies dependencies) { }
+    private final ArrayDeque<ClosedComponent> closedComponents = new ArrayDeque<>();
+    synchronized void rememberClosedComponent(PedestrianLocalSearch probe, PedestrianRegionDependencies dependencies) {
+        if (!probe.disconnected()) return;
+        var proof = new ClosedComponent(probe.reached(), probe.reverseEdges(), dependencies);
+        if (closedComponents.size() == 64) closedComponents.removeFirst();
+        closedComponents.addLast(proof);
+    }
+    synchronized Optional<ClosedComponent> blockingComponent(PedestrianRouteGeometry geometry,
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor start,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
+        for (var proof : closedComponents) {
+            boolean blocks = proof.reverse()
+                    ? !proof.vertices().contains(start) && targets.stream().allMatch(proof.vertices()::contains)
+                    : proof.vertices().contains(start) && targets.stream().noneMatch(proof.vertices()::contains);
+            if (blocks && proof.dependencies().matches(geometry)) return Optional.of(proof);
+        }
+        return Optional.empty();
+    }
     private long lookups, buildsStarted, evictions, certifiedPlanes, layeredGraphs;
     private long completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits;
     // Four strong-cache turnovers of metadata can still name graphs held by
@@ -324,7 +347,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
-        boundaries.clear(); goalFields.clear(); topologies.clear();
+        boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.clear();
     }

@@ -155,6 +155,8 @@ final class PedestrianLocalSearch {
     }
     boolean finished() { return finished; }
     boolean disconnected() { return exhausted && !unknown; }
+    boolean reverseEdges() { return reverseEdges; }
+    Set<SurfaceAnchor> reached() { return Set.copyOf(distances.keySet()); }
     boolean knowledgeBlocked() { return exhausted && unknown; }
     Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry() { return Set.copyOf(missing); }
     private void recordUnknown(SurfaceAnchor surface) {

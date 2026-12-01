@@ -7,7 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Runtime-owned work queue. Queries never survey terrain; each turn spends one shared bounded budget. */
+/** Runtime-owned calculation queue. Queries never survey terrain. Async work is
+ * bounded by executor CPU grants and retention, not by Minecraft tick credits. */
 public final class CooperativePedestrianPlanner implements PedestrianRoutePlanner, AutoCloseable {
     private static final int MAX_DEFERRED_DEMANDS = 65_535;
     private static final int MAX_SAVED_CURSORS = 128;
@@ -44,8 +45,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private final PedestrianPlanningFairness fairness = new PedestrianPlanningFairness();
     private final java.util.concurrent.Executor executor;
     private final ArrayDeque<PedestrianSearchTask> inFlight = new ArrayDeque<>();
-    private record Reservation(PedestrianPlanningAllowance turn, int work) { }
-    private final Map<PedestrianSearchTask, Reservation> reservations = new java.util.IdentityHashMap<>();
     private volatile Runnable readiness = () -> { };
     /** Listener queues the owner; it must never execute world/planner work inline. */
     public void onReady(Runnable listener) { readiness = java.util.Objects.requireNonNull(listener); }
@@ -215,13 +214,21 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized void advance(int workBudget) {
         advance(workBudget, () -> true);
     }
-    /** Standalone callers open one finite turn. Native readiness may explicitly
-     * retain the same allowance across callbacks without renewing it. */
+    /** Finite algorithm budget for synchronous/offline calculation. Async
+     * callers use advanceReady; their executor supplies the actual CPU grant. */
     public synchronized void advance(int workBudget, java.util.function.BooleanSupplier mayContinue) {
-        try (var allowance = new PedestrianPlanningAllowance(workBudget)) { advance(allowance, mayContinue); }
+        if (workBudget < HierarchicalPedestrianSearch.MIN_SLICE_WORK)
+            throw new IllegalArgumentException("planning budget cannot fit a bounded slice");
+        advance(workBudget, mayContinue, executor != null);
     }
-    public synchronized void advance(PedestrianPlanningAllowance allowance, java.util.function.BooleanSupplier mayContinue) {
-        java.util.Objects.requireNonNull(mayContinue); java.util.Objects.requireNonNull(allowance);
+    /** Pure calculation-owner portion: never applies world effects or wakes a
+     * gameplay owner inline. May run independently of the Minecraft tick. */
+    public synchronized void advanceReady(java.util.function.BooleanSupplier mayContinue) {
+        if (executor == null) throw new IllegalStateException("ready calculation requires an async executor");
+        advance(0, mayContinue, true);
+    }
+    private void advance(int workBudget, java.util.function.BooleanSupplier mayContinue, boolean asynchronous) {
+        java.util.Objects.requireNonNull(mayContinue);
         if (closed) throw new IllegalStateException("pedestrian planner is closed");
         turns++;
         if (!traceIds.isEmpty() && !observer.active()) traceIds.clear();
@@ -231,9 +238,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (pending.get(task.request()) != task) awaitingPublication.remove(task);
             else complete(task.request(), task, entry.getValue(), executor == null);
         }
-        if (executor != null) { advanceWorkers(allowance, mayContinue); return; }
+        if (asynchronous) { advanceWorkers(mayContinue); return; }
         admitDeferred(mayContinue);
-        int remaining = allowance.available();
+        int remaining = workBudget;
         // A bounded number of visits per turn also bounds zero-cost terminals.
         // A long search rotates behind its peers; a short completion gives its
         // unused budget to the next peer, including a newly admitted deferred one.
@@ -248,7 +255,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var step = search.advance(slice, mayContinue, inventory.reserveHeavy(search));
             retainRetrySurveys(request, step);
             PedestrianRouteResult result = step.result(); int spent = step.spent();
-            workUnits += spent; remaining -= spent; allowance.reserve(spent);
+            workUnits += spent; remaining -= spent;
             if (spent > 0) progressRevision++;
             if (result.status() == PedestrianRouteResult.Status.PLANNING) {
                 retainEarlySurvey(request, search, step);
@@ -257,7 +264,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             complete(request, search, result);
         }
     }
-    private void advanceWorkers(PedestrianPlanningAllowance allowance, java.util.function.BooleanSupplier mayContinue) {
+    private void advanceWorkers(java.util.function.BooleanSupplier mayContinue) {
         // Each request has its own dependency proof. A completed slice cannot
         // wait for an unrelated earlier request, including one in the same lane.
         // Publication remains bounded and server-owned, never a worker callback.
@@ -266,10 +273,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var step = task.poll();
             if (step == null) continue;
             flights.remove();
-            settle(task, step.spent());
             workUnits += step.spent();
             var request = task.request();
-            // A cancelled flight still owns its executor slot and allowance up
+            // A cancelled flight still owns its executor slot up
             // to this return. Its result cannot revive the retired demand.
             if (pending.get(request) != task) continue;
             retainRetrySurveys(request, step);
@@ -281,28 +287,32 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             } else complete(request, task, step.result(), false);
         }
         int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
-        // Returned results above still belong to their consumers when this
-        // turn has no CPU left. Admission itself is useful only if a flight can
-        // actually be submitted; otherwise callbacks repeatedly rotate saved
-        // searches and spend the owner budget without doing any route work.
-        int admissions = Math.min(MAX_PENDING - inFlight.size(), allowance.available() / slice);
+        // Retention and executor slots bound admission. Coarse algorithm units
+        // bound a flight, never replenish on a native tick or deny idle workers.
+        int admissions = MAX_PENDING - inFlight.size();
         if (admissions == 0 || !mayContinue.getAsBoolean()) return;
         if (ready.isEmpty() && (deferred.isEmpty() || pending.size() == MAX_PENDING)) return;
         var inventory = admitDeferred(admissions, mayContinue);
-        while (allowance.available() >= slice && !ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
+        while (!ready.isEmpty() && inFlight.size() < MAX_PENDING && mayContinue.getAsBoolean()) {
             var request = fairness.take(ready, inventory::runnable);
             if (request == null) break;
             var task = pending.get(request);
-            allowance.reserve(slice); reservations.put(task, new Reservation(allowance, slice));
             var id = traceIds.isEmpty() ? null : traceIds.get(request);
             var worker = id == null ? executor : (java.util.concurrent.Executor) work ->
                     observer.submit(id, () -> executor.execute(work));
             task.submit(worker, slice, this::signalReady, inventory.reserveHeavy(task)); inFlight.addLast(task);
         }
     }
-    private void settle(PedestrianSearchTask task, int spent) {
-        var reservation = java.util.Objects.requireNonNull(reservations.remove(task), "worker slice lost its allowance");
-        reservation.turn().settle(reservation.work(), spent);
+    /** Passive scheduling hint. False does not prove no pending demand: workers,
+     * heavy retention or consumer publication may have to free capacity first. */
+    public synchronized boolean hasReadyCalculation() {
+        return inFlight.stream().anyMatch(PedestrianSearchTask::readyToAdopt)
+                || inFlight.size() < MAX_PENDING && (!ready.isEmpty() || !deferred.isEmpty())
+                || !awaitingPublication.isEmpty() && (completed.values().stream().anyMatch(value -> value.result().awaitable())
+                    || completed.keySet().stream().anyMatch(request -> !retainedDemands.contains(PedestrianDemandKey.of(request)))
+                    || awaitingPublication.entrySet().stream().anyMatch(entry -> completed.size() < MAX_RESULTS
+                        && retainedSurfaces + entry.getValue().route().size() <= MAX_RETAINED_SURFACES
+                        && retainedRegions + entry.getKey().dependencies().revisions().size() <= MAX_RETAINED_REGIONS));
     }
     private void complete(PedestrianRouteRequest request, PedestrianSearchTask search, PedestrianRouteResult result) {
         complete(request, search, result, true);
@@ -949,8 +959,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** Immutable derived subscription snapshot supplied by the continuation owner. */
     public synchronized void retainDemandKeys(java.util.Set<PedestrianDemandKey> keys) {
         if (keys.size() > MAX_DEFERRED_DEMANDS) throw new IllegalArgumentException("retained demands exceed metadata bound");
+        if (retainedDemands.equals(keys)) return;
         retainedDemands = java.util.Set.copyOf(keys);
         earlySurveys.keySet().removeIf(key -> !retainedDemands.contains(key));
+        // Consumer delivery may free a protected result slot. Publication waits
+        // are parked, so this release is their producer wake, not a tick retry.
+        signalReady();
     }
     /** Passive evidence of calculations without an unfinished continuation. */
     public synchronized int unobservedCalculationCount(java.util.Set<PedestrianDemandKey> subscribers) {
@@ -1095,7 +1109,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, java.util.List.of(), 0L, 0, reason);
     }
     @Override public synchronized void close() {
-        closed = true; readiness = () -> { }; reservations.clear(); pending.values().forEach(PedestrianSearchTask::cancel);
+        closed = true; readiness = () -> { }; pending.values().forEach(PedestrianSearchTask::cancel);
         inFlight.forEach(PedestrianSearchTask::cancel);
         suspended.values().forEach(PedestrianSearchTask::cancel); suspended.clear(); fairness.clear();
         pending.clear(); inFlight.clear(); reservationLanes.clear(); ready.clear(); completed.clear(); deferred.clear(); admittedAt.clear(); calculationAddresses.clear(); traceIds.clear(); changes.clear();
