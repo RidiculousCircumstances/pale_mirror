@@ -42,6 +42,11 @@ final class FrontierV3GeneratorForecast {
         });
     }
     Surface surface(int x, int z) { return surface(x, z, false); }
+    boolean riverOrOcean(int x, int z) {
+        var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
+                QuartPos.fromBlock(generator.getSeaLevel()), QuartPos.fromBlock(z), random.sampler());
+        return biome.is(net.minecraft.tags.BiomeTags.IS_RIVER) || biome.is(net.minecraft.tags.BiomeTags.IS_OCEAN);
+    }
     Surface surface(int x, int z, boolean classifyWater) {
         int y = columns.firstAir(x, z);
         var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
