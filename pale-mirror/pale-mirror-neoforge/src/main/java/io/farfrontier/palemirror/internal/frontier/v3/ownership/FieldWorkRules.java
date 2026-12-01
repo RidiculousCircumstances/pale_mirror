@@ -29,7 +29,7 @@ public final class FieldWorkRules implements AutoCloseable {
             // Producer cargo includes departing jobs. Count their admitted
             // departures once, rather than adding them again as carried stock.
             return new Demand(missing, deadlineTicks, leadTicks, dispatch.consumerBatch(), dispatch.desiredBuffer(),
-                    dispatch.stored(), dispatch.committed(), Math.max(0, dispatch.producerCargo() - dispatch.committed()));
+                    Math.addExact(dispatch.stored(), dispatch.downstream()), dispatch.committed(), Math.max(0, dispatch.producerCargo() - dispatch.committed()));
         }
         boolean urgent() {
             long covered = (long) stored + committed + carried;

@@ -629,7 +629,7 @@ final class FrontierV3OwnedFieldWork {
             var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
                     .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
             dispatch = OwnedCropDemand.dispatch(state, currentStock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),
-                    cropKind, consumerBatch, actor, departures);
+                    cropKind, consumerBatch, actor, departures, bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
             var held = currentStock.resources().accounts().get(job.cargoAccount());
             if (held != null) cargoQuantity = held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
         }
@@ -835,7 +835,7 @@ final class FrontierV3OwnedFieldWork {
                     eligibleCells, waitingCells, cargoQuantity, dispatchBatch), level.getGameTime());
             if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "field-dispatch", ActivityTrace.Kind.DECISION,
                     job.phase().name(), "CURRENT_CONSUMER_BUFFER", retained.id().value(), level.getGameTime(), state.revision(), "",
-                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
+                    Map.of("crop", cropKind.name(), "consumerBatch", consumerBatch.minimum(), "desiredBuffer", dispatch.desiredBuffer(), "committed", dispatch.committed(), "stored", dispatch.stored(), "downstream", dispatch.downstream(), "producerCargo", dispatch.producerCargo(), "dispatchBatch", dispatchBatch));
         }
         var unreachable = Optional.<ResourceFieldWorkTarget>empty();
         if (job != null && job.phase() == CultivationJob.Phase.TO_CELL && navigator != null
@@ -998,6 +998,7 @@ final class FrontierV3OwnedFieldWork {
         var containers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var departures = state.jobs().values().stream().filter(value -> fieldPilot.operation(value) == CultivationProcessControl.Operation.DEPOSIT)
                 .map(CultivationJob::actor).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var deliveries = List.copyOf(bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
         var requests = new ArrayList<java.util.function.Supplier<FrontierV3FieldSelections.Request>>();
         var expected = new HashMap<SubjectId, CultivationJob>(); long tick = level.getGameTime();
         for (var job : current) {
@@ -1011,7 +1012,7 @@ final class FrontierV3OwnedFieldWork {
             var excluded = Set.copyOf(occupied);
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
-                var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures);
+                var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
                 var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
                 return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded);
             });

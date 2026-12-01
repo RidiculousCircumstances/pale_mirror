@@ -536,10 +536,13 @@ class CultivationOwnerContinuationTest {
                 new ResourceStoragePolicy(new ShipmentEndpoint.Storage(state.owner().subject(), warehouseId, warehouseAt, Optional.empty(), warehouseAt),
                         ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
         // Repeated current stock images, rather than a first-delivery flag.
-        record BufferCase(int stored, int target, boolean leaving) { }
+        record BufferCase(int stored, int target, boolean leaving, int consumerInput) {
+            BufferCase(int stored, int target, boolean leaving) { this(stored, target, leaving, 0); }
+        }
         for (var sample : List.of(new BufferCase(2, 3, true), new BufferCase(3, 3, false), new BufferCase(0, 3, false),
                 new BufferCase(2, 12, true), new BufferCase(3, 12, false), new BufferCase(11, 12, false), new BufferCase(12, 12, false),
-                new BufferCase(127, 128, false), new BufferCase(128, 128, false))) {
+                new BufferCase(127, 128, false), new BufferCase(128, 128, false),
+                new BufferCase(2, 12, false, 32), new BufferCase(2, 12, true, 0))) {
             int buffer = sample.stored();
             var ledger = stock.resources();
             if (buffer > 0) {
@@ -548,8 +551,19 @@ class CultivationOwnerContinuationTest {
                 ledger = ledger.issue(lot, new CustodyAccount(ContainerResourceAccounts.id(custody), custody, Map.of(lot.id(), buffer), Map.of()));
             }
             var sources = new ArrayList<>(stock.sources().containers().values()); sources.add(ResourceStockSource.fresh(stock.owner(), warehouseId));
+            var containers = new ArrayList<ContainerRecord>(); containers.add(warehouse);
+            if (sample.consumerInput() > 0) {
+                var spec = new ProductionStationSpec(new SubjectId("station:dispatch-oven"), new SubjectId("facility:dispatch-oven"),
+                        new SubjectId("container:dispatch-oven"), ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING,
+                        new ProductionStationSpec.WorkplaceId("work"), warehouseAt, warehouseAt.offset(0, 0, 1), FacilityFacing.NORTH, 0, 1, 2);
+                containers.add(new ContainerRecord(spec.containerId(), state.owner().subject(), 3, ContainerPurpose.PRODUCTION_STATION, Optional.of(spec), Optional.empty()));
+                sources.add(ResourceStockSource.fresh(stock.owner(), spec.containerId()));
+                var inputCustody = spec.custody(ActorContainerItemOrder.StationPort.INPUT);
+                var lot = new ResourceLot(new SubjectId("lot:already-at-oven"), state.owner().subject(), "minecraft:wheat", sample.consumerInput(), "harvest", List.of());
+                ledger = ledger.issue(lot, new CustodyAccount(ContainerResourceAccounts.id(inputCustody), inputCustody, Map.of(lot.id(), lot.quantity()), Map.of()));
+            }
             var currentStock = ResourceStockState.fresh(stock.owner(), ledger, stock.controllers(), ResourceStockSources.fresh(sources));
-            var dispatch = OwnedCropDemand.dispatch(state, currentStock, List.of(warehouse), fields.declarations().get(job.site()).kind(), new OwnedCropDemand.DeliveryBatch(3, sample.target()), job.actor());
+            var dispatch = OwnedCropDemand.dispatch(state, currentStock, containers, fields.declarations().get(job.site()).kind(), new OwnedCropDemand.DeliveryBatch(3, sample.target()), job.actor());
             int threshold = dispatch.quantity();
             var input = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool().apply(f.completion().tool().orElseThrow()), currentStock, Optional.empty(),
                     Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(fields.cycle(job.site()).target(work.target().cellId())),

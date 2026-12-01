@@ -905,3 +905,36 @@ request-to-ready host duration and actual JFR wall timestamps. Observability onl
 cell eligibility, authority and publication behavior are unchanged. A short
 ordinary-time observation can distinguish calculation, cohort holding and owner
 adoption without another long agricultural run.
+
+
+## Keep crop coverage across actual downstream handoffs
+
+A 90-second ordinary20TPS native trace distinguishes cell preparation from its
+application:26 choices, all single-worker cohorts, computation p50=2.624ms/max90,
+cohort hold max0.131ms;23 adopted choices p50=49ms/max247. This does not support
+rewriting the finite cohort scheduler. Evidence field-choice-native/choice-handoffs.json.
+
+One early-shift farmer carried2 wheat on a27block storage leg. Its immediate
+stored1/committed0 dispatch was internally consistent; small cargo alone is not
+a batching defect. The source-level coverage boundary was incomplete, however:
+only unclaimed warehouse grain and returning farmer pockets counted toward the
+first consumer recipe. Grain already in a station INPUT or a loaded Materials
+courier disappeared from that calculation. A consistent native owner cut has32
+wheat in the main Northwatch oven input while heat is zero: collecting another
+minimum recipe cannot unblock this heat wait.
+
+OwnedCropDemand now projects those real domestic consumer-input and loaded
+assigned-delivery quantities separately from public stock. Both current dispatch
+(including the existing Temporal boundary) and asynchronous Drools cell advice
+consume this projection. No unloaded order or future harvest is coverage; a late
+courier publication cannot count the same placed lot again. Physical withdrawal,
+claims and production readiness retain their existing authority. The staged
+input remains unavailable to public withdrawals. Existing genuine emergency
+pooling is retained rather than replaced by a fixed larger load threshold.
+
+Focused checks cover the actual cultivation reducer continuing productive work
+with staged consumer grain, genuine first-batch dispatch, loaded delivery and
+placement with stale/duplicate publications, plus demand-rule priority. Native
+compilation and packaged isolated-artifact verification pass. This increment
+alone does not prove increased harvest throughput or regional sustainability;
+those require the connected runtime observation after deployment.

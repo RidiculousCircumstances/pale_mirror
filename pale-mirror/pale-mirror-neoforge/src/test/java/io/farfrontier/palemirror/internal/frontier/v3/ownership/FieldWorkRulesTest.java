@@ -75,11 +75,14 @@ class FieldWorkRulesTest {
             rules.update(List.of(bare, ripe), new FieldWorkRules.Demand(1, 500, 100, 3, 30, 2, 0, 0), Set.of());
             assertEquals(Optional.of(FieldWorkRules.Kind.HARVEST), rules.preferred(), "net missing one still leaves a three-item recipe uncovered at stored two");
             rules.update(List.of(bare, ripe), FieldWorkRules.Demand.from(100, 0, 100,
-                    new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch(3, 30, 0, 10, 20, 1)), Set.of());
+                    new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch(3, 30, 0, 10, 20, 0, 1)), Set.of());
             assertEquals(Optional.of(FieldWorkRules.Kind.HARVEST), rules.preferred(), "departing cargo is a subset of producer cargo, not extra coverage");
             assertEquals(eligible, rules.update(List.of(bare, ripe), FieldWorkRules.Demand.from(100, 0, 100,
-                    new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch(3, 30, 0, 10, 30, 1)), Set.of()));
+                    new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch(3, 30, 0, 10, 30, 0, 1)), Set.of()));
             assertTrue(rules.preferred().isEmpty(), "real current stored/departing/carried coverage releases the investment turn before all ripe crops are gone");
+            rules.update(List.of(bare, ripe), FieldWorkRules.Demand.from(100, 0, 100,
+                    new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch(3, 30, 0, 10, 20, 10, 1)), Set.of());
+            assertTrue(rules.preferred().isEmpty(), "consumer inputs supplement coverage without subtracting from producer cargo");
             rules.update(List.of(bare, ripe), new FieldWorkRules.Demand(100, 500, 100, 3, 30, 3, 0, 0), Set.of());
             assertTrue(rules.preferred().isEmpty(), "a distant replenishment deadline does not trump spatially useful renewal");
             rules.update(List.of(bare, ripe), new FieldWorkRules.Demand(0, 0, 100, 3, 30, 0, 0, 0), Set.of());

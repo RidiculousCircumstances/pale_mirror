@@ -280,6 +280,27 @@ class LogisticsOwnerWorkTest {
     private static LogisticsOwnerState review(LogisticsOwnerState state, LogisticsReview.Input input) {
         return LogisticsReview.review(state, input).map(change -> LogisticsOwnerCodec.event(LogisticsOwnerCodec.event(change)).apply(state)).orElse(state);
     }
+    @Test void cropCoverageFollowsActualLoadedCustodyAcrossPlacementWithoutDoubleCounting() {
+        var delivery = forProducer(job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:coverage")));
+        var trip = ((LogisticsJob.Materials) delivery.cargo()).trip();
+        var portion = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+        var station = ((ActorContainerItemOrder.ContainerEndpoint.FungibleStation) trip.place().containerEndpoint()).spec();
+        delivery = delivery.allocated(new EconomicResourceUse(new SubjectId("step:coverage"), delivery.requester(), (ResourceCustody.Container) portion.destinationCustody(), portion.itemKind()));
+        var container = new ContainerRecord(RECEIVER, HOME, 3, ContainerPurpose.PRODUCTION_STATION, Optional.of(station), Optional.empty());
+        var ledger = stock().resources();
+        var loaded = ledger.transferActorOrderCold(trip.take());
+        var current = ResourceStockState.fresh(STOCK, loaded, stock().controllers(), stock().sources());
+        assertEquals(2, OwnedCropDemand.downstreamCoverage(current, List.of(container, container), List.of(delivery, delivery), portion.itemKind()),
+                "only the actual loaded lot counts, even with repeated publications");
+        assertEquals(0, OwnedCropDemand.downstreamCoverage(current, List.of(container), List.of(delivery.advance(LogisticsJob.Phase.TO_SOURCE)), portion.itemKind()),
+                "a proposed or abandoned pickup cannot cover the consumer");
+        var placed = loaded.transferActorOrderCold(trip.place());
+        var after = ResourceStockState.fresh(STOCK, placed, stock().controllers(), stock().sources());
+        assertEquals(2, OwnedCropDemand.downstreamCoverage(after, List.of(container), List.of(delivery), portion.itemKind()),
+                "a stale in-transit publication cannot count again after the input received it");
+        assertEquals(0, OwnedStockAvailability.stored(after, List.of(container)).getOrDefault(portion.itemKind(), 0),
+                "consumer coverage must not expose its assigned input as free public stock");
+    }
     @Test void aFieldBufferAccumulatesAUsefulLoadAndDoesNotDivertAnOpenStationSupply() {
         String wheat = "minecraft:wheat";
         var pickup = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);

@@ -74,7 +74,7 @@ public final class OwnedCropDemand {
                 throw new IllegalArgumentException("invalid crop replenishment batch");
         }
     }
-    public record Dispatch(int consumerBatch, int desiredBuffer, int stored, int committed, int producerCargo, int quantity) { }
+    public record Dispatch(int consumerBatch, int desiredBuffer, int stored, int committed, int producerCargo, int downstream, int quantity) { }
     public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
             Collection<ContainerRecord> containers, ResourceSiteKind crop, DeliveryBatch batch, SubjectId actor) {
         return dispatch(field, stock, containers, crop, batch, actor, Set.of());
@@ -83,6 +83,11 @@ public final class OwnedCropDemand {
      * retained grant must close normally rather than being revoked as stale. */
     public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
             Collection<ContainerRecord> containers, ResourceSiteKind crop, DeliveryBatch batch, SubjectId actor, Set<SubjectId> admittedDepartures) {
+        return dispatch(field, stock, containers, crop, batch, actor, admittedDepartures, List.of());
+    }
+    public static Dispatch dispatch(CultivationOwnerState field, ResourceStockState stock,
+            Collection<ContainerRecord> containers, ResourceSiteKind crop, DeliveryBatch batch, SubjectId actor,
+            Set<SubjectId> admittedDepartures, Collection<LogisticsJob> deliveries) {
         if (!field.owner().world().equals(stock.owner().world()) || !field.owner().subject().equals(stock.owner().subject()))
             throw new IllegalArgumentException("crop dispatch lost its owner or consumer batch");
         int stored = OwnedStockAvailability.stored(stock, containers).getOrDefault(crop.resourceKind(), 0);
@@ -103,15 +108,58 @@ public final class OwnedCropDemand {
                 case SELECT_STORE, TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING -> { }
             }
         }
-        int covered = Math.addExact(stored, committed);
+        int downstream = downstreamCoverage(stock, containers, deliveries, crop.resourceKind());
+        int staged = Math.addExact(stored, downstream);
+        int covered = Math.addExact(staged, committed);
         int remaining = Math.max(0, batch.buffer() - covered);
         int restart = Math.max(0, batch.minimum() - covered);
         int full = 64 / batch.minimum() * batch.minimum();
         int replenishment = replenishmentLoad(batch, remaining, producers);
-        var selected = dispatchProducers(batch, stored, committed, ready, replenishment);
+        var selected = dispatchProducers(batch, staged, committed, ready, replenishment);
         int quantity = admittedDepartures.contains(actor) || selected.contains(actor) ? 1
                 : restart > 0 && selected.isEmpty() ? restart : full;
-        return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, quantity);
+        return new Dispatch(batch.minimum(), batch.buffer(), stored, committed, cargo, downstream, quantity);
+    }
+    /** Physical crop already at a domestic consumer or in its loaded delivery.
+     * This is coverage advice, never public stock or permission to withdraw.
+     * Unloaded orders, producer pockets and foreign lots cannot restart a consumer. */
+    public static int downstreamCoverage(ResourceStockState stock, Collection<ContainerRecord> containers,
+            Collection<LogisticsJob> deliveries, String item) {
+        var home = stock.owner().subject(); var ledger = stock.resources();
+        var inputs = containers.stream().filter(container -> container.ownerId().equals(home)
+                && container.productionStation().isPresent()
+                && Optional.ofNullable(stock.sources().containers().get(container.id())).filter(ResourceStockSource::available).isPresent())
+                .map(container -> container.productionStation().orElseThrow().custody(ActorContainerItemOrder.StationPort.INPUT))
+                .collect(java.util.stream.Collectors.toSet());
+        int staged = 0;
+        for (var account : ledger.accounts().values()) if (inputs.contains(account.custody()))
+            for (var entry : account.lotQuantities().entrySet()) {
+                var lot = ledger.lots().get(entry.getKey());
+                if (lot.economicOwnerId().equals(home) && lot.itemKind().equals(item)) staged = Math.addExact(staged, entry.getValue());
+            }
+        // A transfer and its job publication may arrive in either order. Count
+        // the exact loaded account/lot once; after placement the input owns it.
+        var counted = new HashMap<SubjectId, Map<SubjectId, Integer>>();
+        for (var job : deliveries) {
+            var target = job.assignedStationDelivery().orElse(null);
+            if (target == null || target.port() != ActorContainerItemOrder.StationPort.INPUT
+                    || !inputs.contains(target.spec().custody(target.port()))) continue;
+            var material = (LogisticsJob.Materials) job.cargo();
+            var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            if (!portion.itemKind().equals(item)) continue;
+            var held = ledger.accounts().get(portion.sourceAccountId());
+            if (held == null || !held.custody().equals(portion.sourceCustody()) || !(held.custody() instanceof ResourceCustody.Actor actor)
+                    || !actor.actorId().equals(job.actor())) continue;
+            var seen = counted.computeIfAbsent(held.id(), ignored -> new HashMap<>());
+            for (var entry : portion.lotQuantities().entrySet()) {
+                var lot = ledger.lots().get(entry.getKey());
+                if (lot == null || !lot.economicOwnerId().equals(home) || !lot.itemKind().equals(item)) continue;
+                int quantity = Math.min(entry.getValue(), held.lotQuantities().getOrDefault(entry.getKey(), 0));
+                int previous = seen.getOrDefault(entry.getKey(), 0);
+                if (quantity > previous) { staged = Math.addExact(staged, quantity - previous); seen.put(entry.getKey(), quantity); }
+            }
+        }
+        return staged;
     }
     /** Spread the replenishment over the producing cohort. Once the first
      * recipe is backed, a pocket smaller than its share keeps working. */
