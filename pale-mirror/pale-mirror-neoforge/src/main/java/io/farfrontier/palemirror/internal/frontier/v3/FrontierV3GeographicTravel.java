@@ -18,7 +18,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutionOwner owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, new SubjectId("terrain:geographic-travel"));
     private CompletableFuture<Image> image;
-    private record FieldKey(List<Integer> goals, Set<WorldBounds> avoided, Set<Long> excluded) {
+    record FieldKey(List<Integer> goals, Set<WorldBounds> avoided, Set<Long> excluded) {
         Map<String, Object> diagnostic() {
             return Map.of("goals", goals, "avoided", avoided.stream()
                     .sorted(Comparator.comparingInt(WorldBounds::minX).thenComparingInt(WorldBounds::minZ)
@@ -26,6 +26,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     "avoidedCount", avoided.size(), "excluded", excluded.stream().sorted().limit(128).toList(),
                     "excludedCount", excluded.size(), "complete", avoided.size() <= 32 && excluded.size() <= 128);
         }
+    }
+    private record FieldBase(List<Integer> goals, Set<WorldBounds> avoided) { }
+    static final class FieldRead {
+        FieldKey key;
+        CompletableFuture<GeographicTravelGraph.GoalField> future;
+        FieldRead(FieldKey key) { this.key = key; }
     }
     /** Ownership defines access, not distance. A local estimate must not
      * investigate distant terrain just because both contacts share a home. */
@@ -39,8 +45,18 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     static final class Read {
         private final ScheduledExecutionOwner schedulingOwner;
         Read(ScheduledExecutionOwner schedulingOwner) { this.schedulingOwner = Objects.requireNonNull(schedulingOwner); }
-        private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldKey, CompletableFuture<GeographicTravelGraph.GoalField>> fields =
+        private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldBase, FieldRead> fields =
                 new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(2);
+        FieldRead field(FieldKey requested, boolean refresh) {
+            var retained = fields.get(new FieldBase(requested.goals(), requested.avoided()), () -> new FieldRead(requested));
+            // Edge removals cannot improve a route. Finish an existing producer,
+            // then validate its selected path instead of restarting on unrelated discoveries.
+            if (refresh && !retained.key.equals(requested)) {
+                retained.key = requested;
+                retained.future = null;
+            }
+            return retained;
+        }
         private FieldKey selectedField;
         // Evidence for this query's rejected endpoint alternatives must outlive
         // eviction/admission failure in the shared discovery cache.
@@ -75,6 +91,16 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     record Image(String identity, WorldBounds bounds, int cellSize, int minCellX, int minCellZ, int width, int depth,
                  GeographicTravelGraph graph) {
+        long arc(TravelCorridor.Point a, TravelCorridor.Point b) {
+            int ax=(int)Math.floor(a.x()/cellSize)-minCellX, az=(int)Math.floor(a.z()/cellSize)-minCellZ;
+            int bx=(int)Math.floor(b.x()/cellSize)-minCellX, bz=(int)Math.floor(b.z()/cellSize)-minCellZ;
+            return GeographicTravelGraph.arcKey(az*width+ax,bz*width+bx);
+        }
+        boolean affected(TravelCorridor route, Set<Long> excluded) {
+            for (int i=1;i<route.points().size();i++)
+                if (excluded.contains(arc(route.points().get(i-1),route.points().get(i)))) return true;
+            return false;
+        }
         /** A coarse endpoint neighbourhood, not a promise that a particular physical contact is reachable. */
         List<Integer> candidates(TravelCorridor.Point point) {
             int cellX = (int) Math.floor(point.x() / cellSize) - minCellX;
@@ -160,17 +186,17 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (image == null) environment.prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND, build::advance).ifPresent(value -> image = value);
         return Optional.ofNullable(image);
     }
-    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided, Read read) {
+    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided, Read read, boolean refresh) {
         requireOpen();
         if (image == null || !image.isDone() || image.join() != expected) throw new IllegalArgumentException("foreign geographic image");
-        var key = new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs));
+        var retained = read.field(new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs)), refresh);
+        var key = retained.key;
         read.selectedField = key;
         if (key.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
-        var retained = read.fields.find(key);
-        if (retained.isPresent()) {
+        if (retained.future != null) {
             retainedFieldReads++;
             if (fields.get(key) == null) retainedAfterEviction++;
-            return retained;
+            return Optional.of(retained.future);
         }
         var field = fields.get(key);
         if (field == null) {
@@ -191,7 +217,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             }).ifPresent(value -> selected.future = value);
         }
         var future = field.future;
-        return future == null ? Optional.empty() : Optional.of(read.fields.get(key, () -> future));
+        if (future == null) return Optional.empty();
+        retained.future = future;
+        return Optional.of(future);
     }
     /** Shared generator evaluation, sliced on the existing preparation lane. */
     private synchronized Optional<TravelCorridor> passage(TravelCorridor.Point a, TravelCorridor.Point b, Read read) {
@@ -276,9 +304,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         }
     }
     private synchronized void excludeArc(Image atlas, TravelCorridor.Point a, TravelCorridor.Point b, String source) {
-        int ax=(int)Math.floor(a.x()/atlas.cellSize())-atlas.minCellX(), az=(int)Math.floor(a.z()/atlas.cellSize())-atlas.minCellZ();
-        int bx=(int)Math.floor(b.x()/atlas.cellSize())-atlas.minCellX(), bz=(int)Math.floor(b.z()/atlas.cellSize())-atlas.minCellZ();
-        long arc = GeographicTravelGraph.arcKey(az*atlas.width()+ax,bz*atlas.width()+bx);
+        long arc = atlas.arc(a,b);
         if (excludedArcs.add(arc)) {
             if (rejectedTransitions.size() == 16) rejectedTransitions.removeFirst();
             rejectedTransitions.addLast(Map.of("arc", arc, "from", a, "to", b, "exclusions", excludedArcs.size(), "source", source));
@@ -328,7 +354,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         var atlas = imageFuture.orElseThrow().join();
         var targetByCell = endpointConnectors(atlas, targets, read);
         var targetCells = List.copyOf(targetByCell.keySet());
-        var fieldFuture = goals(atlas, targetCells, avoided, read);
+        var fieldFuture = goals(atlas, targetCells, avoided, read, false);
         read.stage = "GOAL_FIELD";
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
@@ -342,7 +368,13 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     && PassageRefinementArea.intersects(area, from, centre))) continue;
             var found = field.from(start);
             if (found.status() != GeographicTravelGraph.Status.READY) continue;
-            var route = found.corridor().orElseThrow(); var last = route.points().getLast();
+            var route = found.corridor().orElseThrow();
+            // A retained field can predate discoveries elsewhere. Never publish
+            // a forecast/prefix containing an arc rejected since that field began.
+            synchronized (this) {
+                if (atlas.affected(route, excludedArcs)) throw reconsider(atlas,targets,avoided,read);
+            }
+            var last = route.points().getLast();
             int goalX=(int)Math.floor(last.x()/atlas.cellSize())-atlas.minCellX(), goalZ=(int)Math.floor(last.z()/atlas.cellSize())-atlas.minCellZ();
             var target = targetByCell.get(goalZ*atlas.width()+goalX);
             if (target == null) throw new IllegalStateException("prepared geographic goal lost its validated endpoint connector");
@@ -426,7 +458,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         // Rebuild from all alternatives: the failed nearest connector must not
         // hide another legal contact that shares its coarse goal cell.
         read.stage = "GOAL_FIELD"; read.currentPassage = null;
-        return new Waiting(goals(atlas, endpointConnectors(atlas, targets, read).keySet(), avoided, read));
+        return new Waiting(goals(atlas, endpointConnectors(atlas, targets, read).keySet(), avoided, read, true));
     }
     private static boolean sameHorizontal(TravelCorridor.Point a, TravelCorridor.Point b) {
         return Math.hypot(a.x() - b.x(), a.z() - b.z()) < 1e-7;

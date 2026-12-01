@@ -1227,3 +1227,30 @@ cancel/report lifecycle:4warmup+16unique positions, alternating baseline/combine
 order, actual height/wet parity and per-sample CPU/wall cost. Native comparison
 is the unresolved engine/mixin boundary, not an assumed optimization benefit.
 Package check combined-column-package.log passes23s; native result next.
+
+Native combined-column comparison completed in the actual frontier dimension
+(seed140):16 measured positions,4wet/12dry, plus4warmups, all floor/wet results
+identical. Alternating-order CPU totals187602212vs96298453ns (1.948x for column
+queries only). `combined-column-native/comparison.json`; default RCON overworld
+is flat and the initial cast failure there was an invalid probe setup.
+
+### Retain an unaffected geographic goal producer
+
+The ordinary renewal prefix observed747goalfieldbuilds/715evictions against33
+monotonically rejected arcs. Full excluded-set keys caused an in-progress read
+to replace its producer even when discoveries elsewhere did not touch its path.
+Keep the exact shared-cache key, but retain each caller's producer by its goal
+cells/advisory mask (two entries, same lifetime). On completion, check all arcs
+of the selected coarse path against current exclusions before issuing either a
+forecast or current prefix. A hit forces a fresh producer/key; unrelated edge
+removal cannot improve a surviving old shortest path. Endpoint connectors still
+have their own negative evidence. This adds no distant physical refinement.
+
+Focused regression checks a pending producer surviving an unrelated removal,
+a downstream removal requiring actual replacement (not a memo hit on the old
+future), a valid detour and terminal disconnection. Retained producer and existing
+orientation tests pass33s, retained-field-check.log. Native cost reduction from
+this change is not yet measured. The five-minute Redwillow capture is complete:
+19546events, start/end, no internal loss; the west oven received fuel, completed
+its old batch and began seven more bread. A transient empty worker snapshot was
+not a persistent admission failure. Ordinary regional renewal remains in flight.
