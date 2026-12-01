@@ -819,3 +819,29 @@ At1109562 the predecessor5-4trade is inactive after FINANCE_SETTLE and the group
 return; source/destination/4stick acquisition/payment/cleanup are all observed.
 This is one completed paid commodity cycle, with the timing/stock limitations
 above. It does not satisfy the renewable food-and-trade outcome.
+
+
+## Continuous COLD waypoint execution (2026-12-01)
+
+The body motor no longer treats every coarse waypoint as a Minecraft contact.
+Previously each 128-block model leg paused into GeographicBodyLanding, which
+requested FULL native chunks and a NavigationTerrain image even without a player.
+One retained next-leg future now prepares the next dry-footprint prefix while the
+current model leg runs. At its endpoint GeographicContinued appends the prefix
+under the same grant, vacancy, semantic goal and geography. Its game-time clock
+starts at actual adoption, so waiting cannot grant travel progress. The confirmed
+support remains historical; only body poseAt is the moving virtual position.
+
+HOT appearance, interruption, local refinement, proximity to a semantic activity
+or the bounded history limit still require the ordinary exact-contact handoff.
+History is bounded at 4096 points, leaving room for the owner snapshot and retry
+receipt. New passage facts affect the uncompleted suffix rather than old legs.
+No new native writer, chunk loader, scheduler or business owner was added. Passive
+geographicContinuations counts accepted receipts; projectedChunkLoaded reads only
+getChunkNow and never loads a column. These permit a native observation of actual
+progress across unloaded columns. Existing format6 snapshot fields are unchanged;
+new typed event13 carries a continuation, not an invented supporting surface.
+
+Model progress/interruption/codec checks, native compilation and packaged/isolated
+artifact checks pass (continuous-cold-delivery-check.log). Native acceptance is pending.
+This increment alone does not establish regional food or trade sustainability.

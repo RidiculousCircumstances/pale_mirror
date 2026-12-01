@@ -23,7 +23,11 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, event.owner());
             out.writeLong(event.operation().getMostSignificantBits()); out.writeLong(event.operation().getLeastSignificantBits());
             out.writeLong(event.predecessorSequence());
-            if (event.change() instanceof ActorBodyOwnerEvent.GeographicInvalidated invalidated) {
+            if (event.change() instanceof ActorBodyOwnerEvent.GeographicContinued continued) {
+                out.writeByte(13); travel(out, continued.expected());
+                TravelCorridorCodec.write(out, continued.continuation().trajectory().corridor());
+                out.writeLong(continued.continuation().departedAtTick()); out.writeDouble(continued.continuation().trajectory().workPerTick());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicInvalidated invalidated) {
                 out.writeByte(12); travel(out, invalidated.expected()); out.writeUTF(invalidated.currentPolicy());
             } else if (event.change() instanceof ActorBodyOwnerEvent.GeographicApproached approached) {
                 out.writeByte(11); travel(out, approached.expected()); out.writeDouble(approached.entryWork());
@@ -66,6 +70,14 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in);
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
+                case 13 -> {
+                    var expected = travel(in);
+                    var piece = TravelCorridorCodec.read(in);
+                    var trajectory = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(piece, in.readLong(), in.readDouble());
+                    yield new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicContinued(expected,
+                            new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(expected.journey().order(), trajectory,
+                                    expected.journey().authorityEpoch(), false)));
+                }
                 case 12 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicInvalidated(travel(in), in.readUTF()));
                 case 11 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicApproached(travel(in), in.readDouble(), NavigationContactCodec.read(in), travel(in)));
                 case 9 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.GeographicPaused(travel(in), in.readLong()));

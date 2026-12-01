@@ -97,6 +97,10 @@ final class FrontierV3OwnedBodyTravel {
     private FrontierV3GeographicTravel.Waiting forecastWait;
     private final ScheduledExecutionOwner calculationOwner;
     private FrontierV3GeographicTravel.Read geographicRead;
+    private final FrontierV3GeographicContinuation geographicContinuation;
+    private UUID lastContinuationReceipt;
+    private long geographicContinuations;
+    private boolean projectedChunkLoaded;
     private Map<String, Object> lastGeographicSelection = Map.of();
     private Set<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea> admittedPassages;
     private final FrontierV3GeographicBodyLanding landing = new FrontierV3GeographicBodyLanding();
@@ -111,6 +115,7 @@ final class FrontierV3OwnedBodyTravel {
         this.resident = resident; this.confirmation = confirmation; this.source = source; this.ready = ready;
         this.calculationOwner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId());
         this.geographicRead = new FrontierV3GeographicTravel.Read(calculationOwner);
+        this.geographicContinuation = new FrontierV3GeographicContinuation(calculationOwner, ready);
         this.travelDue = java.util.Objects.requireNonNull(travelDue);
     }
     String diagnostic() { return gate; }
@@ -118,6 +123,9 @@ final class FrontierV3OwnedBodyTravel {
     Map<String, Object> routeDiagnostic() {
         var facts = new LinkedHashMap<String, Object>();
         facts.put("preparationPasses", preparationPasses);
+        facts.put("geographicContinuations", geographicContinuations);
+        facts.put("projectedChunkLoaded", projectedChunkLoaded);
+        facts.put("geographicContinuation", geographicContinuation.diagnostic());
         facts.put("preparationStage", preparationStage);
         facts.put("geometryRejections", geometryRejections);
         facts.put("goalRejections", goalRejections);
@@ -324,18 +332,23 @@ final class FrontierV3OwnedBodyTravel {
     private boolean advanceGeographic(ServerLevel level, FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state,
             ResidentAuthorityState authority, Optional<ActorColdTravel.Vacancy> vacancy) {
         var travel = state.travel().orElseThrow(); var journey = (GeographicJourney) travel.journey();
+        state.lastAccepted().filter(receipt -> receipt.change() instanceof ActorBodyOwnerEvent.GeographicContinued
+                && !receipt.operation().equals(lastContinuationReceipt)).ifPresent(receipt -> {
+            lastContinuationReceipt = receipt.operation(); geographicContinuations++;
+        });
         if (vacancy.isEmpty() || !vacancy.orElseThrow().equals(travel.vacancy())) { gate = "WAITING_NATIVE_CUSTODY"; return true; }
         long now = level.getGameTime();
         var goal = source.goal(authority, state.body(), environment.geometry());
         boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
                 && ActorMovement.sameGoalIdentity(value.order(), journey.order())).isPresent();
         var point = journey.pointAt(now);
+        projectedChunkLoaded = level.getChunkSource().getChunkNow((int) Math.floor(point.x()) >> 4, (int) Math.floor(point.z()) >> 4) != null;
         boolean hot = FrontierV3SceneDemand.observe(level, new BlockPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()))).active();
         if (!journey.paused()) {
             var corridor = journey.trajectory().corridor(); var passages = environment.geometry().navigationGeometry().passages();
             long stopAt = now; boolean changed = false;
             if (admittedPassages != passages) {
-                var envelope = corridor.envelope();
+                var envelope = corridor.suffix(journey.trajectory().checkpointWork()).envelope();
                 for (var passage : passages) if ((admittedPassages == null || !admittedPassages.contains(passage)) && passage.geography().equals(corridor.geography())) {
                     var area = passage.area();
                     if (envelope.minX() < area.maxXExclusive() && envelope.maxXExclusive() > area.minX()
@@ -351,18 +364,36 @@ final class FrontierV3OwnedBodyTravel {
                 confirmation.change(command("geographic-pause", state.sequence()), new ActorBodyOwnerEvent.GeographicPaused(travel, stopAt));
                 gate = "PAUSING_GEOGRAPHIC_POSITION"; return true;
             }
+            if (canContinueGeographically(goal.orElseThrow(), point))
+                geographicContinuation.read(environment, state, goal.orElseThrow());
+            else geographicContinuation.clear();
             travelDue.accept(Math.min(journey.arrivalTick(), Math.addExact(now, 20)));
             gate = "GEOGRAPHIC_COLD_TRAVEL"; return true;
         }
         if (!journey.trajectory().corridor().geography().equals(environment.geographicTravel().orElseThrow().policyIdentity())) {
             confirmation.change(command("geographic-invalidated", state.sequence()), new ActorBodyOwnerEvent.GeographicInvalidated(
                     travel, environment.geographicTravel().orElseThrow().policyIdentity()));
-            landing.clear(); approachRecovery.clear(); gate = "INVALIDATING_OBSOLETE_GEOGRAPHIC_FORECAST"; return true;
+            geographicContinuation.clear(); landing.clear(); approachRecovery.clear(); gate = "INVALIDATING_OBSOLETE_GEOGRAPHIC_FORECAST"; return true;
         }
+        boolean endpoint = journey.trajectory().checkpointWork() == journey.trajectory().corridor().totalCost();
+        if (current && !hot && endpoint && canContinueGeographically(goal.orElseThrow(), point)) {
+            var next = geographicContinuation.read(environment, state, goal.orElseThrow());
+            if (next.isPresent()) {
+                var onward = new GeographicJourney(journey.order(),
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(next.orElseThrow(), now,
+                                1.0 / goal.orElseThrow().ticksPerEdge()), journey.authorityEpoch(), false);
+                confirmation.change(command("geographic-continuation", state.sequence()), new ActorBodyOwnerEvent.GeographicContinued(travel, onward));
+                geographicContinuation.clear(); admittedPassages = environment.geometry().navigationGeometry().passages();
+                gate = "CONTINUING_GEOGRAPHIC_TRAJECTORY"; return true;
+            }
+            if (!geographicContinuation.requiresLanding()) {
+                travelDue.accept(Math.addExact(now, 20)); gate = "WAITING_GEOGRAPHIC_CONTINUATION"; return true;
+            }
+        } else geographicContinuation.clear();
         var contact = landing.read(environment, state, ready);
         if (contact.isPresent()) {
             confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
-            landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
+            geographicContinuation.clear(); landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
         }
         if (landing.blocked()) {
             var approach = approachRecovery.read(environment, state, ready);
@@ -375,12 +406,22 @@ final class FrontierV3OwnedBodyTravel {
                 environment.learnPassage(prepared.area());
                 confirmation.change(command("geographic-approach", state.sequence()), new ActorBodyOwnerEvent.GeographicApproached(
                         travel, prepared.entryWork(), prepared.entry(), replacement));
-                landing.clear(); approachRecovery.clear(); gate = "CONFIRMING_GEOGRAPHIC_APPROACH"; return true;
+                geographicContinuation.clear(); landing.clear(); approachRecovery.clear(); gate = "CONFIRMING_GEOGRAPHIC_APPROACH"; return true;
             }
             gate = approachRecovery.diagnostic(); travelDue.accept(Math.addExact(now, 20)); return true;
         }
         travelDue.accept(Math.addExact(now, 20));
         gate = landing.diagnostic(); return true;
+    }
+    /** Detailed contact is needed near the real activity, not at every virtual waypoint.
+     * Check the projected pose: its historical support may still be in the departure town. */
+    private static boolean canContinueGeographically(Goal goal,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point point) {
+        if (goal.corridor().isEmpty() || goal.checkpoint().isPresent()) return false;
+        for (var station : goal.order().legalStations())
+            if (Math.hypot(point.x() - station.x() - .5, point.z() - station.z() - .5) <= 96) return false;
+        var exterior = goal.corridor().orElseThrow().points().getLast();
+        return Math.hypot(point.x() - exterior.x(), point.z() - exterior.z()) > 32;
     }
     private void routeKey(ActorBodyOwnerState state) {
         if (key == null) key = new PedestrianPreparationWaitIndex.Key(calculationOwner, command("cold-route", state.sequence()));
@@ -464,7 +505,7 @@ final class FrontierV3OwnedBodyTravel {
         if (preparingGeometry != null) preparingGeometry.cancel(false);
         preparingGeometry = null;
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
-        admittedPassages = null; approachRecovery.clear(); geographicRead = new FrontierV3GeographicTravel.Read(calculationOwner);
+        admittedPassages = null; geographicContinuation.clear(); approachRecovery.clear(); geographicRead = new FrontierV3GeographicTravel.Read(calculationOwner);
         preparation = null; retained = null; preparationOrigin = null; preparationContact = null; key = null; waiting = false; speculative = false; forecastWait = null;
     }
 }

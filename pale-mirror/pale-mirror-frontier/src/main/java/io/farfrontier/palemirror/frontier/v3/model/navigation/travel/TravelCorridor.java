@@ -79,6 +79,25 @@ public final class TravelCorridor {
         if (work > cumulative[end]) { route.add(pointAt(work)); weights.add(work - cumulative[end]); }
         return new TravelCorridor(geography, route, weights);
     }
+    /** The remaining forecast, excluding already traversed history. */
+    public TravelCorridor suffix(double work) {
+        if (!Double.isFinite(work) || work < 0 || work > totalCost()) throw new IllegalArgumentException("invalid corridor suffix");
+        if (work == 0) return this;
+        int start = legAt(work);
+        var route = new ArrayList<Point>(); var weights = new ArrayList<Double>(); route.add(pointAt(work));
+        if (start + 1 < points.size()) {
+            route.addAll(points.subList(start + 1, points.size()));
+            weights.add(cumulative[start + 1] - work); weights.addAll(costs.subList(start + 1, costs.size()));
+        }
+        return new TravelCorridor(geography, route, weights);
+    }
+    public TravelCorridor followedBy(TravelCorridor next) {
+        if (!geography.equals(next.geography) || !points.getLast().equals(next.points.getFirst()))
+            throw new IllegalArgumentException("geographic continuation lost its exact endpoint or policy");
+        var joined = new ArrayList<>(points); joined.addAll(next.points.subList(1, next.points.size()));
+        var weights = new ArrayList<>(costs); weights.addAll(next.costs);
+        return new TravelCorridor(geography, joined, weights);
+    }
     public double distance() {
         double result = 0;
         for (int n = 1; n < points.size(); n++) result += points.get(n - 1).distance(points.get(n));

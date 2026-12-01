@@ -6,6 +6,10 @@ import java.util.Objects;
 
 /** A retained body trajectory under one exact activity grant. It settles no work, inventory or service arrival. */
 public record ActorColdTravel(ResidentAuthorityState.Grant grant, BodyJourney journey, Vacancy vacancy) {
+    /** Leave room in the bounded owner envelope for the preimage and next piece.
+     * At this bound the motor takes an ordinary confirmed-contact handoff. */
+    public static final int MAX_GEOGRAPHIC_HISTORY_POINTS =
+            io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.MAX_POINTS / 16;
     /** Positive native custody evidence, supplied by the existing physical body owner. */
     public record Vacancy(CanonicalOwnerId owner, Kind kind, long physicalEpoch, long admissionGeneration, long residenceGeneration) {
         public enum Kind {

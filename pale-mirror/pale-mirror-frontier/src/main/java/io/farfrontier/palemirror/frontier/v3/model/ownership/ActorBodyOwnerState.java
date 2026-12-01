@@ -83,6 +83,15 @@ public record ActorBodyOwnerState(ActorBodyState body, Optional<ActorBodyOwnerEv
             var journey = ((io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) previous.journey()).pause(paused.atTick());
             return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(new ActorColdTravel(previous.grant(), journey, previous.vacancy())));
         }
+        if (event.change() instanceof ActorBodyOwnerEvent.GeographicContinued continued) {
+            if (!travel.equals(Optional.of(continued.expected()))) throw new IllegalArgumentException("continuation lost its paused trajectory");
+            continued.expected().vacancy().require(body);
+            for (var point : continued.continuation().trajectory().corridor().points())
+                if (point.x() < bounds.minX() || point.x() >= bounds.maxXExclusive()
+                        || point.z() < bounds.minZ() || point.z() >= bounds.maxZExclusive())
+                    throw new IllegalArgumentException("continued corridor leaves world bounds");
+            return new ActorBodyOwnerState(body, Optional.of(event), Optional.of(continued.continued()));
+        }
         if (event.change() instanceof ActorBodyOwnerEvent.GeographicInvalidated invalidated) {
             if (!travel.equals(Optional.of(invalidated.expected()))) throw new IllegalArgumentException("obsolete forecast is no longer current");
             invalidated.expected().vacancy().require(body);

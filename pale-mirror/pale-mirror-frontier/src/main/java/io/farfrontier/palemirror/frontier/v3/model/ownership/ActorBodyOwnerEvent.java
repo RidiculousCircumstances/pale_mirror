@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated, GeographicContinued { }
     /** A geometry-confirmed local contact, independent of any work or destination arrival. */
     public record ColdSettled(ActorColdTravel.Vacancy vacancy,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
@@ -44,6 +44,37 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
             if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey)
                     || journey.paused() || atTick < journey.departedAtTick())
                 throw new IllegalArgumentException("geographic pause needs a running trajectory");
+        }
+    }
+    /** Continue a virtual waypoint without claiming a native support or arrival. */
+    public record GeographicContinued(ActorColdTravel expected,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney continuation) implements Change {
+        public GeographicContinued {
+            Objects.requireNonNull(expected); Objects.requireNonNull(continuation);
+            if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney from)
+                    || !from.paused() || from.trajectory().checkpointWork() != from.trajectory().corridor().totalCost()
+                    || continuation.paused() || continuation.trajectory().checkpointWork() != 0
+                    || continuation.departedAtTick() < from.departedAtTick() || continuation.trajectory().corridor().totalCost() <= 0
+                    || continuation.authorityEpoch() != from.authorityEpoch()
+                    || !from.order().equals(continuation.order())
+                    || !from.trajectory().corridor().geography().equals(continuation.trajectory().corridor().geography())
+                    || !from.pointAt(from.departedAtTick()).equals(continuation.trajectory().corridor().points().getFirst())
+                    || !canAppend(expected, continuation.trajectory().corridor()))
+                throw new IllegalArgumentException("geographic continuation lost its frozen endpoint, clock or movement identity");
+        }
+        public static boolean canAppend(ActorColdTravel from,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor piece) {
+            return from.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey
+                    && (long) journey.trajectory().corridor().points().size() + piece.points().size() - 1
+                        <= ActorColdTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
+        }
+        public ActorColdTravel continued() {
+            var from = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) expected.journey();
+            var path = from.trajectory().corridor().followedBy(continuation.trajectory().corridor());
+            var trajectory = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory(path,
+                    continuation.departedAtTick(), from.trajectory().corridor().totalCost(), continuation.trajectory().workPerTick());
+            return new ActorColdTravel(expected.grant(), new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(
+                    from.order(), trajectory, from.authorityEpoch(), false), expected.vacancy());
         }
     }
     /** Produced only after local geometry confirms support and clearance at the frozen horizontal point. */

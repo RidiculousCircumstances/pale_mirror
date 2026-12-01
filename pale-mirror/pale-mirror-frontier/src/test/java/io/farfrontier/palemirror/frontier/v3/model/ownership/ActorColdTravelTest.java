@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.travel.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,66 @@ class ActorColdTravelTest {
         var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         return new ActorColdTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
     }
+    @Test void virtualWaypointContinuesAfterWaitingWithoutInventingContactOrSkippingTravelTime() {
+        var initial = fresh();
+        var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var first = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(.5, 74, .5),
+                new TravelCorridor.Point(10.5, 78, .5)), List.of(10d));
+        var journey = new GeographicJourney(base.journey().order(), TravelTrajectory.depart(first, 100, .25),
+                base.grant().execution().generation(), false);
+        var transit = new ActorColdTravel(base.grant(), journey, base.vacancy());
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
+        var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 140)), BOUNDS);
+        var expected = paused.travel().orElseThrow();
+        var next = new TravelCorridor("test:geography", List.of(first.points().getLast(), new TravelCorridor.Point(18.5, 80, .5)), List.of(20d));
+        // A route became ready 60 ticks after arrival. That wait must not move the body.
+        var onward = new GeographicJourney(journey.order(), TravelTrajectory.depart(next, 200, .5), journey.authorityEpoch(), false);
+        var receipt = event(paused, new ActorBodyOwnerEvent.GeographicContinued(expected, onward));
+        var continued = paused.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(receipt)), BOUNDS);
+        continued = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(continued));
+        assertEquals(initial.body(), continued.body(), "a virtual waypoint is not a new native support or incarnation");
+        assertEquals(paused.poseAt(199).point(), continued.poseAt(200).point());
+        assertEquals(new TravelCorridor.Point(14.5, 79, .5), continued.poseAt(220).point());
+        assertEquals(next.points().getLast(), continued.poseAt(240).point());
+        assertSame(continued, continued.apply(receipt, BOUNDS));
+        assertFalse(continued.travel().orElseThrow().journey().order().arrivedAt(continued.body().location().supportingSurface()));
+        var pausedAgain = continued.apply(event(continued, new ActorBodyOwnerEvent.GeographicPaused(continued.travel().orElseThrow(), 220)), BOUNDS);
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(14, 78, 0), 14.5, 79, .5);
+        var landed = pausedAgain.apply(event(pausedAgain, new ActorBodyOwnerEvent.GeographicLanded(pausedAgain.travel().orElseThrow(), contact)), BOUNDS);
+        assertEquals(contact, landed.body().location().contact());
+        assertTrue(landed.travel().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> landed.apply(event(landed, receipt.change()), BOUNDS), "late completion cannot restart landed travel");
+        var interrupted = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 120)), BOUNDS);
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicContinued(interrupted.travel().orElseThrow(), onward),
+                "partial interruptions require an actual landing, not a jump to the waypoint");
+        var backwardsClock = new GeographicJourney(journey.order(), TravelTrajectory.depart(next, 139, .5), journey.authorityEpoch(), false);
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicContinued(expected, backwardsClock));
+    }
+
+    @Test void retainedGeographicHistoryHasAContactHandoffBeforeItsOwnerEnvelopeCanOverflow() {
+        var initial = fresh(); var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        int limit = ActorColdTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
+        var points = java.util.stream.IntStream.range(0, limit)
+                .mapToObj(index -> new TravelCorridor.Point(.5 + index * .001, 74 + (index % 7) * .01, .5)).toList();
+        var path = new TravelCorridor("test:geography", points, Collections.nCopies(limit - 1, .01));
+        var journey = new GeographicJourney(base.journey().order(), TravelTrajectory.depart(path, 100, .25), base.grant().execution().generation(), false);
+        var transit = new ActorColdTravel(base.grant(), journey, base.vacancy());
+        var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
+        var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, journey.arrivalTick())), BOUNDS);
+        assertEquals(paused, ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(paused)));
+        var piece = new TravelCorridor(path.geography(), List.of(points.getLast(), new TravelCorridor.Point(10.5, 74, .5)), List.of(10d));
+        assertFalse(ActorBodyOwnerEvent.GeographicContinued.canAppend(paused.travel().orElseThrow(), piece));
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.GeographicContinued(paused.travel().orElseThrow(),
+                new GeographicJourney(journey.order(), TravelTrajectory.depart(piece, 500, .25), journey.authorityEpoch(), false)));
+        // Exhausting virtual history still permits the ordinary exact-contact handoff.
+        var endpoint = points.getLast();
+        var support = SurfaceAnchor.at((int) Math.floor(endpoint.x()), 73, 0);
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support, endpoint.x(), 74, .5);
+        var landed = paused.apply(event(paused, new ActorBodyOwnerEvent.GeographicLanded(paused.travel().orElseThrow(), contact)), BOUNDS);
+        assertTrue(landed.travel().isEmpty());
+        assertEquals(contact, landed.body().location().contact());
+    }
+
     @Test void geographicInterruptionAndSnapshotKeepFractionalPoseUntilConfirmedLanding() {
         var initial = fresh();
         var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
