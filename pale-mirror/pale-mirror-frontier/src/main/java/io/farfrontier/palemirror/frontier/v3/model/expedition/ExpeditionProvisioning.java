@@ -61,20 +61,27 @@ public final class ExpeditionProvisioning {
                             int cargoStackSlots, int availableFood, boolean animalAvailable,
                             FoodCatalog.Food food, FrontierRuleset.ResidentLife life, ExpeditionRules policy) {
         return plan(roster, outboundEdges, returnEdges, cargoStackSlots, availableFood, animalAvailable,
-                food, life, policy, false, policy.packAnimalStackSlots());
+                food, life, policy, false, policy.packAnimalStackSlots(), 0);
     }
     /** A chosen real transport asset owns cargo capacity, never a fictitious resident's pockets. */
     public static Plan planWithAsset(List<Member> roster, long outboundEdges, long returnEdges,
             int cargoStackSlots, int availableFood, int actualAssetSlots,
             FoodCatalog.Food food, FrontierRuleset.ResidentLife life, ExpeditionRules policy) {
-        if (actualAssetSlots < 1) throw new IllegalArgumentException("provisioning lacks an actual transport capacity");
+        return planWithAsset(roster, outboundEdges, returnEdges, cargoStackSlots, availableFood, actualAssetSlots, 0, food, life, policy);
+    }
+    /** Remaining food in this exact asset is usable on the next journey; its
+     * occupied slots have already been removed from actualAssetSlots. */
+    public static Plan planWithAsset(List<Member> roster, long outboundEdges, long returnEdges,
+            int cargoStackSlots, int availableFood, int actualAssetSlots, int existingSharedFood,
+            FoodCatalog.Food food, FrontierRuleset.ResidentLife life, ExpeditionRules policy) {
+        if (actualAssetSlots < 1 || existingSharedFood < 0) throw new IllegalArgumentException("provisioning lacks actual transport capacity or food");
         return plan(roster, outboundEdges, returnEdges, cargoStackSlots, availableFood, true,
-                food, life, policy, true, actualAssetSlots);
+                food, life, policy, true, actualAssetSlots, existingSharedFood);
     }
     private static Plan plan(List<Member> roster, long outboundEdges, long returnEdges,
             int cargoStackSlots, int availableFood, boolean animalAvailable,
             FoodCatalog.Food food, FrontierRuleset.ResidentLife life, ExpeditionRules policy,
-            boolean carriedByAnimal, int actualAssetSlots) {
+            boolean carriedByAnimal, int actualAssetSlots, int existingSharedFood) {
         if (roster.isEmpty() && !carriedByAnimal || roster.size() > 32 || cargoStackSlots < 0 || availableFood < 0
                 || roster.stream().map(Member::actorId).distinct().count() != roster.size())
             throw new IllegalArgumentException("invalid expedition load inputs");
@@ -107,6 +114,15 @@ public final class ExpeditionProvisioning {
                                         Math.max(0, policy.personalStackSlots() - member.occupiedStackSlots()) * 64)))));
                 supplies.put(member.actorId(), new PersonalSupply(member.actorId(), supply.requiredFoodItems(), personal, supply.existingFoodItems()));
                 shared = Math.addExact(shared, supply.requiredFoodItems() - personal);
+            }
+        }
+        if (carriedByAnimal && existingSharedFood > 0) {
+            int credited = Math.min(shared, existingSharedFood); shared -= credited;
+            int remaining = existingSharedFood - credited;
+            for (var member : roster) {
+                var supply = supplies.get(member.actorId()); int credit = Math.min(remaining, supply.loadFoodItems());
+                if (credit > 0) supplies.put(member.actorId(), new PersonalSupply(member.actorId(), supply.requiredFoodItems(), supply.carriedFoodItems() - credit, supply.existingFoodItems()));
+                remaining -= credit;
             }
         }
         int animalSlots = Math.addExact(cargoStackSlots, Math.ceilDiv(shared, 64));

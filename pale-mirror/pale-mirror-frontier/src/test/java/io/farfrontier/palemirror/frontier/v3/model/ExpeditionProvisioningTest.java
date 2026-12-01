@@ -12,6 +12,18 @@ class ExpeditionProvisioningTest {
     private static final FoodCatalog.Food FOOD = LIFE.foods().require(FoodCatalog.BREAD);
     private static final ExpeditionRules RULES = ExpeditionRules.initial();
 
+    @Test void aReturnedAssetsActualFoodCoversTheNextJourneyWithoutLoadingItAgain() {
+        var crew = List.of(new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 0, 0));
+        var empty = ExpeditionProvisioning.planWithAsset(crew, 500, 500, 1, 4096, 15, FOOD, LIFE, RULES);
+        assertTrue(empty.foodItems() > 1);
+        var stocked = ExpeditionProvisioning.planWithAsset(crew, 500, 500, 1, 0, 14, empty.foodItems(), FOOD, LIFE, RULES);
+        assertTrue(stocked.feasible()); assertEquals(0, stocked.foodToLoad());
+        assertEquals(empty.foodItems(), stocked.foodItems(), "existing food does not erase nutritional need");
+        var shortStock = ExpeditionProvisioning.planWithAsset(crew, 500, 500, 1, 0, 14, empty.foodItems() - 1, FOOD, LIFE, RULES);
+        assertEquals(ExpeditionProvisioning.Refusal.FOOD_STOCK, shortStock.refusal());
+        var completed = ExpeditionProvisioning.planWithAsset(crew, 500, 500, 1, 1, 14, empty.foodItems() - 1, FOOD, LIFE, RULES);
+        assertTrue(completed.feasible()); assertEquals(1, completed.foodToLoad());
+    }
     @Test void starvationWithoutProvisionsCannotBecomeFeasibleByChoosingAnotherRouteOrAnAnimal() {
         var empty = new ExpeditionProvisioning.Member(CARRIER, 0, 1000, 0, 0);
         for (long edges : new long[] {0, 1, 1000}) {

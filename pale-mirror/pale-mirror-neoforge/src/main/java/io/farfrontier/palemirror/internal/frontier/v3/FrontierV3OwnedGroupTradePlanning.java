@@ -654,10 +654,15 @@ final class FrontierV3OwnedGroupTradePlanning {
                     "foodToLoad", plan.foodToLoad(), "members", facts.roster(), "durationTicks", plan.durationTicks(),
                     "transport", plan.transport(), "refusal", plan.refusal());
         }
+        private int sharedFood(Candidate choice, String food) {
+            var ledger = choice.home().stock().resources();
+            return choice.asset().map(asset -> FungibleResourceCustodySupport.accountsAtContainer(ledger, asset.containerId()).stream()
+                    .mapToInt(account -> ledger.unclaimedQuantity(account.id(), choice.home().transport().owner().subject(), food)).sum()).orElse(0);
+        }
         private ExpeditionProvisioning.Plan forecast(Candidate choice, ProvisioningFacts facts, long outbound, long returning, int supplies) {
             var rules = geometry.bootstrap().ruleset(); var life = rules.residentLife(); var policy = rules.expedition();
             var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-            return choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(facts.roster(), outbound, returning, 0, supplies, choice.asset().orElseThrow().stackSlots(), food, life, policy)
+            return choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(facts.roster(), outbound, returning, 0, supplies, choice.asset().orElseThrow().stackSlots(), sharedFood(choice, food.itemKind()), food, life, policy)
                     : ExpeditionProvisioning.plan(facts.roster(), outbound, returning, 0, supplies, false, food, life, policy);
         }
         /** Price discovery can use a known road and stock while the crew food
@@ -805,7 +810,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .mapToInt(account -> Math.ceilDiv(account.lotQuantities().values().stream().mapToInt(Integer::intValue).sum(), 64)).sum()
                     - Math.max(0, ExpeditionSupplyPlanning.stackSlots(supplies, asset.actorId()) - Math.ceilDiv(initialForecast.sharedFoodItems(), 64))).orElse(0);
             if (choice.asset().isPresent() && assetSlots < 1) return refuse("NO_PACK_CARGO_CAPACITY");
-            forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), assetSlots, food, life, policy)
+            forecast = choice.asset().isPresent() ? ExpeditionProvisioning.planWithAsset(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), assetSlots, sharedFood(choice, food.itemKind()), food, life, policy)
                     : ExpeditionProvisioning.plan(finalRoster, outbound, returning, cargo.size(), facts.foodAvailable(), false, food, life, policy);
             if (!forecast.feasible()) {
                 observeProvisioning(facts, forecast);

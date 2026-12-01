@@ -152,3 +152,16 @@ cases passed;2existing TradePlanningStartup fixtures fail at Task constructor
 because their direct reconcile supplies no geographic service. The same constructor
 requireNonNull exists in HEAD1505dc557; no broad native-suite green claim. These
 fixture failures do not exercise the new consumer path.
+
+## Repeated dispatches: retained asset food
+
+Source analysis found that a free pack asset's remaining food occupied carrying
+slots but was not credited by the next provisioning forecast. The next mission
+would load the full shared ration again. The common provisioning policy now
+credits only the exact asset's actual unclaimed, home-owned food, first against
+shared requirements and then against personal loads it can supply. Nutritional
+requirements and occupied-slot accounting remain separate. Preparation and final
+cargo-capacity review use the same read; departure still checks actual food.
+No snapshot field changes: existing admitted missions keep their declarations.
+Focused policy/partial-load/journey checks passed; native repeated dispatch is
+not yet confirmed. The ongoing native observer is pinned to installed6b473ca01.
