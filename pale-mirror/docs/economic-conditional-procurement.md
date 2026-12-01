@@ -87,3 +87,23 @@ The joint snapshot qualifies food preparation. Infeasible advice retains its ord
 can restore preparation without rebuilding completed road legs. Changed owner
 capacity addresses only trade readers with retained preparation for that organizer.
 Accepted mission consumption/custody remains on its existing independent path.
+
+## Accepted-plan publication
+
+The directory can publish ProductionPlanned before the native ask receipt is
+handled. Attaching derived assessment only in adoptCompleted exposed a new
+accepted plan without its source choices; peer readers interpreted that gap as
+withdrawal. Register one bounded pending advice before sending the plan. Only an
+authoritative publication of the full matching plan activates it, together with
+state and independent preparation supply in one immutable volatile Publication.
+Peer source readers obtain that accepted pair in one read. Rejected, mismatched
+and obsolete pending advice cannot activate by sequence alone; receipt cleanup
+removes only pending registration. Later admission/staffing of the same plan
+preserves its advice. A fresh recovered handle has no pending registration and
+must still rebuild its derived assessment. No additional persistence is involved.
+
+Reservation tracing identifies each confirmed bookkeeping delta by mission and
+canonical stock revision, and retains the stable use in facts. A reservation
+changing1 ->6 ->0 is three state mutations, not conflicting redelivery of one
+physical transfer. Repeated emission of the same revision still deduplicates;
+physical transfer/fuel effect identities retain their existing checks.

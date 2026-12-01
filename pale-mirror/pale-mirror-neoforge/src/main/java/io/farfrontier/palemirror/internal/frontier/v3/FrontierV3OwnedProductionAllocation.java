@@ -64,6 +64,7 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.delivery != null && home.delivery.isDone()) {
             var receipt = home.delivery.join(); home.delivery = null;
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
+            economy.discardPrepared(home.delivering.plan());
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.preparedBasis;
                 // A directory publication may already have woken this reader
@@ -105,10 +106,14 @@ final class FrontierV3OwnedProductionAllocation {
             }
             home.delivering = selected.orElseThrow();
             var plan = home.delivering.plan();
+            economy.prepared(plan, home.delivering.demand());
             home.delivery = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                     reply -> new PersistentSettlementEconomy.Plan(new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan), reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
+            home.delivery.whenComplete((ignored, failure) -> {
+                if (failure != null) economy.discardPrepared(plan);
+                bindings.economicCompletionReady(economy.owner); ready.run();
+            });
         }
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {

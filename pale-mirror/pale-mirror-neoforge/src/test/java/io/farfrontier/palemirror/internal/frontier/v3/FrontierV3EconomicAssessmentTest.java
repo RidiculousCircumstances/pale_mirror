@@ -20,6 +20,45 @@ class FrontierV3EconomicAssessmentTest {
         return new OwnedProductionDemand.Result(List.of(), Map.of("minecraft:wheat", wheat), Map.of(), List.of(),
                 new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
     }
+    @Test void acceptedDirectoryPublicationAlreadyContainsItsRegisteredAdviceBeforeTheNativeReceiptIsHandled() {
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        var first = demand(10); var a = plan(1, first);
+        var state = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        handle.published(new PersistentSettlementEconomy.Projection(0, state));
+        handle.prepared(a, first);
+        assertTrue(handle.currentProductionAssessment().isEmpty(), "preparation is not owner acceptance");
+        state = new SettlementEconomyEvent.ProductionPlanned(0, a).apply(state);
+        handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+        assertSame(first, handle.currentProductionAssessment().orElseThrow(), "the directory may arrive before the ask receipt");
+        handle.discardPrepared(a);
+        assertSame(first, handle.productionAssessment(a).orElseThrow(), "receipt cleanup cannot erase activated advice");
+        state = new SettlementEconomyEvent.ProductionAdmitted(1).apply(state);
+        handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+        assertSame(first, handle.currentProductionAssessment().orElseThrow(), "admission retains the same source plan");
+        var second = demand(20); var b = plan(2, second); handle.prepared(b, second);
+        assertSame(first, handle.currentProductionAssessment().orElseThrow());
+        state = new SettlementEconomyEvent.ProductionPlanned(1, b).apply(state);
+        handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+        assertSame(second, handle.currentProductionAssessment().orElseThrow());
+        assertTrue(handle.productionAssessment(a).isEmpty());
+        assertFalse(handle.assessed(a, first));
+    }
+    @Test void rejectedOrMismatchedPendingAdviceCannotBeAttachedBySequenceAlone() {
+        for (boolean withdrawn : new boolean[]{false, true}) {
+            var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+            var facts = demand(10); var expected = plan(1, facts);
+            handle.prepared(expected, facts);
+            if (withdrawn) handle.discardPrepared(expected);
+            var accepted = withdrawn ? expected : plan(1, demand(20));
+            var state = new SettlementEconomyEvent.ProductionPlanned(0, accepted)
+                    .apply(SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none()));
+            handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+            assertTrue(handle.currentProductionAssessment().isEmpty(), "same sequence is not enough to activate pending advice");
+            var recovered = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+            recovered.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+            assertTrue(recovered.currentProductionAssessment().isEmpty(), "pending advice is not persisted or borrowed on recovery");
+        }
+    }
     @Test void newerPlanAndRestartCannotExposeAnOlderAssessmentOrBeOverwrittenByItsLateReceipt() {
         // Only publication methods are exercised; the actor command port is unused.
         var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);

@@ -54,8 +54,10 @@ public final class ActivityTraceOwners {
             var receipt = current == null ? previous : current;
             ActivityTrace.record(scope, receipt.pending().map(ResourceConsumptionReceipt.Pending::execution).orElse(null), "economic-consumption", ActivityTrace.Kind.EVENT,
                     current == null ? "WITHDRAWN" : receipt.pending().map(value -> value.applied() ? "LOADED" : "BORROWED").orElse("RESERVED"),
-                    "STOCK_CONFIRMED", receipt.use().id().value(), -1, after.revision(), "BOOKKEEPING",
-                    Map.of("quote", receipt.use().justification().value(), "consumer", consumer.toString(), "reserved", held,
+                    // Reservation amounts change across canonical stock revisions;
+                    // the mission ID alone is not an individual mutation ID.
+                    "STOCK_CONFIRMED", receipt.use().id().value() + "/" + after.revision(), -1, after.revision(), "BOOKKEEPING",
+                    Map.of("use", receipt.use().id().value(), "quote", receipt.use().justification().value(), "consumer", consumer.toString(), "reserved", held,
                         "loaded", receipt.loaded(), "pending", receipt.pending().isPresent()));
         }
     }

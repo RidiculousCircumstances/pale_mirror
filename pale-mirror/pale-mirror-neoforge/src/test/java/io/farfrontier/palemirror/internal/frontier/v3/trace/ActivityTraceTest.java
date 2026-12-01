@@ -160,6 +160,40 @@ class ActivityTraceTest {
         assertEquals(200, points.stream().filter(event -> event.getString("phase").equals("MATERIAL")).count());
         assertEquals(40, points.stream().filter(event -> event.getString("phase").equals("DEPENDENCY")).count());
     }
+    @Test void successiveReservationAmountsAreDistinctMutationsButRedeliveryOfOneRevisionIsStillDetected(@TempDir Path dir) throws Exception {
+        var stockOwner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());
+        var economy = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SCOPE.settlement());
+        var consumer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.TRANSPORT, SCOPE.settlement());
+        var box = new SubjectId("container:rations"); var lot = new SubjectId("lot:rations");
+        var place = new ResourceCustody.Container(box, ContainerSectionId.OUTPUT); var account = ContainerResourceAccounts.id(place);
+        var resources = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, SCOPE.settlement(), FoodCatalog.BREAD, 6, "actual output", List.of())),
+                Map.of(), Map.of(account, new CustodyAccount(account, place, Map.of(lot, 6), Map.of())), Map.of());
+        var stock = ResourceStockState.fresh(stockOwner, resources, Map.of(consumer, Set.of(ActorActivityKind.GROUP_MEMBER)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, box))));
+        var file = dir.resolve("rations.jfr");
+        try (var trace = start(file)) {
+            int sequence = 0;
+            for (int count : List.of(1, 6, 0)) {
+                sequence++;
+                var uses = count == 0 ? List.<ResourceConsumptionCommitment>of() : List.of(new ResourceConsumptionCommitment(
+                        new SubjectId("transport:one-trip"), new SubjectId("quote:chosen"), consumer, FoodCatalog.BREAD, count,
+                        Set.of(place), ClaimPurpose.EXPEDITION_SUPPLY));
+                var plan = new SettlementProductionPlan(economy, sequence, Set.of(), Set.of(), List.of(), Map.of(), List.of(),
+                        new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), uses);
+                var next = stock.apply(new ResourceAllocationChanged(stockOwner,
+                        new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, sequence), plan));
+                ActivityTraceOwners.consumptions(SCOPE, stock, next);
+                if (sequence == 1) ActivityTraceOwners.consumptions(SCOPE, stock, next);
+                stock = next;
+            }
+        }
+        var report = ActivityTraceReport.write(file);
+        assertEquals(3, report.getAsJsonObject("confirmedEvents").entrySet().stream()
+                .mapToInt(entry -> entry.getValue().getAsInt()).sum(), "each new reservation amount is a distinct confirmed update");
+        assertEquals(1, report.get("duplicateEffects").getAsInt());
+        assertEquals(0, report.get("conflictingEffects").getAsInt());
+        assertTrue(report.get("completeCapture").getAsBoolean());
+    }
     @Test void diagnosticLossAndDamagedFilesAreVisibleInsteadOfAHealthySummary(@TempDir Path dir) throws Exception {
         var file=dir.resolve("loss.jfr");
         try(var trace=start(file)) {

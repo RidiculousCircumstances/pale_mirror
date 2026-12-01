@@ -35,7 +35,7 @@ final class FrontierV3OwnedManufacturing {
         var result = new TreeMap<SubjectId, List<SourcingMarket.Selection>>();
         bindings.economies().forEach((buyer, owner) -> {
             if (buyer.equals(organizer)) return;
-            var selected = owner.state().flatMap(SettlementEconomyState::production).flatMap(owner::productionAssessment)
+            var selected = owner.currentProductionAssessment()
                     .stream().flatMap(value -> value.sourcingSelections().stream())
                     .filter(value -> value.preparationGroup().filter(organizer::equals).isPresent()).toList();
             if (!selected.isEmpty()) result.put(buyer, selected);

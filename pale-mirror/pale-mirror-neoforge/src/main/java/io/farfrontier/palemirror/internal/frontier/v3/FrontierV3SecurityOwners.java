@@ -316,34 +316,63 @@ final class FrontierV3SecurityOwners {
     static final class EconomyHandle {
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
-        private volatile PersistentSettlementEconomy.Projection view;
-        private record Assessment(long plan, OwnedProductionDemand.Result demand) { }
-        private volatile Assessment assessment;
-        private volatile IndependentFoodSupply independentFoodSupply = IndependentFoodSupply.EMPTY;
+        private record Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
+        private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment, IndependentFoodSupply capacity) { }
+        private volatile Publication publication;
+        private Assessment prepared;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
-        Optional<SettlementEconomyState> state() { return Optional.ofNullable(view).map(PersistentSettlementEconomy.Projection::state); }
+        Optional<SettlementEconomyState> state() {
+            var current = publication;
+            return current == null ? Optional.empty() : Optional.of(current.view().state());
+        }
         boolean failed() { return failed; }
         Optional<OwnedProductionDemand.Result> productionAssessment(SettlementProductionPlan expected) {
-            var current = assessment;
-            return current != null && expected.owner().equals(owner) && current.plan() == expected.sequence()
-                    ? Optional.of(current.demand()) : Optional.empty();
+            var current = publication;
+            return current != null && current.assessment() != null && current.assessment().plan().equals(expected)
+                    ? Optional.of(current.assessment().demand()) : Optional.empty();
         }
-        // This owner fact is independent of the currently adopted source plan.
-        // A plan publication arriving before its assessment must not publish a
-        // fictitious zero capacity to foreign preparation readers.
-        IndependentFoodSupply independentFoodSupply() { return independentFoodSupply; }
+        /** Read one accepted state/advice pair, not two independently changing publications. */
+        Optional<OwnedProductionDemand.Result> currentProductionAssessment() {
+            var current = publication;
+            return current == null || current.assessment() == null ? Optional.empty() : Optional.of(current.assessment().demand());
+        }
+        IndependentFoodSupply independentFoodSupply() {
+            var current = publication;
+            return current == null ? IndependentFoodSupply.EMPTY : current.capacity();
+        }
+        /** Registration grants no authority. Only a matching accepted owner publication activates it. */
+        synchronized void prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
+            if (!plan.owner().equals(owner)) throw new IllegalArgumentException("foreign prepared economic advice");
+            if (prepared != null && !prepared.plan().equals(plan)) throw new IllegalStateException("economic advice already pending");
+            prepared = new Assessment(plan, Objects.requireNonNull(demand));
+        }
+        synchronized void discardPrepared(SettlementProductionPlan plan) {
+            if (prepared != null && prepared.plan().equals(plan)) prepared = null;
+        }
         synchronized boolean assessed(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
-            if (view == null || view.state().production().filter(plan::equals).isEmpty()) return false;
-            assessment = new Assessment(plan.sequence(), demand);
-            independentFoodSupply = demand.independentFoodSupply();
+            var current = publication;
+            if (current == null || current.view().state().production().filter(plan::equals).isEmpty()) return false;
+            publication = new Publication(current.view(), new Assessment(plan, demand), demand.independentFoodSupply());
+            discardPrepared(plan);
             return true;
         }
         synchronized void published(PersistentSettlementEconomy.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign economic publication");
-            if (view != null && next.sequence() < view.sequence()) return;
-            if (view != null && next.sequence() == view.sequence() && !view.equals(next)) { failed = true; throw new IllegalStateException("conflicting economic publications"); }
-            view = next;
+            var current = publication;
+            if (current != null && next.sequence() < current.view().sequence()) return;
+            if (current != null && next.sequence() == current.view().sequence() && !current.view().equals(next)) {
+                failed = true; throw new IllegalStateException("conflicting economic publications");
+            }
+            var advice = current == null ? null : current.assessment();
+            var capacity = current == null ? IndependentFoodSupply.EMPTY : current.capacity();
+            if (advice != null && next.state().production().filter(advice.plan()::equals).isEmpty()) advice = null;
+            if (prepared != null && next.state().production().filter(prepared.plan()::equals).isPresent()) {
+                advice = prepared; capacity = advice.demand().independentFoodSupply(); prepared = null;
+            } else if (prepared != null && next.state().production().map(SettlementProductionPlan::sequence).orElse(0L) >= prepared.plan().sequence()) {
+                prepared = null;
+            }
+            publication = new Publication(next, advice, capacity);
         }
     }
     static final class EquipmentHandle {
