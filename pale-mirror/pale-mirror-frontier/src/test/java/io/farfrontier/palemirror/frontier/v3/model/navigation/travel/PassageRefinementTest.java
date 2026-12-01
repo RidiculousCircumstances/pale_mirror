@@ -43,6 +43,23 @@ class PassageRefinementTest {
         var onward = GeographicRouteRefinement.toward(world, route.getLast(), new TravelCorridor.Point(29.5, 65, .5));
         assertTrue(onward.getLast().x() > route.getLast().x(), "the next segment continues rather than reselecting the isolated target");
     }
+    @Test void rejectedStraightAttachmentsUseOneConnectedLocalDetourWithoutOpeningTheBarrier() {
+        var from = SurfaceAnchor.at(0, 64, 0); var blocked = SurfaceAnchor.at(4, 64, 0); var reachable = SurfaceAnchor.at(8, 64, 0);
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-8, -8, 32, 32); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean supportColumnKnown(int x, int z) { return true; }
+            public boolean blocked(SurfaceAnchor at) { return at.x() == 4 && Math.abs(at.z()) <= 2; }
+        };
+        var path = GeographicRouteRefinement.attach(world, from, List.of(blocked, reachable));
+        assertEquals(from, path.getFirst()); assertEquals(reachable, path.getLast());
+        assertTrue(path.stream().anyMatch(at -> Math.abs(at.z()) >= 3), "a refused straight connector needs an actual local detour");
+        assertTrue(path.stream().noneMatch(world::blocked));
+        for (int n = 1; n < path.size(); n++) assertTrue(world.canTraverse(path.get(n - 1), path.get(n)));
+        var refusal = new PedestrianRouteResult(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, List.of(), 0, 0, "coarse candidates exhausted");
+        assertFalse(refusal.awaitable(), "a completed forecast failure has no unknown-geometry producer to wait for");
+        assertNotEquals(PedestrianRouteResult.Status.NO_PATH, refusal.status(), "coarse exhaustion is not a physical disconnection proof");
+    }
     @Test void learnedLocalFailureSurvivesCheckpointWithoutClaimingGlobalDisconnection() throws IOException {
         var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(5, 64, 0);
         PedestrianRouteGeometry world = new PedestrianRouteGeometry() {

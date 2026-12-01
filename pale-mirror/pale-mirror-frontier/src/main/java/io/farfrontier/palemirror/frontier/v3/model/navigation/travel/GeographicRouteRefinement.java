@@ -65,6 +65,17 @@ public final class GeographicRouteRefinement {
         return KnownPedestrianNavigation.plannedToAny(PedestrianRouteRequest.toAny(
                 new BoundedPedestrianGeometry(geometry, new WorldBounds(minX, minZ, maxX - minX, maxZ - minZ)), origin, targets));
     }
+    /** Reattach a real contact to any nearby reachable coarse vertex. The
+     * coarse centre is only a query target: existing local geometry proves the path. */
+    public static List<SurfaceAnchor> attach(PedestrianRouteGeometry geometry, SurfaceAnchor origin, Collection<SurfaceAnchor> candidates) {
+        var targets = candidates.stream().filter(at -> !at.equals(origin)
+                && Math.hypot((long) at.x() - origin.x(), (long) at.z() - origin.z()) <= 96
+                && geometry.bounds().contains(at.support())).toList();
+        if (targets.isEmpty()) throw new IllegalArgumentException("local attachment requires a nearby coarse candidate");
+        int minX = Math.max(geometry.bounds().minX(), origin.x() - 112), minZ = Math.max(geometry.bounds().minZ(), origin.z() - 112);
+        int maxX = Math.min(geometry.bounds().maxXExclusive(), origin.x() + 113), maxZ = Math.min(geometry.bounds().maxZExclusive(), origin.z() + 113);
+        return local(new BoundedPedestrianGeometry(geometry, new WorldBounds(minX, minZ, maxX - minX, maxZ - minZ)), origin, targets).local();
+    }
     private static void collect(PedestrianRouteGeometry geometry, Set<SurfaceAnchor> targets, int x, int z) {
         var surfaces = geometry.surfacesAt(x, z); surfaces.stream().filter(geometry::clearStation).forEach(targets::add);
         if (surfaces.isEmpty() && !geometry.supportColumnKnown(x, z)) {

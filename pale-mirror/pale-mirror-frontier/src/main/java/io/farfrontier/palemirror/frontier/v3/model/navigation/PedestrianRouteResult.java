@@ -10,7 +10,7 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
                                     java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry,
                                     java.util.Optional<SurfaceAnchor> destination) {
     public enum Status {
-        PLANNING(1), FOUND(2), NO_PATH(3), UNKNOWN_GEOMETRY(4), SAFETY_LIMIT(5), SEGMENT_READY(6), ESTIMATED(7);
+        PLANNING(1), FOUND(2), NO_PATH(3), UNKNOWN_GEOMETRY(4), SAFETY_LIMIT(5), SEGMENT_READY(6), ESTIMATED(7), FORECAST_EXHAUSTED(8);
         private final int wireTag;
         Status(int wireTag) { this.wireTag = wireTag; }
         public int wireTag() { return wireTag; }

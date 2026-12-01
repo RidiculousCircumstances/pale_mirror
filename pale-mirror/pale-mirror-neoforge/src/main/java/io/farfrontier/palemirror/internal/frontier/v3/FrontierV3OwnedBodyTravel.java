@@ -217,7 +217,8 @@ final class FrontierV3OwnedBodyTravel {
             clear(); blocked = null; gate = "WAITING_ACTIVITY_CLEARANCE"; return true;
         }
         if (blocked != null && blocked.contact().equals(body.location().contact()) && blocked.rejection().matches(selected.grant(), selected.order(), body.location().supportingSurface(), geometry, Optional.of(selected.knowledge()))) {
-            gate = blocked.rejection().failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
+            gate = blocked.rejection().failure() == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE"
+                    : blocked.rejection().failure() == PedestrianRouteResult.Status.FORECAST_EXHAUSTED ? "FORECAST_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
         }
         blocked = null;
         var origin = body.location().supportingSurface();
@@ -317,9 +318,10 @@ final class FrontierV3OwnedBodyTravel {
             if (route.path().isEmpty()) {
                 clear(); var rejection = failed.orElseThrow(); var failure = rejection.failure();
                 blocked = new Blocked(rejection, route.reason(), body.location().contact());
-                if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT)
+                if (failure == PedestrianRouteResult.Status.NO_PATH || failure == PedestrianRouteResult.Status.SAFETY_LIMIT || failure == PedestrianRouteResult.Status.FORECAST_EXHAUSTED)
                     resident.rejectedRoute(rejection);
-                gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
+                gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE"
+                        : failure == PedestrianRouteResult.Status.FORECAST_EXHAUSTED ? "FORECAST_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
             var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             travellingGoal = selected.order();
@@ -488,7 +490,17 @@ final class FrontierV3OwnedBodyTravel {
                 } catch (FrontierV3GeographicTravel.Waiting wait) {
                     return Optional.of(Route.waiting(selected, location.navigationProfile(), wait));
                 } catch (FrontierV3GeographicTravel.Unavailable unavailable) {
-                    return Optional.of(new Route(selected, location.navigationProfile(), PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, unavailable.getMessage()));
+                    if (!unavailable.attachments.isEmpty()) {
+                        preparationStage = "GEOGRAPHIC_LOCAL_ATTACHMENT";
+                        try {
+                            var local = selected.knowledge().get().routeToAnyRequest(origin, List.of(origin)).geometry();
+                            var path = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.GeographicRouteRefinement.attach(local, origin, unavailable.attachments);
+                            if (path.size() > 1) return Optional.of(new Route(selected, path, location.navigationProfile()));
+                        } catch (KnownPedestrianNavigation.RouteUnavailable local) {
+                            if (local.awaitable()) return Optional.empty(); // real local query owns its survey and addressed wake
+                        }
+                    }
+                    return Optional.of(new Route(selected, location.navigationProfile(), PedestrianRouteResult.Status.FORECAST_EXHAUSTED, unavailable.getMessage()));
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     return unavailable.awaitable() ? Optional.empty()
                             : Optional.of(new Route(selected, location.navigationProfile(), unavailable.status(), unavailable.getMessage()));

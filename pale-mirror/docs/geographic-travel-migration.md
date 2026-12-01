@@ -938,3 +938,38 @@ placement with stale/duplicate publications, plus demand-rule priority. Native
 compilation and packaged isolated-artifact verification pass. This increment
 alone does not prove increased harvest throughput or regional sustainability;
 those require the connected runtime observation after deployment.
+
+
+## Explicit forecast exhaustion and bounded local attachment
+
+Trade10-1 guide10-24 was confirmed idle at3732,67,2539 toward3354,64,4318
+with UNKNOWN_GEOMETRY / geographic endpoint components disconnected. A completed
+GeographicTravel.Unavailable became a cached UNKNOWN result without a native
+query, producer future or subscription. The unchanged operation could never
+wake itself. Source mapping shows Goal.along is supplied by TransportBody;
+local economic body goals do not enter this coarse branch.
+
+The coarse failure now carries startCandidates/fieldReachable/
+refusedStartConnectors/goalCells. Reachable nearby coarse centres (within96)
+allow one bounded existing local one-to-any search from the saved real contact.
+It proves every path edge using the existing body-profile geometry and requests
+missing local facts through the existing addressed wait. Its returned prefix
+uses normal TimedKnownRoute movement under the same grant and semantic goal;
+no supporting surface or distant full-world route is manufactured.
+
+If attachment/coarse forecast is exhausted, FORECAST_EXHAUSTED is a distinct
+completed outcome, not UNKNOWN_GEOMETRY or physical NO_PATH. The body publishes
+it to its controller and Transport's existing receiver-reselection boundary
+consumes it while retaining cargo. Diagnostics report FORECAST_UNAVAILABLE;
+there is no fictitious geometry producer. A new local-detour regression checks
+connected alternative attachment around a real barrier, legal edges and the
+non-waiting/non-physical-refusal distinction. Coarse directed graph tests,
+native compilation and isolated artifact checks pass. Exact live recovery of
+the pinned guide and regional sustainability remain pending this increment.
+
+The previous7aaa functional window1363565→1412236 at40TPS produced842bread,
+consumed842, harvested2463wheat and used2526. Hunger196→198; this is not renewable
+balance. The actual7-2fuel transaction completed before that crop fix: seller8
+retains COMPLETE at1296082 for2acacia logs, buyer7 has matching FINANCE_SETTLE,
+paidRaw50million, inactive trade, empty transport job and pack at home.
+Neither that commodity cycle nor the local attachment check proves food trade.

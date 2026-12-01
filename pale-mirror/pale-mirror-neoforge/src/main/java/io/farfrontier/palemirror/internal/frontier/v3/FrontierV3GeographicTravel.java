@@ -334,7 +334,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     static final class Unavailable extends RuntimeException {
         final GeographicTravelGraph.Status status;
-        Unavailable(GeographicTravelGraph.Status status, String reason) { super(reason, null, false, false); this.status = status; }
+        final List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> attachments;
+        Unavailable(GeographicTravelGraph.Status status, String reason) { this(status, reason, List.of()); }
+        Unavailable(GeographicTravelGraph.Status status, String reason, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> attachments) {
+            super(reason, null, false, false); this.status = status; this.attachments = List.copyOf(attachments);
+        }
     }
     record Estimate(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor destination, TravelCorridor corridor) {
         long equivalentEdges() { return Math.max(0, (long) Math.ceil(corridor.totalCost())); }
@@ -367,7 +371,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
         Estimate best = null; double bestCost=Double.POSITIVE_INFINITY;
-        for (int start : atlas.candidates(from)) {
+        var starts = atlas.candidates(from);
+        var reachable = starts.stream().filter(start -> field.from(start).status() == GeographicTravelGraph.Status.READY).toList();
+        for (int start : starts) {
             var centre = atlas.graph().point(start).orElseThrow();
             if (!sameHorizontal(from, centre) && read.refusedConnectors.contains(passageKey(from, centre))) continue;
             if (avoided.stream().anyMatch(area -> !area.contains(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition((int)Math.floor(from.x()), 0, (int)Math.floor(from.z())))
@@ -436,7 +442,18 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             }
             if (best == null || full.totalCost() < bestCost) { best = estimate; bestCost=full.totalCost(); }
         }
-        if (best == null) throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE, "geographic endpoint components are disconnected");
+        if (best == null) {
+            var attachments = reachable.stream().map(start -> atlas.graph().point(start).orElseThrow())
+                    .filter(at -> Math.hypot(from.x() - at.x(), from.z() - at.z()) > 1e-7
+                            && Math.hypot(from.x() - at.x(), from.z() - at.z()) <= 96)
+                    .map(at -> io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at((int) Math.floor(at.x()),
+                            (int) Math.floor(at.y()) - 1, (int) Math.floor(at.z()))).toList();
+            long refused = starts.stream().map(start -> atlas.graph().point(start).orElseThrow())
+                    .filter(at -> read.refusedConnectors.contains(passageKey(from, at)) || knownPassage(from, at).filter(value -> !value).isPresent()).count();
+            throw new Unavailable(GeographicTravelGraph.Status.NO_FORECAST_ROUTE,
+                    "FORECAST_EXHAUSTED startCandidates=" + starts.size() + " fieldReachable=" + reachable.size()
+                        + " refusedStartConnectors=" + refused + " goalCells=" + targetCells.size(), attachments);
+        }
         return best;
     }
     private Map<Integer, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> endpointConnectors(Image atlas,

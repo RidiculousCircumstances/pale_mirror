@@ -326,7 +326,9 @@ final class FrontierV3OwnedTransport {
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order, FrontierWorldState geometry) {
             var navigator = navigation.get(actor);
             return navigator != null && navigator.goalRejected(order, geometry)
-                    || actors.get(actor).rejectedRoute(job.grant(actor), order, geometry);
+                    || actors.get(actor).rejectedRoute(job.grant(actor), order, geometry)
+                    || actors.get(actor).movementFailure(job.grant(actor), order, geometry, Optional.empty())
+                        .filter(status -> status == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.FORECAST_EXHAUSTED).isPresent();
         }
 
         Optional<ActorContainerItemOrder> replacementSupply(ServerLevel level, FrontierV3ResidentEnvironment environment, TransportJob job, TransportReview.Input input) {

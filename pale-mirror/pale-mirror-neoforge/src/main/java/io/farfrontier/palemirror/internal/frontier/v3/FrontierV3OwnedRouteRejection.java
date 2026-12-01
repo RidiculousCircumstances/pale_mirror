@@ -8,8 +8,9 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthoritySt
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/** Disposable negative route result. A waiting search, unloaded chunk or traffic
- * is not a rejection. A changed grant, order, origin or geometry invalidates it. */
+/** Disposable completed route outcome. A waiting search, unloaded chunk or traffic
+ * is not a rejection. FORECAST_EXHAUSTED rejects the current coarse proposal,
+ * never proves physical NO_PATH. A changed grant, order, origin or geometry invalidates it. */
 record FrontierV3OwnedRouteRejection(ResidentAuthorityState.Grant grant, MovementOrder order, SurfaceAnchor origin,
         FrontierWorldState geometry, PedestrianRouteResult.Status failure, Optional<PedestrianCalculationMemory.Read> proof) {
     FrontierV3OwnedRouteRejection(ResidentAuthorityState.Grant grant, MovementOrder order, SurfaceAnchor origin, FrontierWorldState geometry) {
