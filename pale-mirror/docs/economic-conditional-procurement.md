@@ -107,3 +107,15 @@ canonical stock revision, and retains the stable use in facts. A reservation
 changing1 ->6 ->0 is three state mutations, not conflicting redelivery of one
 physical transfer. Repeated emission of the same revision still deduplicates;
 physical transfer/fuel effect identities retain their existing checks.
+
+### Replacement crew during preparation
+
+A DEFERRED quote describes future transport capacity; it does not acquire the
+historical workers used to discover the road. Its current validation uses the
+same ranked replacement crew as retained dispatch finalization. The shared
+provisioning forecast includes current nutrition, metabolism, carried food and
+free pockets. Cargo must still fit after future food, the group envelope must
+match the priced road, and an existing food commitment must cover the updated
+forecast. A changed envelope or larger food requirement needs a refreshed quote.
+READY advice retains exact participant and actual supply-order validation.
+Neither quote validation nor replacement grants resident or cargo authority.
