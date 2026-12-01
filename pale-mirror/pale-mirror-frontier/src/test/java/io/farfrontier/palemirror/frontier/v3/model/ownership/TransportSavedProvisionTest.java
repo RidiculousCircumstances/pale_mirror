@@ -6,6 +6,11 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisioning;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.TransportOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.TransportJourneyTest.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,7 +38,8 @@ class TransportSavedProvisionTest {
         var unavailable = ResourceStockState.fresh(stockOwner, reserved, stock.controllers(), stock.sources());
         assertFalse(TransportReview.currentProvision(job, unavailable, order), "a real competing allocation invalidates the same manifest");
     }
-    @Test void staleSixItemManifestCanLoadThreeSettledTwoItemPrefixesWithoutLeavingEarly() {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void staleSixItemManifestCanLoadThreeSettledTwoItemPrefixesWithoutLeavingEarly(boolean committed) {
         var fixture = new Fixture(); var basis = fixture.offer;
         var carried = new SubjectId("test:progress-food");
         var lots = new HashMap<SubjectId, ResourceLot>(); var accounts = new HashMap<SubjectId, CustodyAccount>();
@@ -61,7 +67,19 @@ class TransportSavedProvisionTest {
         var job = new TransportJob(basis.id(), basis.requester(), basis.requestId(), basis.itinerary(), basis.group(), basis.admissions(), basis.releases(),
                 basis.asset(), basis.home(), basis.source(), basis.destination(), plan, List.of(original), basis.cargo(), basis.cargoSlots(), TransportJob.Phase.PROVISIONING, 0, 1);
         var ledger = new FungibleResourceLedger(lots, Map.of(), accounts, Map.of());
-        var stock = ResourceStockState.fresh(stockOwner, ledger, Map.of(OWNER, Set.of(ActorActivityKind.GROUP_MEMBER)), ResourceStockSources.fresh(sources));
+        var stock = ResourceStockState.fresh(stockOwner, ledger, Map.of(OWNER, Set.of(ActorActivityKind.GROUP_MEMBER), owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME), Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(sources));
+        if (committed) {
+            var consumption = new ResourceConsumptionCommitment(MISSION, new SubjectId("test:funded-trade"), OWNER, FoodCatalog.BREAD, 6,
+                    sources.stream().map(value -> new ResourceCustody.Container(value.container())).collect(java.util.stream.Collectors.toSet()), ClaimPurpose.EXPEDITION_SUPPLY);
+            var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+            var decision = new SettlementProductionPlan(economy, 1, Set.of(), Set.of(), List.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(consumption));
+            stock = stock.apply(new ResourceAllocationChanged(stockOwner, new OwnerOperationId(economy, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), decision));
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+            assertEquals(6, stock.resources().accounts().values().stream().mapToInt(account -> account.claimQuantities().values().stream().mapToInt(Integer::intValue).sum()).sum(), "ordinary consumers cannot take the selected trip's six units");
+            job = job.consumption(consumption);
+            fixture.state = fixture.state.working(job, Optional.empty());
+            fixture.state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(fixture.state));
+        }
         assertFalse(TransportReview.currentProvision(job, stock, original));
         var input = fixture.input(Map.of(GUIDE, END, PACK, END), Optional.empty());
         var currentStocks = new HashMap<>(input.stocks()); currentStocks.put(stockOwner, stock);
@@ -93,14 +111,17 @@ class TransportSavedProvisionTest {
             assertEquals(0, fixture.state.job().orElseThrow().item(), "a ready order or a borrowed stock loan is not loaded food");
             var access = (ResourceStockChange.Borrow) fixture.state.resource().orElseThrow();
             stock = stock.apply(access);
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+            var executing = committed ? ResourceConsumptionPlanning.executing(order, access.consumption().orElseThrow()) : order;
             var cold = new ResourceStockColdChange.Transfer(stockOwner,
                     new OwnerOperationId(OWNER, OwnerOperationId.Kind.RESOURCE_TRANSFER, i + 1), access,
-                    input.members().get(GUIDE).cold().orElseThrow(), order, sources.get(i));
+                    input.members().get(GUIDE).cold().orElseThrow(), executing, sources.get(i));
             currentStocks.put(stockOwner, stock);
             fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(),
                     new TransportReview.Inventory(Optional.empty(), Optional.empty(), Optional.of(cold), false), Optional.empty(), 10));
             assertEquals(cold, fixture.state.resource().orElseThrow());
             stock = stock.apply(cold);
+            assertTrue(stock.resources().accounts().get(carried).claimQuantities().isEmpty(), "loaded food is available to nutrition");
             assertSame(stock, stock.apply(cold), "a duplicate completion cannot load the prefix twice");
             currentStocks.put(stockOwner, stock);
             fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10));
@@ -111,15 +132,35 @@ class TransportSavedProvisionTest {
             assertTrue(fixture.state.resource().isEmpty()); assertTrue(stock.access().isEmpty());
             ledger = stock.resources(); job = fixture.state.job().orElseThrow();
             assertFalse(TransportReview.currentProvision(job, stock, order), "the consumed prefix cannot be picked up twice");
+            if (committed && i == 0) {
+                var household = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+                var authority = owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, GUIDE);
+                var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(household, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                        new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("test:personal-meal"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+                var mealAccess = new ResourceStockChange.Borrow(stockOwner, new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_BORROW, 1), household, new ResidentAuthorityState.Grant(admission, admission.successor()));
+                stock = stock.apply(mealAccess);
+                stock = stock.apply(new ResourceStockColdChange.Consume(stockOwner, new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), mealAccess,
+                        input.members().get(GUIDE).cold().orElseThrow(), stock.resources().accounts().get(carried), portionOf(order)));
+                stock = stock.apply(new ResourceStockChange.Release(stockOwner, new OwnerOperationId(household, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), mealAccess));
+                assertEquals(4, TransportReview.provisionRemaining(job, stock), "eating does not undo two settled loaded units");
+            }
         }
+        if (committed) assertEquals(6, stock.allocations().consumptions().get(OWNER).loaded(), "actual fragments are counted once and never replenished");
         assertEquals(0, TransportReview.provisionRemaining(job, stock));
-        assertEquals(6, ledger.accounts().get(carried).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        ledger = stock.resources();
+        assertEquals(committed ? 4 : 6, ledger.accounts().get(carried).lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         assertEquals(Optional.of(new ActorItemSlot.Pocket(0)), ledger.accounts().get(carried).actorPresentation());
         assertTrue(ActorCarriedResources.refillSlot(ledger, PACK, carried, FoodCatalog.BREAD).isEmpty());
         assertTrue(ActorCarriedResources.refillSlot(ledger, GUIDE, carried, "minecraft:wheat").isEmpty());
         currentStocks.put(stockOwner, stock);
+        if (committed) {
+            var departure = new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10);
+            assertFalse(TransportReview.provisionedForDeparture(job, departure.withDeparture(new TransportReview.Departure(MISSION, Map.of(GUIDE, 6)))));
+            assertTrue(TransportReview.provisionedForDeparture(job, departure.withDeparture(new TransportReview.Departure(MISSION, Map.of(GUIDE, 4)))));
+        }
         fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10));
         assertEquals(1, fixture.state.job().orElseThrow().item(), "only the settled six food items complete the declared load");
     }
 
+    private static Map<SubjectId, Integer> portionOf(ActorContainerItemOrder order) { return ((ActorContainerItemOrder.Portion.Fungible) order.portion()).lotQuantities(); }
 }

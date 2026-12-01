@@ -10,7 +10,14 @@ import java.util.*;
 public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
-        List<Allocation> allocations) {
+        List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions) {
+    public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores,
+            Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
+            List<ProductionChainAllocation.PlannedProcess> chain,
+            io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply,
+            Map<String, Long> targets, List<Allocation> allocations) {
+        this(owner, sequence, stores, managedItems, steps, shortfalls, chain, supply, targets, allocations, List.of());
+    }
     public enum Phase { SUPPLY, WORK, DISPATCH, RESTOCK }
     /** One indivisible group of target quantities at a producer's ports.
      * An empty required group authorizes preparation after the earlier groups for that step. */
@@ -50,12 +57,17 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
+        consumptions = List.copyOf(consumptions);
         targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096
                 || targets.size() > 256 || targets.values().stream().anyMatch(value -> value < 0) || chain.size() > 256 || shortfalls.size() > 256 || shortfalls.values().stream().anyMatch(value -> value < 0)
                 || steps.stream().map(Step::id).distinct().count() != steps.size()
                 || steps.stream().anyMatch(step -> !step.producer().world().equals(owner.world())))
             throw new IllegalArgumentException("invalid settlement production decision");
+        if (consumptions.size() > 256 || consumptions.stream().map(ResourceConsumptionCommitment::id).distinct().count() != consumptions.size()
+                || consumptions.stream().map(ResourceConsumptionCommitment::consumer).distinct().count() != consumptions.size()
+                || consumptions.stream().anyMatch(value -> !value.consumer().world().equals(owner.world())))
+            throw new IllegalArgumentException("consumption commitments lost their unique current consumer");
         var byId = new HashMap<SubjectId, Step>(); steps.forEach(step -> byId.put(step.id(), step));
         for (var allocation : allocations) {
             var operation = byId.get(allocation.step());
@@ -76,6 +88,6 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     public boolean sameDecision(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
                 && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
-                && allocations.equals(other.allocations);
+                && allocations.equals(other.allocations) && consumptions.equals(other.consumptions);
     }
 }

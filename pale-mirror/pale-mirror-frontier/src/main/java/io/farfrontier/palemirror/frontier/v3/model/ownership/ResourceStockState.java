@@ -160,7 +160,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         var nextSources = sources;var nextCold=cold; var nextStationUses=stationUses;
         var nextSequences=operationSequences;var nextPending=pending;var nextClosed=closed;var nextUnattempted=unattempted;var nextNative=nativeEffects;
         switch(change) {
-            case ResourceAllocationChanged value -> nextAllocations = allocations.admit(this, value.plan());
+            case ResourceAllocationChanged value -> {
+                var assigned = ResourceConsumptionClaims.reconcile(owner, resources, allocations, value.plan(), sources, this::consumptionBusy, true);
+                nextResources = assigned.resources();
+                nextAllocations = assigned.allocations().admit(this, value.plan(), nextResources);
+            }
             case ResourceStockOperatorWithdrawal value -> nextResources = value.apply(this);
             case ResourceStockChange.LayoutObserved value -> {
                 if (value.layout().source() instanceof ResourceStockLayout.Attached attached
@@ -181,12 +185,18 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 if(!(controllers.getOrDefault(value.operation().producer(),Set.of()).contains(value.activity().execution().activityKind()) || cargo.permits(value))
                         || access.containsKey(value.client()) || value.operation().sequence()<=accessSequences.getOrDefault(value.client(),0L))
                     throw new IllegalArgumentException("resource access is foreign, stale or still retained");
+                if (value.consumption().isPresent()) {
+                    var assigned = ResourceConsumptionClaims.borrow(owner, resources, allocations, value, value.consumption().orElseThrow());
+                    nextResources = assigned.resources(); nextAllocations = assigned.allocations();
+                }
                 nextAccess=ImmutableLookupMap.withEntry(access,value.client(),value);
                 nextAccessSequences=ImmutableLookupMap.withEntry(accessSequences,value.client(),value.operation().sequence());
             }
             case ResourceStockChange.Release value -> {
                 if(!value.access().equals(access.get(value.access().client())) || pending.containsKey(value.access().client()))
                     throw new IllegalArgumentException("resource access cannot be released before its outstanding physical effect");
+                var released = ResourceConsumptionClaims.released(resources, allocations, value.access());
+                nextResources = released.resources(); nextAllocations = released.allocations();
                 nextAccess=ImmutableLookupMap.withoutEntry(access,value.access().client());
                 nextAccessSequences=ImmutableLookupMap.withEntry(accessSequences,value.access().client(),value.operation().sequence());
             }
@@ -208,7 +218,14 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             case ResourceStockChange.Observed value -> {
                 var retained=pending.get(value.request().access().client());
                 if(retained==null || !retained.accepts(value))throw new IllegalArgumentException("resource outcome changed its request, native identity or resolved result");
-                if(value.outcome()==ResourceStockChange.Outcome.APPLIED)nextResources=applyObserved(value);
+                if(value.outcome()==ResourceStockChange.Outcome.APPLIED) {
+                    nextResources=applyObserved(value);
+                    var order = ResourceAllocationState.transfer(value.request());
+                    if (order != null) {
+                        var loaded = ResourceConsumptionClaims.loaded(nextResources, nextAllocations, value.request().access(), order);
+                        nextResources = loaded.resources(); nextAllocations = loaded.allocations();
+                    }
+                }
                 nextPending=ImmutableLookupMap.withEntry(pending,value.request().access().client(),new Pending(retained.request(),Optional.of(value)));
             }
             case ResourceStockChange.Closed value -> {
@@ -236,6 +253,10 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                             || slot(prior.request()).equals(new ActorSlot(value.actor().id(), value.slot()))))
                     throw new IllegalArgumentException("COLD stock consequence has stale access, sequence or competing effects");
                 nextResources = value.apply(resources, sources);
+                if (value instanceof ResourceStockColdChange.Transfer transfer) {
+                    var loaded = ResourceConsumptionClaims.loaded(nextResources, nextAllocations, transfer.access(), transfer.order());
+                    nextResources = loaded.resources(); nextAllocations = loaded.allocations();
+                }
                 nextSequences = ImmutableLookupMap.withEntry(operationSequences, requester, value.operation().sequence());
                 nextCold = ImmutableLookupMap.withEntry(cold, value.access().client(), value);
             }
@@ -275,8 +296,21 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                     nextResources=observed.request().effect().apply(owner,resources);
             }
         }
-        return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,
+        var successor = new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,
                 nextExtractions,nextCargo,mobile,nextAllocations);
+        if (nextAllocations.plan().isEmpty()) return successor;
+        var reconciled = ResourceConsumptionClaims.reconcile(owner, nextResources, nextAllocations,
+                nextAllocations.plan().orElseThrow(), nextSources, successor::consumptionBusy, false);
+        if (reconciled.resources() == nextResources && reconciled.allocations() == nextAllocations) return successor;
+        return new ResourceStockState(owner, successor.revision(), reconciled.resources(), nextSources, controllers, nextAccess,
+                nextAccessSequences, nextSequences, nextPending, nextClosed, nextUnattempted, nextCold, nextStationUses,
+                nextNative, nextExtractions, nextCargo, mobile, reconciled.allocations());
+    }
+    private boolean consumptionBusy(SubjectId account) {
+        if (!nativeEffects.available(Set.of(account)) || pending.values().stream().anyMatch(value -> value.request().accounts().contains(account))) return true;
+        var retained = resources.accounts().get(account);
+        return retained != null && retained.custody() instanceof ResourceCustody.Container container
+                && Optional.ofNullable(sources.containers().get(container.containerId())).filter(ResourceStockSource::available).isEmpty();
     }
     public long sequence(ResourceStockChange.Prepared request){return operationSequences.getOrDefault(Requester.of(request),0L);}
     public ResourceStockNativeChange.Prepared prepareNative(UUID intentId,ResourceStockNativeEffect effect,String fingerprint,long expectedAdmission) {

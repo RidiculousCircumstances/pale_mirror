@@ -13,14 +13,21 @@ import java.util.*;
 public final class TradeMarketPricing {
     public record Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
             FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
-            ProcurementSelection.Departure departure) {
+            ProcurementSelection.Departure departure, Optional<Preparation> preparation) {
         public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
                 FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires) {
             this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires,
                     ProcurementSelection.Departure.READY);
         }
+        public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
+                FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
+                ProcurementSelection.Departure departure) {
+            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+        }
         public Offer {
-            Objects.requireNonNull(departure);
+            Objects.requireNonNull(departure); Objects.requireNonNull(preparation);
+            if (preparation.filter(value -> !value.consumption().consumer().subject().equals(organizer) || !value.consumption().justification().equals(reference)).isPresent())
+                throw new IllegalArgumentException("trade preparation changed its organizer or quote");
             Objects.requireNonNull(reference); Objects.requireNonNull(buyer); Objects.requireNonNull(seller); Objects.requireNonNull(organizer);
             Objects.requireNonNull(item); Objects.requireNonNull(goods); Objects.requireNonNull(delivery);
             if (buyer.equals(seller) || !organizer.equals(collection ? buyer : seller) || item.isBlank() || quantity < 1
@@ -34,12 +41,19 @@ public final class TradeMarketPricing {
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
                     goods.raw(), goods.raw(), deliveryTicks, expense, cashFreight());
         }
+        public Offer preparing(ResourceConsumptionCommitment consumption, long deadline) {
+            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
+                    Optional.of(new Preparation(consumption, deadline)));
+        }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
-        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure); }
+        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,
                 Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), departure); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
                 delivery.workerTicks(), 1, departure); }
+    }
+    public record Preparation(ResourceConsumptionCommitment consumption, long deadline) {
+        public Preparation { Objects.requireNonNull(consumption); if (deadline < 0) throw new IllegalArgumentException("negative trade need deadline"); }
     }
     /** A provisioned lane and a current bid for future crop output. It
      * cannot be used as a stock-backed purchase or counted as incoming. */

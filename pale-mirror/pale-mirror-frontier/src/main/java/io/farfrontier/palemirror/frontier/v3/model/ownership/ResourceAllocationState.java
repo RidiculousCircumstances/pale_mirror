@@ -9,11 +9,18 @@ import java.util.*;
  * Native admission spends permission before execution; its retained request
  * remains authoritative through observation even if the plan changes. */
 public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
-        Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned, Set<SubjectId> shortfalls) {
+        Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned, Set<SubjectId> shortfalls,
+        Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions) {
+    public ResourceAllocationState(Optional<SettlementProductionPlan> plan, Map<EconomicResourceUse, Long> remaining,
+            Map<String, Long> unassigned, Set<SubjectId> shortfalls) {
+        this(plan, remaining, unassigned, shortfalls, Map.of());
+    }
     public ResourceAllocationState {
+        consumptions = Map.copyOf(consumptions);
         Objects.requireNonNull(plan); remaining = Map.copyOf(remaining); unassigned = Map.copyOf(unassigned);
         shortfalls = Set.copyOf(shortfalls);
-        if (remaining.size() > 8192 || unassigned.size() > 256 || shortfalls.size() > 4096
+        if (consumptions.size() > 4096 || consumptions.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().use().consumer()))
+                || remaining.size() > 8192 || unassigned.size() > 256 || shortfalls.size() > 4096
                 || remaining.values().stream().anyMatch(value -> value < 0)
                 || unassigned.values().stream().anyMatch(value -> value < 0)
                 || plan.isEmpty() && (!remaining.isEmpty() || !unassigned.isEmpty() || !shortfalls.isEmpty()))
@@ -73,9 +80,12 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         return releasesStationInputs(new CanonicalOwnerId(stock.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.spec().id()));
     }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
+        return admit(stock, decision, stock.resources());
+    }
+    ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision, FungibleResourceLedger resources) {
         if (!stock.owner().world().equals(decision.owner().world()) || !stock.owner().subject().equals(decision.owner().subject()) || decision.sequence() <= sequence())
             throw new IllegalArgumentException("economic allocation lost its settlement or predecessor");
-        var budget = new Budget(stock, decision.stores(), decision.managedItems());
+        var budget = new Budget(stock, resources, decision.stores(), decision.managedItems());
         var steps = new HashMap<SubjectId, SettlementProductionPlan.Step>();
         decision.steps().forEach(step -> steps.put(step.id(), step));
         var shortfalls = new HashSet<SubjectId>();
@@ -83,7 +93,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
             if (shortfalls.contains(group.step())) continue;
             if (!budget.assign(steps.get(group.step()), group) && group.required()) shortfalls.add(group.step());
         }
-        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls);
+        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls, consumptions);
     }
 
     /** Actual warehouse residue after commitments, shared by planning and confirmation. */
@@ -94,8 +104,11 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         private final Map<EconomicResourceUse, Long> pending = new HashMap<>();
 
         Budget(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+            this(stock, stock.resources(), stores, managed);
+        }
+        Budget(ResourceStockState stock, FungibleResourceLedger resources, Set<SubjectId> stores, Set<String> managed) {
             this.stock = stock;
-            free = stored(stock, stores, managed);
+            free = stored(resources, stock.owner().subject(), stores, managed);
             // An unobserved native TAKE still appears in the ledger. Its units
             // are unavailable to other work but already cover its own target.
             for (var retained : stock.pending().values()) {
@@ -171,10 +184,10 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (quantity < 1 || available(kind, use) < quantity) throw new IllegalArgumentException("ECONOMIC_ALLOCATION_REQUIRED " + kind);
         if (use.isPresent()) {
             var next = new HashMap<>(remaining); next.put(use.orElseThrow(), next.get(use.orElseThrow()) - quantity);
-            return new ResourceAllocationState(plan, next, unassigned, shortfalls);
+            return new ResourceAllocationState(plan, next, unassigned, shortfalls, consumptions);
         }
         var next = new HashMap<>(unassigned); next.put(kind, next.get(kind) - quantity);
-        return new ResourceAllocationState(plan, remaining, next, shortfalls);
+        return new ResourceAllocationState(plan, remaining, next, shortfalls, consumptions);
     }
     public void require(StationStockUse use) {
         if (plan.isEmpty()) return;
@@ -192,13 +205,13 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder order) return order;
         return request instanceof ResourceStockSourceTransfer transfer ? transfer.order() : null;
     }
-    private static Map<String, Long> stored(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+    private static Map<String, Long> stored(FungibleResourceLedger resources, SubjectId owner, Set<SubjectId> stores, Set<String> managed) {
         var result = new TreeMap<String, Long>(); managed.forEach(kind -> result.put(kind, 0L));
-        for (var account : stock.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container
+        for (var account : resources.accounts().values()) if (account.custody() instanceof ResourceCustody.Container container
                 && warehouse(container) && stores.contains(container.containerId())) {
-            var kinds = account.lotQuantities().keySet().stream().map(id -> stock.resources().lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
+            var kinds = account.lotQuantities().keySet().stream().map(id -> resources.lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
             for (var kind : kinds) if (managed.contains(kind))
-                result.merge(kind, (long) stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), kind), Math::addExact);
+                result.merge(kind, (long) resources.unclaimedQuantity(account.id(), owner, kind), Math::addExact);
         }
         return result;
     }

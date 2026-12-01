@@ -59,7 +59,19 @@ final class FrontierV3OwnedSupplyPlanning {
             if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load");
         }
         ResourceStockState stock() { return read.state(); }
-        int available(SubjectId source) { return FungibleResourceCustodySupport.unclaimedQuantity(stock().resources(), source, home, itemKind, unavailable.getOrDefault(source, Map.of())); }
+        Optional<ResourceConsumptionCommitment> consumption() { return ResourceConsumptionPlanning.accepted(stock(), execution.activityOwnerId()); }
+        int available(SubjectId source) {
+            return consumption().map(value -> ResourceConsumptionPlanning.quantity(stock().resources(), value.use(), source, itemKind, unavailable.getOrDefault(source, Map.of())))
+                    .orElseGet(() -> FungibleResourceCustodySupport.unclaimedQuantity(stock().resources(), source, home, itemKind, unavailable.getOrDefault(source, Map.of())));
+        }
+        Optional<FungibleResourceCustodySupport.LotSelection> select(SubjectId source, int quantity) {
+            return consumption().isPresent() ? ResourceConsumptionPlanning.select(stock().resources(), consumption().orElseThrow().use(), source, itemKind, quantity, unavailable.getOrDefault(source, Map.of()))
+                    : FungibleResourceCustodySupport.selectAtAccount(stock().resources(), source, home, itemKind, quantity, unavailable.getOrDefault(source, Map.of()));
+        }
+        boolean usable(FungibleResourceCustodySupport.LotSelection selection) {
+            return consumption().isPresent() ? ResourceConsumptionPlanning.select(stock().resources(), consumption().orElseThrow().use(), selection.accountId(), itemKind, selection.quantity(), unavailable.getOrDefault(selection.accountId(), Map.of()))
+                    .filter(selection::equals).isPresent() : FungibleResourceCustodySupport.canUseUnclaimed(stock().resources(), selection, unavailable.getOrDefault(selection.accountId(), Map.of()));
+        }
     }
     record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint, long onwardEdges) { }
     record Result(Optional<Selection> selected, String gate, boolean complete) { }
@@ -162,8 +174,8 @@ final class FrontierV3OwnedSupplyPlanning {
                             - (held == null ? 0 : held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
                     int count = Math.min(room, Math.min(input.loadSize(), input.available(candidate.id())));
                     if (count < input.minimumLoad()) { currentAccount = null; continue; }
-                    load = FungibleResourceCustodySupport.selectAtAccount(resources, candidate.id(), input.home(), input.itemKind(), count, input.unavailable().getOrDefault(candidate.id(), Map.of())).orElse(null);
-                    if (load == null || !FungibleResourceCustodySupport.canUseUnclaimed(resources, load)) { load = null; currentAccount = null; continue; }
+                    load = input.select(candidate.id(), count).orElse(null);
+                    if (load == null || !input.usable(load)) { load = null; currentAccount = null; continue; }
                     var origin = endpoint(candidate);
                     contacts = origin instanceof ShipmentEndpoint.ProductionPort station
                             ? ProductionInteractionStations.potential(station.spec(), input.body().location().navigationProfile())
@@ -326,7 +338,7 @@ final class FrontierV3OwnedSupplyPlanning {
         return (current.refillExisting() || !current.stock().resources().accounts().containsKey(current.account()))
                 && account != null && ShipmentEndpointComposition.withdrawal(current.geometry().bootstrap(), source.container(), current.home(), portion.sourceCustody(), current.productionOutput()).isPresent()
                 && account.custody().equals(portion.sourceCustody()) && !current.read().supply().busy().contains(account.id())
-                && FungibleResourceCustodySupport.canUseUnclaimed(current.stock().resources(), new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()), current.unavailable().getOrDefault(account.id(), Map.of()))
+                && current.usable(new FungibleResourceCustodySupport.LotSelection(account.id(), portion.lotQuantities()))
                 && (current.attached().isPresent() ? current.attached().orElseThrow().equals(selection.order().actorSlot())
                     && current.stock().mobile().get(current.attached().orElseThrow().containerId()) != null
                     && current.stock().mobile().get(current.attached().orElseThrow().containerId()).actorId().equals(current.body().actorId())

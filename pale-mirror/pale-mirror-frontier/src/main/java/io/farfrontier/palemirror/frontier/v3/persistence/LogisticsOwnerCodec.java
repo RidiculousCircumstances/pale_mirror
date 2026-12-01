@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Bounded current-schema deliveries; physical custody is never copied here. */
 public final class LogisticsOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 4 * 1024 * 1024;
     private LogisticsOwnerCodec() { }
     public static byte[] snapshot(LogisticsOwnerState value) { return write(out -> state(out, value)); }
     public static LogisticsOwnerState snapshot(byte[] bytes) { return read(bytes, LogisticsOwnerCodec::state); }

@@ -43,7 +43,6 @@ final class FrontierV3OwnedGroupTrade {
     boolean tradeCommandPending() { return reply != null; }
     long priceRevision() { return planning.priceRevision(); }
     long productionPriceRevision(SubjectId home, long tick) { return planning.productionPriceRevision(home, tick); }
-    long provisionTarget(SubjectId dispatcher, long tick) { return planning.provisionTarget(dispatcher, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
     /** True means this continuation owns the trade adapter visit. */

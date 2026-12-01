@@ -1006,7 +1006,11 @@ final class FrontierV3SecurityOwners {
             }).onMessage(TradePublished.class, message -> {
                 var home = message.projection().state().owner().subject(); var handle = trades.get(home);
                 var priorJob = handle.state().flatMap(TradeOwnerState::job);
+                var priorGroup = handle.state().flatMap(TradeOwnerState::group).map(GroupTradeJob::proposal).flatMap(TransportJob::consumption);
                 handle.published(message.projection());
+                var groupConsumption = handle.state().flatMap(TradeOwnerState::group).map(GroupTradeJob::proposal).flatMap(TransportJob::consumption);
+                if (!priorGroup.equals(groupConsumption)) java.util.stream.Stream.concat(priorGroup.stream(), groupConsumption.stream())
+                        .map(value -> value.consumer().subject()).distinct().forEach(dispatcher -> bindings.economicClientReady(economies.get(dispatcher).owner));
                 bindings.nativeBodyChange(priorJob, handle.state().orElseThrow().job(), job -> List.of(job.actor()));
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(TransportPublished.class, message -> {
@@ -1021,6 +1025,7 @@ final class FrontierV3SecurityOwners {
                         : notifiedMissions.remove(dispatcher);
                 var priorPhase = Optional.ofNullable(notified).map(TransportJob::phase);
                 if (!priorPhase.equals(mission.map(TransportJob::phase))) {
+                    bindings.economicClientReady(economies.get(dispatcher).owner);
                     mission.or(() -> Optional.ofNullable(notified)).map(TransportJob::requester).ifPresent(bindings::economicClientReady);
                 }
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;

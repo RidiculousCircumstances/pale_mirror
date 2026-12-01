@@ -44,6 +44,24 @@ public final class ActivityTraceOwners {
         ActivityTrace.record(scope, null, "economic-allocation", ActivityTrace.Kind.EVENT, phase, "STOCK_CONFIRMED", sequence + "/" + reference,
                 -1, revision, "BOOKKEEPING", facts);
     }
+    public static void consumptions(ActivityTrace.Scope scope, ResourceStockState before, ResourceStockState after) {
+        if (!ActivityTrace.enabled(scope)) return;
+        var consumers = new HashSet<>(before.allocations().consumptions().keySet()); consumers.addAll(after.allocations().consumptions().keySet());
+        for (var consumer : consumers) {
+            var previous = before.allocations().consumptions().get(consumer); var current = after.allocations().consumptions().get(consumer);
+            int heldBefore = reserved(before, previous), held = reserved(after, current);
+            if (Objects.equals(previous, current) && heldBefore == held) continue;
+            var receipt = current == null ? previous : current;
+            ActivityTrace.record(scope, receipt.pending().map(ResourceConsumptionReceipt.Pending::execution).orElse(null), "economic-consumption", ActivityTrace.Kind.EVENT,
+                    current == null ? "WITHDRAWN" : receipt.pending().map(value -> value.applied() ? "LOADED" : "BORROWED").orElse("RESERVED"),
+                    "STOCK_CONFIRMED", receipt.use().id().value(), -1, after.revision(), "BOOKKEEPING",
+                    Map.of("quote", receipt.use().justification().value(), "consumer", consumer.toString(), "reserved", held,
+                        "loaded", receipt.loaded(), "pending", receipt.pending().isPresent()));
+        }
+    }
+    private static int reserved(ResourceStockState stock, ResourceConsumptionReceipt receipt) {
+        return receipt == null ? 0 : receipt.reservations().keySet().stream().map(stock.resources().claims()::get).filter(Objects::nonNull).mapToInt(ClaimAllocation::quantity).sum();
+    }
     public static void authority(UUID incarnation, ResidentAuthorityState state) {
         if (!ActivityTrace.enabled(incarnation) || state.profile().isEmpty()) return;
         var scope = new ActivityTrace.Scope(incarnation, state.owner().world(), state.profile().orElseThrow().settlementId());

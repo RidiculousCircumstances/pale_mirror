@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisioning;
 import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
@@ -306,6 +307,20 @@ final class FrontierV3OwnedTransport {
             }
             if (job.travelling() && job.group().journey().isEmpty() && planning.unavailable(job, members, environment.geometry()))
                 input = input.withUnavailableJourney();
+            if (job.phase() == TransportJob.Phase.ASSEMBLING) {
+                var household = bindings.activities().get(owner.owner.subject()).state();
+                if (household.isPresent()) {
+                    var required = new HashMap<SubjectId, Integer>(); var life = bootstrap.ruleset().residentLife();
+                    for (var actor : job.provisions().members().keySet()) if (members.get(actor).authority().alive()) {
+                        var nutrition = household.orElseThrow().people().get(actor).nutrition();
+                        var profile = members.get(actor).authority().profile().orElseThrow();
+                        int metabolism = profile.characteristics().effectiveMetabolismPermille(level.getGameTime());
+                        int satiety = nutrition.accrueThrough(Math.max(level.getGameTime(), nutrition.lastEvaluatedTick()), life, metabolism).satietyUnits();
+                        required.put(actor, ExpeditionProvisioning.requiredFoodItems(job.provisions().durationTicks(), satiety, metabolism, life.foods().require(job.provisions().foodKind()), life));
+                    }
+                    input = input.withDeparture(new TransportReview.Departure(job.id(), required));
+                }
+            }
             owner.input = input;
             trace(level, state);
             var submitted = input;

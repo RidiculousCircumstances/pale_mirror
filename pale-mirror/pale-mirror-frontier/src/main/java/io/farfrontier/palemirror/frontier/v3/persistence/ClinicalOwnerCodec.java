@@ -10,7 +10,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Current clinical checkpoint. No global-world/legacy clinical engine is retained. */
 public final class ClinicalOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
     private ClinicalOwnerCodec() { }
     public static byte[] snapshot(ClinicalOwnerState value) { return write(out -> state(out, value)); }
     public static ClinicalOwnerState snapshot(byte[] bytes) { return read(bytes, ClinicalOwnerCodec::state); }

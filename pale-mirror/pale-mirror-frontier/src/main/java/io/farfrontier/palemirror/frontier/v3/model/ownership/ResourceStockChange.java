@@ -23,12 +23,20 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
 
     /** A role owner authorizes this exact client/execution; it does not reserve any physical stock yet. */
     record Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client,
-            ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse) implements ResourceStockChange {
+            ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse,
+            java.util.Optional<ResourceConsumptionCommitment.Slice> consumption) implements ResourceStockChange {
+        public Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client,
+                ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse) {
+            this(target, operation, client, activity, economicUse, java.util.Optional.empty());
+        }
         public Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client, ResidentAuthorityState.Grant activity) {
             this(target, operation, client, activity, java.util.Optional.empty());
         }
         public Borrow {
-            economicUse = Objects.requireNonNull(economicUse);
+            economicUse = Objects.requireNonNull(economicUse); consumption = Objects.requireNonNull(consumption);
+            if (consumption.filter(value -> !value.use().consumer().equals(client)
+                    || !value.use().id().equals(activity.execution().activityOwnerId())).isPresent())
+                throw new IllegalArgumentException("consumer loan names another admitted activity");
             if (economicUse.filter(use -> !use.producer().world().equals(target.world())).isPresent())
                 throw new IllegalArgumentException("economic use belongs to another world");
             addressed(target, operation); Objects.requireNonNull(client); Objects.requireNonNull(activity);

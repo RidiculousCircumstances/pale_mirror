@@ -17,26 +17,59 @@ import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
 /** Composition of domain work needs, over immutable independent-owner publications.
  * Called by existing preparation slices, never by a native mutation callback. */
 final class FrontierV3OwnedManufacturing {
+    static List<ResourceConsumptionCommitment> activeConsumptions(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+        var transport = bindings.transports().get(home).state().flatMap(TransportOwnerState::job);
+        if (transport.isPresent()) return switch (transport.orElseThrow().phase()) {
+            case CANCELLING, RELEASING, COMPLETE, LOST -> List.of();
+            default -> transport.orElseThrow().consumption().stream().toList();
+        };
+        // Preserve the same intent between the buyer's accepted contract and
+        // publication by transport. Neither publication grants stock or crew.
+        return bindings.trades().values().stream().flatMap(value -> value.state().stream()).flatMap(value -> value.group().stream())
+                .filter(value -> value.proposal().controller().subject().equals(home)
+                    && (value.phase() == GroupTradeJob.Phase.RESERVING_TRANSPORT || value.phase() == GroupTradeJob.Phase.FUNDING
+                        || value.phase() == GroupTradeJob.Phase.CONSENT || value.phase() == GroupTradeJob.Phase.DISPATCHING))
+                .flatMap(value -> value.proposal().consumption().stream()).distinct().toList();
+    }
     /** Immutable market publications captured on the native thread. Offer
      * qualification remains in the existing off-thread preparation. */
     record Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
             List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
-            long tick, int switchingSavings, long labour, long provisionTarget) {
-        Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); }
-        Object basis() { return List.of(cash, receivables, revisions, provisionTarget); }
+            long tick, int switchingSavings, long labour, List<ResourceConsumptionCommitment> activeConsumptions) {
+        Market { revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
+        Object basis() { return List.of(cash, receivables, revisions, activeConsumptions); }
         OwnedProductionDemand.Result calculate(Input input) {
             // sourcingOffers consumes purchases for this home only. Filter
             // before its empty check: a foreign offer must not trigger this
             // home's additional no-market portfolio solve.
-            var offered = prices.stream().flatMap(value -> value.get().stream())
-                    .filter(offer -> offer.buyer().equals(input.home())).toList();
+            var all = prices.stream().flatMap(value -> value.get().stream()).toList();
+            var offered = all.stream().filter(offer -> offer.buyer().equals(input.home())).toList();
+            var consumptions = new ArrayList<>(activeConsumptions);
+            if (consumptions.isEmpty()) {
+                var preparing = all.stream().filter(offer -> offer.organizer().equals(input.home()) && offer.preparation().isPresent()).toList();
+                var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream()).map(ResourceConsumptionCommitment::use).toList();
+                // Keep a still-qualified chosen trip through partial accrual. A
+                // cheaper unrelated minimum-food quote must not reset its food.
+                var selected = preparing.stream().filter(offer -> previous.contains(offer.preparation().orElseThrow().consumption().use())).findFirst()
+                        .or(() -> preparing.stream().min(Comparator.comparingLong((TradeMarketPricing.Offer offer) -> offer.preparation().orElseThrow().deadline())
+                            .thenComparingLong(offer -> Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour)))
+                            .thenComparing(TradeMarketPricing.Offer::reference)));
+                selected.ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
+            }
+            long provisionTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
             var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
                     : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
                             input.home(), offered, input.rules().production().fuels(), labour, tick);
             return input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources),
-                    exports, provisionTarget, OptionalLong.of(receivables));
+                    exports, provisionTarget, OptionalLong.of(receivables)).consumptions(consumptions);
+        }
+        private static int uncovered(ResourceStockState stock, ResourceConsumptionCommitment value) {
+            var receipt = stock.allocations().consumptions().get(value.consumer());
+            if (receipt == null || !receipt.use().equals(value.use())) return value.quantity();
+            int held = receipt.reservations().keySet().stream().map(stock.resources().claims()::get).filter(Objects::nonNull).mapToInt(ClaimAllocation::quantity).sum();
+            return Math.max(0, value.quantity() - receipt.covered() - held);
         }
     }
     record Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,

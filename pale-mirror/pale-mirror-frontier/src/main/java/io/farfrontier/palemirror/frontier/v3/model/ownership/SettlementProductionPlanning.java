@@ -202,7 +202,7 @@ public final class SettlementProductionPlanning {
         executable.stream().filter(step -> ready.contains(step.id())
                 && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
-                warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups());
+                warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions());
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port

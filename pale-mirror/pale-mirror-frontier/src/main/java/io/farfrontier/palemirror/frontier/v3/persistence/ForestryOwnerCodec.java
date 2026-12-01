@@ -12,7 +12,7 @@ import java.util.*;
 /** Current independent forest schema; shares tree generation/mask codecs, never
  * imports the old whole-world forestry-work map or reconstructs missing logs. */
 public final class ForestryOwnerCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 16 * 1024 * 1024;
     private ForestryOwnerCodec() { }
     public static byte[] snapshot(ForestryOwnerState state) {
         return write(out -> {

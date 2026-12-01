@@ -23,6 +23,8 @@ final class SettlementProductionPlanCodec {
             quantities(out, step.fuels()); out.writeBoolean(step.preferredFuel().isPresent()); if (step.preferredFuel().isPresent()) out.writeUTF(step.preferredFuel().orElseThrow());
             out.writeLong(step.heat()); out.writeLong(step.currentHeat()); quantities(out, step.dependencies());
         }
+        out.writeInt(value.consumptions().size());
+        for (var consumption : value.consumptions()) consumption(out, consumption);
         SupplyPlanCodec.write(out, value.supply()); quantities(out, value.targets());
         quantities(out, value.shortfalls());
         out.writeInt(value.chain().size());
@@ -49,13 +51,15 @@ final class SettlementProductionPlanCodec {
             var fuels = quantities(in); var preferred = in.readBoolean() ? Optional.of(in.readUTF()) : Optional.<String>empty();
             steps.add(new SettlementProductionPlan.Step(id, producer, recipe, phase, input, fuel, materials, preparation, fuels, preferred, in.readLong(), in.readLong(), quantities(in)));
         }
+        var consumptions = new ArrayList<ResourceConsumptionCommitment>();
+        for (int i = 0, n = count(in, 256); i < n; i++) consumptions.add(consumption(in));
         var supply = SupplyPlanCodec.read(in); var targets = quantities(in);
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
         var allocations = new ArrayList<SettlementProductionPlan.Allocation>();
         for (int i = 0, n = count(in, 8192); i < n; i++)
             allocations.add(new SettlementProductionPlan.Allocation(new SubjectId(in.readUTF()), in.readBoolean(), quantities(in), quantities(in)));
-        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations);
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
         out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());
@@ -71,6 +75,19 @@ final class SettlementProductionPlanCodec {
         quantities(out, value.unassigned());
         out.writeInt(value.shortfalls().size());
         for (var step : new TreeSet<>(value.shortfalls())) out.writeUTF(step.value());
+        out.writeInt(value.consumptions().size());
+        for (var entry : value.consumptions().entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator.comparing(Object::toString))).toList()) {
+            ResidentAuthorityCodec.owner(out, entry.getKey()); var receipt = entry.getValue();
+            consumptionUse(out, receipt.use()); out.writeInt(receipt.loadedAccounts().size());
+            for (var loaded : new TreeMap<>(receipt.loadedAccounts()).entrySet()) { out.writeUTF(loaded.getKey().value()); out.writeInt(loaded.getValue()); }
+            out.writeInt(receipt.reservations().size());
+            for (var ref : new TreeMap<>(receipt.reservations()).entrySet()) { out.writeUTF(ref.getKey().value()); out.writeUTF(ref.getValue().value()); }
+            out.writeBoolean(receipt.pending().isPresent());
+            if (receipt.pending().isPresent()) {
+                var pending = receipt.pending().orElseThrow(); consumptionSlice(out, pending.slice());
+                ActorExecutionStateCodec.writeId(out, pending.execution()); out.writeBoolean(pending.applied());
+            }
+        }
     }
     static ResourceAllocationState assignments(DataInputStream in) throws IOException {
         var plan = in.readBoolean() ? Optional.of(plan(in)) : Optional.<SettlementProductionPlan>empty();
@@ -78,7 +95,44 @@ final class SettlementProductionPlanCodec {
         var unassigned = quantities(in);
         var shortfalls = new HashSet<SubjectId>();
         for (int i = 0, n = count(in, 4096); i < n; i++) if (!shortfalls.add(new SubjectId(in.readUTF()))) throw new IOException("duplicate stock shortfall");
-        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls);
+        var receipts = new HashMap<CanonicalOwnerId, ResourceConsumptionReceipt>();
+        for (int i = 0, n = count(in, 4096); i < n; i++) {
+            var owner = ResidentAuthorityCodec.owner(in); var use = consumptionUse(in);
+            var loaded = new HashMap<SubjectId, Integer>();
+            for (int j = 0, m = count(in, 4096); j < m; j++) unique(loaded, new SubjectId(in.readUTF()), in.readInt());
+            var refs = new HashMap<SubjectId, SubjectId>();
+            for (int j = 0, m = count(in, 4096); j < m; j++) unique(refs, new SubjectId(in.readUTF()), new SubjectId(in.readUTF()));
+            var pending = in.readBoolean() ? Optional.of(new ResourceConsumptionReceipt.Pending(consumptionSlice(in), ActorExecutionStateCodec.readId(in), in.readBoolean()))
+                    : Optional.<ResourceConsumptionReceipt.Pending>empty();
+            unique(receipts, owner, new ResourceConsumptionReceipt(use, loaded, refs, pending));
+        }
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, receipts);
+    }
+    static void consumptionUse(DataOutputStream out, ResourceConsumptionCommitment.Use value) throws IOException {
+        out.writeUTF(value.id().value()); out.writeUTF(value.justification().value()); ResidentAuthorityCodec.owner(out, value.consumer());
+    }
+    static ResourceConsumptionCommitment.Use consumptionUse(DataInputStream in) throws IOException {
+        return new ResourceConsumptionCommitment.Use(new SubjectId(in.readUTF()), new SubjectId(in.readUTF()), ResidentAuthorityCodec.owner(in));
+    }
+    static void consumption(DataOutputStream out, ResourceConsumptionCommitment value) throws IOException {
+        consumptionUse(out, value.use()); out.writeUTF(value.item()); out.writeInt(value.quantity()); out.writeUTF(value.executionPurpose().name());
+        out.writeInt(value.sources().size());
+        for (var source : value.sources().stream().sorted(Comparator.comparing(Object::toString)).toList()) FungibleResourceStateCodec.writeResourceCustody(out, source);
+    }
+    static ResourceConsumptionCommitment consumption(DataInputStream in) throws IOException {
+        var use = consumptionUse(in); var item = in.readUTF(); int quantity = in.readInt(); var purpose = ClaimPurpose.valueOf(in.readUTF());
+        var sources = new HashSet<ResourceCustody.Container>();
+        for (int i = 0, n = count(in, 4096); i < n; i++) if (!sources.add(container(in))) throw new IOException("duplicate consumer source");
+        return new ResourceConsumptionCommitment(use.id(), use.justification(), use.consumer(), item, quantity, sources, purpose);
+    }
+    static void consumptionSlice(DataOutputStream out, ResourceConsumptionCommitment.Slice value) throws IOException {
+        consumptionUse(out, value.use()); out.writeUTF(value.account().value()); out.writeUTF(value.reservation().value()); out.writeUTF(value.executionClaim().value());
+        out.writeInt(value.lots().size()); for (var entry : new TreeMap<>(value.lots()).entrySet()) { out.writeUTF(entry.getKey().value()); out.writeInt(entry.getValue()); }
+    }
+    static ResourceConsumptionCommitment.Slice consumptionSlice(DataInputStream in) throws IOException {
+        var use = consumptionUse(in); var account = new SubjectId(in.readUTF()); var reservation = new SubjectId(in.readUTF()); var execution = new SubjectId(in.readUTF());
+        var lots = new HashMap<SubjectId, Integer>(); for (int i = 0, n = count(in, 64); i < n; i++) unique(lots, new SubjectId(in.readUTF()), in.readInt());
+        return new ResourceConsumptionCommitment.Slice(use, account, reservation, execution, lots);
     }
     private static ResourceCustody.Container container(DataInputStream in) throws IOException {
         if (!(FungibleResourceStateCodec.readResourceCustody(in) instanceof ResourceCustody.Container value)) throw new IOException("economic endpoint must be a container");

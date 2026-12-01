@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.id;
 
 /** Current checkpoint mission schema; reused group, custody and fleet grammars. */
 public final class TransportOwnerCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 6, MAX_BYTES = 4 * 1024 * 1024;
     private TransportOwnerCodec() { }
     public static byte[] snapshot(TransportOwnerState value) { return write(out -> state(out, value)); }
     public static TransportOwnerState snapshot(byte[] bytes) { return read(bytes, TransportOwnerCodec::state); }
@@ -59,6 +59,7 @@ public final class TransportOwnerCodec {
             var purchase = value.purchase().orElseThrow(); TradeOwnerCodec.agreement(out, purchase.agreement()); ResourceCargoCodec.permit(out, purchase.permit());
             ResourceItemOrderCodec.writeClaimed(out, purchase.take()); out.writeByte(purchase.phase().tag()); out.writeLong(purchase.spentBefore()); out.writeLong(purchase.reviewedAt());
         }
+        out.writeBoolean(value.consumption().isPresent()); if (value.consumption().isPresent()) SettlementProductionPlanCodec.consumption(out, value.consumption().orElseThrow());
         out.writeByte(value.phase().tag()); out.writeInt(value.item()); out.writeLong(value.transition());
     }
     public static TransportJob job(DataInputStream in) throws IOException {
@@ -101,8 +102,9 @@ public final class TransportOwnerCodec {
             if (!(instruction instanceof ActorContainerItemOrder take)) throw new IOException("road purchase lost its physical take");
             purchase = Optional.of(new TransportPurchase(agreement, permit, take, TransportPurchase.Phase.require(in.readUnsignedByte()), in.readLong(), in.readLong()));
         }
+        var consumption = in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.consumption(in)) : Optional.<ResourceConsumptionCommitment>empty();
         return new TransportJob(id, requester, request, itinerary, group, admissions, releases, asset, home, source, destination, plan, orders, cargo, slots,
-                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers, rest, purchase);
+                TransportJob.Phase.require(in.readUnsignedByte()), in.readInt(), in.readLong(), replacements, receivers, rest, purchase, consumption);
     }
     private static void plan(DataOutputStream out, ExpeditionProvisioning.Plan value) throws IOException {
         out.writeUTF(value.foodKind()); out.writeLong(value.durationTicks()); out.writeInt(value.members().size());

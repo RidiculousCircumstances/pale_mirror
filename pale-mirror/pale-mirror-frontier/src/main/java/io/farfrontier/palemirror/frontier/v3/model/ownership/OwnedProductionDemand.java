@@ -45,13 +45,21 @@ public final class OwnedProductionDemand {
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions) {
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
                 List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets) {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, Map.of());
         }
-        public Result { capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
+        public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
+                List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
+                List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets, Map<String, Set<String>> capacityRestoration) {
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, List.of());
+        }
+        public Result consumptions(List<ResourceConsumptionCommitment> values) {
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values);
+        }
+        public Result { consumptions = List.copyOf(consumptions); capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation); requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked); toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain); }
     }
     /** Explicit arrivals for activity-owned cargo. Only the accepting store makes it available. */
     public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) {

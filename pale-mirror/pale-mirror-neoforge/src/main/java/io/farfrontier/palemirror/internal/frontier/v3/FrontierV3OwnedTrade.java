@@ -44,7 +44,7 @@ final class FrontierV3OwnedTrade {
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                homes.stream().mapToLong(value -> value.group.provisionTarget(home, tick)).max().orElse(0));
+                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     private final class Home {

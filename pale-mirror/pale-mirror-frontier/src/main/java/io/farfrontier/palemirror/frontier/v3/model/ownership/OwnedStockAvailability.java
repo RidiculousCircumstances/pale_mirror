@@ -21,6 +21,11 @@ public final class OwnedStockAvailability {
             SubjectId home, FungibleResourceLedger resources,
             Collection<ContainerRecord> containers, String item, boolean productionOutput,
             Map<SubjectId, Map<SubjectId, Integer>> unavailable) {
+        return withdrawable(bootstrap, home, resources, containers, item, productionOutput, unavailable, Optional.empty());
+    }
+    public static List<ResourceStorageSelection.Source> withdrawable(FrontierBootstrap bootstrap,
+            SubjectId home, FungibleResourceLedger resources, Collection<ContainerRecord> containers, String item, boolean productionOutput,
+            Map<SubjectId, Map<SubjectId, Integer>> unavailable, Optional<ResourceConsumptionCommitment.Use> consumer) {
         var endpoints = new HashMap<ResourceCustody, ShipmentEndpoint>();
         for (var container : containers) {
             var custodies = new ArrayList<ResourceCustody>();
@@ -33,7 +38,8 @@ public final class OwnedStockAvailability {
         for (var account : resources.accounts().values()) {
             var endpoint = endpoints.get(account.custody());
             if (endpoint == null) continue;
-            int quantity = FungibleResourceCustodySupport.unclaimedQuantity(resources, account.id(), home, item, unavailable.getOrDefault(account.id(), Map.of()));
+            int quantity = consumer.map(use -> ResourceConsumptionPlanning.quantity(resources, use, account.id(), item, unavailable.getOrDefault(account.id(), Map.of())))
+                    .orElseGet(() -> FungibleResourceCustodySupport.unclaimedQuantity(resources, account.id(), home, item, unavailable.getOrDefault(account.id(), Map.of())));
             if (quantity > 0) sources.add(new ResourceStorageSelection.Source(endpoint, account.id(), quantity));
         }
         return List.copyOf(sources);

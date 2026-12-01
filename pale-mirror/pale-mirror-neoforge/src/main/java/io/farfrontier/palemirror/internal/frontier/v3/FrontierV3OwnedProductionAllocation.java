@@ -17,12 +17,12 @@ final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.DeliveryCommitment> deliveries) {
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
-                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries);
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries) && consumptions.equals(other.consumptions);
         }
     }
     private final class Home {
@@ -70,7 +70,9 @@ final class FrontierV3OwnedProductionAllocation {
             var selected = home.preparing.join(); home.preparing = null;
             if (selected.isEmpty()) return;
             var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
-            if (!home.preparedBasis.deliveries().equals(SettlementProductionPlanning.deliveryCommitments(couriers))) {
+            var actualConsumptions = FrontierV3OwnedManufacturing.activeConsumptions(bindings, home.id);
+            if (!home.preparedBasis.consumptions().equals(actualConsumptions)
+                    || !home.preparedBasis.deliveries().equals(SettlementProductionPlanning.deliveryCommitments(couriers))) {
                 // An old absence cannot revoke a newly accepted/loaded delivery.
                 // Revisit only this home's preparation, not a world revision.
                 home.acceptedBasis = null; home.nextAudit = 0;
@@ -106,7 +108,7 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers));
+                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions());
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
                 && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
         home.preparedBasis = basis;

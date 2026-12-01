@@ -13,7 +13,7 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
         Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
         ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
-        Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers, Optional<TransportRest> rest, Optional<TransportPurchase> purchase) {
+        Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers, Optional<TransportRest> rest, Optional<TransportPurchase> purchase, Optional<ResourceConsumptionCommitment> consumption) {
     public TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId requestId, TransportOrganization.Itinerary itinerary,
             UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
             Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
@@ -21,6 +21,15 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
             Phase phase, int item, long transition) {
         this(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions, supplyOrders, cargo, cargoSlots,
                 phase, item, transition, Map.of(), Map.of(), Optional.empty(), Optional.empty());
+    }
+    public TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId requestId, TransportOrganization.Itinerary itinerary,
+            UnitGroup group, Map<SubjectId, ResidentAuthorityChange.Acquire> admissions, Map<SubjectId, ResidentAuthorityChange.Release> releases,
+            Optional<TransportAsset> asset, SurfaceAnchor home, SurfaceAnchor source, SurfaceAnchor destination,
+            ExpeditionProvisioning.Plan provisions, List<ActorContainerItemOrder> supplyOrders, List<ResourceCargoPermit> cargo, Map<SubjectId, ActorItemSlot> cargoSlots,
+            Phase phase, int item, long transition, Map<Integer, ActorContainerItemOrder> provisionUpdates, Map<SubjectId, ShipmentEndpoint> receivers,
+            Optional<TransportRest> rest, Optional<TransportPurchase> purchase) {
+        this(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions, supplyOrders, cargo, cargoSlots,
+                phase, item, transition, provisionUpdates, receivers, rest, purchase, Optional.empty());
     }
     public enum Phase {
         ADMITTING(1), PROVISIONING(2), ASSEMBLING(3), TO_SOURCE(4), RESERVING(5), TAKE(6), EXPORTING(7), IMPORTING(8), ACKNOWLEDGING(9),
@@ -32,7 +41,7 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         Objects.requireNonNull(id); Objects.requireNonNull(requester); Objects.requireNonNull(requestId); Objects.requireNonNull(itinerary); Objects.requireNonNull(group);
         admissions = Map.copyOf(admissions); releases = Map.copyOf(releases); Objects.requireNonNull(asset); Objects.requireNonNull(home); Objects.requireNonNull(source); Objects.requireNonNull(destination);
         Objects.requireNonNull(provisions); supplyOrders = List.copyOf(supplyOrders); cargo = List.copyOf(cargo); cargoSlots = Map.copyOf(cargoSlots); Objects.requireNonNull(phase);
-        provisionUpdates = Map.copyOf(provisionUpdates); receivers = Map.copyOf(receivers); Objects.requireNonNull(rest); Objects.requireNonNull(purchase);
+        provisionUpdates = Map.copyOf(provisionUpdates); receivers = Map.copyOf(receivers); Objects.requireNonNull(rest); Objects.requireNonNull(purchase); Objects.requireNonNull(consumption);
         if (rest.isPresent() && purchase.filter(TransportPurchase::active).isPresent()) throw new IllegalArgumentException("transport cannot use two provision contacts");
         if ((phase == Phase.COMPLETE || phase == Phase.LOST) && purchase.filter(TransportPurchase::active).isPresent())
             throw new IllegalArgumentException("terminal transport still owns a provisions obligation");
@@ -51,6 +60,9 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
                 || asset.filter(value -> !roster.contains(value.actorId()) || !value.missionId().equals(Optional.of(id))).isPresent())
             throw new IllegalArgumentException("transport mission lost its exact home, roster, provisions or parcel manifest");
         var grants = admissions; var permittedAsset = asset;
+        if (consumption.filter(value -> !value.id().equals(id) || !value.consumer().equals(controllerOf(grants))
+                || value.quantity() != provisions.foodToLoad() || !value.item().equals(provisions.foodKind()) || value.executionPurpose() != ClaimPurpose.EXPEDITION_SUPPLY).isPresent())
+            throw new IllegalArgumentException("transport changed its accepted economic consumption");
         purchase.ifPresent(value -> value.require(id, controllerOf(grants), provisions));
         for (var member : group.members()) if (member.activityKind() != ActorActivityKind.GROUP_MEMBER || !member.activityOwnerId().equals(id))
             throw new IllegalArgumentException("transport member lost its declared group activity");
@@ -118,7 +130,7 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
     private TransportJob copy(UnitGroup nextGroup, Map<SubjectId, ResidentAuthorityChange.Acquire> requests, Map<SubjectId, ResidentAuthorityChange.Release> closing,
             List<ResourceCargoPermit> manifest, Phase next, int cursor) {
         return new TransportJob(id, requester, requestId, itinerary, nextGroup, requests, closing, asset, home, source, destination,
-                provisions, supplyOrders, manifest, cargoSlots, next, cursor, Math.incrementExact(transition), provisionUpdates, receivers, next == phase ? rest : Optional.empty(), purchase);
+                provisions, supplyOrders, manifest, cargoSlots, next, cursor, Math.incrementExact(transition), provisionUpdates, receivers, next == phase ? rest : Optional.empty(), purchase, consumption);
     }
     /** Original declarations remain the dispatch identity; these are the currently
      * accepted physical allocations and contacts. */
@@ -146,25 +158,29 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         if (phase != Phase.PROVISIONING || item >= supplyOrders.size()) throw new IllegalArgumentException("no provision allocation is being replaced");
         requireProvisionReplacement(supplyOrders.get(item), order);
         return new TransportJob(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions,
-                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), ImmutableLookupMap.withEntry(provisionUpdates, item, order), receivers, rest, purchase);
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), ImmutableLookupMap.withEntry(provisionUpdates, item, order), receivers, rest, purchase, consumption);
     }
     public TransportJob receiver(ResourceCargoPermit permit) {
         var before = cargo().stream().filter(value -> value.delivery().equals(permit.delivery())).findFirst().orElseThrow();
         if (!before.withReceiving(permit.receiving()).equals(permit)) throw new IllegalArgumentException("receiver replacement changed the admitted cargo");
         var nextGroup = phase == Phase.TO_DESTINATION && group.journey().isPresent() ? group.stopJourney() : group;
         return new TransportJob(id, requester, requestId, itinerary, nextGroup, admissions, releases, asset, home, source, destination, provisions,
-                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, ImmutableLookupMap.withEntry(receivers, permit.delivery(), permit.receiving()), rest, purchase);
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, ImmutableLookupMap.withEntry(receivers, permit.delivery(), permit.receiving()), rest, purchase, consumption);
     }
     public TransportJob rest(Optional<TransportRest> next) {
         next.ifPresent(value -> value.require(this));
         var resting = next.isPresent() && group.journey().isPresent() ? group.stopJourney() : group;
         return new TransportJob(id, requester, requestId, itinerary, resting, admissions, releases, asset, home, source, destination, provisions,
-                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, receivers, next, purchase);
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, receivers, next, purchase, consumption);
     }
     public TransportJob purchase(Optional<TransportPurchase> next) {
         var stopped = next.filter(TransportPurchase::active).isPresent() && group.journey().isPresent() ? group.stopJourney() : group;
         return new TransportJob(id, requester, requestId, itinerary, stopped, admissions, releases, asset, home, source, destination, provisions,
-                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, receivers, rest, next);
+                supplyOrders, cargo, cargoSlots, phase, item, Math.incrementExact(transition), provisionUpdates, receivers, rest, next, consumption);
+    }
+    public TransportJob consumption(ResourceConsumptionCommitment value) {
+        return new TransportJob(id, requester, requestId, itinerary, group, admissions, releases, asset, home, source, destination, provisions,
+                supplyOrders, cargo, cargoSlots, phase, item, transition, provisionUpdates, receivers, rest, purchase, Optional.of(value));
     }
     public boolean purchasing() { return purchase.filter(TransportPurchase::active).isPresent(); }
     public List<ResourceCargoPermit> allCargo() {
@@ -190,7 +206,7 @@ public record TransportJob(SubjectId id, CanonicalOwnerId requester, SubjectId r
         if (!id.equals(proposed.id()) || !requester.equals(proposed.requester()) || !requestId.equals(proposed.requestId()) || itinerary != proposed.itinerary()
                 || !group.id().equals(proposed.group().id()) || !group.members().equals(proposed.group().members()) || !admissions.keySet().equals(proposed.admissions().keySet())
                 || !asset.equals(proposed.asset()) || !home.equals(proposed.home()) || !source.equals(proposed.source()) || !destination.equals(proposed.destination())
-                || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.declaredSupplies()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
+                || !consumption.equals(proposed.consumption()) || !provisions.equals(proposed.provisions()) || !supplyOrders.equals(proposed.declaredSupplies()) || !cargoSlots.equals(proposed.cargoSlots()) || cargo.size() != proposed.cargo().size()) return false;
         for (int index = 0; index < cargo.size(); index++) {
             var old = cargo.get(index); var next = proposed.declaredCargo().get(index);
             if (!old.actor().equals(next.actor()) || !old.carrier().controller().equals(next.carrier().controller()) || !old.withCarrier(next.carrier()).equals(next)) return false;

@@ -68,6 +68,18 @@ class TransportJourneyTest {
             state = TransportOwnerCodec.snapshot(TransportOwnerCodec.snapshot(state));
         }
     }
+    @Test void assemblyRechecksCurrentProvisionsInsteadOfDepartingOnTheOldForecast() {
+        var f = new Fixture();
+        var journey = new UnitGroup.Journey(END, List.of(STEP, END), 1, Map.of(PACK, END, GUIDE, STEP));
+        var assembled = f.offer.phase(TransportJob.Phase.ASSEMBLING).journey(f.offer.group().start(1, journey));
+        f.state = f.state.working(assembled, Optional.empty());
+        var arrival = f.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty());
+        f.step(arrival.withDeparture(new TransportReview.Departure(MISSION, Map.of(GUIDE, 1))));
+        assertEquals(TransportJob.Phase.CANCELLING, f.state.job().orElseThrow().phase(), "actual shortage has an explicit cleanup outcome");
+        f.state = f.state.working(assembled, Optional.empty());
+        f.step(arrival.withDeparture(new TransportReview.Departure(MISSION, Map.of(GUIDE, 0))));
+        assertEquals(TransportJob.Phase.TO_SOURCE, f.state.job().orElseThrow().phase(), "sufficient current nutrition allows the same journey");
+    }
     @Test void departingCollectionRetiresHomeFoodAccessUntilTheParticipantIsReleased() {
         var fixture = new Fixture(); var participant = fixture.offer.grant(GUIDE);
         fixture.state = fixture.state.working(fixture.offer.phase(TransportJob.Phase.PROVISIONING), Optional.empty());

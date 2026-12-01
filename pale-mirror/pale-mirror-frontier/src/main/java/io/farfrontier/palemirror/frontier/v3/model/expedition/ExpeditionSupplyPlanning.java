@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 
 /** Adapts actual roster, routes and stock to the pure policy; never creates food or a body. */
 public final class ExpeditionSupplyPlanning {
@@ -29,6 +30,11 @@ public final class ExpeditionSupplyPlanning {
     public static Optional<Loads> allocateLoads(SubjectId mission, SubjectId owner, String food, FungibleResourceLedger resources,
             List<LoadNeed> needs, Map<SubjectId, Map<SubjectId, Integer>> unavailable,
             java.util.function.BiFunction<LoadNeed,FungibleResourceLedger,Optional<ResourceStorageSelection.Source>> source) {
+        return allocateLoads(mission, owner, food, resources, needs, unavailable, Optional.empty(), source);
+    }
+    public static Optional<Loads> allocateLoads(SubjectId mission, SubjectId owner, String food, FungibleResourceLedger resources,
+            List<LoadNeed> needs, Map<SubjectId, Map<SubjectId, Integer>> unavailable, Optional<ResourceConsumptionCommitment.Use> consumer,
+            java.util.function.BiFunction<LoadNeed,FungibleResourceLedger,Optional<ResourceStorageSelection.Source>> source) {
         var allocated=resources;var orders=new ArrayList<ActorContainerItemOrder>();int ordinal=0;
         for(var need:needs) {
             if(need.quantity()>64L*need.slots().size())return Optional.empty();
@@ -38,7 +44,10 @@ public final class ExpeditionSupplyPlanning {
                 var selected=source.apply(new LoadNeed(need.actor(),remaining,need.slots().subList(slot,need.slots().size())),allocated);
                 if(selected.isEmpty())return Optional.empty();
                 var chosen=selected.orElseThrow();int count=Math.min(64,Math.min(remaining,chosen.quantity()));
-                var portion=FungibleResourceCustodySupport.selectAtAccount(allocated,chosen.accountId(),owner,food,count,unavailable.getOrDefault(chosen.accountId(),Map.of())).orElseThrow();
+                var portion = consumer.isPresent() ? ResourceConsumptionPlanning.select(allocated, consumer.orElseThrow(), chosen.accountId(), food, count,
+                        unavailable.getOrDefault(chosen.accountId(), Map.of())).orElseThrow()
+                        : FungibleResourceCustodySupport.selectAtAccount(allocated,chosen.accountId(),owner,food,count,unavailable.getOrDefault(chosen.accountId(),Map.of())).orElseThrow();
+                count = portion.quantity();
                 var pocket=need.slots().get(slot++);var claim=supplyClaim(mission,1,need.actor().value(),ordinal++);
                 var custody=pocket instanceof ActorItemSlot.AttachedStorage attached ? new ResourceCustody.Container(attached.containerId()) : new ResourceCustody.Actor(need.actor());
                 orders.add(new ActorContainerItemOrder(mission,need.actor(),ActorContainerItemOrder.Direction.TAKE,
@@ -46,7 +55,9 @@ public final class ExpeditionSupplyPlanning {
                         chosen.endpoint().pickupPort(),chosen.endpoint().station(),pocket,ordinal,1));
                 var promise=new ClaimAllocation(claim,mission,owner,food,count,portion.lotQuantities(),ClaimPurpose.EXPEDITION_SUPPLY);
                 var bindings=allocated.bindingsAtAccount(chosen.accountId());
-                allocated=bindings.isEmpty() ? allocated.reserve(promise,chosen.accountId()) : allocated.reserveBound(promise,chosen.accountId(),bindings.getFirst().authorityEpoch());
+                allocated = consumer.isPresent() ? ResourceConsumptionPlanning.allocate(allocated,
+                        ResourceConsumptionPlanning.slice(allocated, consumer.orElseThrow(), orders.getLast()).orElseThrow(), promise)
+                        : bindings.isEmpty() ? allocated.reserve(promise,chosen.accountId()) : allocated.reserveBound(promise,chosen.accountId(),bindings.getFirst().authorityEpoch());
                 remaining-=count;
             }
         }

@@ -174,6 +174,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         }
         return Effect().persist(command.request()).thenRun(next->{
             ActivityTraceOwners.stock(traceScope,command.request(),next.revision());
+            ActivityTraceOwners.consumptions(traceScope, state, next);
             boolean accessOnly = command.request() instanceof ResourceStockChange.Borrow || command.request() instanceof ResourceStockChange.Release;
             publish(next,clients(command.request()),!accessOnly);
             if (command.request() instanceof ResourceAllocationChanged) ActivityTraceOwners.allocation(traceScope, next);
@@ -190,6 +191,13 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
                     production.require(step.recipe());
                     for (var fuel : step.fuels().entrySet()) if (production.requireFuel(fuel.getKey()).burnTicks() != fuel.getValue()) return false;
                     if (!state.sources().containers().containsKey(step.input().containerId())) return false;
+                }
+                for (var consumer : allocation.plan().consumptions()) {
+                    if (!state.controllers().containsKey(consumer.consumer())) return false;
+                    for (var source : consumer.sources()) {
+                        var declared = state.sources().containers().get(source.containerId());
+                        if (declared == null) return false;
+                    }
                 }
                 return allocation.plan().stores().stream().allMatch(state.sources().containers()::containsKey);
             } catch (IllegalArgumentException invalid) { return false; }
