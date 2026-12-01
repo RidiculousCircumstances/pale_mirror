@@ -22,7 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, Optional<FrontierV3OwnedManufacturing.Input> manufacturing, long tick) { }
+    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, long tick) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
         final Input input;
@@ -61,7 +61,7 @@ final class FrontierV3OwnedMiningWork {
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.mines().jobs().containsKey(value.authority().owner().subject())
                         && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
-                if (!people.isEmpty() && input.manufacturing().isPresent()) missing = input.manufacturing().orElseThrow().calculate().rawShortfalls();
+                if (!people.isEmpty()) missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
                 faces = OwnedMiningWork.candidates(input.mines(), missing);
                 return Optional.empty();
             }
@@ -255,16 +255,7 @@ final class FrontierV3OwnedMiningWork {
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
-                var household = bindings.activities().get(owner.owner.subject());
-                var manufacturing = Optional.<FrontierV3OwnedManufacturing.Input>empty();
-                if (household != null && household.state().isPresent()) {
-                    var stores = resources.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
-                    var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
-                    var living = people.stream().filter(value -> value.authority().alive()).map(value -> value.authority().profile().orElseThrow()).toList();
-                    manufacturing = Optional.of(FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores,
-                            household.state().orElseThrow(), stations, living, level.getGameTime()));
-                }
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, manufacturing, level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

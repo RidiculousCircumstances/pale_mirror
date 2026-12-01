@@ -741,7 +741,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             long proposed = calculated.preferredPurchaseQuantities().getOrDefault(item, 0L);
             var selected = input.manufacturing().economy().purchase(item);
             long accepted = selected.quantity() > 0
-                    ? input.manufacturing().calculate().supply().preferredPurchaseQuantities().getOrDefault(item, 0L) : 0L;
+                    ? input.manufacturing().economy().production().map(value -> value.supply().preferredPurchaseQuantities().getOrDefault(item, 0L)).orElse(0L) : 0L;
             long demand = Math.min(accepted, proposed);
             var valued = new HashMap<String, Object>(valuation);
             valued.put("preferredPurchase", demand);

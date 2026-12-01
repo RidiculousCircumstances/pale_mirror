@@ -14,6 +14,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Preparation for the existing economic owners. Each settlement has one
  * coalesced preparation and independent actor delivery; no world-wide barrier. */
 final class FrontierV3OwnedProductionAllocation {
+    private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market, List<SettlementProductionPlanning.DeliveryCommitment> deliveries) {
@@ -26,8 +27,9 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private final class Home {
         final SubjectId id;
-        CompletableFuture<Optional<SettlementProductionPlan>> preparing;
+        CompletableFuture<Optional<Prepared>> preparing;
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
+        Prepared delivering;
         Basis preparedBasis, acceptedBasis;
         long nextAudit;
         Home(SubjectId id) { this.id = id; }
@@ -54,7 +56,14 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.delivery != null && home.delivery.isDone()) {
             var receipt = home.delivery.join(); home.delivery = null;
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
-            if (receipt.accepted()) home.acceptedBasis = home.preparedBasis;
+            if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
+                home.acceptedBasis = home.preparedBasis;
+                // A directory publication may already have woken this reader
+                // before the derived assessment was available.
+                var trade = bindings.trades().get(home.id);
+                if (trade != null) bindings.economicClientReady(trade.owner);
+            } else home.acceptedBasis = null;
+            home.delivering = null;
             bindings.economicClientReady(economy.owner);
         }
         if (home.preparing != null && home.preparing.isDone() && home.delivery == null) {
@@ -67,7 +76,8 @@ final class FrontierV3OwnedProductionAllocation {
                 home.acceptedBasis = null; home.nextAudit = 0;
                 bindings.economicClientReady(economy.owner); ready.run(); return;
             }
-            var plan = selected.orElseThrow();
+            home.delivering = selected.orElseThrow();
+            var plan = home.delivering.plan();
             home.delivery = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                     reply -> new PersistentSettlementEconomy.Plan(new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan), reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
@@ -97,14 +107,15 @@ final class FrontierV3OwnedProductionAllocation {
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
                         station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers));
-        if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit) return;
+        if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
+                && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
         home.preparedBasis = basis;
         long tick = level.getGameTime();
-        environment.<Optional<SettlementProductionPlan>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+        environment.<Optional<Prepared>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
                     var result = sourcing.calculate(input);
-                    return Optional.of(Optional.of(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick)));
+                    return Optional.of(Optional.of(new Prepared(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick), result)));
                 }).ifPresent(future -> {
                     home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });

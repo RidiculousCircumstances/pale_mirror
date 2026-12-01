@@ -1,0 +1,51 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementEconomy;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3EconomicAssessmentTest {
+    private static final CanonicalOwnerId HOME = new CanonicalOwnerId(new WorldId("test:assessment"),
+            CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, new SubjectId("test:town"));
+    private static SettlementProductionPlan plan(long sequence, OwnedProductionDemand.Result facts) {
+        return new SettlementProductionPlan(HOME, sequence, Set.of(), Set.of("minecraft:wheat"), List.of(),
+                facts.rawShortfalls(), facts.chain(), facts.supply(), facts.targets(), List.of());
+    }
+    private static OwnedProductionDemand.Result demand(long wheat) {
+        return new OwnedProductionDemand.Result(List.of(), Map.of("minecraft:wheat", wheat), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+    }
+    @Test void newerPlanAndRestartCannotExposeAnOlderAssessmentOrBeOverwrittenByItsLateReceipt() {
+        // Only publication methods are exercised; the actor command port is unused.
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        var first = demand(10); var a = plan(1, first);
+        var state = new SettlementEconomyEvent.ProductionPlanned(0, a)
+                .apply(SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none()));
+        handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
+        assertTrue(handle.productionAssessment(a).isEmpty(), "restored decisions await their owner's derived publication");
+        assertTrue(handle.assessed(a, first));
+        assertSame(first, handle.productionAssessment(a).orElseThrow());
+
+        var second = demand(20); var b = plan(2, second);
+        state = new SettlementEconomyEvent.ProductionPlanned(1, b)
+                .apply(new SettlementEconomyEvent.ProductionAdmitted(1).apply(state));
+        var publication = new PersistentSettlementEconomy.Projection(state.revision(), state);
+        handle.published(publication);
+        assertTrue(handle.productionAssessment(b).isEmpty(), "a new plan cannot borrow the former plan's assessment");
+        assertTrue(handle.assessed(b, second));
+        assertFalse(handle.assessed(a, first), "an accepted old reply may arrive after a newer publication");
+        assertSame(second, handle.productionAssessment(b).orElseThrow());
+        assertTrue(handle.productionAssessment(a).isEmpty());
+
+        var recovered = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        recovered.published(publication);
+        assertTrue(recovered.productionAssessment(b).isEmpty());
+        assertTrue(recovered.assessed(b, second));
+        assertSame(second, recovered.productionAssessment(b).orElseThrow());
+    }
+}

@@ -249,6 +249,11 @@ final class FrontierV3OwnedTrade {
                 quoteReply = true; reply.whenComplete((ignored, failure) -> ready.run()); return true;
             }
             if (level.getGameTime() < nextQuote && group.priceRevision() == quotedMarketRevision) return false;
+            var economic = bindings.economies().get(owner.owner.subject());
+            var assessment = economic == null ? Optional.<OwnedProductionDemand.Result>empty()
+                    : input.economy().production().flatMap(economic::productionAssessment);
+            if (assessment.isEmpty()) return false; // the economic owner's readiness wakes this client
+            var needs = assessment.orElseThrow();
             var stock = destination.state().orElseThrow(); long tick = level.getGameTime();
             var priceSnapshots = homes.stream().map(home -> home.group.pricing(tick)).toList();
             var peers = new HashMap<SubjectId, GoodsParticipantView>();
@@ -266,7 +271,6 @@ final class FrontierV3OwnedTrade {
                         var offers = priceSnapshots.stream().flatMap(snapshot -> snapshot.get().stream()).toList();
                         // The economic owner selects the portfolio. A quote may
                         // update prices, but cannot secretly select a second one.
-                        var needs = input.calculate();
                         var indicative = TradeQuotePlanning.indicativeExpenses(bootstrap, state, finance, needs.supply(), sellerQuotes, tick);
                         var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs,
                                 offers, Map.copyOf(peers), indicative, tick);
@@ -352,6 +356,10 @@ final class FrontierV3OwnedTrade {
         var state = handle.state().orElse(null); var finance = bindings.finance().state().orElse(null);
         if (state == null || finance == null) { result.addProperty("status", "pending"); return result; }
         result.addProperty("status", "ok"); result.addProperty("ownership", "PEKKO_PERSISTENT"); result.addProperty("revision", state.revision());
+        var economic = bindings.economies().get(home);
+        var production = economic == null ? Optional.<SettlementProductionPlan>empty() : economic.state().flatMap(SettlementEconomyState::production);
+        result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
+        result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());

@@ -675,3 +675,44 @@ test-side argument-evaluation race, fixed by waiting before reading its witness.
 An ordinary20TPS native control JFR is retained at mission-food-native/
 ordinary-batch-control.jfr. Native latency improvement and paid terminal delivery
 are still unproved until the combined increment is installed and observed.
+
+
+## One published economic assessment for execution consumers
+
+Ordinary30s after the CPU-cut still contains563owner Work slices above20ms;
+longest sampled calculations include138ms in OwnedManufacturing/Input.plan,
+ProductionChainAllocation and source forecasts. Repeating a global demand solve
+in staffing, source/worker selection and quote preparation consumes the same
+pool used by geographic continuations. The CPU-cut bounds batches, not one
+indivisible solver. The two ordinary samples show home5first-queue median284→80ms
+and between-slice median37→1.37ms, but differ in game phase and are not controlled
+capacity/speedup proof.
+
+The actual economic owner now retains the exact (chosenPlan,calculationResult)
+pair through its existing asynchronous acceptance. After accepted receipt it
+publishes one disposable Assessment per home, matched by current plan sequence,
+before waking readers. A late receipt cannot replace a newer plan's assessment.
+Recovery rebuilds this projection through the ordinary owner replan; it is not a
+second canonical store or persisted schema. Quotes use matching published facts
+alongside their current stock/finance/quotes. Staffing and mining use the accepted
+plan's raw shortfalls (already used for crops); changed shortfalls address those
+consumers. No independent fallback global solve remains in these consumers.
+The obsolete zero-argument adapter/accepted-recalculation branches and unused
+mining-worker manufacturing capture are removed. Explicit alternative-market
+comparisons remain; discovery of a real route offer must still reach the owner
+before it can fund it. No eager accepted=0 refusal was introduced, because that
+would need to preserve WAITING_PRODUCTION_PORTFOLIO discovery semantics.
+
+One focused publication regression covers missing recovery facts, a new plan
+before its facts, and a late old receipt after newer facts. Existing resource
+allocation and trade journey checks pass (production-assessment-check.log).
+Passive trade diagnostics expose productionPlanSequence/productionAssessmentReady.
+Native CPU reduction, resumed production and paid food trade remain unproved.
+
+The installed natural-r43profile was inspected directly: bread320work units,
+3wheat→1bread, max2bread/meal and12000working ticks/day. The historical640work trial
+is overridden by current wood-production content; no balance change was made.
+A saved-MCA8block/full1.5footprint probe from(-960,3008)to(-1520,3032),bbox+256,
+found no dry bypass (1648reachable vertices/72993columns/missing0). This limited
+negative does not prove regional disconnection. The 900sec mixed20/60functional
+observation ended without another paid sale;20TPS restored and trace saved.

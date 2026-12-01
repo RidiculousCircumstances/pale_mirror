@@ -30,9 +30,10 @@ final class FrontierV3OwnedMining {
         Preparation(Input input) { this.input = input; latestGeometry = input.geometry(); }
         Optional<Optional<ExtractionOwnerState.Pending>> advance() {
             if (selection == null) {
-                var demand = input.manufacturing().calculate();
-                requested = demand.requests().stream().map(value -> value.recipe().id().value() + ":" + value.inputsReady()).toList();
-                selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(), demand.rawShortfalls(), input.manufacturing().surveys()));
+                var plan = input.manufacturing().economy().production();
+                requested = plan.stream().flatMap(value -> value.steps().stream()).map(value -> value.recipe().value() + ":" + value.phase()).toList();
+                selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(),
+                        plan.map(SettlementProductionPlan::shortfalls).orElse(Map.of()), input.manufacturing().surveys()));
             }
             var result = selection.advance(latestGeometry);
             if (ActivityTrace.enabled(traceScope)) {

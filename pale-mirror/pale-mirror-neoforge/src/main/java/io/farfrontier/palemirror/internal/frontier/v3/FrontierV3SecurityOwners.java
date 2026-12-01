@@ -317,10 +317,22 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
         private volatile PersistentSettlementEconomy.Projection view;
+        private record Assessment(long plan, OwnedProductionDemand.Result demand) { }
+        private volatile Assessment assessment;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<SettlementEconomyState> state() { return Optional.ofNullable(view).map(PersistentSettlementEconomy.Projection::state); }
         boolean failed() { return failed; }
+        Optional<OwnedProductionDemand.Result> productionAssessment(SettlementProductionPlan expected) {
+            var current = assessment;
+            return current != null && expected.owner().equals(owner) && current.plan() == expected.sequence()
+                    ? Optional.of(current.demand()) : Optional.empty();
+        }
+        synchronized boolean assessed(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
+            if (view == null || view.state().production().filter(plan::equals).isEmpty()) return false;
+            assessment = new Assessment(plan.sequence(), demand);
+            return true;
+        }
         synchronized void published(PersistentSettlementEconomy.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign economic publication");
             if (view != null && next.sequence() < view.sequence()) return;
@@ -1090,6 +1102,11 @@ final class FrontierV3SecurityOwners {
                 }
                 var supply = state.production().map(SettlementProductionPlan::supply);
                 var previousSupply = prior.flatMap(SettlementEconomyState::production).map(SettlementProductionPlan::supply);
+                if (!prior.flatMap(SettlementEconomyState::production).map(SettlementProductionPlan::shortfalls).orElse(Map.of())
+                        .equals(state.production().map(SettlementProductionPlan::shortfalls).orElse(Map.of()))) {
+                    var mine = extractions.get(owner.subject()); if (mine != null) bindings.economicClientReady(mine.owner);
+                    var field = cultivations.get(owner.subject()); if (field != null) bindings.economicClientReady(field.owner);
+                }
                 if (!previousSupply.map(plan -> plan.preferredPurchaseQuantities()).orElse(Map.of())
                         .equals(supply.map(plan -> plan.preferredPurchaseQuantities()).orElse(Map.of()))
                         || !previousSupply.map(plan -> plan.preferredPurchaseSpending()).orElse(Map.of())

@@ -28,7 +28,6 @@ final class FrontierV3ResidentStaffing {
         private ProtectionObligations.Calculation coverage;
         private final List<SettlementStaffingPort.Demand> demands = new ArrayList<>();
         private int phase, guardTarget;
-        private OwnedProductionDemand.Result manufacturing;
         Preparation(Input input) { this.input = input; }
         Optional<SettlementEconomyEvent.Staffed> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -75,9 +74,8 @@ final class FrontierV3ResidentStaffing {
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), input.tick());
-                    if (manufacturing == null) manufacturing = production.manufacturing().calculate();
                     var accepted = production.manufacturing().economy().production().orElse(null);
-                    var crops = accepted == null ? OwnedCropDemand.read(rules, food, manufacturing.rawShortfalls())
+                    var crops = accepted == null ? Map.<ResourceSiteKind,Long>of()
                             : OwnedCropDemand.read(rules, food, accepted.shortfalls(), accepted.supply());
                     var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
                             field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
@@ -104,8 +102,7 @@ final class FrontierV3ResidentStaffing {
             if (phase == 4) {
                 if (input.production().isPresent() && input.extraction().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.EXTRACTION)) {
                     var mines = input.extraction().orElseThrow();
-                    if (manufacturing == null) manufacturing = input.production().orElseThrow().manufacturing().calculate();
-                    var missing = manufacturing.rawShortfalls();
+                    var missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
                     long available = mines.sources().values().stream().filter(source -> OwnedMiningWork.needed(source.deposit(), missing)).count();
                     int target = Math.max(mines.jobs().size(), Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())));
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION, target, target,
