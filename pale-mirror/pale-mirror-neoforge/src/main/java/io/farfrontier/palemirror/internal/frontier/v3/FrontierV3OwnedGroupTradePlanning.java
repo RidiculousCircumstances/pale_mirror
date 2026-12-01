@@ -167,6 +167,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         Input input; volatile Input latestInput;
         final FrontierV3GeographicTravel geography;
         FrontierV3GeographicTravel.Waiting geographyWait;
+        private record GeographicLeg(SurfaceAnchor start, List<SurfaceAnchor> targets) {
+            private GeographicLeg { targets = List.copyOf(targets); }
+        }
+        // Current candidate: receiving selection, approach, delivery and return.
+        io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<GeographicLeg, FrontierV3GeographicTravel.Read> geographicReads =
+                new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4);
+
         final List<Candidate> candidates; final PedestrianPreparationWaitIndex.Key key; final SubjectId tradeId, missionId;
         volatile FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
@@ -582,7 +589,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             return estimate.destination().equals(selected) ? estimate : knowledge.estimateBetween(start, selected);
         }
         private PedestrianRouteEstimate geographicEstimate(SurfaceAnchor start, List<SurfaceAnchor> targets) {
-            var estimate = geography.estimate(FrontierV3GeographicTravel.point(start), targets);
+            var estimate = geography.estimate(FrontierV3GeographicTravel.point(start), targets,
+                    geographicReads.get(new GeographicLeg(start, targets), FrontierV3GeographicTravel.Read::new));
             return new PedestrianRouteEstimate(start, estimate.destination(), estimate.equivalentEdges());
         }
         private PedestrianRouteEstimate estimateHomeLeg(Candidate choice, SubjectId destinationSettlement,
@@ -879,7 +887,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
+        void next() { geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

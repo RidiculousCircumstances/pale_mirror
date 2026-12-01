@@ -28,9 +28,16 @@ final class FrontierV3FieldSelections {
         int eligible() { return sowEligible + harvestEligible; }
         boolean current(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
                 Set<ResourceFieldLayout.CellId> occupied) {
-            if (!request.origin().equals(origin)) return false;
-            return target.map(value -> value.current(cycle) && FieldWorkDemand.allowed(cycle, value.cellId(), harvestDemand)
-                    && !occupied.contains(value.cellId())).orElseGet(() -> request.cycle() == cycle);
+            return rejection(cycle, origin, harvestDemand, occupied).isEmpty();
+        }
+        Optional<String> rejection(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
+                Set<ResourceFieldLayout.CellId> occupied) {
+            if (!request.origin().equals(origin)) return Optional.of("ORIGIN_CHANGED");
+            if (target.isEmpty()) return request.cycle() == cycle ? Optional.empty() : Optional.of("EMPTY_CHOICE_CYCLE_CHANGED");
+            var selected = target.orElseThrow();
+            if (!selected.current(cycle)) return Optional.of("TARGET_GENERATION_CHANGED");
+            if (!FieldWorkDemand.allowed(cycle, selected.cellId(), harvestDemand)) return Optional.of("CELL_DEMAND_CHANGED");
+            return occupied.contains(selected.cellId()) ? Optional.of("TARGET_OCCUPIED") : Optional.empty();
         }
     }
     private final List<Supplier<Request>> requests;

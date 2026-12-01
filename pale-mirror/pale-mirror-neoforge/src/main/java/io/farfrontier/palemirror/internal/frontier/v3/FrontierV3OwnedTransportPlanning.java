@@ -25,6 +25,7 @@ final class FrontierV3OwnedTransportPlanning {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, blocked;
         final FrontierV3GeographicTravel geography;
+        final FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
         FrontierV3GeographicTravel.Waiting forecastWait;
         volatile String gate = "ADMITTED", reason = "";
         Task(TransportJob job, Map<SubjectId, TransportReview.Member> members, FrontierWorldState geometry, FrontierV3GeographicTravel geography) {
@@ -65,7 +66,7 @@ final class FrontierV3OwnedTransportPlanning {
                     var endpoint = job.allCargo().stream().flatMap(permit -> java.util.stream.Stream.of(permit.pickup(), permit.receiving()))
                             .filter(value -> value.station().equals(destination)).findFirst();
                     var exterior = endpoint.map(value -> ShipmentEndpointComposition.exteriorApproach(geometry, value)).orElse(destination);
-                    var estimate = geography.estimate(from, List.of(exterior));
+                    var estimate = geography.estimate(from, List.of(exterior), geographicRead);
                     gate = "DESTINATION_FORMATION";
                     int spacing = geometry.bootstrap().ruleset().expedition().formationSpacing();
                     var stations = endpoint.map(value -> GroupFormation.atApproach(living,

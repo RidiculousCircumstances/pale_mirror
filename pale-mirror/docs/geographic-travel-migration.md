@@ -532,3 +532,23 @@ Focused PreparedNavigationGeometry tests pass. An exploratory broader run of
 KnownPedestrianRouteKnowledgeTest had14of31 old authored-fixture failures, in
 unmodified callers that do not use the new API; it is not an all-suite green claim.
 Do not restore removed production paths to satisfy those stale authored fixtures.
+
+
+## Geographic continuation owns its field read
+
+A source-proven continuation defect remained in geographic goal discovery:
+32-entry LRU can evict a completed GoalField before the awakened caller replays
+estimate. Re-querying the cache then starts the same field again. Waiting on a
+passage also does not retain the field needed by the next replay. This is a
+reachable starvation schedule, not yet a quantitative attribution of pack7's wait.
+
+Each existing consumer cursor now owns its FieldKey+future through its entire
+read phase, including intermediate passage waits. A changed field key (goals,
+mask or rejected wet arcs) still selects fresh work. The shared LRU remains bounded
+at32; it shares/discovers producers but cannot revoke a consumer's completed read.
+A reader keeps two fields for masked/unmasked alternatives. Trade's existing
+candidate cursor keeps at most4 leg readers (receiving, approach, delivery, return)
+and releases them on candidate advancement. Body releases on goal/origin change
+or completed departure; transport/steering release with their current task.
+No weak cache, additional queue/pool or abandoned-reader pin in shared discovery.
+Field-build/eviction/retained-after-eviction counters make real reuse observable.

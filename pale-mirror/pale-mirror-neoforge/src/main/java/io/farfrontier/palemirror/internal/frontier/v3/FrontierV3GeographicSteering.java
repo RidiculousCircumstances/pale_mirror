@@ -21,6 +21,7 @@ final class FrontierV3GeographicSteering {
         final SubjectId home;
         final PedestrianPreparationWaitIndex.Key key;
         final Set<PassageRefinementArea> passages;
+        final FrontierV3GeographicTravel.Read geographicRead = new FrontierV3GeographicTravel.Read();
         KnownPedestrianRouteKnowledge knowledge;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Prepared>>> future;
         boolean waiting;
@@ -41,7 +42,7 @@ final class FrontierV3GeographicSteering {
                 if (GeographicRouteRefinement.first(passages, corridor).isPresent()) {
                     var end = corridor.points().getLast();
                     var endpoint = SurfaceAnchor.at((int) Math.floor(end.x()), (int) Math.floor(end.y()) - 1, (int) Math.floor(end.z()));
-                    corridor = environment.geographicTravel().orElseThrow().estimate(pose, List.of(endpoint)).corridor();
+                    corridor = environment.geographicTravel().orElseThrow().estimate(pose, List.of(endpoint), geographicRead).corridor();
                     var refined = GeographicRouteRefinement.prepare(passages, geometry, origin, corridor);
                     if (!refined.local().isEmpty()) return Optional.of(Prepared.route(refined.local()));
                     corridor = refined.corridor().orElseThrow();

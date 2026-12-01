@@ -643,8 +643,14 @@ final class FrontierV3OwnedFieldWork {
             occupied.addAll(tentative.getOrDefault(job.site(), Set.of()));
             var prepared = home.selections.remove(actor);
             if (prepared == null && home.selectingActors.contains(actor)) return;
-            if (prepared == null || !selectionApplies(home.selectionJobs.get(actor), job)
-                    || !prepared.current(cycle, body.body().location().supportingSurface(), harvestDemand, occupied)) {
+            var rejection = prepared == null ? Optional.of("NOT_PREPARED") : !selectionApplies(home.selectionJobs.get(actor), job)
+                    ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestDemand, occupied);
+            if (rejection.isPresent()) {
+                ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
+                        "RETRY", rejection.orElseThrow(), job.site().value(), level.getGameTime(), state.revision(), "", Map.of(
+                                "origin", body.body().location().supportingSurface().toString(), "preparedOrigin", prepared == null ? "" : prepared.request().origin().toString(),
+                                "target", prepared == null ? "" : prepared.target().map(Object::toString).orElse("NONE"),
+                                "phase", job.phase().name(), "occupied", occupied.size()));
                 // A preparation is advice, never a reservation. Another worker
                 // can finish/take this cell while the finite cohort is computing.
                 home.wake(actor); return;

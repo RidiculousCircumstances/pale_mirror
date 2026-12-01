@@ -19,6 +19,15 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final ScheduledExecutionOwner owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, new SubjectId("terrain:geographic-travel"));
     private CompletableFuture<Image> image;
     private record FieldKey(List<Integer> goals, Set<WorldBounds> avoided, Set<Long> excluded) { }
+    /** One caller-owned read phase. Retains the actual producer through field and
+     * passage waits; shared discovery-cache eviction cannot restart that work.
+     * Two entries cover the advisory mask and its unmasked fallback. */
+    static final class Read {
+        private final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<FieldKey, CompletableFuture<GeographicTravelGraph.GoalField>> fields =
+                new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(2);
+    }
+    private long fieldBuilds, fieldEvictions, retainedFieldReads, retainedAfterEviction;
+
     private volatile long sampledPassageColumns;
     private final Set<Long> excludedArcs = new HashSet<>();
     private record PassageKey(TravelCorridor.Point a, TravelCorridor.Point b) { }
@@ -117,19 +126,25 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (image == null) environment.prepareOwnerSlices(owner, ScheduledExecutionUrgency.BACKGROUND, build::advance).ifPresent(value -> image = value);
         return Optional.ofNullable(image);
     }
-    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided) {
+    synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided, Read read) {
         requireOpen();
         if (image == null || !image.isDone() || image.join() != expected) throw new IllegalArgumentException("foreign geographic image");
         var key = new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs));
         if (key.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
+        var retained = read.fields.find(key);
+        if (retained.isPresent()) {
+            retainedFieldReads++;
+            if (fields.get(key) == null) retainedAfterEviction++;
+            return retained;
+        }
         var field = fields.get(key);
         if (field == null) {
             if (fields.size() == MAX_FIELDS) {
                 var retired = fields.entrySet().stream().filter(entry -> entry.getValue().future == null || entry.getValue().future.isDone()).findFirst();
                 if (retired.isEmpty()) return Optional.empty();
-                fields.remove(retired.orElseThrow().getKey());
+                fields.remove(retired.orElseThrow().getKey()); fieldEvictions++;
             }
-            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided(), key.excluded())); fields.put(key, field);
+            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided(), key.excluded())); fields.put(key, field); fieldBuilds++;
         }
         if (field.future == null) {
             var selected = field;
@@ -140,7 +155,8 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 return selected.cursor.finished() ? Optional.of(selected.cursor.result()) : Optional.empty();
             }).ifPresent(value -> selected.future = value);
         }
-        return Optional.ofNullable(field.future);
+        var future = field.future;
+        return future == null ? Optional.empty() : Optional.of(read.fields.get(key, () -> future));
     }
     /** Shared generator evaluation, sliced on the existing preparation lane. */
     private synchronized boolean passage(TravelCorridor.Point a, TravelCorridor.Point b) {
@@ -203,23 +219,23 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     String policyIdentity() { return build.identity; }
     /** Called from an existing preparation worker. Only coarse forecast work is shared here. */
-    Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
-        return estimate(from,targets,false);
+    Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Read read) {
+        return estimate(from,targets,false,read);
     }
     record NextLeg(TravelCorridor corridor) { }
-    NextLeg nextLeg(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets) {
-        return new NextLeg(estimate(from,targets,true).corridor());
+    NextLeg nextLeg(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Read read) {
+        return new NextLeg(estimate(from,targets,true,read).corridor());
     }
-    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, boolean movement) {
+    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, boolean movement, Read read) {
         var avoided = environment.geometry().navigationGeometry().passages().stream().map(PassageRefinementArea::area).collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (!avoided.isEmpty()) {
-            try { return estimate(from, targets, avoided, movement); }
+            try { return estimate(from, targets, avoided, movement, read); }
             catch (Unavailable unavailable) { if (unavailable.status != GeographicTravelGraph.Status.NO_FORECAST_ROUTE) throw unavailable; }
         }
         // A coarse mask is advisory. Its exhaustion leaves the original corridor for bounded local refinement.
-        return estimate(from, targets, Set.of(), movement);
+        return estimate(from, targets, Set.of(), movement, read);
     }
-    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided, boolean movement) {
+    private Estimate estimate(TravelCorridor.Point from, List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, Set<WorldBounds> avoided, boolean movement, Read read) {
         var imageFuture = image();
         if (imageFuture.isEmpty() || !imageFuture.orElseThrow().isDone()) throw new Waiting(imageFuture);
         var atlas = imageFuture.orElseThrow().join();
@@ -234,7 +250,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         }
         var targetCells = List.copyOf(targetByCell.keySet());
         if (targetCells.isEmpty()) throw new Unavailable(movement ? GeographicTravelGraph.Status.NO_FORECAST_ROUTE : GeographicTravelGraph.Status.MISSING_GEOGRAPHY, "forecast has no usable endpoint connector");
-        var fieldFuture = goals(atlas, targetCells, avoided);
+        var fieldFuture = goals(atlas, targetCells, avoided, read);
         if (fieldFuture.isEmpty() || !fieldFuture.orElseThrow().isDone()) throw new Waiting(fieldFuture);
         var field = fieldFuture.orElseThrow().join();
         Estimate best = null; double bestCost=Double.POSITIVE_INFINITY;
@@ -293,7 +309,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     synchronized Map<String, Object> diagnostic() {
         return Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
-                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns);
+                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fieldBuilds, "evictions", fieldEvictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns);
     }
     private void requireOpen() { if (closed.get()) throw new CancellationException("geographic world closed"); }
     private static long cellCount(WorldBounds bounds, int cell) {
