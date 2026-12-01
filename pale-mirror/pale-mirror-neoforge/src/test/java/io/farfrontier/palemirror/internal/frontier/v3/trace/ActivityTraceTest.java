@@ -21,6 +21,25 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void overflowRetainsTheNewestBoundedWindowAndItsEndRatherThanLosingTheWholeReport(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("overflow.jfr");
+        try (var trace = start(file)) {
+            for (int index = 0; index < 8; index++) ActivityTrace.record(SCOPE, execution(ActorActivityKind.FIELD_HARVEST, 1),
+                    "work", ActivityTrace.Kind.EVENT, "APPLIED", "", "effect:" + index, index, index, "COLD", Map.of());
+        }
+        var report = ActivityTraceReport.write(file, 4);
+        assertEquals(10, report.get("availableEvents").getAsInt());
+        assertEquals(4, report.get("events").getAsInt());
+        assertTrue(report.get("eventsTruncated").getAsBoolean());
+        assertFalse(report.get("containsStart").getAsBoolean());
+        assertTrue(report.get("containsEnd").getAsBoolean());
+        assertFalse(report.get("completeCapture").getAsBoolean());
+        assertEquals(3, report.getAsJsonObject("confirmedEvents").get("work:APPLIED:").getAsInt());
+        var lines = Files.readAllLines(Path.of(file + ".events.jsonl"));
+        assertEquals(4, lines.size());
+        var sequences = lines.stream().map(line -> com.google.gson.JsonParser.parseString(line).getAsJsonObject().get("sequence").getAsLong()).sorted().toList();
+        assertEquals(List.of(7L, 8L, 9L, 10L), sequences);
+    }
     @Test void twoStockOwnersAcceptingOneCargoAreDistinctButRedeliveryToOneOwnerIsStillDetected(@TempDir Path dir) throws Exception {
         var buyer = SCOPE.settlement(); var seller = new SubjectId("settlement:2"); var actor = new SubjectId("resident:carrier");
         var trade = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.TRADE, buyer);

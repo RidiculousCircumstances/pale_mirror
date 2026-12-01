@@ -875,3 +875,33 @@ uses144solid supports with one free top and requests an actual regional estimate
 a separate65free-storey case must remain SAFETY_LIMIT. Existing unknown clearance
 checks remain required. Native recovery of the specific worker is pending;
 not every aggregate LAYERED_REGION_SAFETY_LIMIT is proven to have this cause.
+
+
+## Bounded trace export and exact cell-preparation clocks
+
+The96acd functional80TPS window1245731→1294489 (48758ticks/615.9s) gathered
+1567wheat/1230used,410bread/393eaten; hungry259→291, neither selected fuel trade
+closed. Fieldworker1-2 returned tools and resumed later jobs. This is progress
+proof for the cap correction, not renewable balance or ordinary-speed capacity.
+
+Its110426-event raw recording remained intact, but ActivityTraceReport discarded
+the whole export above100000events. Export now selects the newest100000sequence
+numbers in a bounded JDK priority queue and streams those records on a second
+pass; JFR thread flush order cannot select the wrong tail. availableEvents,
+eventWindowLimit and eventsTruncated distinguish retained evidence. Complete
+capture stays false when any prefix is omitted. The original recording is unchanged.
+Focused trace/field checks pass; replay of that actual raw file exported100000of
+110426, retained END, omitted START and reported completeCapture=false.
+
+The partial activity intervals identified significant SELECT_CELL/SELECT_STORE
+observations, not CPU. A separate ordinary20TPS60s JFR measured home1preparation
+queue p50.616ms/p95131ms and between-slice p50.342ms/p958.7ms; those do not alone
+explain all multi-second cell waits. Read-only review found a finite-cohort result
+barrier, but no proven lost wake and no justified estimate of its effect. Rather
+than change scheduling speculatively, field-cell-preparation now records
+CHOICE_COMPUTED, FUTURE_READY and CHOICE_USED with one cohort reference. The async
+records carry the captured inputTick (not a fabricated current world clock),
+request-to-ready host duration and actual JFR wall timestamps. Observability only;
+cell eligibility, authority and publication behavior are unchanged. A short
+ordinary-time observation can distinguish calculation, cohort holding and owner
+adoption without another long agricultural run.

@@ -22,7 +22,7 @@ class FrontierV3FieldSelectionsTest {
         try {
             var batch = new FrontierV3FieldSelections(List.of(
                     () -> new FrontierV3FieldSelections.Request(first, before, origin, demand, Set.of()),
-                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions);
+                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions, ignored -> { });
             assertTrue(batch.advance().isEmpty());
             var result = batch.advance().orElseThrow();
             var a = result.get(first); var b = result.get(second);
@@ -34,7 +34,7 @@ class FrontierV3FieldSelectionsTest {
             assertFalse(b.current(before, origin, true, Set.of(bCell)), "a newly occupied cell requires another selection");
             assertFalse(b.current(before, origin.offset(2, 0, 0), true, Set.of()), "spatial selection cannot follow an old body origin");
             sessions.close();
-            var stopped = new FrontierV3FieldSelections(List.of(() -> { throw new AssertionError("closed world cannot resume a queued preparation"); }), sessions);
+            var stopped = new FrontierV3FieldSelections(List.of(() -> { throw new AssertionError("closed world cannot resume a queued preparation"); }), sessions, ignored -> { });
             assertEquals(Map.of(), stopped.advance().orElseThrow());
         } finally { sessions.close(); }
     }

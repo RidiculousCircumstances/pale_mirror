@@ -42,13 +42,14 @@ final class FrontierV3FieldSelections {
     }
     private final List<Supplier<Request>> requests;
     private final Sessions sessions;
+    private final java.util.function.Consumer<Choice> computed;
     private final Map<SubjectId, List<FieldWorkRules.Cell>> projected = new HashMap<>();
     private final Map<SubjectId, Set<ResourceFieldLayout.CellId>> tentative = new HashMap<>();
     private final Map<SubjectId, Choice> choices = new LinkedHashMap<>();
     private int next;
 
-    FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions) {
-        this.requests = List.copyOf(requests); this.sessions = sessions;
+    FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions, java.util.function.Consumer<Choice> computed) {
+        this.requests = List.copyOf(requests); this.sessions = sessions; this.computed = Objects.requireNonNull(computed);
     }
     Optional<Map<SubjectId, Choice>> advance() {
         return sessions.advance(this);
@@ -66,10 +67,11 @@ final class FrontierV3FieldSelections {
             var eligible = selector.update(cells, request.demand(), occupied);
             var target = selector.select(cycle, request.origin());
             target.ifPresent(value -> tentative.computeIfAbsent(site, ignored -> new HashSet<>()).add(value.cellId()));
-            choices.put(request.actor(), new Choice(request, target,
+            var choice = new Choice(request, target,
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), occupied.size(),
-                    (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(), selector.selectionReason()));
+                    (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(), selector.selectionReason());
+            choices.put(request.actor(), choice); computed.accept(choice);
         }
         return next == requests.size() ? Optional.of(Map.copyOf(choices)) : Optional.empty();
     }

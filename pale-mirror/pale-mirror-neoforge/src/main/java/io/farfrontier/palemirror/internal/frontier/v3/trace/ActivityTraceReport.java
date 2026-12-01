@@ -14,8 +14,33 @@ public final class ActivityTraceReport {
     private static final int MAX_EVENTS = 100_000, MAX_STATES = 30_000;
     private ActivityTraceReport() { }
     private record State(Instant at, long sequence, long tick, String phase) { }
-    public static JsonObject write(Path input) throws IOException {
+    public static JsonObject write(Path input) throws IOException { return write(input, MAX_EVENTS); }
+    private record Window(long available, long minimumSequence) { }
+    private record CaptureIdentity(String capture, String incarnation, String world, String settlement) { }
+    /** Pick a bounded newest-sequence window, independent of JFR thread flush order.
+     * Keep only sequence numbers in memory; the second pass streams actual facts. */
+    private static Window window(Path input, int limit) throws IOException {
+        var newest = new PriorityQueue<Long>(); long available = 0;
+        CaptureIdentity identity = null;
+        try (var recording = new RecordingFile(input)) {
+            while (recording.hasMoreEvents()) {
+                var event = recording.readEvent();
+                if (!event.getEventType().getName().equals("pale_mirror.ResidentActivity")) continue;
+                if (event.getInt("schema") != 1) throw new IOException("unsupported activity trace schema");
+                var current = new CaptureIdentity(event.getString("capture"), event.getString("incarnation"), event.getString("world"), event.getString("settlement"));
+                if (identity == null) identity = current;
+                else if (!identity.equals(current)) throw new IOException("mixed activity capture identities");
+                available++; long sequence = event.getLong("sequence");
+                if (newest.size() < limit) newest.add(sequence);
+                else if (sequence > newest.peek()) { newest.poll(); newest.add(sequence); }
+            }
+        }
+        return new Window(available, available > limit ? newest.element() : Long.MIN_VALUE);
+    }
+    static JsonObject write(Path input, int eventLimit) throws IOException {
+        if (eventLimit < 2 || eventLimit > MAX_EVENTS) throw new IllegalArgumentException("invalid activity report event window");
         if (Files.size(input) > 256L * 1024 * 1024) throw new IOException("activity recording exceeds supported256MiB");
+        var window = window(input, eventLimit);
         var summary = new JsonObject(); var counts = new TreeMap<String, Long>(); var delivered = new TreeMap<String, Long>();
         var timeline = new ArrayList<String>();
         var histories = new TreeMap<String, List<State>>(); var seen = new HashMap<String,String>(); var sequences = new HashSet<Long>();
@@ -29,7 +54,8 @@ public final class ActivityTraceReport {
                 var e=recording.readEvent();var name=e.getEventType().getName();
                 if(name.equals("jdk.DataLoss")){loss++;continue;}
                 if(!name.equals("pale_mirror.ResidentActivity"))continue;
-                if(++events>MAX_EVENTS)throw new IOException("activity event bound exceeded; report not completed");
+                if (e.getLong("sequence") < window.minimumSequence()) continue;
+                if (++events > eventLimit) throw new IOException("duplicate sequences exceed activity report window");
                 if(e.getInt("schema")!=1)throw new IOException("unsupported activity trace schema");
                 captures.add(e.getString("capture"));identities.add(e.getString("incarnation")+"/"+e.getString("world")+"/"+e.getString("settlement"));
                 if(captures.size()!=1 || identities.size()!=1)throw new IOException("mixed activity capture identities");
@@ -70,10 +96,12 @@ public final class ActivityTraceReport {
         long missing=lastSequence-firstSequence+1-sequences.size();
         summary.addProperty("schema",1);summary.addProperty("capture",captures.iterator().next());summary.addProperty("identity",identities.iterator().next());
         summary.addProperty("firstObservedAt",Objects.requireNonNull(first).toString());summary.addProperty("lastObservedAt",Objects.requireNonNull(last).toString());
+        summary.addProperty("availableEvents",window.available()); summary.addProperty("eventWindowLimit",eventLimit);
+        summary.addProperty("eventsTruncated",window.available()>events);
         summary.addProperty("events",events);summary.addProperty("containsStart",start);summary.addProperty("containsEnd",end);
         summary.addProperty("missingSequencesInsideWindow",missing);summary.addProperty("jfrDataLossEvents",loss);summary.addProperty("producerErrors",errors);
         summary.addProperty("dedupCacheEvictions",evictions);summary.addProperty("duplicateEffects",duplicates);summary.addProperty("conflictingEffects",conflicts);
-        summary.addProperty("statesTruncated",statesTruncated);summary.addProperty("completeCapture",start&&end&&missing==0&&loss==0&&errors==0&&conflicts==0&&!statesTruncated);
+        summary.addProperty("statesTruncated",statesTruncated);summary.addProperty("completeCapture",start&&end&&missing==0&&loss==0&&errors==0&&conflicts==0&&!statesTruncated&&window.available()==events);
         summary.add("confirmedEvents",LINES.toJsonTree(counts));summary.add("confirmedPlacedItems",LINES.toJsonTree(delivered));
         var intervals=new JsonArray();
         for(var entry:histories.entrySet()) {
@@ -94,6 +122,7 @@ public final class ActivityTraceReport {
         try(var text=Files.newBufferedWriter(Path.of(input+".txt"))) {
             text.write("Activity trace: "+summary.get("identity").getAsString()+"\nWindow: "+first+" — "+last+"\n");
             text.write("Full capture: "+summary.get("completeCapture")+"; events="+events+"; missing="+missing+"; JFR loss="+loss+"; errors="+errors+"\n");
+            text.write("Reported newest-sequence window: "+events+" of "+window.available()+" available activity events; limit="+eventLimit+"\n");
             text.write("A retained window or live dump can omit earlier history. STATE/SAMPLE are observations, not completed effects.\n");
             text.write("Confirmed events: "+counts+"\nConfirmed PLACE quantities: "+delivered+"\n");
             text.write("Intervals below are observed wall time, separate by component; they overlap and are not CPU measurements. Endpoints are censored.\n\n");

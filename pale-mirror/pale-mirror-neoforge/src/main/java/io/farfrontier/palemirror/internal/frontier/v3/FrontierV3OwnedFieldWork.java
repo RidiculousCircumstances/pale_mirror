@@ -270,6 +270,8 @@ final class FrontierV3OwnedFieldWork {
         final Map<SubjectId, CultivationJob> selectionJobs = new HashMap<>();
         CompletableFuture<Map<SubjectId, FrontierV3FieldSelections.Choice>> selecting;
         Set<SubjectId> selectingActors = Set.of();
+        long selectionCohort;
+        final Map<SubjectId, Long> selectionCohorts = new HashMap<>();
         long currentStockRevision = -1, availableStockVisit = -1;
         boolean stockVisitOpen;
         final FrontierV3NativeSourceLease sourceLeases;
@@ -655,6 +657,10 @@ final class FrontierV3OwnedFieldWork {
                 // can finish/take this cell while the finite cohort is computing.
                 home.wake(actor); return;
             }
+            if (ActivityTrace.enabled(home.traceScope)) ActivityTrace.record(home.traceScope, job.admission().successor(),
+                    "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_USED", "CURRENT_COHORT",
+                    "cohort:" + home.selectionCohorts.getOrDefault(actor, -1L), level.getGameTime(), state.revision(), "",
+                    Map.of("selected", prepared.target().isPresent()));
             selection = prepared.target();
             eligibleCells = prepared.eligible(); waitingCells = occupied.size();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -960,6 +966,7 @@ final class FrontierV3OwnedFieldWork {
     private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
             CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
         adoptSelections(home);
+        home.selectionCohorts.keySet().retainAll(state.jobs().keySet());
         var rejected = home.rejectedCells.entrySet().iterator();
         while (rejected.hasNext()) {
             var entry = rejected.next(); var actor = entry.getKey().actor();
@@ -1011,11 +1018,24 @@ final class FrontierV3OwnedFieldWork {
             expected.put(job.actor(), job);
         }
         if (requests.isEmpty()) return;
-        var calculation = new FrontierV3FieldSelections(requests, home.fieldRules);
+        long requestedNanos = System.nanoTime(), cohort = ++home.selectionCohort;
+        var traceScope = FrontierV3ActivityTrace.scope(level, state.owner().subject());
+        var calculation = new FrontierV3FieldSelections(requests, home.fieldRules, choice -> {
+            if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, expected.get(choice.request().actor()).admission().successor(),
+                    "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_COMPUTED", "CURRENT_COHORT", "cohort:" + cohort,
+                    tick, state.revision(), "", Map.of("inputTick", tick, "actors", expected.size(),
+                            "sinceRequestMicros", Math.max(0, System.nanoTime() - requestedNanos) / 1000));
+        });
         environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
+            expected.keySet().forEach(actor -> home.selectionCohorts.put(actor, cohort));
             expected.forEach((actor, job) -> { if (job.phase() == CultivationJob.Phase.SELECT_CELL && !hasHarvest(state, job)) home.readyActors.remove(actor); });
-            future.whenComplete((ignored, failure) -> home.currentReady.run());
+            future.whenComplete((ignored, failure) -> {
+                if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, null, "field-cell-preparation", ActivityTrace.Kind.DECISION,
+                        "FUTURE_READY", failure == null ? "CURRENT_COHORT" : "FAILED", "cohort:" + cohort, tick, state.revision(), "",
+                        Map.of("inputTick", tick, "actors", expected.size(), "sinceRequestMicros", Math.max(0, System.nanoTime() - requestedNanos) / 1000));
+                home.currentReady.run();
+            });
         });
     }
     private void refreshDemand(ServerLevel level, FrontierV3ResidentEnvironment environment,
