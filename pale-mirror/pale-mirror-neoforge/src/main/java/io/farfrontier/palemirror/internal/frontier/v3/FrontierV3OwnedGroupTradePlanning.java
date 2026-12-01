@@ -934,7 +934,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             });
             var origins = new HashMap<SubjectId, SurfaceAnchor>();
             var previousPickups = new HashMap<SubjectId, ShipmentEndpoint>();
-            return ExpeditionSupplyPlanning.allocateLoads(missionId, home.transport().owner().subject(), forecast.foodKind(), ledger, needs, Map.of(), consumption(home).map(ResourceConsumptionCommitment::use), (need, allocated) -> {
+            var sourceProbes = new ArrayList<Map<String, Object>>();
+            int[] probeCount = {0};
+            var loads = ExpeditionSupplyPlanning.allocateLoads(missionId, home.transport().owner().subject(), forecast.foodKind(), ledger, needs, Map.of(), consumption(home).map(ResourceConsumptionCommitment::use), (need, allocated) -> {
                 var options = new ArrayList<>(provisionSources(home, allocated, forecast.foodKind()).stream()
                         .filter(value -> need.slots().size() > 1 || Math.min(64, value.quantity()) >= need.quantity()).toList());
                 options.sort(Comparator.<ResourceStorageSelection.Source>comparingInt(value -> value.quantity() >= need.quantity() ? 0 : 1)
@@ -943,6 +945,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var person = choice.crew().stream().filter(value -> value.authority().owner().subject().equals(need.actor())).findFirst().orElse(home.assets().get(need.actor()));
                 var origin = origins.getOrDefault(need.actor(), person.body().location().supportingSurface());
                 for (var option : options) {
+                    probeCount[0]++;
                     var endpoint = option.endpoint();
                     var passages = new ArrayList<>(ShipmentEndpointComposition.passages(geometry, endpoint));
                     var previous = previousPickups.get(need.actor());
@@ -953,18 +956,35 @@ final class FrontierV3OwnedGroupTradePlanning {
                     var contacts = endpoint instanceof ShipmentEndpoint.ProductionPort station
                             ? ProductionInteractionStations.potential(station.spec(), person.body().location().navigationProfile())
                             : StorageInteractionStations.potential(home.sources().get(endpoint.containerId()).surface().position(), endpoint.station());
+                    int standable = 0, refused = 0;
                     for (var point : contacts) {
                         if (!local.surfacesAt(point.x(), point.z()).contains(point) || !local.clearStation(point)) continue;
+                        standable++;
                         try {
                             local.plannedBetween(origin, point); origins.put(need.actor(), point);
                             var selected = endpoint instanceof ShipmentEndpoint.ProductionPort ? endpoint : endpoint.withStation(point);
                             previousPickups.put(need.actor(), selected);
+                            if (sourceProbes.size() < 8) sourceProbes.add(Map.of("actor", need.actor().value(), "remaining", need.quantity(),
+                                    "slots", need.slots().size(), "account", option.accountId().value(), "quantity", option.quantity(), "result", "SELECTED"));
                             return Optional.of(new ResourceStorageSelection.Source(selected, option.accountId(), option.quantity(), point));
-                        } catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) throw wait; }
+                        } catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.awaitable()) throw wait; refused++; }
                     }
+                    if (sourceProbes.size() < 8) sourceProbes.add(Map.of("actor", need.actor().value(), "remaining", need.quantity(),
+                            "slots", need.slots().size(), "account", option.accountId().value(), "quantity", option.quantity(),
+                            "contacts", contacts.size(), "standable", standable, "refusedRoutes", refused, "result", "NO_REACHABLE_CONTACT",
+                            "profile", person.body().location().navigationProfile().toString()));
                 }
                 return Optional.empty();
             });
+            if (loads.isEmpty()) {
+                var observed = new HashMap<String, Object>(provisionObservation);
+                observed.put("loadFailure", Map.of("quote", key.command().value(), "stockRevision", home.stock().revision(),
+                        "consumer", consumption(home).map(value -> value.use().toString()).orElse("UNCLAIMED"),
+                        "needs", needs.stream().map(need -> Map.of("actor", need.actor().value(), "quantity", need.quantity(), "slots", need.slots().size())).toList(),
+                        "sourceProbes", List.copyOf(sourceProbes), "sourceProbeCount", probeCount[0], "sourceProbesTruncated", probeCount[0] > sourceProbes.size()));
+                provisionObservation = Map.copyOf(observed);
+            }
+            return loads;
         }
         boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
         void next() { geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }

@@ -146,3 +146,15 @@ one-bread source while waiting for a different receiving contact. The source was
 NEVER_WRITTEN with no native bindings: this was an obsolete manifest, not an
 unloaded-source requirement. The old receiver wait hid the existing source
 validation and movement re-entry. The correction is shared by all fungible cargo.
+
+### Distinguishing a provision quantity from a load plan
+
+`PROVISION_SOURCE_OR_CAPACITY` can mean a missing accessible source or exhausted
+stack slots after splitting a quantity between sources. A failed load now reports
+the exact quote, stock revision and accepted consumption use, each carrier's
+quantity/slots, and at most eight source probes (with a total/truncation flag).
+Rejected contacts include that carrier's navigation profile, candidate/standable
+contacts and final route refusals. This observes the existing selection only;
+it neither makes held food available to another consumer nor stages any cargo.
+Food reserved for one quote must not be used as evidence for another quote's
+failure. An aggregate food count is not proof of a feasible loading plan.
