@@ -1282,3 +1282,20 @@ production-only Step/warehouse allowance must not be repurposed as a fictitious
 trip. Existing ledger claims may support actual-food protection, but their
 handoff/selection lifecycle still requires analysis. No implementation or proof
 of household interception of produced bread is claimed yet.
+
+The first retention increment protected existing readers but new queries still
+used the global exclusion-set cache key. Native c1c03bce0 at40TPS observed277
+builds/245evictions with11exclusions. Key the shared32entry store by goal domain
+(goals/mask), retaining the exact excluded snapshot inside the producer. A new
+reader can inherit that producer and must validate its whole selected coarse
+path. Force-refresh replaces a completed predecessor; a pending predecessor is
+awaited rather than starting unbounded concurrent versions of the same domain.
+Existing callers keep their actual future after cache replacement. Shared-cache
+pending/replacement/detour/disconnection checks and package pass42s,
+shared-field-cache-check.log. Native effect of this second increment is pending.
+
+Bounded c1c03bce0 functional observation at40TPS: trade10-1/resident10-24 progressed
+13continuations to projected3520.5/71.77/3615.49 at1777425; pending next passage
+441columns/429slices, actor still moving. No paid completion;20TPS restored.
+retained-field-trade-native retains exact inputs/results. This cannot be used
+as ordinary-time capacity or a matched performance comparison.

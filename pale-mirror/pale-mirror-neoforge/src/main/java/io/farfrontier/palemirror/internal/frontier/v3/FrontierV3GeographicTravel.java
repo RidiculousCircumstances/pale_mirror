@@ -70,7 +70,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             return passage == null ? Map.of("stage", stage) : Map.of("stage", stage, "passage", passage.diagnostic());
         }
     }
-    private long fieldBuilds, fieldEvictions, retainedFieldReads, retainedAfterEviction;
+    private long retainedFieldReads, retainedAfterEviction;
 
     private volatile long sampledPassageColumns;
     private final java.util.concurrent.atomic.AtomicLong detoursStarted=new java.util.concurrent.atomic.AtomicLong(),
@@ -80,13 +80,45 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private record Passage(PassagePreparation cursor, CompletableFuture<Optional<TravelCorridor>> future) { }
     private final LinkedHashMap<GeographicSurfacePassage.Footprint, Passage> passages = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<GeographicSurfacePassage.Column, FrontierV3GeneratorForecast.Surface> dryColumns = new LinkedHashMap<>(256, .75f, true);
-    private final LinkedHashMap<FieldKey, Field> fields = new LinkedHashMap<>(16, .75f, true);
-    private static final class Field {
+    private final FieldCache fields = new FieldCache(MAX_FIELDS);
+    static final class Field {
+        final FieldKey key;
         final GeographicTravelGraph.GoalPreparation cursor;
         final ScheduledExecutionOwner schedulingOwner;
         CompletableFuture<GeographicTravelGraph.GoalField> future;
-        Field(GeographicTravelGraph.GoalPreparation cursor, ScheduledExecutionOwner schedulingOwner) {
-            this.cursor = cursor; this.schedulingOwner = schedulingOwner;
+        Field(FieldKey key, GeographicTravelGraph.GoalPreparation cursor, ScheduledExecutionOwner schedulingOwner) {
+            this.key = key; this.cursor = cursor; this.schedulingOwner = schedulingOwner;
+        }
+    }
+    /** One shared version per goal domain. A new read may use a completed or
+     * pending predecessor; selected routes still pass current arc validation. */
+    static final class FieldCache {
+        private final int capacity;
+        private final LinkedHashMap<FieldBase, Field> values = new LinkedHashMap<>(16, .75f, true);
+        private long builds, evictions;
+        FieldCache(int capacity) { this.capacity = capacity; }
+        Optional<Field> acquire(FieldKey requested, boolean refresh, java.util.function.Supplier<Field> create) {
+            var base = new FieldBase(requested.goals(), requested.avoided());
+            var previous = values.get(base);
+            if (previous != null && (!refresh || previous.key.equals(requested)
+                    || previous.future != null && !previous.future.isDone())) return Optional.of(previous);
+            if (previous == null && values.size() == capacity) {
+                var retired = values.entrySet().stream().filter(entry -> entry.getValue().future == null
+                        || entry.getValue().future.isDone()).findFirst();
+                if (retired.isEmpty()) return Optional.empty();
+                values.remove(retired.orElseThrow().getKey()); evictions++;
+            }
+            var field = create.get(); values.put(base, field); builds++;
+            return Optional.of(field);
+        }
+        boolean retains(FieldKey key, CompletableFuture<GeographicTravelGraph.GoalField> future) {
+            var field = values.get(new FieldBase(key.goals(), key.avoided()));
+            return field != null && field.future == future;
+        }
+        int size() { return values.size(); }
+        void cancel() {
+            values.values().forEach(field -> { if (field.future != null) field.future.cancel(false); });
+            values.clear();
         }
     }
     record Image(String identity, WorldBounds bounds, int cellSize, int minCellX, int minCellZ, int width, int depth,
@@ -189,24 +221,20 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     synchronized Optional<CompletableFuture<GeographicTravelGraph.GoalField>> goals(Image expected, Collection<Integer> goals, Set<WorldBounds> avoided, Read read, boolean refresh) {
         requireOpen();
         if (image == null || !image.isDone() || image.join() != expected) throw new IllegalArgumentException("foreign geographic image");
-        var retained = read.field(new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs)), refresh);
-        var key = retained.key;
-        read.selectedField = key;
-        if (key.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
+        var requested = new FieldKey(goals.stream().distinct().sorted().toList(), avoided, Set.copyOf(excludedArcs));
+        if (requested.goals().isEmpty()) throw new IllegalArgumentException("geographic endpoint has no candidate cells");
+        var retained = read.field(requested, refresh);
+        read.selectedField = retained.key;
         if (retained.future != null) {
             retainedFieldReads++;
-            if (fields.get(key) == null) retainedAfterEviction++;
+            if (!fields.retains(retained.key, retained.future)) retainedAfterEviction++;
             return Optional.of(retained.future);
         }
-        var field = fields.get(key);
-        if (field == null) {
-            if (fields.size() == MAX_FIELDS) {
-                var retired = fields.entrySet().stream().filter(entry -> entry.getValue().future == null || entry.getValue().future.isDone()).findFirst();
-                if (retired.isEmpty()) return Optional.empty();
-                fields.remove(retired.orElseThrow().getKey()); fieldEvictions++;
-            }
-            field = new Field(expected.graph().prepareGoals(key.goals(), key.avoided(), key.excluded()), read.schedulingOwner); fields.put(key, field); fieldBuilds++;
-        }
+        var shared = fields.acquire(requested, refresh, () -> new Field(requested,
+                expected.graph().prepareGoals(requested.goals(), requested.avoided(), requested.excluded()), read.schedulingOwner));
+        if (shared.isEmpty()) return Optional.empty();
+        var field = shared.orElseThrow();
+        retained.key = field.key; read.selectedField = field.key;
         if (field.future == null) {
             var selected = field;
             environment.prepareOwnerSlices(selected.schedulingOwner, ScheduledExecutionUrgency.BACKGROUND, () -> {
@@ -468,7 +496,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     synchronized Map<String, Object> diagnostic() {
         var facts = new LinkedHashMap<String, Object>(Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
-                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fieldBuilds, "evictions", fieldEvictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
+                "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fields.builds, "evictions", fields.evictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
         facts.put("recentRejectedTransitions", List.copyOf(rejectedTransitions));
         facts.put("localDetours",Map.of("started",detoursStarted.get(),"ready",detoursReady.get(),"exhausted",detoursExhausted.get()));
         return Map.copyOf(facts);
@@ -480,6 +508,6 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     @Override public synchronized void close() {
         closed.set(true); if (image != null) image.cancel(false);
-        fields.values().forEach(field -> { if (field.future != null) field.future.cancel(false); }); fields.clear(); passages.values().forEach(value -> value.future().cancel(false)); passages.clear();
+        fields.cancel(); passages.values().forEach(value -> value.future().cancel(false)); passages.clear();
     }
 }

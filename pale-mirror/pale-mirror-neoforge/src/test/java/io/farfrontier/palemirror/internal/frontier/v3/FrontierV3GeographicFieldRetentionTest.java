@@ -47,4 +47,29 @@ class FrontierV3GeographicFieldRetentionTest {
         while(!closed.finished()) closed.advance(4,()->true);
         assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE,closed.result().from(0).status());
     }
+    @Test void newReadersShareTheProducerAcrossUnrelatedDiscoveriesAndRefreshWaitsForItsPendingPredecessor() {
+        var a=new TravelCorridor.Point(.5,70,.5);var b=new TravelCorridor.Point(32.5,70,.5);
+        var builder=new GeographicTravelGraph.Builder("world",List.of(new GeographicTravelGraph.Vertex(0,a),
+                new GeographicTravelGraph.Vertex(1,b)),List.of(new GeographicTravelGraph.Arc(0,1,32)),true);
+        while(!builder.finished()) builder.advance(4,()->true);
+        var graph=builder.result();var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN,new SubjectId("test:journey"));
+        var cache=new FrontierV3GeographicTravel.FieldCache(1);
+        var original=new FrontierV3GeographicTravel.FieldKey(List.of(1),Set.of(),Set.of());
+        java.util.function.Function<FrontierV3GeographicTravel.FieldKey,FrontierV3GeographicTravel.Field> create=key ->
+                new FrontierV3GeographicTravel.Field(key,graph.prepareGoals(key.goals(),key.avoided(),key.excluded()),owner);
+        var first=cache.acquire(original,false,()->create.apply(original)).orElseThrow();first.future=new CompletableFuture<>();
+        var removed=new FrontierV3GeographicTravel.FieldKey(List.of(1),Set.of(),Set.of(GeographicTravelGraph.arcKey(0,1)));
+        assertSame(first,cache.acquire(removed,false,()->fail("new query must inherit the existing producer")).orElseThrow());
+        assertSame(first,cache.acquire(removed,true,()->fail("at most one active producer per domain")).orElseThrow());
+        while(!first.cursor.finished()) first.cursor.advance(4,()->true);
+        first.future.complete(first.cursor.result());
+        var replacement=cache.acquire(removed,true,()->create.apply(removed)).orElseThrow();
+        assertNotSame(first,replacement);assertEquals(removed,replacement.key);replacement.future=new CompletableFuture<>();
+        while(!replacement.cursor.finished()) replacement.cursor.advance(4,()->true);
+        replacement.future.complete(replacement.cursor.result());
+        assertEquals(GeographicTravelGraph.Status.NO_FORECAST_ROUTE,replacement.future.join().from(0).status());
+        assertEquals(GeographicTravelGraph.Status.READY,first.future.join().from(0).status(),"replacing the cache entry cannot erase a retained reader's result");
+        assertTrue(cache.retains(removed,replacement.future));assertFalse(cache.retains(original,first.future));
+    }
+
 }
