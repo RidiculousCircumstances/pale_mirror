@@ -69,6 +69,23 @@ class FrontierV3PekkoRuntimeTest {
             assertTrue(runtime.adviceAvailable(home, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.BACKGROUND));
         } finally { release.countDown(); }
     }
+    @Test void sleepingNavigationProducerRetainsItsExecutionOwnerAndCpuHistory() throws Exception {
+        var navigation = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.NAVIGATION, new SubjectId("navigation:admission"));
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            for (int pulse = 0; pulse < 3; pulse++) {
+                var result = new CompletableFuture<Integer>();
+                runtime.queuedAdvice(navigation, ScheduledExecutionUrgency.ORDINARY, result, () -> result.complete(1)).orElseThrow();
+                assertEquals(1, result.get(3, TimeUnit.SECONDS));
+                // Same-resource fence cannot execute until navigation's Finished
+                // releases its execution slot, including its retirement decision.
+                var fence = new CompletableFuture<Integer>();
+                runtime.queuedAdvice(owner("navigation-fence"), ScheduledExecutionUrgency.ORDINARY, fence,
+                        () -> fence.complete(runtime.actors())).orElseThrow();
+                assertEquals(2, fence.get(3, TimeUnit.SECONDS),
+                        "sleeping navigation retains its owner rather than recreating actors and resetting CPU debt every pulse");
+            }
+        }
+    }
     @Test @Timeout(30) void completedTerrainColumnsCannotExhaustTheExecutionOwnerDirectory() throws Exception {
         try(var runtime=new FrontierV3PekkoRuntime(1)) {
             for(int i=0;i<4200;i++) {

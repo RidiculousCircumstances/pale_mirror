@@ -10,6 +10,8 @@ planner owns requests, search cursors, derived connectivity and route answers.
 on the existing Pekko preparation service. A bounded portion polls completed
 searches, checks their dependencies, publishes derived answers and admits ready
 searches. It does not wait for a Minecraft tick to renew algorithm credits.
+Its volatile scheduling owner has kind `NAVIGATION`: unlike finite terrain-column
+owners, it keeps its actor and CPU-service history while sleeping.
 The existing scheduler accounts for preparation CPU; local search workers retain
 their short CPU grants, weighted service/owner rotation and bounded executor.
 

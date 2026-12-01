@@ -141,11 +141,15 @@ class PedestrianPreparationWaitIndexTest {
             var demand = PedestrianDemandKey.of(prepared.observation().requests().getFirst());
             assertEquals(Set.of(a, b), Set.copyOf(waits.pendingConsumers(demand)));
             assertEquals(a.owner(), waits.firstPendingOwner(demand));
+            var capturedOwners = waits.pendingOwners();
+            assertEquals(a.owner(), capturedOwners.get(demand));
             waits.changed(List.of(new PedestrianPlanningChange(prepared.observation().requests().getFirst(),
                     PedestrianPlanningChange.Kind.INVALIDATED)), ignored -> Optional.empty());
             assertEquals(a.owner(), waits.firstPendingOwner(demand), "a notification without a fact cannot rotate the first consumer");
             var abandoned=waits.remove(a);
             assertEquals(b.owner(), waits.firstPendingOwner(demand), "retirement transfers service to the remaining consumer");
+            assertEquals(b.owner(), waits.pendingOwners().get(demand));
+            assertEquals(a.owner(), capturedOwners.get(demand), "a background scheduling image remains immutable during handoff");
             assertEquals(1,abandoned.size());assertEquals(Set.of(PedestrianDemandKey.of(abandoned.getFirst())),waits.retainedKeys(),
                     "one owner's retirement cannot cancel the other's shared query");
             for(int n=0;n<100 && (planner.pendingCount() + planner.deferredCount())>0;n++)planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);

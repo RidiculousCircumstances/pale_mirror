@@ -20,6 +20,7 @@ final class FrontierV3ResidentNavigation {
     private static long tick = Long.MIN_VALUE, remainingNanos;
     private static final AtomicBoolean calculationReady = new AtomicBoolean();
     private static final PedestrianPreparationWaitIndex waits = new PedestrianPreparationWaitIndex();
+    private static Map<PedestrianDemandKey, io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner> schedulingOwners = Map.of();
     private static final Map<PedestrianPreparationWaitIndex.Key, Runnable> wakes = new HashMap<>();
     private record ShortcutSurvey(PedestrianDemandKey demand, BlockPosition point, long expiresAt) { }
     private static final Map<PedestrianPreparationWaitIndex.Key, ShortcutSurvey> shortcutSurveys = new LinkedHashMap<>();
@@ -45,7 +46,7 @@ final class FrontierV3ResidentNavigation {
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         var captured = planner;
         var coordinator = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
-                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.TERRAIN,
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.NAVIGATION,
                 new io.farfrontier.palemirror.frontier.v3.api.SubjectId("navigation:admission"));
         calculationPump = new FrontierV3PreparationPump(
                 portion -> environment.prepareOwnerSlices(coordinator, ScheduledExecutionUrgency.ORDINARY, portion),
@@ -106,13 +107,10 @@ final class FrontierV3ResidentNavigation {
     /** Workers see an immutable scheduling image, never the native wait index
      * or a callback acquiring the ResidentNavigation monitor under planner lock. */
     private static void refreshSubscriptions() {
+        var snapshot = waits.pendingOwners();
+        if (snapshot == schedulingOwners) return;
+        schedulingOwners = snapshot;
         var retained = waits.retainedKeys();
-        var owners = new HashMap<PedestrianDemandKey, io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner>();
-        for (var demand : retained) {
-            var executionOwner = waits.firstPendingOwner(demand);
-            if (executionOwner != null) owners.put(demand, executionOwner);
-        }
-        var snapshot = Map.copyOf(owners);
         planner.demandOwners(snapshot::get); planner.retainDemandKeys(retained);
     }
     static PedestrianPreparationWaitIndex.Key movementKey(io.farfrontier.palemirror.frontier.v3.api.WorldId world,
@@ -307,7 +305,7 @@ final class FrontierV3ResidentNavigation {
     static synchronized void forget(FrontierV3ResidentEnvironment environment) {
         if (owner != environment) return;
         calculationPump.close(); planner.close();
-        waits.clear(); wakes.clear(); shortcutSurveys.clear(); workers.shutdownNow();
+        waits.clear(); schedulingOwners = Map.of(); wakes.clear(); shortcutSurveys.clear(); workers.shutdownNow();
         shortcutSurveysRequested = shortcutSurveysConfirmed = shortcutsAdopted = 0;
         try { binding.close(); } catch (Exception error) { throw new IllegalStateException("resident route binding did not close", error); }
         finally { owner = null; planner = null; workers = null; binding = null; calculationPump = null; ready = null; tick = Long.MIN_VALUE; }

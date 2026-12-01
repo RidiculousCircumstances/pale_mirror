@@ -30,6 +30,7 @@ public final class PedestrianPreparationWaitIndex {
     // owner directly, without walking consumers that already received a read.
     private final Map<PedestrianDemandKey, LinkedHashSet<Key>> pendingSubscribers = new HashMap<>();
     private Set<PedestrianDemandKey> retainedSnapshot = Set.of();
+    private Map<PedestrianDemandKey, ScheduledExecutionOwner> ownerSnapshot = Map.of();
     private static final int MAX_WAITERS = io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_ACTORS * 4;
     public PedestrianCalculationMemory reads(Key key) {
         var wait=waits.get(key); return wait==null?PedestrianCalculationMemory.empty():wait.reads();
@@ -97,18 +98,28 @@ public final class PedestrianPreparationWaitIndex {
         if (retainedSnapshot == null) retainedSnapshot = Set.copyOf(pendingSubscribers.keySet());
         return retainedSnapshot;
     }
+    /** Immutable scheduling facts; captured on the native owner, then safe to
+     * retain on calculation threads. Rebuild only after membership changes. */
+    public Map<PedestrianDemandKey, ScheduledExecutionOwner> pendingOwners() {
+        if (ownerSnapshot == null) {
+            var image = new HashMap<PedestrianDemandKey, ScheduledExecutionOwner>();
+            pendingSubscribers.forEach((demand, keys) -> image.put(demand, keys.getFirst().owner()));
+            ownerSnapshot = Map.copyOf(image);
+        }
+        return ownerSnapshot;
+    }
     private void retainPending(Key key, Set<PedestrianDemandKey> demands) {
         for (var demand : demands) {
             var keys = pendingSubscribers.get(demand);
             if (keys == null) {
                 keys = new LinkedHashSet<>(); pendingSubscribers.put(demand, keys); retainedSnapshot = null;
             }
-            keys.add(key);
+            if (keys.add(key)) ownerSnapshot = null;
         }
     }
     private void releasePending(Key key, PedestrianDemandKey demand) {
         var keys = Objects.requireNonNull(pendingSubscribers.get(demand));
-        keys.remove(key);
+        keys.remove(key); ownerSnapshot = null;
         if (keys.isEmpty()) { pendingSubscribers.remove(demand); retainedSnapshot = null; }
     }
     /** Consumers that still lack a read for this exact demand. */
@@ -129,5 +140,5 @@ public final class PedestrianPreparationWaitIndex {
     public List<PedestrianRouteRequest> remove(Key key) {
         ready.remove(key); var wait = waits.remove(key); if (wait != null) unsubscribe(key, wait); return wait == null ? List.of() : wait.requests();
     }
-    public void clear() { waits.clear(); ready.clear(); subscribers.clear(); pendingSubscribers.clear(); retainedSnapshot = Set.of(); }
+    public void clear() { waits.clear(); ready.clear(); subscribers.clear(); pendingSubscribers.clear(); retainedSnapshot = Set.of(); ownerSnapshot = Map.of(); }
 }
