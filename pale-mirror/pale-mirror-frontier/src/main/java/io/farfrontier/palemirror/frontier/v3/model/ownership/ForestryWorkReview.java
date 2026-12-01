@@ -153,12 +153,18 @@ public final class ForestryWorkReview {
             if (job.phase() == ForestryJob.Phase.TO_STORE)
                 return change(input, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
-        if (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL || job.phase() == ForestryJob.Phase.CLEARING) {
-            if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
-            if (job.phase() != ForestryJob.Phase.CLEARING) return change(input, job.phase(job.phase() == ForestryJob.Phase.TO_TOOL ? ForestryJob.Phase.TAKE_TOOL : ForestryJob.Phase.RETURN_TOOL, tick));
+        // Cleanup has no destination: resource/tool receipts have settled.
+        // Waiting for the pre-job position can retain a worker forever when
+        // that optional contact is no longer reachable. Retire motion normally.
+        if (job.phase() == ForestryJob.Phase.CLEARING) {
+            if (input.body().travel().isPresent()) return Optional.empty();
             var released = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                     authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
             return change(input, job.transition(ForestryJob.Phase.RELEASING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(released), tick));
+        }
+        if (job.phase() == ForestryJob.Phase.TO_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL) {
+            if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
+            return change(input, job.phase(job.phase() == ForestryJob.Phase.TO_TOOL ? ForestryJob.Phase.TAKE_TOOL : ForestryJob.Phase.RETURN_TOOL, tick));
         }
         if (job.phase() == ForestryJob.Phase.TAKE_TOOL || job.phase() == ForestryJob.Phase.RETURN_TOOL) {
             if (tool.nativePending() || job.toolRequest().isPresent()) return Optional.empty();

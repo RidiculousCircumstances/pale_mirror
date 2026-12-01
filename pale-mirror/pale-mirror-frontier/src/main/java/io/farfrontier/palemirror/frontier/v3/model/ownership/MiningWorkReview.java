@@ -132,12 +132,18 @@ public final class MiningWorkReview {
                 && tool.bodyCustodyReleased(input.actor())
                 && tool.reservation().filter(value -> value.operation().equals(job.toolClaim().operation())).isEmpty())
             return change(input, job.transition(MiningJob.Phase.CLEARING, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick));
-        if (job.phase() == MiningJob.Phase.TO_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL || job.phase() == MiningJob.Phase.CLEARING) {
-            if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
-            if (job.phase() != MiningJob.Phase.CLEARING) return change(input, job.phase(job.phase() == MiningJob.Phase.TO_TOOL ? MiningJob.Phase.TAKE_TOOL : MiningJob.Phase.RETURN_TOOL, tick));
+        // Cleanup has no destination: resource/tool receipts have settled.
+        // Waiting for the pre-job position can retain a worker forever when
+        // that optional contact is no longer reachable. Retire motion normally.
+        if (job.phase() == MiningJob.Phase.CLEARING) {
+            if (input.body().travel().isPresent()) return Optional.empty();
             var released = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
                     authority.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
             return change(input, job.transition(MiningJob.Phase.RELEASING, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(released), tick));
+        }
+        if (job.phase() == MiningJob.Phase.TO_TOOL || job.phase() == MiningJob.Phase.TO_RETURN_TOOL) {
+            if (!arrived(input, job.goal().orElseThrow())) return Optional.empty();
+            return change(input, job.phase(job.phase() == MiningJob.Phase.TO_TOOL ? MiningJob.Phase.TAKE_TOOL : MiningJob.Phase.RETURN_TOOL, tick));
         }
         if (job.phase() == MiningJob.Phase.TAKE_TOOL || job.phase() == MiningJob.Phase.RETURN_TOOL) {
             if (tool.nativePending() || job.toolRequest().isPresent()) return Optional.empty();

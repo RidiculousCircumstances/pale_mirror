@@ -1078,3 +1078,24 @@ The additional whole-repository guardrails run is NOT green: verifyJavaStyle
 stops on pre-existing ResourceStockColdRecoveryTest.java:69 (>250columns),
 confirmed unchanged in HEAD; architecture/continuity checks preceding it pass.
 This is a diagnostic candidate, not full release/product acceptance.
+
+### Settled fieldwork must release its worker without a trip home (Dec 1)
+
+Live `curved-trade-functional/blocked-resident-7-{13,10}.json` shows forestry
+job53 and mining job50 in CLEARING, no pending stock/tool operation, both seeking
+the same isolated pre-job contact (-552,68,5136). Forestry still has129 available
+logs and the bakery64 wheat but no heat; this is not exhausted local timber.
+`ForestryJob.goal` and `MiningJob.goal` made CLEARING/RELEASING a mandatory trip
+to `returnTo`; their reviews required arrival there before activity release.
+Use cultivation's existing completion semantics: these phases have no movement
+goal, wait for retained COLD travel to checkpoint, then send the exact-generation
+activity release. Physical-owner checkpoint still fences HOT motion. Tool return,
+stock adoption and submitted effects retain their existing earlier reconciliation.
+Focused forestry/mining lifecycle, abandoned-loan and new different-origin /
+retained-journey regressions plus packaged JAR verification pass54s
+(`work-completion-check.log`). No allocation/capacity/resource gift is introduced.
+
+The preceding80TPS trade observation ended at its900s wall bound and restored20TPS.
+Trade10-1 progressed9 coarse continuations but has not acquired/paid/closed. One
+current-edge detour exhausted and was excluded; another is pending. This is not
+regional stability, a native curved-passage success or ordinary-speed latency proof.

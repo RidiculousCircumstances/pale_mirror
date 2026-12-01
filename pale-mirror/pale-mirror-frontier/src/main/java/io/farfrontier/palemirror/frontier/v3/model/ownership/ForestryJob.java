@@ -124,7 +124,6 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
             case TO_TREE, WORK -> work.map(value -> value.felling().batch().workStation());
             case TO_STORE, DEPOSIT -> delivery.map(ActorContainerItemOrder::station);
             case TO_RETURN_TOOL, RETURN_TOOL -> Optional.of(toolReturn.station());
-            case CLEARING, RELEASING -> Optional.of(returnTo);
             default -> Optional.empty();
         };
     }

@@ -69,6 +69,24 @@ class ForestryDepartureLoanTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false));
         }
     }
+    @Test void completedForestryReleasesAtItsFinalContactWithoutAHomeTrip() {
+        var f = new Fixture();
+        var origin = SurfaceAnchor.at(500, 64, 500);
+        var job = new ForestryJob(f.acquire, ForestryJob.Phase.CLEARING, f.job.toolClaim(), f.job.toolReturn(), f.job.returnSlot(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), origin, Optional.empty(), 2, 5);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(), new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        var stored = ExactEquipmentState.fresh(f.tool.owner(), f.tool.item().withCustody(f.job.returnSlot()), f.tool.permittedUses());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
+        var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, stored, stock, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty(), false);
+        var next = ForestryWorkReview.review(state, RULES, input).orElseThrow().apply(state).jobs().get(PERSON);
+        assertTrue(job.goal().isEmpty());
+        assertNotEquals(origin, f.body.body().location().supportingSurface());
+        assertEquals(ForestryJob.Phase.RELEASING, next.phase());
+        assertEquals(f.acquire.successor(), next.release().orElseThrow().execution());
+    }
+
     @Test void pendingResumptionPreservesForestryWorkAndCanFinishAnInterruptedRelease() {
         var f = new Fixture(); var house = owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
         var authority = ResidentAuthorityState.vacant(f.acquire.target(), Map.of(f.forest, Set.of(ActorActivityKind.FORESTRY), house, Set.of(ActorActivityKind.MEAL)))

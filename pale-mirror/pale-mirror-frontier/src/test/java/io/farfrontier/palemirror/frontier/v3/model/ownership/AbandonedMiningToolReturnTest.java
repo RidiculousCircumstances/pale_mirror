@@ -43,13 +43,16 @@ class AbandonedMiningToolReturnTest {
             claim = new ExactEquipmentChange.Reserve(tool.owner(), new OwnerOperationId(mine, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, acquire, endpoint);
         }
         Optional<ExtractionOwnerState.JobChanged> review(MiningJob.Phase phase, ExactEquipmentState current, Optional<ExactEquipmentChange> pending) {
+            return review(phase, current, pending, body);
+        }
+        Optional<ExtractionOwnerState.JobChanged> review(MiningJob.Phase phase, ExactEquipmentState current, Optional<ExactEquipmentChange> pending, ActorBodyOwnerState observedBody) {
             var job = new MiningJob(acquire, phase, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), pending,
-                    Optional.empty(), Optional.empty(), Optional.empty(), AT, Optional.empty(), 1, 0);
+                    Optional.empty(), Optional.empty(), Optional.empty(), SurfaceAnchor.at(500, 64, 500), Optional.empty(), 1, 0);
             var state = new ExtractionOwnerState(mine, 0, Map.of(), Optional.empty(), 0, 1, Map.of(ACTOR, job));
             var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
             var stock = ResourceStockState.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), FungibleResourceLedger.empty(),
                     Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)), ResourceStockSources.fresh(List.of()));
-            return MiningWorkReview.review(state, RULES, new MiningWorkReview.Input(ACTOR, Optional.of(job), authority, body, economy, current, stock,
+            return MiningWorkReview.review(state, RULES, new MiningWorkReview.Input(ACTOR, Optional.of(job), authority, observedBody, economy, current, stock,
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, 10, Optional.empty()));
         }
     }
@@ -62,6 +65,35 @@ class AbandonedMiningToolReturnTest {
         assertTrue(f.tool.reservation().isEmpty());
         assertInstanceOf(InventoryCustody.ContainerSlot.class, f.tool.item().custody());
     }
+    @Test void settledJobReleasesWhereItStoppedRatherThanWaitingForItsOldPosition() {
+        var f = new Fixture();
+        var next = f.review(MiningJob.Phase.CLEARING, f.tool, Optional.empty()).orElseThrow().next().orElseThrow();
+        assertNotEquals(AT, next.returnTo());
+        assertEquals(MiningJob.Phase.RELEASING, next.phase());
+        assertTrue(next.goal().isEmpty(), "cleanup must not schedule a trip to the optional pre-job contact");
+        var release = next.release().orElseThrow();
+        assertEquals(f.acquire.successor(), release.execution());
+        var settled = f.authority.opened(release)
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, f.mine))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, f.body.body().owner())).completed();
+        assertTrue(settled.current().isEmpty());
+        assertTrue(settled.released(release));
+    }
+
+    @Test void cleanupWaitsForThePhysicalOwnerToSettleAnExistingJourney() {
+        var f = new Fixture(); var grant = f.authority.current().orElseThrow();
+        var destination = SurfaceAnchor.at(1, 64, 0);
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(f.acquire.activity().owner(), ACTOR, 1, 1,
+                List.of(destination), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var route = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, List.of(AT, destination), 0, 20, grant.execution().generation());
+        var travel = new ActorColdTravel(grant, route, new ActorColdTravel.Vacancy(f.body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var moving = new ActorBodyOwnerState(f.body.body(), f.body.lastAccepted(), Optional.of(travel));
+        assertTrue(f.review(MiningJob.Phase.CLEARING, f.tool, Optional.empty(), moving).isEmpty());
+        assertEquals(MiningJob.Phase.RELEASING,
+                f.review(MiningJob.Phase.CLEARING, f.tool, Optional.empty(), f.body).orElseThrow().next().orElseThrow().phase());
+    }
+
     @Test void anOwnedLoanStillRequiresNormalRelease() {
         var f = new Fixture(); var reserved = f.tool.apply(f.claim);
         assertTrue(f.review(MiningJob.Phase.TO_RETURN_TOOL, reserved, Optional.empty()).isEmpty());
