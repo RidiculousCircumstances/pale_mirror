@@ -37,5 +37,23 @@ StationSupplyOrderTest.standbyFuelNeedsAnArrivedCourierForTheCurrentOrder:69
 expects cross-step incoming0, but unchanged SettlementProductionPlanning.incoming
 counts4matching units at the same destination. That calculation and fixture are
 outside this removal; no whole-suite-green claim. Three pack checkpoint tests
-pass;182indexed pack files validate. Native continuation/restart remains pending.
-Stop for user instructions after this retirement is delivered and checked.
+pass;182indexed pack files validate. Native retirement is delivered from game source df3001b4d and pack a19b542.
+The same world ffa834ca-fa5e-4f4c-bd2a-7e4afed561ad / owner database
+pm_main_provisions_20261201 was preserved. No resources or worker assignments
+were supplied. The predecessor joint checkpoint is retained; retired Temporal
+adapter files/configuration and compose bytes are diagnostic evidence only.
+
+Functional100TPS observation358770–368531: former pilot home4 applied69harvests
+and53plantings; region produced2bread. This is progress evidence, not throughput
+or renewable food acceptance.20TPS was restored. A subsequent normal joint
+save/restart, with no Temporal service/DB component, recovered330of330residents
+with0failures. Ordinary20TPS observation369735–371511 applied20harvests and
+18plantings inhome4 and produced1newbread regionally. Ports7233/8096/8097 remained
+unbound throughout both checks. The ordinary server remains running at20TPS.
+Evidence: ignored build/temporal-retirement-20261201/{deployment,after-restart,
+native-result,restart-result}.json and field event exports. All task observers
+and captures are stopped. Remaining low food throughput/supply and the
+unchanged incoming-accounting test failure are not resolved by this retirement.
+
+The requested retirement is complete. Stop for user instructions; do not
+continue the broader economic-stability investigation automatically.
