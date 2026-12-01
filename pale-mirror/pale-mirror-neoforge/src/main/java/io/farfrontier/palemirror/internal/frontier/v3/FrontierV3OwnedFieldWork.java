@@ -739,11 +739,16 @@ final class FrontierV3OwnedFieldWork {
         var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
                 resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
         boolean ordinary = readiness.permitted();
+        // Preview the same bounded clock as the owner. Finishing a previously
+        // earned effect is independent of permission to start more labour.
+        var completedPreview = job != null && job.phase() == CultivationJob.Phase.WORK
+                ? job.work().orElseThrow().progress().pause(level.getGameTime()) : null;
+        boolean completedLabour = completedPreview != null && completedPreview.complete();
         var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         // Current attended native work owns readiness demand for its exact
         // source. The engine schedules FULL asynchronously; ticket presence
         // never grants source access or authorizes the effect.
-        if (ordinary && job != null && OwnedFieldColdWork.retainsNativeSource(state, job,
+        if ((ordinary || completedLabour) && job != null && OwnedFieldColdWork.retainsNativeSource(state, job,
                 Optional.ofNullable(grant).filter(value -> authority.permitsActuation(value.execution())), Optional.of(body))) {
             var work = job.work().orElseThrow(); var soil = work.cell().soil().support(); var crop = work.cell().crop();
             boolean available = home.sourceLeases.request(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
@@ -756,9 +761,7 @@ final class FrontierV3OwnedFieldWork {
         var effect = Optional.<CultivationJob.Execution>empty();
         // Pure preview only. Input.expected remains the original job; its owner
         // independently accrues the same labour and validates every effect guard.
-        var completedPreview = job != null && job.phase() == CultivationJob.Phase.WORK
-                ? job.work().orElseThrow().progress().pause(level.getGameTime()) : null;
-        if (ordinary && completedPreview != null && completedPreview.complete() && grant != null) {
+        if (completedLabour && grant != null) {
             var preview = job.transition(job.phase(), job.toolRequest(), Optional.of(job.work().orElseThrow().labour(completedPreview)),
                     job.stock(), job.delivery(), job.release(), level.getGameTime());
             if (hot.isPresent() && arrival.isPresent() && entity instanceof Villager nativeBody)

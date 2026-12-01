@@ -332,6 +332,40 @@ class CultivationOwnerContinuationTest {
         assertEquals(CultivationJob.Phase.WORK, waiting.phase()); assertTrue(waiting.work().orElseThrow().progress().complete());
         assertTrue(waiting.work().orElseThrow().execution().isEmpty());
     }
+    @Test void closingTheWorkWindowCannotDiscardACompletedHarvestWaitingForItsEffect() {
+        var f = fixture(); var original = f.job(); var work = original.work().orElseThrow();
+        var pendingEffect = new CultivationJob.CellWork(work.intent(), work.target(), work.cell(), work.before(), work.outcome(),
+                WorkProgress.pending(1, 0).resume(0, 1000, 1), Optional.empty(), Optional.empty());
+        var job = original.transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(pendingEffect), original.stock(), Optional.empty(), Optional.empty(), 0);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(original), Optional.of(job)).apply(f.fields());
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var boot = FrontierBootstrapper.create(state.owner().world(), 140, rules);
+        var sample = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var profile = new ResidentProfile(job.actor(), sample.householdId(), state.owner().subject(), sample.role(), sample.name(), 0,
+                sample.skills(), sample.capabilities(), sample.combatStyle(), sample.combatProfile());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .withInitialProfile(profile).opened(job.admission()).completed();
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        // The labour interval ended at tick1. Later FREE time adds no work,
+        // but cannot erase the earned harvest before its prepared effect arrives.
+        var waiting = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 3, Optional.empty(), Optional.empty());
+        var paused = CultivationWorkReview.review(state, rules, waiting).orElseThrow().apply(state);
+        var retained = paused.jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.WORK, retained.phase());
+        assertEquals(work.intent(), retained.work().orElseThrow().intent());
+        assertTrue(retained.work().orElseThrow().progress().complete());
+        assertEquals(state.fields(), paused.fields());
+        var ready = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy, f.resources().tool(), f.stock(), Optional.empty(),
+                Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.empty(), Optional.empty(), work.execution(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 4, Optional.empty(), Optional.empty());
+        var next = CultivationWorkReview.review(paused, rules, ready).orElseThrow().apply(paused).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.EFFECT, next.phase());
+        assertEquals(work.intent(), next.work().orElseThrow().intent());
+        assertTrue(next.work().orElseThrow().completed().isPresent());
+    }
     @Test void anotherWorkersStockLoanDoesNotBlockAdmissionButUnissuedToolClaimsStayExclusive() {
         var f = fixture(); var original = f.resources().claim().expectedItem();
         var second = new ExactItemStack(new SubjectId("item:second-hoe"), original.economicOwnerId(), original.itemKind(), 1,

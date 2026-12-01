@@ -182,3 +182,17 @@ Native counterexample: candidate30/stock44928 reserved indoor bread; its human
 could pick up8, but the1.396485m pack could not reach either remaining output
 contact for its4. Both routes were final refusals, with15 free pack slots. The
 failure was a missing preparation delivery, not shortage or an undersized queue.
+
+### Completed field labour survives its delivery boundary
+
+Closing the ordinary work window prohibits new labour; it does not revoke a
+completed cell's earned result. The work clock already caps accrual at the
+window boundary. Cultivation keeps that completed intent until current authority,
+contact, source and tool evidence permit its effect. The native adapter also
+prepares that effect and its bounded source demand outside the work window.
+An unfinished visit retains its existing return policy; leisure suspension is
+not implicitly added by this correction.
+
+The regression first observes a completed harvest waiting without an effect,
+then supplies its real prepared consequence while ordinary work remains closed.
+It failed with SELECT_CELL (the intent had disappeared) before the correction.

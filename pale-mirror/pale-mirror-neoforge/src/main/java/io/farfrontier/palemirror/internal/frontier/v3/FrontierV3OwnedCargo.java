@@ -379,6 +379,9 @@ final class FrontierV3OwnedCargo {
                 trace.put("preparationKind", choice.plan.pickup != null && choice.plan.pickup.proposedContact().isPresent() ? "GEOGRAPHIC_PROPOSAL" : "LOCAL_ROUTE");
                 if (progress != null) {
                     trace.put("inspected", progress.inspected()); trace.put("routeStatus", progress.lastStatus()); trace.put("routeReason", progress.lastReason());
+                    if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, owner.subject()))
+                            && progress.lastReason().equals("ENDPOINT_KNOWN_BLOCKED_SUPPORT"))
+                        trace.put("departure", departureFacts(choice.plan));
                 }
                 choice.lastSearch = Map.copyOf(trace);
                 FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;
@@ -493,6 +496,34 @@ final class FrontierV3OwnedCargo {
         result.ifPresent(order -> facts.put("container", order.containerEndpoint().containerId().value()));
         ActivityTrace.record(scope, job.admission().successor(), "cargo-receiving", ActivityTrace.Kind.DECISION,
                 phase, "CURRENT_RECEIVING_CHOICE", job.id().value(), level.getGameTime(), resource.state().orElseThrow().revision(), cold ? "COLD" : "HOT", facts);
+    }
+    /** Diagnose a refused departure from the exact captured geometry, without
+     * reading or loading Minecraft. Kept only for an enabled failed-visit trace. */
+    private static Map<String, Object> departureFacts(Plan plan) {
+        var facts = new LinkedHashMap<String, Object>(); facts.put("origin", plan.origin.toString());
+        try {
+            var geometry = plan.knowledge.routeRequest(plan.origin, plan.origin, PedestrianRouteExtent.ACTIVITY_SEGMENT).geometry();
+            facts.put("supportAvailable", geometry.supportAvailable(plan.origin));
+            facts.put("clearanceKnown", geometry.clearanceKnown(plan.origin));
+            facts.put("blocked", geometry.blocked(plan.origin));
+            facts.put("clearStation", geometry.clearStation(plan.origin));
+            var blocks = new ArrayList<Map<String, Object>>();
+            geometry.collisions().ifPresent(view -> {
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 2; dy++) {
+                    var position = plan.origin.support().offset(dx, dy, dz); var cell = view.cell(position);
+                    if (cell.isEmpty() || !cell.orElseThrow().shape().boxes().isEmpty()) {
+                        var row = new LinkedHashMap<String, Object>(); row.put("position", position.toString());
+                        row.put("state", cell.flatMap(value -> value.observedState()).map(Object::toString).orElse("UNRECORDED"));
+                        row.put("boxes", cell.map(value -> value.shape().boxes().stream().limit(4).toList()).orElse(List.of()));
+                        row.put("dry", cell.map(value -> value.dry()).orElse(false)); blocks.add(row);
+                    }
+                }
+            });
+            facts.put("blocks", List.copyOf(blocks));
+        } catch (KnownPedestrianNavigation.RouteUnavailable refusal) {
+            facts.put("refused", refusal.getMessage());
+        }
+        return Map.copyOf(facts);
     }
     private void clear(SubjectId actor) {
         var choice = choices.get(actor); if (choice == null) return;

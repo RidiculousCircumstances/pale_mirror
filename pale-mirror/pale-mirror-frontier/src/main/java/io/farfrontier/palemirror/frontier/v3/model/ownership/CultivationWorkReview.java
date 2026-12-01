@@ -253,8 +253,13 @@ public final class CultivationWorkReview {
             return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), job.stock(), Optional.empty(), Optional.empty(), tick)));
         }
         if (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK) {
-            if (!input.ordinaryWork()) return depositBeforeReturn(input, job);
-            var work = job.work().orElseThrow(); var cycle = state.fields().cycle(job.site());
+            var work = job.work().orElseThrow();
+            // Ending the labour window prevents new work, not adoption of its
+            // already earned result. The clock caps accrual at its own boundary.
+            boolean completedLabour = job.phase() == CultivationJob.Phase.WORK
+                    && work.progress().completedAt(tick) == work.progress().requiredMilliWork();
+            if (!input.ordinaryWork() && !completedLabour) return depositBeforeReturn(input, job);
+            var cycle = state.fields().cycle(job.site());
             // An exact final navigation rejection retires only this unstarted
             // cell visit. It neither marks the soil unusable nor drops cargo,
             // the hoe, a prepared effect or already performed labour.
@@ -267,7 +272,7 @@ public final class CultivationWorkReview {
                         job.stock(), Optional.empty(), Optional.empty(), tick)));
             if (!work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId())) || !cycle.workAvailable(work.target().cellId()))
                 return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), tick)));
-            boolean attending = arrived(input, work.cell().workstation()) && input.ordinaryWork()
+            boolean attending = arrived(input, work.cell().workstation()) && (input.ordinaryWork() || completedLabour)
                     && sourceAvailable(state, job);
             if (job.phase() == CultivationJob.Phase.TO_CELL && !attending) return Optional.empty();
             var progress = work.progress();
