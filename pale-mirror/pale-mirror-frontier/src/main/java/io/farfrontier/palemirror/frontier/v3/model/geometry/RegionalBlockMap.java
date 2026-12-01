@@ -1,14 +1,33 @@
 package io.farfrontier.palemirror.frontier.v3.model.geometry;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo;
+import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import java.util.*;
 
 /** Immutable block facts with structural sharing and exact, cached regional fingerprints. */
 public final class RegionalBlockMap<V> extends AbstractMap<BlockPosition, V> {
+    private record Window(int minX, int minZ, int maxX, int maxZ) { }
     private static final class Part<V> extends ImmutableRegionalValue<Map<BlockPosition, V>> {
+        private volatile BoundedValueMemo<Window, Optional<Part<V>>> windows;
         Part(Map<BlockPosition, V> values) {
             super(Collections.unmodifiableMap(new HashMap<>(values)));
+        }
+        Optional<Part<V>> within(Window window) {
+            var retained = windows;
+            if (retained == null) synchronized (this) {
+                if (windows == null) windows = BoundedValueMemo.readMostly(16);
+                retained = windows;
+            }
+            return retained.get(window, () -> {
+                var selected = new HashMap<BlockPosition, V>();
+                values.forEach((position, value) -> {
+                    if (position.x() >= window.minX() && position.x() < window.maxX()
+                            && position.z() >= window.minZ() && position.z() < window.maxZ()) selected.put(position, value);
+                });
+                return selected.isEmpty() ? Optional.empty() : Optional.of(new Part<>(selected));
+            });
         }
     }
     private final ImmutableRegionMap<Part<V>> parts;
@@ -30,6 +49,19 @@ public final class RegionalBlockMap<V> extends AbstractMap<BlockPosition, V> {
     }
     /** Complete immutable regional facts; equality is exact and hashes are cached. */
     public Object token(Region region) { return parts.getOrDefault(region, emptyPart()); }
+    /** Exact immutable facts in this region's intersection with a horizontal
+     * footprint. Repeated collision-halo proofs reuse each unchanged part;
+     * unrelated interior facts never enter a neighbouring region's token. */
+    public Optional<Object> token(Region region, WorldBounds area) {
+        var part = parts.get(region);
+        if (part == null) return Optional.empty();
+        int left = region.x() * 16, bottom = region.z() * 16;
+        int minX = Math.max(left, area.minX()), minZ = Math.max(bottom, area.minZ());
+        int maxX = Math.min(left + 16, area.maxXExclusive()), maxZ = Math.min(bottom + 16, area.maxZExclusive());
+        if (minX >= maxX || minZ >= maxZ) return Optional.empty();
+        if (minX == left && minZ == bottom && maxX == left + 16 && maxZ == bottom + 16) return Optional.of(part);
+        return part.within(new Window(minX, minZ, maxX, maxZ)).map(value -> value);
+    }
     private static final Part<?> EMPTY = new Part<>(Map.of());
     @SuppressWarnings("unchecked") private static <T> Part<T> emptyPart() { return (Part<T>) EMPTY; }
     public Set<Region> regions() { return parts.keySet(); }

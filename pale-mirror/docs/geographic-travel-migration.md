@@ -1336,3 +1336,26 @@ initial image producer; otherwise a restart made active routes await an image
 that retained its speculative BACKGROUND class. No new admission is created.
 Compilation and packaged-JAR verification pass. Regional food and paid-trade
 acceptance remain open; movement alone is insufficient.
+
+### Repeated collision-halo construction
+
+A20second ordinary native CPU profile(c0352ae36,process99f0ac01) sampled1729
+owner-worker stacks.373 containedKnownPedestrianGroundVersions.facts and196
+containedRetainedNavigationGeometry.project. Both preparation workers were busy;
+the coordinator was mostly waiting. This identifies significant geometry-image
+work, not a cache-hit or far-generator-only bottleneck. Raw evidence is
+active-geography-native/preparation-cpu.jfr and native-worker-threads.txt.
+
+Ground revision publication formerly rebuilt one22x22 block map per changed
+region from nine neighbouring parts. RegionalBlockMap now supplies exact
+footprint tokens: a fully covered immutable part is reused directly, clipped
+boundary tokens are memoized within that part with a16entry bound. Publication
+combines nine small tokens instead of recopying all block values. Existing
+region-change/halo selection remains unchanged; unknown Optional.empty facts
+remain distinct from absent facts. No world, route or mutation authority moves
+into this memo. The existing weak exact interner still provides version equality.
+
+23focused fact-version/geometry-scope/regional-projection checks pass, including
+negative-coordinate clipping, boundary changes, unknown removal, old snapshots
+and repeated proof publication without rereading block-value graphs. Native
+throughput and regional balance after this change remain to be measured.

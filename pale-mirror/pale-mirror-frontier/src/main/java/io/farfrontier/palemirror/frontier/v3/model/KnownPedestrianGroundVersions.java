@@ -15,7 +15,7 @@ final class KnownPedestrianGroundVersions {
                           RegionalBlockSet withdrawn, RegionalBlockSet unknown, RegionalBlockSet scars,
                           RegionalBlockMap<Optional<NavigationCell>> shapes, KnownSpatialGeometry.Composite natural) { }
     private record Facts(Object obstacles, Object supports, Object withdrawn, Object unknown, Object scars,
-                         RegionalBlockMap<Optional<NavigationCell>> shapes, List<Optional<Object>> natural) { }
+                         List<Optional<Object>> shapes, List<Optional<Object>> natural) { }
     private final ImmutableResultView<String, PedestrianGeometryRevision> completed = new ImmutableResultView<>(4);
     private Inputs basis;
     private PedestrianGeometryRevision working;
@@ -66,23 +66,21 @@ final class KnownPedestrianGroundVersions {
             target.add(new Region(region.x() + dx, region.z() + dz));
     }
     private static RegionalFactVersion facts(Inputs input, Region region) {
-        var cells = new HashMap<BlockPosition, Optional<NavigationCell>>();
+        var cells = new ArrayList<Optional<Object>>(9);
         var natural = new ArrayList<Optional<Object>>(9);
         int minX = region.x() * 16 - 3, minZ = region.z() * 16 - 3;
+        var footprint = new WorldBounds(minX, minZ, 22, 22);
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             var nearby = new Region(region.x() + dx, region.z() + dz);
             // Same contextual-shape footprint as the shared collision overlay. Interior
             // changes must not invalidate an unchanged neighbouring region boundary.
-            input.shapes().in(nearby).forEach((position, cell) -> {
-                if (position.x() >= minX && position.x() < minX + 22 && position.z() >= minZ && position.z() < minZ + 22)
-                    cells.put(position, cell);
-            });
+            cells.add(input.shapes().token(nearby, footprint));
             natural.add(input.natural().token(nearby));
         }
         if (input.obstacles().in(region).isEmpty() && input.supports().in(region).isEmpty()
                 && input.withdrawn().in(region).isEmpty() && input.unknown().in(region).isEmpty()
-                && input.scars().in(region).isEmpty() && cells.isEmpty() && natural.stream().allMatch(Optional::isEmpty)) return null;
+                && input.scars().in(region).isEmpty() && cells.stream().allMatch(Optional::isEmpty) && natural.stream().allMatch(Optional::isEmpty)) return null;
         return RegionalFactVersion.of(new Facts(input.obstacles().token(region), input.supports().token(region), input.withdrawn().token(region),
-                input.unknown().token(region), input.scars().token(region), RegionalBlockMap.copyOf(cells), List.copyOf(natural)));
+                input.unknown().token(region), input.scars().token(region), List.copyOf(cells), List.copyOf(natural)));
     }
 }
