@@ -11,7 +11,10 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     private final String traceWorld;
     private volatile boolean closed;
     private volatile Runnable ready = () -> { };
-    FrontierV3ResidentCalculations(String world) { this(world, 2); }
+    FrontierV3ResidentCalculations(String world) {
+        this(world, Math.min(FrontierV3PekkoRuntime.MAX_WORKERS,
+                Math.max(1, Runtime.getRuntime().availableProcessors() / 2)));
+    }
     FrontierV3ResidentCalculations(String world, int workers) {
         this.traceWorld = Objects.requireNonNull(world);
         this.workers = new FrontierV3PekkoRuntime(workers);

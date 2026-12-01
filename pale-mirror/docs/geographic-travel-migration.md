@@ -1359,3 +1359,12 @@ into this memo. The existing weak exact interner still provides version equality
 negative-coordinate clipping, boundary changes, unknown removal, old snapshots
 and repeated proof publication without rereading block-value graphs. Native
 throughput and regional balance after this change remain to be measured.
+
+Native provisioning uses a bounded pool of up to four existing Pekko owner
+workers, selected as half the reported CPUs (minimum one). The earlier hard-coded
+two-worker default saturated both workers across12towns while active geographic
+continuations waited hundreds of seconds for a few seconds of their own CPU.
+This changes pool capacity, not ownership, queues, service weights or writer
+parallelism; the same runtime already supports1–4workers. Additional sampler and
+geometry working images remain per existing worker and require memory monitoring.
+It is not evidence that geometry costs or food balance are solved.
