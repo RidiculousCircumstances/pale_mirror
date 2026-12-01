@@ -208,3 +208,14 @@ exercise this geometry boundary; it adds no cache or pool.
 Parking rejects and replans a completed positive result whose current policy is
 no longer valid. It does not cache an empty policy result forever: subsequent
 ordinary wake can search again, without an immediate empty-result retry loop.
+
+### Regional soft-cost units
+
+Regional A* scores tile spans and Manhattan heuristics in cell-step units
+(`span * tile side`), then adds the same cell penalties used by local search and
+exact refinement. An obstacle preference of12 must not become12 tiles of detour
+cost. This graph remains an approximation for itinerary choice; exact path
+validation and movement authority are unchanged. Progress diagnostics expose
+frontier tile, g/h, largest observed portal penalty and penalized-portal count.
+The long two-corridor regression rejects128 extra walking steps to avoid24 cell
+steps of soft cost; it exceeds the local probe cap and exercises regional choice.

@@ -20,6 +20,8 @@ public final class HierarchicalPedestrianSearch {
     /** Optimistic cell shortcuts must not monopolize admission before the
      * shared regional graph gets a chance. This never bounds the full proof. */
     private long optimisticWork;
+    private int maximumPortalPenalty;
+    private long penalizedPortals;
     public static final int MAX_REGIONS = 4_096;
     public static final int MAX_NODES = 16_384;
     public static final int MAX_ROUTE_SURFACES = 65_535;
@@ -161,7 +163,8 @@ public final class HierarchicalPedestrianSearch {
     public record Progress(String phase, long workSinceReset, int regions, int nodes, int queued,
             int refinement, int itinerarySize, int routeSurfaces, int expansionDirection, int expansionPortal,
             long optimisticWork, long destinationProbeWork, int destinationProbeNodes, boolean itineraryReusePending,
-            long retainedTopologyBytes) { }
+            long retainedTopologyBytes, int frontierTileX, int frontierTileZ,
+            long frontierCost, long frontierHeuristic, int maximumPortalPenalty, long penalizedPortals) { }
     synchronized Progress progress() {
         String phase = terminal != null ? "TERMINAL:" + terminal.status()
                 : sharedLocal != null ? "LOCAL"
@@ -169,10 +172,14 @@ public final class HierarchicalPedestrianSearch {
                 : localSearch != null || reverseLocalSearch != null ? "LOCAL"
                 : itineraryJoin != null ? "ITINERARY_JOIN" : !initialized ? "ENDPOINT_REGIONS" : !destinationChecked ? "DESTINATION_PROBE"
                 : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND" : "REGIONAL_EXPANSION";
+        var frontier = expanding != null ? expanding : queue.peek();
         return new Progress(phase, work, regions.size(), distance.size(), queue.size(), refinement,
                 itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal,
                 optimisticWork, destinationProbe == null ? 0 : destinationProbe.workUnits(),
-                destinationProbe == null ? 0 : destinationProbe.nodeCount(), itineraryJoin != null, retainedTopologyBytes);
+                destinationProbe == null ? 0 : destinationProbe.nodeCount(), itineraryJoin != null, retainedTopologyBytes,
+                frontier == null ? 0 : frontier.node().tile().x(), frontier == null ? 0 : frontier.node().tile().z(),
+                frontier == null ? -1 : frontier.distance(), frontier == null ? -1 : regionalHeuristic(frontier.node().tile()),
+                maximumPortalPenalty, penalizedPortals);
     }
     /** Only an initial pair of bounded local searches may use lightweight retention.
      * Once shared/regional state has been touched, keep the conservative full
@@ -890,8 +897,12 @@ public final class HierarchicalPedestrianSearch {
         if (publication < publishingExits.size()) {
             var entry = publishingExits.get(publication++);
             Node node = entry.getKey(); var edge = entry.getValue();
-            int nextDistance = candidate.distance() + edge.span()
-                    + geometry.traversalPenalty(edge.exit()) + geometry.traversalPenalty(edge.entrance());
+            int penalty = Math.addExact(geometry.traversalPenalty(edge.exit()), geometry.traversalPenalty(edge.entrance()));
+            maximumPortalPenalty = Math.max(maximumPortalPenalty, penalty);
+            if (penalty > 0) penalizedPortals++;
+            // Regional spans are tiles; soft penalties are cell-step costs.
+            // Keep both g and h in cell units, as local search/refinement do.
+            int nextDistance = Math.addExact(candidate.distance(), Math.addExact(Math.multiplyExact(edge.span(), PedestrianRegion.SIDE), penalty));
             if (distance.getOrDefault(node, Integer.MAX_VALUE) <= nextDistance) return;
             if (!distance.containsKey(node) && distance.size() >= MAX_NODES) {
                 finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "REGIONAL_NODE_SAFETY_LIMIT"); return;
@@ -915,7 +926,10 @@ public final class HierarchicalPedestrianSearch {
                 + geometry.traversalPenalty(edge.exit()) + geometry.traversalPenalty(edge.entrance());
     }
     private Candidate candidate(Node node, int distance) {
-        return new Candidate(node, distance, distance + distanceToTarget(node.tile()));
+        return new Candidate(node, distance, distance + regionalHeuristic(node.tile()));
+    }
+    private long regionalHeuristic(PedestrianRegion.Tile tile) {
+        return Math.multiplyExact(distanceToTarget(tile), PedestrianRegion.SIDE);
     }
     private void beginRefinement(Node node) {
         rewind = node;
