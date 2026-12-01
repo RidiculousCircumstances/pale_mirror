@@ -1132,3 +1132,19 @@ Shared-planner refill is explicit input policy, enabled by personal transport
 provisioning. Other consumers retain their fresh-destination policy. Focused
 transport lifecycle/recovery/three-prefix receipt tests and packaging pass68s;
 final packaging incorporates the explicit refill policy.
+
+Native f1 partial pickup is proved in provision-prefix-native/: the exact
+transport7-3 loaded4 then2bread from east/west ovens (not3x2; an earlier2-item
+record belongs to its ordinary meal). Requirements/grants/custody reconciled;
+80TPS functional probe restored20TPS. It then cancelled/LOST before departure:
+PMV3_TRANSPORT_RESOURCE_REFUSED CARGO_ADMIT103/source8: `pinned claim references
+a foreign lot`. This does not prove that54items were destroyed, only that the
+exact manifest no longer had matching source lots. No delivery/payment credited.
+Current `refreshSelected` does reselect actual source account/lots on latestInput,
+but CargoAdmit only ran after collecting provisions. Move that existing source/
+destination reservation to the start of PROVISIONING, after funding/admissions
+and before spending food. Failure still cancels at home and refunds normally.
+The three-prefix lifecycle now asserts both merchandise reservations and zero
+unclaimed goods before the first food Borrow. Existing vanished-food recovery
+fixture starts with already admitted goods and preserves its unique once-only
+replacement/custody contract. No new journal, claim kind or state field.

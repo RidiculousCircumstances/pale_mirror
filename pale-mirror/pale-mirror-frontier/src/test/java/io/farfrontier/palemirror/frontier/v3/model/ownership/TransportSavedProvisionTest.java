@@ -64,12 +64,31 @@ class TransportSavedProvisionTest {
         var stock = ResourceStockState.fresh(stockOwner, ledger, Map.of(OWNER, Set.of(ActorActivityKind.GROUP_MEMBER)), ResourceStockSources.fresh(sources));
         assertFalse(TransportReview.currentProvision(job, stock, original));
         var input = fixture.input(Map.of(GUIDE, END, PACK, END), Optional.empty());
+        var currentStocks = new HashMap<>(input.stocks()); currentStocks.put(stockOwner, stock);
+        var permit = basis.cargo().getFirst(); var goodsLot = permit.claim().lotQuantities().keySet().iterator().next();
+        var goods = new FungibleResourceLedger(Map.of(goodsLot, new ResourceLot(goodsLot, OTHER, "minecraft:wheat", 64, "harvest", List.of())), Map.of(),
+                Map.of(permit.sourceAccount(), new CustodyAccount(permit.sourceAccount(), permit.pickup().custody(), Map.of(goodsLot, 64), Map.of())), Map.of());
+        currentStocks.put(permit.source(), ResourceStockState.fresh(permit.source(), goods, input.stock(permit.source()).controllers(),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(permit.source(), permit.pickup().containerId())))));
+        fixture.state = fixture.state.working(job, Optional.empty());
+        for (int turn = 0; turn < 4; turn++) {
+            fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10));
+            var request = fixture.state.resource().orElse(null);
+            if (request != null) {
+                assertInstanceOf(ResourceCargoChange.Admit.class, request, "merchandise must be secured before any food loan");
+                currentStocks.put(request.target(), currentStocks.get(request.target()).apply(request));
+            }
+        }
+        stock = currentStocks.get(stockOwner);
+        assertEquals(ResourceCargoState.Phase.RESERVED, currentStocks.get(permit.source()).cargo().entry(OWNER, permit.delivery()).phase());
+        assertEquals(0, currentStocks.get(permit.source()).resources().unclaimedQuantity(permit.sourceAccount(), OTHER, "minecraft:wheat"));
+        assertTrue(fixture.state.resource().isEmpty());
         for (int i = 0; i < orders.size(); i++) {
             var order = orders.get(i); job = job.provision(order);
             assertTrue(TransportReview.currentProvision(job, stock, order));
             assertEquals(6 - 2 * i, TransportReview.provisionRemaining(job, stock));
             fixture.state = fixture.state.working(job, Optional.empty());
-            var currentStocks = new HashMap<>(input.stocks()); currentStocks.put(stockOwner, stock);
+            currentStocks.put(stockOwner, stock);
             fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10));
             assertEquals(0, fixture.state.job().orElseThrow().item(), "a ready order or a borrowed stock loan is not loaded food");
             var access = (ResourceStockChange.Borrow) fixture.state.resource().orElseThrow();
@@ -98,7 +117,7 @@ class TransportSavedProvisionTest {
         assertEquals(Optional.of(new ActorItemSlot.Pocket(0)), ledger.accounts().get(carried).actorPresentation());
         assertTrue(ActorCarriedResources.refillSlot(ledger, PACK, carried, FoodCatalog.BREAD).isEmpty());
         assertTrue(ActorCarriedResources.refillSlot(ledger, GUIDE, carried, "minecraft:wheat").isEmpty());
-        var currentStocks = new HashMap<>(input.stocks()); currentStocks.put(stockOwner, stock);
+        currentStocks.put(stockOwner, stock);
         fixture.step(new TransportReview.Input(input.members(), currentStocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10));
         assertEquals(1, fixture.state.job().orElseThrow().item(), "only the settled six food items complete the declared load");
     }

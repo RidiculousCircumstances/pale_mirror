@@ -49,7 +49,14 @@ class TransportRecoveryTest {
         var account = new CustodyAccount(((ActorContainerItemOrder.Portion.Fungible) replacement.portion()).sourceAccountId(), new ResourceCustody.Container(depot), Map.of(lot, 2), Map.of());
         var home = stock(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME), new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, HOME, FoodCatalog.BREAD, 2, "finite-input", List.of())),
                 Map.of(), Map.of(account.id(), account), Map.of()), List.of(missing, depot), offer);
-        var stocks = new HashMap<>(f.input(Map.of(PACK, END, GUIDE, END), Optional.empty()).stocks()); stocks.put(home.owner(), home);
+        var permit = offer.cargo().getFirst(); var goodsLot = permit.claim().lotQuantities().keySet().iterator().next();
+        var goodsAccount = new CustodyAccount(permit.sourceAccount(), permit.pickup().custody(), Map.of(goodsLot, 64), Map.of());
+        var source = stock(permit.source(), new FungibleResourceLedger(Map.of(goodsLot, new ResourceLot(goodsLot, OTHER, "minecraft:wheat", 64, "harvest", List.of())),
+                Map.of(), Map.of(goodsAccount.id(), goodsAccount), Map.of()), List.of(permit.pickup().containerId()), offer);
+        // This recovery case starts after the funded merchandise admission.
+        source = source.apply(new ResourceCargoChange.Admit(source.owner(), op(OwnerOperationId.Kind.CARGO_ADMIT, 1), permit, ResourceCargoChange.Role.SOURCE));
+        home = home.apply(new ResourceCargoChange.Admit(home.owner(), op(OwnerOperationId.Kind.CARGO_ADMIT, 1), permit, ResourceCargoChange.Role.DESTINATION));
+        var stocks = new HashMap<>(Map.of(source.owner(), source, home.owner(), home));
         var state = f.state.working(offer.phase(TransportJob.Phase.PROVISIONING), Optional.empty());
         assertTrue(TransportReview.review(state, input(f, stocks, TransportReview.Inventory.waiting(), Optional.empty(), Optional.empty(), Optional.empty())).isEmpty());
         state = step(state, input(f, stocks, TransportReview.Inventory.waiting(), Optional.empty(), Optional.of(replacement), Optional.empty()));
@@ -68,8 +75,9 @@ class TransportRecoveryTest {
                 var request = state.resource().orElseThrow(); if (request instanceof ResourceCargoChange.Admit) break; home = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(home.apply(request))); assertSame(home, home.apply(request)); stocks.put(home.owner(), home);
             }
         }
-        assertEquals(TransportJob.Phase.PROVISIONING, state.job().orElseThrow().phase());
-        assertInstanceOf(ResourceCargoChange.Admit.class, state.resource().orElseThrow(), "food is loaded; departure still needs merchandise admission");
+        assertEquals(TransportJob.Phase.ASSEMBLING, state.job().orElseThrow().phase());
+        assertTrue(state.resource().isEmpty());
+        assertEquals(ResourceCargoState.Phase.RESERVED, stocks.get(permit.source()).cargo().entry(OWNER, permit.delivery()).phase());
         assertEquals(2, home.resources().accounts().get(personal).lotQuantities().get(lot)); assertFalse(home.resources().accounts().containsKey(account.id()));
         assertEquals(2, home.resources().totalQuantity(HOME, FoodCatalog.BREAD)); assertTrue(home.access().isEmpty());
     }

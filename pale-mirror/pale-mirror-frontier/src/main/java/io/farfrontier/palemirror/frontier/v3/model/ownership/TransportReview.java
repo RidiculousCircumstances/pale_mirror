@@ -140,12 +140,11 @@ public final class TransportReview {
         switch (job.phase()) {
             case ADMITTING -> { return phase(state, job, TransportJob.Phase.WAITING_FUNDING); }
             case PROVISIONING -> {
-                if (job.item() == job.supplyOrders().size()) {
-                    // Funded dispatch must hold its exact merchandise before leaving home.
-                    // Arrival may revalidate the same claims; it must not first create them.
-                    var reservation = reserveCargo(state, job, in);
-                    return reservation.isPresent() ? reservation : phase(state, job, TransportJob.Phase.ASSEMBLING);
-                }
+                // Food preparation can outlive the quoted merchandise. Secure
+                // the funded cargo first, before spending provisions on this trip.
+                var reservation = reserveCargo(state, job, in);
+                if (reservation.isPresent()) return reservation;
+                if (job.item() == job.supplyOrders().size()) return phase(state, job, TransportJob.Phase.ASSEMBLING);
                 if (!in.members().get(job.supplyOrders().get(job.item()).actorId()).authority().alive()) return changed(state, job.nextItem(), Optional.empty());
                 var order = job.supplyOrders().get(job.item());
                 var stock = in.stock(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, state.owner().subject()));
