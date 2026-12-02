@@ -103,6 +103,11 @@ class NaturalWorldProfileTest {
             assertFalse(placed.placement().volume(placed.definition().fabric()).contains(unknown));
 
     }
+    @Test void regionalProductionMustSupplyItsOwnMealsFromFounding() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        assertTrue(rules.initialSettlementStocks().stream()
+                .noneMatch(stock -> rules.residentLife().foods().find(stock.itemKind()).isPresent()));
+    }
     @Test void expandedNativeTimberCatalogRetainsAFiniteMarketBound() {
         var rules=FrontierRulesets.installed("frontier-v3-natural-world-r39").goodsTrade();
         var sample=rules.policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).getFirst();
