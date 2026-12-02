@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisio
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -180,7 +181,7 @@ final class FrontierV3OwnedGroupTrade {
         long expectedProceeds = manufacturing.economy().production().flatMap(plan -> plan.supply().economy())
                 .map(plan -> plan.inquiryCash(0)).orElse(0L);
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
-                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes, expectedProceeds), level.getGameTime(), outcomes).orElse(null);
+                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes, expectedProceeds, acceptedSources()), level.getGameTime(), outcomes).orElse(null);
         searched = planning.complete();
         if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
         if (prepared != null) {
@@ -227,9 +228,14 @@ final class FrontierV3OwnedGroupTrade {
     private Optional<SettlementEconomyState> buyingEconomy() {
         return bindings.economies().get(owner.owner.subject()).state();
     }
+    private List<SourcingMarket.Selection> acceptedSources() {
+        return bindings.economies().get(owner.owner.subject()).currentProductionAssessment()
+                .map(OwnedProductionDemand.Result::sourcingSelections).orElse(List.of());
+    }
     private boolean current(GroupTradeJob job) { return currentGate(job).equals("READY"); }
     private String currentGate(GroupTradeJob job) {
         var deal = job.agreement();
+        if (!planning.selectedLot(acceptedSources(), deal)) return "SOURCE_SELECTION_CHANGED";
         if (buyingEconomy().filter(value -> value.purchase(deal.item()).covers(deal)).isEmpty()) return "BUYING_PORTFOLIO_CHANGED";
         var dispatch = bindings.transports().get(job.proposal().controller().subject());
         if (dispatch.state().filter(value -> value.job().isEmpty()).isEmpty()) return "DISPATCH_BUSY";

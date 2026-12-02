@@ -183,6 +183,16 @@ class TradeJourneyTest {
         var sourcing = TradeMarketPricing.sourcingOffers(buyer.supplyPlan().orElseThrow(), BUYER, List.of(collection, alternative), 1, 1);
         assertEquals(1, sourcing.size(), "alternative crews do not become separate seller stock lots");
         assertEquals(10, sourcing.getFirst().quantity());
+        var large = new TradeMarketPricing.Offer(new SubjectId("price:large"), BUYER, SELLER, BUYER, "minecraft:coal", 100,
+                FixedScalar.whole(5), expense, true, 100, 0, 1000);
+        var cheapSmall = new TradeMarketPricing.Offer(new SubjectId("price:small"), BUYER, SELLER, BUYER, "minecraft:coal", 5,
+                FixedScalar.whole(5), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.whole(10), 20),
+                true, 100, 0, 1000);
+        var affordable = TradeMarketPricing.sourcingOffers(buyer.supplyPlan().orElseThrow(), BUYER,
+                List.of(large, cheapSmall, delivery), List.of(), 1, 1, FixedScalar.whole(20).raw());
+        assertEquals(List.of(cheapSmall.reference().value()), affordable.stream().map(value -> value.id()).toList(),
+                "four funded units must cover the whole trip even if the pack could carry a hundred");
+        assertEquals(4, affordable.getFirst().quantity());
         assertEquals(0, collection.sourcing(1).tripCashCost());
         assertEquals(FixedScalar.whole(50).raw(), delivery.sourcing(1).tripCashCost(), "supplier trip cash stays fixed when the planner selects a smaller parcel");
         assertTrue(TradeMarketPricing.assess(rules, buyer, Map.of(SELLER, seller), List.of(collection), 1000).acquisitions().isEmpty());

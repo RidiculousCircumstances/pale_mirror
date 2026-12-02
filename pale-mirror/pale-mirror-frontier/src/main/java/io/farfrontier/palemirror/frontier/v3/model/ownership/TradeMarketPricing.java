@@ -304,6 +304,11 @@ public final class TradeMarketPricing {
     }
     public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
             SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, Collection<ProductionCatalog.Fuel> fuels, long labour, long tick) {
+        return sourcingOffers(needs, buyer, offers, fuels, labour, tick, Long.MAX_VALUE);
+    }
+    public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> sourcingOffers(
+            SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, Collection<ProductionCatalog.Fuel> fuels,
+            long labour, long tick, long availableCash) {
         var alternatives = interchangeableFuelNeeds(fuels, needs);
         var groups = offers.stream().filter(offer -> (offer.departure() == ProcurementSelection.Departure.READY || offer.preparation().isPresent())
                         && offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
@@ -314,8 +319,13 @@ public final class TradeMarketPricing {
             var need = need(needs, alternatives, item);
             if (need.quantity() == 0) continue;
             var requirement = new ProcurementSelection.Requirement(item, Math.toIntExact(Math.min(Integer.MAX_VALUE, need.quantity())), need.deadline());
-            new ProcurementSelection().preferred(requirement, choices.stream().map(Offer::procurement).toList(), labour)
-                    .flatMap(value -> choices.stream().filter(offer -> offer.reference().equals(value.id())).findFirst())
+            var funded = new ArrayList<Offer>();
+            for (var lane : choices) {
+                int count = lane.affordableQuantity(requirement.quantity(), availableCash);
+                if (count > 0) funded.add(lane.lot(count));
+            }
+            new ProcurementSelection().preferred(requirement, funded.stream().map(Offer::procurement).toList(), labour)
+                    .flatMap(value -> funded.stream().filter(offer -> offer.reference().equals(value.id())).findFirst())
                     .ifPresent(value -> result.add(value.sourcing(labour)));
         }
         return List.copyOf(result);

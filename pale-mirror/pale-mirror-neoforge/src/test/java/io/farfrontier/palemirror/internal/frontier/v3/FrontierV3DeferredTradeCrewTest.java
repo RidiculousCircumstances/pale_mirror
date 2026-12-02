@@ -79,7 +79,7 @@ class FrontierV3DeferredTradeCrewTest {
         }
         FrontierV3OwnedGroupTradePlanning.Input input(List<FrontierV3OwnedGroupTradePlanning.Participant> people, ResourceStockState stock) {
             var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport, Set.of(original.authority().owner().subject(), replacement.authority().owner().subject()), Map.of()), null, stock, stores, people, Map.of(), false, IndependentFoodSupply.EMPTY);
-            return new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, stock, stores, null, null, List.of(new FrontierV3OwnedTrade.Seller(seller, sellerStock, sources, Map.of())), 0, List.of(home), 0);
+            return new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, stock, stores, null, null, List.of(new FrontierV3OwnedTrade.Seller(seller, sellerStock, sources, Map.of())), 0, List.of(home), 0, List.of());
         }
         FrontierV3OwnedGroupTradePlanning.Priced quote(ProcurementSelection.Departure departure) {
             var offer = new TradeMarketPricing.Offer(new SubjectId("test:quote"), town.id(), neighbour.id(), town.id(), "minecraft:wheat", 20, ask.limit(), new DeliveryCost(FixedScalar.ZERO, 100), true, 100, 0, 1000, departure);

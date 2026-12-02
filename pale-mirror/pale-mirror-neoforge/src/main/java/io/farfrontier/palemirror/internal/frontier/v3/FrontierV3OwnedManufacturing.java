@@ -68,7 +68,7 @@ final class FrontierV3OwnedManufacturing {
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
                     : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
-                            input.home(), offered, input.rules().production().fuels(), labour, tick);
+                            input.home(), offered, input.rules().production().fuels(), labour, tick, cash);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
             var decision = input.calculate(market, exports, provisionTarget, OptionalLong.of(receivables));
             // Probe at most one alternative against the same domestic resources. The

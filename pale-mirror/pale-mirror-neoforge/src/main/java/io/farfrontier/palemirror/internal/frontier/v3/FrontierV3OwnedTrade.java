@@ -408,6 +408,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());
         var account = finance.ledger().require(home); result.addProperty("balanceRaw", account.balance().raw()); result.addProperty("availableRaw", finance.ledger().availableToReserve(home).raw());
         result.addProperty("hasPaidTrade", account.turnover().paid().raw() > 0); result.addProperty("paidRaw", account.turnover().paid().raw());
+        result.addProperty("receivedRaw", account.turnover().received().raw());
         var receipt = finance.receipts().get(handle.owner); result.addProperty("moneyHeld", receipt instanceof FinanceChange.Hold);
         if (receipt != null) { result.addProperty("lastMoney", receipt.operation().kind().name()); result.addProperty("lastTrade", receipt.reservation().reasonId().value()); }
         state.group().ifPresent(job -> {
