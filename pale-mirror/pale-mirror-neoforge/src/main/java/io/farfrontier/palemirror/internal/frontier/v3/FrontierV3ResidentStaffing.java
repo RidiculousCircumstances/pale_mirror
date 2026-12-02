@@ -11,7 +11,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
-import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Composition of domain demand adapters into the shared staffing allocator.
  * Recruitment, tool/route searches and their delivery waits never own this lane. */
@@ -319,8 +318,9 @@ final class FrontierV3ResidentStaffing {
                         level.getGameTime()), readiness));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision, Readiness readiness) {
-        var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
-                reply -> new PersistentSettlementEconomy.Staff(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
+        var response = FrontierV3RetainedOwnerAsk.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
+                reply -> new PersistentSettlementEconomy.Staff(decision, reply), system, economy::failed,
+                timeout -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_STAFF_REPLY_WAIT owner={}", economy.owner), Duration.ofSeconds(3));
         deliveries.put(home, new Delivery(decision, readiness, response)); response.whenComplete((ignored, failure) -> bindings.signalEconomicReady(economy.owner, ready));
     }
 

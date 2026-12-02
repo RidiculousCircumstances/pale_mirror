@@ -56,6 +56,10 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
                 .onCommand(Plan.class, (state, command) -> {
+                    // The original reply can expire after persistence. Acknowledge only
+                    // the identical current plan, without another allocation or event.
+                    if (state.production().filter(command.decision().plan()::equals).isPresent())
+                        return Effect().reply(command.reply(), new Receipt(true, state));
                     try { command.decision().apply(state); }
                     catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.decision()).thenRun(updated -> { publish(updated); resumeAllocation(updated); })

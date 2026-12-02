@@ -10,7 +10,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
-import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
 /** Preparation for the existing economic owners. Each settlement has one
  * coalesced preparation and independent actor delivery; no world-wide barrier. */
@@ -119,9 +118,10 @@ final class FrontierV3OwnedProductionAllocation {
             home.delivering = selected.orElseThrow();
             var plan = home.delivering.plan();
             economy.prepared(plan, home.delivering.demand());
-            home.delivery = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
-                    reply -> new PersistentSettlementEconomy.Plan(new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan), reply),
-                    Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            var decision = new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan);
+            home.delivery = FrontierV3RetainedOwnerAsk.ask(economy.actor, reply -> new PersistentSettlementEconomy.Plan(decision, reply),
+                    system, economy::failed, timeout -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
+                            "PMV3_PRODUCTION_PLAN_REPLY_WAIT owner={} sequence={}", economy.owner, plan.sequence()), Duration.ofSeconds(3));
             home.delivery.whenComplete((ignored, failure) -> {
                 if (failure != null) economy.discardPrepared(plan);
                 bindings.economicCompletionReady(economy.owner); ready.run();

@@ -93,8 +93,11 @@ final class FrontierV3OwnedCultivation {
         if (!growth.containsKey(home.owner.subject()) && !current.fields().cycles().isEmpty()
                 && Math.floorDiv(level.getGameTime(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())
                     > Math.floorDiv(current.plantTick(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())) {
-            var future = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
-                    reply -> new PersistentCultivation.Grow(level.getGameTime(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            long growThrough = level.getGameTime();
+            var future = FrontierV3RetainedOwnerAsk.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
+                    reply -> new PersistentCultivation.Grow(growThrough, reply), system, home::failed,
+                    timeout -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_GROWTH_REPLY_WAIT owner={} tick={}", home.owner, growThrough),
+                    Duration.ofSeconds(3));
             growth.put(home.owner.subject(), future); future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready));
         }
         sources.advance(level, home);
