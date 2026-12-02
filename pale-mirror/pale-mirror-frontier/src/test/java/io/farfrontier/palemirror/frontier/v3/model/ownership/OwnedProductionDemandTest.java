@@ -176,6 +176,16 @@ class OwnedProductionDemandTest {
         assertEquals(exchange.receiptTick() + 10, exchange.arrivalTick());
         assertEquals(0, production.supply().preferredPurchaseQuantities().getOrDefault(grain, 0L));
         assertTrue(EconomicExchangePlanning.next(HOME, production.supply(), List.of(), List.of(wheat), 0).isEmpty());
+        var shortPurchase = new TradeMarketPricing.Offer(wheat.reference(), wheat.buyer(), wheat.seller(), wheat.organizer(),
+                wheat.item(), wheat.quantity(), wheat.goods(), wheat.delivery(), wheat.collection(), wheat.deliveryTicks(), 0, 1);
+        var conditional = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(),
+                List.of(shortPurchase), 0).orElseThrow();
+        assertTrue(conditional.purchaseRequiresNewQuote());
+        var shortSale = new TradeMarketPricing.Offer(timber.reference(), timber.buyer(), timber.seller(), timber.organizer(),
+                timber.item(), timber.quantity(), timber.goods(), timber.delivery(), timber.collection(), timber.deliveryTicks(), 0, 1);
+        var expired = new EconomicExportPlanning.SourceSale(new TradeMarketPricing.ProspectiveExport(shortSale,
+                order.deliveredCeiling(), order.buyerCash(), order.requiredByTick()), 8, conditional.receiptTick());
+        assertTrue(EconomicExchangePlanning.next(HOME, production.supply(), List.of(expired), List.of(wheat), 0).isEmpty());
     }
 
     @Test void aSmallLocalSourceMustNotEraseTheUnfundedRemainderOfTheSameResourceNeed() {
@@ -267,6 +277,22 @@ class OwnedProductionDemandTest {
         assertEquals(0, projected.supply().require(FoodCatalog.BREAD).production());
         assertTrue(projected.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady));
         assertTrue(projected.rawShortfalls().getOrDefault("minecraft:oak_planks", 0L) > 0);
+    }
+    @Test void scoutingForHeatRequiresGrainAndDoesNotCreditUnharvestedFuel() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("scouting", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        for (boolean grain : List.of(false, true)) {
+            var held = grain ? batchStock(Map.of("minecraft:wheat", 6)) : batchStock();
+            var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(),
+                    0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+            var plan = OwnedProductionDemand.calculatePortfolio(input, new SourcingMarket(0, 0, Map.of(), List.of()),
+                    Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
+            var food = plan.foodOutlook().orElseThrow();
+            assertEquals(0, food.localBreadWithStock());
+            assertEquals(grain, food.timberProspect().additionalHeat() > 0);
+        }
     }
     @Test void tripFoodNeedsAnIndependentFiniteChainButMayUseAFutureLocalHarvest() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

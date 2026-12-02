@@ -12,7 +12,7 @@ public final class EconomicExchangePlanning {
     private EconomicExchangePlanning() { }
 
     public record Exchange(SubjectId sale, SubjectId purchase, String item, int additionalUnits,
-            int totalUnits, long proceeds, long invoice, long receiptTick, long arrivalTick, boolean requiresNewQuote) { }
+            int totalUnits, long proceeds, long invoice, long receiptTick, long arrivalTick, boolean purchaseRequiresNewQuote) { }
 
     public static Optional<Exchange> next(SubjectId home, SupplyPlanner.Plan supply,
             List<EconomicExportPlanning.SourceSale> sales, Collection<TradeMarketPricing.Offer> imports, long now) {
@@ -21,7 +21,8 @@ public final class EconomicExchangePlanning {
         Exchange best = null;
         for (var sale : sales) {
             var lane = sale.order().lane();
-            if (!home.equals(lane.seller()) || lane.expires() <= now || sale.receiptTick() < now) continue;
+            if (!home.equals(lane.seller()) || lane.expires() <= now || sale.receiptTick() < now
+                    || lane.expires() <= sale.receiptTick() - lane.deliveryTicks()) continue;
             long revenue = Math.multiplyExact(lane.goods().raw(), sale.quantity());
             for (var offer : imports) {
                 if (!home.equals(offer.buyer()) || offer.departure() != ProcurementSelection.Departure.READY
@@ -39,7 +40,7 @@ public final class EconomicExchangePlanning {
                 if (after <= before) continue;
                 var candidate = new Exchange(lane.reference(), offer.reference(), offer.item(), after - before, after,
                         revenue, offer.invoice(after), sale.receiptTick(), arrival,
-                        offer.expires() <= departure || lane.expires() <= sale.receiptTick() - lane.deliveryTicks());
+                        offer.expires() <= departure);
                 if (best == null || prefer(candidate, best, supply)) best = candidate;
             }
         }
@@ -81,7 +82,7 @@ public final class EconomicExchangePlanning {
     }
 
     public static boolean prefer(Exchange next, Exchange previous, SupplyPlanner.Plan supply) {
-        if (next.requiresNewQuote() != previous.requiresNewQuote()) return !next.requiresNewQuote();
+        if (next.purchaseRequiresNewQuote() != previous.purchaseRequiresNewQuote()) return !next.purchaseRequiresNewQuote();
         var a = supply.require(next.item());
         var b = supply.require(previous.item());
         int urgency = Long.compare(a.deadlineTicks(), b.deadlineTicks());

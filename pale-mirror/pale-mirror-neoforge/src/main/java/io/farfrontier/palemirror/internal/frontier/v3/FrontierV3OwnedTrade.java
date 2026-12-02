@@ -296,7 +296,7 @@ final class FrontierV3OwnedTrade {
                                     "CONDITIONAL", Map.of("purchase", exchange.purchase().value(), "item", exchange.item(),
                                             "additionalUnits", exchange.additionalUnits(), "totalUnits", exchange.totalUnits(),
                                             "proceeds", exchange.proceeds(), "invoice", exchange.invoice(), "receiptTick", exchange.receiptTick(),
-                                            "arrivalTick", exchange.arrivalTick(), "requiresNewQuote", exchange.requiresNewQuote())));
+                                            "arrivalTick", exchange.arrivalTick(), "purchaseRequiresNewQuote", exchange.purchaseRequiresNewQuote())));
                             if (!indicative.isEmpty()) ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION,
                                     "INDICATIVE", "", state.owner().subject().value(), tick, state.revision(), "PRICE_ONLY", Map.of("items", indicative));
                             traceQuoteChanges(scope, state, result, stock, needs, input.economy().production(), tick);

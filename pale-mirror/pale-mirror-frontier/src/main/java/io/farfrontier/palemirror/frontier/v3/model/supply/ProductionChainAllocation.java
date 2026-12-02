@@ -105,6 +105,16 @@ public final class ProductionChainAllocation {
         return draft;
     }
 
+    /** Private sensitivity trial over existing, scoped machines. */
+    public ProductionChainAllocation withAdditionalHeat(Set<String> stations, long ticks) {
+        if (ticks <= 0 || !operating.keySet().containsAll(stations))
+            throw new IllegalArgumentException("expected positive heat for known workstations");
+        var draft = new ProductionChainAllocation(this);
+        for (var station : stations)
+            draft.heat = draft.heat.plus(station, Math.addExact(ticks, draft.heat.getOrDefault(station, 0L)));
+        return draft;
+    }
+
     public Map<String, Long> additionalProduction() { return Map.copyOf(produced); }
     public List<PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
 

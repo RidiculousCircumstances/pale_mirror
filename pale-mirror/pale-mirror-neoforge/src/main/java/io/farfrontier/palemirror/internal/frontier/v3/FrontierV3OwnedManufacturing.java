@@ -87,7 +87,9 @@ final class FrontierV3OwnedManufacturing {
                     var candidateSales = exports.stream().filter(q -> q.lane().reference().equals(possible.get().sale())).toList();
                     var candidate = input.calculate(market, candidateSales, provisionTarget, OptionalLong.of(receivables));
                     var actual = EconomicExchangePlanning.next(input.home(), candidate.supply(), candidate.exportOrders(), offered, tick);
-                    if (actual.isPresent() && !actual.get().requiresNewQuote()
+                    // A currently funded sale may rank as a way to finance a later purchase.
+                    // That purchase still needs a live offer and settled cash at dispatch.
+                    if (actual.isPresent()
                             && (funded.isEmpty() || EconomicExchangePlanning.prefer(actual.get(), funded.get(), decision.supply()))) {
                         exports = candidateSales;
                         decision = candidate;

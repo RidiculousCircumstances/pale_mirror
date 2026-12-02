@@ -28,6 +28,18 @@ class FrontierV3ForestryDiscoveryDemandTest {
                 "a confirmed cycle of sufficient timber ends discovery");
     }
 
+    @Test void anUnservedHeatNeedAcceptsEitherFuelAndClosesWhenTheirCombinedHeatCoversTheGap() {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
+        var heat = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDemand.TimberProspect(
+                600, 1200, Map.of("minecraft:oak_log", 300L, "minecraft:birch_log", 300L));
+        add(sources, "birch", 5);
+        var open = FrontierV3OwnedForestry.sourceDemand(RULES, forest(sources), Map.of(), Set.of(), heat);
+        assertTrue(open.accepts("minecraft:oak"));
+        assertTrue(open.accepts("minecraft:birch"));
+        add(sources, "oak", 1);
+        assertFalse(FrontierV3OwnedForestry.sourceDemand(RULES, forest(sources), Map.of(), Set.of(), heat).needed());
+    }
+
     @Test void manySmallTreesStillNeedVolumeAndWithdrawnDemandStopsTheSearch() {
         var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
         for (int i = 0; i < 2 * RULES.forestry().workersPerSettlement() + 1; i++) add(sources, "oak", 2);

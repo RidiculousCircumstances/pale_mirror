@@ -47,8 +47,18 @@ public final class OwnedProductionDemand {
      * tools and ovens within each trial. An offer grants no right to stock. */
     public record FoodOutlook(long asOfTick, long horizonTicks, long householdNeed,
             long availableBread, long plannedBake, long plannedHarvest, Map<String, Long> plannedFuel,
-            long sourceOnlyBread, long localBreadWithStock, long datedBreadWithSelectedPurchases) {
+            long sourceOnlyBread, long localBreadWithStock, long datedBreadWithSelectedPurchases, TimberProspect timberProspect) {
         public FoodOutlook { plannedFuel = Map.copyOf(plannedFuel); }
+    }
+    /** A reason to survey alternative native sources. No material is committed
+     * until the economic owner can select a real source and a feasible recipe. */
+    public record TimberProspect(long additionalHeat, long plannedSourceHeat, Map<String, Long> heatPerLog) {
+        public static final TimberProspect NONE = new TimberProspect(0, 0, Map.of());
+        public TimberProspect {
+            heatPerLog = Map.copyOf(heatPerLog);
+            if (additionalHeat < 0 || plannedSourceHeat < 0 || heatPerLog.values().stream().anyMatch(value -> value < 1))
+                throw new IllegalArgumentException("invalid timber prospect");
+        }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -675,7 +685,49 @@ public final class OwnedProductionDemand {
                 harvested = Math.addExact(harvested, Math.multiplyExact(step.batches(), process.outputPerBatch()));
         }
         return Optional.of(new FoodOutlook(input.tick(), horizon, consumption.over(horizon),
-                available.getOrDefault(bread, 0), baked, harvested, fuel, fresh, physical, conditional));
+                available.getOrDefault(bread, 0), baked, harvested, fuel, fresh, physical, conditional,
+                timberProspect(scoped, consumption.over(horizon), conditional, purchases)));
+    }
+
+    private TimberProspect timberProspect(ScopedAllocation scoped, long need, long covered,
+            Map<String, List<SupplyPlanner.Arrival>> purchases) {
+        if (covered >= need) return TimberProspect.NONE;
+        var ovens = new HashSet<String>();
+        long perBread = 0;
+        for (var process : scoped.processes()) {
+            var station = scoped.local().get(process.id());
+            if (station != null && process.product().equals(FoodCatalog.BREAD) && process.burnTicksPerBatch() > 0) {
+                ovens.add(station.scope());
+                perBread = Math.max(perBread, Math.ceilDiv(process.burnTicksPerBatch(), process.outputPerBatch()));
+            }
+        }
+        if (ovens.isEmpty()) return TimberProspect.NONE;
+        // Relax just oven heat in a private trial. Grain, work, machine time and
+        // delivery dates still determine how much food an extra source could unlock.
+        var trial = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases)
+                .withAdditionalHeat(ovens, Math.multiplyExact(need, perBread));
+        long fed = trial.allocate(FoodCatalog.BREAD, need, input.window().ticks(), scoped.recipes().keySet()).quantity();
+        if (fed <= covered) return TimberProspect.NONE;
+        var fuels = new HashMap<String, Long>();
+        input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
+        var wood = new TreeMap<String, Long>();
+        for (var harvest : input.rules().forestry().harvests()) {
+            String log = harvest.outputItem();
+            long best = fuels.getOrDefault(log, 0L);
+            for (var process : processes) {
+                if (process.burnTicksPerBatch() == 0 && process.inputs().size() == 1 && process.inputs().containsKey(log))
+                    best = Math.max(best, Math.multiplyExact(fuels.getOrDefault(process.product(), 0L),
+                            process.outputPerBatch()) / process.inputs().get(log));
+            }
+            if (best > 0) wood.put(log, best);
+        }
+        if (wood.isEmpty()) return TimberProspect.NONE;
+        long known = 0;
+        for (var source : input.sources()) {
+            long yield = source.recipesAvailableBy(input.window().ticks()) * source.outputPerBatch();
+            known = Math.addExact(known, Math.multiplyExact(wood.getOrDefault(source.product(), 0L), yield));
+        }
+        return new TimberProspect(Math.multiplyExact(fed - covered, perBread), known, wood);
     }
 
     private static Map<String, List<SupplyPlanner.Arrival>> purchaseArrivals(List<SourcingMarket.Selection> selections,

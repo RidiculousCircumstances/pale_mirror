@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDemand.TimberProspect;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -22,7 +23,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * current land rights alone grant a tree, not discovery or an artificial order. */
 final class FrontierV3OwnedForestry {
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights,
-            Map<String, Long> rawRequirements, Set<TreeId> explorationSources) { }
+            Map<String, Long> rawRequirements, Set<TreeId> explorationSources, TimberProspect heat) { }
     private static final class Preparation {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
@@ -32,7 +33,7 @@ final class FrontierV3OwnedForestry {
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
-                var demand = sourceDemand(rules, input.forest(), input.rawRequirements(), input.explorationSources());
+                var demand = sourceDemand(rules, input.forest(), input.rawRequirements(), input.explorationSources(), input.heat());
                 if (!demand.needed()) return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 var species = rules.forestry().harvests().stream()
@@ -40,7 +41,7 @@ final class FrontierV3OwnedForestry {
                         .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().filter(value -> demand.accepts(value.species())).sorted(Comparator
                         .comparing((GrayboxForestPlan.Header value) -> !species.contains(value.species()))
-                        .thenComparingLong(value -> Math.abs((long)value.origin().x() - origin.x()) + Math.abs((long)value.origin().z() - origin.z()))
+                        .thenComparingDouble(value -> travelPerLog(origin, value.origin(), value.logs()))
                         .thenComparing(value -> value.tree().id())).toList();
                 return Optional.empty();
             }
@@ -70,12 +71,16 @@ final class FrontierV3OwnedForestry {
     }
     static SourceDemand sourceDemand(FrontierRuleset rules, ForestryOwnerState forest,
             Map<String, Long> rawRequirements, Set<TreeId> unavailable) {
+        return sourceDemand(rules, forest, rawRequirements, unavailable, TimberProspect.NONE);
+    }
+    static SourceDemand sourceDemand(FrontierRuleset rules, ForestryOwnerState forest,
+            Map<String, Long> rawRequirements, Set<TreeId> unavailable, TimberProspect heat) {
         var requested = new HashMap<String, Long>();
         for (var harvest : rules.forestry().harvests()) {
             long missing = rawRequirements.getOrDefault(harvest.outputItem(), 0L);
             if (missing > 0) requested.merge(harvest.species(), missing, Math::max);
         }
-        if (requested.isEmpty()) return new SourceDemand(Set.of(), false);
+        if (requested.isEmpty() && heat.additionalHeat() == 0) return new SourceDemand(Set.of(), false);
 
         // Maintain a small reserve of alternatives independent of the worker search.
         // Each settled shortage also gets enough observed standing wood to cover its volume.
@@ -87,7 +92,8 @@ final class FrontierV3OwnedForestry {
             var tree = source.tree();
             var id = tree.declaration().id();
             var species = tree.declaration().species();
-            if (tree.remaining() == 0 || unavailable.contains(id)) continue;
+            if (tree.remaining() == 0 || tree.remaining() > rules.forestry().cargoItems()
+                    || source.surface().filter(value -> !value.loading().isEmpty()).isPresent() || unavailable.contains(id)) continue;
             standing.merge(species, (long) tree.remaining(), Long::sum);
             if (!reserved.contains(id)) candidates++;
         }
@@ -96,7 +102,19 @@ final class FrontierV3OwnedForestry {
         var deficient = requested.entrySet().stream()
                 .filter(need -> standing.getOrDefault(need.getKey(), 0L) < Math.min(need.getValue(), cycleCapacity))
                 .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        return new SourceDemand(deficient, candidates <= crew);
+        if (heat.additionalHeat() > 0) {
+            var fuels = new HashSet<String>(); long standingHeat = 0;
+            for (var harvest : rules.forestry().harvests()) {
+                long unit = heat.heatPerLog().getOrDefault(harvest.outputItem(), 0L);
+                if (unit == 0 || !fuels.add(harvest.species())) continue;
+                standingHeat = Math.addExact(standingHeat, Math.multiplyExact(standing.getOrDefault(harvest.species(), 0L), unit));
+            }
+            if (standingHeat < Math.addExact(heat.plannedSourceHeat(), heat.additionalHeat())) {
+                fuels.addAll(deficient);
+                return new SourceDemand(fuels, !requested.isEmpty() && candidates <= crew);
+            }
+        }
+        return new SourceDemand(deficient, !requested.isEmpty() && candidates <= crew);
     }
 
     private static final class Task {
@@ -139,10 +157,14 @@ final class FrontierV3OwnedForestry {
         var stock = bindings.resources().get(id);
         if (stock == null || stock.state().isEmpty()) return;
         var rawRequirements = stock.state().orElseThrow().allocations().rawRequirements();
+        var economy = bindings.economies().get(id);
+        var heat = economy == null ? TimberProspect.NONE : economy.currentProductionAssessment()
+                .flatMap(OwnedProductionDemand.Result::foodOutlook).map(OwnedProductionDemand.FoodOutlook::timberProspect)
+                .orElse(TimberProspect.NONE);
         var explorationSources = work.explorationSources(state);
         if (task != null) {
             if (task.scouting != null || task.registering != null) {
-                adoptProspect(level, home, land, task, rawRequirements);
+                adoptProspect(level, home, land, task, rawRequirements, heat);
                 return;
             }
             if (task.delivery != null) {
@@ -160,13 +182,12 @@ final class FrontierV3OwnedForestry {
             var selected = task.planning.join();
             nextReview.put(id, tick + bootstrap.ruleset().forestry().reviewTicks());
             if (selected.isEmpty()) {
-                if (!task.cursor.exhausted || !requestProspect(level, home, environment, task, rawRequirements, tick)) tasks.remove(id);
+                if (!task.cursor.exhausted || !requestProspect(level, home, environment, task, rawRequirements, heat, tick)) tasks.remove(id);
                 return;
             }
             var proposal = selected.orElseThrow();
-            if (!sourceDemand(bootstrap.ruleset(), state, rawRequirements, explorationSources).accepts(proposal.tree().species())
+            if (!sourceDemand(bootstrap.ruleset(), state, rawRequirements, explorationSources, heat).accepts(proposal.tree().species())
                     || state.pending().isPresent() || state.sources().containsKey(proposal.tree().id())
-                    || bootstrap.ruleset().forestry().harvests().stream().noneMatch(harvest -> rawRequirements.getOrDefault(harvest.outputItem(), 0L) > 0)
                     || !Objects.equals(land.state().orElseThrow().rights().areas().get(proposal.area().id()), proposal.area())
                     || !land.state().orElseThrow().rights().available(proposal.area().id(), SiteUseState.Kind.FORESTRY, id)) {
                 tasks.remove(id); return;
@@ -185,12 +206,13 @@ final class FrontierV3OwnedForestry {
                     explorationSources.isEmpty() ? "ORDINARY" : "EXPLORING_ALTERNATIVE", "", "source-discovery", tick, state.revision(), "",
                     Map.of("explorationSources", explorationSources, "stockPlan", stock.state().orElseThrow().allocations().sequence(),
                             "rawRequirements", rawRequirements, "selection", work.routeStatus(id)));
-        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources)));
+        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), rawRequirements, explorationSources, heat)));
     }
 
     private boolean requestProspect(ServerLevel level, FrontierV3SecurityOwners.ForestryHandle home, FrontierV3ResidentEnvironment environment,
-            Task task, Map<String, Long> required, long tick) {
-        if (bootstrap.ruleset().forestry().source() != ForestryRules.Source.NATIVE_TREES || !requiresTimber(required)) return false;
+            Task task, Map<String, Long> required, TimberProspect heat, long tick) {
+        if (bootstrap.ruleset().forestry().source() != ForestryRules.Source.NATIVE_TREES || !sourceDemand(bootstrap.ruleset(), home.state().orElseThrow(), required,
+                work.explorationSources(home.state().orElseThrow()), heat).needed()) return false;
         var id = home.owner.subject();
         if (tick < nextProspect.getOrDefault(id, 0L)) return false;
         var columns = prospectColumns.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Columns(bootstrap,
@@ -213,14 +235,14 @@ final class FrontierV3OwnedForestry {
     }
 
     private void adoptProspect(ServerLevel level, FrontierV3SecurityOwners.ForestryHandle home, FrontierV3SecurityOwners.LandHandle land,
-            Task task, Map<String, Long> required) {
+            Task task, Map<String, Long> required, TimberProspect heat) {
         var id = home.owner.subject();
         var current = home.state().orElseThrow();
-        if (!requiresTimber(required) || current.pending().isPresent()) { tasks.remove(id); return; }
+        if ((!requiresTimber(required) && heat.additionalHeat() == 0) || current.pending().isPresent()) { tasks.remove(id); return; }
         if (task.registering != null) {
             if (!task.registering.isDone()) return;
             if (task.registering.isCompletedExceptionally()) { tasks.remove(id); return; }
-            if (!sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current)).accepts(task.found.species())) {
+            if (!sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current), heat).accepts(task.found.species())) {
                 tasks.remove(id); return;
             }
             var receipt = task.registering.join();
@@ -243,7 +265,7 @@ final class FrontierV3OwnedForestry {
         if (!task.scouting.isDone()) return;
         if (task.scouting.isCompletedExceptionally()) { tasks.remove(id); return; }
         var result = task.scouting.join();
-        var demand = sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current));
+        var demand = sourceDemand(bootstrap.ruleset(), current, required, work.explorationSources(current), heat);
         prospectColumns.get(id).observed(result.region());
         ActivityTrace.record(FrontierV3ActivityTrace.scope(level, id), null, "forestry-discovery", ActivityTrace.Kind.DECISION,
                 "SCOUT_OBSERVED", "", "source-discovery", level.getGameTime(), current.revision(), "",
@@ -261,8 +283,13 @@ final class FrontierV3OwnedForestry {
         var requestedSpecies = bootstrap.ruleset().forestry().harvests().stream()
                 .filter(harvest -> required.getOrDefault(harvest.outputItem(), 0L) > 0)
                 .map(TreeHarvestProfile::species).collect(java.util.stream.Collectors.toSet());
-        var trees = result.trees().stream().filter(tree -> demand.accepts(tree.species()))
-                .sorted(Comparator.comparing(tree -> !requestedSpecies.contains(tree.species()))).toList();
+        var origin = FrontierWorldStateSupport.settlement(bootstrap, id).anchor();
+        int maxLogs = Math.min(bootstrap.ruleset().forestry().cargoItems(),
+                io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtractionBatch.MAX_BLOCKS);
+        var trees = result.trees().stream().filter(tree -> demand.accepts(tree.species()) && tree.logs().size() <= maxLogs)
+                .sorted(Comparator.comparing((TreeDescriptor tree) -> !requestedSpecies.contains(tree.species()))
+                        .thenComparingDouble(tree -> travelPerLog(origin, tree.origin(), tree.logs().size()))
+                        .thenComparing(TreeDescriptor::id)).toList();
         for (var tree : trees) {
             if (current.sources().containsKey(tree.id()) || java.util.stream.IntStream.range(0, tree.logs().size())
                     .anyMatch(log -> occupied.contains(tree.logs().position(tree.origin(), log)))) continue;
@@ -275,6 +302,11 @@ final class FrontierV3OwnedForestry {
             return;
         }
         tasks.remove(id);
+    }
+
+    private static double travelPerLog(BlockPosition home, BlockPosition tree, int logs) {
+        long travel = 1 + Math.abs((long) home.x() - tree.x()) + Math.abs((long) home.z() - tree.z());
+        return (double) travel / logs;
     }
 
     private static SiteUseState.Area prospectArea(ServerLevel level, Region region, TreeDescriptor tree, SiteUseState rights, SubjectId home) {
