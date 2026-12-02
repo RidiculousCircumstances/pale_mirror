@@ -69,11 +69,15 @@ public final class GeographicRouteRefinement {
      * coarse centre is only a query target: existing local geometry proves the path. */
     public static List<SurfaceAnchor> attach(PedestrianRouteGeometry geometry, SurfaceAnchor origin, Collection<SurfaceAnchor> candidates) {
         var targets = candidates.stream().filter(at -> !at.equals(origin)
-                && Math.hypot((long) at.x() - origin.x(), (long) at.z() - origin.z()) <= 96
                 && geometry.bounds().contains(at.support())).toList();
         if (targets.isEmpty()) throw new IllegalArgumentException("local attachment requires a nearby coarse candidate");
-        int minX = Math.max(geometry.bounds().minX(), origin.x() - 112), minZ = Math.max(geometry.bounds().minZ(), origin.z() - 112);
-        int maxX = Math.min(geometry.bounds().maxXExclusive(), origin.x() + 113), maxZ = Math.min(geometry.bounds().maxZExclusive(), origin.z() + 113);
+        // Candidates are the forecast atlas's bounded local neighbourhood,
+        // whose scale grows with world extent. Search only its actual contact
+        // envelope plus the same local detour halo, not a fixed-radius square.
+        int minX = Math.max(geometry.bounds().minX(), Math.min(origin.x(), targets.stream().mapToInt(SurfaceAnchor::x).min().orElseThrow()) - 16);
+        int minZ = Math.max(geometry.bounds().minZ(), Math.min(origin.z(), targets.stream().mapToInt(SurfaceAnchor::z).min().orElseThrow()) - 16);
+        int maxX = Math.min(geometry.bounds().maxXExclusive(), Math.max(origin.x(), targets.stream().mapToInt(SurfaceAnchor::x).max().orElseThrow()) + 17);
+        int maxZ = Math.min(geometry.bounds().maxZExclusive(), Math.max(origin.z(), targets.stream().mapToInt(SurfaceAnchor::z).max().orElseThrow()) + 17);
         return local(new BoundedPedestrianGeometry(geometry, new WorldBounds(minX, minZ, maxX - minX, maxZ - minZ)), origin, targets).local();
     }
     private static void collect(PedestrianRouteGeometry geometry, Set<SurfaceAnchor> targets, int x, int z) {

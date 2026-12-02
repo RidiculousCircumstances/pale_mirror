@@ -71,7 +71,16 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         private volatile PassagePreparation currentPassage;
         Map<String, Object> diagnostic() {
             var passage = currentPassage;
-            return passage == null ? Map.of("stage", stage) : Map.of("stage", stage, "passage", passage.diagnostic());
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("stage", stage);
+            if (passage != null) facts.put("passage", passage.diagnostic());
+            if (!selection.isEmpty()) facts.put("selection", selection);
+            if (selectedField != null) facts.put("currentField", selectedField.diagnostic());
+            facts.put("refusedConnectors", refusedConnectors.stream().sorted(Comparator.comparingDouble(GeographicSurfacePassage.Footprint::fromX)
+                    .thenComparingDouble(GeographicSurfacePassage.Footprint::fromZ).thenComparingDouble(GeographicSurfacePassage.Footprint::toX)
+                    .thenComparingDouble(GeographicSurfacePassage.Footprint::toZ)).limit(16).toList());
+            facts.put("refusedConnectorCount", refusedConnectors.size());
+            return facts;
         }
     }
     private long retainedFieldReads, retainedAfterEviction;
@@ -482,8 +491,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         }
         if (best == null) {
             var attachments = reachable.stream().map(start -> atlas.graph().point(start).orElseThrow())
-                    .filter(at -> Math.hypot(from.x() - at.x(), from.z() - at.z()) > 1e-7
-                            && Math.hypot(from.x() - at.x(), from.z() - at.z()) <= 96)
+                    // The atlas supplies a bounded neighbouring-cell set.
+                    // Its adaptive cells can be wider than 96 blocks.
+                    .filter(at -> Math.hypot(from.x() - at.x(), from.z() - at.z()) > 1e-7)
                     .map(at -> io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at((int) Math.floor(at.x()),
                             (int) Math.floor(at.y()) - 1, (int) Math.floor(at.z()))).toList();
             long refused = starts.stream().map(start -> atlas.graph().point(start).orElseThrow())

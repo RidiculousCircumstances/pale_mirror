@@ -268,7 +268,12 @@ final class FrontierV3OwnedTransport {
                 input = new TransportReview.Input(members, stocks, journey, inventory, publication.refused(), level.getGameTime(), provision, receiving, rest, noContact,
                         mobileReady(job, members, actuations), commercial);
             }
-            if (job.travelling() && job.group().journey().isEmpty() && planning.unavailable(job, members, environment.geometry()))
+            boolean rejectedJourney = (job.phase() == TransportJob.Phase.ASSEMBLING || job.phase() == TransportJob.Phase.TO_SOURCE)
+                    && job.group().journey().isPresent() && members.entrySet().stream().filter(entry -> entry.getValue().authority().alive())
+                        .anyMatch(entry -> job.target(entry.getKey()).filter(station -> rejectedContact(job, entry.getKey(),
+                                new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), entry.getKey(), job.group().goalOrdinal(), job.group().revision(),
+                                        List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION), environment.geometry())).isPresent());
+            if (job.travelling() && (rejectedJourney || job.group().journey().isEmpty() && planning.unavailable(job, members, environment.geometry())))
                 input = input.withUnavailableJourney();
             if (job.phase() == TransportJob.Phase.ASSEMBLING) {
                 var household = bindings.activities().get(owner.owner.subject()).state();

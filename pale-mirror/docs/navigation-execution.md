@@ -259,3 +259,22 @@ adopted a usable receiver, arrival at the previous receiver cannot restart PLACE
 Already submitted item operations still settle; interruption can restore the
 approach without releasing or duplicating the carried item. The published usable
 destination closes the selection wait and its temporary rejection cursor.
+
+### Local attachment to an adaptive geographic atlas
+
+The atlas chooses its cell size from world extent. A failed coarse connector
+may still have a real pedestrian approach to a neighbouring reachable cell.
+Pass the existing bounded neighbouring-cell set to the local planner; derive
+the query envelope from those contacts and the origin with a local detour halo.
+A fixed 96-block cutoff cannot represent a 128-block atlas neighbourhood.
+Missing geometry keeps its ordinary dependency/wake, and a ready answer supplies
+only the first 64 movement points. This is a local bridge, not a detailed route
+between towns or a claim that the coarse contact has already been reached.
+
+If a current member's matching route finally fails before cargo pickup, the
+transport owner receives that outcome even when a historical group journey is
+retained. It uses the existing cancellation and return protocol. Pending stock
+receipts finish first, and actual carried/exported cargo prevents the unloaded
+cancellation path; destination receiving/return recovery retains those goods.
+The continuation diagnostic exposes its current field/selection and bounded
+negative connectors, separately from the body's original departure choice.

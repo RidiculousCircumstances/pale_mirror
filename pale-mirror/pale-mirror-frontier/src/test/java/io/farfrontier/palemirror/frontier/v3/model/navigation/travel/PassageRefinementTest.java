@@ -10,6 +10,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PassageRefinementTest {
+    @Test void localAttachmentUsesTheAdaptiveAtlasNeighbourhoodAndReturnsOnlyAFirstMovementSegment() {
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-16, -16, 176, 32); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var from = SurfaceAnchor.at(0, 64, 0); var neighbour = SurfaceAnchor.at(128, 64, 0);
+        var path = GeographicRouteRefinement.attach(world, from, List.of(neighbour));
+        assertEquals(from, path.getFirst());
+        assertTrue(path.size() > 1 && path.size() <= 64);
+        assertTrue(path.getLast().manhattanDistance(neighbour) < from.manhattanDistance(neighbour));
+        assertNotEquals(neighbour, path.getLast(), "a first segment cannot acknowledge the distant attachment contact");
+        for (int n = 1; n < path.size(); n++) assertTrue(world.canTraverse(path.get(n - 1), path.get(n)));
+        PedestrianRouteGeometry unknown = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return world.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return x == 64 ? null : world.supportAt(x, z); }
+            public boolean supportColumnKnown(int x, int z) { return x != 64; }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var missing = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> GeographicRouteRefinement.attach(unknown, from, List.of(neighbour)));
+        assertTrue(missing.awaitable(), "expanding a local attachment cannot turn missing terrain into a final refusal");
+    }
     @Test void failedPreferredConnectorFindsAnotherLocalExitInUnchangedGeometry() {
         PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(-64, -64, 128, 128); }

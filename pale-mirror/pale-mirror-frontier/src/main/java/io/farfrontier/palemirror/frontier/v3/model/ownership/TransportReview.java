@@ -146,7 +146,7 @@ public final class TransportReview {
             if (!permit.equals(before)) return request(state, job, new ResourceCargoChange.Retarget(permit.destination(),
                     operation(state, job, OwnerOperationId.Kind.CARGO_RETARGET), permit, before.receiving()));
         }
-        if (in.journeyUnavailable() && job.group().journey().isEmpty()
+        if (in.journeyUnavailable() && !carryingCargo(job, in)
                 && (job.phase() == TransportJob.Phase.ASSEMBLING || job.phase() == TransportJob.Phase.TO_SOURCE))
             return phase(state, job, TransportJob.Phase.CANCELLING);
         if (job.travelling()) return travel(state, job, in);
@@ -226,6 +226,17 @@ public final class TransportReview {
                     job.group().goalOrdinal() == 0 ? TransportJob.Phase.RELEASING : TransportJob.Phase.RETURNING); }
             default -> { return Optional.empty(); }
         }
+    }
+    private static boolean carryingCargo(TransportJob job, Input in) {
+        for (var permit : job.allCargo()) for (var owner : List.of(permit.source(), permit.destination())) {
+            var stock = in.stock(owner);
+            // A RESERVED source can already have applied TAKE while its
+            // export receipt is still pending. Phase labels are insufficient.
+            if (stock.resources().accounts().containsKey(permit.cargoAccount())) return true;
+            var entry = stock.cargo().entry(permit.carrier().controller(), permit.delivery());
+            if (entry != null && entry.parcel().isPresent()) return true;
+        }
+        return false;
     }
     private static Optional<TransportOwnerState.Changed> reserveCargo(TransportOwnerState state, TransportJob job, Input in) {
         for (var permit : job.cargo()) for (var role : ResourceCargoChange.Role.values()) {

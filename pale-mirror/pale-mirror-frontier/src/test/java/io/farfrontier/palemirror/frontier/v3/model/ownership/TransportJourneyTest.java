@@ -152,6 +152,35 @@ class TransportJourneyTest {
         f.step(waiting);
         assertEquals(TransportJob.Phase.RELEASING, f.state.job().orElseThrow().phase());
         assertTrue(f.state.resource().isEmpty(), "cancellation before departure cannot invent a cargo transfer");
+        var retainedTrip = new Fixture();
+        var journey = new UnitGroup.Journey(ZERO, List.of(END, STEP, ZERO), 2, Map.of(PACK, ZERO, GUIDE, STEP));
+        var accepted = retainedTrip.offer.phase(TransportJob.Phase.TO_SOURCE).journey(retainedTrip.offer.group().start(1, journey));
+        retainedTrip.state = retainedTrip.state.working(accepted, Optional.empty());
+        var input = retainedTrip.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty());
+        var unchanged = retainedTrip.state;
+        retainedTrip.step(input);
+        assertEquals(unchanged, retainedTrip.state, "an unfinished member route remains a wait");
+        retainedTrip.step(input.withUnavailableJourney());
+        assertEquals(TransportJob.Phase.CANCELLING, retainedTrip.state.job().orElseThrow().phase(), "a failed continuation is not rescued by the historical accepted corridor");
+        retainedTrip.step(input);
+        assertTrue(retainedTrip.state.job().orElseThrow().group().journey().isEmpty());
+        assertEquals(TransportJob.Phase.RETURNING, retainedTrip.state.job().orElseThrow().phase(), "a remote group retains its ordinary return obligation");
+        assertTrue(retainedTrip.state.resource().isEmpty(), "withdrawal was never authorized");
+        var loaded = new Fixture();
+        loaded.state = loaded.state.working(accepted.phase(TransportJob.Phase.TO_DESTINATION), Optional.empty());
+        var returning = loaded.state;
+        loaded.step(loaded.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty()).withUnavailableJourney());
+        assertEquals(returning, loaded.state, "failure after pickup must retain cargo for receiving/return recovery");
+        loaded.state = loaded.state.working(accepted, Optional.empty());
+        var beforeExport = loaded.input(Map.of(PACK, END, GUIDE, STEP), Optional.empty());
+        var permit = accepted.cargo().getFirst(); var stock = beforeExport.stock(permit.source());
+        var lot = permit.claim().lotQuantities().keySet().iterator().next();
+        var account = new CustodyAccount(permit.cargoAccount(), permit.carriedCustody(), Map.of(lot, 64), Map.of());
+        var ledger = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, OTHER, "minecraft:wheat", 64, "applied-pickup", List.of())), Map.of(), Map.of(account.id(), account), Map.of());
+        var actual = new HashMap<>(beforeExport.stocks()); actual.put(stock.owner(), OwnedStockFixtures.fresh(stock.owner(), ledger, stock.controllers()));
+        var carried = loaded.state;
+        loaded.step(new TransportReview.Input(beforeExport.members(), actual, beforeExport.journey(), beforeExport.inventory(), beforeExport.refused(), beforeExport.tick()).withUnavailableJourney());
+        assertEquals(carried, loaded.state, "an applied TAKE is cargo even before its export receipt or phase update");
     }
     @Test void releasingFirstParticipantDoesNotPreventReleaseOfTheSecond() {
         var f = new Fixture(); f.state = f.state.working(f.offer.phase(TransportJob.Phase.RELEASING), Optional.empty());
