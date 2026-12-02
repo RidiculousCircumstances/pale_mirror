@@ -33,10 +33,14 @@ final class FrontierV3ResourceProspecting {
         private List<Region> pending;
 
         Columns(FrontierBootstrap bootstrap, Settlement home) {
+            this(bootstrap, home, columns(bootstrap, home));
+        }
+
+        Columns(FrontierBootstrap bootstrap, Settlement home, List<Region> initial) {
             this(bootstrap.bounds(), home.anchor(),
                     bootstrap.ruleset().genesis().natural().orElseThrow().settlementSurveyRadius()
                             + 2 * bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks() * 16,
-                    bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks() * 16, columns(bootstrap, home));
+                    bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks() * 16, initial);
         }
 
         Columns(WorldBounds bounds, BlockPosition origin, int radius, int increment, List<Region> initial) {
