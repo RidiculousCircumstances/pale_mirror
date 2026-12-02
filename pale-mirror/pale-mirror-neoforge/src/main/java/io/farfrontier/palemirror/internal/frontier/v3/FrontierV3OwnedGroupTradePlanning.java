@@ -276,7 +276,6 @@ final class FrontierV3OwnedGroupTradePlanning {
 
         final List<Candidate> candidates; final PedestrianPreparationWaitIndex.Key key; final SubjectId tradeId, missionId;
         volatile FrontierWorldState geometry;
-        KnownPedestrianRouteKnowledge knowledge;
         List<ResourceStockGenesis.Source> sources, receivers;
         List<SurfaceAnchor> sourcePoints, receivingPoints;
         int candidate, source, sourcePoint, receiving, receivingPoint;
@@ -440,7 +439,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         Optional<Step> onePrepared() {
             input = latestInput;
-            if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, input.geometry())) { geometry = input.geometry(); knowledge = null; }
+            geometry = input.geometry();
             if (candidate >= candidates.size()) {
                 var selected = refreshSelected();
                 boolean awaitingDecision = selected.isEmpty() && advice != null && !advice.prospective()
@@ -545,8 +544,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     return GroupRendezvous.select(journey(choice, Optional.of(leader), endpoint),
                             leader, Set.of(leader), choice.crew().size());
                 });
-                knowledge = journey(choice, Optional.of(homePoint), endpoint);
-                if (sourcePoints == null) sourcePoints = contacts(store);
+                var knowledge = journey(choice, Optional.of(homePoint), endpoint);
+                if (sourcePoints == null) sourcePoints = contacts(store, knowledge);
                 var account = FungibleResourceCustodySupport.accountsAt(merchandise, store.container().storage().orElseThrow().endpoint().custody()).stream()
                         .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind()))).orElse(null);
                 available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), choice.seller().trade().owner().subject(), choice.ask().itemKind());
@@ -564,7 +563,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 routeReason = "GEOGRAPHIC_FORECAST";
                 sourceAccount = account == null ? null : account.id();
                 pickup = store.container().storage().orElseThrow().endpoint().withStation(point);
-                try { validateArrival(choice, pickup); }
+                try { validateArrival(choice, pickup, knowledge); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     pickup = null;
                     if (awaitRoute(wait)) return Optional.empty();
@@ -581,14 +580,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             var receiver = receivers.get(receiving);
             var receiverEndpoint = receiver.container().storage().orElseThrow().endpoint();
-            knowledge = journey(choice, Optional.empty(), pickup, receiverEndpoint);
-            if (receivingPoints == null) receivingPoints = contacts(receiver);
+            var knowledge = journey(choice, Optional.empty(), pickup, receiverEndpoint);
+            if (receivingPoints == null) receivingPoints = contacts(receiver, knowledge);
             if (receivingPoints.isEmpty()) { nextReceiver(); return empty(); }
             if (receivingContact == null) {
                 gate = "DELIVERY_ROUTE";
                 try {
                     receivingContact = geographicEstimate(pickup.station(), receivingPoints).destination();
-                    validateArrival(choice, receiverEndpoint.withStation(receivingContact));
+                    validateArrival(choice, receiverEndpoint.withStation(receivingContact), knowledge);
                 }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     var rejected = receivingContact; receivingContact = null;
@@ -641,7 +640,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             return funded;
         }
-        private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
+        private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage, KnownPedestrianRouteKnowledge knowledge) {
             var carrier = knowledge.forProfile(carrierProfile(candidates.get(candidate)));
             return new ArrayList<>(StorageInteractionStations.potential(storage.surface().position(),
                     storage.container().storage().orElseThrow().endpoint().station()).stream()
@@ -654,7 +653,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     choice.asset().filter(asset -> asset.actorId().equals(actor)).isPresent() ? UnitGroup.Role.CARRIER : UnitGroup.Role.GUIDE,
                     ActorActivityKind.GROUP_MEMBER, missionId)).toList();
         }
-        private void validateArrival(Candidate choice, ShipmentEndpoint endpoint) {
+        private void validateArrival(Candidate choice, ShipmentEndpoint endpoint, KnownPedestrianRouteKnowledge knowledge) {
             gate = "LOCAL_TERMINAL_APPROACH";
             var exterior = ShipmentEndpointComposition.exteriorApproach(geometry, endpoint);
             GroupFormation.terminalRoute(exterior, endpoint.station(), knowledge.forProfile(carrierProfile(choice)));
@@ -704,10 +703,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             pickup = source.container().storage().orElseThrow().endpoint().withStation(selectedPath.pickup().station());
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(selectedPath.receiving().station());
             var homePoint = asset.map(TransportAsset::homeStation).orElse(selectedPath.home());
-            knowledge = journey(choice, Optional.of(homePoint), pickup, endpoint);
+            var knowledge = journey(choice, Optional.of(homePoint), pickup, endpoint);
             var carrier = knowledge.forProfile(carrierProfile(choice));
-            if (!supported(homePoint) || !carrier.clearStation(pickup.station()) || !carrier.clearStation(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
-            validateArrival(choice, pickup); validateArrival(choice, endpoint);
+            if (!supported(homePoint, knowledge) || !carrier.clearStation(pickup.station()) || !carrier.clearStation(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
+            validateArrival(choice, pickup, knowledge); validateArrival(choice, endpoint, knowledge);
             var merchandise = seller.stock().resources();
             var account = FungibleResourceCustodySupport.accountsAt(merchandise, pickup.custody()).stream()
                     .max(Comparator.comparingInt(value -> merchandise.unclaimedQuantity(value.id(), seller.trade().owner().subject(), ask.itemKind()))).orElse(null);
@@ -1166,8 +1165,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             return loads;
         }
-        boolean supported(SurfaceAnchor point) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; knowledge = null; }
+        private static boolean supported(SurfaceAnchor point, KnownPedestrianRouteKnowledge knowledge) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
+        void next() { geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;

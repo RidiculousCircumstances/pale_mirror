@@ -83,7 +83,6 @@ final class FrontierV3OwnedLogisticsPlanning {
         final List<SurfaceAnchor> potential;
         final WorldBounds area;
         final List<SurfaceAnchor> accepted = new ArrayList<>();
-        FrontierWorldState geometry;
         KnownPedestrianRouteKnowledge knowledge;
         int next;
         Endpoint ready;
@@ -238,8 +237,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             var budget = PreparationSliceBudget.bounded(128);
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latest.geometry())) {
                 var next = latest.geometry();
-                if (support.values().stream().anyMatch(endpoint -> endpoint.geometry == null
-                        || !KnownPedestrianRouteKnowledge.sameGeometryInputs(endpoint.geometry, next, endpoint.area))) {
+                if (catalogGeometry != null && support.values().stream().anyMatch(endpoint ->
+                        !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, next, endpoint.area))) {
                     catalogRefresh = true;
                     if (selection != null) selection.refreshDescriptions();
                 }
@@ -345,6 +344,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         private void beginCatalog() {
             // Finish each pure projection on one immutable snapshot. Publications
             // coalesce into the next pass; they cannot rewind its contact cursor.
+            if (catalogGeometry != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, geometry)) {
+                support.values().removeIf(endpoint ->
+                        !KnownPedestrianRouteKnowledge.sameGeometryInputs(catalogGeometry, geometry, endpoint.area));
+            }
             sources = latestSources; receivers = latestReceivers; catalogGeometry = geometry; catalogSourcesView = input.sources();
             pickups.clear(); destinations.clear(); sourceIndex = receiverIndex = nextPair = 0; pairing = null;
             support.keySet().removeIf(endpoint -> !currentSources.contains(endpoint) && !currentReceivers.contains(endpoint));
@@ -416,7 +419,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         private Optional<Endpoint> supportedEndpoint(ShipmentEndpoint endpoint, PreparationSliceBudget budget) {
             var cached = support.computeIfAbsent(endpoint, value -> {
                 var points = contacts(value);
-                int halo = Math.max(1, (int) Math.ceil(selected.profile().width() / 2) + 1);
+                int halo = selected.profile().footprintRadius() + 3;
                 int minX = points.stream().mapToInt(SurfaceAnchor::x).min().orElse(value.station().x());
                 int maxX = points.stream().mapToInt(SurfaceAnchor::x).max().orElse(value.station().x());
                 int minZ = points.stream().mapToInt(SurfaceAnchor::z).min().orElse(value.station().z());
@@ -431,12 +434,8 @@ final class FrontierV3OwnedLogisticsPlanning {
                     return Optional.of(new Endpoint(endpoint, List.of(point), List.of(PedestrianContactComponents.Component.single(point))));
                 return Optional.of(new Endpoint(endpoint, List.of(), List.of()));
             }
-            if (cached.geometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cached.geometry, catalogGeometry, cached.area)) {
-                cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
-                cached.accepted.clear(); cached.next = 0; cached.ready = null;
-                cached.components = new PedestrianContactComponents();
-            }
-            cached.geometry = catalogGeometry;
+            if (cached.ready != null)
+                return budget.tryAcquire() ? Optional.of(cached.ready) : Optional.empty();
             // One checkpoint buys a retained transition: either inspect a contact
             // below, or adopt an already filtered/empty endpoint. Charging both
             // wrapper and contact before advancing either cursor can livelock
@@ -446,6 +445,10 @@ final class FrontierV3OwnedLogisticsPlanning {
             // envelopes would multiply hundreds of impossible contacts per side.
             while (cached.next < cached.potential.size()) {
                 if (!budget.tryAcquire()) return Optional.empty();
+                if (cached.knowledge == null) {
+                    cached.knowledge = ShipmentEndpointComposition.knowledge(catalogGeometry, List.of(endpoint)).forProfile(selected.profile());
+                    cached.components = new PedestrianContactComponents();
+                }
                 var point = cached.potential.get(cached.next);
                 boolean valid = supported(cached.knowledge, point);
                 if (valid) {
@@ -454,7 +457,13 @@ final class FrontierV3OwnedLogisticsPlanning {
                 }
                 cached.next++;
             }
-            if (cached.ready == null) cached.ready = new Endpoint(endpoint, cached.accepted, cached.components.components());
+            cached.ready = new Endpoint(endpoint, cached.accepted,
+                    cached.components == null ? List.of() : cached.components.components());
+            // A complete endpoint owns only its contacts. The catalog owns the
+            // immutable validation basis shared by all endpoints in this pass.
+            cached.knowledge = null;
+            cached.components = null;
+            cached.accepted.clear();
             return Optional.of(cached.ready);
         }
         private KnownPedestrianRouteKnowledge cargoKnowledge(ShipmentEndpoint pickup, ShipmentEndpoint receiver) {
