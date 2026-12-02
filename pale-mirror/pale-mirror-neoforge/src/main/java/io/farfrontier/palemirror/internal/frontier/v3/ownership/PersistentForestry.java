@@ -252,7 +252,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 .filter(ActorContainerItemOrder.Portion.Fungible.class::isInstance).map(ActorContainerItemOrder.Portion.Fungible.class::cast)
                 .flatMap(value -> value.lotQuantities().values().stream()).mapToLong(Integer::longValue).sum() : 0;
         ActivityTrace.record(traceScope, next.admission().successor(), "forestry-job", ActivityTrace.Kind.EVENT,
-                next.phase().name(), before.phase().name(), next.id().value(), input.tick(), revision, "OWNER",
+                next.phase().name(), before.phase().name(), next.id().value() + "/" + revision, input.tick(), revision, "OWNER",
                 Map.of("carriedQuantity", quantity, "deliveredQuantity", placed,
                         "previousPhaseTicks", Math.max(0, input.tick() - before.changedAt()),
                         "tree", next.work().map(value -> value.felling().tree().id().value().toString()).orElse("")));
