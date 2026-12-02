@@ -233,15 +233,10 @@ public final class CultivationWorkReview {
         }
         if (job.phase() == CultivationJob.Phase.SELECT_STORE) return prepareDeposit(input, job);
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
-            var cargo = input.stock().resources().accounts().get(job.cargoAccount());
-            boolean needsTool = tool.retired() || !FieldEquipment.requirements(state.fields().declarations().get(job.site()).kind()).serviceable(rules.tools(), tool.item());
-            boolean carrying = cargo != null && !cargo.lotQuantities().isEmpty();
-            boolean delivering = carrying && (needsTool
-                    || cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() >= input.harvestDeliveryQuantity()
-                    || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()) || !FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand()));
-            if (delivering) return prepareDeposit(input, job);
-            if (needsTool || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())) return returnTool(input, job);
-            if (!FieldWorkDemand.available(state.fields().cycle(job.site()), input.harvestDemand())) return returnTool(input, job);
+            var next = fieldBoundary(rules, state, job, input.economy(), tool, input.stock(), input.ordinaryWork(),
+                    input.harvestDemand(), input.harvestDeliveryQuantity());
+            if (next == FieldBoundary.DELIVER) return prepareDeposit(input, job);
+            if (next == FieldBoundary.RETURN_TOOL) return returnTool(input, job);
             var target = input.selection().orElse(null); if (target == null || !target.siteId().equals(job.site())) return Optional.empty();
             var cycle = state.fields().cycle(job.site());
             if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
@@ -402,6 +397,24 @@ public final class CultivationWorkReview {
         return switch (outcome) { case TILLED -> ResourceFieldCycle.Soil.catalog().step(before.soil()).operation(); case PLANTED -> WorkOperation.SOW;
             case HARVESTED -> WorkOperation.HARVEST; default -> throw new IllegalArgumentException("excluded cell has no labour operation"); };
     }
+    public enum FieldBoundary { SELECT_CELL, DELIVER, RETURN_TOOL }
+
+    /** Both route preparation and the owner use the same disposition of the held crop. */
+    public static FieldBoundary fieldBoundary(FrontierRuleset rules, CultivationOwnerState state, CultivationJob job,
+            SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, boolean ordinaryWork,
+            boolean harvestDemand, int deliveryQuantity) {
+        if (job.phase() == CultivationJob.Phase.SELECT_STORE) return FieldBoundary.DELIVER;
+        var cargo = stock.resources().accounts().get(job.cargoAccount());
+        int held = cargo == null ? 0 : cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+        if (held >= deliveryQuantity) return FieldBoundary.DELIVER;
+        var kind = state.fields().declarations().get(job.site()).kind();
+        if (ordinaryWork && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
+                && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item())
+                && FieldWorkDemand.available(state.fields().cycle(job.site()), harvestDemand))
+            return FieldBoundary.SELECT_CELL;
+        return held > 0 ? FieldBoundary.DELIVER : FieldBoundary.RETURN_TOOL;
+    }
+
     /** Persist the dispatch decision before waiting for an asynchronous recipient.
      * Later demand/cohort changes cannot send this held harvest back to cell selection. */
     private static Optional<CultivationOwnerState.JobChanged> prepareDeposit(Input input, CultivationJob job) {

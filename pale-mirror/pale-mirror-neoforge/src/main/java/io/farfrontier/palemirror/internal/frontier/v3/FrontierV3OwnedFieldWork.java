@@ -627,18 +627,21 @@ final class FrontierV3OwnedFieldWork {
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
         boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
-        int cargoQuantity = 0;
+        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
+                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        boolean ordinary = readiness.permitted();
+        var item = tool.state().orElseThrow();
         OwnedCropDemand.Dispatch dispatch = null;
+        CultivationWorkReview.FieldBoundary nextBoundary = null;
         if (atWorkBoundary) {
-            Set<SubjectId> departures = Set.of();
             dispatch = OwnedCropDemand.dispatch(state, currentStock, resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),
-                    cropKind, consumerBatch, actor, departures, bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
-            var held = currentStock.resources().accounts().get(job.cargoAccount());
-            if (held != null) cargoQuantity = held.lotQuantities().values().stream().mapToInt(Integer::intValue).sum();
+                    cropKind, consumerBatch, actor, Set.of(), bindings.logistics().get(state.owner().subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()));
+            // Missing advice must not retire a worker while the crop could still be needed.
+            nextBoundary = CultivationWorkReview.fieldBoundary(bootstrap.ruleset(), state, job, economy.state().orElseThrow(), item,
+                    currentStock, ordinary, demandAdvice.isEmpty() || harvestDemand, dispatch.quantity());
         }
-        // Dispatching the current load cannot depend on finding the next cell.
-        boolean delivering = atWorkBoundary && (job.phase() == CultivationJob.Phase.SELECT_STORE || cargoQuantity >= dispatch.quantity());
-        if (atWorkBoundary && admissionOpen && !delivering) {
+        if (nextBoundary == CultivationWorkReview.FieldBoundary.SELECT_CELL && admissionOpen) {
             // Existing effects and transfers settle without this advice. Only
             // starting the next cell waits for the first ordinary demand slice.
             if (demandAdvice.isEmpty()) return;
@@ -683,7 +686,7 @@ final class FrontierV3OwnedFieldWork {
                 }
             }
         }
-        var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
+        var action = Optional.<ExactEquipmentChange>empty();
         var returnDestination = Optional.<CultivationJob.ToolReturn>empty();
         if (job != null && grant != null && (job.phase() == CultivationJob.Phase.RETURN_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
@@ -755,10 +758,6 @@ final class FrontierV3OwnedFieldWork {
             send(home, owner, reply -> new PersistentCultivation.NativeAcknowledged(job, acknowledgedAt, reply));
             return;
         }
-        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
-        boolean ordinary = readiness.permitted();
         // Preview the same bounded clock as the owner. Finishing a previously
         // earned effect is independent of permission to start more labour.
         var completedPreview = job != null && job.phase() == CultivationJob.Phase.WORK
@@ -801,7 +800,7 @@ final class FrontierV3OwnedFieldWork {
                 ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
                 Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
                         "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
-        var deposit = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE)
+        var deposit = nextBoundary == CultivationWorkReview.FieldBoundary.DELIVER
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
