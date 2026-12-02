@@ -102,10 +102,14 @@ public final class TradeQuotePlanning {
         }
         return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);
     }
+    public record SellerOutlook(TradeOwnerState trade, Map<String, Integer> additionalOutput) {
+        public SellerOutlook { additionalOutput = Map.copyOf(additionalOutput); }
+    }
+
     /** An accepted seller quote can inform a prospective bid before the road
      * is known. Only qualified transport offers enter executable sourcing. */
     public static Map<String, Long> indicativeExpenses(FrontierBootstrap bootstrap, TradeOwnerState buyer,
-            FinanceOwnerState money, OwnedProductionDemand.Result production, Collection<TradeOwnerState> sellers, long tick) {
+            FinanceOwnerState money, OwnedProductionDemand.Result production, Collection<SellerOutlook> sellers, long tick) {
         var needs = production.supply();
         long cash = money.ledger().availableToReserve(buyer.owner().subject()).raw();
         if (cash == 0 || sellers.isEmpty()) return Map.of();
@@ -119,12 +123,21 @@ public final class TradeQuotePlanning {
         var origin = FrontierWorldStateSupport.settlement(bootstrap, buyer.owner().subject()).anchor();
         var estimates = new HashMap<String, Long>();
         var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(rules.production().fuels(), needs);
-        for (var seller : sellers) {
+        for (var outlook : sellers) {
+            var seller = outlook.trade();
             if (seller.quoteExpires() <= tick || seller.participant().reviewedAtTick() > tick
                     || seller.owner().equals(buyer.owner()) || !seller.owner().world().equals(buyer.owner().world())
                     || !buyer.participant().knows(seller.participant().party(), seller.owner().subject())) continue;
-            var supply = seller.intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
-                    && intent.limit().raw() <= cash && needs.demands().containsKey(intent.itemKind())).toList();
+            var supply = new ArrayList<GoodsParticipantPolicy.Intent>();
+            seller.intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
+                    && intent.limit().raw() <= cash && needs.demands().containsKey(intent.itemKind())).forEach(supply::add);
+            for (var commodity : rules.goodsTrade().policies().get(seller.participant().policy())) {
+                var item = commodity.itemKind();
+                int quantity = outlook.additionalOutput().getOrDefault(item, 0);
+                if (quantity <= 0 || !needs.demands().containsKey(item) || !buyer.permitsPurchaseFrom(seller, item)) continue;
+                var ask = GoodsParticipantPricing.ask(seller.participant(), commodity);
+                if (ask.raw() <= cash) supply.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.SELL, quantity, ask));
+            }
             if (supply.isEmpty()) continue;
             var source = FrontierWorldStateSupport.settlement(bootstrap, seller.owner().subject()).anchor();
             var trip = ProcurementTravelForecast.provisional(rules, source, origin, TransportOrganization.Itinerary.DESTINATION_COLLECTION);

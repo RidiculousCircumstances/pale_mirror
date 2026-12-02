@@ -271,16 +271,20 @@ class TradeJourneyTest {
         var ask = FixedScalar.whole(8);
         var seller = f.seller.quoted(f.seller.participant().reviewed("SURPLUS_BREAD", 2),
                 List.of(new GoodsParticipantPolicy.Intent(bread, GoodsTradeOrder.Side.SELL, 2, ask)), 100);
-        var advice = TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(seller), 2);
+        var advice = TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(new TradeQuotePlanning.SellerOutlook(seller, Map.of())), 2);
         assertNotNull(advice.get(bread), "current seller terms may inform the price before a route is proven");
         assertTrue(advice.get(bread) >= ask.raw());
         var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs,
                 List.of(), Map.of(), advice, 2);
         assertTrue(quote.intents().stream().anyMatch(intent -> intent.itemKind().equals(bread) && intent.side() == GoodsTradeOrder.Side.BUY));
         assertTrue(quote.view().supplyPlan().orElseThrow().preferredPurchaseQuantities().isEmpty());
+        var futureSeller = f.seller.quoted(seller.participant(), List.of(), 100);
+        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs,
+                List.of(new TradeQuotePlanning.SellerOutlook(futureSeller, Map.of(bread, 2))), 2).containsKey(bread));
+        assertTrue(futureSeller.intents().isEmpty());
         assertTrue(f.buyer.incoming().isEmpty());
         assertTrue(f.finance.ledger().reservations().isEmpty());
-        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(seller), 100).isEmpty());
+        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(new TradeQuotePlanning.SellerOutlook(seller, Map.of())), 100).isEmpty());
     }
     @Test void openSaleAndPendingPurchaseExcludeOnlyTheirReciprocalCommodity() {
         var f = new Journey();

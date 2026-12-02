@@ -278,7 +278,12 @@ final class FrontierV3OwnedTrade {
                         view.stocks(), view.purchaseLimits(), view.supplyPlan(), view.awaitingReview(), view.receivableExposure()));
             }
             var sellerQuotes = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId()))
-                    .filter(Objects::nonNull).flatMap(peer -> peer.state().stream()).toList();
+                    .filter(Objects::nonNull).flatMap(peer -> peer.state().stream()).map(seller -> {
+                        var economy = bindings.economies().get(seller.owner().subject());
+                        var output = economy == null ? Map.<String, Integer>of() : economy.currentProductionAssessment()
+                                .map(OwnedProductionDemand.Result::sourceCapacity).orElse(Map.of());
+                        return new TradeQuotePlanning.SellerOutlook(seller, output);
+                    }).toList();
             long marketRevision = group.priceRevision();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             environment.<TradeQuotePlanning.Quote>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
