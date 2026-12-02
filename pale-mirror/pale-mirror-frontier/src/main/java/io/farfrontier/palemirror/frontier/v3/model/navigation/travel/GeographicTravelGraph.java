@@ -99,6 +99,16 @@ public final class GeographicTravelGraph {
     public int vertices() { return points.size(); }
     public int arcs() { return graph.edgeSet().size(); }
     public Optional<TravelCorridor.Point> point(int vertex) { return Optional.ofNullable(points.get(vertex)); }
+    /** Local bypass evidence for prioritising a forecast crossing. A two-hop
+     * bypass is directional and disappears if either physical transition failed. */
+    public boolean hasLocalBypass(int from, int to, Set<Long> excluded) {
+        for (var edge : graph.outgoingEdgesOf(from)) {
+            int via = graph.getEdgeTarget(edge);
+            if (via != to && graph.containsEdge(via, to) && !excluded.contains(arcKey(from, via))
+                    && !excluded.contains(arcKey(via, to))) return true;
+        }
+        return false;
+    }
     /** Diagnostic weak coarse component only; neither directed nor physical reachability. */
     public boolean sameCoarseComponent(int from, int to) {
         var component = components.get(from);

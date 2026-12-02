@@ -89,6 +89,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final ThreadLocal<FrontierV3GeneratorForecast> passageSamplers;
     private final java.util.concurrent.atomic.AtomicLong detoursStarted=new java.util.concurrent.atomic.AtomicLong(),
             detoursReady=new java.util.concurrent.atomic.AtomicLong(),detoursExhausted=new java.util.concurrent.atomic.AtomicLong();
+    // Only atlas centre-to-centre transitions selected by a funded journey enter
+    // this set. Refinement policy survives eviction of the detailed corridor.
+    private final Set<GeographicSurfacePassage.Footprint> fundedCrossings = new HashSet<>();
     private final Set<Long> excludedArcs = new HashSet<>();
     private final ArrayDeque<Map<String, Object>> rejectedTransitions = new ArrayDeque<>();
     private record Passage(PassagePreparation cursor, CompletableFuture<Optional<TravelCorridor>> future) { }
@@ -137,10 +140,12 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     record Image(String identity, WorldBounds bounds, int cellSize, int minCellX, int minCellZ, int width, int depth,
                  GeographicTravelGraph graph) {
+        int cell(TravelCorridor.Point point) {
+            return ((int) Math.floor(point.z() / cellSize) - minCellZ) * width
+                    + (int) Math.floor(point.x() / cellSize) - minCellX;
+        }
         long arc(TravelCorridor.Point a, TravelCorridor.Point b) {
-            int ax=(int)Math.floor(a.x()/cellSize)-minCellX, az=(int)Math.floor(a.z()/cellSize)-minCellZ;
-            int bx=(int)Math.floor(b.x()/cellSize)-minCellX, bz=(int)Math.floor(b.z()/cellSize)-minCellZ;
-            return GeographicTravelGraph.arcKey(az*width+ax,bz*width+bx);
+            return GeographicTravelGraph.arcKey(cell(a), cell(b));
         }
         boolean affected(TravelCorridor route, Set<Long> excluded) {
             for (int i=1;i<route.points().size();i++)
@@ -267,16 +272,23 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         return Optional.of(future);
     }
     /** Shared generator evaluation, sliced on the existing preparation lane. */
-    private synchronized Optional<TravelCorridor> passage(TravelCorridor.Point a, TravelCorridor.Point b, Read read) {
+    private Optional<TravelCorridor> passage(TravelCorridor.Point a, TravelCorridor.Point b, Read read) {
+        return passage(a, b, read, false);
+    }
+    private synchronized Optional<TravelCorridor> passage(TravelCorridor.Point a, TravelCorridor.Point b, Read read, boolean funded) {
         if (a.equals(b)) return Optional.of(new TravelCorridor(build.identity, List.of(a), List.of()));
         var key = passageKey(a,b); var pending = passages.get(key);
-        if (pending == null) {
-            if (passages.size() >= 1024) {
+        if (funded) fundedCrossings.add(key);
+        boolean canWiden = funded || fundedCrossings.contains(key);
+        boolean widen = canWiden && pending != null && pending.future().isDone()
+                && pending.future().join().isEmpty() && !pending.cursor().wider;
+        if (pending == null || widen) {
+            if (pending == null && passages.size() >= 1024) {
                 var retired=passages.entrySet().stream().filter(e -> e.getValue().future().isDone()).findFirst();
                 if (retired.isEmpty()) throw new Waiting(Optional.empty());
                 passages.remove(retired.orElseThrow().getKey());
             }
-            var cursor = new PassagePreparation(a,b);
+            var cursor = new PassagePreparation(a, b, widen);
             var accepted = environment.<Optional<TravelCorridor>>prepareOwnerSlices(read.schedulingOwner, read.urgency, cursor::advance);
             if (accepted.isEmpty()) throw new Waiting(Optional.empty());
             pending=new Passage(cursor,accepted.orElseThrow()); passages.put(key,pending);
@@ -284,7 +296,10 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         read.stage = "PASSAGE"; read.currentPassage = pending.cursor();
         environment.prioritizePreparation(pending.future(), read.urgency);
         if (!pending.future().isDone()) throw new Waiting(Optional.of(pending.future()));
-        return pending.future().join().map(path -> oriented(path,a,b));
+        var result = pending.future().join();
+        if (result.isEmpty() && canWiden && !pending.cursor().wider)
+            throw new Waiting(Optional.of(pending.future()));
+        return result.map(path -> oriented(path,a,b));
     }
     static TravelCorridor oriented(TravelCorridor path, TravelCorridor.Point from, TravelCorridor.Point to) {
         if(path.points().size()==1)return new TravelCorridor(path.geography(),from.equals(to)?List.of(from):List.of(from,to),
@@ -308,8 +323,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         private volatile long slices, checkedColumns, cpuNanos, wallNanos, maximumGapNanos, completedNanos;
         private long previousSliceEnd = createdNanos;
         private volatile String stage = "QUEUED";
-        PassagePreparation(TravelCorridor.Point from,TravelCorridor.Point to) {
-            this.from=from;this.to=to;straight=new GeographicSurfacePassage(from,to,1.5);
+        final boolean wider;
+        PassagePreparation(TravelCorridor.Point from, TravelCorridor.Point to, boolean wider) {
+            this.from = from; this.to = to; this.wider = wider;
+            if (wider) detour = GeographicPassageDetour.forFundedCrossing(from, to, 1.5);
+            else straight = new GeographicSurfacePassage(from, to, 1.5);
         }
         Optional<Optional<TravelCorridor>> advance() {
             long start = System.nanoTime(), cpu = FrontierV3CpuTime.read();
@@ -333,9 +351,9 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 if(answer.isEmpty())return Optional.empty();
                 straight=null;
                 if(answer.orElseThrow()) { stage = "READY"; return Optional.of(Optional.of(new TravelCorridor(build.identity,List.of(from,to),List.of(from.distance(to))))); }
-                detour=new GeographicPassageDetour(from,to,1.5);detoursStarted.incrementAndGet();
+                detour = new GeographicPassageDetour(from, to, 1.5);detoursStarted.incrementAndGet();
             }
-            stage = "DETOUR";
+            stage = wider ? "WIDER_DETOUR" : "DETOUR";
             var result=detour.advance(this::dry,column -> surface(column).firstAir(),budget::tryAcquire);
             result.ifPresent(path -> {stage = path.isPresent() ? "READY" : "EXHAUSTED";if(path.isPresent())detoursReady.incrementAndGet();else detoursExhausted.incrementAndGet();});
             return result.map(path -> path.map(value -> new TravelCorridor(build.identity,value.points(),value.costs())));
@@ -352,8 +370,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         return GeographicSurfacePassage.footprint(a,b,1.5);
     }
     private synchronized Optional<Boolean> knownPassage(TravelCorridor.Point a, TravelCorridor.Point b) {
-        var value=passages.get(passageKey(a,b));
-        return value!=null && value.future().isDone() ? Optional.of(value.future().join().isPresent()) : Optional.empty();
+        var key = passageKey(a, b);
+        var value = passages.get(key);
+        if (value == null || !value.future().isDone()) return Optional.empty();
+        if (value.future().join().isPresent()) return Optional.of(true);
+        return !value.cursor().wider && fundedCrossings.contains(key) ? Optional.empty() : Optional.of(false);
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3GeneratorForecast.Surface surface(GeographicSurfacePassage.Column column) {
@@ -393,8 +414,32 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             super(reason, null, false, false); this.status = status; this.attachments = List.copyOf(attachments);
         }
     }
-    record Estimate(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor destination, TravelCorridor corridor) {
+    record ForecastLeg(Image image, TravelCorridor centres, Read read) { }
+    record Estimate(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor destination, TravelCorridor corridor, ForecastLeg leg) {
         long equivalentEdges() { return Math.max(0, (long) Math.ceil(corridor.totalCost())); }
+    }
+    /** Before a funded departure, investigate one geographically narrow link.
+     * Selecting it independently of cache completion keeps a retry from
+     * progressively demanding the entire itinerary. Actual movement still
+     * checks every next footprint on approach. */
+    void checkFundedJourney(List<ForecastLeg> legs) {
+        Set<Long> excluded;
+        synchronized (this) { excluded = Set.copyOf(excludedArcs); }
+        for (var leg : legs) {
+            var atlas = leg.image();
+            var points = leg.centres().points();
+            for (int i = 1; i < points.size(); i++) {
+                var a = points.get(i - 1);
+                var b = points.get(i);
+                int from = atlas.cell(a);
+                int to = atlas.cell(b);
+                if (atlas.graph().hasLocalBypass(from, to, excluded)) continue;
+                if (passage(a, b, leg.read(), true).isPresent()) return;
+                excludeArc(atlas, a, b, "FUNDED_CROSSING_EXHAUSTED");
+                // Finalization will estimate again on the shared updated mask.
+                throw new Waiting(Optional.empty());
+            }
+        }
     }
     String policyIdentity() { return build.identity; }
     /** Called from an existing preparation worker. Only coarse forecast work is shared here. */
@@ -479,7 +524,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     catch (Waiting pending) { /* final connector is only lookahead */ }
                 if(rejected)throw reconsider(atlas,targets,avoided,read);
             }
-            var estimate = new Estimate(target, accepted);
+            var estimate = new Estimate(target, accepted, new ForecastLeg(atlas, route, read));
             if (movement) {
                 read.selection = Map.of("origin", from, "startCell", start, "start", centre,
                         "next", accepted.points().getLast(), "destination", target,
@@ -538,6 +583,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     synchronized Map<String, Object> diagnostic() {
         var facts = new LinkedHashMap<String, Object>(Map.of("status", image == null ? "NOT_REQUESTED" : !image.isDone() ? "PREPARING" : image.isCompletedExceptionally() ? "FAILED" : "READY",
                 "cells", build.size, "cellSize", build.cellSize, "sampled", build.sample, "fields", fields.size(), "fieldReads", Map.of("builds", fields.builds, "evictions", fields.evictions, "retained", retainedFieldReads, "retainedAfterEviction", retainedAfterEviction), "passages", passages.size(), "excludedWetArcs", excludedArcs.size(), "sampledPassageColumns", sampledPassageColumns));
+        facts.put("fundedCrossings", fundedCrossings.size());
         facts.put("recentRejectedTransitions", List.copyOf(rejectedTransitions));
         facts.put("publishedPassageColumns", publishedPassageColumns);
         facts.put("localDetours",Map.of("started",detoursStarted.get(),"ready",detoursReady.get(),"exhausted",detoursExhausted.get()));

@@ -27,6 +27,14 @@ class GeographicPassageDetourTest {
         for(int i=1;i<route.points().size();i++) assertTrue(new GeographicSurfacePassage(route.points().get(i-1),route.points().get(i),1.5)
                 .advance(dry,() -> true).orElseThrow(),"every accepted segment covers an actual dry footprint");
     }
+    @Test void fundedCrossingCanFindADryWayAroundABarrierOutsideTheOrdinarySurvey() {
+        Predicate<GeographicSurfacePassage.Column> dry = p -> p.x() < 0 || p.x() > 16 || Math.abs(p.z()) > 40;
+        assertTrue(finish(new GeographicPassageDetour(A, B, 1.5), dry, 8).isEmpty());
+        var path = finish(GeographicPassageDetour.forFundedCrossing(A, B, 1.5), dry, 8).orElseThrow();
+        for (int i = 1; i < path.points().size(); i++)
+            assertTrue(new GeographicSurfacePassage(path.points().get(i - 1), path.points().get(i), 1.5)
+                    .advance(dry, () -> true).orElseThrow());
+    }
     @Test void aBarrierWithoutAnExitFinishesWithBoundedExhaustionInsteadOfInventingACrossing() {
         assertTrue(finish(new GeographicPassageDetour(A,B,1.5),p -> p.x()<0 || p.x()>16,4).isEmpty());
         assertTrue(finish(new GeographicPassageDetour(A,new TravelCorridor.Point(1000.5,65,1000.5),1.5),ignored -> true,1).isEmpty(),

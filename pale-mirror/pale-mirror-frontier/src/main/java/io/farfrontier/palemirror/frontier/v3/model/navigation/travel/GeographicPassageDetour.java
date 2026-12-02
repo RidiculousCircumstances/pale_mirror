@@ -26,13 +26,19 @@ public final class GeographicPassageDetour {
     private Optional<TravelCorridor> result;
 
     public GeographicPassageDetour(TravelCorridor.Point from, TravelCorridor.Point to, double width) {
+        this(from, to, width, HALO);
+    }
+    public static GeographicPassageDetour forFundedCrossing(TravelCorridor.Point from, TravelCorridor.Point to, double width) {
+        return new GeographicPassageDetour(from, to, width, 2 * HALO);
+    }
+    private GeographicPassageDetour(TravelCorridor.Point from, TravelCorridor.Point to, double width, int halo) {
         this.from = Objects.requireNonNull(from); this.to = Objects.requireNonNull(to); this.width = width;
         if (Math.hypot(from.x() - to.x(), from.z() - to.z()) > 2048 || width <= 0 || width > 8)
             throw new IllegalArgumentException("detour is outside one bounded coarse transition");
-        minX = Math.floorDiv((int)Math.floor(Math.min(from.x(), to.x())) - HALO, STEP);
-        minZ = Math.floorDiv((int)Math.floor(Math.min(from.z(), to.z())) - HALO, STEP);
-        columns = Math.floorDiv((int)Math.floor(Math.max(from.x(), to.x())) + HALO, STEP) - minX + 1;
-        rows = Math.floorDiv((int)Math.floor(Math.max(from.z(), to.z())) + HALO, STEP) - minZ + 1;
+        minX = Math.floorDiv((int)Math.floor(Math.min(from.x(), to.x())) - halo, STEP);
+        minZ = Math.floorDiv((int)Math.floor(Math.min(from.z(), to.z())) - halo, STEP);
+        columns = Math.floorDiv((int)Math.floor(Math.max(from.x(), to.x())) + halo, STEP) - minX + 1;
+        rows = Math.floorDiv((int)Math.floor(Math.max(from.z(), to.z())) + halo, STEP) - minZ + 1;
         if ((long)columns * rows + 2 > MAX_VERTICES) result = Optional.empty();
         add(new Position(from.x(), from.z())); add(new Position(to.x(), to.z()));
         elevated.put(0, from); elevated.put(1, to);

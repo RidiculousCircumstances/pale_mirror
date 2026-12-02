@@ -278,6 +278,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Set<PedestrianDemandKey> waitingRoutes = Set.of();
         long retryAt;
         long provisioningReviewAfter;
+        final List<FrontierV3GeographicTravel.ForecastLeg> dispatchLegs = new ArrayList<>(3);
         long minimumFreightTicks;
         MinimumFreight rejectedFreight;
         Input provisionedInput;
@@ -669,6 +670,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             available = account == null ? 0 : merchandise.unclaimedQuantity(account.id(), seller.trade().owner().subject(), ask.itemKind());
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
+            dispatchLegs.clear();
             long approach = estimateLeg(
                     () -> confirmContact(journey(choice, Optional.of(homePoint), pickup).forProfile(carrierProfile(choice)), homePoint,
                             selectedPath.pickupContacts(), pickup.station()), homePoint, List.of(pickup.station())).estimatedEdges();
@@ -676,7 +678,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             long returning = estimateLeg(
                     () -> knowledge.forProfile(carrierProfile(choice)).estimateBetween(endpoint.station(), homePoint),
                     endpoint.station(), List.of(homePoint)).estimatedEdges();
-            return prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
+            var proposal = prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
+            if (proposal.isPresent()) geography.checkFundedJourney(dispatchLegs);
+            return proposal;
         }
         private static PedestrianRouteEstimate confirmContact(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor start,
                 List<SurfaceAnchor> contacts, SurfaceAnchor selected) {
@@ -686,6 +690,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         private PedestrianRouteEstimate geographicEstimate(SurfaceAnchor start, List<SurfaceAnchor> targets) {
             var estimate = geography.estimate(FrontierV3GeographicTravel.point(start), targets,
                     geographicReads.get(new GeographicLeg(start, targets), () -> new FrontierV3GeographicTravel.Read(key.owner(), ScheduledExecutionUrgency.BACKGROUND)));
+            if (candidate >= candidates.size()) dispatchLegs.add(estimate.leg());
             return new PedestrianRouteEstimate(start, estimate.destination(), estimate.equivalentEdges());
         }
         private PedestrianRouteEstimate estimateLeg(
