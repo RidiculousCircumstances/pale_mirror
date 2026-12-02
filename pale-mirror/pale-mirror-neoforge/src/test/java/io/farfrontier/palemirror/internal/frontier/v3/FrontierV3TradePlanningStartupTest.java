@@ -39,7 +39,7 @@ class FrontierV3TradePlanningStartupTest {
                     Optional.empty(), Optional.empty(), false), Optional.of(ResidentNutrition.nourishedAtTick(0)));
         var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
                 null, store, Map.of(), List.of(worker), Map.of(), true, IndependentFoodSupply.EMPTY);
-        var sellers = List.of(new FrontierV3OwnedTrade.Seller(seller, sellerSeed.initial(boot.worldId()), Map.of(), Map.of()));
+        var sellers = List.of(new FrontierV3OwnedTrade.Seller(seller, sellerSeed.initial(boot.worldId()), Map.of(), Map.of(), List.of()));
         var initial = new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 0, List.of(home), 0, List.of());
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(initial);
         // Seed the post-road boundary directly; this check is about late crew
@@ -123,22 +123,22 @@ class FrontierV3TradePlanningStartupTest {
         var geometry = FrontierWorldState.initial(boot);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), 0, List.of()));
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of(), List.of())), 0, List.of(home), 0, List.of()));
         assertTrue(group.complete());
 
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), funds.raw(), List.of()));
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of(), List.of())), 0, List.of(home), funds.raw(), List.of()));
         assertFalse(group.complete(), "an expected receipt can justify asking a price above current cash");
         assertEquals(funds, finance.ledger().availableToReserve(buyer.owner().subject()));
 
         var affordable = new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, funds);
         seller = seller.quoted(seller.participant(), List.of(affordable), 100);
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), 0, List.of()));
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of(), List.of())), 0, List.of(home), 0, List.of()));
         assertFalse(group.complete(), "a genuine offer retains its study while provisions can still be produced");
 
         seller = seller.quoted(seller.participant(), List.of(), 100);
-        var harvest = new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of("minecraft:wheat", 20));
+        var harvest = new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of("minecraft:wheat", 20), List.of());
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
                 List.of(harvest), 0, List.of(home), 0, List.of()));
         assertTrue(group.complete(), "a forecast harvest has no route study while the crew cannot feed itself");

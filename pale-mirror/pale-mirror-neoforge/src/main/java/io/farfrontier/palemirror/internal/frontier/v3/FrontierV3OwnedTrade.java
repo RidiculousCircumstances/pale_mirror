@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -19,8 +20,9 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Current-world trade adapter. Minecraft work uses the shared native cargo
  * executor; pure quote and make-or-buy/route preparation run in worker slices. */
 final class FrontierV3OwnedTrade {
-    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, Map<String, Integer> sourceCapacity) {
-        Seller { sources = Map.copyOf(sources); sourceCapacity = Map.copyOf(sourceCapacity); }
+    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, Map<String, Integer> sourceCapacity,
+            List<EconomicExportPlanning.SourceSale> exportOrders) {
+        Seller { exportOrders = List.copyOf(exportOrders); sources = Map.copyOf(sources); sourceCapacity = Map.copyOf(sourceCapacity); }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;

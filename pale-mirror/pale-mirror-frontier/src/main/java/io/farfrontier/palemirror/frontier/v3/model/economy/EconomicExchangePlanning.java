@@ -46,6 +46,40 @@ public final class EconomicExchangePlanning {
         return Optional.ofNullable(best);
     }
 
+    /** Only defer a funded departure for dated export work for this same buyer.
+     * The future lot is independently sized, never added to stock or today's budget. */
+    public static OptionalLong consolidationRelease(TradeMarketPricing.Offer current, int fundedNow, int capacity,
+            long cash, long roundTrip, SupplyPlanner.Demand need, long horizon, long now,
+            Collection<EconomicExportPlanning.SourceSale> sales, long labour) {
+        if (fundedNow < 1 || capacity <= fundedNow || roundTrip <= 0 || need.urgentPurchase() > 0) return OptionalLong.empty();
+        long currentUnit = deliveredUnitCost(current, fundedNow, labour);
+        long earliest = Long.MAX_VALUE;
+        for (var sale : sales) {
+            var consent = sale.order();
+            var future = consent.lane();
+            if (!current.buyer().equals(future.buyer()) || !current.seller().equals(future.seller())
+                    || !current.organizer().equals(future.organizer()) || !current.item().equals(future.item())
+                    || future.atTick() > now || future.goods().compareTo(current.goods()) > 0) continue;
+            long release = sale.receiptTick() - future.deliveryTicks();
+            if (release <= now || release >= Math.min(current.expires(), future.expires()) || sale.receiptTick() > consent.requiredByTick()) continue;
+            int lot = future.affordableQuantity(Math.min(capacity, sale.quantity()), cash);
+            lot = (int) Math.min(lot, need.purchaseCapacityAt(sale.receiptTick() - now, horizon));
+            if (lot <= fundedNow || !consent.supports(lot, labour)) continue;
+            long laterCycle = Math.addExact(sale.receiptTick() - now, consent.returnTicks());
+            // Both a cheaper delivered unit and more useful units per elapsed crew cycle.
+            long futureUnit = deliveredUnitCost(future, lot, labour);
+            if (futureUnit < currentUnit && java.math.BigInteger.valueOf(lot).multiply(java.math.BigInteger.valueOf(roundTrip))
+                    .compareTo(java.math.BigInteger.valueOf(fundedNow).multiply(java.math.BigInteger.valueOf(laterCycle))) > 0)
+                earliest = Math.min(earliest, release);
+        }
+        return earliest == Long.MAX_VALUE ? OptionalLong.empty() : OptionalLong.of(earliest);
+    }
+
+    private static long deliveredUnitCost(TradeMarketPricing.Offer offer, int lot, long labour) {
+        long cost = Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour));
+        return Math.addExact(offer.goods().raw(), Math.ceilDiv(cost, lot));
+    }
+
     public static boolean prefer(Exchange next, Exchange previous, SupplyPlanner.Plan supply) {
         if (next.requiresNewQuote() != previous.requiresNewQuote()) return !next.requiresNewQuote();
         var a = supply.require(next.item());

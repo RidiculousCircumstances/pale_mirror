@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -139,6 +140,21 @@ class OwnedProductionDemandTest {
                 OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
         var wheat = new TradeMarketPricing.Offer(new SubjectId("quote:purchase"), HOME, neighbour, HOME, grain, 32,
                 new FixedScalar(5_000_000), freight, true, 10, 0, 2_000);
+        var expense = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(12_000_000), 10);
+        var immediate = new TradeMarketPricing.Offer(new SubjectId("quote:immediate"), neighbour, HOME, neighbour, logs,
+                2, timber.goods(), expense, true, 10, 0, 2_000);
+        var laterLoad = new TradeMarketPricing.Offer(timber.reference(), neighbour, HOME, neighbour, logs,
+                8, timber.goods(), expense, true, 10, 0, 2_000);
+        var datedOrder = new TradeMarketPricing.ProspectiveExport(laterLoad, order.deliveredCeiling(), order.buyerCash(), 1_000, 20);
+        var release = List.of(new EconomicExportPlanning.SourceSale(datedOrder, 8, 25));
+        var regular = new SupplyPlanner.Demand(8, 0, 0, 1_000, Set.of(), Optional.empty());
+        assertEquals(OptionalLong.of(15), EconomicExchangePlanning.consolidationRelease(immediate, 2, 8, 80_000_000, 30,
+                regular, 1_000, 0, release, 1));
+        var urgent = new SupplyPlanner.Demand(8, 0, 0, 0, 20, Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE), Optional.empty(), 2);
+        assertTrue(EconomicExchangePlanning.consolidationRelease(immediate, 2, 8, 80_000_000, 30,
+                urgent, 1_000, 0, release, 1).isEmpty());
+        assertTrue(EconomicExchangePlanning.consolidationRelease(immediate, 2, 8, 20_000_000, 30,
+                regular, 1_000, 0, release, 1).isEmpty(), "no gain if only today's two units can be funded");
         var exchange = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(), List.of(wheat), 0).orElseThrow();
         assertEquals(80_000_000, production.supply().economy().orElseThrow().inquiryCash(0));
         assertEquals(0, production.supply().economy().orElseThrow().withExportOutlook(List.of()).inquiryCash(0));

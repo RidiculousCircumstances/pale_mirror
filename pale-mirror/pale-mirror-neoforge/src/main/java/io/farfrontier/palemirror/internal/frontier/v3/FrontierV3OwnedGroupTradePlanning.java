@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.expedition.*;
 import io.farfrontier.palemirror.frontier.v3.model.group.*;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.market.FundedCargoLot;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
@@ -296,6 +298,17 @@ final class FrontierV3OwnedGroupTradePlanning {
         Map<String, Object> valuation = Map.of();
         Priced advice;
         CommercialWait commercialWait;
+        long consolidationLimit = Long.MAX_VALUE;
+        List<EconomicExportPlanning.SourceSale> consolidationBasis = List.of();
+        SupplyPlanner.Demand consolidationNeed;
+        CustodyAccount consolidationStock;
+        private boolean accumulationChanged(Input current, Candidate choice, long tick) {
+            return lastRefusal.equals("WAITING_EXPORT_LOT") && (tick >= consolidationLimit
+                    || !Objects.equals(consolidationStock, choice.seller().stock().resources().accounts().get(sourceAccount))
+                    || !choice.seller().exportOrders().equals(consolidationBasis)
+                    || !Objects.equals(consolidationNeed, current.manufacturing().economy().production()
+                            .map(plan -> plan.supply().demands().get(choice.ask().itemKind())).orElse(null)));
+        }
         boolean inspecting;
         long nextInspection;
         Task(Input input, Candidate choice, int ordinal, FrontierV3GeographicTravel geography) {
@@ -431,7 +444,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var selected = refreshSelected();
                 boolean awaitingDecision = selected.isEmpty() && advice != null && !advice.prospective()
                         && switch (lastRefusal) {
-                            case "DELIVERED_PRICE_LIMIT", "NO_FUNDED_CARGO_LOT", "WAITING_PRODUCTION_PORTFOLIO" -> true;
+                            case "DELIVERED_PRICE_LIMIT", "NO_FUNDED_CARGO_LOT", "WAITING_PRODUCTION_PORTFOLIO", "WAITING_EXPORT_LOT" -> true;
                             default -> false;
                         };
                 if (selected.isEmpty() && lastRefusal.equals("NONE")) lastRefusal = "NO_REACHABLE_CONTACT_PAIR";
@@ -962,6 +975,28 @@ final class FrontierV3OwnedGroupTradePlanning {
                 unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
                 if (unitPrice.compareTo(choice.bid().limit()) > 0) return refuse("DELIVERED_PRICE_LIMIT");
             }
+            if (input.tick() < consolidationLimit && !choice.seller().exportOrders().isEmpty()) {
+                var need = input.manufacturing().economy().production().orElseThrow().supply().require(item);
+                int capacity = Math.min(choice.bid().quantity(), Math.min(ResourceCargoState.MAX_PARCELS, carriers.size()) * 64);
+                long otherPurchases = input.selections().stream().filter(other -> !other.offer().equals(line.orElseThrow().offer()))
+                        .mapToLong(SourcingMarket.Selection::cash).reduce(0L, Math::addExact);
+                long lotCash = Math.max(0, availableCash - otherPurchases);
+                var release = EconomicExchangePlanning.consolidationRelease(market, quantity, capacity, lotCash,
+                        forecast.durationTicks(), need, input.manufacturing().window().ticks(), input.tick(),
+                        choice.seller().exportOrders(), sourcing.labourValuePerTick());
+                if (release.isPresent() && release.getAsLong() <= consolidationLimit) {
+                    // Repricing or a sliding production estimate may shorten the
+                    // first wait, but cannot postpone this departure indefinitely.
+                    consolidationLimit = Math.min(consolidationLimit, release.getAsLong());
+                    consolidationBasis = choice.seller().exportOrders();
+                    consolidationStock = choice.seller().stock().resources().accounts().get(sourceAccount);
+                    consolidationNeed = need;
+                    var waiting = new HashMap<String, Object>(valuation);
+                    waiting.put("releaseByTick", consolidationLimit);
+                    valuation = Map.copyOf(waiting);
+                    return refuse("WAITING_EXPORT_LOT");
+                }
+            }
             var admissions = new LinkedHashMap<SubjectId, ResidentAuthorityChange.Acquire>(); var members = new ArrayList<UnitGroup.Member>();
             var participants = new ArrayList<>(choice.crew()); choice.asset().ifPresent(asset -> participants.addFirst(choice.home().assets().get(asset.actorId())));
             for (var person : participants) {
@@ -1037,7 +1072,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             return Optional.empty();
         }
         CandidateOutcome outcome(Step step) {
-            var phase = lastRefusal.equals("WAITING_PRODUCTION_PORTFOLIO") ? "AWAITING_PORTFOLIO" : "AWAITING_PRICE";
+            var phase = switch (lastRefusal) {
+                case "WAITING_PRODUCTION_PORTFOLIO" -> "AWAITING_PORTFOLIO";
+                case "WAITING_EXPORT_LOT" -> "AWAITING_SOURCE_OUTPUT";
+                default -> "AWAITING_PRICE";
+            };
             return outcome(step.job().isPresent() ? "READY" : step.waitingCommercialDecision() ? phase : "REFUSED",
                     step.job().isPresent() ? "" : lastRefusal);
         }
@@ -1297,7 +1336,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor.commercialWait != null) {
                 var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
                 if (option.isEmpty() || cursor.advice.offer().expires() > tick
-                        && cursor.commercialWait.stillWaiting(option.orElseThrow(), input)) continue;
+                        && cursor.commercialWait.stillWaiting(option.orElseThrow(), input)
+                        && !cursor.accumulationChanged(input, option.orElseThrow(), tick)) continue;
                 cursor.commercialWait = null;
             }
             if (cursor.waiting) {
@@ -1337,7 +1377,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         cursor.commercialWait = CommercialWait.captured(evaluated, cursor.input);
                         FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                         var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
-                        if (option.filter(value -> !cursor.commercialWait.stillWaiting(value, input)).isPresent()) ready.run();
+                        if (option.filter(value -> !cursor.commercialWait.stillWaiting(value, input) || cursor.accumulationChanged(input, value, tick)).isPresent()) ready.run();
                         continue;
                     }
                     if (step.exhausted()) {
