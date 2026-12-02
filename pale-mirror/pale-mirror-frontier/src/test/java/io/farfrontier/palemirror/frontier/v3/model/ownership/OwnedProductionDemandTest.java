@@ -800,6 +800,14 @@ class OwnedProductionDemandTest {
             assertTrue(deliveries.stream().anyMatch(need -> need.payload() instanceof CargoDeliveryNeed.Material material
                     && material.kind().equals(item) && material.quantity() == 8), () -> deliveries.toString());
     }
+    @Test void fieldReplenishmentValuesTheTimeUsingTheToolAsWellAsMakingIt() {
+        var stores = new ResourceCustody.Container(STORE);
+        var till = List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1));
+        var need = new EquipmentDemand("field", till, 4, 40, 4000);
+        var supply = demand(Map.of("minecraft:oak_planks", 64, "minecraft:cobblestone", 2, "minecraft:stick", 32), stores, need, true);
+        assertEquals(1L, supply.targets().get("minecraft:stone_hoe"), () -> supply.targets().toString());
+        assertEquals(3L, supply.targets().get("minecraft:wooden_hoe"), () -> supply.targets().toString());
+    }
     @Test void movingIngredientsOrFuelIntoTheirStationPreservesExecutableBread() {
         assertEquals(3, assignedBread(9, 0, false));
         assertEquals(3, assignedBread(3, 6, false));

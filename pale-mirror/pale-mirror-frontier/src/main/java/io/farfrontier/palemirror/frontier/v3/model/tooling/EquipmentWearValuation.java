@@ -3,11 +3,28 @@ package io.farfrontier.palemirror.frontier.v3.model.tooling;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProductionValuation;
+import java.math.BigInteger;
 import java.util.*;
 
-/** Nominal cost of replenishing one durability point at a local station. */
+/** Values replenishment and productive work over the usable service life of equipment. */
 public final class EquipmentWearValuation {
     private EquipmentWearValuation() { }
+
+    public record ServiceCost(long acquisition, long usefulWear, long workPerWear) implements Comparable<ServiceCost> {
+        public ServiceCost {
+            if (acquisition < 0 || usefulWear < 1 || workPerWear < 0) throw new IllegalArgumentException("invalid equipment service cost");
+        }
+        private BigInteger total() {
+            return BigInteger.valueOf(usefulWear).multiply(BigInteger.valueOf(workPerWear)).add(BigInteger.valueOf(acquisition));
+        }
+        @Override public int compareTo(ServiceCost other) {
+            return total().multiply(BigInteger.valueOf(other.usefulWear)).compareTo(other.total().multiply(BigInteger.valueOf(usefulWear)));
+        }
+    }
+
+    public static long workPerWear(EquipmentDemand demand, ToolDefinition tool, long labourValuePerTick) {
+        return Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(demand.labourTicksPerWear(), 1000L), labourValuePerTick), tool.speedPermille());
+    }
 
     public static Map<String, Long> read(FrontierRuleset rules, Collection<ProductionStationSpec> stations) {
         var prices = new HashMap<String, FixedScalar>();

@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentWearValuation;
 import java.math.BigInteger;
 import java.util.*;
 
@@ -26,9 +27,8 @@ public final class EquipmentProductionPlanning {
             if (definition.isEmpty() || !deficit.demand().supports(definition.orElseThrow())
                     || !costs.containsKey(recipe.id().value())) continue;
             long cost = costs.get(recipe.id().value());
-            long workCost = Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(deficit.demand().labourTicksPerWear(), 1000L),
-                    state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick()),
-                    definition.orElseThrow().speedPermille());
+            long workCost = EquipmentWearValuation.workPerWear(deficit.demand(), definition.orElseThrow(),
+                    state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
                 result.add(new Request(deficit.demand().pool(), recipe, Optional.empty(), deficit.immediate(),
                         definition.orElseThrow().durability() - definition.orElseThrow().maintenanceReserve(), cost, workCost));
@@ -72,9 +72,8 @@ public final class EquipmentProductionPlanning {
                 int minimum = Long.compare(aStart.cash(), bStart.cash());
                 if (minimum != 0) return minimum;
             }
-            int value = BigInteger.valueOf(a.replacementCost()).add(BigInteger.valueOf(a.workCostPerWear()).multiply(BigInteger.valueOf(a.usefulWear())))
-                    .multiply(BigInteger.valueOf(b.usefulWear())).compareTo(BigInteger.valueOf(b.replacementCost())
-                        .add(BigInteger.valueOf(b.workCostPerWear()).multiply(BigInteger.valueOf(b.usefulWear()))).multiply(BigInteger.valueOf(a.usefulWear())));
+            int value = new EquipmentWearValuation.ServiceCost(a.replacementCost(), a.usefulWear(), a.workCostPerWear())
+                    .compareTo(new EquipmentWearValuation.ServiceCost(b.replacementCost(), b.usefulWear(), b.workCostPerWear()));
             if (value != 0) return value;
             int recipe = a.recipe().id().value().compareTo(b.recipe().id().value()); if (recipe != 0) return recipe;
             return a.maintenance().map(t -> t.itemId().value()).orElse("").compareTo(b.maintenance().map(t -> t.itemId().value()).orElse(""));
@@ -139,9 +138,8 @@ public final class EquipmentProductionPlanning {
                     long useful = Math.ceilDiv((long) definition.orElseThrow().durability() * spec.minimumRemainingPermille(), 1000)
                             - definition.orElseThrow().maintenanceReserve();
                     if (useful < 1) continue;
-                    long work = Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(deficit.demand().labourTicksPerWear(), 1000L),
-                            state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick()),
-                            definition.orElseThrow().speedPermille());
+                    long work = EquipmentWearValuation.workPerWear(deficit.demand(), definition.orElseThrow(),
+                            state.bootstrap().ruleset().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
                     long value = Math.addExact(Math.addExact(offer.deliveredCostPerItem(), offer.tripCost()), Math.multiplyExact(work, useful));
                     if (chosen == null || ratioLess(value, useful, chosenValue, chosenWear, 0)) {
                         chosen = offer; chosenWear = useful; chosenValue = value;

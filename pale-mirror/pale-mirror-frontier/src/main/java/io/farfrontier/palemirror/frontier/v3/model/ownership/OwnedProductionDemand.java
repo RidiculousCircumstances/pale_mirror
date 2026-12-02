@@ -8,7 +8,6 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanProjection;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicSnapshot;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
-import java.math.BigInteger;
 import java.util.*;
 
 /** Independent publications adapted to existing supply/chain allocation. No jobs,
@@ -471,8 +470,9 @@ public final class OwnedProductionDemand {
         }
         restores.replaceAll((item, consumers) -> Set.copyOf(consumers));
         var targets = new TreeMap<>(input.consumableTargets()); var blocked = new TreeMap<String, String>();
-        var capacity = allocation(processes);
-        var repairCapacity = allocation(valuationProcesses);
+        var equipmentOptions = allocation(valuationProcesses);
+        var equipmentBudget = equipmentOptions.planner();
+        var processIds = new HashMap<ProductionRecipe.Id, Set<String>>();
         var repairs = new ArrayList<Request>(); var repairing = new HashSet<SubjectId>();
         var admittedRecipes = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
         for (var deficit : deficits) {
@@ -497,29 +497,51 @@ public final class OwnedProductionDemand {
                     }
                 }
                 boolean immediate = missingUnits > 0;
-                var ready = new HashSet<ProductionRecipe.Id>(); var feasible = new HashSet<ProductionRecipe.Id>();
+                var ready = new HashSet<ProductionRecipe.Id>();
                 for (var choice : choices) {
                     var recipe = choice.recipe();
-                    var candidate = choice.target().isPresent() ? repairCapacity : capacity;
-                    if (candidate.planner().allocate(recipe.product().itemKind(), 1, Long.MAX_VALUE, candidate.ids(Set.of(recipe.id().value()))).quantity() == 1)
-                        feasible.add(recipe.id());
                     if (immediate && input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick())))
                         ready.add(recipe.id());
                 }
-                var selected = choices.stream().min((a, b) -> {
+                var serviceCosts = new HashMap<EquipmentChoice, EquipmentWearValuation.ServiceCost>();
+                long labourValue = input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
+                for (var choice : choices) {
+                    var recipe = choice.recipe();
+                    var tool = input.rules().tools().require(recipe.product().itemKind());
+                    serviceCosts.put(choice, new EquipmentWearValuation.ServiceCost(costs.get(recipe.id().value()), choice.useful(),
+                            EquipmentWearValuation.workPerWear(deficit.demand(), tool, labourValue)));
+                }
+                choices.sort((a, b) -> {
                     int now = Boolean.compare(ready.contains(b.recipe().id()), ready.contains(a.recipe().id())); if (now != 0) return now;
-                    int backed = Boolean.compare(feasible.contains(b.recipe().id()), feasible.contains(a.recipe().id())); if (backed != 0) return backed;
-                    int cost = BigInteger.valueOf(costs.get(a.recipe().id().value())).multiply(BigInteger.valueOf(b.useful()))
-                            .compareTo(BigInteger.valueOf(costs.get(b.recipe().id().value())).multiply(BigInteger.valueOf(a.useful())));
+                    int cost = serviceCosts.get(a).compareTo(serviceCosts.get(b));
                     if (cost != 0) return cost;
                     int recipe = a.recipe().id().value().compareTo(b.recipe().id().value()); if (recipe != 0) return recipe;
                     int custody = Boolean.compare(inUse(a), inUse(b)); if (custody != 0) return custody;
                     return a.target().map(ExactItemStack::id).map(SubjectId::value).orElse("").compareTo(b.target().map(ExactItemStack::id).map(SubjectId::value).orElse(""));
                 });
-                if (selected.isEmpty()) { blocked.put(deficit.demand().pool(), "NO_LOCAL_MANUFACTURE_CAPABILITY"); break; }
-                var choice = selected.orElseThrow(); var recipe = choice.recipe();
+                if (choices.isEmpty()) { blocked.put(deficit.demand().pool(), "NO_LOCAL_MANUFACTURE_CAPABILITY"); break; }
+                var choice = choices.getFirst();
+                long funded = 0;
+                for (var alternative : choices) {
+                    var recipe = alternative.recipe();
+                    long wanted = alternative.target().isPresent() ? 1 : Math.max(missingUnits, Math.ceilDiv(missingWear, alternative.useful()));
+                    var ids = processIds.computeIfAbsent(recipe.id(), id -> equipmentOptions.ids(Set.of(id.value())));
+                    var lot = equipmentBudget.allocateNewOutput(recipe.product().itemKind(), wanted, input.window().ticks(), ids);
+                    if (lot.quantity() == 0) continue;
+                    choice = alternative;
+                    funded = lot.quantity();
+                    equipmentBudget = lot.next();
+                    break;
+                }
+                var recipe = choice.recipe();
                 if (choice.target().isEmpty()) {
-                    targets.merge(recipe.product().itemKind(), Math.max(missingUnits, Math.ceilDiv(missingWear, choice.useful())), Math::addExact); break;
+                    // Preserve the uncovered target for sourcing once local alternatives are exhausted.
+                    long quantity = funded > 0 ? funded : Math.max(missingUnits, Math.ceilDiv(missingWear, choice.useful()));
+                    targets.merge(recipe.product().itemKind(), quantity, Math::addExact);
+                    if (funded == 0) break;
+                    missingUnits = (int) Math.max(0, missingUnits - quantity);
+                    missingWear = Math.max(0, missingWear - Math.multiplyExact(quantity, choice.useful()));
+                    continue;
                 }
                 var target = choice.target().orElseThrow(); repairing.add(target.id());
                 boolean readyNow = input.stations().stream().anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()));

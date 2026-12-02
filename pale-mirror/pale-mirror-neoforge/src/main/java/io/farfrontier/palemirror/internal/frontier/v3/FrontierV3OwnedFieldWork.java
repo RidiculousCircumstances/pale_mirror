@@ -131,6 +131,14 @@ final class FrontierV3OwnedFieldWork {
                 EquipmentSourceAccess.pickup(source.storage(), tool.item(), bootstrap)
                         .ifPresent(endpoint -> pickups.add(new Pickup(source, endpoint)));
             }
+            // Identical contacts have identical route cost. Keep the most productive
+            // serviceable tool there, with more remaining work as the tie breaker.
+            var catalog = bootstrap.ruleset().tools();
+            var preferred = java.util.function.BinaryOperator.minBy(Comparator.comparingInt((Pickup pickup) -> catalog.require(pickup.tool().state().item().itemKind()).speedPermille())
+                    .thenComparingInt(pickup -> {
+                        var item = pickup.tool().state().item();
+                        return item.condition().remaining() - catalog.require(item.itemKind()).maintenanceReserve();
+                    }).reversed().thenComparing(pickup -> pickup.tool().state().item().id()));
             var byCrop = new EnumMap<ResourceSiteKind, List<Pickup>>(ResourceSiteKind.class);
             for (var id : fields) {
                 var kind = input.field().fields().declarations().get(id).kind();
@@ -139,8 +147,8 @@ final class FrontierV3OwnedFieldWork {
                     var requirements = FieldEquipment.requirements(crop);
                     var byContact = new LinkedHashMap<ShipmentEndpoint, Pickup>();
                     for (var pickup : pickups) {
-                        if (requirements.serviceable(bootstrap.ruleset().tools(), pickup.tool().state().item()))
-                            byContact.putIfAbsent(pickup.endpoint(), pickup);
+                        if (requirements.serviceable(catalog, pickup.tool().state().item()))
+                            byContact.merge(pickup.endpoint(), pickup, preferred);
                     }
                     // Boxes may hold many exact tools. For a resident they
                     // share one approach; adoption still claims the actual item.
