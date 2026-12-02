@@ -1,9 +1,15 @@
 # Settlement navigation improvement plan
 
-Status: implementation in progress, December 1. Kernel/continuation increment
-`c36a90de4` is deployed; shared topology adoption is implemented and component-verified,
-with native verification next. Baseline Java source is `5e78f0cf0`; the measured
-causes and attribution limits are in [the diagnosis](navigation-expensive-search-analysis.md).
+Status: kernel, bounded worker continuation and compact shared topology are deployed.
+Native ordinary-time HOT observation confirmed four meal pickup/clearance/consumption
+lifecycles with no COLD substitution; it also exposed a separate retained partial-support
+departure defect addressed in [execution](navigation-execution.md). Existing reverse
+fields show actual reuse; an extra settlement-wide field layer remains conditional
+on compatible repeated demand, not a required new mechanism. Identical-input CELLS
+replay was17% slower cold and16% faster warm, so no universal search speedup is claimed.
+Baseline Java source is `5e78f0cf0`; the measured causes and attribution limits are in
+[the diagnosis](navigation-expensive-search-analysis.md). Regional autonomous-food and
+paid-trade acceptance remains the active larger task.
 
 ## Outcome and boundaries
 

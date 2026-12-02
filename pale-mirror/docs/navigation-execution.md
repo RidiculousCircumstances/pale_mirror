@@ -219,3 +219,22 @@ validation and movement authority are unchanged. Progress diagnostics expose
 frontier tile, g/h, largest observed portal penalty and penalized-portal count.
 The long two-corridor regression rejects128 extra walking steps to avoid24 cell
 steps of soft cost; it exceeds the local probe cap and exercises regional choice.
+
+### Departure after a partial support changes
+
+A retained native pose names its original semantic cell, exact X/Z and feet
+height. Tilling can lower the named top by1/16 while the body either falls or
+remains supported by another block under its footprint. Requiring the old named
+block to retain the exact old height incorrectly made both departures final
+NO_PATH, even with current clear farmland geometry.
+
+`ObservedDepartureGeometry` resolves one effective first-edge contact from the
+current immutable collision view. It first accepts the original contact when
+still valid; otherwise it examines real supports under the same X/Z, accepting
+the same feet height or a lower contact with a proved bounded vertical sweep.
+The original semantic origin, native evidence and version identity remain intact.
+The effective contact is derived planning geometry, not a native observation,
+body-state mutation, arrival, centred placement or permission to reenter.
+Excluded supports, unknown cells, obstruction and upward projection still reject.
+The contact and its missing facts share one resolver, so a missing descent fact
+produces a concrete geometry wait instead of a false final refusal.

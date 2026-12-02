@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import java.util.Set;
@@ -52,6 +53,53 @@ class UnitNavigationProfileTest {
             if (unknown) assertTrue(changed.missingGeometry(origin).contains(new BlockPosition(1, 65, 0)),
                     "the missing first-edge fact must have a concrete survey wakeup");
         }
+    }
+    @Test void aLoweredSupportCanDepartAfterGravityOrFromTheSameOverhangingFootprint() {
+        var origin = floor(0, 0); var east = floor(1, 0);
+        for (double z : new double[]{.5, .2677638929035}) {
+            var contact = new NavigationContact(origin, .5705705586156, 65, z);
+            var geometry = new ObservedDepartureGeometry(loweredDepartureGeometry(.9375, Optional.empty(), false),
+                    UnitNavigationProfile.VILLAGER, contact);
+            assertFalse(geometry.blocked(origin), "a lowered farm top must not strand the prior physical pose");
+            assertTrue(geometry.clearanceKnown(origin));
+            assertTrue(geometry.missingGeometry(origin).isEmpty());
+            assertTrue(geometry.canTraverse(origin, east), "the first edge proves the same X/Z and any required descent");
+            assertFalse(geometry.canTraverse(east, origin), "resolving departure cannot grant reentry");
+            KnownPedestrianNavigation.requireRoute(geometry, java.util.List.of(origin, east));
+        }
+    }
+    @Test void aLoweredDepartureStillRejectsUnknownOrBlockedDescentAndNeverMovesUp() {
+        var origin = floor(0, 0); var east = floor(1, 0);
+        var contact = new NavigationContact(origin, .5705705586156, 65, .5);
+        var overhead = new BlockPosition(0, 66, 0);
+        for (boolean unknown : new boolean[]{false, true}) {
+            var geometry = new ObservedDepartureGeometry(loweredDepartureGeometry(.9375, Optional.of(overhead), unknown),
+                    UnitNavigationProfile.VILLAGER, contact);
+            assertTrue(geometry.blocked(origin));
+            assertFalse(geometry.canTraverse(origin, east));
+            assertEquals(!unknown, geometry.clearanceKnown(origin));
+            if (unknown) assertTrue(geometry.missingGeometry(origin).contains(overhead),
+                    "a missing descent fact needs its actual survey wakeup, not a final NO_PATH");
+        }
+        var raised = new ObservedDepartureGeometry(loweredDepartureGeometry(1.125, Optional.empty(), false),
+                UnitNavigationProfile.VILLAGER, contact);
+        assertTrue(raised.blocked(origin), "changed ground cannot lift a body through its old feet");
+        assertFalse(raised.canTraverse(origin, east));
+    }
+    private static ProfiledPedestrianGeometry loweredDepartureGeometry(double top, Optional<BlockPosition> changed, boolean unknown) {
+        NavigationCollisionView collision = position -> {
+            if (changed.filter(position::equals).isPresent()) return unknown ? Optional.empty() : Optional.of(NavigationCell.SOLID);
+            if (position.equals(new BlockPosition(0, 64, 0))) return Optional.of(new NavigationCell(
+                    new NavigationShape(java.util.List.of(new NavigationShape.Box(0, 0, 0, 1, top, 1))), true));
+            return Optional.of(position.y() == 64 ? NavigationCell.SOLID : NavigationCell.AIR);
+        };
+        var raw = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return floor(x, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public Optional<NavigationCollisionView> collisions() { return Optional.of(collision); }
+        };
+        return new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
     }
     private static ProfiledPedestrianGeometry fenceDepartureGeometry(Optional<BlockPosition> changed, boolean unknown) {
         io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView collision = position -> {

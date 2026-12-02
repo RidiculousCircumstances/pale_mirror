@@ -16,7 +16,8 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     private final NavigationCollisionView collisions;
     private final Object version;
     private final Optional<PedestrianGeometryRevision> revision;
-    private volatile Set<BlockPosition> missingContact;
+    private record Departure(Optional<NavigationContact> contact, Set<BlockPosition> missing) { }
+    private volatile Departure departure;
     public ObservedDepartureGeometry(ProfiledPedestrianGeometry delegate,UnitNavigationProfile profile,ActorDeparturePose pose) {
         this(delegate, profile, Objects.requireNonNull(pose).contact(), pose);
     }
@@ -41,22 +42,36 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     }
     private SurfaceAnchor origin(){return contact.support();}
     private boolean valid(){return bounds().contains(origin().support()) && delegate.knowsSupport(origin())
-            && !delegate.supportExcluded(origin()) && NavigationBodyGeometry.supports(collisions,profile,contact);}
-    /** Missing facts belong to the actual footprint, not the blocked centred
-     * alternative. Its refusal must wake when these columns become known. */
-    private Set<BlockPosition> missingContact() {
-        var retained = missingContact;
+            && !delegate.supportExcluded(origin()) && departure().contact().isPresent();}
+    /** Retain the observed horizontal pose. A changed partial block can move
+     * its supporting top down, or leave support under another footprint column.
+     * This is first-edge geometry, never a new native observation or arrival. */
+    private Departure departure() {
+        var retained = departure;
         if (retained != null) return retained;
         var missing = new LinkedHashSet<BlockPosition>();
-        NavigationBodyGeometry.supports(position -> {
+        NavigationCollisionView observed = position -> {
             var cell = collisions.cell(position);
             if (cell.isEmpty()) missing.add(position);
             return cell;
-        }, profile, contact);
-        var result = Set.copyOf(missing);
-        missingContact = result;
+        };
+        Optional<NavigationContact> effective;
+        if (NavigationBodyGeometry.supports(observed, profile, contact)) effective = Optional.of(contact);
+        else effective = NavigationBodyGeometry.contactsAt(observed, delegate::surfacesAt, profile, contact.x(), contact.z()).stream()
+                .filter(candidate -> bounds().contains(candidate.support().support()) && delegate.knowsSupport(candidate.support())
+                        && !delegate.supportExcluded(candidate.support()))
+                .filter(candidate -> Math.abs(candidate.feetY() - contact.feetY()) <= 1e-7
+                        || NavigationBodyGeometry.canDescend(observed, profile, contact.x(), contact.feetY(), contact.z(), candidate))
+                .max(Comparator.comparingDouble(NavigationContact::feetY));
+        // Unknown alternatives do not invalidate a completely proved contact.
+        // A refused descent, however, retains precisely the facts it is missing.
+        var result = new Departure(effective, effective.isPresent() ? Set.of() : Set.copyOf(missing));
+        departure = result;
         return result;
     }
+    /** Missing facts belong to the actual footprint, not the blocked centred
+     * alternative. Its refusal must wake when these columns become known. */
+    private Set<BlockPosition> missingContact() { return departure().missing(); }
     @Override public Object version(){return version;}
     @Override public Optional<PedestrianGeometryRevision> regionalRevision(){return revision;}
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return delegate.knownRegionCoverage(); }
@@ -82,6 +97,6 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
         if(!from.equals(origin()))return delegate.canTraverse(from,to);
         if(!valid() || Math.abs((long)from.x()-to.x())+Math.abs((long)from.z()-to.z())!=1
                 || !bounds().contains(to.support()) || !delegate.knowsSupport(to) || delegate.blocked(to))return false;
-        return delegate.canDepart(contact,to);
+        return delegate.canDepart(departure().contact().orElseThrow(),to);
     }
 }
