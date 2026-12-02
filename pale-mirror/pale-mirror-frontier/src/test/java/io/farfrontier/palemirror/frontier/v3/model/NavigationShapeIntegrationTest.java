@@ -268,8 +268,11 @@ class NavigationShapeIntegrationTest {
         var base = (BoundedPedestrianApproach.SurveyedSurface) (x, z) -> SurfaceAnchor.at(x, 63, z);
         var before = RetainedNavigationGeometry.overlay(base, state.navigationGeometry(), Map.of(origin, stone, neighbour, stone));
         assertTrue(before.collisionAt(origin).isPresent());
+        assertTrue(before.surfacesAt(origin.x(), origin.z()).contains(new SurfaceAnchor(origin)));
         var after = RetainedNavigationGeometry.overlay(base, state.navigationGeometry(), Map.of(origin, stone, neighbour, air));
         assertFalse(after.blockKnown(origin), "COLD neighbour change must not reuse the previous physical shape");
+        assertFalse(after.surfacesAt(origin.x(), origin.z()).contains(new SurfaceAnchor(origin)));
+        assertTrue(after.detailedCollisionAt(origin.x() + 3, origin.z() + 3), "the same footprint still needs its contextual halo");
         var replaced = RetainedNavigationGeometry.overlay(base, state.navigationGeometry(), Map.of(origin, air, neighbour, air));
         assertTrue(replaced.blockKnown(origin), "a replaced source cannot inherit its old contextual shape's unknown fence");
         for (var kind : NavigationObservation.Kind.values()) if (kind != NavigationObservation.Kind.KNOWN) {

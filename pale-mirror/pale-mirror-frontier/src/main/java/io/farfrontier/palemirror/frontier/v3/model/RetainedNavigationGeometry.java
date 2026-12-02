@@ -161,6 +161,10 @@ final class RetainedNavigationGeometry {
         var cells = projected.cells().replace(updates);
         var index = new HashMap<Region, Optional<Index>>();
         for (var region : cells.changesFrom(projected.cells())) {
+            // The index describes positions, not cell contents. Keep it when
+            // collision/source evidence changes on the same footprint; fresh
+            // cells above still own the exact current collision observations.
+            if (cells.in(region).keySet().equals(projected.cells().in(region).keySet())) continue;
             if (cells.in(region).isEmpty()) { index.put(region, Optional.empty()); continue; }
             var columns = new HashMap<TerrainColumn, List<BlockPosition>>(); var detailed = new HashSet<TerrainColumn>();
             for (var position : cells.in(region).keySet()) {
