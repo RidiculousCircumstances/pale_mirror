@@ -1122,6 +1122,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         ready.run();
     }
     private int nextTask;
+    private List<Candidate> currentChoices = List.of();
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
     private boolean preferCurrentSupply = true;
@@ -1375,6 +1376,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private List<Candidate> reconcile(Input input, Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         var current = Task.choices(input);
+        currentChoices = current;
         var options = new LinkedHashMap<OptionKey, Candidate>();
         for (var choice : current) options.putIfAbsent(OptionKey.of(choice), choice);
         var retained = new ArrayList<Task>();
@@ -1471,6 +1473,22 @@ final class FrontierV3OwnedGroupTradePlanning {
             result.put("seller", choice.seller().trade().owner().subject().value()); result.put("item", choice.ask().itemKind());
             result.put("dispatcher", choice.home().transport().owner().subject().value()); result.put("crew", choice.crew().size());
             result.put("pack", choice.asset().isPresent()); result.put("prospective", choice.prospective());
+            // A missing seller-delivery option is different from a refused
+            // route. Report the latest two dispatch rosters, not the crew
+            // captured when this candidate was first created.
+            var latest = current.latestInput;
+            result.put("dispatchAvailability", latest.homes().stream().filter(home ->
+                    home.transport().owner().subject().equals(latest.buyer().owner().subject())
+                        || home.transport().owner().subject().equals(choice.seller().trade().owner().subject()))
+                    .map(home -> Map.of("home", home.transport().owner().subject().value(),
+                            "availablePeople", home.people().size(), "availableAssets", home.assets().size(),
+                            "transportBusy", home.transport().job().isPresent(),
+                            "generatedOptions", currentChoices.stream().filter(option -> option.home().transport().owner().equals(home.transport().owner())).count(),
+                            "retainedCandidates", tasks.stream().filter(cursor -> cursor.candidates.getFirst().home().transport().owner().equals(home.transport().owner())).count(),
+                            "firstOpenGate", tasks.stream().filter(cursor -> !cursor.complete
+                                    && cursor.candidates.getFirst().home().transport().owner().equals(home.transport().owner()))
+                                    .map(cursor -> cursor.gate).findFirst().orElse("NONE")))
+                    .toList());
         }
         return Map.copyOf(result);
     }
@@ -1482,7 +1500,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor != retained) withdraw(cursor);
         }
         if (selectedTask != null && selectedTask != retained) withdraw(selectedTask);
-        tasks = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0;
+        tasks = List.of(); currentChoices = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0;
     }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
         var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
