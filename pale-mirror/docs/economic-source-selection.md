@@ -28,6 +28,15 @@ visits: partial allocations pay the incremental cost of the already selected
 prefix in both supply advice and execution allocation. This is finite advice,
 not an inventory promise or proof of physical throughput.
 
+Field advice also retains cumulative labour for the actual completed harvest
+prefix. A mature cell pays its current harvest; a bare cell pays preparation
+and harvest, and renewed output pays its own new sowing and harvest. Growth and
+unrelated cells' preparation do not occupy that selected prefix's labour.
+Optional expensive land cannot reprice every earlier cheap harvest. Whole
+multi-item yields pay their necessary work once through the shared allocation
+budget, independently from exact tool wear. This corrects capacity advice;
+physical field throughput still requires observation.
+
 An accepted source choice is not inventory. A contract is not arrived material. Its current outstanding quantity must fall when coverage changes without another hidden make-or-buy decision. Scoped material cannot simultaneously satisfy an import deficit or another workplace. Several stocked workplaces contribute before an unbacked recovery demands more inputs.
 
 Crop reserve and renewal intentions may account for the selected import portfolio. Actual current hunger still supplies a recovery floor; an offer alone cannot erase that shortage or existing crops. Expired or lost offers are reconsidered by the economic owner. The portfolio is advice; only current stock-owner admission can spend material.

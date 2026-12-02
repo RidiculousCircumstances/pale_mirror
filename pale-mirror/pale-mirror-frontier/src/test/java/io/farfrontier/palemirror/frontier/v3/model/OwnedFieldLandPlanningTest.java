@@ -38,6 +38,23 @@ class OwnedFieldLandPlanningTest {
         assertFalse(processes.isEmpty());
         assertEquals(Set.of(workers.getLast().id().value()), processes.getFirst().labourCapacity().keySet(), "do not attribute a held tool to a different worker");
         assertFalse(processes.getFirst().releases().isEmpty());
+
+        // Leave exactly enough shared labour for the first nearby harvest.
+        // The other optional cells must not make that harvest cost the worst
+        // trip on the entire field, nor spend this labour again afterwards.
+        var first = mature.cycles().values().stream().flatMap(cycle -> cycle.layout().cells().stream())
+                .min(Comparator.comparingInt((ResourceFieldLayout.Cell cell) -> cell.crop().x())
+                        .thenComparingInt(cell -> cell.crop().z()).thenComparingInt(cell -> cell.crop().y())).orElseThrow();
+        var nearbyStore = List.of(first.crop());
+        var process = FieldSupplyCapacity.read(boot, home.id(), mature, workers, List.of(held), Map.of(crop, nearbyStore), Map.of(), window).getFirst();
+        var estimate = new FieldWorkForecast(boot, SettlementDailySchedule.from(rules.residentLife()), List.of(workers.getLast()), crop, List.of(held), nearbyStore);
+        var firstCycle = mature.cycles().values().stream().filter(cycle -> cycle.layout().cells().contains(first)).findFirst().orElseThrow();
+        var source = estimate.source(new FieldSupplyCapacity.Cell(first.crop(), firstCycle.cell(first.id()), false, crop));
+        var allocation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(List.of(process),
+                Map.of(crop.resourceKind(), 0L), Map.of(), Map.of(workers.getLast().id().value(), source.harvest()), Map.of(), Map.of(crop.resourceKind(), 1L));
+        var selected = allocation.allocate(crop.resourceKind(), source.yield(), window.ticks(), Set.of(process.id()));
+        assertEquals(source.yield(), selected.quantity(), "later optional cells cannot increase the first nearby harvest's cost");
+        assertEquals(0, selected.next().allocate(crop.resourceKind(), 1, window.ticks(), Set.of(process.id())).quantity(), "spent field labour is not reusable");
     }
 
     @Test void coldWetLandMaintainsItsFoodPipelineAfterImmediateInventoryIsCovered() {

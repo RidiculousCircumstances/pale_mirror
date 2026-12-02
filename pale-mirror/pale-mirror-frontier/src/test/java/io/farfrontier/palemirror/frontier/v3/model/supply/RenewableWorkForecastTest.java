@@ -37,6 +37,8 @@ class RenewableWorkForecastTest {
         var forecast = new RenewableWorkForecast.Memo(1).forecast(List.of(ripe, bare), 1, 1000, 1000, 260);
         assertEquals(new FiniteProductionCapacity.Limit(1, 1), forecast.wear().getFirst(), "first harvest needs only its own wear");
         assertEquals(new FiniteProductionCapacity.Limit(3, 4), forecast.wear().getLast(), "two bare-cell harvests share one initial till, not two");
+        assertEquals(List.of(new FiniteProductionCapacity.Limit(1, 10), new FiniteProductionCapacity.Limit(2, 35),
+                new FiniteProductionCapacity.Limit(3, 50)), forecast.labour(), "only the chosen source's preparation and harvest occupy labour; growth does not");
     }
     @Test void growthDoesNotOccupyWorkersAndRenewalNeedsNewSowingAndGrowth() {
         var forecast = RenewableWorkForecast.assess(List.of(BARE, BARE), 1, 1000, 1000, 260);

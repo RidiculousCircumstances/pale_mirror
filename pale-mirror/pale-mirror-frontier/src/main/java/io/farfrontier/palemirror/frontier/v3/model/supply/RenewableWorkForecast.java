@@ -17,10 +17,11 @@ public final class RenewableWorkForecast {
         }
     }
     private record Task(int source, boolean harvest, long readyAt, long work) { }
-    public record Forecast(List<SupplyPlanner.OutputRelease> releases, List<FiniteProductionCapacity.Limit> wear) {
-        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); }
+    public record Forecast(List<SupplyPlanner.OutputRelease> releases, List<FiniteProductionCapacity.Limit> wear,
+                           List<FiniteProductionCapacity.Limit> labour) {
+        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); }
     }
-    private record Harvest(long completed, int source, int yield, long wear) { }
+    private record Harvest(long completed, int source, int yield, long wear, long work) { }
     private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon) {
         Input { sources = List.copyOf(sources); }
     }
@@ -61,6 +62,7 @@ public final class RenewableWorkForecast {
         }
         var output = new TreeMap<Long, Integer>(); var harvested = new ArrayList<Harvest>();
         var firstHarvest = new boolean[sources.size()];
+        var preparation = new long[sources.size()];
         // A truncated forecast is less capacity, never invented supply or an unbounded planning turn.
         for (int operation = 0; operation < 32768 && (!waiting.isEmpty() || !ready.isEmpty()); operation++) {
             long at = free.remove();
@@ -74,26 +76,33 @@ public final class RenewableWorkForecast {
             if (task.harvest()) {
                 output.merge(completed, source.yield(), Math::addExact);
                 harvested.add(new Harvest(completed, task.source(), source.yield(), Math.addExact(source.harvestWear(),
-                        firstHarvest[task.source()] ? 0 : source.preparationWear())));
+                        firstHarvest[task.source()] ? 0 : source.preparationWear()), Math.addExact(preparation[task.source()], task.work())));
+                preparation[task.source()] = 0;
                 firstHarvest[task.source()] = true;
                 if (harvested.size() >= 4096) break;
                 if (source.renew()) waiting.add(new Task(task.source(), false, completed, source.repeatPreparation()));
-            } else waiting.add(new Task(task.source(), true, Math.addExact(completed, source.fullGrowth()), source.harvest()));
+            } else {
+                preparation[task.source()] = Math.addExact(preparation[task.source()], task.work());
+                waiting.add(new Task(task.source(), true, Math.addExact(completed, source.fullGrowth()), source.harvest()));
+            }
         }
         var result = new ArrayList<SupplyPlanner.OutputRelease>(); var limits = new ArrayList<FiniteProductionCapacity.Limit>();
-        int total = 0; long worn = 0;
+        var labour = new ArrayList<FiniteProductionCapacity.Limit>();
+        int total = 0; long worn = 0, worked = 0;
         // Keep each completed harvest prefix even when several workers finish
         // together. A one-item request must not spend both workers' tools.
         for (var harvest : harvested.stream().sorted(Comparator.comparingLong(Harvest::completed).thenComparingInt(Harvest::source)).toList()) {
             total = Math.addExact(total, harvest.yield()); worn = Math.addExact(worn, harvest.wear());
             limits.add(new FiniteProductionCapacity.Limit(total, worn));
+            worked = Math.addExact(worked, harvest.work());
+            labour.add(new FiniteProductionCapacity.Limit(total, worked));
         }
         total = 0;
         for (var release : output.entrySet()) {
             total = Math.addExact(total, release.getValue());
             result.add(new SupplyPlanner.OutputRelease(release.getKey(), total));
         }
-        return new Forecast(result, limits);
+        return new Forecast(result, limits, labour);
     }
     /** Pessimistic unknown phase: day's non-work time precedes its work window. */
     private static long finish(long at, long work, long day, long dailyWork) {
