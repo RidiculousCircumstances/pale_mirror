@@ -754,8 +754,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             var stock = new HashMap<ResourceCustody, Integer>();
             for (var source : provisionSources(home, home.stock().resources(), food))
                 stock.merge(source.endpoint().custody(), source.quantity(), Math::addExact);
-            var origin = choice.asset().orElseThrow().homeStation();
-            var local = journey(choice, Optional.of(origin), options.toArray(ShipmentEndpoint[]::new));
+            var loader = home.assets().get(choice.asset().orElseThrow().actorId()).body().location();
+            var origin = loader.supportingSurface();
+            var local = journey(choice, Optional.of(origin), options.toArray(ShipmentEndpoint[]::new))
+                    .forProfile(loader.navigationProfile());
             var stocked = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
             var staging = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
             for (var endpoint : options) {
