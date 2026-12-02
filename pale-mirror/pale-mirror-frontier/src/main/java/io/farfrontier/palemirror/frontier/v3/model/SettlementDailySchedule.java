@@ -59,7 +59,7 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
         throw new IllegalStateException("validated schedule omitted its day tail");
     }
 
-    long workTicksPerDay() {
+    public long workTicksPerDay() {
         return segments.stream().filter(segment -> segment.window() == Window.WORK)
                 .mapToLong(segment -> segment.endExclusive() - segment.startInclusive()).sum();
     }

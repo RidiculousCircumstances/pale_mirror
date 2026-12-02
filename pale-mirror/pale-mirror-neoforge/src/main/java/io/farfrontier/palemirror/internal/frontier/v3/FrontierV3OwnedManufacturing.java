@@ -177,7 +177,7 @@ final class FrontierV3OwnedManufacturing {
                     .filter(store -> ResourceStorageSelection.permits(store, home, crop.kind().resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                     .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList());
             sources.addAll(field.map(value -> FieldSupplyCapacity.read(bootstrap, home, value.fields(), fieldWorkers, tools,
-                    fieldStores, Map.of(), window(), surveys)).orElse(List.of()));
+                    fieldStores, Map.of(), window(), surveys, OptionalLong.of(tick))).orElse(List.of()));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
             long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
             boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()

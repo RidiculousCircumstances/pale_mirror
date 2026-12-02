@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule;
 import java.util.*;
 
 /** Bounded capacity advice for independent renewable sources sharing one worker pool.
@@ -22,7 +23,8 @@ public final class RenewableWorkForecast {
         public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); }
     }
     private record Harvest(long completed, int source, int yield, long wear, long work) { }
-    private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon) {
+    private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon,
+                         Optional<SettlementDailySchedule> schedule, long tickOfDay) {
         Input { sources = List.copyOf(sources); }
     }
     /** One owner can retain its changing planning windows without evicting every
@@ -36,10 +38,17 @@ public final class RenewableWorkForecast {
             return forecast(sources, workers, day, workPerDay, horizon).releases();
         }
         public Forecast forecast(List<Source> sources, int workers, long day, long workPerDay, long horizon) {
-            if (sources.size() > 4096 || workers < 1 || workers > 256 || day < 1 || workPerDay < 1
-                    || workPerDay > day || horizon < 1) throw new IllegalArgumentException("invalid renewable work calendar");
-            var input = new Input(sources, workers, day, workPerDay, horizon);
-            return forecasts.get(input, () -> calculate(input.sources(), workers, day, workPerDay, horizon));
+            return forecast(new Input(sources, workers, day, workPerDay, horizon, Optional.empty(), 0));
+        }
+        public Forecast forecast(List<Source> sources, int workers, SettlementDailySchedule schedule, long now, long horizon) {
+            if (now < 0) throw new IllegalArgumentException("negative field assessment tick");
+            return forecast(new Input(sources, workers, schedule.dayTicks(), schedule.workTicksPerDay(), horizon,
+                    Optional.of(schedule), now % schedule.dayTicks()));
+        }
+        private Forecast forecast(Input input) {
+            if (input.sources().size() > 4096 || input.workers() < 1 || input.workers() > 256 || input.day() < 1 || input.dailyWork() < 1
+                    || input.dailyWork() > input.day() || input.horizon() < 1) throw new IllegalArgumentException("invalid renewable work calendar");
+            return forecasts.get(input, () -> calculate(input));
         }
     }
     private static final Memo FORECASTS = new Memo(32);
@@ -47,30 +56,49 @@ public final class RenewableWorkForecast {
             long workPerDay, long horizon) {
         return FORECASTS.assess(sources, workers, day, workPerDay, horizon);
     }
-    private static Forecast calculate(List<Source> sources, int workers, long day,
-            long workPerDay, long horizon) {
+    private static Forecast calculate(Input input) {
+        var sources = input.sources();
+        long horizon = input.horizon();
         var waiting = new PriorityQueue<Task>(Comparator.comparingLong(Task::readyAt)
                 .thenComparing(Task::harvest, Comparator.reverseOrder()).thenComparingInt(Task::source));
         var ready = new PriorityQueue<Task>(Comparator.comparing(Task::harvest, Comparator.reverseOrder())
                 .thenComparingInt(Task::source));
         var free = new PriorityQueue<Long>();
-        for (int i = 0; i < workers; i++) free.add(0L);
+        for (int i = 0; i < input.workers(); i++) free.add(0L);
         for (int i = 0; i < sources.size(); i++) {
             var source = sources.get(i);
-            waiting.add(new Task(i, source.planted(), source.planted() ? source.remainingGrowth() : 0,
-                    source.planted() ? source.harvest() : source.preparation()));
+            if (source.planted() || source.preparation() == 0) {
+                long maturity = source.planted() ? source.remainingGrowth() : source.fullGrowth();
+                waiting.add(new Task(i, true, maturity, source.harvest()));
+            } else {
+                waiting.add(new Task(i, false, 0, source.preparation()));
+            }
         }
         var output = new TreeMap<Long, Integer>(); var harvested = new ArrayList<Harvest>();
         var firstHarvest = new boolean[sources.size()];
         var preparation = new long[sources.size()];
         // A truncated forecast is less capacity, never invented supply or an unbounded planning turn.
+        long at = 0;
         for (int operation = 0; operation < 32768 && (!waiting.isEmpty() || !ready.isEmpty()); operation++) {
-            long at = free.remove();
+            at = Math.max(at, free.remove());
             if (ready.isEmpty() && !waiting.isEmpty()) at = Math.max(at, waiting.peek().readyAt());
+            // Tasks already moved to ready belong to this dispatch instant or earlier,
+            // even when another idle worker has an older availability timestamp.
+            if (input.schedule().isPresent()) {
+                var schedule = input.schedule().orElseThrow();
+                long tick = Math.addExact(input.tickOfDay(), at);
+                if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK)
+                    at = schedule.nextWindowBoundaryAfter(tick) - input.tickOfDay();
+            } else {
+                long idle = input.day() - input.dailyWork();
+                at = Math.addExact(at, Math.max(0, idle - at % input.day()));
+            }
             if (at >= horizon) break;
             while (!waiting.isEmpty() && waiting.peek().readyAt() <= at) ready.add(waiting.remove());
             var task = ready.remove(); var source = sources.get(task.source());
-            long completed = finish(at, task.work(), day, workPerDay);
+            long completed = input.schedule().isPresent()
+                    ? input.schedule().orElseThrow().workCompletionTick(Math.addExact(input.tickOfDay(), at), task.work()) - input.tickOfDay()
+                    : finish(at, task.work(), input.day(), input.dailyWork());
             free.add(completed);
             if (completed > horizon) continue;
             if (task.harvest()) {

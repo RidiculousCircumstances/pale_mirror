@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -7,6 +8,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class RenewableWorkForecastTest {
     private static final RenewableWorkForecast.Source RIPE = new RenewableWorkForecast.Source(1, 0, 10, 0, 100, 5, true, false);
     private static final RenewableWorkForecast.Source BARE = new RenewableWorkForecast.Source(1, 15, 10, 100, 100, 5, false, true);
+    @Test void simultaneousMaturityAndShiftBoundariesFenceEveryWorkerAndCachedForecast() {
+        var shifts = new SettlementDailySchedule(100, List.of(
+                new SettlementDailySchedule.Segment(0, 50, SettlementDailySchedule.Window.WORK),
+                new SettlementDailySchedule.Segment(50, 100, SettlementDailySchedule.Window.FREE)));
+        var growing = new RenewableWorkForecast.Source(1, 0, 10, 20, 100, 5, true, false);
+        var both = List.of(growing, growing);
+        var memo = new RenewableWorkForecast.Memo(4);
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(30, 2)), memo.forecast(both, 2, shifts, 0, 100).releases());
+        assertTrue(memo.forecast(both, 2, shifts, 0, 29).releases().isEmpty());
+        // Both ripen during time off; at the next shift neither worker can predate the other.
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(70, 2)), memo.forecast(both, 2, shifts, 40, 100).releases());
+        assertEquals(List.of(new SupplyPlanner.OutputRelease(30, 2)), memo.forecast(both, 2, shifts, 100, 100).releases());
+    }
     @Test void retainedOwnerForecastsStillRecheckEveryChangedBiologyAndWorkInput() {
         var memo = new RenewableWorkForecast.Memo(4);
         var sources = List.of(BARE, BARE);

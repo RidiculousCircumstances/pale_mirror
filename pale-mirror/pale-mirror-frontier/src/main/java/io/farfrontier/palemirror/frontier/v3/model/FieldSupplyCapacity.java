@@ -106,18 +106,18 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         var equipment = EquipmentProductiveCapacity.items(state, home, workers.stream().map(ResidentProfile::id)
                 .collect(java.util.stream.Collectors.toSet()), FieldEquipment.requirements(kind));
         return assessCrop(state.bootstrap(), home, window, cells, kind, workers, schedule, estimate, equipment,
-                stocks.get(kind.resourceKind()).promisedProduction());
+                stocks.get(kind.resourceKind()).promisedProduction(), OptionalLong.empty());
     }
     /** Independent-owner facts for already admitted land. No survey candidates,
      * future equipment or unassigned workers become dated supply here. */
     public static List<SupplyPlanner.Process> read(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
             List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
             Map<String, Long> promised, SupplyPlanningWindow window) {
-        return read(bootstrap, home, fields, workers, equipment, stores, promised, window, Map.of());
+        return read(bootstrap, home, fields, workers, equipment, stores, promised, window, Map.of(), OptionalLong.empty());
     }
     public static List<SupplyPlanner.Process> read(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
             List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
-            Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys) {
+            Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys, OptionalLong tick) {
         if (!FieldAgronomy.supportsEconomicPlanning(bootstrap)) return List.of();
         if (workers.stream().anyMatch(worker -> !worker.settlementId().equals(home))
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(home))
@@ -147,13 +147,13 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
             if (cells.isEmpty() || eligible.isEmpty() || stores.getOrDefault(kind, List.of()).isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
             var estimate = new FieldWorkForecast(bootstrap, schedule, eligible, kind, Optional.of(tools), stores.get(kind), surveys);
             result.addAll(assessCrop(bootstrap, home, window, cells, kind, eligible, schedule, estimate, tools,
-                    promised.getOrDefault(kind.resourceKind(), 0L)));
+                    promised.getOrDefault(kind.resourceKind(), 0L), tick));
         }
         return List.copyOf(result);
     }
     private static List<SupplyPlanner.Process> assessCrop(FrontierBootstrap bootstrap, SubjectId home, SupplyPlanningWindow window,
             List<Cell> cells, ResourceSiteKind kind, List<ResidentProfile> workers, SettlementDailySchedule schedule,
-            FieldWorkForecast estimate, List<ExactItemStack> equipment, long promised) {
+            FieldWorkForecast estimate, List<ExactItemStack> equipment, long promised, OptionalLong tick) {
         if (cells.size() > ResourceFieldLayout.MAX_CELLS || cells.stream().map(Cell::crop).distinct().count() != cells.size())
             throw new IllegalArgumentException("field capacity option has duplicate or unbounded land");
         var sources = sources(cells, estimate);
@@ -162,7 +162,8 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         long period = Math.max(1, Math.ceilDiv(Math.multiplyExact(labour, schedule.dayTicks()),
                 Math.multiplyExact(workWindow, workers.size())));
         var memo = FORECASTS.get(bootstrap, home, List.of(bootstrap), () -> new RenewableWorkForecast.Memo(4));
-        var forecast = memo.forecast(sources, workers.size(), schedule.dayTicks(), workWindow, window.ticks());
+        var forecast = tick.isPresent() ? memo.forecast(sources, workers.size(), schedule, tick.getAsLong(), window.ticks())
+                : memo.forecast(sources, workers.size(), schedule.dayTicks(), workWindow, window.ticks());
         var releases = new ArrayList<SupplyPlanner.OutputRelease>();
         var wear = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit>();
         var labourLimits = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit>();
