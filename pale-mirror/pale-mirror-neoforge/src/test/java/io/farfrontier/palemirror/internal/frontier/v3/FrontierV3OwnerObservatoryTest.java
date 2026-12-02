@@ -54,6 +54,27 @@ class FrontierV3OwnerObservatoryTest {
         assertFalse(FrontierV3ObservatoryEvents.relevant(loan()));
         assertEquals(List.of(), FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(loan(), stock(), before.revision(), 25)));
     }
+    @Test void exhaustingTheLastNativePortionIsMeasuredWhenStockActuallyChanges() {
+        var access = loan();
+        var binding = new PhysicalStackBinding(new SubjectId("binding:last-portion"), ACCOUNT,
+                new PhysicalStackAddress.ActorPocket(ACTOR, ActorBodyId.entityId(WORLD, ACTOR), 0), 1,
+                FoodCatalog.BREAD, Map.of(LOT, 2), Map.of());
+        var actor = stock().resources().accounts().get(ACCOUNT);
+        var ledger = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 2, "earned", List.of())),
+                Map.of(), Map.of(ACCOUNT, actor), Map.of(binding.id(), binding));
+        var request = new ResourceStockChange.Consume(STOCK, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.RESOURCE_CONSUME, 1),
+                access, new ActorActuationId(new ActorBodyId(ACTOR, 1), access.activity().execution()), binding, Map.of(LOT, 2));
+        var pending = OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.MEAL))).apply(access).apply(request);
+        var observed = new ResourceStockChange.Observed(request, new OwnerOperationId(request.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_OUTCOME, 1),
+                ResourceStockChange.Outcome.APPLIED, List.of(), List.of(), UUID.randomUUID(), "a".repeat(64));
+        var closed = new ResourceStockChange.Closed(observed, new OwnerOperationId(request.physicalPublisher(), OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        var after = pending.apply(observed);
+        assertFalse(after.resources().lots().containsKey(LOT));
+        assertTrue(FrontierV3ObservatoryEvents.relevant(observed));
+        var rows = FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(observed, pending, after.revision(), 25));
+        assertEquals(2, rows.getFirst().get("quantity"));
+        assertFalse(FrontierV3ObservatoryEvents.relevant(closed));
+    }
     @Test void partialPaidDeliveryUsesAcquiredQuantityAndDoesNotTurnEstimatedTransportCostIntoPaidMoney() {
         var seller = new SubjectId("settlement:seller");
         var deal = new TradeAgreement(new SubjectId("deal:partial"), owner(CanonicalOwnerId.Kind.TRADE, HOME), new GoodsTradeParty(HOME, EconomicOwnerKind.SETTLEMENT_TREASURY),

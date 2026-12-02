@@ -11,22 +11,23 @@ final class FrontierV3ObservatoryEvents {
     record Stock(ResourceStockChange change, ResourceStockState before, long revision, long tick) { }
     record Sale(TradeAgreement agreement, int quantity, long revision, long tick) { }
     private FrontierV3ObservatoryEvents() { }
+    // The applied observation debits the stock. By closure an exhausted lot has disappeared.
     static boolean relevant(ResourceStockChange change) {
         return change instanceof ResourceExtractionAccrued || change instanceof StationStockCold || change instanceof ResourceStockColdChange.Consume
-                || change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Consume
-                || change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative;
+                || change instanceof ResourceStockChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED && observed.request() instanceof ResourceStockChange.Consume
+                || change instanceof ResourceStockNativeChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED && observed.request().effect() instanceof StationStockNative;
     }
     static List<Map<String, Object>> stock(Stock event) {
         var change = event.change(); var rows = new ArrayList<Map<String, Object>>(); var town = change.target().subject();
         String id = change.target() + "/" + change.operation();
         if (change instanceof ResourceExtractionAccrued extraction) flow(rows, id, event, town, extraction.output().itemKind(), "EXTRACTION", extraction.output().quantity());
         else if (change instanceof ResourceStockColdChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
-        else if (change instanceof ResourceStockChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED
-                && closed.observed().request() instanceof ResourceStockChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
+        else if (change instanceof ResourceStockChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED
+                && observed.request() instanceof ResourceStockChange.Consume consume) inputs(rows, id, event, town, consume.lots(), consumption(consume.access()));
         else {
             var use = change instanceof StationStockCold cold ? cold.use()
-                    : change instanceof ResourceStockNativeChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED
-                        && closed.observed().request().effect() instanceof StationStockNative nativeUse ? nativeUse.use() : null;
+                    : change instanceof ResourceStockNativeChange.Observed observed && observed.outcome() == ResourceStockChange.Outcome.APPLIED
+                        && observed.request().effect() instanceof StationStockNative nativeUse ? nativeUse.use() : null;
             if (use != null) {
                 inputs(rows, id, event, town, use.lots(), use instanceof StationStockUse.Fuel ? "FUEL" : "PRODUCTION_INPUT");
                 if (use instanceof StationStockUse.Recipe recipe) flow(rows, id, event, town, recipe.output().itemKind(), "PRODUCTION_OUTPUT", recipe.output().quantity());
