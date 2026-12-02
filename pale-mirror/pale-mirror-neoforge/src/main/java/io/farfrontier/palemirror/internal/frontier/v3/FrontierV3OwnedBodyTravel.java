@@ -108,6 +108,7 @@ final class FrontierV3OwnedBodyTravel {
     private String gate = "IDLE";
     private volatile long preparationPasses;
     private volatile String preparationStage = "NONE";
+    private volatile Map<String, Object> privateExitTargets = Map.of();
     private long preparationStartedNanos, geometryRejections, goalRejections;
     private String lastGeometryChanges = "";
     FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
@@ -127,6 +128,7 @@ final class FrontierV3OwnedBodyTravel {
         facts.put("projectedChunkLoaded", projectedChunkLoaded);
         facts.put("geographicContinuation", geographicContinuation.diagnostic());
         facts.put("preparationStage", preparationStage);
+        if (!privateExitTargets.isEmpty()) facts.put("privateExitTargets", privateExitTargets);
         facts.put("geometryRejections", geometryRejections);
         facts.put("goalRejections", goalRejections);
         facts.put("lastGeometryChanges", lastGeometryChanges);
@@ -448,6 +450,7 @@ final class FrontierV3OwnedBodyTravel {
         preparationStartedNanos = System.nanoTime();
         preparationPasses = 0;
         preparationStage = "QUEUED";
+        privateExitTargets = Map.of();
         preparationOrigin = origin;
         preparationContact = location.contact();
         speculative = vacancy.isEmpty();
@@ -468,7 +471,12 @@ final class FrontierV3OwnedBodyTravel {
                             vacancy.orElseThrow(), location.body(), landing.orElseThrow()), location.navigationProfile()));
                     if (selected.corridor().isPresent()) {
                         var exits = PedestrianLocalDeparture.exteriorTargets(selected.geometry(), resident.declaration().settlementId(), origin);
-                        if (!exits.isEmpty()) return Optional.of(new Route(selected, knowledge.plannedToAny(origin, exits), location.navigationProfile()));
+                        if (!exits.isEmpty()) {
+                            preparationStage = "PRIVATE_EXIT";
+                            privateExitTargets = Map.of("count", exits.size(), "targets",
+                                    List.copyOf(exits.subList(0, Math.min(16, exits.size()))), "truncated", exits.size() > 16);
+                            return Optional.of(new Route(selected, knowledge.plannedToAny(origin, exits), location.navigationProfile()));
+                        }
                         var contact = location.contact();
                         var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());
                         // The common corridor ends at the local exterior approach,
@@ -476,7 +484,9 @@ final class FrontierV3OwnedBodyTravel {
                         // COLD body through a building's final collision boundary.
                         var end = selected.corridor().orElseThrow().points().getLast();
                         var approach = SurfaceAnchor.at((int) Math.floor(end.x()), (int) Math.floor(end.y()) - 1, (int) Math.floor(end.z()));
+                        preparationStage = "GEOGRAPHIC_ESTIMATE";
                         var estimate = environment.geographicTravel().orElseThrow().nextLeg(from, List.of(approach), geographic);
+                        preparationStage = "GEOGRAPHIC_REFINEMENT";
                         var refined = io.farfrontier.palemirror.frontier.v3.model.navigation.travel.GeographicRouteRefinement.prepare(selected.geometry().navigationGeometry().passages(),
                                 knowledge.routeToAnyRequest(origin, List.of(origin)).geometry(), origin, estimate.corridor());
                         return Optional.of(refined.corridor().isPresent() ? Route.geographic(selected, refined.corridor().orElseThrow(), location.navigationProfile())
