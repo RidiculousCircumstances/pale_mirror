@@ -153,7 +153,12 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            long breadTarget = Math.addExact(food.breadTarget(), provisionTarget);
+            // Supply and labour compete over the same window. The shorter
+            // replenishment reserve alone is not this window's consumption.
+            // Provisioning is a separate one-time root, added exactly once.
+            long continuingFood = Math.addExact(food.breadImmediate(),
+                    HouseholdFoodDemand.breadConsumption(rules, living, tick).over(window().ticks()));
+            long breadTarget = Math.addExact(Math.max(food.breadTarget(), continuingFood), provisionTarget);
             var result = plan(breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());

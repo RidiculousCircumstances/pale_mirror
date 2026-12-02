@@ -6,6 +6,17 @@ The existing settlement economic owner accepts one supply portfolio with its pro
 
 Source selection and reconciliation use the same SupplyPlanner pass. Shared inputs remain global; dedicated station INPUT/FUEL, current heat and operating calendar are usable only in their physical scope. The scope and recipe aliases are the same as the finite execution allocator. Dependency and protection quantities contain only the external remainder, including summed current station commitments. Consumer roots are retained separately from transient order deficits so completed deliveries do not leave phantom requirements.
 
+Recurring food demand and finite production capacity use the same planning window.
+Native manufacturing selects the greater of the replenishment reserve and current
+appetite plus metabolic consumption over that window, then adds the selected
+one-time transport provisions once. A short reserve cannot stand in for several
+days of consumption while workers and machines contribute several days of capacity.
+This applies before portfolio selection, counterfactual source valuation and
+reconciliation; accepted execution keeps its selected roots. Explicit one-time
+targets in the general production model keep their existing meaning. Aligning
+these quantities corrects the selected portfolio; actual extra output still
+requires inputs, workers and completed execution.
+
 An accepted source choice is not inventory. A contract is not arrived material. Its current outstanding quantity must fall when coverage changes without another hidden make-or-buy decision. Scoped material cannot simultaneously satisfy an import deficit or another workplace. Several stocked workplaces contribute before an unbacked recovery demands more inputs.
 
 Crop reserve and renewal intentions may account for the selected import portfolio. Actual current hunger still supplies a recovery floor; an offer alone cannot erase that shortage or existing crops. Expired or lost offers are reconsidered by the economic owner. The portfolio is advice; only current stock-owner admission can spend material.

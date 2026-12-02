@@ -18,6 +18,53 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void productionTargetCoversActualMealsThroughoutItsCapacityWindow() {
+        var input = suppliedBakery();
+        var life = RULES.residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
+        var nutrition = HOUSE.people().get(PERSON.id()).nutrition();
+        long consumed = 0, tick = 0;
+        while (tick < input.window().ticks()) {
+            int rate = PERSON.characteristics().effectiveMetabolismPermille(tick);
+            tick = nutrition.nextThresholdTick(life, rate);
+            if (tick > input.window().ticks()) break;
+            nutrition = nutrition.accrueThrough(tick, life, rate);
+            int portion = food.portionFor(nutrition.nutritionWanted(life), food.maxPortionItems());
+            nutrition = nutrition.consumeNutritionAt(tick, portion * food.nutritionPerItem(), life, rate);
+            consumed += portion;
+        }
+        var nearReserve = HouseholdFoodDemand.calculate(RULES, input.living(), HOUSE, input.stock(), 0);
+        assertTrue(consumed > nearReserve.breadTarget(), "the multi-day workload must exceed the short replenishment reserve");
+        var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
+                pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
+        var production = market.calculate(input);
+        assertTrue(production.targets().get(FoodCatalog.BREAD) >= consumed,
+                "the same window cannot grant several days of capacity but request less food than its residents consume");
+        long selected = production.chain().stream().filter(step -> step.product().equals(FoodCatalog.BREAD))
+                .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum();
+        assertTrue(selected >= consumed, "real available grain and heat must back the selected multi-day bread chain");
+    }
+    private static FrontierV3OwnedManufacturing.Input suppliedBakery() {
+        var base = input(0, 0); var at = new SurfaceAnchor(BOOT.settlements().getFirst().anchor());
+        var depot = new SubjectId("container:food-input"); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
+        var grain = new SubjectId("lot:food-grain"); var fuel = new SubjectId("lot:food-fuel");
+        var ledger = new FungibleResourceLedger(Map.of(
+                grain, new ResourceLot(grain, HOME, "minecraft:wheat", 64, "harvested", List.of()),
+                fuel, new ResourceLot(fuel, HOME, "minecraft:coal", 8, "mined", List.of())), Map.of(),
+                Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(grain, 64, fuel, 8), Map.of())), Map.of());
+        var stock = OwnedStockFixtures.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY), ledger, base.stock().controllers());
+        var store = ContainerRecord.storage(depot, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                new ShipmentEndpoint.Storage(HOME, depot, at, Optional.empty(), at), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var spec = new ProductionStationSpec(new SubjectId("station:food-test"), new SubjectId("facility:food-test"), new SubjectId("container:food-test"),
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING, new ProductionStationSpec.WorkplaceId("food_test"),
+                at, new SurfaceAnchor(new BlockPosition(at.x(), at.y(), at.z() + 1)), FacilityFacing.NORTH,
+                List.of(0, 1), 2, OptionalInt.of(3), OptionalInt.of(4));
+        var registration = new WorldRegistration(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:test")),
+                UUID.randomUUID(), 140, "a".repeat(64));
+        return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(store), List.of(), HOUSE,
+                List.of(ProductionStationOwnerState.fresh(registration, HOME, spec)), List.of(PERSON), base.clinical(), base.economy(), base.security(),
+                Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
+    }
     private static final class Queued {
         Supplier<Optional<FrontierV3OwnedCropDemand.Advice>> calculation;
         CompletableFuture<FrontierV3OwnedCropDemand.Advice> result;
