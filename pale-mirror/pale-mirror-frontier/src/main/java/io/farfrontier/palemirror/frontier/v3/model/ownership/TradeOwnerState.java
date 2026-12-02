@@ -103,6 +103,23 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
                 .mapToLong(hold -> hold.amount().raw()).reduce(0, Math::addExact);
         return new FixedScalar(total);
     }
+    /** An admitted sale suppresses its mirror purchase until it closes. Different goods
+     * and counterparties remain independent. */
+    public boolean permitsPurchaseFrom(TradeOwnerState seller, String item) {
+        var outward = sales.get(seller.owner());
+        return !(outward != null && outward.action() == TradeSaleChange.Action.RESERVE && outward.agreement().item().equals(item))
+                && !seller.purchasingFrom(owner, item);
+    }
+    private boolean purchasingFrom(CanonicalOwnerId seller, String item) {
+        var current = group.filter(value -> switch (value.phase()) {
+            case CLEARING, REFUNDING -> false;
+            default -> true;
+        }).map(GroupTradeJob::agreement).or(() -> job.filter(value -> switch (value.phase()) {
+            case CLEARING, REFUNDING, RELEASING -> false;
+            default -> true;
+        }).map(TradeJob::agreement));
+        return current.filter(deal -> deal.seller().equals(seller) && deal.item().equals(item)).isPresent();
+    }
     public boolean accepted(TradeSaleChange change) { return change.equals(sales.get(change.agreement().buyer())); }
     public TradeOwnerState sale(TradeSaleChange change) {
         var deal = change.agreement();
@@ -110,6 +127,10 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         if (accepted(change)) return this;
         var old = sales.get(deal.buyer()); var offers = intents;
         if (change.action() == TradeSaleChange.Action.RESERVE) {
+            // If both buyers began from older views, only the lower-id endpoint arbitrates
+            // the crossing requests in its own mailbox. The other sale can still proceed.
+            if (owner.subject().compareTo(deal.buyer().subject()) < 0 && purchasingFrom(deal.buyer(), deal.item()))
+                throw new IllegalArgumentException("reciprocal shipment of the same commodity is underway");
             if (change.atTick() >= quoteExpires || change.atTick() >= deal.expiresAt() || old != null
                     && (old.action() == TradeSaleChange.Action.RESERVE || old.agreement().sequence() >= deal.sequence()))
                 throw new IllegalArgumentException("sale repeats an obligation or uses an expired quote");

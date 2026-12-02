@@ -22,7 +22,7 @@ public final class TradeReview {
     /** Ready advice may wait for staffing. This is current commercial consent,
      * not another route, production or reservation calculation. */
     public static boolean offerCurrent(TradeOwnerState buyer, TradeOwnerState seller, FinanceOwnerState finance, TradeAgreement agreement, long tick) {
-        return seller != null && agreement.buyer().equals(buyer.owner()) && agreement.seller().equals(seller.owner())
+        return seller != null && buyer.permitsPurchaseFrom(seller, agreement.item()) && agreement.buyer().equals(buyer.owner()) && agreement.seller().equals(seller.owner())
                 && agreement.sequence() == buyer.sequence() + 1 && agreement.expiresAt() > tick
                 && buyer.quoteExpires() > tick && seller.quoteExpires() > tick
                 && agreement.price().compareTo(finance.ledger().availableToReserve(buyer.owner().subject())) <= 0

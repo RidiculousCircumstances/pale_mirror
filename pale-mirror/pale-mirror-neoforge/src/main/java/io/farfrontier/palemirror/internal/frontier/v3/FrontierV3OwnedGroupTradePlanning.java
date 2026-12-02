@@ -133,7 +133,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && (!prospective || intent.limit().equals(bid.limit())))) return false;
             var seller = input.sellers().stream().filter(value -> value.trade().owner().subject().equals(offer.seller()) && value.trade().quoteExpires() > tick).findFirst().orElse(null);
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer()) && value.transport().job().isEmpty()).findFirst().orElse(null);
-            if (seller == null || home == null || !input.stores().containsKey(receiver)) return false;
+            if (seller == null || home == null || !input.stores().containsKey(receiver)
+                    || !input.buyer().permitsPurchaseFrom(seller.trade(), offer.item())) return false;
             if (prospective) {
                 var source = seller.sources().get(pickup);
                 if (seller.sourceCapacity().getOrDefault(offer.item(), 0) < offer.quantity() || source == null
@@ -310,7 +311,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             // The published ask is a lower bound on cash even for self-collection.
             // Price discovery has its own advisory input and needs no route grant.
             for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
-                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= inquiry)
+                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= inquiry
+                        && input.buyer().permitsPurchaseFrom(seller.trade(), ask.itemKind()))
                     for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()))
                         for (var home : input.homes()) if (home.transport().job().isEmpty() && (home.transport().owner().subject().equals(seller.trade().owner().subject())
                                 || home.transport().owner().subject().equals(input.buyer().owner().subject()))) {
@@ -325,7 +327,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var commodity = commodities.get(bid.itemKind());
                 if (commodity == null) continue;
                 for (var seller : input.sellers()) {
-                    if (!seller.sourceCapacity().containsKey(bid.itemKind()) || seller.trade().quoteExpires() <= input.tick()) continue;
+                    if (!seller.sourceCapacity().containsKey(bid.itemKind()) || seller.trade().quoteExpires() <= input.tick()
+                            || !input.buyer().permitsPurchaseFrom(seller.trade(), bid.itemKind())) continue;
                     var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity);
                     if (bid.limit().compareTo(price) < 0 || cash < price.raw()) continue;
                     var ask = new GoodsParticipantPolicy.Intent(bid.itemKind(), GoodsTradeOrder.Side.SELL, Math.min(bid.quantity(), seller.sourceCapacity().get(bid.itemKind())), price);
@@ -1480,6 +1483,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private static GoodsParticipantPolicy.Intent currentAsk(Input input, FrontierV3OwnedTrade.Seller seller, Candidate prior,
             GoodsParticipantPolicy.Intent bid) {
+        if (!input.buyer().permitsPurchaseFrom(seller.trade(), prior.ask().itemKind())) return null;
         if (!prior.prospective()) return seller.trade().intents().stream().filter(value ->
                 value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(prior.ask().itemKind())).findFirst().orElse(null);
         if (bid == null || !seller.sourceCapacity().containsKey(bid.itemKind())) return null;

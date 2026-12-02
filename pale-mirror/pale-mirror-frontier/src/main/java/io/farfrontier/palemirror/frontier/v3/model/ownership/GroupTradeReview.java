@@ -18,7 +18,7 @@ public final class GroupTradeReview {
                 || !in.buyingEconomy().owner().subject().equals(state.owner().subject())
                 || !in.buyingEconomy().owner().world().equals(state.owner().world()) || !in.finance().owner().world().equals(state.owner().world())) return Optional.empty();
         if (state.group().isEmpty()) {
-            if (job.sequence() != state.sequence() + 1 || job.phase() != GroupTradeJob.Phase.RESERVING_TRANSPORT || job.agreement().expiresAt() <= in.tick() || in.transport().job().isPresent()
+            if (!state.permitsPurchaseFrom(in.seller(), job.agreement().item()) || job.sequence() != state.sequence() + 1 || job.phase() != GroupTradeJob.Phase.RESERVING_TRANSPORT || job.agreement().expiresAt() <= in.tick() || in.transport().job().isPresent()
                     || !in.buyingEconomy().purchase(job.agreement().item()).covers(job.agreement())
                     || state.quoteExpires() <= in.tick() || in.seller().quoteExpires() <= in.tick() || job.agreement().price().compareTo(in.finance().ledger().availableToReserve(state.owner().subject())) > 0
                     || state.intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(job.agreement().item())

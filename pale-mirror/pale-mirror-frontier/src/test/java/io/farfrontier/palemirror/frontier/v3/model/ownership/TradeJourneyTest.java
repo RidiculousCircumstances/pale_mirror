@@ -257,6 +257,26 @@ class TradeJourneyTest {
         assertTrue(f.finance.ledger().reservations().isEmpty());
         assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, plan, List.of(seller), 100).isEmpty());
     }
+    @Test void openSaleAndPendingPurchaseExcludeOnlyTheirReciprocalCommodity() {
+        var f = new Journey();
+        var outgoingPurchase = f.offer.agreement();
+        var reverse = new TradeAgreement(new SubjectId("trade:reverse-coal"), SELLING, f.seller.participant().party(),
+                TRADE, f.buyer.participant().party(), outgoingPurchase.item(), 1, outgoingPurchase.unitPrice(),
+                FixedScalar.ZERO, 1, 1, 1000);
+        var sale = new TradeSaleChange(reverse, TradeSaleChange.Action.RESERVE, 2);
+        var willing = f.buyer.quoted(f.buyer.participant(), List.of(new GoodsParticipantPolicy.Intent(
+                reverse.item(), GoodsTradeOrder.Side.SELL, 1, reverse.unitPrice())), 1000);
+        var reserved = willing.sale(sale);
+        assertFalse(reserved.permitsPurchaseFrom(f.seller, reverse.item()));
+        assertTrue(reserved.permitsPurchaseFrom(f.seller, "minecraft:wheat"));
+        var cancelled = reserved.sale(new TradeSaleChange(reverse, TradeSaleChange.Action.CANCEL, 3));
+        assertTrue(cancelled.permitsPurchaseFrom(f.seller, reverse.item()));
+
+        var racing = willing.working(Optional.of(f.offer), Optional.empty(), Optional.empty(), Optional.empty());
+        assertFalse(f.seller.permitsPurchaseFrom(racing, reverse.item()));
+        assertThrows(IllegalArgumentException.class, () -> racing.sale(sale));
+    }
+
     static final class Journey {
         final TradeJob offer;
         TradeOwnerState buyer, seller;
