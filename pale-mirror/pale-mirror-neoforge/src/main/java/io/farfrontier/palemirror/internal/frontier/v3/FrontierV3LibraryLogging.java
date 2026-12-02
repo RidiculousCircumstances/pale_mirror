@@ -18,7 +18,8 @@ final class FrontierV3LibraryLogging {
         var configuration = context.getConfiguration();
         for (var namespace : new String[] { "org.drools", "org.apache.pekko",
                 "io.farfrontier.palemirror.internal.thirdparty" }) {
-            if (configuration.getLoggerConfig(namespace) == configuration.getRootLogger())
+            if (configuration.getLoggerConfig(namespace) == configuration.getRootLogger()
+                    && configuration.getRootLogger().getLevel().isLessSpecificThan(Level.INFO))
                 Configurator.setLevel(namespace, Level.INFO);
         }
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_LIBRARY_LOGGING droolsTrace={} pekkoDebug={} postgresDebug={}",
