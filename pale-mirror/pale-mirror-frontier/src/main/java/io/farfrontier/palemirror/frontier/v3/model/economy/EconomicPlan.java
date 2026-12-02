@@ -31,6 +31,13 @@ public record EconomicPlan(long horizonTicks, Map<String, Long> domesticTargets,
                 retainedLiquidity, unfundedRequirements, contractReceivables, checkpoints, outlook,
                 updated, purchasePrices, fundedRestarts, saleableStock, operatingBudgets);
     }
+    /** Upper bound for discovering the price of a subsequent purchase. An invoice
+     * can overlap a projected sale, so count the greater exposure just once.
+     * The finance owner alone determines funds available for an actual order. */
+    public long inquiryCash(long available) {
+        long proceeds = exports.stream().mapToLong(Export::conditionalRevenue).max().orElse(0);
+        return Math.addExact(available, Math.max(contractReceivables, proceeds));
+    }
     public long operatingCashRequirement() { return operatingBudgets.values().stream().reduce(0L, Math::addExact); }
     public enum Constraint { MATERIAL_SHORTFALL, CASH_SHORTFALL, CONDITIONAL_EXPORT_INCOME, NO_EXPORT_MARKET }
     public record Checkpoint(long afterTicks, Map<String, Long> netRequirements, long importCost, long cashWithoutNewSales) {

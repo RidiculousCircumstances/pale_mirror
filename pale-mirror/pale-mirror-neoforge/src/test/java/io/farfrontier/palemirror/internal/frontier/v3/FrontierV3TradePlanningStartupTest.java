@@ -40,7 +40,7 @@ class FrontierV3TradePlanningStartupTest {
         var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
                 null, store, Map.of(), List.of(worker), Map.of(), true, IndependentFoodSupply.EMPTY);
         var sellers = List.of(new FrontierV3OwnedTrade.Seller(seller, sellerSeed.initial(boot.worldId()), Map.of(), Map.of()));
-        var initial = new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 0, List.of(home));
+        var initial = new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 0, List.of(home), 0);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(initial);
         // Seed the post-road boundary directly; this check is about late crew
         // availability, not another terrain-search integration campaign.
@@ -53,7 +53,7 @@ class FrontierV3TradePlanningStartupTest {
         var path = constructor.newInstance(choice, pickup, receiving, point, List.of(pickup.station()), List.of(receiving.station()));
         write(task, "selectedPath", path); write(task, "candidate", 1);
         var busy = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(), List.of(), Map.of(), false, IndependentFoodSupply.EMPTY);
-        write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 1, List.of(busy)));
+        write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 1, List.of(busy), 0));
         var waiting = ((Optional<?>) call(task, "onePrepared")).orElseThrow();
         assertFalse((boolean) call(waiting, "exhausted"), "temporary crew use must not retire the prepared road");
         assertTrue((boolean) call(waiting, "waitingDispatch"));
@@ -64,7 +64,7 @@ class FrontierV3TradePlanningStartupTest {
         assertFalse((boolean) call(refreshed, "waitingDispatch"), "current crew resumes final validation");
         assertSame(path, read(task, "selectedPath"));
         // Even a busy dispatch cannot keep an expired commercial agreement alive.
-        write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 101, List.of(busy)));
+        write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 101, List.of(busy), 0));
         var expired = ((Optional<?>) call(task, "onePrepared")).orElseThrow();
         assertTrue((boolean) call(expired, "exhausted"));
         assertFalse((boolean) call(expired, "waitingDispatch"));
@@ -85,7 +85,7 @@ class FrontierV3TradePlanningStartupTest {
         var participant = GoodsParticipantDeclarations.initial(boot).participants().get(home);
         var buyer = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, home), Set.of(boot.settlements().getFirst().residents().getFirst().id()), participant);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
-        var groupInput = new FrontierV3OwnedGroupTradePlanning.Input(null, buyer, null, Map.of(), null, null, List.of(), 0, List.of());
+        var groupInput = new FrontierV3OwnedGroupTradePlanning.Input(null, buyer, null, Map.of(), null, null, List.of(), 0, List.of(), 0);
         assertDoesNotThrow(() -> { group.reconcile(groupInput); });
         assertTrue(group.complete());
     }
@@ -123,24 +123,29 @@ class FrontierV3TradePlanningStartupTest {
         var geometry = FrontierWorldState.initial(boot);
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home)));
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), 0));
         assertTrue(group.complete());
+
+        group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), funds.raw()));
+        assertFalse(group.complete(), "an expected receipt can justify asking a price above current cash");
+        assertEquals(funds, finance.ledger().availableToReserve(buyer.owner().subject()));
 
         var affordable = new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, funds);
         seller = seller.quoted(seller.participant(), List.of(affordable), 100);
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home)));
+                List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of())), 0, List.of(home), 0));
         assertFalse(group.complete(), "a genuine offer retains its study while provisions can still be produced");
 
         seller = seller.quoted(seller.participant(), List.of(), 100);
         var harvest = new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of("minecraft:wheat", 20));
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(harvest), 0, List.of(home)));
+                List.of(harvest), 0, List.of(home), 0));
         assertTrue(group.complete(), "a forecast harvest has no route study while the crew cannot feed itself");
         var fedHome = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(),
                 List.of(worker), Map.of(), true, IndependentFoodSupply.EMPTY);
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
-                List.of(harvest), 0, List.of(fedHome)));
+                List.of(harvest), 0, List.of(fedHome), 0));
         assertFalse(group.complete(), "the speculative study becomes eligible when the crew can depart");
     }
 }

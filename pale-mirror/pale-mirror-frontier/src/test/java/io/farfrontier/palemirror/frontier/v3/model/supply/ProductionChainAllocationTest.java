@@ -5,6 +5,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anEarlyExportDoesNotWaitForAnUnrelatedLaterHarvestOfTheSameCrop() {
+        var late = new SupplyPlanner.Process("late", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1);
+        var early = new SupplyPlanner.Process("early", "grain", 2, Map.of(), 0, Map.of(), 0, 5, 5, 1);
+        var domestic = new ProductionChainAllocation(List.of(late, early), Map.of("grain", 0L),
+                Map.of("late", 1L), Map.of(), Map.of(), Map.of("grain", 1L));
+        var lot = domestic.allocateNewOutput("grain", 1, 10, Set.of("early", "late"));
+        assertEquals(1, lot.quantity());
+        assertEquals(5, domestic.sourceReleaseTick("grain", lot, 10));
+        var remainder = lot.next().allocateNewOutput("grain", 1, 20, Set.of("early", "late"));
+        assertEquals(1, remainder.quantity());
+        assertEquals(10, lot.next().sourceReleaseTick("grain", remainder, 20));
+    }
+
     @Test void machineCalendarIsSharedByRecipesAndIndependentFromTheNumberOfWorkers() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("wheat", 3), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));
         var alternative = new SupplyPlanner.Process("cake", "cake", 1, Map.of("wheat", 1), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));

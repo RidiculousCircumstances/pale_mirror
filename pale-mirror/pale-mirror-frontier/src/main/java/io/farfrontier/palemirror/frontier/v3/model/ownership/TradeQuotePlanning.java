@@ -85,6 +85,7 @@ public final class TradeQuotePlanning {
         // transport offers. A releasable lot may coexist with uncovered later
         // demand; selling it must not withdraw that demand from discovery.
         // Only the accepted make-or-buy portfolio authorizes execution.
+        long inquiryCash = needs.supply().economy().map(plan -> plan.inquiryCash(cash.raw())).orElse(cash.raw());
         for (var commodity : catalog) {
             var item = commodity.itemKind();
             var existing = intents.stream().filter(value -> value.itemKind().equals(item)).findFirst();
@@ -96,7 +97,7 @@ public final class TradeQuotePlanning {
             // This is discovery only, never a purchase or another allocation.
             if (alternative != null && (indicativeExpenses.containsKey(item) || market.acquisitions().containsKey(item)
                     || market.conditionalUnitExpenses().containsKey(item))) amount = Math.max(amount, alternative.quantity());
-            if (amount > 0 && cash.raw() > 0) intents.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.BUY,
+            if (amount > 0 && inquiryCash > 0) intents.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.BUY,
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
         return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);

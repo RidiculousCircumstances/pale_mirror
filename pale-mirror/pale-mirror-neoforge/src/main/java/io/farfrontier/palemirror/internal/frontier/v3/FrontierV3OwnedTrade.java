@@ -381,6 +381,17 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
+            result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(assessment.sourceCapacity()));
+            var orders = new com.google.gson.JsonArray();
+            for (var sale : assessment.exportOrders()) {
+                var planned = new com.google.gson.JsonObject();
+                planned.addProperty("buyer", sale.order().lane().buyer().value());
+                planned.addProperty("item", sale.order().lane().item());
+                planned.addProperty("quantity", sale.quantity());
+                planned.addProperty("receiptTick", sale.receiptTick());
+                orders.add(planned);
+            }
+            result.add("conditionalSales", orders);
             result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(assessment.independentFoodCapacity()));
             for (var selected : assessment.sourcingSelections()) {
                 var value = new com.google.gson.JsonObject();

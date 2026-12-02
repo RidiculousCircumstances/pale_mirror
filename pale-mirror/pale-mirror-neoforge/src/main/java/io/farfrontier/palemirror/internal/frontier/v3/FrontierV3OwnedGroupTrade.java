@@ -116,7 +116,13 @@ final class FrontierV3OwnedGroupTrade {
         long tick = level.getGameTime();
         long minimumDuration = rules.expedition().plannedDuration(0, 0);
         var homes = new ArrayList<FrontierV3OwnedGroupTradePlanning.Home>();
-        for (var handle : bindings.transports().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList()) {
+        // Only the buyer and its declared trading partners may dispatch this trip.
+        var dispatchers = new TreeSet<SubjectId>();
+        dispatchers.add(state.owner().subject());
+        state.participant().known().forEach(peer -> dispatchers.add(peer.settlementId()));
+        for (var dispatcher : dispatchers) {
+            var handle = bindings.transports().get(dispatcher);
+            if (handle == null) continue;
             var transport = handle.state().orElse(null); var household = bindings.activities().get(handle.owner.subject()).state().orElse(null);
             var stock = bindings.resources().get(handle.owner.subject()); var economy = bindings.economies().get(handle.owner.subject()).state().orElse(null);
             if (transport == null || household == null || stock.state().isEmpty() || economy == null) continue;
@@ -171,8 +177,10 @@ final class FrontierV3OwnedGroupTrade {
                     Map.of("dispatcher", result.dispatcher().value(), "item", result.item(), "crew", result.crew(), "pack", result.pack(), "prospective", result.prospective(),
                         "askRaw", result.askRaw(), "bidRaw", result.bidRaw(), "provisioning", result.provisioning(), "valuation", result.valuation())))
                 : Optional.empty();
+        long expectedProceeds = manufacturing.economy().production().flatMap(plan -> plan.supply().economy())
+                .map(plan -> plan.inquiryCash(0)).orElse(0L);
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
-                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes), level.getGameTime(), outcomes).orElse(null);
+                bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes, expectedProceeds), level.getGameTime(), outcomes).orElse(null);
         searched = planning.complete();
         if (searched) retryAt = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval());
         if (prepared != null) {

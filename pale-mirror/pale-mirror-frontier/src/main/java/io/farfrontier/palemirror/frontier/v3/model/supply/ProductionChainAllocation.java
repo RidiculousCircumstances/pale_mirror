@@ -95,11 +95,22 @@ public final class ProductionChainAllocation {
         return selected;
     }
 
-    public long completionTicks(Set<String> processIds) {
-        long latest = 0;
-        for (var process : processes) {
-            long batches = used.getOrDefault(process.id(), 0L);
-            if (batches > 0 && processIds.contains(process.id())) latest = Math.max(latest, process.completionTicks(batches));
+    /** Delivery can start when the lot selected by allocateNewOutput is ready.
+     * Sibling sources already allocated to later domestic work do not delay this lot. */
+    public long sourceReleaseTick(String item, Selection selection, long deadline) {
+        long latest = 0, remaining = selection.quantity();
+        var prior = buffered.get(item);
+        if (prior != null) for (var release : prior.headMap(deadline, true).entrySet()) {
+            if (remaining == 0) break;
+            if (release.getValue() == 0) continue;
+            remaining -= Math.min(remaining, release.getValue());
+            latest = Math.max(latest, release.getKey());
+        }
+        if (remaining > 0) for (var process : processes) {
+            if (!process.product().equals(item)) continue;
+            long batches = selection.next().used.getOrDefault(process.id(), 0L);
+            if (batches > used.getOrDefault(process.id(), 0L))
+                latest = Math.max(latest, process.completionTicks(batches));
         }
         return latest;
     }

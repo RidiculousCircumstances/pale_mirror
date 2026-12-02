@@ -140,6 +140,8 @@ class OwnedProductionDemandTest {
         var wheat = new TradeMarketPricing.Offer(new SubjectId("quote:purchase"), HOME, neighbour, HOME, grain, 32,
                 new FixedScalar(5_000_000), freight, true, 10, 0, 2_000);
         var exchange = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(), List.of(wheat), 0).orElseThrow();
+        assertEquals(80_000_000, production.supply().economy().orElseThrow().inquiryCash(0));
+        assertEquals(0, production.supply().economy().orElseThrow().withExportOutlook(List.of()).inquiryCash(0));
         assertEquals(16, exchange.additionalUnits());
         assertEquals(80_000_000, exchange.invoice());
         assertTrue(exchange.receiptTick() >= 8 * 8 + 10);

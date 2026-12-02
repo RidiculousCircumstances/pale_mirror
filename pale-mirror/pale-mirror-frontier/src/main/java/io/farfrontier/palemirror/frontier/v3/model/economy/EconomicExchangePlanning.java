@@ -38,7 +38,8 @@ public final class EconomicExchangePlanning {
                 int after = offer.affordableQuantity(wanted, Math.addExact(money, revenue));
                 if (after <= before) continue;
                 var candidate = new Exchange(lane.reference(), offer.reference(), offer.item(), after - before, after,
-                        revenue, offer.invoice(after), sale.receiptTick(), arrival, offer.expires() <= departure);
+                        revenue, offer.invoice(after), sale.receiptTick(), arrival,
+                        offer.expires() <= departure || lane.expires() <= sale.receiptTick() - lane.deliveryTicks());
                 if (best == null || prefer(candidate, best, supply)) best = candidate;
             }
         }

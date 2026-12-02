@@ -128,7 +128,7 @@ public final class EconomicExportPlanning {
             // cultivation can only supply a smaller load.
             if (actual == 0 || !quote.supports(actual, labourValue)) continue;
             accepted = sale.next();
-            long ready = accepted.completionTicks(allowed);
+            long ready = candidate.sourceReleaseTick(item, sale, deadline);
             orders.add(new SourceSale(quote, actual, Math.addExact(tick, Math.addExact(ready, route.deliveryTicks()))));
             reserved.add(item);
             var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));

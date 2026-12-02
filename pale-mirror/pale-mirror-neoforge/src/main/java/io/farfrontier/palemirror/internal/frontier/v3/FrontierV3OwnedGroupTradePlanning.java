@@ -32,7 +32,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         Home { Objects.requireNonNull(independentFoodSupply); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
-            FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes) {
+            FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes, long expectedProceeds) {
         Input { stores = Map.copyOf(stores); sellers = List.copyOf(sellers); homes = List.copyOf(homes); }
     }
     record CandidateOutcome(SubjectId seller, SubjectId dispatcher, String item, int crew, boolean pack, boolean prospective, String phase,
@@ -68,6 +68,9 @@ final class FrontierV3OwnedGroupTradePlanning {
     private static long availableCash(Input input) {
         return input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw();
     }
+    private static long inquiryCash(Input input) {
+        return Math.addExact(availableCash(input), input.expectedProceeds());
+    }
     private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             long cash, SettlementEconomyState.Purchase purchase) {
         static CommercialWait captured(Priced quote, Input input) {
@@ -92,7 +95,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean stillUnfunded(Input input, Candidate current) {
             return policy.equals(input.geometry().bootstrap().ruleset().expedition()) && sources.equals(current.seller().sources())
                     && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.ask().limit().raw(),
-                        freightExpense(input, current.seller(), journeyTicks, current.crew().size()), availableCash(input)) == 0;
+                        freightExpense(input, current.seller(), journeyTicks, current.crew().size()), inquiryCash(input)) == 0;
         }
     }
     private static List<BlockPosition> storagePositions(Collection<ResourceStockGenesis.Source> stores) {
@@ -301,16 +304,17 @@ final class FrontierV3OwnedGroupTradePlanning {
         static List<Candidate> choices(Input input) {
             if (input.buyer().quoteExpires() <= input.tick()) return List.of();
             long cash = availableCash(input);
-            if (cash == 0) return List.of();
+            long inquiry = inquiryCash(input);
+            if (inquiry == 0) return List.of();
             var choices = new ArrayList<Candidate>();
             // The published ask is a lower bound on cash even for self-collection.
             // Price discovery has its own advisory input and needs no route grant.
             for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
-                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= cash)
+                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= inquiry)
                     for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()))
                         for (var home : input.homes()) if (home.transport().job().isEmpty() && (home.transport().owner().subject().equals(seller.trade().owner().subject())
                                 || home.transport().owner().subject().equals(input.buyer().owner().subject()))) {
-                            addFreightOptions(choices, seller, ask, bid, home, cash, false);
+                            addFreightOptions(choices, seller, ask, bid, home, inquiry, false);
                         }
             // Prospective source products share the ordinary journey cursor but are published
             // separately. They can never produce a resource permit or trade job.
@@ -586,7 +590,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (minimumFreightTicks == 0)
                 minimumFreightTicks = ExpeditionJourneyBounds.minimumCargoRoundTrip(geometry.bootstrap().ruleset().expedition(),
                         storagePositions(sources), storagePositions(receivers));
-            long cash = availableCash(input);
+            long cash = inquiryCash(input);
             int workers = choice.crew().size();
             long freight = freightExpense(input, seller, minimumFreightTicks, workers);
             // A seller delivery charges freight in cash. The buyer-collection
@@ -594,7 +598,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             boolean funded = FundedCargoLot.quantity(1, ask.limit().raw(), freight, cash) > 0;
             if (!funded) {
                 valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight,
-                        "askRaw", ask.limit().raw(), "availableCashRaw", cash);
+                        "askRaw", ask.limit().raw(), "availableCashRaw", availableCash(input), "inquiryCashRaw", cash);
                 var independentOfStock = MinimumFreight.forAvailableTopology(input, seller);
                 var broadFreight = freightExpense(input, seller, independentOfStock.journeyTicks(), workers);
                 if (FundedCargoLot.quantity(1, ask.limit().raw(), broadFreight, cash) == 0) rejectedFreight = independentOfStock;
@@ -1354,7 +1358,7 @@ final class FrontierV3OwnedGroupTradePlanning {
      * existing real pack option a turn without inheriting the walking proof. */
     private void preferPackAlternative(Task pedestrian, List<Candidate> options, Input input) {
         var walking = pedestrian.candidates.getFirst();
-        if (walking.ask().limit().raw() > availableCash(input)) return;
+        if (walking.ask().limit().raw() > (walking.prospective() ? availableCash(input) : inquiryCash(input))) return;
         var eligible = new HashSet<OptionKey>();
         for (var choice : options) if (choice.asset().isPresent() && choice.prospective() == walking.prospective()
                 && choice.seller().trade().owner().equals(walking.seller().trade().owner())
@@ -1452,7 +1456,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (prior.prospective() && input.homes().stream().anyMatch(home ->
                 home.transport().owner().equals(prior.home().transport().owner()) && !home.people().isEmpty() && !home.minimumProspectiveRation())) return false;
         var ask = currentAsk(input, seller, prior, bid);
-        return ask != null && ask.limit().raw() <= availableCash(input);
+        return ask != null && ask.limit().raw() <= (prior.prospective() ? availableCash(input) : inquiryCash(input));
     }
     private static GoodsParticipantPolicy.Intent currentAsk(Input input, FrontierV3OwnedTrade.Seller seller, Candidate prior,
             GoodsParticipantPolicy.Intent bid) {
