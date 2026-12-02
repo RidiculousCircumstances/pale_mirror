@@ -42,9 +42,11 @@ public final class InitialPavingPreparation {
     public static Set<BlockPosition> clearance(FrontierBootstrap bootstrap) {
         if(bootstrap.terrain().preparation()==io.farfrontier.palemirror.frontier.v3.worldgen.InitialSitePreparation.NONE)return Set.of();
         return BOOTSTRAP.get(List.of(bootstrap),()->{
-            var result=new LinkedHashSet<BlockPosition>();
+            var result=new HashSet<BlockPosition>();
             for(var home:bootstrap.settlements())result.addAll(clearance(bootstrap.terrain(),home));
-            return Set.copyOf(result);
+            // This immutable lookup is shared by all geometry readers. Clustered block
+            // coordinates cause long probe chains in the open-addressed set produced by Set.copyOf.
+            return Collections.unmodifiableSet(result);
         });
     }
     public static Set<BlockPosition> clearance(TerrainSurfacePlan terrain,Settlement home) {
