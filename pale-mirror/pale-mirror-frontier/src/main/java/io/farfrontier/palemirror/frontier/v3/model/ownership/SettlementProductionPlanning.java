@@ -203,17 +203,32 @@ public final class SettlementProductionPlanning {
         // heat from a finishable batch or start several equally stranded ones.
         executable.stream().filter(step -> step.phase() == SettlementProductionPlan.Phase.WORK && !ready.contains(step.id()))
                 .anyMatch(allocation::reservePartialHeat);
-        executable.stream().filter(step -> ready.contains(step.id())
-                && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()).forEach(allocation::replenish);
+        var finalSteps = new ArrayList<SettlementProductionPlan.Step>(executable.size());
+        var equipmentStations = executable.stream().filter(step -> ready.contains(step.id())
+                && rules.production().require(step.recipe()).outcome() instanceof ProductionRecipeOutcome.Individual)
+                .collect(java.util.stream.Collectors.groupingBy(SettlementProductionPlan.Step::recipe, java.util.stream.Collectors.counting()));
+        for (var step : executable) {
+            if (ready.contains(step.id()) && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()) {
+                var process = selected.get(step.recipe().value());
+                if (process != null && equipmentStations.containsKey(step.recipe())) {
+                    long share = process.batches() / equipmentStations.get(step.recipe());
+                    step = allocation.toolInputs(step, rules.production().require(step.recipe()), process.inputs(), share, couriers);
+                }
+                allocation.replenish(step);
+            }
+            finalSteps.add(step);
+        }
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
-                warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions());
+                warehouses, managed, finalSteps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions());
     }
 
     private static boolean retainOrder(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
             Set<String> selected, ResourceStockState stock, Collection<ResidentProfile> living, long tick) {
         var recipe = rules.production().require(order.recipe());
-        if (order.maintenance().isPresent() || recipe.outcome() instanceof ProductionRecipeOutcome.Individual
-                || selected.contains(order.recipe().value())) return true;
+        if (order.maintenance().isPresent() || selected.contains(order.recipe().value())) return true;
+        if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
+            return station.supply().filter(order::equals).isPresent()
+                    && StationSupplyPlanning.backsIndividualOutput(rules, station, stock, living, tick);
         // Supplied output already covers its root, so it may be absent from
         // the additional chain. Do not cancel that promise and recreate it.
         int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);

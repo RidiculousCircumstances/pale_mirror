@@ -757,6 +757,49 @@ class OwnedProductionDemandTest {
                 () -> "restore a missing working unit with actual present materials; a coal prospect cannot fuel its own supplier: " + diagnostic(result));
         assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:iron_shovel")));
     }
+    @Test void anUnfundedToolOrderCannotCoverFieldDemandOrOccupyTheOnlyForge() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var forge = station("field_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var stranded = new StationSupplyOrder(forge.owner(), 1, new ProductionRecipe.Id("pale_mirror:make_wooden_hoe_acacia"), 1,
+                Map.of("minecraft:acacia_planks", 2, "minecraft:stick", 2), Optional.empty(), new SubjectId("lot:stranded-hoe"));
+        var waiting = forge.prepared(stranded).apply(forge);
+        var available = batchStock(Map.of("minecraft:oak_planks", 8, "minecraft:stick", 16));
+        var need = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 1, 10);
+        var economy = guardEconomy(0);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, available.stock(), available.stores(),
+                List.of(need), List.of(), household, List.of(waiting), List.of(worker), Map.of(), List.of(), 1,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        assertTrue(demand.chain().stream().anyMatch(process -> process.process().equals("pale_mirror:make_wooden_hoe_oak")),
+                () -> "deficits=" + demand.toolDeficits() + " targets=" + demand.targets() + " chain=" + demand.chain());
+        var next = SettlementProductionPlanning.choose(RULES, economy, available.stock(), available.stores(), List.of(), List.of(worker),
+                household, List.of(waiting), List.of(), demand, 1);
+        var admitted = available.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, next.sequence()), next));
+        assertTrue(waiting.withdrawUnbacked(admitted.allocations()).isPresent());
+    }
+    @Test void consecutiveFieldToolsShareIngredientTripsButOnlyOneToolIsPromised() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var forge = station("tool_series", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var materials = batchStock(Map.of("minecraft:oak_planks", 8, "minecraft:stick", 8));
+        var field = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 4, 4, 1);
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, materials.stock(), materials.stores(),
+                List.of(field), List.of(), household, List.of(forge), List.of(worker), Map.of(), List.of(), 1,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var economy = guardEconomy(0);
+        var plan = SettlementProductionPlanning.choose(RULES, economy, materials.stock(), materials.stores(), List.of(), List.of(worker),
+                household, List.of(forge), List.of(), demand, 1);
+        var order = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(1, order.batches());
+        var admitted = materials.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var deliveries = StationDeliveryNeeds.read(RULES, forge.prepared(order).apply(forge), admitted,
+                materials.stores(), List.of(), FLOOR, 1000, 1, 0, Map.of(), List.of(), List.of());
+        for (String item : List.of("minecraft:oak_planks", "minecraft:stick"))
+            assertTrue(deliveries.stream().anyMatch(need -> need.payload() instanceof CargoDeliveryNeed.Material material
+                    && material.kind().equals(item) && material.quantity() == 8), () -> deliveries.toString());
+    }
     @Test void movingIngredientsOrFuelIntoTheirStationPreservesExecutableBread() {
         assertEquals(3, assignedBread(9, 0, false));
         assertEquals(3, assignedBread(3, 6, false));

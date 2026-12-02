@@ -124,6 +124,38 @@ final class SettlementWorkAllocation {
         return !fuel.isEmpty() && assign(step, false, Map.of(), fuel);
     }
 
+    /** A forge binds and dispatches one exact item at a time. Its courier may
+     * stock several selected repetitions on the same visit, after every
+     * station has received its mandatory first-batch assignment. */
+    SettlementProductionPlan.Step toolInputs(SettlementProductionPlan.Step step, ProductionRecipe recipe,
+            Map<String, Long> ingredients, long batches, Collection<LogisticsJob> couriers) {
+        int limit = (int) Math.min(batches, 64 / recipe.inputUnitsPerBatch());
+        if (limit < 2) return step;
+        var available = new TreeMap<String, Integer>();
+        var carried = new HashMap<String, Integer>();
+        ingredients.forEach((item, selected) -> {
+            int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
+            carried.put(item, incoming);
+            long held = budget.covered(use(step, step.input(), item)) + budget.free(item) + incoming;
+            available.put(item, (int) Math.min(64, Math.min(selected, held)));
+        });
+        var batch = recipe.allocate(available, 1);
+        if (batch.isEmpty()) return step;
+        var portions = batch.orElseThrow().quantities();
+        int repetitions = Math.min(limit, portions.entrySet().stream()
+                .mapToInt(entry -> available.get(entry.getKey()) / entry.getValue()).min().orElseThrow());
+        if (repetitions < 2) return step;
+        var targets = new TreeMap<>(step.materials());
+        portions.forEach((item, quantity) -> {
+            int missing = repetitions * quantity - carried.getOrDefault(item, 0);
+            if (missing > 0) targets.merge(item, missing, Math::max);
+        });
+        if (targets.equals(step.materials())) return step;
+        return new SettlementProductionPlan.Step(step.id(), step.producer(), step.recipe(), step.phase(),
+                step.input(), step.fuelPort(), targets, step.preparation(), step.fuels(), step.preferredFuel(),
+                step.heat(), step.currentHeat(), step.dependencies());
+    }
+
     void replenish(SettlementProductionPlan.Step step) {
         var materials = new TreeMap<String, Long>();
         step.materials().forEach((item, count) -> materials.put(item, (long) count));

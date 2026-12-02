@@ -362,6 +362,7 @@ public final class OwnedProductionDemand {
         for (var station : input.stations()) station.supply().ifPresent(order -> {
             var recipe = input.rules().production().require(order.recipe());
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+                if (!StationSupplyPlanning.backsIndividualOutput(input.rules(), station, input.stock(), input.workers(), input.tick())) return;
                 var tool = input.rules().tools().require(recipe.product().itemKind());
                 equipment.putIfAbsent(order.output(), new EquipmentStockProjection.Unit(order.output(), tool.itemKind(), tool.pristine()));
             } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {

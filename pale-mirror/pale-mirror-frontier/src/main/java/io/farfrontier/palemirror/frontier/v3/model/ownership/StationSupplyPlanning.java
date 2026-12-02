@@ -125,6 +125,16 @@ public final class StationSupplyPlanning {
         }
         return true;
     }
+    /** A single future tool can cover demand while its assigned inputs travel.
+     * A station declaration alone has neither spent nor secured those inputs. */
+    static boolean backsIndividualOutput(FrontierRuleset rules, ProductionStationOwnerState station,
+            ResourceStockState stock, Collection<ResidentProfile> workers, long tick) {
+        var order = station.supply().orElseThrow();
+        if (stock.allocations().plan().isPresent() && stock.allocations().acceptsPreparation(order)) return true;
+        var recipe = rules.production().require(order.recipe());
+        int speed = provisioningSpeed(rules, recipe, workers);
+        return speed > 0 && suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isPresent();
+    }
     static Optional<StationSupplyOrder.ReadyBatch> suppliedBatch(WorkCatalog work, ProductionCatalog catalog, ProductionStationOwnerState station,
             ResourceStockState stock, int speed, long tick) {
         return suppliedBatch(work, catalog, station, stock, speed, tick, List.of());
