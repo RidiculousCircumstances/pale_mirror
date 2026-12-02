@@ -119,12 +119,12 @@ retain unchanged context. Host-required skills still apply. In particular:
 - Deploy verified artifacts from clean identified source refs using pack-owned
   scripts; prove the installed checksum, target process, fresh startup and world.
   Diagnostic deployment does not require formal product promotion. See server ops.
-- The test world is disposable, but compatible fixes preserve its world/database
-  and prepared conditions through joint save/restart. Fresh world/database only
-  for incompatible state, changed generation/bootstrap or a genuinely fresh test.
-  Do not implement backward compatibility/save migrations for disposable worlds.
-  Resolve and stop the exact authorized target before reset; no further reset
-  confirmation is needed within this authority.
+- The agent manages the test world's lifecycle. Player progress is disposable.
+  Choose a joint world/database restart, rollback or fresh world according to
+  the experiment or recovery need. Standing authorization includes loss of game
+  progress. Identify and stop the exact test runtime before replacing its state.
+  Preserve experimental conditions when they matter to the question. Skip
+  backward compatibility and save migrations for disposable worlds.
 - Use the ordinary geographic world with terrain/settlements for integration.
   Flat fixtures remain useful for bounded checks, not proof of geographic adoption.
 - New checkouts, staging and retained diagnostics belong under
