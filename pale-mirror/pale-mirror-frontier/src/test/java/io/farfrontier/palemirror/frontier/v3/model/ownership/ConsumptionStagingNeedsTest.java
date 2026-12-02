@@ -31,8 +31,8 @@ class ConsumptionStagingNeedsTest {
         var ledger = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 6, "finite batch", List.of())),
                 Map.of(), Map.of(account, new CustodyAccount(account, at, Map.of(LOT, 6), Map.of())), Map.of());
         return ResourceStockState.fresh(STOCK, ledger, Map.of(CONSUMER, Set.of(ActorActivityKind.GROUP_MEMBER),
-                owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(List.of(
-                ResourceStockSource.fresh(STOCK, OVEN.id()), ResourceStockSource.fresh(STOCK, DOCK.id()))));
+                owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(
+                java.util.stream.Stream.of(OVEN.id(), DOCK.id(), at.containerId()).distinct().map(id -> ResourceStockSource.fresh(STOCK, id)).toList()));
     }
     private static ResourceStockState plan(ResourceStockState stock, long sequence, ResourceConsumptionCommitment... consumers) {
         var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY);
@@ -53,6 +53,17 @@ class ConsumptionStagingNeedsTest {
         var collection = new CargoDeliveryNeed(owner(CanonicalOwnerId.Kind.PRODUCTION_STATION), new SubjectId("delivery:ordinary-output"),
                 new CargoDeliveryNeed.Collect(need.pickup()), new CargoDeliveryNeed.Material(FoodCatalog.BREAD, 6));
         assertEquals(needs, ConsumptionStagingNeeds.coordinateCollections(List.of(needs.getFirst(), collection), needs, List.of(), staged.allocations()));
+    }
+    @Test void provisionsAlreadyCollectedIntoAPantryCanBeMovedToTheCaravanDock() {
+        var pantry = FrontierWorldState.initial(BOOT).inventory().containers().get(CommunalDiningPlan.initialFoodStorage(BOOT, HOME));
+        var source = (ResourceCustody.Container) pantry.storage().orElseThrow().endpoint().custody();
+        var staged = plan(stock(source), 1, intent(CONSUMER, DESTINATION));
+        var needs = ConsumptionStagingNeeds.read(BOOT, staged, List.of(pantry, DOCK));
+        assertEquals(1, needs.size());
+        var route = assertInstanceOf(CargoDeliveryNeed.Relocate.class, needs.getFirst().route());
+        assertEquals(source, route.pickup().custody());
+        assertEquals(DESTINATION, route.receiving().custody());
+        assertEquals(6, ((CargoDeliveryNeed.Material) needs.getFirst().payload()).quantity());
     }
     @Test void onlyActualArrivalAtTheLoadingStockSatisfiesTheReservation() {
         var staged = plan(stock(DESTINATION), 1, intent(CONSUMER, DESTINATION));

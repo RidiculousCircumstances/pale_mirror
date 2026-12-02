@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.buildings;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +25,7 @@ class AuthoredStoragePlanTest {
                 new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState("minecraft:furnace",java.util.Map.of("facing","north")),
                 new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState("minecraft:furnace",java.util.Map.of("facing","south"))));
     }
-    @Test void coldGenesisUsesActualInventoryBlocksAndKeepsFoodInKitchens() {
+    @Test void coldGenesisUsesActualInventoryBlocksAndPermitsFoodInDesignatedStores() {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:authored-storage"),139, FrontierRulesets.installed("frontier-v3-textiles-terrain-r32"));
         var state = FrontierWorldState.initial(bootstrap);
         var entries = AuthoredStoragePlan.compile(bootstrap);
@@ -38,7 +39,11 @@ class AuthoredStoragePlanTest {
             var block = building.definition().blocks().get(building.placement().local(entry.surface().position()));
             assertNotNull(block);
             assertTrue(java.util.Set.of("minecraft:chest","minecraft:barrel","minecolonies:blockminecoloniesrack").contains(block.state().kind()));
-            assertEquals(building.kind()==StructureKind.KITCHEN,entry.container().storage().orElseThrow().filter().accepts("minecraft:bread"));
+            var zone = BuildingStorageZones.at(building.definition(), building.placement().local(entry.surface().position()));
+            boolean receivesFood = building.kind() == StructureKind.KITCHEN || building.kind() == StructureKind.DEPOT
+                    && bootstrap.ruleset().genesis().worksites() == WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT
+                    && zone.map(selected -> selected.filter().accepts("minecraft:bread")).orElse(true);
+            assertEquals(receivesFood, entry.container().storage().orElseThrow().filter().accepts("minecraft:bread"));
             assertEquals(entry.container(),state.inventory().containers().get(entry.container().id()));
             assertEquals(ServicePointId.Kind.RESOURCE_STORAGE,ServiceBoundaryComposition.declaration(state,entry.container().id()).identity().kind());
         }

@@ -32,16 +32,18 @@ public final class ConsumptionStagingNeeds {
                         account.id(), commitment.item(), Map.of()));
             int missing = commitment.quantity() - covered;
             if (missing <= 0) continue;
-            for (var source : containers) {
-                if (source.productionStation().isEmpty()) continue;
-                var output = source.productionStation().orElseThrow().custody(ActorContainerItemOrder.StationPort.OUTPUT);
-                if (FungibleResourceCustodySupport.accountsAt(stock.resources(), output).stream().noneMatch(account ->
-                        stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), commitment.item()) > 0)) continue;
-                var pickup = ShipmentEndpointComposition.withdrawal(bootstrap, source, stock.owner().subject(), output, true);
-                if (pickup.isEmpty()) continue;
-                var identity = commitment.use() + "/" + output + "/" + destination;
+            // Finished output may already have moved to a pantry before the caravan
+            // secured its departure. Both locations use the same owned withdrawal.
+            var pickups = new LinkedHashMap<ResourceCustody, ShipmentEndpoint>();
+            for (var source : OwnedStockAvailability.withdrawable(bootstrap, stock.owner().subject(),
+                    stock.resources(), containers, commitment.item(), true)) {
+                var pickup = source.endpoint();
+                if (!pickup.custody().equals(destination)) pickups.putIfAbsent(pickup.custody(), pickup);
+            }
+            for (var pickup : pickups.values()) {
+                var identity = commitment.use() + "/" + pickup.custody() + "/" + destination;
                 var id = new SubjectId("delivery:consumer-staging-" + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)));
-                result.add(new CargoDeliveryNeed(commitment.consumer(), id, new CargoDeliveryNeed.Relocate(pickup.orElseThrow(), endpoint),
+                result.add(new CargoDeliveryNeed(commitment.consumer(), id, new CargoDeliveryNeed.Relocate(pickup, endpoint),
                         new CargoDeliveryNeed.Material(commitment.item(), Math.min(64, missing)), true));
             }
         }

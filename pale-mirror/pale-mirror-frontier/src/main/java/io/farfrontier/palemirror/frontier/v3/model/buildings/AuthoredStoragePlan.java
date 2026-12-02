@@ -46,6 +46,7 @@ public final class AuthoredStoragePlan {
 
     private static List<Entry> compileFresh(FrontierBootstrap bootstrap) {
         var entries = new ArrayList<Entry>();
+        boolean regionalFreight = bootstrap.ruleset().genesis().worksites() == WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT;
         for (var home : bootstrap.settlements()) for (var building : home.structures()) {
             if (!authored(building)) continue;
             for (var local : LOCAL.computeIfAbsent(building.building(), ignored -> connectedInventoryPorts(building.definition()))) {
@@ -55,10 +56,13 @@ public final class AuthoredStoragePlan {
                 var endpoint = new ShipmentEndpoint.Storage(home.id(), id, building.placement().support(local.station().support()),
                         Optional.of(building.id()), exterior);
                 var zone = BuildingStorageZones.at(building.definition(), local.block());
-                var filter = building.kind() == StructureKind.KITCHEN
-                        ? new ResourceStorageFilter(false, bootstrap.ruleset().residentLife().foods().foods().keySet(), Map.of())
-                        : zone.map(BuildingStorageZones.Selection::filter).orElseGet(ResourceStorageFilter::all)
-                                .excluding(bootstrap.ruleset().residentLife().foods().foods().keySet());
+                var filter = zone.map(BuildingStorageZones.Selection::filter).orElseGet(ResourceStorageFilter::all);
+                var foods = bootstrap.ruleset().residentLife().foods().foods().keySet();
+                if (building.kind() == StructureKind.KITCHEN) {
+                    filter = new ResourceStorageFilter(false, foods, Map.of());
+                } else if (building.kind() != StructureKind.DEPOT || !regionalFreight) {
+                    filter = filter.excluding(foods);
+                }
                 var policy = new ResourceStoragePolicy(endpoint, filter,
                         building.kind() == StructureKind.KITCHEN ? 100 : zone.map(BuildingStorageZones.Selection::priority).orElse(0),
                         ResourceStorageRole.WAREHOUSE);

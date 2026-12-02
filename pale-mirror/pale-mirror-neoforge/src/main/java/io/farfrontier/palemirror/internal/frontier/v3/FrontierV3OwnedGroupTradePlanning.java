@@ -797,11 +797,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             var local = PedestrianLocalDeparture.departure(geometry, origin, passages).forOwnedActor(loader);
             var stocked = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
             var staging = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
+            // Adjacent depot racks share most candidate positions under the same carrier profile.
+            var standable = new HashMap<SurfaceAnchor, Boolean>();
             for (var endpoint : options) {
                 var source = home.sources().get(endpoint.containerId());
                 var points = stock.getOrDefault(endpoint.custody(), 0) >= amount ? stocked : staging;
                 for (var point : StorageInteractionStations.potential(source.surface().position(), endpoint.station()))
-                    if (local.surfacesAt(point.x(), point.z()).contains(point) && local.clearStation(point))
+                    if (standable.computeIfAbsent(point, p -> local.surfacesAt(p.x(), p.z()).contains(p) && local.clearStation(p)))
                         points.putIfAbsent(point, (ResourceCustody.Container) endpoint.custody());
             }
             if (stocked.isEmpty() && staging.isEmpty()) return loadingFailure("NO_LOADING_CONTACT", options.size(), 0);
