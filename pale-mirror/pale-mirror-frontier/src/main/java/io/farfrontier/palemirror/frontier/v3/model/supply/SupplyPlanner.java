@@ -67,7 +67,15 @@ public final class SupplyPlanner {
                           long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks,
                           long firstOutputDelayTicks, long operationTicks, int maximumBatches, long labourTicksPerOperation,
                           Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
-                          Optional<FiniteProductionCapacity> finite) {
+                          Optional<FiniteProductionCapacity> finite, List<FiniteProductionCapacity.Limit> labourLimits) {
+        public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
+                long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
+                long operationTicks, int maximumBatches, long labourTicksPerOperation,
+                Map<String, Long> labourCapacity, int recipesPerOperation, List<OutputRelease> releases,
+                Optional<FiniteProductionCapacity> finite) {
+            this(id, product, outputPerBatch, inputs, burnTicksPerBatch, fuels, availableFuelTicks, firstOutputDelayTicks,
+                    operationTicks, maximumBatches, labourTicksPerOperation, labourCapacity, recipesPerOperation, releases, finite, List.of());
+        }
         public Process(String id, String product, int outputPerBatch, Map<String, Integer> inputs,
                 long burnTicksPerBatch, Map<String, Long> fuels, long availableFuelTicks, long firstOutputDelayTicks,
                 long operationTicks, int maximumBatches, long labourTicksPerOperation,
@@ -104,7 +112,14 @@ public final class SupplyPlanner {
             Objects.requireNonNull(id); Objects.requireNonNull(product);
             inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
             labourCapacity = Map.copyOf(labourCapacity);
-            releases = List.copyOf(releases); Objects.requireNonNull(finite);
+            releases = List.copyOf(releases); Objects.requireNonNull(finite); labourLimits = List.copyOf(labourLimits);
+            if (labourLimits.size() > 4096 || !labourLimits.isEmpty()
+                    && (labourLimits.getLast().recipes() != maximumBatches || labourLimits.getFirst().units() < 1))
+                throw new IllegalArgumentException("inconsistent cumulative production labour");
+            for (int i = 1; i < labourLimits.size(); i++)
+                if (labourLimits.get(i).recipes() <= labourLimits.get(i - 1).recipes()
+                        || labourLimits.get(i).units() < labourLimits.get(i - 1).units())
+                    throw new IllegalArgumentException("cumulative production labour went backwards");
             if (finite.isPresent() && finite.orElseThrow().cumulative().getLast().recipes() != maximumBatches)
                 throw new IllegalArgumentException("finite capacity lost its process extent");
             if (id.isBlank() || product.isBlank() || outputPerBatch < 1 || recipesPerOperation < 1
@@ -128,10 +143,19 @@ public final class SupplyPlanner {
         /** Inputs/output are per recipe; occupied processing/labour are per executable operation. */
         public long labourTicks(long recipes) {
             if (recipes < 0) throw new IllegalArgumentException("negative recipe count");
+            if (!labourLimits.isEmpty()) return FiniteProductionCapacity.required(labourLimits, recipes);
             return Math.multiplyExact(Math.ceilDiv(recipes, recipesPerOperation), labourTicksPerOperation);
         }
         public long recipesForLabour(long ticks) {
             if (ticks < 0) throw new IllegalArgumentException("negative available labour");
+            if (!labourLimits.isEmpty()) {
+                long low = 0, high = maximumBatches;
+                while (low < high) {
+                    long middle = low + Math.ceilDiv(high - low, 2);
+                    if (labourTicks(middle) <= ticks) low = middle; else high = middle - 1;
+                }
+                return low;
+            }
             return labourTicksPerOperation == 0 ? maximumBatches : Math.min(maximumBatches,
                     Math.multiplyExact(ticks / labourTicksPerOperation, recipesPerOperation));
         }

@@ -17,6 +17,17 @@ targets in the general production model keep their existing meaning. Aligning
 these quantities corrects the selected portfolio; actual extra output still
 requires inputs, workers and completed execution.
 
+Owned forestry advice uses finite visits to known eligible trees. Each virtual
+worker has one exact serviceable axe, a serial work calendar, actual cutting
+rate and tool wear. Visiting another tree pays its approach and ordinary return
+to a storage receiver; this forecast does not assume unimplemented full-load
+batching. Optional distant trees cannot dilute an unchanged nearby prefix by
+averaging its yield with the whole forest. Products share the same worker time
+and exact axe wear. Dated releases and cumulative labour costs describe whole
+visits: partial allocations pay the incremental cost of the already selected
+prefix in both supply advice and execution allocation. This is finite advice,
+not an inventory promise or proof of physical throughput.
+
 An accepted source choice is not inventory. A contract is not arrived material. Its current outstanding quantity must fall when coverage changes without another hidden make-or-buy decision. Scoped material cannot simultaneously satisfy an import deficit or another workplace. Several stocked workplaces contribute before an unbacked recovery demands more inputs.
 
 Crop reserve and renewal intentions may account for the selected import portfolio. Actual current hunger still supplies a recovery floor; an offer alone cannot erase that shortage or existing crops. Expired or lost offers are reconsidered by the economic owner. The portfolio is advice; only current stock-owner admission can spend material.

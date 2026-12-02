@@ -17,8 +17,17 @@ public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> 
                 || cumulative.get(i).units() < cumulative.get(i - 1).units()) throw new IllegalArgumentException("finite production requirements went backwards");
     }
     long required(long recipes) {
+        return required(cumulative, recipes);
+    }
+    static long required(List<Limit> cumulative, long recipes) {
         if (recipes == 0) return 0;
-        return cumulative.stream().filter(limit -> limit.recipes() >= recipes).findFirst().orElseThrow().units();
+        int low = 0, high = cumulative.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (cumulative.get(middle).recipes() >= recipes) high = middle; else low = middle + 1;
+        }
+        if (low == cumulative.size()) throw new NoSuchElementException("production exceeds cumulative capacity");
+        return cumulative.get(low).units();
     }
     /** Shared implementation for supply advice and branch-local chain trials.
      * Deterministic depletion is conservative for overlapping alternative sets;

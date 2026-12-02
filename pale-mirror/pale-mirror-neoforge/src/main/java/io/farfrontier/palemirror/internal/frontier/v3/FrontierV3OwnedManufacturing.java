@@ -226,7 +226,6 @@ final class FrontierV3OwnedManufacturing {
 
         private List<SupplyPlanner.Process> timberCapacity(ForestryOwnerState forest, Map<String, Long> wearCosts, Map<String, Long> expenses) {
             var rules = rules();
-            var origin = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();
             var tools = equipment.stream().filter(value -> !value.nativePending())
                     .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(forest.owner())).orElse(true))
                     .flatMap(value -> value.currentItem().stream())
@@ -234,62 +233,12 @@ final class FrontierV3OwnedManufacturing {
                             || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
                                     .filter(ResourceStockSource::available).isPresent())
                     .filter(item -> rules.tools().serviceable(item, rules.forestry().tool())).toList();
-            int crew = Math.min(tools.size(), rules.forestry().workersPerSettlement());
-            long remainingWear = tools.stream().mapToLong(item -> item.condition().remaining()
-                    - rules.tools().require(item.itemKind()).maintenanceReserve()).sum();
-            long supportedLogs = remainingWear / rules.forestry().tool().wear();
-            if (crew == 0 || supportedLogs == 0) return List.of();
-            var labour = new TreeMap<String, Long>();
-            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0)
-                    .sorted(Comparator.comparing((ResidentProfile worker) -> !forest.jobs().containsKey(worker.id())).thenComparing(ResidentProfile::id))
-                    .limit(crew).forEach(worker -> labour.put(worker.id().value(), workTicks()));
-            if (labour.isEmpty()) return List.of();
-            var result = new ArrayList<SupplyPlanner.Process>();
-            for (var profile : rules.forestry().harvests()) {
-                var locations = storageContacts(profile.outputItem());
-                if (locations.isEmpty()) continue;
-                long available = 0;
-                long effort = 0;
-                long wearExpense = 0;
-                int trees = 0;
-                for (var source : forest.sources().values()) {
-                    var tree = source.tree();
-                    if (!profile.species().equals(tree.declaration().species()) || tree.remaining() == 0 || tree.remaining() > rules.forestry().cargoItems()
-                            || source.surface().filter(surface -> !surface.loading().isEmpty()).isPresent()) continue;
-                    var tool = tools.stream().max(Comparator.<ExactItemStack>comparingInt(item -> TreeFelling.affordableLogs(tree, item, rules))
-                            .thenComparingLong(item -> -wearCosts.getOrDefault(item.itemKind(), 0L))).orElseThrow();
-                    int logs = TreeFelling.affordableLogs(tree, tool, rules);
-                    if (logs == 0) continue;
-                    long wear = Math.multiplyExact((long) logs, rules.forestry().tool().wear());
-                    wearExpense = Math.addExact(wearExpense, Math.multiplyExact(wear, wearCosts.getOrDefault(tool.itemKind(), 0L)));
-                    var point = tree.declaration().origin();
-                    var store = locations.stream().min(Comparator.comparingLong(point::manhattanDistance)).orElseThrow();
-                    long walk = origin.manhattanDistance(point) + point.manhattanDistance(store) + store.manhattanDistance(origin);
-                    effort = Math.addExact(effort, Math.addExact(Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge()),
-                            Math.multiplyExact(logs, rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits())));
-                    available += logs;
-                    trees++;
-                }
-                if (trees == 0) continue;
-                long cycle = Math.max(1, Math.ceilDiv(effort, trees));
-                int perTrip = Math.max(1, Math.toIntExact(available / trees));
-                var schedule = SettlementDailySchedule.from(rules.residentLife());
-                int maximum = Math.toIntExact(Math.min(Math.min(available, supportedLogs), rules.goodsTrade().supplyPlanning().maximumOrderItems()));
-                int logsPerRound = Math.multiplyExact(perTrip, labour.size());
-                var releases = new ArrayList<SupplyPlanner.OutputRelease>();
-                // Per-tree effort and yield are estimates. Charge overnight
-                // time only when cumulative work crosses a calendar boundary.
-                for (int released = 0, round = 1; released < maximum; round++) {
-                    released = Math.min(maximum, Math.addExact(released, logsPerRound));
-                    long due = schedule.workCompletionTick(tick, Math.multiplyExact(cycle, round));
-                    releases.add(new SupplyPlanner.OutputRelease(due - tick, released));
-                }
-                String id = "forestry-capacity:" + home.value() + "/" + profile.id();
-                expenses.put(id, Math.ceilDiv(wearExpense, trees));
-                result.add(new SupplyPlanner.Process(id, profile.outputItem(), 1, Map.of(), 0, Map.of(), 0,
-                        releases.getFirst().afterTicks(), cycle, maximum, cycle, labour, perTrip, releases));
-            }
-            return List.copyOf(result);
+            var receivers = new HashMap<String, List<BlockPosition>>();
+            for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
+            var capacity = OwnedForestrySupplyCapacity.read(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
+                    living, tools, receivers, window(), tick, wearCosts);
+            expenses.putAll(capacity.wearExpenses());
+            return capacity.processes();
         }
         private OwnedProductionDemand.TimedSupply timberArrivals(ForestryOwnerState forest) {
             var accounts = new HashSet<SubjectId>();

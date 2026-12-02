@@ -236,7 +236,7 @@ public final class OwnedProductionDemand {
                 expanded.add(new SupplyPlanner.Process(id, process.product(), process.outputPerBatch(), process.inputs(),
                         process.burnTicksPerBatch(), process.fuels(), 0, process.firstOutputDelayTicks(), process.operationTicks(),
                         process.maximumBatches(), process.labourTicksPerOperation(), process.labourCapacity(), process.recipesPerOperation(),
-                        process.releases(), process.finite()));
+                        process.releases(), process.finite(), process.labourLimits()));
                 aliases.put(id, process.id()); locals.put(id, stationStocks.computeIfAbsent(station.station().id(), ignored -> localStock(station)));
             }
         }

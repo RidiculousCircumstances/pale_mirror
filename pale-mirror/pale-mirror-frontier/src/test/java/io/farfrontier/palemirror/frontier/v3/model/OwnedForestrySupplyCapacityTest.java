@@ -1,0 +1,85 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class OwnedForestrySupplyCapacityTest {
+    private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+    private static final FrontierBootstrap BOOT = FrontierBootstrapper.create(new WorldId("test:forest-capacity"), 140);
+    private static final SubjectId HOME = BOOT.settlements().getFirst().id();
+    private static final BlockPosition ORIGIN = new BlockPosition(0, 64, 0);
+    private static final SupplyPlanningWindow WINDOW = new SupplyPlanningWindow(RULES.residentLife().dayTicks() * 4L);
+    private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
+    private record Tree(int x, int z, int logs, String species) { }
+    private static ForestryOwnerState forest(Tree... declarations) {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
+        for (int n = 0; n < declarations.length; n++) {
+            var value = declarations[n]; var origin = new BlockPosition(value.x(), 64, value.z());
+            var logs = new HashMap<BlockPosition, BlockExtraction.Block>();
+            for (int y = 0; y < value.logs(); y++) logs.put(origin.offset(0, y, 0), new BlockExtraction.Block(value.species() + "_log", Map.of("axis", "y")));
+            var tree = new TreeDescriptor(new TreeId(new UUID(0, n + 1)), 1, value.species(), value.species(), origin, TreeBlocks.capture(origin, logs));
+            var id = new SubjectId("area:forest-capacity-" + n);
+            var area = new SiteUseState.Area(id, SiteUseState.Kind.FORESTRY, new BlockVolume(origin, origin.offset(1, 16, 1)), Set.of(HOME));
+            sources.put(tree.id(), new ForestryOwnerState.Source(ForestTree.initial(tree), new SiteUseState.Operation(SiteUseState.Kind.FORESTRY, id), area,
+                    new SiteUseState.Grant(id, SiteUseState.Kind.FORESTRY, HOME, n + 1), Optional.empty()));
+        }
+        return new ForestryOwnerState(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME), 0, sources, Optional.empty(), 0, 0, Map.of());
+    }
+    private static ExactItemStack axe(int number, int wear) {
+        var tool = RULES.tools().require("minecraft:iron_axe");
+        return new ExactItemStack(new SubjectId("item:forecast-axe-" + number), HOME, tool.itemKind(), 1,
+                new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), number),
+                new ItemCondition(tool.durability(), tool.durability() - tool.maintenanceReserve() - wear));
+    }
+    private static OwnedForestrySupplyCapacity.Capacity capacity(ForestryOwnerState forest, ExactItemStack... axes) {
+        var second = new ResidentProfile(new SubjectId("resident:forest-second"), PERSON.householdId(), HOME, PERSON.role(), PERSON.name(), PERSON.birthTick(),
+                PERSON.skills(), PERSON.capabilities(), PERSON.characteristics(), PERSON.combatStyle(), PERSON.combatProfile());
+        var receivers = new HashMap<String, List<BlockPosition>>();
+        RULES.forestry().harvests().forEach(profile -> receivers.put(profile.outputItem(), List.of(ORIGIN)));
+        return OwnedForestrySupplyCapacity.read(RULES, forest, ORIGIN, List.of(PERSON, second), List.of(axes), receivers, WINDOW, 0, Map.of());
+    }
+    private static long available(OwnedForestrySupplyCapacity.Capacity capacity, long tick) {
+        return capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(tick)).sum();
+    }
+    @Test void optionalDistantStumpCannotDelayTheSameNearbyWood() {
+        var near = new Tree(1, 0, 5, "minecraft:oak"); var other = new Tree(-1, 0, 5, "minecraft:oak");
+        var before = capacity(forest(near, other), axe(0, 64));
+        var after = capacity(forest(near, other, new Tree(1500, 0, 1, "minecraft:oak")), axe(0, 64));
+        long ready = before.processes().getFirst().completionTicks(10);
+        assertEquals(10, available(before, ready));
+        assertTrue(available(after, ready) >= 10, "new alternatives cannot remove an unchanged feasible prefix");
+        assertEquals(before.processes().getFirst().labourTicks(10), after.processes().getFirst().labourTicks(10));
+    }
+    @Test void twoWorkersCannotCompleteThreeVisitsAtTheirFirstRelease() {
+        var result = capacity(forest(new Tree(1, 0, 5, "minecraft:oak"), new Tree(-1, 0, 5, "minecraft:oak"),
+                new Tree(0, 1, 5, "minecraft:oak")), axe(0, 64), axe(1, 64));
+        long first = result.processes().stream().mapToLong(SupplyPlanner.Process::firstOutputDelayTicks).max().orElseThrow();
+        assertEquals(10, available(result, first));
+        assertEquals(15, available(result, WINDOW.ticks()));
+    }
+    @Test void theSameAxeCannotFundWholeTreesOfTwoSpeciesTwice() {
+        var woods = forest(new Tree(1, 0, 5, "minecraft:oak"), new Tree(-1, 0, 5, "minecraft:birch"));
+        assertEquals(10, available(capacity(woods, axe(0, 64)), WINDOW.ticks()), "both species must be eligible in this fixture");
+        var result = capacity(woods, axe(0, 7));
+        assertEquals(5, available(result, WINDOW.ticks()));
+        assertTrue(result.processes().stream().allMatch(p -> p.finite().orElseThrow().available().equals(Map.of("item:forecast-axe-0", 7L))));
+    }
+    @Test void anotherVisitMustPayItsActualCumulativeLabour() {
+        var process = new SupplyPlanner.Process("source:visits", "minecraft:oak_log", 1, Map.of(), 0, Map.of(), 0,
+                100, 100, 10, 100, Map.of("worker", 150L), 1,
+                List.of(new SupplyPlanner.OutputRelease(100, 5), new SupplyPlanner.OutputRelease(500, 10)), Optional.empty(),
+                List.of(new FiniteProductionCapacity.Limit(5, 100), new FiniteProductionCapacity.Limit(10, 500)));
+        var allocation = new ProductionChainAllocation(List.of(process), Map.of("minecraft:oak_log", 0L), Map.of(), Map.of("worker", 150L), Map.of(), Map.of("minecraft:oak_log", 1L));
+        var first = allocation.allocate("minecraft:oak_log", 10, 1000, Set.of(process.id()));
+        assertEquals(5, first.quantity());
+        assertEquals(0, first.next().allocate("minecraft:oak_log", 1, 1000, Set.of(process.id())).quantity(), "a second caller cannot reuse the first visit's paid work");
+    }
+}

@@ -88,8 +88,9 @@ final class SupplyResources {
     }
 
     long labourBatches(SupplyPlanner.Process process, long allocated) {
-        long work = process.labourCapacity().isEmpty() ? process.maximumBatches()
-                : process.recipesForLabour(process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact));
+        long work = process.labourCapacity().isEmpty() ? process.maximumBatches() - allocated
+                : process.recipesForLabour(Math.addExact(process.labourTicks(allocated),
+                        process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact))) - allocated;
         long maximum = finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
         var scope = local.get(process.id()); if (scope == null) return maximum;
         long low = 0, high = maximum;
@@ -103,7 +104,7 @@ final class SupplyResources {
         finite.consume(process, allocated, batches);
         var scope = local.get(process.id()); if (scope != null) operating.merge(scope.scope(), -operatingTicks(process, allocated, batches), Math::addExact);
         if (process.labourCapacity().isEmpty()) return;
-        long needed = process.labourTicks(batches);
+        long needed = Math.subtractExact(process.labourTicks(Math.addExact(allocated, batches)), process.labourTicks(allocated));
         for (var worker : process.labourCapacity().keySet().stream().sorted().toList()) {
             long used = Math.min(needed, labour.get(worker));
             labour.put(worker, labour.get(worker) - used); needed -= used;
