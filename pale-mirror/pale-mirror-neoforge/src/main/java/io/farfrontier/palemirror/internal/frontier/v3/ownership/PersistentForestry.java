@@ -107,7 +107,10 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                     try { changed = ForestryWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
                     catch (IllegalArgumentException overtaken) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     if (changed.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    return Effect().persist(changed.orElseThrow()).thenRun(next -> {
+                        traceChanged(command.input(), changed.orElseThrow(), next.revision());
+                        publishAndResume(next);
+                    }).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {
                     var next = command.publication();
@@ -237,6 +240,24 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 })
                 .onCommand(Retry.class, (state, ignored) -> { resume(state); return Effect().none(); }).build();
     }
+    private void traceChanged(ForestryWorkReview.Input input, ForestryOwnerState.JobChanged change, long revision) {
+        if (!ActivityTrace.enabled(traceScope) || change.expected().isEmpty() || change.next().isEmpty()) return;
+        var before = change.expected().orElseThrow(); var next = change.next().orElseThrow();
+        if (before.phase() == next.phase()) return;
+        var cargo = input.stock().resources().accounts().get(next.cargoAccount());
+        long quantity = cargo == null ? 0 : cargo.lotQuantities().values().stream().mapToLong(Integer::longValue).sum();
+        boolean delivered = before.phase() == ForestryJob.Phase.DEPOSIT && next.phase() == ForestryJob.Phase.DRAIN
+                && before.stock().filter(value -> value instanceof ResourceStockChange.Transfer || value instanceof ResourceStockColdChange.Transfer).isPresent();
+        long placed = delivered ? before.delivery().stream().map(ActorContainerItemOrder::portion)
+                .filter(ActorContainerItemOrder.Portion.Fungible.class::isInstance).map(ActorContainerItemOrder.Portion.Fungible.class::cast)
+                .flatMap(value -> value.lotQuantities().values().stream()).mapToLong(Integer::longValue).sum() : 0;
+        ActivityTrace.record(traceScope, next.admission().successor(), "forestry-job", ActivityTrace.Kind.EVENT,
+                next.phase().name(), before.phase().name(), next.id().value(), input.tick(), revision, "OWNER",
+                Map.of("carriedQuantity", quantity, "deliveredQuantity", placed,
+                        "previousPhaseTicks", Math.max(0, input.tick() - before.changedAt()),
+                        "tree", next.work().map(value -> value.felling().tree().id().value().toString()).orElse("")));
+    }
+
     private void traceApplied(ForestryJob job, long revision) {
         if (!ActivityTrace.enabled(traceScope)) return;
         var work = job.work().orElseThrow(); var completed = work.completed().orElseThrow(); var extraction = work.execution().orElseThrow().extraction();
