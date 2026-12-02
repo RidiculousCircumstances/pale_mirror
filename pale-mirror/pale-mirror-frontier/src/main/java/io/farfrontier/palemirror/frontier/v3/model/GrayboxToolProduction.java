@@ -55,7 +55,7 @@ final class GrayboxToolProduction {
     }
     /** Attended maintenance consumes the replacement part without firing the forge.
      * Work that produces new metal, tools or weapons keeps its declared heat need. */
-    static FrontierRuleset renewableTools(FrontierRuleset base, String id) {
+    static FrontierRuleset renewableTools(FrontierRuleset base, String id, List<InitialSettlementStock> foundingStocks) {
         var extractionAbilities = Set.of(ToolAbilities.CHOP, ToolAbilities.MINE, ToolAbilities.DIG, ToolAbilities.TILL, ToolAbilities.HARVEST);
         var prior = base.production();
         var recipes = new ArrayList<>(prior.recipes().stream().map(recipe -> {
@@ -94,7 +94,7 @@ final class GrayboxToolProduction {
                         oldSupply.maximumTripCargoStacks(), oldSupply.reserves(), oldSupply.sourcing(), oldSupply.economics()), oldTrade.pricing());
         return new FrontierRuleset(id, base.schemaVersion(), base.cadence(), base.spatial(), base.rates(),
                 base.facilityCapacity(), base.combat(), base.hiveCommand(), base.residentLife(), base.resourceHarvestColdTravelTicksPerEdge(),
-                work, trade, base.initialSettlementStocks(), base.labour(), base.expedition(), base.extraction(),
+                work, trade, foundingStocks, base.labour(), base.expedition(), base.extraction(),
                 base.execution(), production, base.fields(), new ToolCatalog(definitions), base.worldLayout(), base.forestry(), base.security(), base.ranged(),
                 base.clinical(), base.genesis());
     }

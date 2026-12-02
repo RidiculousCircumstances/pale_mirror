@@ -76,7 +76,8 @@ public final class FrontierRulesets {
     private static final FrontierRuleset NATURAL_TWELVE = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.createSelected(
             FURNISHED_RESTAURANT,"seed140-twelve","frontier-v3-natural-twelve-r42");
     private static final FrontierRuleset NATURAL_TOOL_REPAIR = GrayboxToolProduction.renewableTools(NATURAL_TWELVE,
-            "frontier-v3-natural-twelve-r43");
+            "frontier-v3-natural-twelve-r43", NATURAL_TWELVE.initialSettlementStocks().stream()
+                    .filter(stock -> NATURAL_TWELVE.residentLife().foods().find(stock.itemKind()).isEmpty()).toList());
     private static final FrontierRuleset SIMULATION_SCALE = GrayboxSimulationProfiles.scale(DEMAND_DRIVEN_WOOD_GRAYBOX);
     private static final FrontierRuleset SIMULATION_SCALE_FIFTY = GrayboxSimulationProfiles.scaleFifty(DEMAND_DRIVEN_WOOD_GRAYBOX);
     /** New-world startup references match current recipes; historical profiles stay immutable. */
