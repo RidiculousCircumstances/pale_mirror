@@ -645,33 +645,42 @@ final class FrontierV3OwnedFieldWork {
             var cycle = state.fields().cycle(job.site()); var occupied = state.jobs().values().stream().filter(value -> !value.actor().equals(actor)).flatMap(value -> value.work().stream())
                     .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toSet());
             occupied.addAll(tentative.getOrDefault(job.site(), Set.of()));
-            var prepared = home.selections.remove(actor);
-            if (prepared == null && home.selectingActors.contains(actor)) return;
-            var rejection = prepared == null ? Optional.of("NOT_PREPARED") : !selectionApplies(home.selectionJobs.get(actor), job)
-                    ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestDemand, occupied);
-            if (rejection.isPresent()) {
-                ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
-                        "RETRY", rejection.orElseThrow(), job.site().value(), level.getGameTime(), state.revision(), "", Map.of(
-                                "origin", body.body().location().supportingSurface().toString(), "preparedOrigin", prepared == null ? "" : prepared.request().origin().toString(),
-                                "target", prepared == null ? "" : prepared.target().map(Object::toString).orElse("NONE"),
-                                "phase", job.phase().name(), "occupied", occupied.size()));
-                // A preparation is advice, never a reservation. Another worker
-                // can finish/take this cell while the finite cohort is computing.
-                home.wake(actor); return;
-            }
-            if (ActivityTrace.enabled(home.traceScope)) ActivityTrace.record(home.traceScope, job.admission().successor(),
-                    "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_USED", "CURRENT_COHORT",
-                    "cohort:" + home.selectionCohorts.getOrDefault(actor, -1L), level.getGameTime(), state.revision(), "",
-                    Map.of("selected", prepared.target().isPresent()));
-            selection = prepared.target();
+            var origin = body.body().location().supportingSurface();
+            var local = localRenewal(home, job, cycle, origin, occupied);
             waitingCells = occupied.size();
-            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-            if (ActivityTrace.enabled(scope)) {
-                ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
-                        level.getGameTime(), state.revision(), "", Map.of("sowEligible", prepared.sowEligible(), "harvestEligible", prepared.harvestEligible(), "occupied", waitingCells,
-                            "matureRemaining", prepared.mature(), "preferred", prepared.reason(), "missing", prepared.request().demand().missing(),
-                            "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
-                            "preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE));
+            var prepared = home.selections.remove(actor);
+            if (local.isPresent()) {
+                selection = local;
+                ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
+                        "LOCAL_RENEWAL", "AT_ADMITTED_SEEDBED", job.site().value(), level.getGameTime(), state.revision(), "",
+                        Map.of("cell", local.orElseThrow().cellId().value()));
+            } else {
+                if (prepared == null && home.selectingActors.contains(actor)) return;
+                var rejection = prepared == null ? Optional.of("NOT_PREPARED") : !selectionApplies(home.selectionJobs.get(actor), job)
+                        ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestDemand, occupied);
+                if (rejection.isPresent()) {
+                    ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
+                            "RETRY", rejection.orElseThrow(), job.site().value(), level.getGameTime(), state.revision(), "", Map.of(
+                                    "origin", body.body().location().supportingSurface().toString(), "preparedOrigin", prepared == null ? "" : prepared.request().origin().toString(),
+                                    "target", prepared == null ? "" : prepared.target().map(Object::toString).orElse("NONE"),
+                                    "phase", job.phase().name(), "occupied", occupied.size()));
+                    // A preparation is advice, never a reservation. Another worker
+                    // can finish/take this cell while the finite cohort is computing.
+                    home.wake(actor); return;
+                }
+                if (ActivityTrace.enabled(home.traceScope)) ActivityTrace.record(home.traceScope, job.admission().successor(),
+                        "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_USED", "CURRENT_COHORT",
+                        "cohort:" + home.selectionCohorts.getOrDefault(actor, -1L), level.getGameTime(), state.revision(), "",
+                        Map.of("selected", prepared.target().isPresent()));
+                selection = prepared.target();
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) {
+                    ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
+                            level.getGameTime(), state.revision(), "", Map.of("sowEligible", prepared.sowEligible(), "harvestEligible", prepared.harvestEligible(), "occupied", waitingCells,
+                                "matureRemaining", prepared.mature(), "preferred", prepared.reason(), "missing", prepared.request().demand().missing(),
+                                "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
+                                "preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE));
+                }
             }
         }
         var action = Optional.<ExactEquipmentChange>empty(); var item = tool.state().orElseThrow();
@@ -939,7 +948,13 @@ final class FrontierV3OwnedFieldWork {
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent() || job.phase() == CultivationJob.Phase.SELECT_STORE) return true;
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
-            return hasHarvest(state, job) || home.selections.containsKey(job.actor());
+            if (hasHarvest(state, job) || home.selections.containsKey(job.actor())) return true;
+            var resident = residents.get(job.actor());
+            return resident != null && resident.bodyView().flatMap(view -> localRenewal(home, job,
+                    state.fields().cycle(job.site()), view.state().body().location().supportingSurface(), Set.of()))
+                    .filter(target -> state.jobs().values().stream().filter(peer -> !peer.actor().equals(job.actor()))
+                            .flatMap(peer -> peer.work().stream()).noneMatch(work -> work.target().siteId().equals(target.siteId())
+                                    && work.target().cellId().equals(target.cellId()))).isPresent();
         }
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
             return job.work().flatMap(CultivationJob.CellWork::execution).isPresent();
@@ -966,6 +981,11 @@ final class FrontierV3OwnedFieldWork {
         if (home != null && state != null && home.delivery == null && state.jobs().values().stream()
                 .anyMatch(job -> home.readyActors.contains(job.actor()) && currentReady(state, home, job)))
             home.currentReady.run();
+    }
+    private static Optional<ResourceFieldWorkTarget> localRenewal(Home home, CultivationJob job,
+            ResourceFieldCycle cycle, SurfaceAnchor origin, Set<ResourceFieldLayout.CellId> occupied) {
+        return FrontierV3FieldSelections.localRenewal(cycle, origin, occupied)
+                .filter(target -> !home.rejectedCells.containsKey(new RejectedCell(job.actor(), target, origin)));
     }
     private static boolean selectionApplies(CultivationJob preparedFor, CultivationJob current) {
         if (preparedFor == null || current == null) return false;
@@ -1017,6 +1037,10 @@ final class FrontierV3OwnedFieldWork {
                     .filter(value -> value.target().siteId().equals(job.site())).map(value -> value.target().cellId()).collect(java.util.stream.Collectors.toCollection(HashSet::new));
             home.rejectedCells.keySet().stream().filter(value -> value.actor().equals(job.actor()) && value.target().siteId().equals(job.site())
                     && value.origin().equals(origin)).map(value -> value.target().cellId()).forEach(occupied::add);
+            if (job.phase() == CultivationJob.Phase.SELECT_CELL && localRenewal(home, job, cycle, origin, occupied).isPresent()) {
+                home.markReady(job.actor());
+                continue;
+            }
             var excluded = Set.copyOf(occupied);
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {

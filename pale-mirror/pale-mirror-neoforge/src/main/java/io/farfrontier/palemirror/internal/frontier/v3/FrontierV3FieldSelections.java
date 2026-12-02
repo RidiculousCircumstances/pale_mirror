@@ -40,6 +40,15 @@ final class FrontierV3FieldSelections {
             return occupied.contains(selected.cellId()) ? Optional.of("TARGET_OCCUPIED") : Optional.empty();
         }
     }
+    /** The declared seedbed under this worker is already the highest-priority
+     * renewal. Other workstation layouts continue through ordinary selection. */
+    static Optional<ResourceFieldWorkTarget> localRenewal(ResourceFieldCycle cycle, SurfaceAnchor origin,
+            Set<ResourceFieldLayout.CellId> occupied) {
+        return cycle.layout().soilAt(origin.support())
+                .filter(cell -> cell.workstation().equals(origin) && !occupied.contains(cell.id())
+                        && FieldWorkDemand.allowed(cycle, cell.id(), false))
+                .map(cell -> cycle.target(cell.id()));
+    }
     private final List<Supplier<Request>> requests;
     private final Sessions sessions;
     private final java.util.function.Consumer<Choice> computed;

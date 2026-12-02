@@ -15,6 +15,14 @@ class FrontierV3FieldSelectionsTest {
         var cycle = ResourceFieldCycle.seeded(new SubjectId("site:selection"), new ResourceFieldLayout(1, 3, cells, List.of()), 1);
         for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
         for (var cell : cells) cycle = cycle.harvested(cell.id());
+        // Immediate renewal uses the same admission as the full chooser. The
+        // cell can be occupied, resown or removed from the economic sowing plan.
+        var here = cells.getFirst().id();
+        assertEquals(here, FrontierV3FieldSelections.localRenewal(cycle, origin, Set.of()).orElseThrow().cellId());
+        assertTrue(FrontierV3FieldSelections.localRenewal(cycle, origin, Set.of(here)).isEmpty());
+        var withdrawn = cycle.withSowing(cycle.sowing().revise(Set.of(cells.getLast().id())));
+        assertTrue(FrontierV3FieldSelections.localRenewal(withdrawn, origin, Set.of()).isEmpty());
+        assertTrue(FrontierV3FieldSelections.localRenewal(cycle, origin.offset(0, 0, 1), Set.of()).isEmpty());
         var before = cycle;
         var first = new SubjectId("resident:first"); var second = new SubjectId("resident:second");
         var demand = new FieldWorkRules.Demand(100, 0, 100, 3, 30, 0, 0, 0);
