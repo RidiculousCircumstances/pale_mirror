@@ -29,6 +29,7 @@ final class FrontierV3ResourceProspecting {
         private final int maximumRadius;
         private int radius;
         private int index;
+        private long observations;
         private List<Region> pending;
 
         Columns(FrontierBootstrap bootstrap, Settlement home) {
@@ -64,6 +65,7 @@ final class FrontierV3ResourceProspecting {
             if (current().filter(region::equals).isEmpty())
                 throw new IllegalArgumentException("survey completion changed its requested column");
             index++;
+            observations++;
         }
 
         private List<Region> annulus(int before, int after) {
@@ -88,25 +90,38 @@ final class FrontierV3ResourceProspecting {
 
     static final class Survey {
         private final SubjectId home;
-        private final List<Region> columns;
-        private int cursor;
+        private final FrontierBootstrap bootstrap;
+        private final Map<String, Columns> searches = new HashMap<>();
+        private List<Columns> activeSearches = List.of();
+        private Region requestedRegion;
         private long next;
         private CompletableFuture<FrontierV3NavigationTerrain.Prospect> loading;
         private CompletableFuture<PersistentLandUse.Receipt> saving;
 
         Survey(FrontierBootstrap bootstrap, SubjectId home) {
             this.home = home;
-            columns = columns(bootstrap, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home));
+            this.bootstrap = bootstrap;
         }
 
         boolean busy() { return loading != null || saving != null; }
 
-        void request(long tick, FrontierV3ResidentEnvironment environment, Runnable ready) {
-            if (busy() || tick < next || columns.isEmpty()) return;
-            var region = columns.get(cursor);
-            var request = environment.prospect(region, true);
+        void request(Set<String> interests, long tick, FrontierV3ResidentEnvironment environment, Runnable ready) {
+            if (busy() || tick < next || bootstrap.ruleset().genesis().natural().isEmpty()) return;
+            var active = new ArrayList<Columns>();
+            Columns leastSurveyed = null;
+            for (String interest : new TreeSet<>(interests)) {
+                var cursor = searches.computeIfAbsent(interest, unused -> new Columns(bootstrap,
+                        io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home)));
+                if (cursor.current().isEmpty()) continue;
+                active.add(cursor);
+                if (leastSurveyed == null || cursor.observations < leastSurveyed.observations) leastSurveyed = cursor;
+            }
+            if (leastSurveyed == null) return;
+            var selected = leastSurveyed.current().orElseThrow();
+            var request = environment.prospect(selected, true);
             if (request.isEmpty()) return;
-            cursor = (cursor + 1) % columns.size();
+            requestedRegion = selected;
+            activeSearches = active.stream().filter(cursor -> cursor.current().orElseThrow().equals(selected)).toList();
             next = tick + environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval();
             loading = request.orElseThrow();
             loading.whenComplete((value, failure) -> ready.run());
@@ -121,6 +136,7 @@ final class FrontierV3ResourceProspecting {
                 if (pending.isCompletedExceptionally()) return false;
                 var receipt = pending.join();
                 land.published(new PersistentLandUse.Projection(receipt.state().rights().revision(), receipt.state()));
+                if (receipt.accepted()) observed();
                 return receipt.accepted();
             }
             if (loading == null || !loading.isDone()) return false;
@@ -128,15 +144,21 @@ final class FrontierV3ResourceProspecting {
             loading = null;
             if (pending.isCompletedExceptionally()) return false;
             var prospect = pending.join();
+            if (prospect.terrain().isEmpty()) return false;
+            if (!prospect.region().equals(requestedRegion)) throw new IllegalStateException("survey result changed column");
             var terrain = prospect.terrain().filter(useful).orElse(null);
-            if (terrain == null) return false;
+            if (terrain == null) { observed(); return false; }
             var area = area(kind, terrain, prospect.region(), land.state().orElseThrow().rights(), home);
-            if (area.isEmpty()) return false;
+            if (area.isEmpty()) { observed(); return false; }
             saving = AskPattern.<PersistentLandUse.Command, PersistentLandUse.Receipt>ask(land.actor, reply ->
                     new PersistentLandUse.Discover(new LandUseOwnerState.Discover(home, area.orElseThrow(), Optional.of(terrain)), reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             saving.whenComplete((value, failure) -> ready.run());
             return false;
+        }
+        private void observed() {
+            for (var cursor : activeSearches) cursor.observed(requestedRegion);
+            activeSearches = List.of();
         }
     }
 

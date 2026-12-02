@@ -128,7 +128,7 @@ final class FrontierV3OwnedCultivation {
                 if (advice.missingOutput() > 0 && advice.newCellLimit() > 0
                         && Set.of("NO_REGISTERED_PARCEL_IN_RANGE", "NO_REACHABLE_CELLS_FOUND").contains(advice.outcome()))
                     surveys.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Survey(bootstrap, key))
-                            .request(level.getGameTime(), environment, () -> bindings.signalEconomicReady(home.owner, ready));
+                            .request(Set.of("arable"), level.getGameTime(), environment, () -> bindings.signalEconomicReady(home.owner, ready));
                 tasks.remove(id);
                 return;
             }

@@ -278,6 +278,15 @@ class OwnedProductionDemandTest {
         assertTrue(projected.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady));
         assertTrue(projected.rawShortfalls().getOrDefault("minecraft:oak_planks", 0L) > 0);
     }
+    @Test void oneKnownCoalDoesNotCoverTheRestOfAnOvenBatchOrTriggerAProspectForWheat() {
+        String coal = "minecraft:coal", iron = "minecraft:raw_iron", grain = "minecraft:wheat";
+        var heat = new OwnedProductionDemand.FuelProspect(320L, Map.of(coal, 1L), Map.of(coal, 1600L));
+        var order = Map.of(grain, 100L, iron, 2L);
+        assertEquals(Set.of(coal, iron), OwnedMiningSourceSelection.wantedProducts(
+                Set.of(coal, iron), order, Map.of(coal, 1L, iron, 1L), heat));
+        assertTrue(OwnedMiningSourceSelection.wantedProducts(
+                Set.of(coal, iron), order, Map.of(coal, 2L, iron, 2L), heat).isEmpty());
+    }
     @Test void scoutingForHeatRequiresGrainAndDoesNotCreditUnharvestedFuel() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
@@ -291,7 +300,7 @@ class OwnedProductionDemandTest {
                     Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
             var food = plan.foodOutlook().orElseThrow();
             assertEquals(0, food.localBreadWithStock());
-            assertEquals(grain, food.timberProspect().additionalHeat() > 0);
+            assertEquals(grain, food.fuelProspect().additionalHeat() > 0);
         }
     }
     @Test void tripFoodNeedsAnIndependentFiniteChainButMayUseAFutureLocalHarvest() {

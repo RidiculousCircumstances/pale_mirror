@@ -30,8 +30,8 @@ class FrontierV3ForestryDiscoveryDemandTest {
 
     @Test void anUnservedHeatNeedAcceptsEitherFuelAndClosesWhenTheirCombinedHeatCoversTheGap() {
         var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
-        var heat = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDemand.TimberProspect(
-                600, 1200, Map.of("minecraft:oak_log", 300L, "minecraft:birch_log", 300L));
+        var heat = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedProductionDemand.FuelProspect(
+                600, Map.of("minecraft:birch_log", 4L), Map.of("minecraft:oak_log", 300L, "minecraft:birch_log", 300L));
         add(sources, "birch", 5);
         var open = FrontierV3OwnedForestry.sourceDemand(RULES, forest(sources), Map.of(), Set.of(), heat);
         assertTrue(open.accepts("minecraft:oak"));

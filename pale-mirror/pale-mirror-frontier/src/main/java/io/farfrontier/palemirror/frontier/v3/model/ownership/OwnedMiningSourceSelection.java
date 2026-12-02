@@ -14,10 +14,10 @@ import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
  * without rewinding unrelated origins; land and effects stay with their owners. */
 public final class OwnedMiningSourceSelection {
     public record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
-            Map<SubjectId, ResourceFieldLayout> fields, Map<String, Long> missing, Map<Region, SurveyedTerrain> surveys) {
+            Map<SubjectId, ResourceFieldLayout> fields, Map<String, Long> missing, Map<Region, SurveyedTerrain> surveys, OwnedProductionDemand.FuelProspect fuel) {
         public Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
                 Map<SubjectId, ResourceFieldLayout> fields, Map<String, Long> missing) {
-            this(geometry, mines, rights, fields, missing, Map.of());
+            this(geometry, mines, rights, fields, missing, Map.of(), OwnedProductionDemand.FuelProspect.NONE);
         }
         public Input { fields = Map.copyOf(fields); missing = Map.copyOf(missing); surveys = Map.copyOf(surveys); }
     }
@@ -69,13 +69,15 @@ public final class OwnedMiningSourceSelection {
         }
         var bootstrap = geometry.bootstrap(); var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow(); var home = input.mines().owner().subject();
         if (candidates == null) {
-            var reservedProducts = input.mines().sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream()
+            var remaining = new HashMap<String, Long>();
+            input.mines().sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream()
                     .filter(cell -> source.deposit().cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT).flatMap(cell -> cell.definition().coldOutput().stream()))
-                    .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
+                    .forEach(output -> remaining.merge(output.itemKind(), (long) output.quantity(), Math::addExact));
             if (input.mines().sources().size() >= policy.maximumSitesPerSettlement() && input.mines().sources().values().stream()
                     .noneMatch(this::canExtend)) { traceGate = "SOURCE_BUDGET_EXHAUSTED"; return Optional.of(Optional.empty()); }
-            wanted = missing.entrySet().stream().filter(entry -> entry.getValue() > 0 && !reservedProducts.contains(entry.getKey()))
-                    .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            var materials = policy.materials().stream().flatMap(material -> material.coldOutput().stream())
+                    .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
+            wanted = wantedProducts(materials, missing, remaining, input.fuel());
             if (wanted.isEmpty()) { traceGate = "NO_NEEDED_UNADMITTED_PROSPECT"; return Optional.of(Optional.empty()); }
             input.mines().sources().values().forEach(source -> indexedOrOpened.addAll(source.deposit().site().layout().cellsByPosition().keySet()));
             candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream()
@@ -205,6 +207,16 @@ public final class OwnedMiningSourceSelection {
         }
         return Optional.empty();
     }
+    static Set<String> wantedProducts(Set<String> minerals, Map<String, Long> demand, Map<String, Long> remaining,
+            OwnedProductionDemand.FuelProspect fuel) {
+        var wanted = new HashSet<String>();
+        for (var product : minerals)
+            if (demand.getOrDefault(product, 0L) > remaining.getOrDefault(product, 0L)) wanted.add(product);
+        if (fuel.needsSources(minerals, remaining))
+            minerals.stream().filter(fuel.heatPerUnit()::containsKey).forEach(wanted::add);
+        return Set.copyOf(wanted);
+    }
+
     private boolean canExtend(ExtractionOwnerState.Source source) {
         return source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
                 && source.deposit().site().layout().cells().size() < input.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumCellsPerSite()

@@ -20,7 +20,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * Surveyed material is a forecast, never inventory or a command to mine. */
 final class FrontierV3OwnedMining {
     private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SiteUseState rights,
-            Map<SubjectId, ResourceFieldLayout> fields, FrontierV3OwnedManufacturing.Input manufacturing) { }
+            Map<SubjectId, ResourceFieldLayout> fields, FrontierV3OwnedManufacturing.Input manufacturing, OwnedProductionDemand.FuelProspect fuel) { }
     private static final class Preparation {
         final Input input;
         volatile FrontierWorldState latestGeometry;
@@ -33,7 +33,7 @@ final class FrontierV3OwnedMining {
                 var plan = input.manufacturing().economy().production();
                 requested = plan.stream().flatMap(value -> value.steps().stream()).map(value -> value.recipe().value() + ":" + value.phase()).toList();
                 selection = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(input.geometry(), input.mines(), input.rights(), input.fields(),
-                        plan.map(SettlementProductionPlan::shortfalls).orElse(Map.of()), input.manufacturing().surveys()));
+                        plan.map(SettlementProductionPlan::shortfalls).orElse(Map.of()), input.manufacturing().surveys(), input.fuel()));
             }
             var result = selection.advance(latestGeometry);
             if (ActivityTrace.enabled(traceScope)) {
@@ -132,7 +132,7 @@ final class FrontierV3OwnedMining {
                     var survey = prospect == null ? new FrontierV3ResourceProspecting.Survey(bootstrap, id) : prospect.survey();
                     if (!survey.busy()) {
                         prospects.put(id, new Prospecting(survey, selection.wanted()));
-                        survey.request(tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
+                        survey.request(selection.wanted(), tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
                     }
                 }
                 tasks.remove(id);
@@ -152,8 +152,12 @@ final class FrontierV3OwnedMining {
         }
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+        var economy = bindings.economies().get(id);
+        var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.currentProductionAssessment()
+                .flatMap(OwnedProductionDemand.Result::foodOutlook).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
+                .orElse(OwnedProductionDemand.FuelProspect.NONE);
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
-                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
+                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick), fuel)));
     }
     private static void admission(Task task, ExtractionOwnerState current, String reason) {
         ActivityTrace.record(task.cursor.traceScope, null, "mining-admission", ActivityTrace.Kind.DECISION,
