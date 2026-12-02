@@ -238,3 +238,14 @@ body-state mutation, arrival, centred placement or permission to reenter.
 Excluded supports, unknown cells, obstruction and upward projection still reject.
 The contact and its missing facts share one resolver, so a missing descent fact
 produces a concrete geometry wait instead of a false final refusal.
+
+### Finishing a cancelled meal
+
+The historical return position is not a mandatory destination for cleanup.
+When a cancelled meal is stopped outside safe public parking, its owner reuses
+the shared service-parking search to select a reachable nearby exit. The result
+is bound to the same execution, current origin and previous exit. Adopting it
+updates only that meal's movement target; ordinary HOT arrival or COLD travel
+checkpoint is still required before releasing authority and resuming retained
+work. Storage pickup clearance uses the same source boundary in movement and
+household completion.

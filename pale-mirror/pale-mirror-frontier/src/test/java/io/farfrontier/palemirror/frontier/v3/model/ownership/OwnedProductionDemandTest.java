@@ -922,6 +922,56 @@ class OwnedProductionDemandTest {
         assertNotEquals(sticks.output(), successor.output());
     }
 
+    @Test void aPreviouslyBackedUnstartedOrderCannotKeepTheWorkshopAfterTheSelectedChainChanges() {
+        var f = batchStock(Map.of("minecraft:oak_log", 8, "minecraft:birch_log", 8, "minecraft:birch_planks", 2));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var workshop = station("reselected_wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var economy = guardEconomy(0);
+        var initial = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, f.stock(), f.stores(), List.of(), List.of(), household,
+                List.of(workshop), List.of(worker), Map.of("minecraft:stick", 4L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        var first = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(workshop), List.of(), initial, 0);
+        var order = first.step(workshop.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        String nextProduct = order.recipe().value().equals("pale_mirror:oak_planks") ? "minecraft:birch_planks" : "minecraft:oak_planks";
+        var admitted = f.stock().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, first.sequence()), first));
+        assertTrue(admitted.allocations().acceptsPreparation(order));
+        var waiting = workshop.prepared(order).apply(workshop);
+        economy = new SettlementEconomyState(economy.owner(), economy.revision(), economy.permissions(), economy.guardTarget(), economy.offerSequence(),
+                economy.pending(), economy.lastSettled(), Optional.of(first), first.sequence());
+        // A physically supplied promise has left the additional chain because
+        // it already covers its root. That batch must finish, not churn.
+        var sourceAccount = f.stock().resources().accounts().values().stream()
+                .filter(account -> account.custody().equals(new ResourceCustody.Container(f.stores().getFirst().id()))).findFirst().orElseThrow();
+        var inputLots = new TreeMap<SubjectId, Integer>();
+        order.materials().forEach((kind, count) -> FungibleResourceCustodySupport.selectAtAccount(f.stock().resources(), sourceAccount.id(), HOME, kind, count)
+                .orElseThrow().lotQuantities().forEach((lot, quantity) -> inputLots.merge(lot, quantity, Math::addExact)));
+        var port = workshop.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var ledger = f.stock().resources().transferToNewAccount(sourceAccount.id(), new CustodyAccount(ContainerResourceAccounts.id(port), port, inputLots, Map.of()));
+        var supplied = OwnedStockFixtures.fresh(STOCK, ledger, f.stock().controllers())
+                .apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, first.sequence()), first));
+        var suppliedNeeds = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, supplied, f.stores(), List.of(), List.of(), household,
+                List.of(waiting), List.of(worker), Map.of(nextProduct, 4L, RULES.production().require(order.recipe()).product().itemKind(),
+                    (long) order.batches() * RULES.production().require(order.recipe()).product().quantity()), List.of(), 1,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        assertTrue(suppliedNeeds.chain().stream().noneMatch(process -> process.process().equals(order.recipe().value())));
+        var keep = SettlementProductionPlanning.choose(RULES, economy, supplied, f.stores(), List.of(), List.of(worker), household,
+                List.of(waiting), List.of(), suppliedNeeds, 1);
+        supplied = supplied.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, keep.sequence()), keep));
+        assertTrue(waiting.withdrawUnbacked(supplied.allocations()).isEmpty(), "a supplied promise cannot be cancelled by its own coverage");
+        var changed = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, admitted, f.stores(), List.of(), List.of(), household,
+                List.of(waiting), List.of(worker), Map.of(nextProduct, 4L), List.of(), 1, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
+        assertFalse(changed.chain().isEmpty(), () -> "the alternative must actually be selected; prior=" + order.recipe() + "; requests=" + changed.requests());
+        assertTrue(changed.chain().stream().noneMatch(process -> process.process().equals(order.recipe().value())));
+        var revised = SettlementProductionPlanning.choose(RULES, economy, admitted, f.stores(), List.of(), List.of(worker), household, List.of(waiting), List.of(), changed, 1);
+        admitted = admitted.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, revised.sequence()), revised));
+        var released = waiting.withdrawUnbacked(admitted.allocations()).orElseThrow().apply(waiting);
+        assertTrue(released.canPrepare());
+        var successor = SettlementProductionPlanning.choose(RULES, economy, admitted, f.stores(), List.of(), List.of(worker), household,
+                List.of(released), List.of(), changed, 1).step(released.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(nextProduct, RULES.production().require(successor.recipe()).product().itemKind());
+        assertNotEquals(order.output(), successor.output());
+    }
+
     @Test void aReleasedOvenReturnsUsefulFuelAndAReplacementOrderProtectsIt() {
         var oven = station("reclaim_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var compartment = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);

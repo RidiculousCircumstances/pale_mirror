@@ -255,6 +255,10 @@ public final class SettlementMealReview {
             if (meal.activity().portable() && meal.activity().destination() instanceof MealDestination.Here
                     || input.publicClearance().filter(point -> arrived(input, point)).isPresent() || arrived(input, meal.returnTo()))
                 return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
+            if (input.body().travel().isEmpty() && input.dining().orElse(null) instanceof DiningUpdate.Clearance clearance
+                    && clearance.from().equals(input.body().body().location().supportingSurface())
+                    && clearance.previous().equals(meal.returnTo()) && !clearance.destination().equals(meal.returnTo()))
+                return changed(state, actor, before.withMeal(Optional.of(meal.returning(clearance.destination(), input.tick()))), state.stock());
             return Optional.empty();
         }
         // Meal offers do not reserve food. Another actual diner/player may

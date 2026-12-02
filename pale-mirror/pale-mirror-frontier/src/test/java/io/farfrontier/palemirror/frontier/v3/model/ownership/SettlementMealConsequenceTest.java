@@ -394,6 +394,28 @@ class SettlementMealConsequenceTest {
             waiting = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(waiting));
             assertTrue(waiting.stock().isEmpty());
             assertTrue(SettlementMealReview.review(waiting, f.input(waiting, stock, f.authority(), false), LIFE).isEmpty(), "remaining at the pantry cannot release movement authority");
+            // The historical return can become unreachable. Adopt a prepared
+            // nearby exit without claiming arrival or acquiring another meal.
+            var alternate = exit.offset(1, 0, 0);
+            var at = f.body().body().location().supportingSurface();
+            for (var stale : List.of(new SettlementMealReview.DiningUpdate.Clearance(at.offset(1, 0, 0), exit, alternate),
+                    new SettlementMealReview.DiningUpdate.Clearance(at, exit.offset(1, 0, 0), alternate))) {
+                var old = f.input(waiting, stock, f.authority(), false);
+                var invalid = new SettlementMealReview.Input(waiting.revision(), old.expectedPerson(), old.authority(), old.body(), stock,
+                        old.actuation(), old.arrival(), old.coldActor(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                        NOW, Optional.empty(), Optional.of(stale));
+                assertTrue(SettlementMealReview.review(waiting, invalid, LIFE).isEmpty(), "stale exit advice cannot replace the current clearing target");
+            }
+            var old = f.input(waiting, stock, f.authority(), false);
+            var repark = new SettlementMealReview.Input(waiting.revision(), old.expectedPerson(), old.authority(), old.body(), stock,
+                    old.actuation(), old.arrival(), old.coldActor(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false,
+                    NOW, Optional.empty(), Optional.of(new SettlementMealReview.DiningUpdate.Clearance(at, exit, alternate)));
+            waiting = SettlementMealReview.review(waiting, repark, LIFE).orElseThrow().apply(waiting);
+            waiting = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(waiting));
+            assertEquals(alternate, waiting.people().get(actor).meal().orElseThrow().returnTo());
+            assertTrue(waiting.people().get(actor).meal().orElseThrow().release().isEmpty(), "planning an exit is not observed arrival");
+            assertEquals(0, waiting.people().get(actor).mealsConsumed());
+            exit = alternate;
             var moved = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(),
                     f.body().body().location().withBody(BodyPosition.above(exit)), f.body().body().recovery()), Optional.empty());
             var base = f.input(waiting, stock, f.authority(), false);

@@ -230,18 +230,21 @@ final class FrontierV3OwnedMealPlanning {
             ResidentAuthorityState authority, ActorActuationFacts body, SettlementActivityState.Meal job, ResourceStockGenesis.Source source, Runnable parkingReady) {
         clearDiningRoute();
         var meal = job.activity();
-        var from = body.location().supportingSurface(); var previous = meal.clearingSurface();
-        gate = "PARKING_AFTER_PICKUP";
+        var from = body.location().supportingSurface();
+        var previous = job.stage() == SettlementActivityState.Stage.CLEARING ? job.returnTo() : meal.clearingSurface();
+        gate = job.stage() == SettlementActivityState.Stage.CLEARING ? "PARKING_AFTER_CANCELLATION" : "PARKING_AFTER_PICKUP";
         return parking.select(environment, geometry, authority, body, meal.executionId(), previous, () -> {
+            if (source == null || job.storageSupply().isEmpty()) return List.of();
             var portion = (ActorContainerItemOrder.Portion.Fungible) job.supply().portion();
-            return source == null ? List.of() : ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(),
+            return ShipmentEndpointComposition.withdrawal(geometry.bootstrap(), source.container(),
                     meal.settlementId(), portion.sourceCustody(), true).map(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint)).orElse(List.of());
         }, point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), source, point), parkingReady)
                 .map(point -> new SettlementMealReview.DiningUpdate.Clearance(from, previous, point));
     }
     Map<String, Object> parkingDiagnostic() { return parking.diagnostic(); }
     boolean parkingSelected(SettlementActivityState.Meal job, FrontierWorldState geometry, UnitNavigationProfile profile, ResourceStockGenesis.Source source) {
-        return parking.selected(job.activity().executionId(), job.activity().clearingSurface(), geometry,
+        var target = job.stage() == SettlementActivityState.Stage.CLEARING ? job.returnTo() : job.activity().clearingSurface();
+        return parking.selected(job.activity().executionId(), target, geometry,
                 point -> FrontierV3MealContact.safeParking(geometry, profile, source, point));
     }
     private static Optional<SettlementMealReview.DiningUpdate> diningUpdate(Result result) {

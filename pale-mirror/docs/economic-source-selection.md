@@ -39,6 +39,14 @@ physical field throughput still requires observation.
 
 An accepted source choice is not inventory. A contract is not arrived material. Its current outstanding quantity must fall when coverage changes without another hidden make-or-buy decision. Scoped material cannot simultaneously satisfy an import deficit or another workplace. Several stocked workplaces contribute before an unbacked recovery demands more inputs.
 
+A retained, unstarted fungible order does not permanently own its station when
+the current finite chain rejects it. Withdrawal uses the stock allocation and
+station owners' ordinary protocol before the next order is prepared. Physically
+supplied output may already cover its root and disappear from the additional
+chain; retain that batch rather than cancelling and recreating its own promise.
+Started machine operations and exact-item production/maintenance retain their
+existing completion and custody protocols.
+
 Crop reserve and renewal intentions may account for the selected import portfolio. Actual current hunger still supplies a recovery floor; an offer alone cannot erase that shortage or existing crops. Expired or lost offers are reconsidered by the economic owner. The portfolio is advice; only current stock-owner admission can spend material.
 
 This boundary does not establish regional equilibrium. Sustained field output, baking, fuel, delivery, affordable export surplus and trade still require a connected region-level observation. Do not infer grain self-sufficiency, functioning trade, or an economic speedup from a unit check or a single meal.

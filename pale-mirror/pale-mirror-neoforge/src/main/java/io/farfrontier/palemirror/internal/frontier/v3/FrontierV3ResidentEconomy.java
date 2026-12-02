@@ -873,6 +873,14 @@ final class FrontierV3ResidentEconomy {
             var pickup = currentMeal != null && currentMeal.storageSupply().isPresent()
                     ? stock.sources.get(currentMeal.activity().depotId()) : null;
             var dining = Optional.<SettlementMealReview.DiningUpdate>empty();
+            if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.CLEARING
+                    && authority.permitsActuation(currentMeal.activity().executionId()) && body.travel().isEmpty()
+                    && !at.equals(currentMeal.returnTo())
+                    && !FrontierV3MealContact.safeParking(environment.geometry(), body.body().location().navigationProfile(), pickup, at)) {
+                var planner = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
+                if (!planner.parkingSelected(currentMeal, environment.geometry(), body.body().location().navigationProfile(), pickup))
+                    dining = planner.parking(environment, environment.geometry(), authority, facts, currentMeal, pickup, () -> wake(actor));
+            }
             if (currentMeal != null && currentMeal.stage() == SettlementActivityState.Stage.ACTIVE && authority.permitsActuation(currentMeal.activity().executionId())) {
                 var planner = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
                 var resident = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));

@@ -59,6 +59,10 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
         }
         public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, storageSupply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty()); }
         public Meal clearing(long tick) { return new Meal(admission, activity, storageSupply, Stage.CLEARING, tick, dining, returnTo, Optional.empty()); }
+        public Meal returning(SurfaceAnchor destination, long tick) {
+            if (stage != Stage.CLEARING) throw new IllegalStateException("only a clearing meal can change its exit");
+            return new Meal(admission, activity, storageSupply, stage, tick, dining, destination, Optional.empty());
+        }
         public Meal releasing(ResidentAuthorityChange.Release request, long tick) { return new Meal(admission, activity, storageSupply, Stage.RELEASING, tick, dining, returnTo, Optional.of(request)); }
         public SurfaceAnchor station() {
             if (stage == Stage.CLEARING) return returnTo;

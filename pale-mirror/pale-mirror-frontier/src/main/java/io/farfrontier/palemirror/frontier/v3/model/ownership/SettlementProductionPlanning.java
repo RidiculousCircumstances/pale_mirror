@@ -94,6 +94,10 @@ public final class SettlementProductionPlanning {
                     .or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation)
                     .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1))
+                    // An unstarted ordinary order is not permanent ownership of
+                    // this workplace. Follow today's selected production chain;
+                    // machine work and exact-item maintenance close separately.
+                    .filter(order -> retainOrder(rules, state, order, selected.keySet(), stock, living, tick))
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
@@ -203,6 +207,18 @@ public final class SettlementProductionPlanning {
                 && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()).forEach(allocation::replenish);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, executable, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions());
+    }
+
+    private static boolean retainOrder(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
+            Set<String> selected, ResourceStockState stock, Collection<ResidentProfile> living, long tick) {
+        var recipe = rules.production().require(order.recipe());
+        if (order.maintenance().isPresent() || recipe.outcome() instanceof ProductionRecipeOutcome.Individual
+                || selected.contains(order.recipe().value())) return true;
+        // Supplied output already covers its root, so it may be absent from
+        // the additional chain. Do not cancel that promise and recreate it.
+        int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
+        return speed > 0 && station.supply().filter(order::equals).isPresent()
+                && StationSupplyPlanning.suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isPresent();
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port
