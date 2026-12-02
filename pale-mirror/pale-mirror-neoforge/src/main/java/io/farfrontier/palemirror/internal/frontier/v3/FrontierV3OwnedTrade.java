@@ -49,6 +49,16 @@ final class FrontierV3OwnedTrade {
     void preparationCapacityChanged(SubjectId organizer) {
         for (var home : homes) if (home.group.awaitsPreparation(organizer)) bindings.economicClientReady(home.owner.owner);
     }
+    void exportCapacityChanged(SubjectId seller, Set<String> products) {
+        for (var home : homes) {
+            var buyer = home.owner.state();
+            if (buyer.isEmpty() || buyer.get().participant().known().stream().noneMatch(peer -> peer.settlementId().equals(seller))
+                    || buyer.get().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && products.contains(intent.itemKind())))
+                continue;
+            home.group.refreshOpportunities();
+            bindings.economicClientReady(home.owner.owner);
+        }
+    }
     private final class Home {
         final Runnable ready;
         final FrontierV3SecurityOwners.TradeHandle owner;
@@ -277,6 +287,13 @@ final class FrontierV3OwnedTrade {
                         var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs,
                                 offers, Map.copyOf(peers), indicative, input.anticipatedPurchases(), tick);
                         if (ActivityTrace.enabled(scope)) {
+                            io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning.next(state.owner().subject(), needs.supply(),
+                                    needs.exportOrders(), offers, tick).ifPresent(exchange -> ActivityTrace.record(scope, null, "trade-portfolio",
+                                    ActivityTrace.Kind.DECISION, "SALE_THEN_PURCHASE", "", exchange.sale().value(), tick, state.revision(),
+                                    "CONDITIONAL", Map.of("purchase", exchange.purchase().value(), "item", exchange.item(),
+                                            "additionalUnits", exchange.additionalUnits(), "totalUnits", exchange.totalUnits(),
+                                            "proceeds", exchange.proceeds(), "invoice", exchange.invoice(), "receiptTick", exchange.receiptTick(),
+                                            "arrivalTick", exchange.arrivalTick(), "requiresNewQuote", exchange.requiresNewQuote())));
                             if (!indicative.isEmpty()) ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION,
                                     "INDICATIVE", "", state.owner().subject().value(), tick, state.revision(), "PRICE_ONLY", Map.of("items", indicative));
                             traceQuoteChanges(scope, state, result, stock, needs, input.economy().production(), tick);

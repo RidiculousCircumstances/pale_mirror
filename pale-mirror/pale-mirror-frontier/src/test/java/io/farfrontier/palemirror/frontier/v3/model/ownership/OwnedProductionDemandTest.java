@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -118,6 +119,33 @@ class OwnedProductionDemandTest {
             assertEquals(domestic.rawShortfalls(), revised.rawShortfalls());
             assertTrue(revised.supply().economy().orElseThrow().exports().isEmpty());
         }
+    }
+
+    @Test void timberProceedsCanFinanceGrainOnlyAfterTheSaleAndBeforeTheNeedExpires() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var stocks = batchStock(Map.of(FoodCatalog.BREAD, 64));
+        String grain = "minecraft:wheat", logs = "minecraft:oak_log";
+        var source = new SupplyPlanner.Process("forest:exchange", logs, 1, Map.of(), 0, Map.of(), 0, 8, 8, 16, 8,
+                Map.of(worker.id().value(), 4096L));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stocks.stock(), stocks.stores(), List.of(), List.of(),
+                household, List.of(), List.of(worker), Map.of(grain, 32L), List.of(source), 0, new SupplyPlanningWindow(24_000));
+        var neighbour = new SubjectId("settlement:grain-grower");
+        var freight = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0);
+        var timber = new TradeMarketPricing.Offer(new SubjectId("quote:sale"), neighbour, HOME, neighbour, logs, 8,
+                new FixedScalar(10_000_000), freight, true, 10, 0, 2_000);
+        var order = new TradeMarketPricing.ProspectiveExport(timber, new FixedScalar(20_000_000), 80_000_000, 1_000);
+        var production = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
+        var wheat = new TradeMarketPricing.Offer(new SubjectId("quote:purchase"), HOME, neighbour, HOME, grain, 32,
+                new FixedScalar(5_000_000), freight, true, 10, 0, 2_000);
+        var exchange = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(), List.of(wheat), 0).orElseThrow();
+        assertEquals(16, exchange.additionalUnits());
+        assertEquals(80_000_000, exchange.invoice());
+        assertTrue(exchange.receiptTick() >= 8 * 8 + 10);
+        assertEquals(exchange.receiptTick() + 10, exchange.arrivalTick());
+        assertEquals(0, production.supply().preferredPurchaseQuantities().getOrDefault(grain, 0L));
+        assertTrue(EconomicExchangePlanning.next(HOME, production.supply(), List.of(), List.of(wheat), 0).isEmpty());
     }
 
     @Test void aSmallLocalSourceMustNotEraseTheUnfundedRemainderOfTheSameResourceNeed() {

@@ -39,6 +39,7 @@ final class FrontierV3OwnedGroupTrade {
         this.owner = owner; this.bindings = bindings; this.actors = actors; this.system = system; this.ready = ready;
         planning = new FrontierV3OwnedGroupTradePlanning(ready, home -> bindings.economicClientReady(bindings.economies().get(home).owner));
     }
+    void refreshOpportunities() { searched = false; }
     boolean tradeCommandPending() { return reply != null; }
     long priceRevision() { return planning.priceRevision(); }
     boolean awaitsPreparation(SubjectId organizer) { return planning.awaitsPreparation(organizer); }

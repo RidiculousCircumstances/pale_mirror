@@ -81,8 +81,9 @@ public final class EconomicExportPlanning {
     /** Adds a conditional direct-source branch to the already scoped domestic allocation.
      * Local reserve, tool-limited output dates and labour share that allocation.
      * Neither application nor prices treat the result as physical saleable stock. */
-    public record SourceOutlook(ProductionChainAllocation allocation, List<EconomicPlan.Export> sales) {
-        public SourceOutlook { sales = List.copyOf(sales); }
+    public record SourceSale(TradeMarketPricing.ProspectiveExport order, int quantity, long receiptTick) { }
+    public record SourceOutlook(ProductionChainAllocation allocation, List<EconomicPlan.Export> sales, List<SourceSale> orders) {
+        public SourceOutlook { sales = List.copyOf(sales); orders = List.copyOf(orders); }
     }
     public static SourceOutlook extendSources(ProductionChainAllocation domestic, List<SupplyPlanner.Process> processes, Map<String, Long> unitCosts,
             Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, long tick, long horizon,
@@ -90,10 +91,17 @@ public final class EconomicExportPlanning {
         var accepted = domestic;
         var reserved = new HashSet<String>();
         var sales = new TreeMap<String, EconomicPlan.Export>();
+        var orders = new ArrayList<SourceSale>();
         var buyerCash = new HashMap<SubjectId, Long>();
         for (var quote : qualified) buyerCash.merge(quote.lane().buyer(), quote.buyerCash(), Math::min);
+        var costs = new ExportProductionValuation(unitCosts);
         var offers = qualified.stream().sorted(Comparator
-                .comparingLong((TradeMarketPricing.ProspectiveExport quote) -> quote.lane().goods().raw()).reversed()
+                .<TradeMarketPricing.ProspectiveExport, ExportProductionValuation.Return>comparing(quote ->
+                        processes.stream().filter(p -> p.product().equals(quote.lane().item()) && p.inputs().isEmpty()
+                                && p.fuels().isEmpty() && p.recipesAvailableBy(horizon) > 0)
+                                .map(p -> costs.returnOn(p, quote.lane().goods().raw()))
+                                .max(Comparator.naturalOrder()).orElse(new ExportProductionValuation.Return(0, 1, 1)))
+                .reversed()
                 .thenComparingLong(quote -> quote.lane().deliveryTicks()).thenComparing(quote -> quote.lane().reference())).toList();
         long remaining = maximumItems;
         for (var quote : offers) {
@@ -120,6 +128,8 @@ public final class EconomicExportPlanning {
             // cultivation can only supply a smaller load.
             if (actual == 0 || !quote.supports(actual, labourValue)) continue;
             accepted = sale.next();
+            long ready = accepted.completionTicks(allowed);
+            orders.add(new SourceSale(quote, actual, Math.addExact(tick, Math.addExact(ready, route.deliveryTicks()))));
             reserved.add(item);
             var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));
             sales.put(item, new EconomicPlan.Export(item, Math.addExact(previous.existingStock(), sale.existingStock()),
@@ -128,7 +138,7 @@ public final class EconomicExportPlanning {
             buyerCash.merge(route.buyer(), -quote.budgetCost(actual), Math::addExact);
             remaining -= actual;
         }
-        return new SourceOutlook(accepted, List.copyOf(sales.values()));
+        return new SourceOutlook(accepted, List.copyOf(sales.values()), orders);
     }
     private static void consumeLabour(Map<String, Long> labour, SupplyPlanner.Process process, long batches) {
         long missing = process.labourTicks(batches);

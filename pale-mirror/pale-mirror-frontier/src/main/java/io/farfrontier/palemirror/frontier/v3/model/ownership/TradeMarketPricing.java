@@ -43,6 +43,15 @@ public final class TradeMarketPricing {
                     io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, cashFreight()),
                     departure, preparation.isPresent() ? Optional.of(organizer) : Optional.empty());
         }
+        public long invoice(int items) {
+            if (items < 1 || items > quantity) throw new IllegalArgumentException("invoice exceeds quoted lot");
+            return Math.multiplyExact(items, Math.addExact(goods.raw(), Math.ceilDiv(cashFreight(), items)));
+        }
+        public int affordableQuantity(int wanted, long cash) {
+            int count = FundedCargoLot.quantity(Math.min(quantity, wanted), goods.raw(), cashFreight(), cash);
+            while (count > 0 && invoice(count) > cash) count--;
+            return count;
+        }
         public Offer lot(int items) {
             if (items == quantity) return this;
             if (items < 1 || items > quantity) throw new IllegalArgumentException("invalid lot for offer");
@@ -95,19 +104,21 @@ public final class TradeMarketPricing {
     }
     /** A provisioned lane and a current bid for future source output. It
      * cannot be used as a stock-backed purchase or counted as incoming. */
-    public record ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash, long requiredByTick) {
+    public record ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash, long requiredByTick, long returnTicks) {
+        public ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash, long requiredByTick) {
+            this(lane, deliveredCeiling, buyerCash, requiredByTick, 0);
+        }
         public ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash) {
             this(lane, deliveredCeiling, buyerCash, Long.MAX_VALUE);
         }
         public ProspectiveExport {
             Objects.requireNonNull(lane); Objects.requireNonNull(deliveredCeiling);
-            if (deliveredCeiling.raw() < 1 || buyerCash < 0 || requiredByTick < 0 || lane.departure() != ProcurementSelection.Departure.READY)
+            if (deliveredCeiling.raw() < 1 || buyerCash < 0 || requiredByTick < 0 || returnTicks < 0 || lane.departure() != ProcurementSelection.Departure.READY)
                 throw new IllegalArgumentException("invalid prospective purchase consent");
         }
         public int affordable(long labour) { return affordable(labour, buyerCash); }
         public int affordable(long labour, long remainingBudget) {
-            int count = FundedCargoLot.quantity(lane.quantity(), lane.goods().raw(), lane.cashFreight(), Math.min(buyerCash, remainingBudget));
-            while (count > 0 && budgetCost(count) > Math.min(buyerCash, remainingBudget)) count--;
+            int count = lane.affordableQuantity(lane.quantity(), Math.min(buyerCash, remainingBudget));
             return supports(count, labour) ? count : 0;
         }
         public boolean supports(int quantity, long labour) {
@@ -116,7 +127,7 @@ public final class TradeMarketPricing {
             return Math.addExact(lane.goods().raw(), Math.ceilDiv(cost, quantity)) <= deliveredCeiling.raw();
         }
         public long budgetCost(int quantity) {
-            return Math.multiplyExact(quantity, Math.addExact(lane.goods().raw(), Math.ceilDiv(lane.cashFreight(), quantity)));
+            return lane.invoice(quantity);
         }
     }
     /** A buyer's current request is a single economic opportunity across sellers. */
@@ -140,7 +151,7 @@ public final class TradeMarketPricing {
             long remaining = cash.get(lane.buyer());
             int lot = quote.affordable(labour, remaining);
             if (lot == 0) continue;
-            chosen.put(need, new ProspectiveExport(lane.lot(lot), quote.deliveredCeiling(), quote.buyerCash(), quote.requiredByTick()));
+            chosen.put(need, new ProspectiveExport(lane.lot(lot), quote.deliveredCeiling(), quote.buyerCash(), quote.requiredByTick(), quote.returnTicks()));
             cash.put(lane.buyer(), remaining - quote.budgetCost(lot));
             dispatchers.add(lane.organizer());
         }

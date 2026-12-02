@@ -18,6 +18,7 @@ final class ExportProductionValuation {
         }
     }
     private final Map<String, Long> materials;
+    ExportProductionValuation(Map<String, Long> unitCosts) { materials = Map.copyOf(unitCosts); }
     ExportProductionValuation(EconomicSnapshot facts) {
         var prices = new TreeMap<String, FixedScalar>();
         facts.replacementPrices().forEach((item, price) -> prices.put(item, new FixedScalar(price)));

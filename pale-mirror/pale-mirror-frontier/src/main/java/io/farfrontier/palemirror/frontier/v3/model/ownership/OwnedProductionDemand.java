@@ -46,12 +46,12 @@ public final class OwnedProductionDemand {
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders) {
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
                 List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
                 Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions) {
-            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, List.of(), IndependentFoodSupply.EMPTY, Map.of());
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of());
         }
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -64,18 +64,18 @@ public final class OwnedProductionDemand {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, List.of());
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders);
         }
         public Result withSources(List<SourcingMarket.Selection> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity, exportOrders);
         }
         public Map<String, Long> independentFoodCapacity() { return independentFoodSupply.capacity(); }
         public Result withIndependentFoodSupply(IndependentFoodSupply advice) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets,
-                    capacityRestoration, consumptions, sourcingSelections, advice, sourceCapacity);
+                    capacityRestoration, consumptions, sourcingSelections, advice, sourceCapacity, exportOrders);
         }
         public Result {
-            sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
+            exportOrders = List.copyOf(exportOrders); sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
             capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation);
             requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked);
             toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain);
@@ -553,6 +553,7 @@ public final class OwnedProductionDemand {
             shared = shared.allocate(root.getKey(), wanted, Long.MAX_VALUE, scoped.ids(alternatives)).next();
         }
         var publishedPlan = plan;
+        List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();
         long maximum = policy.economics().map(EconomicPlanningRules::maximumExportItems).orElse(0);
         var reserve = new HashMap<String, Long>();
@@ -583,6 +584,7 @@ public final class OwnedProductionDemand {
             var outlook = EconomicExportPlanning.extendSources(shared, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, input.tick(), input.window().ticks(),
                     maximum, policy.sourcing().orElseThrow().labourValuePerTick());
             shared = outlook.allocation();
+            exportOrders = outlook.orders();
             if (plan.economy().isPresent()) publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(outlook.sales()));
         }
         if (exports.isEmpty() && accepted.isPresent() && accepted.orElseThrow().targets().isEmpty() && plan.economy().isPresent())
@@ -621,7 +623,7 @@ public final class OwnedProductionDemand {
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                portfolioReceivables.isPresent() ? independentFoodCapacity() : IndependentFoodSupply.EMPTY, sourceCapacity);
+                portfolioReceivables.isPresent() ? independentFoodCapacity() : IndependentFoodSupply.EMPTY, sourceCapacity, exportOrders);
     }
     /** Finite organizer-owned preparation advice. No unconfirmed market output
      * or unsecured production promise may bootstrap its own collection trip. */

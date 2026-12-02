@@ -1037,7 +1037,24 @@ final class FrontierV3SecurityOwners {
                 if (opened && extractions.values().stream().allMatch(value -> value.state().isPresent())) bindings.minesRecovered.complete(null);
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(FinancePublished.class, message -> {
-                finance.published(message.projection()); ready.run(); return this;
+                var before = finance.state();
+                finance.published(message.projection());
+                if (before.isPresent() && finance.state().orElseThrow() == message.projection().state()) {
+                    var affected = new HashSet<SubjectId>();
+                    message.projection().state().receipts().forEach((owner, receipt) -> {
+                        if (!before.get().accepted(receipt)) {
+                            affected.add(receipt.reservation().payerId());
+                            affected.add(receipt.reservation().payeeId());
+                        }
+                    });
+                    for (var id : affected) {
+                        var economy = economies.get(id);
+                        var trade = trades.get(id);
+                        if (economy != null) bindings.economicClientReady(economy.owner);
+                        if (trade != null) bindings.economicClientReady(trade.owner);
+                    }
+                }
+                ready.run(); return this;
             }).onMessage(TradePublished.class, message -> {
                 var home = message.projection().state().owner().subject(); var handle = trades.get(home);
                 var priorJob = handle.state().flatMap(TradeOwnerState::job);

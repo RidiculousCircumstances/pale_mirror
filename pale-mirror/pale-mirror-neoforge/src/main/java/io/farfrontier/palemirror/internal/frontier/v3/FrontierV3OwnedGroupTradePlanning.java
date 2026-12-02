@@ -1104,10 +1104,12 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {
         var input = currentInput;
-        var published = prices.values().stream().filter(Priced::prospective).toList();
+        var published = prices.values().stream().filter(value -> value.prospective()
+                && value.offer().departure() == ProcurementSelection.Departure.READY).toList();
         return () -> input == null ? List.of() : published.stream().filter(value -> value.requiredByTick() > tick && value.current(input, tick))
                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
-                        input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick())).toList();
+                        input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
+                        input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks())).toList();
     }
     boolean awaitsPreparation(SubjectId organizer) {
         return prices.values().stream().anyMatch(value -> value.potentialPreparation().isPresent()
@@ -1149,6 +1151,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         removed.forEach(value -> prices.remove(value.key()));
         priceRevision++;
         for (var value : removed) {
+            if (value.prospective()) economyChanged.accept(value.offer().seller());
             economyChanged.accept(value.offer().buyer());
             if (!value.offer().organizer().equals(value.offer().buyer())) economyChanged.accept(value.offer().organizer());
         }

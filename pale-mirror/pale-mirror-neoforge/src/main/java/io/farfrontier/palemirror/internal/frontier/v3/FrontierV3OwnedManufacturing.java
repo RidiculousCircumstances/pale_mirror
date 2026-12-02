@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
@@ -67,8 +69,31 @@ final class FrontierV3OwnedManufacturing {
             var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
                     : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
                             input.home(), offered, input.rules().production().fuels(), labour, tick);
-            var decision = input.calculate(new SourcingMarket(cash, switchingSavings, Map.of(), sources),
-                    exports, provisionTarget, OptionalLong.of(receivables));
+            var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
+            var decision = input.calculate(market, exports, provisionTarget, OptionalLong.of(receivables));
+            // Probe at most one alternative against the same domestic resources. The
+            // optimistic quote selects what to evaluate, never an executable purchase.
+            if (exports.size() > 1 && !offered.isEmpty()) {
+                var funded = EconomicExchangePlanning.next(input.home(), decision.supply(), decision.exportOrders(), offered, tick);
+                var alternatives = new ArrayList<EconomicExportPlanning.SourceSale>();
+                for (var opportunity : exports) {
+                    var lane = opportunity.lane();
+                    int available = Math.min(opportunity.affordable(labour), decision.sourceCapacity().getOrDefault(lane.item(), 0));
+                    if (available > 0) alternatives.add(new EconomicExportPlanning.SourceSale(opportunity, available,
+                            Math.addExact(tick, lane.deliveryTicks())));
+                }
+                var possible = EconomicExchangePlanning.next(input.home(), decision.supply(), alternatives, offered, tick);
+                if (possible.isPresent() && (funded.isEmpty() || EconomicExchangePlanning.prefer(possible.get(), funded.get(), decision.supply()))) {
+                    var candidateSales = exports.stream().filter(q -> q.lane().reference().equals(possible.get().sale())).toList();
+                    var candidate = input.calculate(market, candidateSales, provisionTarget, OptionalLong.of(receivables));
+                    var actual = EconomicExchangePlanning.next(input.home(), candidate.supply(), candidate.exportOrders(), offered, tick);
+                    if (actual.isPresent() && !actual.get().requiresNewQuote()
+                            && (funded.isEmpty() || EconomicExchangePlanning.prefer(actual.get(), funded.get(), decision.supply()))) {
+                        exports = candidateSales;
+                        decision = candidate;
+                    }
+                }
+            }
             if (activeConsumptions.isEmpty()) {
                 var selected = new HashMap<>(peerSelections); selected.put(input.home(), decision.sourcingSelections());
                 consumptions.clear();

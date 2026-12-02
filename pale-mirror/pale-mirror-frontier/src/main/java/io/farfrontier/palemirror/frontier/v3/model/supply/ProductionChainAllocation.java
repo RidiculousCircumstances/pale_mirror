@@ -95,6 +95,15 @@ public final class ProductionChainAllocation {
         return selected;
     }
 
+    public long completionTicks(Set<String> processIds) {
+        long latest = 0;
+        for (var process : processes) {
+            long batches = used.getOrDefault(process.id(), 0L);
+            if (batches > 0 && processIds.contains(process.id())) latest = Math.max(latest, process.completionTicks(batches));
+        }
+        return latest;
+    }
+
     public Selection allocate(String item, long maximum, long deadline, Set<String> allowedFinalProcesses) {
         if (!existing.containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
         long low = 0, high = maximum; var accepted = this;
