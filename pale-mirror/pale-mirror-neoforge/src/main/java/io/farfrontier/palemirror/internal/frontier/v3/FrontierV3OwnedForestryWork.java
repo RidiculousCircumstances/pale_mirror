@@ -221,7 +221,7 @@ final class FrontierV3OwnedForestryWork {
                         && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.forest().jobs().containsKey(value.authority().owner().subject())
-                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock().resources(), input.stores(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                        && OrdinaryWorkReadiness.admission(rules, input.household(), value.authority().profile().orElseThrow(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var occupied = input.forest().jobs().values().stream().flatMap(value -> value.work().stream()).map(work -> work.felling().tree().id()).collect(java.util.stream.Collectors.toSet());
                 trees = input.forest().sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems()
                         && !occupied.contains(value.tree().declaration().id()) && !input.exhausted().contains(value.tree().declaration().id())).sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
@@ -631,8 +631,7 @@ final class FrontierV3OwnedForestryWork {
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
         boolean ordinary = readiness.permitted();
         var alternateApproach = Optional.<SurfaceAnchor>empty();
         boolean awaitingAlternate = false;

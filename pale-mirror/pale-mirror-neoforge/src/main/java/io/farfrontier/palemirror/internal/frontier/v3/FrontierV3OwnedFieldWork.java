@@ -22,7 +22,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedFieldWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold, boolean canonicalNative) { }
-    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FungibleResourceLedger stock, List<ContainerRecord> stores, FrontierV3OwnedCropDemand.Advice demand, long tick) { }
+    private record Input(FrontierWorldState geometry, CultivationOwnerState field, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, FrontierV3OwnedCropDemand.Advice demand, long tick) { }
     private record ObservedCell(SubjectId site, ResourceFieldLayout.Cell cell) { }
     private record RejectedCell(SubjectId actor, ResourceFieldWorkTarget target, SurfaceAnchor origin) { }
     private record Result(Optional<CultivationJob> job) { }
@@ -80,7 +80,7 @@ final class FrontierV3OwnedFieldWork {
                         && input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.field().jobs().containsKey(value.authority().owner().subject())
-                        && OrdinaryWorkReadiness.read(rules, input.household(), value.authority().profile().orElseThrow(), input.stock(), input.stores(), input.tick()).permitted())
+                        && OrdinaryWorkReadiness.admission(rules, input.household(), value.authority().profile().orElseThrow(), input.tick()).permitted())
                         .sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
                 var ordered = new ArrayList<>(input.field().fields().declarations().keySet().stream().sorted().toList());
                 // Every admitted job advances this existing owner sequence. Rotate
@@ -502,7 +502,6 @@ final class FrontierV3OwnedFieldWork {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
                 var householdState = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-                var storageContainers = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
                 for (var declaration : FrontierWorldStateSupport.settlement(bootstrap, owner.owner.subject()).residents()) {
                     var person = residents.get(declaration.id()); if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
                     var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), declaration.id()));
@@ -520,7 +519,7 @@ final class FrontierV3OwnedFieldWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId()))
                                 .filter(source -> source.phase() == ResourceStockSource.Phase.HOT || source.phase() == ResourceStockSource.Phase.LOADING).isPresent()));
                 });
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow().resources(), storageContainers, home.demand.current().orElseThrow(), level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, home.demand.current().orElseThrow(), level.getGameTime()));
             }
             var preparation = home.preparation; preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
@@ -628,8 +627,7 @@ final class FrontierV3OwnedFieldWork {
         boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-        var readiness = OrdinaryWorkReadiness.read(bootstrap.ruleset(), household, authority.profile().orElseThrow(),
-                resources.state().orElseThrow().resources(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+        var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
         boolean ordinary = readiness.permitted();
         var item = tool.state().orElseThrow();
         OwnedCropDemand.Dispatch dispatch = null;
@@ -796,10 +794,14 @@ final class FrontierV3OwnedFieldWork {
             var work=job.work().orElseThrow();var soil=work.cell().soil().support();var crop=work.cell().crop();
             if(!home.sourceLeases.acquire(level,work.intent(),List.of(new BlockPos(soil.x(),soil.y(),soil.z()),new BlockPos(crop.x(),crop.y(),crop.z()))))effect=Optional.empty();
         }
-        if (traceScope != null) ActivityTrace.record(traceScope, retained.admission().successor(), "work-eligibility", ActivityTrace.Kind.DECISION,
-                ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
-                Map.of("window", readiness.householdKnown() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(readiness.hungry()) : "NOT_CHECKED",
-                        "foodStockAbsent", readiness.checked() && readiness.hungry() ? Boolean.toString(readiness.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", resources.state().orElseThrow().revision()));
+        if (ActivityTrace.enabled(traceScope)) {
+            var detail = readiness.observe(bootstrap.ruleset(), authority.profile().orElseThrow(), currentStock.resources(),
+                    resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), level.getGameTime());
+            ActivityTrace.record(traceScope, retained.admission().successor(), "work-eligibility", ActivityTrace.Kind.DECISION,
+                    ordinary ? "PERMITTED" : "NOT_PERMITTED", "ACTUAL_REVIEW_INPUT", actor.value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : coldActor.isPresent() ? "COLD" : "UNOBSERVED",
+                    Map.of("window", readiness.member().isPresent() ? readiness.window().name() : "NO_HOUSEHOLD", "hungry", readiness.checked() ? Boolean.toString(detail.hungry()) : "NOT_CHECKED",
+                            "foodStockAbsent", detail.hungry() ? Boolean.toString(detail.foodStockAbsent()) : "NOT_CHECKED", "stockRevision", currentStock.revision()));
+        }
         var deposit = nextBoundary == CultivationWorkReview.FieldBoundary.DELIVER
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
                 coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
