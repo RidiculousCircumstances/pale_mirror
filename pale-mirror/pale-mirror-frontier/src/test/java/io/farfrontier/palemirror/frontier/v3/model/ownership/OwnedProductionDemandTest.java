@@ -88,6 +88,37 @@ class OwnedProductionDemandTest {
                 > OwnedCropDemand.read(RULES, food, noMarket.rawShortfalls(), noMarket.supply()).get(ResourceSiteKind.WHEAT_FIELD));
     }
 
+    @Test void bakeryCanQuoteFutureBreadOnlyAfterFeedingItsOwnHouseholds() {
+        var baker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(baker.id()), RULES.residentLife());
+        var oven = station("commercial", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var buyer = new SubjectId("settlement:bread-buyer");
+        var freight = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0);
+        for (int grain : List.of(3, 30)) {
+            var held = batchStock(Map.of("minecraft:wheat", grain, "minecraft:coal", 8));
+            var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(oven), List.of(baker), Map.of(FoodCatalog.BREAD, 2L), List.of(), 0,
+                    new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+            var price = new FixedScalar(100_000_000L);
+            var lane = new TradeMarketPricing.Offer(new SubjectId("quote:bakery"), buyer, HOME, buyer, FoodCatalog.BREAD, 4,
+                    price, freight, true, 10, 0, input.window().ticks());
+            var order = new TradeMarketPricing.ProspectiveExport(lane, price, 4 * price.raw());
+            var result = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                    OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
+            int promised = result.exportOrders().stream().mapToInt(o -> o.quantity()).sum();
+            assertEquals(grain == 3 ? 0 : 4, promised);
+            assertEquals(0, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+            if (promised > 0) {
+                assertTrue(result.requests().stream().anyMatch(r ->
+                        r.recipe().product().itemKind().equals(FoodCatalog.BREAD) && r.batches() >= promised + 2));
+                var expiring = new TradeMarketPricing.Offer(lane.reference(), buyer, HOME, buyer, FoodCatalog.BREAD, 4,
+                        price, freight, true, 10, 0, 2);
+                var late = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                        OwnedProductionDemand.TimedSupply.EMPTY, List.of(new TradeMarketPricing.ProspectiveExport(expiring, price, 4 * price.raw())), 0);
+                assertTrue(late.exportOrders().isEmpty(), "grain and an empty oven cannot promise an immediate cargo");
+            }
+        }
+    }
     @Test void timberExportReleasesWorkersWhenTheBuyerWithdrawsOrCannotReceiveInTime() {
         String timber = "minecraft:oak_log";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

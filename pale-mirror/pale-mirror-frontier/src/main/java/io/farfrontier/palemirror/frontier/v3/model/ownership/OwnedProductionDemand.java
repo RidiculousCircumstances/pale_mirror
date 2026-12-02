@@ -572,6 +572,7 @@ public final class OwnedProductionDemand {
         });
         var scoped = scopedAssessment;
         var shared = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases);
+        long coveredMeals = 0;
         for (var root : targets.entrySet().stream().sorted(Comparator
                 .<Map.Entry<String, Long>>comparingInt(entry -> input.consumableTargets().containsKey(entry.getKey()) ? 0 : 1)
                 .thenComparing(Map.Entry::getKey)).toList()) {
@@ -579,7 +580,9 @@ public final class OwnedProductionDemand {
             if (wanted == 0) continue;
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
-            shared = shared.allocate(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives)).next();
+            var allocation = shared.allocate(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives));
+            shared = allocation.next();
+            if (root.getKey().equals(FoodCatalog.BREAD)) coveredMeals = allocation.quantity();
         }
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
@@ -594,9 +597,17 @@ public final class OwnedProductionDemand {
         }
         // Each quantity is a standalone upper bound. The accepted portfolio below
         // shares labour across products and applies the buyer's actual deadline.
+        var independent = portfolioReceivables.isPresent() || !exports.isEmpty() ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
         if (maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
             var sources = input.sources().stream().filter(p -> p.inputs().isEmpty() && p.burnTicksPerBatch() == 0)
                     .collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
+            String bread = FoodCatalog.BREAD;
+            long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
+            long spareFood = Math.max(0, independent.capacity().getOrDefault(bread, 0L) - householdFood);
+            if (spareFood > 0 && input.consumableTargets().containsKey(bread)) {
+                var bakeries = processes.stream().filter(process -> process.product().equals(bread)).toList();
+                if (!bakeries.isEmpty()) sources.put(bread, bakeries);
+            }
             for (var entry : sources.entrySet()) {
                 String item = entry.getKey();
                 long protectedUnits = plan.require(item).protectedInput();
@@ -605,17 +616,19 @@ public final class OwnedProductionDemand {
                     protectedUnits = Math.max(protectedUnits, food.wheatTarget());
                 }
                 long local = Math.max(0, protectedUnits - domesticInputs.getOrDefault(item, 0L));
+                if (item.equals(bread)) local = Math.max(local, householdFood - coveredMeals);
                 reserve.put(item, local);
                 var ids = entry.getValue().stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
                 var allowed = scoped.ids(ids);
                 var protectedSupply = shared.allocate(item, local, input.window().ticks(), allowed);
                 if (protectedSupply.quantity() < local) continue;
-                long extra = protectedSupply.next().allocateNewOutput(item, maximum, input.window().ticks(), allowed).quantity();
+                long limit = item.equals(bread) ? Math.min(maximum, spareFood) : maximum;
+                long extra = protectedSupply.next().allocateNewOutput(item, limit, input.window().ticks(), allowed).quantity();
                 if (extra > 0) sourceCapacity.put(item, Math.toIntExact(extra));
             }
         }
         if (!exports.isEmpty()) {
-            var outlook = EconomicExportPlanning.extendSources(shared, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, input.tick(), input.window().ticks(),
+            var outlook = EconomicExportPlanning.extendSources(shared, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, sourceCapacity, input.tick(), input.window().ticks(),
                     maximum, policy.sourcing().orElseThrow().labourValuePerTick());
             shared = outlook.allocation();
             exportOrders = outlook.orders();
@@ -629,7 +642,8 @@ public final class OwnedProductionDemand {
         for (var entry : plan.demands().entrySet()) {
             var demand = entry.getValue(); var recipe = demand.process().map(byId::get).orElse(null);
             if (recipe != null && demand.production() + demand.recoveryProduction() > 0)
-                requests.add(new Request(recipe, Math.ceilDiv(Math.addExact(demand.production(), demand.recoveryProduction()), recipe.product().quantity()),
+                requests.add(new Request(recipe, Math.max(Math.ceilDiv(Math.addExact(demand.production(), demand.recoveryProduction()), recipe.product().quantity()),
+                        chosen.containsKey(recipe.id().value()) ? chosen.get(recipe.id().value()).batches() : 0),
                         plan.backedRecipes().getOrDefault(recipe.id().value(), 0L) > 0 || input.stations().stream().anyMatch(station ->
                             ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))));
             else if (recipe == null) {
@@ -655,7 +669,6 @@ public final class OwnedProductionDemand {
         // admitted capacity. Neither quantity grants extra extraction capacity.
         selectedSources.forEach((item, quantity) -> raw.merge(item, quantity, Math::max));
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
-        var independent = portfolioReceivables.isPresent() ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
         var outlook = portfolioReceivables.isPresent() ? foodOutlook(scopedAssessment, independent,
                 purchases, selectedChain, foodRate) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,

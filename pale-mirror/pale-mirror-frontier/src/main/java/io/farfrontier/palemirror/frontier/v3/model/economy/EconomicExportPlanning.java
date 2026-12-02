@@ -85,9 +85,10 @@ public final class EconomicExportPlanning {
         public SourceOutlook { sales = List.copyOf(sales); orders = List.copyOf(orders); }
     }
     public static SourceOutlook extendSources(ProductionChainAllocation domestic, List<SupplyPlanner.Process> processes, Map<String, Long> unitCosts,
-            Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, long tick, long horizon,
+            Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, Map<String, Integer> availableOutput, long tick, long horizon,
             long maximumItems, long labourValue) {
         var accepted = domestic;
+        var remainingOutput = new HashMap<>(availableOutput);
         var reserved = new HashSet<String>();
         var sales = new TreeMap<String, EconomicPlan.Export>();
         var orders = new ArrayList<SourceSale>();
@@ -96,8 +97,7 @@ public final class EconomicExportPlanning {
         var costs = new ExportProductionValuation(unitCosts);
         var offers = qualified.stream().sorted(Comparator
                 .<TradeMarketPricing.ProspectiveExport, ExportProductionValuation.Return>comparing(quote ->
-                        processes.stream().filter(p -> p.product().equals(quote.lane().item()) && p.inputs().isEmpty()
-                                && p.fuels().isEmpty() && p.recipesAvailableBy(horizon) > 0)
+                        processes.stream().filter(p -> p.product().equals(quote.lane().item()) && p.recipesAvailableBy(horizon) > 0)
                                 .map(p -> costs.returnOn(p, quote.lane().goods().raw()))
                                 .max(Comparator.naturalOrder()).orElse(new ExportProductionValuation.Return(0, 1, 1)))
                 .reversed()
@@ -108,12 +108,18 @@ public final class EconomicExportPlanning {
             String item = route.item();
             if (route.expires() <= tick || tick >= quote.requiredByTick()) continue;
             long deadline = Math.min(horizon, quote.requiredByTick() - tick - route.deliveryTicks());
-            long wanted = Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer())));
+            long wanted = Math.min(remainingOutput.getOrDefault(item, 0), Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer()))));
             if (wanted == 0 || deadline <= 0) continue;
-            var allowed = processes.stream().filter(process -> process.product().equals(item) && process.inputs().isEmpty() && process.fuels().isEmpty())
+            var options = processes.stream().filter(process -> process.product().equals(item))
                     .filter(process -> unitCosts.getOrDefault(process.id(), Long.MAX_VALUE) <= route.goods().raw())
-                    .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
-            if (allowed.isEmpty()) continue;
+                    .toList();
+            if (options.isEmpty()) continue;
+            var allowed = options.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            boolean manufactured = options.stream().anyMatch(process -> !process.inputs().isEmpty() || process.burnTicksPerBatch() > 0);
+            // Raw releases have explicit dates. For an assembled cargo the input and oven
+            // schedule must all fit before the first quotation could expire.
+            if (manufactured) deadline = Math.min(deadline, route.expires() - tick - 1);
+            if (deadline < 1) continue;
             var candidate = accepted;
             if (!reserved.contains(item)) {
                 long local = residualReserves.getOrDefault(item, 0L);
@@ -127,7 +133,7 @@ public final class EconomicExportPlanning {
             // cultivation can only supply a smaller load.
             if (actual == 0 || !quote.supports(actual, labourValue)) continue;
             accepted = sale.next();
-            long ready = candidate.sourceReleaseTick(item, sale, deadline);
+            long ready = manufactured ? deadline : candidate.sourceReleaseTick(item, sale, deadline);
             orders.add(new SourceSale(quote, actual, Math.addExact(tick, Math.addExact(ready, route.deliveryTicks()))));
             reserved.add(item);
             var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));
@@ -135,6 +141,7 @@ public final class EconomicExportPlanning {
                     Math.addExact(previous.additionalProduction(), actual - sale.existingStock()),
                     Math.addExact(previous.conditionalRevenue(), Math.multiplyExact(actual, route.goods().raw()))));
             buyerCash.merge(route.buyer(), -quote.budgetCost(actual), Math::addExact);
+            remainingOutput.merge(item, -actual, Math::addExact);
             remaining -= actual;
         }
         return new SourceOutlook(accepted, List.copyOf(sales.values()), orders);
