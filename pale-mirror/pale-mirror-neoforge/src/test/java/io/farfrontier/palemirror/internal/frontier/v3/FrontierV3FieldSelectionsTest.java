@@ -20,12 +20,16 @@ class FrontierV3FieldSelectionsTest {
         var demand = new FieldWorkRules.Demand(100, 0, 100, 3, 30, 0, 0, 0);
         var sessions = new FrontierV3FieldSelections.Sessions();
         try {
+            var delivered = new LinkedHashMap<SubjectId, FrontierV3FieldSelections.Choice>();
             var batch = new FrontierV3FieldSelections(List.of(
                     () -> new FrontierV3FieldSelections.Request(first, before, origin, demand, Set.of()),
-                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions, ignored -> { });
+                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions, choice -> assertNull(delivered.put(choice.request().actor(), choice)));
             assertTrue(batch.advance().isEmpty());
-            var result = batch.advance().orElseThrow();
-            var a = result.get(first); var b = result.get(second);
+            assertEquals(Set.of(first), delivered.keySet(), "the first worker receives a choice while the second still waits");
+            var a = delivered.remove(first);
+            assertEquals(2, batch.advance().orElseThrow().intValue());
+            assertEquals(Set.of(second), delivered.keySet(), "completion must not reissue an already consumed choice");
+            var b = delivered.get(second);
             var aCell = a.target().orElseThrow().cellId(); var bCell = b.target().orElseThrow().cellId();
             assertNotEquals(aCell, bCell, "workers prepared across separate CPU slices must receive distinct cells");
             var changed = before.planted(aCell);
@@ -35,7 +39,7 @@ class FrontierV3FieldSelectionsTest {
             assertFalse(b.current(before, origin.offset(2, 0, 0), true, Set.of()), "spatial selection cannot follow an old body origin");
             sessions.close();
             var stopped = new FrontierV3FieldSelections(List.of(() -> { throw new AssertionError("closed world cannot resume a queued preparation"); }), sessions, ignored -> { });
-            assertEquals(Map.of(), stopped.advance().orElseThrow());
+            assertEquals(0, stopped.advance().orElseThrow().intValue());
         } finally { sessions.close(); }
     }
 }

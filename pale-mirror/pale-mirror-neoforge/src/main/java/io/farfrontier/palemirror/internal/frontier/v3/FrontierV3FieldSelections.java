@@ -12,8 +12,8 @@ final class FrontierV3FieldSelections {
     static final class Sessions implements AutoCloseable {
         private final Map<SubjectId, FieldWorkRules> rules = new HashMap<>();
         private boolean closed;
-        synchronized Optional<Map<SubjectId, Choice>> advance(FrontierV3FieldSelections batch) {
-            return closed ? Optional.of(Map.of()) : batch.advance(rules);
+        synchronized Optional<Integer> advance(FrontierV3FieldSelections batch) {
+            return closed ? Optional.of(0) : batch.advance(rules);
         }
         @Override public synchronized void close() {
             closed = true; rules.values().forEach(FieldWorkRules::close); rules.clear();
@@ -45,16 +45,15 @@ final class FrontierV3FieldSelections {
     private final java.util.function.Consumer<Choice> computed;
     private final Map<SubjectId, List<FieldWorkRules.Cell>> projected = new HashMap<>();
     private final Map<SubjectId, Set<ResourceFieldLayout.CellId>> tentative = new HashMap<>();
-    private final Map<SubjectId, Choice> choices = new LinkedHashMap<>();
     private int next;
 
     FrontierV3FieldSelections(List<Supplier<Request>> requests, Sessions sessions, java.util.function.Consumer<Choice> computed) {
         this.requests = List.copyOf(requests); this.sessions = sessions; this.computed = Objects.requireNonNull(computed);
     }
-    Optional<Map<SubjectId, Choice>> advance() {
+    Optional<Integer> advance() {
         return sessions.advance(this);
     }
-    private Optional<Map<SubjectId, Choice>> advance(Map<SubjectId, FieldWorkRules> rules) {
+    private Optional<Integer> advance(Map<SubjectId, FieldWorkRules> rules) {
         if (next < requests.size()) {
             var request = requests.get(next++).get(); var cycle = request.cycle(); var site = cycle.siteId();
             var cells = projected.computeIfAbsent(site, ignored -> cycle.layout().cells().stream().map(cell -> {
@@ -71,8 +70,8 @@ final class FrontierV3FieldSelections {
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), occupied.size(),
                     (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(), selector.selectionReason());
-            choices.put(request.actor(), choice); computed.accept(choice);
+            computed.accept(choice);
         }
-        return next == requests.size() ? Optional.of(Map.copyOf(choices)) : Optional.empty();
+        return next == requests.size() ? Optional.of(next) : Optional.empty();
     }
 }

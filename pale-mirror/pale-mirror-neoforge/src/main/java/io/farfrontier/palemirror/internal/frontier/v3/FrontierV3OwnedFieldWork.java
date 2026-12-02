@@ -267,7 +267,10 @@ final class FrontierV3OwnedFieldWork {
         final FrontierV3FieldSelections.Sessions fieldRules = new FrontierV3FieldSelections.Sessions();
         final Map<SubjectId, FrontierV3FieldSelections.Choice> selections = new HashMap<>();
         final Map<SubjectId, CultivationJob> selectionJobs = new HashMap<>();
-        CompletableFuture<Map<SubjectId, FrontierV3FieldSelections.Choice>> selecting;
+        // At most one finite cohort can publish before the native owner drains it.
+        final java.util.concurrent.ConcurrentLinkedQueue<FrontierV3FieldSelections.Choice> computedSelections =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+        CompletableFuture<Integer> selecting;
         Set<SubjectId> selectingActors = Set.of();
         long selectionCohort;
         final Map<SubjectId, Long> selectionCohorts = new HashMap<>();
@@ -872,8 +875,15 @@ final class FrontierV3OwnedFieldWork {
     }
     private static void adoptSelections(Home home) {
         if (home.selecting != null && home.selecting.isDone()) {
-            home.selections.putAll(home.selecting.join()); home.selecting = null; home.selectingActors = Set.of();
-            home.selections.keySet().forEach(home::markReady);
+            home.selecting.join();
+            home.selecting = null;
+            home.selectingActors = Set.of();
+        }
+        FrontierV3FieldSelections.Choice choice;
+        while ((choice = home.computedSelections.poll()) != null) {
+            var actor = choice.request().actor();
+            home.selections.put(actor, choice);
+            home.markReady(actor);
         }
     }
     /** Continue admitted work from published readiness. No land survey, worker
@@ -1016,6 +1026,8 @@ final class FrontierV3OwnedFieldWork {
                     "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_COMPUTED", "CURRENT_COHORT", "cohort:" + cohort,
                     tick, state.revision(), "", Map.of("inputTick", tick, "actors", expected.size(),
                             "sinceRequestMicros", Math.max(0, System.nanoTime() - requestedNanos) / 1000));
+            home.computedSelections.add(choice);
+            home.currentReady.run();
         });
         environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
@@ -1054,7 +1066,7 @@ final class FrontierV3OwnedFieldWork {
     }
     void releaseNativeSources(ServerLevel level) {
         homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of()); home.equipment.values().forEach(executor -> executor.releaseNativeSources(level)); if(home.cargo!=null)home.cargo.releaseNativeSources(level);
-            home.fieldRules.close(); home.selections.clear(); home.selectionJobs.clear();});
+            home.fieldRules.close(); home.computedSelections.clear(); home.selections.clear(); home.selectionJobs.clear();});
     }
     private void retainSourceLeases(ServerLevel level, Home home, CultivationOwnerState current) {
         var retained = new HashSet<UUID>();
