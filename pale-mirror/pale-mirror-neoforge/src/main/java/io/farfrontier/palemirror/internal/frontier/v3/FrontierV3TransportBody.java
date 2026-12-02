@@ -69,7 +69,13 @@ final class FrontierV3TransportBody {
             var permission = GroupTravelCohesion.assess(job.group(), actor, positions.pointAt(actor), positions, handle.spacing.getOrDefault(actor, MovementPermission.allow()),
                     new GroupTravelPolicy(policy.formationSpacing(), policy.maxFormationStretch(), policy.ticksPerRouteEdge()), living, width, handle.routeGeometry);
             handle.spacing.put(actor, permission); if (!permission.allowed()) return Optional.empty(); pace = permission.pace();
-            hint = GroupFormation.routeHint(journey, actor); ordinal = job.group().goalOrdinal(); revision = job.group().revision();
+            // A port trip's final route may use only the cargo actor's envelope.
+            // Companions navigate to their public staging goal with their own
+            // profile rather than inheriting a low/wide animal's terminal path.
+            boolean portTrip = job.phase() == TransportJob.Phase.TO_SOURCE || job.phase() == TransportJob.Phase.TO_DESTINATION;
+            hint = portTrip && job.cargo().stream().noneMatch(permit -> permit.actor().equals(actor))
+                    ? List.of() : GroupFormation.routeHint(journey, actor);
+            ordinal = job.group().goalOrdinal(); revision = job.group().revision();
             }
         } else {
             var order = inventory(job, input).filter(value -> value.actorId().equals(actor)).orElse(null); if (order == null) return Optional.empty();

@@ -32,6 +32,11 @@ public final class GroupFormation {
     }
     static Map<SubjectId, SurfaceAnchor> stations(List<UnitGroup.Member> members, List<SurfaceAnchor> route, int cursor,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry, int spacing) {
+        return stations(members, route, cursor, ignored -> geometry, spacing, (member, point) -> true);
+    }
+    private static Map<SubjectId, SurfaceAnchor> stations(List<UnitGroup.Member> members, List<SurfaceAnchor> route, int cursor,
+            java.util.function.Function<UnitGroup.Member, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry> geometries,
+            int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> allowed) {
         if (members.isEmpty()) throw new IllegalArgumentException("formation needs current active participants");
         if (spacing < 2 || spacing > 16) throw new IllegalArgumentException("undeclared formation spacing");
         final int bodySpacing = spacing;
@@ -39,7 +44,9 @@ public final class GroupFormation {
         var result = new LinkedHashMap<SubjectId, SurfaceAnchor>();
         int index = cursor;
         for (var member : members) {
-            while (index >= 0 && (!separated(route.get(index), result.values(), bodySpacing) || !geometry.clearStation(route.get(index)))) index--;
+            var geometry = geometries.apply(member);
+            while (index >= 0 && (!separated(route.get(index), result.values(), bodySpacing)
+                    || !geometry.clearStation(route.get(index)) || !allowed.test(member, route.get(index)))) index--;
             SurfaceAnchor station;
             if (index >= 0) station = route.get(index);
             else {
@@ -49,7 +56,8 @@ public final class GroupFormation {
                 queue.add(route.get(cursor)); seen.add(route.get(cursor)); station = null;
                 while (!queue.isEmpty() && seen.size() <= GroupRendezvous.MAX_VISITED) {
                     var candidate = queue.removeFirst();
-                    if (geometry.clearStation(candidate) && separated(candidate, result.values(), bodySpacing)) { station = candidate; break; }
+                    if (geometry.clearStation(candidate) && allowed.test(member, candidate)
+                            && separated(candidate, result.values(), bodySpacing)) { station = candidate; break; }
                     for (int[] offset : List.of(new int[]{0,-1}, new int[]{-1,0}, new int[]{1,0}, new int[]{0,1})) {
                         for (var next : geometry.surfacesAt(candidate.x() + offset[0], candidate.z() + offset[1])) {
                             if (geometry.bounds().contains(next.support()) && !geometry.blocked(next)
@@ -74,6 +82,20 @@ public final class GroupFormation {
             KnownPedestrianRouteKnowledge knowledge, int spacing) {
         return stations(members, List.of(destination), 0, knowledge, spacing);
     }
+    /** Group arrival is public staging. Only the inventory actor subsequently
+     * approaches the exact port; companions need their own legal waiting places. */
+    public static Map<SubjectId, SurfaceAnchor> atStaging(List<UnitGroup.Member> members, SurfaceAnchor exterior,
+            KnownPedestrianRouteKnowledge knowledge, int spacing,
+            java.util.function.Function<UnitGroup.Member, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profiles,
+            java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> publicParking) {
+        return atStaging(members, exterior, member -> knowledge.forProfile(profiles.apply(member)).geometry(),
+                knowledge.formationSpacing(spacing), publicParking);
+    }
+    static Map<SubjectId, SurfaceAnchor> atStaging(List<UnitGroup.Member> members, SurfaceAnchor exterior,
+            java.util.function.Function<UnitGroup.Member, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry> geometries,
+            int spacing, java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> publicParking) {
+        return stations(members, List.of(exterior), 0, geometries, spacing, publicParking);
+    }
     /** A distant forecast has no incoming cell path to form a column on. Prepare
      * only the real terminal approach; searching outwards from its end reverses
      * directed access and can miss the companion's reachable waiting station. */
@@ -84,15 +106,23 @@ public final class GroupFormation {
     }
     static Map<SubjectId, SurfaceAnchor> atApproach(List<UnitGroup.Member> members, SurfaceAnchor exterior,
             SurfaceAnchor destination, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry, int spacing) {
+        var route = terminalRoute(exterior, destination, geometry);
+        return stations(members, route, route.size() - 1, geometry, spacing);
+    }
+    public static List<SurfaceAnchor> terminalRoute(SurfaceAnchor exterior, SurfaceAnchor destination,
+            KnownPedestrianRouteKnowledge carrier) {
+        return terminalRoute(exterior, destination, carrier.geometry());
+    }
+    static List<SurfaceAnchor> terminalRoute(SurfaceAnchor exterior, SurfaceAnchor destination,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry) {
         int minX = Math.max(geometry.bounds().minX(), Math.min(exterior.x(), destination.x()) - 16);
         int minZ = Math.max(geometry.bounds().minZ(), Math.min(exterior.z(), destination.z()) - 16);
         int maxX = Math.min(geometry.bounds().maxXExclusive(), Math.max(exterior.x(), destination.x()) + 17);
         int maxZ = Math.min(geometry.bounds().maxZExclusive(), Math.max(exterior.z(), destination.z()) + 17);
         var local = new io.farfrontier.palemirror.frontier.v3.model.navigation.BoundedPedestrianGeometry(geometry,
                 new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(minX, minZ, maxX - minX, maxZ - minZ));
-        var route = KnownPedestrianNavigation.plannedToAny(
+        return KnownPedestrianNavigation.plannedToAny(
                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(local, exterior, List.of(destination)));
-        return stations(members, route, route.size() - 1, geometry, spacing);
     }
     public static UnitGroup.Journey first(UnitGroup group, SurfaceAnchor destination, List<SurfaceAnchor> route, KnownPedestrianRouteKnowledge knowledge, int spacing) {
         return first(group.members(), destination, route, knowledge, spacing);

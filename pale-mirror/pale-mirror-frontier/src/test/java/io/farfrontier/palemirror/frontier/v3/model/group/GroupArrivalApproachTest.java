@@ -47,6 +47,41 @@ class GroupArrivalApproachTest {
             }
         };
     }
+    @Test void wideLowCarrierCanUseItsPortWhileTheTallGuideWaitsOutside() {
+        var mission = new SubjectId("transport:low-port");
+        var carrier = new UnitGroup.Member(new SubjectId("actor:pack/test"), UnitGroup.Role.CARRIER, ActorActivityKind.GROUP_MEMBER, mission);
+        var guide = new UnitGroup.Member(new SubjectId("resident:test"), UnitGroup.Role.GUIDE, ActorActivityKind.GROUP_MEMBER, mission);
+        var members = List.of(carrier, guide);
+        var outside = SurfaceAnchor.at(0, 64, 0); var port = SurfaceAnchor.at(10, 64, 0);
+        var pack = lowPort(UnitNavigationProfile.DONKEY); var person = lowPort(UnitNavigationProfile.VILLAGER);
+        var composite = lowPort(UnitNavigationProfile.enclosing(List.of(UnitNavigationProfile.DONKEY, UnitNavigationProfile.VILLAGER)));
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> GroupFormation.atApproach(members, outside, port, composite, 3));
+        assertEquals(port, GroupFormation.terminalRoute(outside, port, pack).getLast());
+        var stations = GroupFormation.atStaging(members, outside, member -> member.equals(carrier) ? pack : person, 2,
+                (member, point) -> point.x() != 2);
+        assertEquals(2, new HashSet<>(stations.values()).size());
+        assertNotEquals(port, stations.get(carrier.actorId()));
+        assertTrue(pack.clearStation(stations.get(carrier.actorId())));
+        assertTrue(person.clearStation(stations.get(guide.actorId())));
+        assertEquals(3, stations.get(guide.actorId()).x(), "the first clear separated point is a service throat, not public parking");
+        assertEquals(1, GroupFormation.atStaging(List.of(carrier), outside, member -> pack, 2,
+                (member, point) -> point.x() > 0).get(carrier.actorId()).x(), "the seed itself must obey the public-space rule");
+        assertEquals(stations.get(guide.actorId()), KnownPedestrianNavigation.plannedToAny(
+                PedestrianRouteRequest.of(person, outside, stations.get(guide.actorId()))).getLast());
+    }
+    private static PedestrianRouteGeometry lowPort(UnitNavigationProfile profile) {
+        return new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-2, -2, 16, 5); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean supportColumnKnown(int x, int z) { return true; }
+            public boolean blocked(SurfaceAnchor at) {
+                return at.z() != 0 || at.x() < 0 || at.x() > 10 || at.x() >= 4 && profile.height() > 1.5;
+            }
+            public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
+                return !blocked(from) && !blocked(to) && to.x() == from.x() + 1;
+            }
+        };
+    }
     @Test void arrivalUsesIncomingAccessWithoutReversingOrInventingTraversal() {
         var mission = new SubjectId("transport:directed-arrival");
         var carrier = new UnitGroup.Member(new SubjectId("actor:pack/test"), UnitGroup.Role.CARRIER, ActorActivityKind.GROUP_MEMBER, mission);

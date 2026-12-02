@@ -213,6 +213,16 @@ final class FrontierV3OwnedGroupTradePlanning {
         choice.asset().ifPresent(value -> profiles.add(choice.home().assets().get(value.actorId()).body().location().navigationProfile()));
         return UnitNavigationProfile.enclosing(profiles);
     }
+    private static UnitNavigationProfile memberProfile(Candidate choice, SubjectId actor) {
+        if (choice.asset().filter(value -> value.actorId().equals(actor)).isPresent())
+            return choice.home().assets().get(actor).body().location().navigationProfile();
+        return choice.crew().stream().filter(person -> person.authority().owner().subject().equals(actor)).findFirst()
+                .orElseThrow().body().location().navigationProfile();
+    }
+    private static UnitNavigationProfile carrierProfile(Candidate choice) {
+        // Without an animal the load is shared by the actual human carriers.
+        return choice.asset().map(asset -> memberProfile(choice, asset.actorId())).orElseGet(() -> groupProfile(choice));
+    }
     private record ProvisioningFacts(Map<SubjectId, List<ActorItemSlot.Pocket>> free,
             List<ExpeditionProvisioning.Member> roster, int foodAvailable) { }
     private static ProvisioningFacts crewFacts(Input input, Candidate choice, int foodAvailable) {
@@ -501,7 +511,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 gate = "OUTWARD_ROUTE";
                 SurfaceAnchor point;
                 try { point = estimateLeg(
-                        () -> knowledge.estimateToAny(homePoint, sourcePoints), homePoint, sourcePoints).destination(); }
+                        () -> knowledge.forProfile(carrierProfile(choice)).estimateToAny(homePoint, sourcePoints), homePoint, sourcePoints).destination(); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     if (awaitRoute(wait)) return Optional.empty();
                     nextSource(); return empty();
@@ -587,8 +597,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             return funded;
         }
         private List<SurfaceAnchor> contacts(ResourceStockGenesis.Source storage) {
+            var carrier = knowledge.forProfile(carrierProfile(candidates.get(candidate)));
             return new ArrayList<>(StorageInteractionStations.potential(storage.surface().position(),
-                    storage.container().storage().orElseThrow().endpoint().station()).stream().filter(this::supported).toList());
+                    storage.container().storage().orElseThrow().endpoint().station()).stream()
+                    .filter(point -> carrier.surfacesAt(point.x(), point.z()).contains(point) && carrier.clearStation(point)).toList());
         }
         private List<UnitGroup.Member> formation(Candidate choice) {
             var actors = new ArrayList<SubjectId>(); choice.asset().ifPresent(asset -> actors.add(asset.actorId()));
@@ -599,8 +611,11 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private void validateArrival(Candidate choice, ShipmentEndpoint endpoint) {
             gate = "LOCAL_TERMINAL_APPROACH";
-            GroupFormation.atApproach(formation(choice), ShipmentEndpointComposition.exteriorApproach(geometry, endpoint),
-                    endpoint.station(), knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
+            var exterior = ShipmentEndpointComposition.exteriorApproach(geometry, endpoint);
+            GroupFormation.terminalRoute(exterior, endpoint.station(), knowledge.forProfile(carrierProfile(choice)));
+            GroupFormation.atStaging(formation(choice), exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry),
+                    geometry.bootstrap().ruleset().expedition().formationSpacing(), member -> memberProfile(choice, member.actorId()),
+                    (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry, memberProfile(choice, member.actorId()), point));
         }
         private boolean awaitRoute(KnownPedestrianNavigation.RouteUnavailable wait) {
             routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");
@@ -645,7 +660,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             var endpoint = receiver.container().storage().orElseThrow().endpoint().withStation(selectedPath.receiving().station());
             var homePoint = asset.map(TransportAsset::homeStation).orElse(selectedPath.home());
             knowledge = journey(choice, Optional.of(homePoint), pickup, endpoint);
-            if (!supported(homePoint) || !supported(pickup.station()) || !supported(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
+            var carrier = knowledge.forProfile(carrierProfile(choice));
+            if (!supported(homePoint) || !carrier.clearStation(pickup.station()) || !carrier.clearStation(endpoint.station())) return refuse("CONTACT_UNAVAILABLE");
             validateArrival(choice, pickup); validateArrival(choice, endpoint);
             var merchandise = seller.stock().resources();
             var account = FungibleResourceCustodySupport.accountsAt(merchandise, pickup.custody()).stream()
@@ -654,10 +670,12 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (!choice.prospective() && available == 0) return refuse("NO_SOURCE_STOCK");
             sourceAccount = account == null ? null : account.id();
             long approach = estimateLeg(
-                    () -> confirmContact(journey(choice, Optional.of(homePoint), pickup), homePoint, selectedPath.pickupContacts(), pickup.station()), homePoint, List.of(pickup.station())).estimatedEdges();
+                    () -> confirmContact(journey(choice, Optional.of(homePoint), pickup).forProfile(carrierProfile(choice)), homePoint,
+                            selectedPath.pickupContacts(), pickup.station()), homePoint, List.of(pickup.station())).estimatedEdges();
             long delivery = geographicEstimate(pickup.station(), List.of(endpoint.station())).estimatedEdges();
             long returning = estimateLeg(
-                    () -> knowledge.estimateBetween(endpoint.station(), homePoint), endpoint.station(), List.of(homePoint)).estimatedEdges();
+                    () -> knowledge.forProfile(carrierProfile(choice)).estimateBetween(endpoint.station(), homePoint),
+                    endpoint.station(), List.of(homePoint)).estimatedEdges();
             return prepare(choice, homePoint, endpoint, Math.addExact(approach, delivery), returning);
         }
         private static PedestrianRouteEstimate confirmContact(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor start,

@@ -53,26 +53,30 @@ final class FrontierV3OwnedTransportPlanning {
                 knowledge = KnownPedestrianRouteKnowledge.forJourney(geometry, passages).forProfile(profile);
             }
             var destination = TransportReview.target(job); var living = job.group().members().stream().filter(member -> members.get(member.actorId()).authority().alive()).toList();
-            var departure = living.stream().filter(member -> knowledge.clearStation(origins.get(member.actorId())))
+            var departure = living.stream().filter(member -> knowledge.forProfile(members.get(member.actorId()).body().body().location().navigationProfile())
+                            .clearStation(origins.get(member.actorId())))
                     .max(Comparator.comparingLong((UnitGroup.Member member) -> distance(origins.get(member.actorId()), destination)).thenComparing(UnitGroup.Member::actorId)).orElse(null);
             if (departure == null) { reason = "NO_CLEAR_DEPARTURE"; return Optional.of(Step.NO_ROUTE); }
-            var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(destination),
+            var cargo = job.allCargo().stream().filter(permit -> permit.pickup().station().equals(destination)
+                    || permit.receiving().station().equals(destination)).findFirst();
+            var endpoint = cargo.map(permit -> permit.pickup().station().equals(destination) ? permit.pickup() : permit.receiving());
+            var exterior = endpoint.map(value -> ShipmentEndpointComposition.exteriorApproach(geometry, value)).orElse(destination);
+            var order = new MovementOrder(job.id(), departure.actorId(), job.group().goalOrdinal() + 1, job.group().revision() + 1, List.of(exterior),
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
             try {
                 var origin = origins.get(departure.actorId());
-                if (!FrontierV3GeographicTravel.localContacts(origin, List.of(destination))) {
+                if (!FrontierV3GeographicTravel.localContacts(origin, List.of(exterior)) || !knowledge.clearStation(origin)) {
                     gate = "GEOGRAPHIC_FORECAST";
                     var body = members.get(departure.actorId()).body(); var contact = body.body().location().contact();
                     var from = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(contact.x(), contact.feetY(), contact.z());
-                    var endpoint = job.allCargo().stream().flatMap(permit -> java.util.stream.Stream.of(permit.pickup(), permit.receiving()))
-                            .filter(value -> value.station().equals(destination)).findFirst();
-                    var exterior = endpoint.map(value -> ShipmentEndpointComposition.exteriorApproach(geometry, value)).orElse(destination);
                     var estimate = geography.estimate(from, List.of(exterior), geographicRead);
-                    gate = "DESTINATION_FORMATION";
+                    gate = "STAGING_FORMATION";
                     int spacing = geometry.bootstrap().ruleset().expedition().formationSpacing();
-                    var stations = endpoint.map(value -> GroupFormation.atApproach(living,
-                            exterior, destination, knowledge, spacing))
-                            .orElseGet(() -> GroupFormation.atDestination(living, destination, knowledge, spacing));
+                    var stations = endpoint.isPresent() ? GroupFormation.atStaging(living, exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry), spacing,
+                            member -> members.get(member.actorId()).body().body().location().navigationProfile(),
+                            (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry,
+                                    members.get(member.actorId()).body().body().location().navigationProfile(), point))
+                            : GroupFormation.atDestination(living, destination, knowledge, spacing);
                     var journey = UnitGroup.Journey.geographic(destination, estimate.corridor(), stations);
                     var points = new ArrayList<>(stations.values()); points.addAll(origins.values());
                     gate = "READY_GEOGRAPHIC";
@@ -80,6 +84,23 @@ final class FrontierV3OwnedTransportPlanning {
                 }
                 gate = "LOCAL_ROUTE";
                 var route = knowledge.plannedSegment(origin, order);
+                if (endpoint.isPresent() && route.getLast().equals(exterior)) {
+                    // The shared street leg ends outside. Only the actual cargo
+                    // actor needs a path into its port. Keep the semantic route
+                    // end for terminal-segment accounting; stations remain public.
+                    gate = "CARRIER_TERMINAL_APPROACH";
+                    var carrier = knowledge.forProfile(members.get(cargo.orElseThrow().actor()).body().body().location().navigationProfile());
+                    var terminal = GroupFormation.terminalRoute(exterior, destination, carrier);
+                    var combined = new ArrayList<>(route); combined.addAll(terminal.subList(1, terminal.size()));
+                    gate = "STAGING_FORMATION";
+                    var stations = GroupFormation.atStaging(living, exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry),
+                            geometry.bootstrap().ruleset().expedition().formationSpacing(),
+                            member -> members.get(member.actorId()).body().body().location().navigationProfile(),
+                            (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry,
+                                    members.get(member.actorId()).body().body().location().navigationProfile(), point));
+                    return Optional.of(new Step(Optional.of(new UnitGroup.Journey(destination, combined, combined.size() - 1, stations)),
+                            KnownPedestrianRouteKnowledge.geometryFootprint(combined, profile.footprintRadius() + 3)));
+                }
                 var journey = GroupFormation.first(living, destination, route, knowledge, geometry.bootstrap().ruleset().expedition().formationSpacing());
                 return Optional.of(new Step(Optional.of(journey), KnownPedestrianRouteKnowledge.geometryFootprint(journey.route(), profile.footprintRadius() + 3)));
             } catch (FrontierV3GeographicTravel.Waiting wait) {

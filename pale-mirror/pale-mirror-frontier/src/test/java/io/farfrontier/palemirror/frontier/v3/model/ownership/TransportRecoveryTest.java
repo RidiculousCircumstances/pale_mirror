@@ -101,6 +101,18 @@ class TransportRecoveryTest {
         home = home.apply(new ResourceCargoChange.Import(home.owner(), op(OwnerOperationId.Kind.CARGO_IMPORT, 1), permit, source.cargo().entry(OWNER, permit.delivery()).parcel().orElseThrow()));
         source = source.apply(new ResourceCargoChange.Acknowledge(source.owner(), op(OwnerOperationId.Kind.CARGO_ACKNOWLEDGE, 1), permit));
         stocks.put(source.owner(), source); stocks.put(home.owner(), home);
+        var stagedJourney = new io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup.Journey(END,
+                List.of(ZERO, STEP, END), 2, Map.of(PACK, ZERO, GUIDE, STEP));
+        var stagingProbe = f.state.working(offer.phase(TransportJob.Phase.TO_DESTINATION).journey(offer.group().start(1, stagedJourney)), Optional.empty());
+        var outside = f.input(Map.of(PACK, ZERO, GUIDE, STEP), Optional.empty());
+        var stagedInput = new TransportReview.Input(outside.members(), stocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), 10);
+        stagingProbe = step(stagingProbe, stagedInput);
+        assertEquals(TransportJob.Phase.PLACE, stagingProbe.job().orElseThrow().phase());
+        stagingProbe = step(stagingProbe, stagedInput);
+        assertTrue(stagingProbe.resource().isEmpty(), "public staging cannot authorize unloading before the actual carrier reaches its exact port");
+        assertEquals(offer.cargo(), stagingProbe.job().orElseThrow().cargo());
+        stagingProbe = step(stagingProbe, input(f, stocks, TransportReview.Inventory.waiting(), Optional.empty(), Optional.empty(), Optional.empty()));
+        assertInstanceOf(ResourceStockChange.Borrow.class, stagingProbe.resource().orElseThrow());
         var active = offer.group().start(1, new io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup.Journey(END, List.of(ZERO, STEP, END), 2, Map.of(PACK, END, GUIDE, STEP)));
         var state = f.state.working(offer.phase(TransportJob.Phase.TO_DESTINATION).journey(active), Optional.empty());
         var receiver = new ShipmentEndpoint.Storage(HOME, overflow, STEP, Optional.empty(), STEP);
