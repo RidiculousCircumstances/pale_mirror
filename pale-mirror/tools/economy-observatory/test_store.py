@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from store import Store
+from food_balance import capture, compare
 
 class Observations(unittest.TestCase):
     def setUp(self):
@@ -14,6 +15,26 @@ class Observations(unittest.TestCase):
         return dict(id='snapshot:'+str(revision),kind='snapshot',tick=tick,revision=revision,status='ACTIVE',settlements=[],stocks=[])
     def sale(self):
         return dict(id='accepted-1',kind='sale',tick=99,revision=1,seller='a',buyer='b',item='minecraft:bread',quantity=3,goodsUnitRaw=2500000,deliveryUnitRaw=500000)
+    def test_material_balance_survives_a_skipped_snapshot_but_fences_uncertain_receipts(self):
+        town = dict(id='b', name='River', residents=2, productionPlanSequence=1,
+                    foodOutlook=dict(asOfTick=100, horizonTicks=10, plannedHarvest=0,
+                                     plannedBake=0, householdNeed=4))
+        opening = dict(self.sample(), settlements=[town])
+        self.store.ingest(self.batch([opening]))
+        with self.store.connect() as db:
+            baseline = capture(db, 'world')
+        def gap(reason, tick):
+            return dict(id=reason, kind='gap', tick=tick, revision=2, reason=reason)
+        self.store.ingest(self.batch([gap('snapshot_skipped', 104), dict(self.sale(), tick=105),
+                                      self.sample(110, 3)]))
+        with self.store.connect() as db:
+            row, = compare(db, baseline)
+            self.assertEqual(('COMPLETE', 3), (row['status'], row['settledFood'][0]['units']))
+        self.store.ingest(self.batch([gap('observer_overrun', 108)]))
+        with self.store.connect() as db:
+            row, = compare(db, baseline)
+            self.assertEqual(('GAP', 'observer_overrun'), (row['status'], row['reason']))
+
     def test_replay_after_commit_and_process_restart_is_not_a_second_sale(self):
         batch=self.batch([self.sample(),self.sale()]);self.store.ingest(batch);self.store.ingest(batch)
         self.store=Store(self.store.path);self.store.ingest(batch)

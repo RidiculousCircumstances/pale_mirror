@@ -24,6 +24,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
     private final ArrayBlockingQueue<Object> events = new ArrayBlockingQueue<>(128);
     private final AtomicReference<Cut> pending = new AtomicReference<>();
     private final AtomicLong dropped = new AtomicLong();
+    private final AtomicLong skippedSnapshots = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutorService writer;
     private final FrontierV3TerrainAtlas atlas;
@@ -53,7 +54,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
         try (var span = io.farfrontier.palemirror.frontier.v3.kernel.FrontierExecutionMetrics.safelyBegin(host.metrics(),
                 io.farfrontier.palemirror.frontier.v3.kernel.FrontierExecutionMetrics.Stage.PHYSICAL, "observatory-capture", "world")) { capture(tick); }
         catch (RuntimeException error) {
-            capturing.clear(); nextTick = tick + 100; dropped.incrementAndGet();
+            capturing.clear(); nextTick = tick + 100; skippedSnapshots.incrementAndGet();
             PaleMirrorMod.LOGGER.warn("PMV3_OBSERVATORY capture failed", error);
         }
     }
@@ -88,7 +89,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
         capturing.add(new FrontierV3OwnerEconomyProjection.Home(home.id(), home.displayName(), home.anchor().x(), home.anchor().y(), home.anchor().z(), cut, transport, positions, hot,
                 plan.map(SettlementProductionPlan::sequence).orElse(0L), outlook));
         if (capturing.size() == homes.size()) {
-            if (pending.getAndSet(new Cut(capturing, tick)) != null) dropped.incrementAndGet();
+            if (pending.getAndSet(new Cut(capturing, tick)) != null) skippedSnapshots.incrementAndGet();
             capturing.clear(); nextTick = tick + 100;
         }
     }
@@ -131,7 +132,7 @@ public final class FrontierV3Observatory implements AutoCloseable {
             for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).limit(129).toList()) {
                 try { bytes += Files.size(path); count++; } catch (NoSuchFileException collected) { /* Collector already committed it. */ }
             }
-            if (count >= 128 || bytes >= 56L * 1024 * 1024) { if (cut != null) dropped.incrementAndGet(); return; }
+            if (count >= 128 || bytes >= 56L * 1024 * 1024) { if (cut != null) skippedSnapshots.incrementAndGet(); return; }
         }
         var records = new ArrayList<Map<String, Object>>(); Object event;
         while ((event = events.poll()) != null) {
@@ -142,6 +143,8 @@ public final class FrontierV3Observatory implements AutoCloseable {
         }
         long id = sequence = Math.max(sequence + 1, System.currentTimeMillis());
         if (first) { records.add(row("id", "session:" + session, "kind", "gap", "tick", lastCut.tick(), "revision", id, "reason", "observer_session_start_no_history_backfill")); first = false; }
+        long missedCuts = skippedSnapshots.getAndSet(0);
+        if (missedCuts > 0) records.add(row("id", "snapshot-gap:" + session + ":" + id, "kind", "gap", "tick", observedTick, "revision", id, "reason", "snapshot_skipped", "dropped", missedCuts));
         long missing = dropped.getAndSet(0);
         if (missing > 0) records.add(row("id", "gap:" + session + ":" + id, "kind", "gap", "tick", observedTick, "revision", id, "reason", "observer_overrun", "dropped", missing));
         if (cut != null || stopped) records.add(FrontierV3OwnerEconomyProjection.snapshot(lastCut.homes(), host.bootstrap().bounds(), id, lastCut.tick(), stopped ? "STOPPED" : "REGISTERED"));

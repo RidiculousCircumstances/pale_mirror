@@ -38,7 +38,10 @@ def compare(db, baseline):
         if start < max(head['first_tick'], head['last_tick'] - 30 * 24000):
             row['status'] = 'OUTSIDE_RETENTION'
             continue
-        gap = db.execute('SELECT reason FROM gaps WHERE world=? AND tick BETWEEN ? AND ? LIMIT 1', (world, start, end)).fetchone()
+        # The baseline already contains the accepted forecast. Subsequent
+        # stock snapshots are independent of confirmed material and cash flows.
+        gap = db.execute("""SELECT reason FROM gaps WHERE world=? AND tick BETWEEN ? AND ?
+                            AND reason != 'snapshot_skipped' LIMIT 1""", (world, start, end)).fetchone()
         if gap:
             row.update(status='GAP', reason=gap[0])
             continue
