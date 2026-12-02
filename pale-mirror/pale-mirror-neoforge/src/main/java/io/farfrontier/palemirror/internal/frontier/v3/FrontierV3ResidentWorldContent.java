@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -38,9 +39,36 @@ final class FrontierV3ResidentWorldContent {
         if (!bootstrap.hive().seedNests().isEmpty() || !bootstrap.hive().bioforms().isEmpty())
             throw new IllegalArgumentException("resident-only world cannot declare an active hive");
         geometry = FrontierWorldState.initial(bootstrap, genesis.forest());
-        if (!observation.equals(NavigationGeometryState.empty()))
-            geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(observation));
+        var catalog = observation;
+        if (bootstrap.terrain().surveyedTerrain().isPresent())
+            catalog = registerSurveyDefinitions(catalog, bootstrap.terrain().surveyedTerrain().orElseThrow().data());
+        for (var survey : observation.surveys().values()) catalog = registerSurveyDefinitions(catalog, survey);
+        if (!catalog.equals(NavigationGeometryState.empty()))
+            geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(catalog));
         fabric = RegionalBlockMap.copyOf(FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells());
+    }
+    /** Blueprint overlays reconstruct future blocks by state, even with no loaded chunks.
+     * Ask the native declaration reader for those states; a shape observed only at
+     * one position cannot become a global rule. Existing explicit unknowns win. */
+    private static NavigationGeometryState registerSurveyDefinitions(NavigationGeometryState prior, SurveyedTerrain survey) {
+        var definitions = prior.definitions();
+        if (definitions.size() == NavigationGeometryState.MAX_DEFINITIONS || definitions.keySet().containsAll(survey.states()))
+            return prior;
+        var expanded = new HashMap<>(definitions);
+        for (var cell : survey.palette()) {
+            var descriptor = cell.observedState().orElse(null);
+            if (descriptor == null || expanded.containsKey(descriptor)) continue;
+            var nativeState = FrontierV3BlockStates.resolve(descriptor);
+            var declaration = FrontierV3NavigationShapes.declared(nativeState, new BlockPosition(0, 64, 0),
+                    survey.maxY() - survey.minY(), survey.minY());
+            expanded.put(descriptor, declaration);
+            if (expanded.size() == NavigationGeometryState.MAX_DEFINITIONS) break;
+        }
+        return new NavigationGeometryState(Math.incrementExact(prior.revision()), prior.cells(), expanded, prior.surveys(), prior.passages());
+    }
+
+    private static NavigationGeometryState addSurvey(NavigationGeometryState prior, SurveyedTerrain survey) {
+        return registerSurveyDefinitions(prior.surveyed(survey), survey);
     }
     FrontierWorldState geometry() { return geometry; }
     Optional<java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(Region region, boolean ground) {
@@ -61,7 +89,7 @@ final class FrontierV3ResidentWorldContent {
         var added = new HashSet<Region>();
         for (var entry : surveys.entrySet()) {
             if (!projectedSurveys.containsKey(entry.getKey())) {
-                next = next.surveyed(entry.getValue());
+                next = addSurvey(next, entry.getValue());
                 added.addAll(entry.getValue().tiles().keySet());
             }
         }
@@ -128,7 +156,7 @@ final class FrontierV3ResidentWorldContent {
                 column -> presentationReady(level, column), survey -> {
                     // Admission checked this exact complete column against the
                     // immutable bounds. Do not rescan every prior atlas/cell here.
-                    var next = geometry.navigationGeometry().surveyed(survey);
+                    var next = addSurvey(geometry.navigationGeometry(), survey);
                     geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(next));
                     FrontierV3ResidentNavigation.coverageObserved(environment, survey.tiles().keySet());
                     var region = survey.tiles().keySet().iterator().next();
