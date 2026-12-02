@@ -121,7 +121,8 @@ final class FrontierV3OwnedTrade {
                             .flatMap(value -> value.state().stream()).toList(), destination.sources,
                         bindings.homeEquipment(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList(),
                         bindings.logistics().get(owner.owner.subject()).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of()),
-                        packHome.orElseThrow(), level.getGameTime()), level.getGameTime());
+                        packHome.orElseThrow(), level.getGameTime(), bindings.economies().get(owner.owner.subject())
+                                .currentProductionAssessment().map(OwnedProductionDemand.Result::valuation)), level.getGameTime());
                 var before = owner.exportDemands; owner.exportDemands = staging.demands(level.getGameTime());
                 if (!before.equals(owner.exportDemands)) { bindings.staffingReady(owner.owner.subject()); ready.run(); }
                 var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -285,7 +286,7 @@ final class FrontierV3OwnedTrade {
                         var offers = priceSnapshots.stream().flatMap(snapshot -> snapshot.get().stream()).toList();
                         // The economic owner selects the portfolio. A quote may
                         // update prices, but cannot secretly select a second one.
-                        var indicative = TradeQuotePlanning.indicativeExpenses(bootstrap, state, finance, needs.supply(), sellerQuotes, tick);
+                        var indicative = TradeQuotePlanning.indicativeExpenses(bootstrap, state, finance, needs, sellerQuotes, tick);
                         var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs,
                                 offers, Map.copyOf(peers), indicative, input.anticipatedPurchases(), tick);
                         if (ActivityTrace.enabled(scope)) {
@@ -383,6 +384,10 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
+            var breadCost = assessment.valuation().opportunities().get(FoodCatalog.BREAD);
+            if (breadCost != null) result.addProperty("breadLocalUnitCostRaw", breadCost.raw());
+            var breadQuote = state.participant().prices().get(FoodCatalog.BREAD);
+            if (breadQuote != null) result.addProperty("breadAskRaw", breadQuote.ask().raw());
             result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(assessment.sourceCapacity()));
             var orders = new com.google.gson.JsonArray();
             for (var sale : assessment.exportOrders()) {

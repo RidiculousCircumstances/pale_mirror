@@ -17,7 +17,8 @@ final class FrontierV3OwnedExportStaging {
     private static final Set<ResourceStorageRole> STORES = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
     record Input(FrontierWorldState geometry, TradeOwnerState seller, ResourceStockState stock,
             FinanceOwnerState finance, List<TradeOwnerState> peers, Map<SubjectId, ResourceStockGenesis.Source> stores,
-            List<ExactEquipmentState> equipment, List<LogisticsJob> jobs, SurfaceAnchor packHome, long tick) {
+            List<ExactEquipmentState> equipment, List<LogisticsJob> jobs, SurfaceAnchor packHome, long tick,
+            Optional<GoodsProductionPricing.Assessment> valuation) {
         Input { peers = List.copyOf(peers); stores = Map.copyOf(stores); equipment = List.copyOf(equipment); jobs = List.copyOf(jobs); }
     }
     record Result(Optional<Plan> plan) { }
@@ -96,7 +97,7 @@ final class FrontierV3OwnedExportStaging {
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
         var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
                 .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
-        var replacement = GoodsParticipantPricing.ask(input.seller().participant(), commodity);
+        var replacement = GoodsTransportValuation.replacement(input.seller().participant(), commodity, input.valuation());
         var expense = GoodsTransportValuation.estimate(life, food, replacement, ticks, 1);
         long cost = Math.addExact(expense.resourceExpense().raw(), Math.multiplyExact(expense.workerTicks(),
                 rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick()));

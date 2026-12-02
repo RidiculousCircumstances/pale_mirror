@@ -8,6 +8,14 @@ import java.util.*;
 /** Shared commercial valuation of provisioning facts. No cash, cargo or route authority. */
 public final class GoodsTransportValuation {
     private GoodsTransportValuation() { }
+    /** Value consumed supplies at the organizer's assessed unit cost. A selling
+     * limit can include scarcity or a merchant margin; it is not a production cost. */
+    public static FixedScalar replacement(GoodsParticipant organizer, GoodsTradeRules.Commodity ration,
+            Optional<GoodsProductionPricing.Assessment> assessment) {
+        return assessment.map(value -> value.opportunities().get(ration.itemKind())).filter(value -> value.raw() > 0)
+                .orElseGet(() -> Optional.ofNullable(organizer.prices().get(ration.itemKind()))
+                        .map(quote -> quote.reference()).orElse(ration.minimumSellPrice()));
+    }
     public static DeliveryCost estimate(FrontierWorldState state, GoodsParticipant organizer, long duration, int workers, long now) {
         var life = state.bootstrap().ruleset().residentLife();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();

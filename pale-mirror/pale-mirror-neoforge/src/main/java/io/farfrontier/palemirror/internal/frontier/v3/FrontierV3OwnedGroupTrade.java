@@ -160,8 +160,15 @@ final class FrontierV3OwnedGroupTrade {
             // Only speculative single-person studies can be filtered here.
             boolean minimumProspectiveRation = !people.isEmpty() && (minimumFood == 0
                     || resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()) >= minimumFood);
+            var organizer = bindings.trades().get(dispatcher);
+            if (organizer == null || organizer.state().isEmpty()) continue;
+            var party = organizer.state().orElseThrow().participant();
+            var ration = rules.goodsTrade().policies().get(party.policy()).stream()
+                    .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
+            var assessment = bindings.economies().get(dispatcher).currentProductionAssessment();
+            var replacement = GoodsTransportValuation.replacement(party, ration, assessment.map(OwnedProductionDemand.Result::valuation));
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    minimumProspectiveRation, bindings.economies().get(handle.owner.subject()).independentFoodSupply()));
+                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply()));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())

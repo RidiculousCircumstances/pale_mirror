@@ -30,8 +30,8 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
             List<Participant> people, Map<SubjectId, Participant> assets,
-            boolean minimumProspectiveRation, IndependentFoodSupply independentFoodSupply) {
-        Home { Objects.requireNonNull(independentFoodSupply); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
+            boolean minimumProspectiveRation, FixedScalar rationReplacement, IndependentFoodSupply independentFoodSupply) {
+        Home { Objects.requireNonNull(rationReplacement); Objects.requireNonNull(independentFoodSupply); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
             FinanceOwnerState finance, FrontierV3OwnedManufacturing.Input manufacturing, List<FrontierV3OwnedTrade.Seller> sellers, long tick, List<Home> homes, long expectedProceeds, List<SourcingMarket.Selection> selections) {
@@ -74,13 +74,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         return Math.addExact(availableCash(input), input.expectedProceeds());
     }
     private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
-            long cash, SettlementEconomyState.Purchase purchase, String offer, Optional<SourcingMarket.Selection> selected) {
+            long cash, FixedScalar rationReplacement, SettlementEconomyState.Purchase purchase, String offer, Optional<SourcingMarket.Selection> selected) {
         static CommercialWait captured(Priced quote, Input input) {
-            return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), input.manufacturing().economy().purchase(quote.offer().item()),
+            return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), quote.rationReplacement(), input.manufacturing().economy().purchase(quote.offer().item()),
                     quote.offer().reference().value(), selection(input.selections(), quote.offer().reference().value()));
         }
         boolean stillWaiting(Candidate option, Input input) {
-            return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input)
+            return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input) && rationReplacement.equals(option.home().rationReplacement())
                     && purchase.equals(input.manufacturing().economy().purchase(bid.itemKind()))
                     && selected.equals(selection(input.selections(), offer));
         }
@@ -102,22 +102,22 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean stillUnfunded(Input input, Candidate current) {
             return policy.equals(input.geometry().bootstrap().ruleset().expedition()) && sources.equals(current.seller().sources())
                     && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.ask().limit().raw(),
-                        freightExpense(input, current.seller(), journeyTicks, current.crew().size()), inquiryCash(input)) == 0;
+                        freightExpense(input, current.home(), journeyTicks, current.crew().size()), inquiryCash(input)) == 0;
         }
     }
     private static List<BlockPosition> storagePositions(Collection<ResourceStockGenesis.Source> stores) {
         return stores.stream().map(value -> value.surface().position()).toList();
     }
-    private static long freightExpense(Input input, FrontierV3OwnedTrade.Seller seller, long duration, int crew) {
+    private static long freightExpense(Input input, Home home, long duration, int crew) {
         var life = input.geometry().bootstrap().ruleset().residentLife();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-        var price = GoodsParticipantPricing.ask(seller.trade().participant(), commodity(input, food.itemKind()));
+        var price = home.rationReplacement();
         return GoodsTransportValuation.estimate(life, food, price, duration, crew).resourceExpense().raw();
     }
     record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
             List<ActorContainerItemOrder> supplies, long buyerSequence, boolean prospective, SubjectId pickup,
-            Optional<TradeMarketPricing.Preparation> potentialPreparation, UnitNavigationProfile profile, long outbound, long returning, long requiredByTick) {
+            Optional<TradeMarketPricing.Preparation> potentialPreparation, UnitNavigationProfile profile, long outbound, long returning, long requiredByTick, FixedScalar rationReplacement) {
         Priced { crew = List.copyOf(crew); supplies = List.copyOf(supplies); }
         String key() { return offer.seller().value() + "/" + offer.item() + "/" + offer.organizer().value() + "/" + crew.size()
                 + "/" + asset.map(SubjectId::value).orElse("foot") + "/" + prospective; }
@@ -131,7 +131,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer())).findFirst();
             if (home.filter(value -> canPrepare(value, preparation)).isEmpty()) current = current.withoutPreparation();
             return current.equals(offer) ? this : new Priced(current, ask, bid, crew, asset, account, receiver, supplies,
-                    buyerSequence, prospective, pickup, potentialPreparation, profile, outbound, returning, requiredByTick);
+                    buyerSequence, prospective, pickup, potentialPreparation, profile, outbound, returning, requiredByTick, rationReplacement);
         }
         boolean current(Input input, long tick) {
             if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return false;
@@ -140,7 +140,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && (!prospective || intent.limit().equals(bid.limit())))) return false;
             var seller = input.sellers().stream().filter(value -> value.trade().owner().subject().equals(offer.seller()) && value.trade().quoteExpires() > tick).findFirst().orElse(null);
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer()) && value.transport().job().isEmpty()).findFirst().orElse(null);
-            if (seller == null || home == null || !input.stores().containsKey(receiver)
+            if (seller == null || home == null || !home.rationReplacement().equals(rationReplacement) || !input.stores().containsKey(receiver)
                     || !input.buyer().permitsPurchaseFrom(seller.trade(), offer.item())) return false;
             if (prospective) {
                 var source = seller.sources().get(pickup);
@@ -627,15 +627,15 @@ final class FrontierV3OwnedGroupTradePlanning {
                         storagePositions(sources), storagePositions(receivers));
             long cash = inquiryCash(input);
             int workers = choice.crew().size();
-            long freight = freightExpense(input, seller, minimumFreightTicks, workers);
+            long freight = freightExpense(input, choice.home(), minimumFreightTicks, workers);
             // A seller delivery charges freight in cash. The buyer-collection
             // option remains independently eligible and prices its own effort.
             boolean funded = FundedCargoLot.quantity(1, ask.limit().raw(), freight, cash) > 0;
             if (!funded) {
-                valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight,
+                valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight, "rationReplacementRaw", choice.home().rationReplacement().raw(),
                         "askRaw", ask.limit().raw(), "availableCashRaw", availableCash(input), "inquiryCashRaw", cash);
                 var independentOfStock = MinimumFreight.forAvailableTopology(input, seller);
-                var broadFreight = freightExpense(input, seller, independentOfStock.journeyTicks(), workers);
+                var broadFreight = freightExpense(input, choice.home(), independentOfStock.journeyTicks(), workers);
                 if (FundedCargoLot.quantity(1, ask.limit().raw(), broadFreight, cash) == 0) rejectedFreight = independentOfStock;
             }
             return funded;
@@ -897,8 +897,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             int quantity = Math.min(Math.min(availableCargo, Math.min(choice.ask().quantity(), choice.bid().quantity())), Math.min(ResourceCargoState.MAX_PARCELS, carriers.size()) * 64);
             if (quantity < 1) return refuse("NO_CARGO_CAPACITY");
             boolean collection = choice.home().transport().owner().subject().equals(input.buyer().owner().subject());
-            var foodCommodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream().filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
-            var foodPrice = GoodsParticipantPricing.ask(collection ? input.buyer().participant() : choice.seller().trade().participant(), foodCommodity);
+            var foodPrice = choice.home().rationReplacement();
             var expense = GoodsTransportValuation.estimate(life, food, foodPrice, forecast.durationTicks(), roster.size());
             // Both owned itineraries include pickup and delivery in outbound.
             // The crew's return still consumes provisions and labour.
@@ -937,7 +936,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && (!provisioned || consumption(choice.home()).isPresent()))
                 market = market.preparing(preparation(choice, forecast, loading), calculated.require(choice.ask().itemKind()).deadlineTicks());
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
-                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy);
+                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice);
             if (!provisioned) {
                 return refuse("PROVISIONING_" + forecast.refusal());
             }

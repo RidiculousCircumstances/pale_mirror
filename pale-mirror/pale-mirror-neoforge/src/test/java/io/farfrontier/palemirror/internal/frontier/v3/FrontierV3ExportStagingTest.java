@@ -43,13 +43,13 @@ class FrontierV3ExportStagingTest {
                 0, EconomicLedger.bootstrap(boot), Map.of());
         var byId = stores.stream().collect(java.util.stream.Collectors.toMap(value -> value.container().id(), value -> value));
         var input = new FrontierV3OwnedExportStaging.Input(geometry, seller, stock, finance, List.of(buyer), byId,
-                List.of(), List.of(), from.station(), 0);
+                List.of(), List.of(), from.station(), 0, Optional.empty());
         return new Fixture(input, from, to, new FrontierV3OwnedExportStaging.Plan(ITEM, from, to, 20, 1, 100_000), home.residents().getFirst().id());
     }
     private static FrontierV3OwnedExportStaging.Input replace(FrontierV3OwnedExportStaging.Input input, ResourceStockState stock,
             List<TradeOwnerState> peers, List<LogisticsJob> jobs) {
         return new FrontierV3OwnedExportStaging.Input(input.geometry(), input.seller(), stock, input.finance(), peers, input.stores(),
-                input.equipment(), jobs, input.packHome(), input.tick());
+                input.equipment(), jobs, input.packHome(), input.tick(), input.valuation());
     }
     @Test void physicalStockWithoutEconomicPermissionOrBuyerDoesNotAuthorizePreparation() {
         var f = fixture();

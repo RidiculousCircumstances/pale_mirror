@@ -7,6 +7,8 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProf
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import io.farfrontier.palemirror.frontier.v3.model.market.MarketPricePolicy;
+import io.farfrontier.palemirror.frontier.v3.model.market.StockSalePlan;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -242,6 +244,19 @@ class TradeJourneyTest {
         var conditional = TradeMarketPricing.assess(rules, seller, Map.of(BUYER, buyer), List.of(deferred), 1).markets().get("minecraft:coal");
         assertEquals(budget, io.farfrontier.palemirror.frontier.v3.model.market.SellerPriceDiscovery.ask(ask, 1, conditional, new FixedScalar(budget.raw() / 2)));
     }
+    @Test void sellingMarkupDoesNotBecomeTheCostOfProvisioningACaravan() {
+        var party = new Journey().buyer.participant();
+        var ration = FrontierRulesets.marketQuarryGraybox().goodsTrade().policies().get(party.policy()).stream()
+                .filter(item -> item.itemKind().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        var reference = FixedScalar.whole(4);
+        var quote = new MarketPricePolicy.Quote(FixedScalar.whole(40), reference, reference, 0, 0,
+                Optional.empty(), StockSalePlan.retained());
+        var organizer = party.withPrices(Map.of(ration.itemKind(), quote));
+        var local = FixedScalar.whole(7);
+        var cost = new GoodsProductionPricing.Assessment(Map.of(ration.itemKind(), local), Map.of(), List.of());
+        assertEquals(local, GoodsTransportValuation.replacement(organizer, ration, Optional.of(cost)));
+        assertEquals(reference, GoodsTransportValuation.replacement(organizer, ration, Optional.empty()));
+    }
     @Test void currentSellerCanInformABidBeforeRouteProofAndWithoutAllocatingAPurchase() {
         var f = new Journey();
         var rules = FrontierRulesets.marketQuarryGraybox();
@@ -256,7 +271,7 @@ class TradeJourneyTest {
         var ask = FixedScalar.whole(8);
         var seller = f.seller.quoted(f.seller.participant().reviewed("SURPLUS_BREAD", 2),
                 List.of(new GoodsParticipantPolicy.Intent(bread, GoodsTradeOrder.Side.SELL, 2, ask)), 100);
-        var advice = TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, plan, List.of(seller), 2);
+        var advice = TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(seller), 2);
         assertNotNull(advice.get(bread), "current seller terms may inform the price before a route is proven");
         assertTrue(advice.get(bread) >= ask.raw());
         var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs,
@@ -265,7 +280,7 @@ class TradeJourneyTest {
         assertTrue(quote.view().supplyPlan().orElseThrow().preferredPurchaseQuantities().isEmpty());
         assertTrue(f.buyer.incoming().isEmpty());
         assertTrue(f.finance.ledger().reservations().isEmpty());
-        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, plan, List.of(seller), 100).isEmpty());
+        assertTrue(TradeQuotePlanning.indicativeExpenses(market, f.buyer, f.finance, needs, List.of(seller), 100).isEmpty());
     }
     @Test void openSaleAndPendingPurchaseExcludeOnlyTheirReciprocalCommodity() {
         var f = new Journey();

@@ -105,7 +105,8 @@ public final class TradeQuotePlanning {
     /** An accepted seller quote can inform a prospective bid before the road
      * is known. Only qualified transport offers enter executable sourcing. */
     public static Map<String, Long> indicativeExpenses(FrontierBootstrap bootstrap, TradeOwnerState buyer,
-            FinanceOwnerState money, SupplyPlanner.Plan needs, Collection<TradeOwnerState> sellers, long tick) {
+            FinanceOwnerState money, OwnedProductionDemand.Result production, Collection<TradeOwnerState> sellers, long tick) {
+        var needs = production.supply();
         long cash = money.ledger().availableToReserve(buyer.owner().subject()).raw();
         if (cash == 0 || sellers.isEmpty()) return Map.of();
         var rules = bootstrap.ruleset();
@@ -114,7 +115,7 @@ public final class TradeQuotePlanning {
         var ration = rules.goodsTrade().policies().get(buyer.participant().policy()).stream()
                 .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElse(null);
         if (ration == null) return Map.of();
-        var foodPrice = GoodsParticipantPricing.ask(buyer.participant(), ration);
+        var foodPrice = GoodsTransportValuation.replacement(buyer.participant(), ration, Optional.of(production.valuation()));
         var origin = FrontierWorldStateSupport.settlement(bootstrap, buyer.owner().subject()).anchor();
         var estimates = new HashMap<String, Long>();
         var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(rules.production().fuels(), needs);
