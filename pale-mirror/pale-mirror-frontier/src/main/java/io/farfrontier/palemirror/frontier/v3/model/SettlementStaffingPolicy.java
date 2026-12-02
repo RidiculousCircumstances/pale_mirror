@@ -95,22 +95,29 @@ public final class SettlementStaffingPolicy {
             // Essential local rosters are disjoint. Optional work remains a lower-priority offer.
             if (demand.minimumLocalStaff() > 0) allocatedCore.addAll(selected);
         }
-        // An unmet core may need a worker currently held by an expandable
-        // family. Withdraw only explicitly yieldable offers; the actual job
-        // keeps ownership until that family completes its safe release.
-        int unmetCore = demands.stream().mapToInt(demand -> Math.max(0,
-                demand.minimumLocalStaff() - selectedByKind.get(demand.kind()).size())).sum();
-        // Establish every family's core before expanding an earlier family's
-        // workload. Optional offers may still overlap the disjoint core roster.
+        // A shortfall can justify releasing only a worker who could fill that
+        // particular vacancy. Ownership remains in the current job until release.
+        var yieldable = new HashMap<SubjectId, ResidentWorkKind>();
+        for (var demand : demands) {
+            for (var worker : demand.yieldableOffers()) yieldable.put(worker, demand.kind());
+        }
+        var transferring = new HashSet<SubjectId>();
+        for (var receiver : demands) {
+            int vacancies = receiver.minimumLocalStaff() - selectedByKind.get(receiver.kind()).size();
+            if (vacancies <= 0) continue;
+            local.stream().filter(worker -> yieldable.containsKey(worker.id()) && yieldable.get(worker.id()) != receiver.kind())
+                    .filter(worker -> !allocatedCore.contains(worker.id()) && !transferring.contains(worker.id()) && !byId.get(worker.id()).away())
+                    .filter(worker -> worker.capability(receiver.capability()) > 0 && receiver.eligible(worker.id()))
+                    .sorted(Comparator.comparingInt((ResidentProfile worker) -> old.permits(yieldable.get(worker.id()), worker.id()) ? 1 : 0)
+                            .thenComparingLong(worker -> receiver.completionTime(worker.id()))
+                            .thenComparing(Comparator.comparingInt((ResidentProfile worker) -> worker.capability(receiver.capability())).reversed())
+                            .thenComparing(ResidentProfile::id))
+                    .limit(vacancies).map(ResidentProfile::id).toList().forEach(transferring::add);
+        }
+        var available = transferring.isEmpty() ? local : local.stream().filter(worker -> !transferring.contains(worker.id())).toList();
         for (var demand : demands) {
             var selected = selectedByKind.get(demand.kind()); var roster = rosters.get(demand.kind());
-            int yieldable = Math.toIntExact(demand.yieldableOffers().stream().filter(id -> !byId.get(id).away() && byId.get(id).alive()).count());
-            int attainable = selected.size() + candidates(local, byId, old, demand, allocatedCore, selected).size();
-            int target = Math.max(demand.minimumLocalStaff(), Math.min(demand.targetWorkers(), attainable) - Math.min(unmetCore, yieldable));
-            select(local, byId, old, demand, allocatedCore, selected, roster, target);
-            int releasedOffers = Math.toIntExact(demand.yieldableOffers().stream()
-                    .filter(id -> !byId.get(id).away() && byId.get(id).alive() && !roster.containsKey(id)).count());
-            unmetCore = Math.max(0, unmetCore - releasedOffers);
+            select(available, byId, old, demand, allocatedCore, selected, roster, demand.targetWorkers());
             if (demand.minimumLocalStaff() > 0) allocatedCore.addAll(selected);
             next.put(demand.kind(), Map.copyOf(roster));
             long livingLocal = roster.keySet().stream().filter(id -> !byId.get(id).away())

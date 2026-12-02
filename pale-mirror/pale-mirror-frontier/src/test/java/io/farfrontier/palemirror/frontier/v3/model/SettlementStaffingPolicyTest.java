@@ -53,6 +53,27 @@ class SettlementStaffingPolicyTest {
         assertEquals(2, yielding.workers(ResidentWorkKind.PRODUCTION).size());
         assertEquals(1, yielding.workers(ResidentWorkKind.LOGISTICS).size());
     }
+    @Test void aVacancyReleasesOnlyAWorkerWhoCanReachThatJob() {
+        var state = initial();
+        var town = state.bootstrap().settlements().getFirst();
+        var workers = town.residents().stream().map(declaration -> HumanPopulation.initialProfile(state.bootstrap(), declaration, 0))
+                .filter(person -> person.capability(HumanCapability.AGRICULTURE) > 0 && person.capability(HumanCapability.INDUSTRY) > 0)
+                .limit(4).map(person -> new SettlementStaffingPolicy.Worker(person, true, true, false, false)).toList();
+        assertEquals(4, workers.size());
+        var ids = workers.stream().map(worker -> worker.resident().id()).collect(java.util.stream.Collectors.toSet());
+        var fields = new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, 4, 0, 1, ids, ids);
+        var current = SettlementStaffingPolicy.allocate(town.id(), ResidentWorkPermissions.none(), workers, List.of(fields));
+        var eligible = workers.getFirst().resident().id();
+        var oven = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
+                2, 2, 2, Set.of(), Set.of(), Optional.of(Map.of(eligible, 100L)));
+        var result = SettlementStaffingPolicy.allocate(town.id(), current, workers, List.of(fields, oven));
+        var remaining = new HashSet<>(ids);
+        remaining.remove(eligible);
+        assertEquals(remaining, result.workers(ResidentWorkKind.AGRICULTURE));
+        assertTrue(result.workers(ResidentWorkKind.PRODUCTION).isEmpty());
+        assertEquals(result, SettlementStaffingPolicy.allocate(town.id(), result, workers, List.of(fields, oven)));
+    }
+
     @Test void workerPreparedPolicyStillChecksChangedLivingWorkersOnCommit() throws Exception {
         var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
         var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, ResidentWorkPermissions.none()));
