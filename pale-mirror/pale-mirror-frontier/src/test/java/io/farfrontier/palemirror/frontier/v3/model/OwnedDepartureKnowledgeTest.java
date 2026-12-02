@@ -10,6 +10,62 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedDepartureKnowledgeTest {
+    @Test void exitUsesCurrentOutsideFloorWhenNominalApronsHaveLostTheirSupport() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:changed-exterior-floor"), 140L,
+                FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = state.bootstrap().settlements().getFirst();
+        var building = home.structures().stream().filter(value -> !FrontierTraversalPlan.facilityPorts(value).isEmpty()).findFirst().orElseThrow();
+        var ports = FrontierTraversalPlan.facilityPorts(building);
+        var start = ports.getFirst().interiorConnector();
+        var nominal = ports.stream().flatMap(port -> port.exteriorApproach().stream()).distinct().toList();
+        var observations = new HashMap<BlockPosition, NavigationObservation>();
+        for (var apron : nominal) {
+            observations.put(apron.support(), NavigationObservation.known(NavigationCell.AIR));
+            observations.put(apron.support().offset(0, -1, 0), NavigationObservation.known(NavigationCell.SOLID));
+            observations.put(apron.support().offset(0, 1, 0), NavigationObservation.known(NavigationCell.AIR));
+            observations.put(apron.support().offset(0, 2, 0), NavigationObservation.known(NavigationCell.AIR));
+        }
+        var changed = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(state.navigationGeometry().revision(), observations)));
+        var departure = PedestrianLocalDeparture.departure(changed, start).forProfile(UnitNavigationProfile.VILLAGER);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> departure.plannedToAny(start, nominal));
+        var route = departure.plannedToAny(start, PedestrianLocalDeparture.exteriorTargets(changed, home.id(), start, UnitNavigationProfile.VILLAGER));
+        assertTrue(route.size() > 1);
+        assertTrue(PedestrianLocalDeparture.publicPosition(changed, route.getLast()));
+        assertTrue(departure.traversable(route), "the alternative still needs a connected permitted exit");
+        var endpoint = route.getLast();
+        var unknown = changed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                changed.navigationGeometry().observe(changed.navigationGeometry().revision(), Map.of(
+                        endpoint.support().offset(0, 1, 0), NavigationObservation.unavailable(NavigationObservation.Kind.CHUNK_UNAVAILABLE)))));
+        assertTrue(PedestrianLocalDeparture.exteriorTargets(unknown, home.id(), start, UnitNavigationProfile.VILLAGER).contains(endpoint),
+                "known support with unknown body clearance must remain a query, not disappear as a blocked exit");
+        var wait = assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> PedestrianLocalDeparture.departure(unknown, start).forProfile(UnitNavigationProfile.VILLAGER).plannedToAny(start, List.of(endpoint)));
+        assertTrue(wait.awaitable(), "missing exit evidence must use the ordinary addressed geometry wait");
+
+    }
+
+    @Test void completedLowExitUsesTheActualBodyProfileInsteadOfHumanHeadroom() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:profiled-exterior"), 140L,
+                FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = state.bootstrap().settlements().getFirst();
+        var exterior = home.structures().stream().flatMap(building -> FrontierTraversalPlan.facilityPorts(building).stream())
+                .flatMap(port -> port.exteriorApproach().stream()).distinct()
+                .filter(point -> !PedestrianLocalDeparture.publicPosition(state, point))
+                .filter(point -> PedestrianLocalDeparture.departure(state, point).traversable(List.of(point)))
+                .findFirst().orElseThrow();
+        var samples = new HashMap<BlockPosition, NavigationObservation>();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            samples.put(exterior.support().offset(dx, 0, dz), NavigationObservation.known(NavigationCell.SOLID));
+            samples.put(exterior.support().offset(dx, 1, dz), NavigationObservation.known(NavigationCell.AIR));
+            samples.put(exterior.support().offset(dx, 2, dz), NavigationObservation.known(new NavigationCell(
+                    new NavigationShape(List.of(new NavigationShape.Box(0, .5, 0, 1, 1, 1))), true)));
+        }
+        var changed = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(state.navigationGeometry().revision(), samples)));
+        assertFalse(PedestrianLocalDeparture.exteriorTargets(changed, home.id(), exterior).isEmpty(), "a tall body cannot claim this exterior");
+        assertTrue(PedestrianLocalDeparture.exteriorTargets(changed, home.id(), exterior, UnitNavigationProfile.DONKEY).isEmpty(),
+                "a low body already at a supported exterior must continue, not request another private exit");
+    }
+
     @Test void aReachedExteriorCanContinueWithoutBecomingPublicParking() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:exterior-departure"), 140L,
                 FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));

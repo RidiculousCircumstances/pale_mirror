@@ -470,7 +470,7 @@ final class FrontierV3OwnedBodyTravel {
                     if (landing.isPresent()) return Optional.of(new Route(selected, new ActorBodyOwnerEvent.ColdSettled(
                             vacancy.orElseThrow(), location.body(), landing.orElseThrow()), location.navigationProfile()));
                     if (selected.corridor().isPresent()) {
-                        var exits = PedestrianLocalDeparture.exteriorTargets(selected.geometry(), resident.declaration().settlementId(), origin);
+                        var exits = PedestrianLocalDeparture.exteriorTargets(selected.geometry(), resident.declaration().settlementId(), origin, location.navigationProfile());
                         if (!exits.isEmpty()) {
                             preparationStage = "PRIVATE_EXIT";
                             privateExitTargets = Map.of("count", exits.size(), "targets",

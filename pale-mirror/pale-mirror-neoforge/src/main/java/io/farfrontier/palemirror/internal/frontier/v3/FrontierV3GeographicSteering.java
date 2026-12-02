@@ -19,14 +19,16 @@ final class FrontierV3GeographicSteering {
         final SurfaceAnchor origin;
         final TravelCorridor.Point pose;
         final SubjectId home;
+        final UnitNavigationProfile profile;
         final PedestrianPreparationWaitIndex.Key key;
         final Set<PassageRefinementArea> passages;
         final FrontierV3GeographicTravel.Read geographicRead;
         KnownPedestrianRouteKnowledge knowledge;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Prepared>>> future;
         boolean waiting;
-        Planning(FrontierV3OwnedBodyTravel.Goal goal, SurfaceAnchor origin, TravelCorridor.Point pose, SubjectId home, Set<PassageRefinementArea> extra) {
+        Planning(FrontierV3OwnedBodyTravel.Goal goal, SurfaceAnchor origin, TravelCorridor.Point pose, SubjectId home, UnitNavigationProfile profile, Set<PassageRefinementArea> extra) {
             this.goal = goal; this.origin = origin; this.pose = pose; this.home = home;
+            this.profile = profile;
             var all = new LinkedHashSet<>(goal.geometry().navigationGeometry().passages()); all.addAll(extra); passages = Set.copyOf(all);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.BODY, goal.order().actorId()),
                     new CommandId("executor:geographic-steering/" + goal.order().actorId().value().replace(':', '/') + "/" + goal.grant().execution().generation()));
@@ -38,7 +40,7 @@ final class FrontierV3GeographicSteering {
             var next = corridor.pointAt(Math.min(corridor.totalCost(), corridor.closestWork(pose) + 24));
             try {
                 var geometry = knowledge.routeToAnyRequest(origin, List.of(origin)).geometry();
-                var exits = PedestrianLocalDeparture.exteriorTargets(goal.geometry(), home, origin);
+                var exits = PedestrianLocalDeparture.exteriorTargets(goal.geometry(), home, origin, profile);
                 if (!exits.isEmpty()) return Optional.of(Prepared.route(knowledge.plannedToAny(origin, exits)));
                 if (GeographicRouteRefinement.first(passages, corridor).isPresent()) {
                     var end = corridor.points().getLast();
@@ -89,12 +91,12 @@ final class FrontierV3GeographicSteering {
             if (!surveys.isEmpty()) return Optional.empty();
             discardTask();
         }
-        if (task == null) task = new Planning(goal, origin, pose, home, localFailures);
+        if (task == null) task = new Planning(goal, origin, pose, home, profile, localFailures);
         var corridor = task.goal.corridor().orElseThrow();
         var point = corridor.pointAt(Math.min(corridor.totalCost(), corridor.closestWork(task.pose) + 24));
         var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(task.origin,
                 SurfaceAnchor.at((int) Math.floor(point.x()), task.origin.y(), (int) Math.floor(point.z()))), 20);
-        if (!task.origin.equals(origin) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.goal.geometry(), goal.geometry(), footprint)) {
+        if (!task.profile.equals(profile) || !task.origin.equals(origin) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.goal.geometry(), goal.geometry(), footprint)) {
             discardTask(); unavailable = ""; return Optional.empty();
         }
         if (!unavailable.isEmpty()) return Optional.empty();

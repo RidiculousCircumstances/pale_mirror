@@ -81,21 +81,62 @@ public final class PedestrianLocalDeparture {
     }
 
     public static boolean publicPosition(FrontierWorldState state, SurfaceAnchor surface) {
+        return publicPosition(state, surface, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+    }
+
+    public static boolean publicPosition(FrontierWorldState state, SurfaceAnchor surface,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
         return !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(surface.support())
-                && KnownPedestrianRouteKnowledge.forFrontier(state).traversable(List.of(surface));
+                && KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(profile).traversable(List.of(surface));
     }
 
     /** Exact exterior contacts for the currently occupied building, before geographic transit. */
     public static List<SurfaceAnchor> exteriorTargets(FrontierWorldState state, SubjectId home, SurfaceAnchor start) {
-        if (publicPosition(state, start)) return List.of();
+        return exteriorTargets(state, home, start, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+    }
+
+    /** Declared aprons locate an exit; their nominal floor is not the only
+     * receiving contact. Current supported public neighbours are alternatives
+     * in the same one-to-any query, with its normal unknown-geometry wakeup.
+     * This grants neither a private passage nor an unverified walking edge. */
+    public static List<SurfaceAnchor> exteriorTargets(FrontierWorldState state, SubjectId home, SurfaceAnchor start,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        if (publicPosition(state, start, profile)) return List.of();
         var passages = new ArrayList<>(exits(state, start)); passages.addAll(interiorPassages(state, home, start));
         var targets = passages.stream().flatMap(value -> FrontierTraversalPlan.facilityPorts(value.passage().facility()).stream())
                 .flatMap(port -> port.exteriorApproach().stream()).distinct().toList();
         // Entrance aprons are often no-parking surfaces. That forbids waiting,
         // not continuing outwards from an already reached, supported exterior.
         // Asking to walk to this same point creates endless zero-edge journeys.
-        if (targets.contains(start) && journey(state, passages).traversable(List.of(start))) return List.of();
-        return targets;
+        if (targets.contains(start) && journey(state, passages).forProfile(profile).traversable(List.of(start))) return List.of();
+        var result = new java.util.LinkedHashSet<>(targets);
+        var publicKnowledge = KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(profile);
+        var noParking = FacilityPedestrianContacts.of(state.bootstrap()).noParking();
+        int radius = profile.footprintRadius() + 2;
+        var geometry = publicKnowledge.geometry();
+        for (var apron : targets) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
+            int x = apron.x() + dx, z = apron.z() + dz;
+            var surfaces = geometry.surfacesAt(x, z);
+            for (var candidate : surfaces)
+                if (Math.abs((long) candidate.y() - apron.y()) <= Math.max(profile.stepUpBlocks(), profile.dropBlocks()) + 1
+                        && !noParking.contains(candidate.support())
+                        && (!geometry.clearanceKnown(candidate) || geometry.clearStation(candidate))) result.add(candidate);
+            // A partial observation may hide an actual floor from surfacesAt
+            // while the column catalogue itself is known. Preserve its exact
+            // missing footprint as a query as well as wholly unknown columns.
+            for (int dy = -profile.dropBlocks() - 1; dy <= profile.stepUpBlocks() + 1; dy++) {
+                var candidate = SurfaceAnchor.at(x, apron.y() + dy, z);
+                if (!noParking.contains(candidate.support()) && !geometry.supportExcluded(candidate)
+                        && !geometry.missingGeometry(candidate).isEmpty()) result.add(candidate);
+            }
+            if (surfaces.isEmpty() && !geometry.supportColumnKnown(x, z)) {
+                // A seed requests missing facts, never asserts a standing floor.
+                // Match the common geographic attachment query's unknown-column convention.
+                var seed = geometry.supportAt(x, z);
+                result.add(seed == null ? SurfaceAnchor.at(x, 0, z) : seed);
+            }
+        }
+        return List.copyOf(result);
     }
 
     /** A private-station escape precedes an outdoor approach; it is not an unauthorized re-entry. */
