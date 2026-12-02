@@ -37,11 +37,14 @@ public final class OwnedForestrySupplyCapacity {
                 .sorted(Comparator.comparing((ResidentProfile p) -> !forest.jobs().containsKey(p.id())).thenComparing(ResidentProfile::id)).toList());
         var workers = new ArrayList<Worker>();
         for (var axe : tools.stream().filter(item -> rules.tools().serviceable(item, rules.forestry().tool()))
-                .sorted(Comparator.comparing((ExactItemStack item) -> !(item.custody() instanceof InventoryCustody.Actor actor
-                        && forest.jobs().containsKey(actor.actorId()))).thenComparing(ExactItemStack::id)).toList()) {
+                .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot
+                        || item.custody() instanceof InventoryCustody.Actor actor && forest.jobs().containsKey(actor.actorId()))
+                .sorted(Comparator.comparing((ExactItemStack item) -> !(item.custody() instanceof InventoryCustody.Actor))
+                        .thenComparing(TreeFelling.toolPreference(rules))).toList()) {
             if (people.isEmpty() || workers.size() >= rules.forestry().workersPerSettlement()) break;
             var held = axe.custody() instanceof InventoryCustody.Actor actor
                     ? people.stream().filter(p -> p.id().equals(actor.actorId())).findFirst() : Optional.<ResidentProfile>empty();
+            if (axe.custody() instanceof InventoryCustody.Actor && held.isEmpty()) continue;
             var person = held.orElse(people.getFirst()); people.remove(person);
             long wear = axe.condition().remaining() - rules.tools().require(axe.itemKind()).maintenanceReserve();
             workers.add(new Worker(person, axe, wear, origin));

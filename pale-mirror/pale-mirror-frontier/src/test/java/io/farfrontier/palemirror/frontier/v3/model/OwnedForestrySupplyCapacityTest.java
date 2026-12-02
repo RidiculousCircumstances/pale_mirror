@@ -65,6 +65,13 @@ class OwnedForestrySupplyCapacityTest {
         assertEquals(10, available(result, first));
         assertEquals(15, available(result, WINDOW.ticks()));
     }
+    @Test void aWornAxeInStorageCannotHideAnAvailableWorkingAxe() {
+        var woods = forest(new Tree(1, 0, 5, "minecraft:oak"), new Tree(-1, 0, 5, "minecraft:oak"),
+                new Tree(0, 1, 5, "minecraft:oak"));
+        var weak = axe(0, 5);
+        var good = axe(2, 64);
+        assertEquals(15, available(capacity(woods, weak, axe(1, 5), good), WINDOW.ticks()));
+    }
     @Test void theSameAxeCannotFundWholeTreesOfTwoSpeciesTwice() {
         var woods = forest(new Tree(1, 0, 5, "minecraft:oak"), new Tree(-1, 0, 5, "minecraft:birch"));
         assertEquals(10, available(capacity(woods, axe(0, 64)), WINDOW.ticks()), "both species must be eligible in this fixture");

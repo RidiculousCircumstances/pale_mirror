@@ -9,6 +9,14 @@ import java.util.*;
 public record TreeFelling(TreeReference tree, long sourceRevision, BlockExtractionBatch batch) {
     public TreeFelling { Objects.requireNonNull(tree); Objects.requireNonNull(batch);
         if (sourceRevision < 1) throw new IllegalArgumentException("felling needs the exact source revision"); }
+    /** Rank serviceable offers by productive uses before the next mandatory return for maintenance. */
+    public static Comparator<ExactItemStack> toolPreference(FrontierRuleset rules) {
+        return Comparator.<ExactItemStack>comparingInt(item ->
+                        (item.condition().remaining() - rules.tools().require(item.itemKind()).maintenanceReserve())
+                                / rules.forestry().tool().wear()).reversed()
+                .thenComparing(Comparator.<ExactItemStack>comparingInt(item -> rules.tools().require(item.itemKind()).speedPermille()).reversed())
+                .thenComparing(ExactItemStack::id);
+    }
     public static int affordableLogs(ForestTree tree, ExactItemStack tool, FrontierRuleset rules) {
         var requirement = rules.forestry().tool();
         if (!rules.tools().serviceable(tool, requirement)) return 0;

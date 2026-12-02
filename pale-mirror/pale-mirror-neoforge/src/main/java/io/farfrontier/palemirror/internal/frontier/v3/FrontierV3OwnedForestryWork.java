@@ -571,6 +571,7 @@ final class FrontierV3OwnedForestryWork {
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
                 home.rejected.values().removeIf(rejection -> rejection.expired(currentGeometry, reviewTick));
+                tools.sort(Comparator.comparing(tool -> tool.state().item(), TreeFelling.toolPreference(bootstrap.ruleset())));
                 home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, resources.state().orElseThrow(), storageContainers, Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), level.getGameTime()));
             }
             var preparation = home.preparation;
