@@ -76,7 +76,7 @@ final class FrontierV3OwnedManufacturing {
                         .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
             }
             long selectedTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            return (selectedTarget == provisionTarget ? decision : input.reconcile(decision, selectedTarget)).consumptions(consumptions);
+            return (selectedTarget == provisionTarget ? decision : input.reconcile(decision, selectedTarget, exports)).consumptions(consumptions);
         }
         private static int uncovered(ResourceStockState stock, ResourceConsumptionCommitment value) {
             var receipt = stock.allocations().consumptions().get(value.consumer());
@@ -89,17 +89,23 @@ final class FrontierV3OwnedManufacturing {
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
-            Map<Region, SurveyedTerrain> surveys) {
+            Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment) {
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
                 List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
                 Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining,
                 long tick, Map<String, Long> incoming) {
-            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of());
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
             surveys = Map.copyOf(surveys);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
+        }
+        Map<String, Long> anticipatedPurchases() {
+            if (shipment.quantities().isEmpty()) return incoming;
+            var result = new HashMap<>(incoming);
+            shipment.quantities().forEach((kind, quantity) -> result.merge(kind, quantity, Math::addExact));
+            return Map.copyOf(result);
         }
         FrontierRuleset rules() { return bootstrap.ruleset(); }
         SupplyPlanningWindow window() { return new SupplyPlanningWindow(Math.multiplyExact(rules().residentLife().dayTicks(),
@@ -115,8 +121,8 @@ final class FrontierV3OwnedManufacturing {
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables) {
             return calculate(market, exports, provisionTarget, portfolioReceivables, Optional.empty());
         }
-        private OwnedProductionDemand.Result reconcile(OwnedProductionDemand.Result decision, long provisionTarget) {
-            return calculate(SourcingMarket.none(), List.of(), provisionTarget, OptionalLong.empty(), Optional.of(decision));
+        private OwnedProductionDemand.Result reconcile(OwnedProductionDemand.Result decision, long provisionTarget, List<TradeMarketPricing.ProspectiveExport> exports) {
+            return calculate(SourcingMarket.none(), exports, provisionTarget, OptionalLong.empty(), Optional.of(decision));
         }
         private OwnedProductionDemand.Result calculate(SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
@@ -180,10 +186,25 @@ final class FrontierV3OwnedManufacturing {
                     living, Map.of(FoodCatalog.BREAD, breadTarget, rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
                             GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick, window(), expenses);
             var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
-            if (decision.isPresent()) return OwnedProductionDemand.reconcile(input, decision.orElseThrow(), incoming, timber);
+            var undated = incoming;
+            if (!shipment.quantities().isEmpty()) {
+                var accounts = new HashSet<>(timber.accounts());
+                accounts.addAll(shipment.cargoAccounts());
+                var arrivals = new HashMap<>(timber.arrivals());
+                if (shipment.expectedAt().isPresent()) {
+                    long delay = shipment.expectedAt().getAsLong() - tick;
+                    shipment.quantities().forEach((item, count) -> {
+                        var entries = new ArrayList<>(arrivals.getOrDefault(item, List.of()));
+                        entries.add(new SupplyPlanner.Arrival(count, delay));
+                        arrivals.put(item, entries);
+                    });
+                } else undated = anticipatedPurchases();
+                timber = new OwnedProductionDemand.TimedSupply(accounts, arrivals);
+            }
+            if (decision.isPresent()) return OwnedProductionDemand.reconcile(input, decision.orElseThrow(), undated, timber, exports);
             if (portfolioReceivables.isPresent())
-                return OwnedProductionDemand.calculatePortfolio(input, market, incoming, timber, exports, portfolioReceivables.getAsLong());
-            return OwnedProductionDemand.calculate(input, market, incoming, timber, exports);
+                return OwnedProductionDemand.calculatePortfolio(input, market, undated, timber, exports, portfolioReceivables.getAsLong());
+            return OwnedProductionDemand.calculate(input, market, undated, timber, exports);
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();
@@ -266,13 +287,16 @@ final class FrontierV3OwnedManufacturing {
     }
     static Input capture(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick) {
+        var trade = bindings.trades().get(home).state();
+        var shipment = trade.flatMap(TradeOwnerState::group).flatMap(order -> bindings.transports()
+                .get(order.proposal().controller().subject()).state()).flatMap(TransportOwnerState::job);
         return new Input(bootstrap, home, stock, stores, bindings.homeEquipment(home).stream().flatMap(value -> value.state().stream()).toList(), activities, stations, living, bindings.clinicals().get(home).state().orElseThrow(),
                 bindings.economies().get(home).state().orElseThrow(), bindings.homes().get(home).view().orElseThrow().state(),
                 Optional.ofNullable(bindings.cultivations().get(home)).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
-                            bindings.trades().get(home).state().map(TradeOwnerState::incoming).orElse(Map.of()),
-                            bindings.landSurveys());
+                            trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
+                trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY));
     }
     private FrontierV3OwnedManufacturing() { }
 }

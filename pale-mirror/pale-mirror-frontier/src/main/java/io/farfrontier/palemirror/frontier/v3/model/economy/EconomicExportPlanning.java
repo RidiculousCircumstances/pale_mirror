@@ -78,14 +78,18 @@ public final class EconomicExportPlanning {
         }
         return new Plan(List.copyOf(result.values()), committedProduction, quoted);
     }
-    /** Adds a conditional crop branch to the already scoped domestic allocation.
+    /** Adds a conditional direct-source branch to the already scoped domestic allocation.
      * Local reserve, tool-limited output dates and labour share that allocation.
      * Neither application nor prices treat the result as physical saleable stock. */
-    public static ProductionChainAllocation extendCrops(ProductionChainAllocation domestic, List<SupplyPlanner.Process> processes,
-            Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, long horizon,
+    public record SourceOutlook(ProductionChainAllocation allocation, List<EconomicPlan.Export> sales) {
+        public SourceOutlook { sales = List.copyOf(sales); }
+    }
+    public static SourceOutlook extendSources(ProductionChainAllocation domestic, List<SupplyPlanner.Process> processes, Map<String, Long> unitCosts,
+            Collection<TradeMarketPricing.ProspectiveExport> qualified, Map<String, Long> residualReserves, long tick, long horizon,
             long maximumItems, long labourValue) {
         var accepted = domestic;
         var reserved = new HashSet<String>();
+        var sales = new TreeMap<String, EconomicPlan.Export>();
         var buyerCash = new HashMap<SubjectId, Long>();
         for (var quote : qualified) buyerCash.merge(quote.lane().buyer(), quote.buyerCash(), Math::min);
         var offers = qualified.stream().sorted(Comparator
@@ -95,12 +99,12 @@ public final class EconomicExportPlanning {
         for (var quote : offers) {
             var route = quote.lane();
             String item = route.item();
-            long deadline = horizon - route.deliveryTicks();
+            if (route.expires() <= tick || tick >= quote.requiredByTick()) continue;
+            long deadline = Math.min(horizon, quote.requiredByTick() - tick) - route.deliveryTicks();
             long wanted = Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer())));
             if (wanted == 0 || deadline <= 0) continue;
             var allowed = processes.stream().filter(process -> process.product().equals(item) && process.inputs().isEmpty() && process.fuels().isEmpty())
-                    .filter(process -> Math.ceilDiv(Math.multiplyExact(process.labourTicksPerOperation(), labourValue),
-                        Math.multiplyExact((long) process.outputPerBatch(), process.recipesPerOperation())) <= route.goods().raw())
+                    .filter(process -> unitCosts.getOrDefault(process.id(), Long.MAX_VALUE) <= route.goods().raw())
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
             if (allowed.isEmpty()) continue;
             var candidate = accepted;
@@ -110,17 +114,21 @@ public final class EconomicExportPlanning {
                 if (reserve.quantity() < local) continue;
                 candidate = reserve.next();
             }
-            var sale = candidate.allocate(item, wanted, deadline, allowed);
+            var sale = candidate.allocateNewOutput(item, wanted, deadline, allowed);
             int actual = Math.toIntExact(sale.quantity());
             // A route worth using at full volume may become a loss when finite
             // cultivation can only supply a smaller load.
             if (actual == 0 || !quote.supports(actual, labourValue)) continue;
             accepted = sale.next();
             reserved.add(item);
+            var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));
+            sales.put(item, new EconomicPlan.Export(item, Math.addExact(previous.existingStock(), sale.existingStock()),
+                    Math.addExact(previous.additionalProduction(), actual - sale.existingStock()),
+                    Math.addExact(previous.conditionalRevenue(), Math.multiplyExact(actual, route.goods().raw()))));
             buyerCash.merge(route.buyer(), -quote.budgetCost(actual), Math::addExact);
             remaining -= actual;
         }
-        return accepted;
+        return new SourceOutlook(accepted, List.copyOf(sales.values()));
     }
     private static void consumeLabour(Map<String, Long> labour, SupplyPlanner.Process process, long batches) {
         long missing = process.labourTicks(batches);

@@ -138,7 +138,7 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), input.incoming(), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections());
+                        station.canPrepare() ? station.revision() : -1L)).toList(), List.of(input.incoming(), input.shipment()), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections());
         if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
                 && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
         home.preparedBasis = basis;

@@ -83,6 +83,18 @@ public final class ProductionChainAllocation {
     public Map<String, Long> additionalProduction() { return Map.copyOf(produced); }
     public List<PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
 
+    /** Source quotations price new output. Stock already earmarked for another
+     * purpose, including predicted receipts, cannot be sold a second time. */
+    public Selection allocateNewOutput(String item, long maximum, long deadline, Set<String> allowed) {
+        var production = new ProductionChainAllocation(this);
+        long held = existing.get(item);
+        production.existing = existing.plus(item, 0L);
+        var selected = production.allocate(item, maximum, deadline, allowed);
+        if (selected.quantity() == 0) return new Selection(this, 0, 0);
+        selected.next().existing = selected.next().existing.plus(item, held);
+        return selected;
+    }
+
     public Selection allocate(String item, long maximum, long deadline, Set<String> allowedFinalProcesses) {
         if (!existing.containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
         long low = 0, high = maximum; var accepted = this;

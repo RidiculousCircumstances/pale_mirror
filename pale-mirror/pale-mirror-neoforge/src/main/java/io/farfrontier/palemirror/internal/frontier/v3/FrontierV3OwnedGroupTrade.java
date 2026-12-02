@@ -159,10 +159,9 @@ final class FrontierV3OwnedGroupTrade {
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
                 .map(value -> {
                     var source = bindings.resources().get(value.owner.subject());
-                    var crops = Optional.ofNullable(bindings.cultivations().get(value.owner.subject())).flatMap(owner -> owner.state())
-                            .map(CultivationOwnerState::fields).stream().flatMap(fields -> fields.declarations().values().stream())
-                            .map(field -> field.kind().resourceKind()).collect(java.util.stream.Collectors.toUnmodifiableSet());
-                    return new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), source.state().orElseThrow(), source.sources, crops);
+                    var products = bindings.economies().get(value.owner.subject()).currentProductionAssessment()
+                            .map(OwnedProductionDemand.Result::sourceCapacity).orElse(Map.of());
+                    return new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), source.state().orElseThrow(), source.sources, products);
                 }).toList();
         var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
         Optional<java.util.function.Consumer<FrontierV3OwnedGroupTradePlanning.CandidateOutcome>> outcomes = ActivityTrace.enabled(scope)

@@ -86,6 +86,40 @@ class OwnedProductionDemandTest {
                 > OwnedCropDemand.read(RULES, food, noMarket.rawShortfalls(), noMarket.supply()).get(ResourceSiteKind.WHEAT_FIELD));
     }
 
+    @Test void timberExportReleasesWorkersWhenTheBuyerWithdrawsOrCannotReceiveInTime() {
+        String timber = "minecraft:oak_log";
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var stock = batchStock(Map.of(FoodCatalog.BREAD, 64));
+        var forest = new SupplyPlanner.Process("forest:trade", timber, 1, Map.of(), 0, Map.of(), 0, 8, 8, 32, 8,
+                Map.of(worker.id().value(), 4096L));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock.stock(), stock.stores(), List.of(), List.of(),
+                household, List.of(), List.of(worker), Map.of(FoodCatalog.BREAD, 64L), List.of(forest), 0,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var buyer = new SubjectId("settlement:importer");
+        var freight = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(10_000), 10);
+        var lane = new TradeMarketPricing.Offer(new SubjectId("quote:timber"), buyer, HOME, buyer, timber, 16,
+                new FixedScalar(10_000_000), freight, true, 10, 0, 400);
+        var offer = new TradeMarketPricing.ProspectiveExport(lane, new FixedScalar(100_000_000), 1_000_000_000L, 500);
+        var supply = OwnedProductionDemand.TimedSupply.EMPTY;
+        var domestic = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, List.of(), 0);
+        var trading = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, List.of(offer), 0);
+        assertTrue(domestic.sourceCapacity().getOrDefault(timber, 0) >= lane.quantity());
+        var projected = trading.supply().economy().orElseThrow();
+        var sale = projected.exports().stream().filter(item -> timber.equals(item.item())).findFirst().orElseThrow();
+        assertEquals(16, sale.additionalProduction());
+        assertEquals(0, projected.contractReceivables());
+        assertEquals(domestic.supply().economy().orElseThrow().purchaseBudgets(), projected.purchaseBudgets());
+        assertEquals(trading.rawShortfalls(), OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, List.of(offer)).rawShortfalls());
+        for (var alternatives : List.of(List.<TradeMarketPricing.ProspectiveExport>of(),
+                List.of(new TradeMarketPricing.ProspectiveExport(lane, offer.deliveredCeiling(), offer.buyerCash(), 10)),
+                List.of(new TradeMarketPricing.ProspectiveExport(lane, lane.goods(), offer.buyerCash(), 500)))) {
+            var revised = OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, alternatives);
+            assertEquals(domestic.rawShortfalls(), revised.rawShortfalls());
+            assertTrue(revised.supply().economy().orElseThrow().exports().isEmpty());
+        }
+    }
+
     @Test void aSmallLocalSourceMustNotEraseTheUnfundedRemainderOfTheSameResourceNeed() {
         String wheat = "minecraft:wheat";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

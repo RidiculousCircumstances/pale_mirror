@@ -24,11 +24,16 @@ public final class TradeQuotePlanning {
     public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
             FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers,
             Map<SubjectId, GoodsParticipantView> peers, Map<String, Long> indicativeExpenses, long tick) {
+        return calculate(rules, state, stock, stores, money, needs, offers, peers, indicativeExpenses, state.incoming(), tick);
+    }
+    public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
+            FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers,
+            Map<SubjectId, GoodsParticipantView> peers, Map<String, Long> indicativeExpenses, Map<String, Long> incoming, long tick) {
         var available = OwnedStockAvailability.stored(stock, stores); var facts = new HashMap<String, GoodsParticipantView.Stock>();
         var catalog = rules.goodsTrade().policies().get(state.participant().policy());
         for (var commodity : catalog) {
             int held = available.getOrDefault(commodity.itemKind(), 0);
-            int promised = Math.toIntExact(state.incoming().getOrDefault(commodity.itemKind(), 0L));
+            int promised = Math.toIntExact(incoming.getOrDefault(commodity.itemKind(), 0L));
             // Consent that has not reached the stock owner is also an obligation.
             // Once admitted, the real claim/export already reduces stored stock.
             int awaiting = state.sales().values().stream().filter(sale -> sale.action() == TradeSaleChange.Action.RESERVE && sale.agreement().item().equals(commodity.itemKind()))

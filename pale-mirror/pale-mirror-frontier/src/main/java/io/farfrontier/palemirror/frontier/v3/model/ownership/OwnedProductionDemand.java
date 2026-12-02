@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanProjection;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicSnapshot;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
@@ -45,12 +46,12 @@ public final class OwnedProductionDemand {
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity) {
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
                 List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
                 Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions) {
-            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, List.of(), IndependentFoodSupply.EMPTY);
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, List.of(), IndependentFoodSupply.EMPTY, Map.of());
         }
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -63,18 +64,18 @@ public final class OwnedProductionDemand {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, List.of());
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity);
         }
         public Result withSources(List<SourcingMarket.Selection> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity);
         }
         public Map<String, Long> independentFoodCapacity() { return independentFoodSupply.capacity(); }
         public Result withIndependentFoodSupply(IndependentFoodSupply advice) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets,
-                    capacityRestoration, consumptions, sourcingSelections, advice);
+                    capacityRestoration, consumptions, sourcingSelections, advice, sourceCapacity);
         }
         public Result {
-            Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
+            sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
             capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation);
             requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked);
             toolDeficits = List.copyOf(toolDeficits); chain = List.copyOf(chain);
@@ -430,8 +431,12 @@ public final class OwnedProductionDemand {
     /** Add the selected transport's provision need without choosing another
      * procurement portfolio or treating its conditional goods as arrivals. */
     public static Result reconcile(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
+        return reconcile(input, decision, incoming, timed, List.of());
+    }
+    public static Result reconcile(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> exports) {
         return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
-                Optional.of(new AcceptedSupply(decision.supply(), Optional.empty(), decision.sourcingSelections())), timed, List.of(), OptionalLong.empty())
+                Optional.of(new AcceptedSupply(decision.supply(), Optional.empty(), decision.sourcingSelections())), timed, exports, OptionalLong.empty())
                 .calculate().withSources(decision.sourcingSelections()).withIndependentFoodSupply(decision.independentFoodSupply());
     }
     private Result calculate() {
@@ -547,18 +552,41 @@ public final class OwnedProductionDemand {
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
             shared = shared.allocate(root.getKey(), wanted, Long.MAX_VALUE, scoped.ids(alternatives)).next();
         }
-        if (!exports.isEmpty()) {
-            var reserve = new HashMap<String, Long>();
-            for (var crop : input.rules().fields().cultivationCrops()) {
-                String item = crop.resourceKind();
-                reserve.put(item, Math.max(0, plan.require(item).protectedInput() - plan.inputRequirements().getOrDefault(item, 0L)));
+        var publishedPlan = plan;
+        var policy = input.rules().goodsTrade().supplyPlanning();
+        long maximum = policy.economics().map(EconomicPlanningRules::maximumExportItems).orElse(0);
+        var reserve = new HashMap<String, Long>();
+        var sourceCapacity = new TreeMap<String, Integer>();
+        // Each quantity is a standalone upper bound. The accepted portfolio below
+        // shares labour across products and applies the buyer's actual deadline.
+        if (maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
+            var sources = input.sources().stream().filter(p -> p.inputs().isEmpty() && p.burnTicksPerBatch() == 0)
+                    .collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
+            for (var entry : sources.entrySet()) {
+                String item = entry.getKey();
+                long protectedUnits = plan.require(item).protectedInput();
+                if (item.equals("minecraft:wheat")) {
+                    var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
+                    protectedUnits = Math.max(protectedUnits, food.wheatTarget());
+                }
+                long local = Math.max(0, protectedUnits - plan.inputRequirements().getOrDefault(item, 0L));
+                reserve.put(item, local);
+                var ids = entry.getValue().stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
+                var allowed = scoped.ids(ids);
+                var protectedSupply = shared.allocate(item, local, input.window().ticks(), allowed);
+                if (protectedSupply.quantity() < local) continue;
+                long extra = protectedSupply.next().allocateNewOutput(item, maximum, input.window().ticks(), allowed).quantity();
+                if (extra > 0) sourceCapacity.put(item, Math.toIntExact(extra));
             }
-            var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
-            reserve.merge("minecraft:wheat", Math.max(0, food.wheatTarget() - plan.inputRequirements().getOrDefault("minecraft:wheat", 0L)), Math::max);
-            var policy = input.rules().goodsTrade().supplyPlanning();
-            shared = EconomicExportPlanning.extendCrops(shared, scoped.processes(), exports, reserve, input.window().ticks(),
-                    policy.economics().orElseThrow().maximumExportItems(), policy.sourcing().orElseThrow().labourValuePerTick());
         }
+        if (!exports.isEmpty()) {
+            var outlook = EconomicExportPlanning.extendSources(shared, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, input.tick(), input.window().ticks(),
+                    maximum, policy.sourcing().orElseThrow().labourValuePerTick());
+            shared = outlook.allocation();
+            if (plan.economy().isPresent()) publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(outlook.sales()));
+        }
+        if (exports.isEmpty() && accepted.isPresent() && accepted.orElseThrow().targets().isEmpty() && plan.economy().isPresent())
+            publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(List.of()));
         var selectedChain = scoped.recipes(shared);
         var chosen = selectedChain.stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, java.util.function.Function.identity()));
         var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();
@@ -591,9 +619,9 @@ public final class OwnedProductionDemand {
         // admitted capacity. Neither quantity grants extra extraction capacity.
         selectedSources.forEach((item, quantity) -> raw.merge(item, quantity, Math::max));
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
-        return new Result(requests, raw, blocked, deficits, plan,
+        return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                portfolioReceivables.isPresent() ? independentFoodCapacity() : IndependentFoodSupply.EMPTY);
+                portfolioReceivables.isPresent() ? independentFoodCapacity() : IndependentFoodSupply.EMPTY, sourceCapacity);
     }
     /** Finite organizer-owned preparation advice. No unconfirmed market output
      * or unsecured production promise may bootstrap its own collection trip. */
@@ -639,7 +667,7 @@ public final class OwnedProductionDemand {
         });
         var valuation = new TreeMap<String, Long>();
         stocks.keySet().forEach(item -> valuation.put(item, references.get(item)));
-        var snapshot = new EconomicSnapshot(day, stocks, needs, List.of(), reserves, scoped.processes(), List.of(),
+        var snapshot = new EconomicSnapshot(day, stocks, needs, List.of(HouseholdFoodDemand.bakingFlow(input.rules().production().require(BakeryRecipes.BREAD))), reserves, scoped.processes(), List.of(),
                 scoped.market(sourcing), valuation, List.of(), portfolioReceivables.orElseThrow());
         return EconomicPlanProjection.describe(snapshot, rules.orElseThrow(), assessment);
     }

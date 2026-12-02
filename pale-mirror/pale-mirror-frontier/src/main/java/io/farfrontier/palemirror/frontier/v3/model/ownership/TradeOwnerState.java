@@ -51,15 +51,47 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         return new TradeOwnerState(owner, revision + 1, residents, next, values, expires, sales, job, resource, money, counterparty, sequence, group);
     }
     public Map<String, Long> incoming() {
-        if (group.isPresent()) {
-            var value = group.orElseThrow();
-            return value.phase() == GroupTradeJob.Phase.DISPATCHING || value.phase() == GroupTradeJob.Phase.WAITING
-                    ? Map.of(value.agreement().item(), (long) value.agreement().quantity()) : Map.of();
-        }
         return job.filter(value -> switch (value.phase()) {
             case TO_SOURCE, TAKE, EXPORTING, IMPORTING, ACKNOWLEDGING, TO_DESTINATION, PLACE, RECEIPT -> true;
             default -> false;
         }).map(value -> Map.of(value.agreement().item(), (long) value.agreement().quantity())).orElse(Map.of());
+    }
+    /** Remaining parcels of the exact active transport, valued once at the destination.
+     * An overdue journey retains its commercial obligation but loses its dated forecast. */
+    public record ShipmentOutlook(Map<String, Long> quantities, Set<SubjectId> cargoAccounts, OptionalLong expectedAt) {
+        public static final ShipmentOutlook EMPTY = new ShipmentOutlook(Map.of(), Set.of(), OptionalLong.empty());
+        public ShipmentOutlook { quantities = Map.copyOf(quantities); cargoAccounts = Set.copyOf(cargoAccounts); }
+    }
+    public ShipmentOutlook shipment(Optional<TransportJob> transport, ResourceStockState destination, long tick) {
+        if (group.isEmpty()) return ShipmentOutlook.EMPTY;
+        var order = group.orElseThrow();
+        if (order.phase() != GroupTradeJob.Phase.DISPATCHING && order.phase() != GroupTradeJob.Phase.WAITING)
+            return ShipmentOutlook.EMPTY;
+        var match = transport.filter(job -> job.id().equals(order.proposal().id()) && job.requestId().equals(order.agreement().id())
+                && job.controller().equals(order.proposal().controller()) && job.requester().equals(owner));
+        if (match.isEmpty() || !destination.owner().subject().equals(owner.subject())) return ShipmentOutlook.EMPTY;
+        var mission = match.orElseThrow();
+        int first = switch (mission.phase()) {
+            case RETURNING, RELEASING, COMPLETE, CANCELLING, LOST -> mission.cargo().size();
+            case PLACE, RECEIPT -> mission.item();
+            case REPLENISHING -> mission.itinerary() == TransportOrganization.Itinerary.SOURCE_DELIVERY
+                    ? mission.cargo().size() : 0;
+            default -> 0;
+        };
+        long remaining = 0;
+        var accounts = new HashSet<SubjectId>();
+        for (int i = first; i < mission.cargo().size(); i++) {
+            var permit = mission.cargo().get(i);
+            var receipt = destination.cargo().entry(mission.controller(), permit.delivery());
+            if (receipt != null && receipt.terminal()) continue;
+            accounts.add(permit.cargoAccount());
+            remaining += permit.claim().quantity();
+        }
+        if (remaining == 0) return ShipmentOutlook.EMPTY;
+        long start = order.agreement().quotedAt();
+        long eta = start + Math.min(Long.MAX_VALUE - start, mission.provisions().durationTicks());
+        return new ShipmentOutlook(Map.of(order.agreement().item(), remaining), accounts,
+                eta > tick ? OptionalLong.of(eta) : OptionalLong.empty());
     }
     /** An invoice waiting for custody and payment is exposure, not spending money. */
     public FixedScalar fundedReceivables(FinanceOwnerState finance) {

@@ -2,10 +2,28 @@ package io.farfrontier.palemirror.frontier.v3.model.market;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import org.junit.jupiter.api.Test;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.TradeMarketPricing;
 import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MarketPricingTest {
+    @Test void twoExportersCannotCommitTheSameBuyersLastFreightPayment() {
+        var buyer = new SubjectId("settlement:importer");
+        var oak = new SubjectId("settlement:forest");
+        var wheat = new SubjectId("settlement:farms");
+        var freight = new DeliveryCost(new FixedScalar(5), 0);
+        var timber = new TradeMarketPricing.Offer(new SubjectId("quote:timber"), buyer, oak, oak, "timber",
+                3, new FixedScalar(10), freight, false, 1, 0, 100);
+        var grain = new TradeMarketPricing.Offer(new SubjectId("quote:grain"), buyer, wheat, wheat, "grain",
+                3, new FixedScalar(10), freight, false, 1, 0, 100);
+        var limit = new FixedScalar(20);
+        var a = new TradeMarketPricing.ProspectiveExport(timber, limit, 50, 50);
+        var b = new TradeMarketPricing.ProspectiveExport(grain, limit, 50, 5);
+        var selected = TradeMarketPricing.preferredProspective(List.of(a, b), 0);
+        assertEquals(List.of("grain"), selected.stream().map(q -> q.lane().item()).toList());
+        assertEquals(36, selected.getFirst().budgetCost(3));
+    }
+
     @Test void priceAdviceUsesTimelinessRecoveryRateAndDeliberateWaitFromActualBuyerSelection() {
         var slow = new SellerPriceDiscovery.Offer(new SubjectId("seller:slow"), 10, FixedScalar.ONE,
                 FixedScalar.ZERO, FixedScalar.ZERO, 200, 0, 1, ProcurementSelection.Departure.READY);

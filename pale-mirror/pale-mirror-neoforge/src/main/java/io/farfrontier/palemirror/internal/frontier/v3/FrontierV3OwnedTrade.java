@@ -19,8 +19,8 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Current-world trade adapter. Minecraft work uses the shared native cargo
  * executor; pure quote and make-or-buy/route preparation run in worker slices. */
 final class FrontierV3OwnedTrade {
-    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, Set<String> crops) {
-        Seller { sources = Map.copyOf(sources); crops = Set.copyOf(crops); }
+    record Seller(TradeOwnerState trade, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources, Map<String, Integer> sourceCapacity) {
+        Seller { sources = Map.copyOf(sources); sourceCapacity = Map.copyOf(sourceCapacity); }
     }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -275,7 +275,7 @@ final class FrontierV3OwnedTrade {
                         // update prices, but cannot secretly select a second one.
                         var indicative = TradeQuotePlanning.indicativeExpenses(bootstrap, state, finance, needs.supply(), sellerQuotes, tick);
                         var result = TradeQuotePlanning.calculate(bootstrap.ruleset(), state, stock, input.stores(), finance, needs,
-                                offers, Map.copyOf(peers), indicative, tick);
+                                offers, Map.copyOf(peers), indicative, input.anticipatedPurchases(), tick);
                         if (ActivityTrace.enabled(scope)) {
                             if (!indicative.isEmpty()) ActivityTrace.record(scope, null, "trade-quote", ActivityTrace.Kind.DECISION,
                                     "INDICATIVE", "", state.owner().subject().value(), tick, state.revision(), "PRICE_ONLY", Map.of("items", indicative));

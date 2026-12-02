@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan;
 import java.util.*;
 
 /** Pure supply advice. No jobs, physical endpoints, reservations or inventory authority. */
@@ -198,16 +199,16 @@ public final class SupplyPlanner {
     public record Plan(Map<String, Demand> demands, Map<String, SupplyReservePlanner.Target> reserves,
                        Map<String, Long> preferredPurchaseSpending,
                        Map<String, Long> preferredPurchaseQuantities, Map<String, Long> inputRequirements,
-                       Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan> economy,
+                       Optional<EconomicPlan> economy,
                        Map<String, Long> backedRecipes) {
         public Plan(Map<String, Demand> demands, Map<String, SupplyReservePlanner.Target> reserves,
                     Map<String, Long> preferredPurchaseSpending, Map<String, Long> preferredPurchaseQuantities,
-                    Map<String, Long> inputRequirements, Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan> economy) {
+                    Map<String, Long> inputRequirements, Optional<EconomicPlan> economy) {
             this(demands, reserves, preferredPurchaseSpending, preferredPurchaseQuantities, inputRequirements, economy, Map.of());
         }
         public Plan(Map<String, Demand> demands, Map<String, SupplyReservePlanner.Target> reserves,
                     Map<String, Long> preferredPurchaseSpending,
-                    Optional<io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan> economy) {
+                    Optional<EconomicPlan> economy) {
             this(demands, reserves, preferredPurchaseSpending, Map.of(), Map.of(), economy);
         }
         public Plan(Map<String, Demand> demands, Map<String, SupplyReservePlanner.Target> reserves,
@@ -230,6 +231,10 @@ public final class SupplyPlanner {
                     || preferredPurchaseSpending.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("invalid sourced spending plan");
             if (!reserves.isEmpty() && !reserves.keySet().equals(demands.keySet())) throw new IllegalArgumentException("incomplete reserve plan"); }
+        public Plan withEconomy(EconomicPlan projection) {
+            return new Plan(demands, reserves, preferredPurchaseSpending, preferredPurchaseQuantities, inputRequirements,
+                    Optional.of(projection), backedRecipes);
+        }
         public Demand require(String item) { return Objects.requireNonNull(demands.get(item), "undeclared demand " + item); }
     }
     /** Remaining unsecured dependency of already committed production. Not a second output promise. */

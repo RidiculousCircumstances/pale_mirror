@@ -83,6 +83,15 @@ class GroupTradeJourneyTest {
             if (purchase.phase() == GroupTradeJob.Phase.PAYING) assertTrue(basis.buyer.incoming().isEmpty());
             if (transport.job().isEmpty()) continue;
             var mission = transport.job().orElseThrow(); var stocks = Map.of(basis.source.owner(), basis.source, basis.destination.owner(), basis.destination);
+            if (purchase.phase() == GroupTradeJob.Phase.WAITING && mission.phase() == TransportJob.Phase.TO_SOURCE) {
+                var expected = basis.buyer.shipment(Optional.of(mission), basis.destination, tick);
+                assertEquals((long) deal.quantity(), expected.quantities().get(deal.item()));
+                assertTrue(basis.buyer.shipment(Optional.of(mission.phase(TransportJob.Phase.CANCELLING)), basis.destination, tick).quantities().isEmpty());
+                assertTrue(basis.buyer.shipment(Optional.empty(), basis.destination, tick).quantities().isEmpty());
+                var delayed = basis.buyer.shipment(Optional.of(mission), basis.destination, Long.MAX_VALUE);
+                assertEquals(expected.quantities(), delayed.quantities());
+                assertTrue(delayed.expectedAt().isEmpty());
+            }
             var at = mission.target(actor).orElse(mission.home());
             if (mission.phase() == TransportJob.Phase.TAKE || mission.phase() == TransportJob.Phase.EXPORTING || mission.phase() == TransportJob.Phase.IMPORTING
                     || mission.phase() == TransportJob.Phase.ACKNOWLEDGING) at = mission.source();

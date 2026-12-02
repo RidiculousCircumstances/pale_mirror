@@ -15,6 +15,22 @@ public record EconomicPlan(long horizonTicks, Map<String, Long> domesticTargets,
                 List<Checkpoint> checkpoints, List<Export> exports, Set<Constraint> constraints, Map<String, Long> purchasePrices, Set<String> fundedRestarts, Map<String, Long> saleableStock) {
         this(horizonTicks, domesticTargets, additionalProduction, purchaseBudgets, retainedLiquidity, unfundedRequirements, contractReceivables, checkpoints, exports, constraints, purchasePrices, fundedRestarts, saleableStock, Map.of());
     }
+    /** Forecast revenue remains conditional until the finance owner settles the trade. */
+    public EconomicPlan withExportOutlook(List<Export> outlook) {
+        if (exports.equals(outlook)) return this;
+        var updated = EnumSet.noneOf(Constraint.class);
+        updated.addAll(constraints);
+        updated.remove(Constraint.CONDITIONAL_EXPORT_INCOME);
+        if (outlook.isEmpty()) {
+            if (unfundedRequirements > 0) updated.add(Constraint.NO_EXPORT_MARKET);
+        } else {
+            updated.remove(Constraint.NO_EXPORT_MARKET);
+            updated.add(Constraint.CONDITIONAL_EXPORT_INCOME);
+        }
+        return new EconomicPlan(horizonTicks, domesticTargets, additionalProduction, purchaseBudgets,
+                retainedLiquidity, unfundedRequirements, contractReceivables, checkpoints, outlook,
+                updated, purchasePrices, fundedRestarts, saleableStock, operatingBudgets);
+    }
     public long operatingCashRequirement() { return operatingBudgets.values().stream().reduce(0L, Math::addExact); }
     public enum Constraint { MATERIAL_SHORTFALL, CASH_SHORTFALL, CONDITIONAL_EXPORT_INCOME, NO_EXPORT_MARKET }
     public record Checkpoint(long afterTicks, Map<String, Long> netRequirements, long importCost, long cashWithoutNewSales) {

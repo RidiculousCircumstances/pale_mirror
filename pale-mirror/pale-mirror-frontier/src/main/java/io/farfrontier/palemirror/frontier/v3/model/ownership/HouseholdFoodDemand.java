@@ -58,8 +58,7 @@ public final class HouseholdFoodDemand {
         long lead = Math.max(workPerBread, rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks());
         var timings = Map.of(FoodCatalog.BREAD, new SupplyReservePlanner.Timing(lead, SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE),
                 "minecraft:wheat", new SupplyReservePlanner.Timing(life.dayTicks(), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE));
-        var targets = new SupplyReservePlanner().plan(needs, List.of(new SupplyReservePlanner.Flow(FoodCatalog.BREAD,
-                Map.of("minecraft:wheat", SupplyReservePlanner.Rate.of(inputs.get("minecraft:wheat"), recipe.product().quantity())))), timings,
+        var targets = new SupplyReservePlanner().plan(needs, List.of(bakingFlow(recipe)), timings,
                 rules.goodsTrade().supplyPlanning().reserves().orElseThrow(() -> new IllegalArgumentException("food production requires its declared reserve policy")));
         var home = stock.owner().subject(); long breadMissing = Math.max(0, targets.get(FoodCatalog.BREAD).quantity() - stock.resources().totalQuantity(home, FoodCatalog.BREAD));
         long wheatTarget = Math.max(targets.get("minecraft:wheat").quantity(), Math.multiplyExact(
@@ -70,4 +69,10 @@ public final class HouseholdFoodDemand {
                 - stock.resources().totalQuantity(home, "minecraft:wheat"));
         return new Demand(targets.get(FoodCatalog.BREAD).quantity(), breadMissing, wheatTarget, wheatMissing, targets.get("minecraft:wheat").consumption(), wheatSafety, immediate);
     }
+    static SupplyReservePlanner.Flow bakingFlow(ProductionRecipe recipe) {
+        var inputs = ProductionRecipeInputs.select(recipe, ignored -> 0L);
+        return new SupplyReservePlanner.Flow(recipe.product().itemKind(), Map.of("minecraft:wheat",
+                SupplyReservePlanner.Rate.of(inputs.get("minecraft:wheat"), recipe.product().quantity())));
+    }
+
 }
