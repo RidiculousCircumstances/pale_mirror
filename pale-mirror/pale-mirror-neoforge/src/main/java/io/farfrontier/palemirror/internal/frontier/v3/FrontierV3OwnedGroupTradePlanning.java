@@ -102,7 +102,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean stillUnfunded(Input input, Candidate current) {
             return policy.equals(input.geometry().bootstrap().ruleset().expedition()) && sources.equals(current.seller().sources())
                     && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.ask().limit().raw(),
-                        freightExpense(input, current.home(), journeyTicks, current.crew().size()), inquiryCash(input)) == 0;
+                        freightExpense(input, current.home(), journeyTicks, current.crew().size()),
+                        current.prospective() ? availableCash(input) : inquiryCash(input)) == 0;
         }
     }
     private static List<BlockPosition> storagePositions(Collection<ResourceStockGenesis.Source> stores) {
@@ -616,7 +617,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             return empty();
         }
         private boolean canFundMinimumFreight(Candidate choice) {
-            if (choice.prospective() || !homeStockIsSeller(choice)) return true;
+            if (!homeStockIsSeller(choice)) return true;
             var seller = input.sellers().stream().filter(value -> value.trade().owner().equals(choice.seller().trade().owner()))
                     .findFirst().orElse(null);
             if (seller == null) return true;
@@ -625,7 +626,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (minimumFreightTicks == 0)
                 minimumFreightTicks = ExpeditionJourneyBounds.minimumCargoRoundTrip(geometry.bootstrap().ruleset().expedition(),
                         storagePositions(sources), storagePositions(receivers));
-            long cash = inquiryCash(input);
+            long cash = choice.prospective() ? availableCash(input) : inquiryCash(input);
             int workers = choice.crew().size();
             long freight = freightExpense(input, choice.home(), minimumFreightTicks, workers);
             // A seller delivery charges freight in cash. The buyer-collection
@@ -789,10 +790,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             var stock = new HashMap<ResourceCustody, Integer>();
             for (var source : provisionSources(home, home.stock().resources(), food))
                 stock.merge(source.endpoint().custody(), source.quantity(), Math::addExact);
-            var loader = home.assets().get(choice.asset().orElseThrow().actorId()).body().location();
-            var origin = loader.supportingSurface();
-            var local = journey(choice, Optional.of(origin), options.toArray(ShipmentEndpoint[]::new))
-                    .forProfile(loader.navigationProfile());
+            var loader = home.assets().get(choice.asset().orElseThrow().actorId()).body();
+            var origin = loader.location().supportingSurface();
+            var passages = options.stream().flatMap(endpoint -> ShipmentEndpointComposition.passages(geometry, endpoint).stream())
+                    .distinct().toList();
+            var local = PedestrianLocalDeparture.departure(geometry, origin, passages).forOwnedActor(loader);
             var stocked = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
             var staging = new LinkedHashMap<SurfaceAnchor, ResourceCustody.Container>();
             for (var endpoint : options) {
@@ -803,6 +805,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         points.putIfAbsent(point, (ResourceCustody.Container) endpoint.custody());
             }
             if (stocked.isEmpty() && staging.isEmpty()) return loadingFailure("NO_LOADING_CONTACT", options.size(), 0);
+            var refusals = new ArrayList<String>(2);
             for (var contacts : List.of(stocked, staging)) {
                 if (contacts.isEmpty()) continue;
                 try {
@@ -810,8 +813,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     return Set.of(contacts.get(selected));
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                     if (unavailable.awaitable()) throw unavailable;
+                    refusals.add(unavailable.status() + ":" + unavailable.getMessage());
                 }
             }
+            var observed = new HashMap<String, Object>(provisionObservation);
+            observed.put("loadingOrigin", origin);
+            observed.put("loadingRouteRefusals", List.copyOf(refusals));
+            provisionObservation = Map.copyOf(observed);
             return loadingFailure("LOADING_CONTACT_UNREACHABLE", options.size(), stocked.size() + staging.size());
         }
         private Set<ResourceCustody.Container> loadingFailure(String reason, int stores, int contacts) {
