@@ -110,6 +110,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     }
     FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
             EconomicLedger finance, Map<SubjectId, ResidentNutrition> nutrition) {
+        FrontierV3LibraryLogging.configure();
         var initialNutrition = Map.copyOf(nutrition);
         var people = genesis.bootstrap().settlements().stream().flatMap(home -> home.residents().stream()).map(person -> person.id()).collect(java.util.stream.Collectors.toSet());
         if (!people.containsAll(initialNutrition.keySet()) || initialNutrition.values().stream().anyMatch(value -> value.lastEvaluatedTick() != 0
