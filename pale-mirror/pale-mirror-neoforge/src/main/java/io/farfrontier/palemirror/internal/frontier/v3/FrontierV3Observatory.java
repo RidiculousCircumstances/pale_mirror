@@ -82,7 +82,11 @@ public final class FrontierV3Observatory implements AutoCloseable {
                 if (residents.contains(id) && value.body().recovery().current().values().stream().anyMatch(b -> b.phase() == FencedRecoveryPhase.RUNNING)) hot++;
             }
         }
-        capturing.add(new FrontierV3OwnerEconomyProjection.Home(home.id(), home.displayName(), home.anchor().x(), home.anchor().y(), home.anchor().z(), cut, transport, positions, hot));
+        var economy = owners.economies().get(home.id());
+        var plan = economy == null ? Optional.<SettlementProductionPlan>empty() : economy.state().flatMap(SettlementEconomyState::production);
+        var outlook = plan.flatMap(p -> economy.productionAssessment(p)).flatMap(OwnedProductionDemand.Result::foodOutlook);
+        capturing.add(new FrontierV3OwnerEconomyProjection.Home(home.id(), home.displayName(), home.anchor().x(), home.anchor().y(), home.anchor().z(), cut, transport, positions, hot,
+                plan.map(SettlementProductionPlan::sequence).orElse(0L), outlook));
         if (capturing.size() == homes.size()) {
             if (pending.getAndSet(new Cut(capturing, tick)) != null) dropped.incrementAndGet();
             capturing.clear(); nextTick = tick + 100;

@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyPr
 /** Off-thread analytical view of independent immutable publications. No global domain revision. */
 final class FrontierV3OwnerEconomyProjection {
     record Home(SubjectId id, String name, int x, int y, int z, FrontierV3EconomyGraphSnapshot data,
-            Optional<TransportJob> transport, Map<SubjectId, BodyPosition> positions, int hotResidents) {
+            Optional<TransportJob> transport, Map<SubjectId, BodyPosition> positions, int hotResidents, long planSequence, Optional<OwnedProductionDemand.FoodOutlook> outlook) {
         Home { positions = Map.copyOf(positions); }
     }
     private record Key(SubjectId home, String item) { }
@@ -25,6 +25,7 @@ final class FrontierV3OwnerEconomyProjection {
             cut.stock().ifPresent(value -> value.sources().containers().values().forEach(source -> phases.merge(source.phase().name(), 1, Integer::sum)));
             towns.add(row("id", home.id(), "name", home.name(), "x", home.x(), "y", home.y(), "z", home.z(), "residents", cut.living().size(),
                     "hungry", cut.household().map(value -> value.people().values().stream().filter(p -> p.nutrition().status() != ResidentNutritionStatus.NOURISHED).count()).orElse(0L),
+                    "productionPlanSequence", home.planSequence(), "foodOutlook", home.outlook().orElse(null),
                     "hotResidents", home.hotResidents(), "sourcePhases", phases, "asOfTick", cut.tick(),
                     "guards", cut.security().map(value -> value.appointments().size()).orElse(0),
                     "balanceRaw", money == null ? null : money.balance().raw(), "reservedRaw", money == null ? null : money.reservedPayments().raw(),

@@ -5,6 +5,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void aSpecialistCanBeReleasedFromAnEarlierJobWithoutCountingEitherWorkerTwice() {
+        var field = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 1, 1, 2, 10,
+                Map.of("a-baker", 10L, "b-farmer", 10L));
+        var oven = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 2, 10,
+                Map.of("a-baker", 10L));
+        var plan = new ProductionChainAllocation(List.of(field, oven), Map.of("grain", 0L, "bread", 0L),
+                Map.of(), field.labourCapacity(), Map.of(), Map.of("grain", 1L, "bread", 1L));
+        var bread = plan.allocate("bread", 2, 100, Set.of("bake"));
+        assertEquals(1, bread.quantity());
+        assertEquals(0, bread.next().allocate("grain", 1, 100, Set.of("harvest")).quantity());
+    }
     @Test void anEarlyExportDoesNotWaitForAnUnrelatedLaterHarvestOfTheSameCrop() {
         var late = new SupplyPlanner.Process("late", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1);
         var early = new SupplyPlanner.Process("early", "grain", 2, Map.of(), 0, Map.of(), 0, 5, 5, 1);
@@ -103,6 +114,14 @@ class ProductionChainAllocationTest {
         assertEquals(Map.of("grain", 10L, "food", 5L), selected.next().additionalProduction());
         assertEquals(Map.of(), original.additionalProduction(), "advice never mutates its predecessor");
         assertEquals(0, selected.next().allocate("grain", 1, 100, Set.of("field")).quantity(), "same resident's labour is not reused");
+    }
+    @Test void datedCargoCanFeedADeadlineButCannotBeSoldAsNewProduction() {
+        var original = allocation(25, 0).withArrivals(Map.of("fuel", List.of(new SupplyPlanner.Arrival(1, 20))));
+        assertEquals(0, original.allocate("food", 1, 20, Set.of("oven")).quantity());
+        assertEquals(0, original.allocateNewOutput("fuel", 1, 100, Set.of()).quantity());
+        var food = original.allocate("food", 5, 100, Set.of("oven"));
+        assertEquals(5, food.quantity());
+        assertEquals(0, food.next().allocate("fuel", 1, 100, Set.of()).quantity());
     }
     @Test void missingFuelOrLateHarvestCannotCreateOutputAndFailureConsumesNothing() {
         assertEquals(0, allocation(25, 0).allocate("food", 10, 100, Set.of("oven")).quantity());

@@ -164,7 +164,7 @@ final class FrontierV3OwnedManufacturing {
                 sources.addAll(capacity.processes());
                 expenses.putAll(capacity.wearExpenses());
             });
-            var fieldWorkers = living.stream().filter(worker -> economy.permissions().permits(ResidentWorkKind.AGRICULTURE, worker.id())).toList();
+            var fieldWorkers = OwnedFieldEquipmentDemand.potentialWorkers(rules, living, economy.permissions());
             var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation().map(reservation -> reservation.operation().producer().kind() == CanonicalOwnerId.Kind.CULTIVATION).orElse(true))
                     .flatMap(value -> value.currentItem().stream()).filter(item -> item.custody() instanceof InventoryCustody.Actor
                             || item.custody() instanceof InventoryCustody.ContainerSlot slot && stores.stream().anyMatch(store -> store.id().equals(slot.containerId()))

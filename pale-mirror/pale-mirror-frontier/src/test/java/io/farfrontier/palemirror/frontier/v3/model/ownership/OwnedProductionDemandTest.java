@@ -113,6 +113,12 @@ class OwnedProductionDemandTest {
         assertEquals(0, projected.contractReceivables());
         assertEquals(domestic.supply().economy().orElseThrow().purchaseBudgets(), projected.purchaseBudgets());
         assertEquals(trading.rawShortfalls(), OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, List.of(offer)).rawShortfalls());
+        var longLane = new TradeMarketPricing.Offer(lane.reference(), buyer, HOME, buyer, timber, 16,
+                lane.goods(), freight, true, input.window().ticks(), 0, 400);
+        var longTrip = new TradeMarketPricing.ProspectiveExport(longLane, offer.deliveredCeiling(), offer.buyerCash(),
+                input.window().ticks() + 500);
+        var later = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, List.of(longTrip), 0);
+        assertEquals(16, later.exportOrders().getFirst().quantity(), "the buyer can receive after the seller's production window");
         for (var alternatives : List.of(List.<TradeMarketPricing.ProspectiveExport>of(),
                 List.of(new TradeMarketPricing.ProspectiveExport(lane, offer.deliveredCeiling(), offer.buyerCash(), 10)),
                 List.of(new TradeMarketPricing.ProspectiveExport(lane, lane.goods(), offer.buyerCash(), 500)))) {
@@ -280,6 +286,9 @@ class OwnedProductionDemandTest {
                     Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
             assertEquals(futureHarvest ? 2L : 0L, result.independentFoodCapacity().get(FoodCatalog.BREAD),
                     "the trip's own grain cannot feed its preparation; a finite local future harvest can");
+            var outlook = result.foodOutlook().orElseThrow();
+            assertEquals(0, outlook.sourceOnlyBread(), "even the local harvest needs the existing logs");
+            assertEquals(futureHarvest ? 2 : 0, outlook.localBreadWithStock());
             assertEquals(0, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
         }
     }

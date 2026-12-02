@@ -1,0 +1,104 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import java.util.*;
+import org.jgrapht.alg.flow.DinicMFImpl;
+import org.jgrapht.graph.DefaultDirectedWeightedGraph;
+import org.jgrapht.graph.DefaultWeightedEdge;
+import org.pcollections.TreePMap;
+
+/** Hypothetical worker-ticks. A feasible earlier job keeps its work budget but
+ * may exchange eligible workers with a later job in the same portfolio. */
+public final class ProductionLabour {
+    private record Crew(int id, List<String> people) { }
+    private final Map<String, Crew> jobs;
+    private final List<Crew> crews;
+    private final Map<String, Long> capacity;
+    private final TreePMap<String, Long> free;
+    private final TreePMap<Integer, Long> assigned;
+    private final long remaining;
+
+    public ProductionLabour(List<SupplyPlanner.Process> processes, Map<String, Long> capacity) {
+        this.capacity = Map.copyOf(capacity);
+        remaining = capacity.values().stream().reduce(0L, Math::addExact);
+        var byPeople = new LinkedHashMap<Set<String>, Crew>();
+        var byJob = new HashMap<String, Crew>();
+        for (var process : processes) {
+            var people = process.labourCapacity().keySet();
+            var crew = byPeople.computeIfAbsent(people, key -> new Crew(byPeople.size(), key.stream().sorted().toList()));
+            byJob.put(process.id(), crew);
+        }
+        jobs = Map.copyOf(byJob);
+        crews = List.copyOf(byPeople.values());
+        free = TreePMap.from(capacity);
+        assigned = TreePMap.empty();
+    }
+    private ProductionLabour(ProductionLabour from, Crew crew, long ticks, TreePMap<String, Long> free) {
+        this.jobs = from.jobs; this.crews = from.crews; this.capacity = from.capacity;
+        this.free = free; this.remaining = from.remaining - ticks;
+        this.assigned = from.assigned.plus(crew.id(), Math.addExact(from.assigned.getOrDefault(crew.id(), 0L), ticks));
+    }
+    private long sum(Crew crew, Map<String, Long> values) {
+        long total = 0;
+        for (var worker : crew.people()) total = Math.addExact(total, values.getOrDefault(worker, 0L));
+        return total;
+    }
+    private long upper(Crew crew) {
+        return Math.min(remaining, sum(crew, capacity) - assigned.getOrDefault(crew.id(), 0L));
+    }
+    long available(SupplyPlanner.Process process) {
+        var crew = jobs.get(process.id());
+        long direct = sum(crew, free), upper = upper(crew);
+        if (direct == upper) return direct;
+        return maximum(crew, upper, null);
+    }
+    /** Empty means insufficient capacity across this and every preceding grant. */
+    public Optional<ProductionLabour> allocate(SupplyPlanner.Process process, long ticks) {
+        if (ticks == 0 || process.labourCapacity().isEmpty()) return Optional.of(this);
+        var crew = jobs.get(process.id());
+        if (ticks > remaining || ticks > upper(crew)) return Optional.empty();
+        long missing = ticks; var next = free;
+        for (var worker : crew.people()) {
+            long held = free.getOrDefault(worker, 0L), used = Math.min(held, missing);
+            if (used > 0) next = next.plus(worker, held - used);
+            missing -= used;
+            if (missing == 0) return Optional.of(new ProductionLabour(this, crew, ticks, next));
+        }
+        var residual = new HashMap<String, Long>();
+        return maximum(crew, ticks, residual) == ticks
+                ? Optional.of(new ProductionLabour(this, crew, ticks, TreePMap.from(residual))) : Optional.empty();
+    }
+    // Only a contested allocation constructs a graph. Prior work is feasible;
+    // augmenting it against one enlarged crew capacity gives its maximum extension.
+    private long maximum(Crew target, long extra, Map<String, Long> residual) {
+        var graph = new DefaultDirectedWeightedGraph<Object, DefaultWeightedEdge>(DefaultWeightedEdge.class);
+        Object source = new Object(), sink = new Object();
+        graph.addVertex(source); graph.addVertex(sink);
+        long prior = 0;
+        for (var crew : crews) {
+            long booked = assigned.getOrDefault(crew.id(), 0L);
+            prior = Math.addExact(prior, booked);
+            long wanted = Math.addExact(booked, crew == target ? extra : 0);
+            if (wanted == 0) continue;
+            graph.addVertex(crew);
+            graph.setEdgeWeight(graph.addEdge(crew, sink), wanted);
+            for (var worker : crew.people()) {
+                long ticks = capacity.getOrDefault(worker, 0L);
+                if (ticks == 0) continue;
+                if (graph.addVertex(worker)) graph.setEdgeWeight(graph.addEdge(source, worker), ticks);
+                graph.setEdgeWeight(graph.addEdge(worker, crew), Math.min(ticks, wanted));
+            }
+        }
+        if (Math.addExact(prior, extra) > (1L << 53))
+            throw new ArithmeticException("worker forecast exceeds exact integral flow range");
+        var flow = new DinicMFImpl<>(graph).getMaximumFlow(source, sink);
+        long added = Math.round(flow.getValue()) - prior;
+        if (residual != null && added == extra) {
+            residual.putAll(capacity);
+            for (var edge : graph.outgoingEdgesOf(source)) {
+                var worker = (String) graph.getEdgeTarget(edge);
+                residual.put(worker, capacity.get(worker) - Math.round(flow.getFlow(edge)));
+            }
+        }
+        return added;
+    }
+}

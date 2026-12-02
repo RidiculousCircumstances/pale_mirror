@@ -148,3 +148,11 @@ no new simulation owner, chunk ticket, mapping dependency or scheduler is added.
 
 BlueMap remains an optional later view for detailed already-generated terrain;
 it is not installed. See https://bluemap.bluecolored.de/wiki/getting-started/Installation.html .
+
+Capture the published food plans with `python3 food_balance.py DB --capture WORLD > plans.json`.
+Run `python3 food_balance.py DB --compare plans.json` against the same observer session.
+Each settlement has its own decision tick and horizon. The comparison counts actual goods and paid
+transactions from that tick, flags gaps or expired detail, and calculates differences only for a
+complete window. The source-only scenario keeps currently usable tools, surveyed resources and
+workplaces. Continued harvest after replanting and repeated settled food sales need observations
+across multiple cycles. Sales appear on both counterparties' rows.

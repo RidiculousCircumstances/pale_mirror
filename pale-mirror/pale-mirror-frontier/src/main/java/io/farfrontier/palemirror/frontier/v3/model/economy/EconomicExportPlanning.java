@@ -31,7 +31,6 @@ public final class EconomicExportPlanning {
             capacity.put(process.id(), Math.max(0, process.recipesAvailableBy(horizonTicks) - domesticBatches));
             usedRecipes.put(process.id(), domesticBatches);
             heat.put(process.id(), Math.max(0, process.availableFuelTicks() - Math.multiplyExact(domesticBatches, process.burnTicksPerBatch())));
-            consumeLabour(labour, process, domesticBatches);
         }
         var buyerCash = new TreeMap<String, Long>();
         record BudgetKey(String buyer, String item) { }
@@ -42,7 +41,7 @@ public final class EconomicExportPlanning {
             budgets.merge(new BudgetKey(interest.buyer(), interest.item()), interest.commodityBudget(), Math::min);
         var result = new TreeMap<String, EconomicPlan.Export>();
         var valuation = new ExportProductionValuation(facts);
-        var allocation = new ProductionChainAllocation(facts.processes(), inputs, usedRecipes, labour, heat, facts.replacementPrices());
+        var allocation = new ProductionChainAllocation(facts.processes(), inputs, usedRecipes, labour, heat, facts.replacementPrices()).reserveLabour(usedRecipes);
         long remaining = policy.maximumExportItems();
         var quoted = new LinkedHashMap<EconomicSnapshot.ExportInterest, Long>();
         Map<String, Long> committedProduction = Map.of();
@@ -108,7 +107,7 @@ public final class EconomicExportPlanning {
             var route = quote.lane();
             String item = route.item();
             if (route.expires() <= tick || tick >= quote.requiredByTick()) continue;
-            long deadline = Math.min(horizon, quote.requiredByTick() - tick) - route.deliveryTicks();
+            long deadline = Math.min(horizon, quote.requiredByTick() - tick - route.deliveryTicks());
             long wanted = Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer())));
             if (wanted == 0 || deadline <= 0) continue;
             var allowed = processes.stream().filter(process -> process.product().equals(item) && process.inputs().isEmpty() && process.fuels().isEmpty())
@@ -139,11 +138,5 @@ public final class EconomicExportPlanning {
             remaining -= actual;
         }
         return new SourceOutlook(accepted, List.copyOf(sales.values()), orders);
-    }
-    private static void consumeLabour(Map<String, Long> labour, SupplyPlanner.Process process, long batches) {
-        long missing = process.labourTicks(batches);
-        for (var worker : process.labourCapacity().keySet().stream().sorted().toList()) {
-            long take = Math.min(missing, labour.get(worker)); labour.merge(worker, -take, Long::sum); missing -= take;
-        }
     }
 }

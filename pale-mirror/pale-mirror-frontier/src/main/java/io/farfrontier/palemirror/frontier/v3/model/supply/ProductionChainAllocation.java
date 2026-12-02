@@ -31,8 +31,10 @@ public final class ProductionChainAllocation {
     private final List<SupplyPlanner.Process> processes;
     private final Map<String, Long> prices;
     private FiniteProductionCapacity.Budget finite;
-    private TreePMap<String, Long> existing, used, labour, heat, produced;
+    private TreePMap<String, Long> existing, used, heat, produced;
+    private ProductionLabour labour;
     private TreePMap<String, TreePMap<Long, Long>> buffered;
+    private TreePMap<String, TreePMap<Long, Long>> arrivals = TreePMap.empty();
     private TreePMap<String, PlannedProcess> planned;
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
@@ -48,7 +50,7 @@ public final class ProductionChainAllocation {
         processes.forEach(process -> finite.consume(process, 0, usedRecipes.getOrDefault(process.id(), 0L)));
         this.existing = TreePMap.from(stock); this.buffered = TreePMap.empty(); this.used = TreePMap.from(usedRecipes);
         this.planned = TreePMap.empty();
-        this.labour = TreePMap.from(labour); this.heat = TreePMap.from(heat); this.produced = TreePMap.empty();
+        this.labour = new ProductionLabour(processes, labour); this.heat = TreePMap.from(heat); this.produced = TreePMap.empty();
         var scopes = new HashMap<String, ProcessStock>();
         local.forEach((id, value) -> {
             if (processes.stream().noneMatch(process -> process.id().equals(id)) || !stock.keySet().containsAll(value.inputs().keySet())
@@ -80,6 +82,29 @@ public final class ProductionChainAllocation {
         // changed tree path; rejecting or accepting it never copies the whole budget.
         copy(source);
     }
+    /** Reserve the already backed domestic workload before pricing any exports. */
+    public ProductionChainAllocation reserveLabour(Map<String, Long> backedRecipes) {
+        var next = new ProductionChainAllocation(this);
+        for (var process : processes) next.labour = next.labour.allocate(process,
+                process.labourTicks(backedRecipes.getOrDefault(process.id(), 0L))).orElseThrow();
+        return next;
+    }
+
+    /** Shipment receipts can fund inputs only after delivery. Unlike surplus
+     * from local batches, a receipt is never freshly produced export stock. */
+    public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
+        if (deliveries.isEmpty()) return this;
+        var draft = new ProductionChainAllocation(this);
+        deliveries.forEach((item, entries) -> {
+            if (!existing.containsKey(item)) return;
+            var byDate = draft.arrivals.getOrDefault(item, TreePMap.empty());
+            for (var entry : entries) byDate = byDate.plus(entry.afterTicks(), Math.addExact(
+                    byDate.getOrDefault(entry.afterTicks(), 0L), entry.quantity()));
+            draft.arrivals = draft.arrivals.plus(item, byDate);
+        });
+        return draft;
+    }
+
     public Map<String, Long> additionalProduction() { return Map.copyOf(produced); }
     public List<PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
 
@@ -89,9 +114,11 @@ public final class ProductionChainAllocation {
         var production = new ProductionChainAllocation(this);
         long held = existing.get(item);
         production.existing = existing.plus(item, 0L);
+        production.arrivals = arrivals.minus(item);
         var selected = production.allocate(item, maximum, deadline, allowed);
         if (selected.quantity() == 0) return new Selection(this, 0, 0);
         selected.next().existing = selected.next().existing.plus(item, held);
+        if (arrivals.containsKey(item)) selected.next().arrivals = selected.next().arrivals.plus(item, arrivals.get(item));
         return selected;
     }
 
@@ -197,13 +224,9 @@ public final class ProductionChainAllocation {
             if (!fuelled) return false;
         }
         long work = Math.subtractExact(process.labourTicks(total), process.labourTicks(prior));
-        if (!process.labourCapacity().isEmpty()) {
-            long available = process.labourCapacity().keySet().stream().mapToLong(id -> labour.getOrDefault(id, 0L)).sum();
-            if (work > available) return false;
-            for (var id : new TreeSet<>(process.labourCapacity().keySet())) {
-                long take = Math.min(work, labour.get(id)); labour = labour.plus(id, Math.subtractExact(labour.get(id), take)); work -= take;
-            }
-        }
+        var staff = labour.allocate(process, work);
+        if (staff.isEmpty()) return false;
+        labour = staff.orElseThrow();
         // Recursive inputs may have consumed the same finite tool pool.
         if (!finite.permits(process, prior, batches) || scope != null && service > operating.get(scope.scope())) return false;
         finite.consume(process, prior, batches);
@@ -243,6 +266,17 @@ public final class ProductionChainAllocation {
     private long take(String item, long quantity, long deadline) {
         long held = Math.min(quantity, existing.get(item)); existing = existing.plus(item, Math.subtractExact(existing.get(item), held));
         long remaining = quantity - held;
+        var deliveries = arrivals.get(item);
+        if (deliveries != null && remaining > 0) {
+            var changed = deliveries;
+            for (var entry : deliveries.headMap(deadline, true).entrySet()) {
+                long taken = Math.min(remaining, entry.getValue());
+                changed = taken == entry.getValue() ? changed.minus(entry.getKey()) : changed.plus(entry.getKey(), entry.getValue() - taken);
+                remaining -= taken;
+                if (remaining == 0) break;
+            }
+            arrivals = arrivals.plus(item, changed);
+        }
         var releases = buffered.get(item);
         if (releases != null && remaining > 0) {
             var changed = releases;
@@ -256,7 +290,7 @@ public final class ProductionChainAllocation {
         return remaining;
     }
     private void copy(ProductionChainAllocation source) {
-        operating = source.operating; existing = source.existing; buffered = source.buffered;
+        operating = source.operating; existing = source.existing; buffered = source.buffered; arrivals = source.arrivals;
         finite = new FiniteProductionCapacity.Budget(source.finite);
         localInputs = source.localInputs; localFuels = source.localFuels;
         used = source.used; labour = source.labour; heat = source.heat; produced = source.produced; planned = source.planned;

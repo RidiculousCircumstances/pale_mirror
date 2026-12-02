@@ -33,10 +33,10 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         public long tripCashCost() { return transport.quote(quantity).cash(); }
     }
     /** One common-budget choice. It is not an arrival, financial hold or work grant. */
-    public record Selection(String offer, String item, long quantity, long cash, Departure departure, Optional<SubjectId> preparationGroup) {
+    public record Selection(String offer, String item, long quantity, long cash, long deliveryTicks, Departure departure, Optional<SubjectId> preparationGroup) {
         public Selection {
             Objects.requireNonNull(offer); Objects.requireNonNull(item); Objects.requireNonNull(departure); Objects.requireNonNull(preparationGroup);
-            if (offer.isBlank() || item.isBlank() || quantity < 1 || cash < 0 || departure == Departure.DEFERRED && preparationGroup.isEmpty())
+            if (offer.isBlank() || item.isBlank() || quantity < 1 || cash < 0 || deliveryTicks < 0 || departure == Departure.DEFERRED && preparationGroup.isEmpty())
                 throw new IllegalArgumentException("invalid selected source");
         }
     }
@@ -218,7 +218,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             return market.offers().stream().filter(offer -> used.getOrDefault(offer.id(), 0L) > 0)
                     .map(offer -> new Selection(offer.id(), offer.item(), used.get(offer.id()),
                             Math.addExact(Math.multiplyExact(used.get(offer.id()), offer.cashPerItem()), transport.get(offer.id()).cash()),
-                            offer.departure(), offer.preparationGroup())).sorted(Comparator.comparing(Selection::offer)).toList();
+                            offer.deliveryTicks(), offer.departure(), offer.preparationGroup())).sorted(Comparator.comparing(Selection::offer)).toList();
         }
         public Map<String, Long> spending() { return Map.copyOf(spending); }
         public Map<String, Long> purchased() { return Map.copyOf(purchased); }

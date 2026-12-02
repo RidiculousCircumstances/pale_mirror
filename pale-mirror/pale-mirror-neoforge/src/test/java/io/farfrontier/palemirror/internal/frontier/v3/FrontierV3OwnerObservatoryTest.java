@@ -33,7 +33,7 @@ class FrontierV3OwnerObservatoryTest {
         var graph = new FrontierV3EconomyGraphSnapshot(UUID.randomUUID(), WORLD, HOME, 25, rules, List.of(),
                 List.of(new FrontierV3EconomyGraphSnapshot.Publication(STOCK, 0, "PUBLISHED")), Optional.of(stock), List.of(), Optional.empty(), List.of(),
                 Optional.empty(), List.of(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of());
-        var home = new FrontierV3OwnerEconomyProjection.Home(HOME, "Owner", 0, 64, 0, graph, Optional.empty(), Map.of(), 0);
+        var home = new FrontierV3OwnerEconomyProjection.Home(HOME, "Owner", 0, 64, 0, graph, Optional.empty(), Map.of(), 0, 0, Optional.empty());
         var result = FrontierV3OwnerEconomyProjection.snapshot(List.of(home), new WorldBounds(0, 0, 16, 16), 123, 25, "REGISTERED");
         var rows = (List<?>) result.get("stocks"); var bread = (Map<?, ?>) rows.getFirst();
         assertEquals(12L, bread.get("total")); assertEquals(10L, bread.get("stored")); assertEquals(2L, bread.get("carried"));

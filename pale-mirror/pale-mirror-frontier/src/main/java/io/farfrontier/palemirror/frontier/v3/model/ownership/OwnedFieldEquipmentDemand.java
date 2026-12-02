@@ -7,9 +7,23 @@ import java.util.*;
 /** Cultivation declares known upcoming work; shared equipment economics supplies it. */
 public final class OwnedFieldEquipmentDemand {
     private OwnedFieldEquipmentDemand() { }
+    /** The economic plan can staff the field after selecting it. Existing work
+     * permissions remain authoritative when admitting a real worker. */
+    public static List<ResidentProfile> potentialWorkers(FrontierRuleset rules, List<ResidentProfile> living,
+            ResidentWorkPermissions permissions) {
+        var work = ResidentWorkKind.AGRICULTURE;
+        var rule = rules.labour().entries().get(work);
+        boolean mayStaff = rule != null && rules.goodsTrade().supplyPlanning().economics().isPresent();
+        int permitted = permissions.workers(work).size();
+        int limit = mayStaff ? Math.max(permitted, rule.targetWorkers()) : permitted;
+        return living.stream().filter(worker -> worker.capability(HumanCapability.AGRICULTURE) > 0)
+                .filter(worker -> mayStaff || permissions.permits(work, worker.id()))
+                .sorted(Comparator.comparingInt((ResidentProfile worker) -> permissions.permits(work, worker.id()) ? 0 : 1)
+                        .thenComparing(Comparator.comparingInt((ResidentProfile worker) -> worker.capability(HumanCapability.AGRICULTURE)).reversed())
+                        .thenComparing(ResidentProfile::id)).limit(limit).toList();
+    }
     public static List<EquipmentDemand> read(FrontierRuleset rules, CultivationOwnerState field, List<ResidentProfile> living, Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions) {
-        int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.AGRICULTURE) > 0).count(),
-                permissions.workers(ResidentWorkKind.AGRICULTURE).size()));
+        int workers = potentialWorkers(rules, living, permissions).size();
         if (workers == 0) return List.of();
         var cells = new HashMap<ToolRequirement, Integer>(); var wear = new HashMap<ToolRequirement, Long>();
         var requirements = new HashMap<ToolRequirement, List<EquipmentRequirement>>(); var effort = new HashMap<ToolRequirement, Long>();

@@ -12,7 +12,7 @@ final class SupplyResources {
     private final Map<String, Long> inputRequirements = new HashMap<>();
     private final Map<String, Long> directUses;
     private final Map<String, Long> urgentInputRequirements = new HashMap<>();
-    private final Map<String, Long> labour = new TreeMap<>();
+    private ProductionLabour labour;
     private final FiniteProductionCapacity.Budget finite;
     private final Map<String, Map<String, Long>> restartInputs = new TreeMap<>();
     void protect(String product, String resource, long quantity) {
@@ -72,10 +72,12 @@ final class SupplyResources {
             localFuels.computeIfAbsent(value.scope(), ignored -> new TreeMap<>(value.fuels()));
             localHeat.put(value.scope(), value.heat()); operating.put(value.scope(), value.operatingTicks());
         }); finite = new FiniteProductionCapacity.Budget(processes);
+        var capacity = new TreeMap<String, Long>();
         for (var process : processes) process.labourCapacity().forEach((worker, ticks) -> {
-            var previous = labour.putIfAbsent(worker, ticks);
+            var previous = capacity.putIfAbsent(worker, ticks);
             if (previous != null && !previous.equals(ticks)) throw new IllegalArgumentException("inconsistent shared labour horizon");
         });
+        labour = new ProductionLabour(processes, capacity);
         stocks.forEach((item, stock) -> {
             var quantities = new TreeMap<Long, Long>(); quantities.put(0L, stock.available());
             stock.arrivals().forEach(arrival -> quantities.merge(arrival.afterTicks(), arrival.quantity(), Math::addExact));
@@ -90,7 +92,7 @@ final class SupplyResources {
     long labourBatches(SupplyPlanner.Process process, long allocated) {
         long work = process.labourCapacity().isEmpty() ? process.maximumBatches() - allocated
                 : process.recipesForLabour(Math.addExact(process.labourTicks(allocated),
-                        process.labourCapacity().keySet().stream().mapToLong(labour::get).reduce(0L, Math::addExact))) - allocated;
+                        labour.available(process))) - allocated;
         long maximum = finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
         var scope = local.get(process.id()); if (scope == null) return maximum;
         long low = 0, high = maximum;
@@ -105,11 +107,7 @@ final class SupplyResources {
         var scope = local.get(process.id()); if (scope != null) operating.merge(scope.scope(), -operatingTicks(process, allocated, batches), Math::addExact);
         if (process.labourCapacity().isEmpty()) return;
         long needed = Math.subtractExact(process.labourTicks(Math.addExact(allocated, batches)), process.labourTicks(allocated));
-        for (var worker : process.labourCapacity().keySet().stream().sorted().toList()) {
-            long used = Math.min(needed, labour.get(worker));
-            labour.put(worker, labour.get(worker) - used); needed -= used;
-        }
-        if (needed != 0) throw new IllegalArgumentException("production overcommits shared labour");
+        labour = labour.allocate(process, needed).orElseThrow(() -> new IllegalArgumentException("production overcommits shared labour"));
     }
 
     Set<String> retain(List<SupplyPlanner.Dependency> commitments) {
