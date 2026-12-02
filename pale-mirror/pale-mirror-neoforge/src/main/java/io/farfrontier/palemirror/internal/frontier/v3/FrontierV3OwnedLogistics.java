@@ -454,15 +454,25 @@ final class FrontierV3OwnedLogistics {
                 var grant = authority.current().filter(value -> value.execution().equals(job.admission().successor())).orElse(null);
                 if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && navigation.get(actor).goalRejected())
                     rejectExactReceiver(level, job.actor(), item.receiving().containerId());
-                if (grant != null && exact.item().isPresent() && job.phase() == LogisticsJob.Phase.TO_DESTINATION && exactRejected.containsKey(actor)) {
-                    var rejected = exactRejected.get(actor); rejected.entrySet().removeIf(entry -> entry.getValue() <= level.getGameTime());
-                    var resources = stock.state().orElseThrow();
-                    var stores = stock.sources.values().stream().filter(value -> value.container().storage().isPresent()
-                            && Optional.ofNullable(resources.sources().containers().get(value.container().id()))
-                                .filter(source -> hot.isPresent() ? source.phase() == ResourceStockSource.Phase.HOT : source.permitsCold()).isPresent()).sorted(Comparator.comparing(value -> value.container().id())).toList();
-                    var endpoint = exactReceiving.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> wakeCourier(actor))).advance(environment,
-                            new FrontierV3OwnedEquipmentReceiving.Input(environment.geometry(), grant, authority.profile().orElseThrow(), facts, exact.item().orElseThrow(), stores, Set.copyOf(rejected.keySet())), level.getGameTime());
-                    if (endpoint.isPresent()) receiving = Optional.of(new LogisticsJob.Equipment(item.item(), item.pickup(), endpoint.orElseThrow(), item.reservation(), item.pending()));
+                if (grant != null && exact.item().isPresent() && job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
+                    var rejected = exactRejected.get(actor);
+                    if (rejected != null) rejected.entrySet().removeIf(entry -> entry.getValue() <= level.getGameTime());
+                    var excluded = rejected == null ? Set.<SubjectId>of() : Set.copyOf(rejected.keySet());
+                    var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, stock, exact.item().orElseThrow(), item.receiving(), hot.isPresent());
+                    if (!excluded.contains(item.receiving().containerId()) && available.equals(Optional.of(true))) {
+                        // The published job has adopted a usable receiver. A
+                        // proposed endpoint alone cannot release this wait.
+                        exactRejected.remove(actor);
+                        var prior = exactReceiving.remove(actor); if (prior != null) prior.clear();
+                    } else {
+                        receivingPending = true;
+                        if (rejected != null || available.equals(Optional.of(false))) {
+                            var endpoint = exactReceiving.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> wakeCourier(actor)))
+                                    .advanceAvailable(level, environment, bindings, stock, grant, authority.profile().orElseThrow(), facts,
+                                            exact.item().orElseThrow(), hot.isPresent(), excluded, level.getGameTime());
+                            if (endpoint.isPresent()) receiving = Optional.of(new LogisticsJob.Equipment(item.item(), item.pickup(), endpoint.orElseThrow(), item.reservation(), item.pending()));
+                        }
+                    }
                 }
                 if (grant != null && exact.item().isPresent() && item.reservation().isPresent() && item.pending().isEmpty()
                         && !unavailable && !receivingPending && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE))

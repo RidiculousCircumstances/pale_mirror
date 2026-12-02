@@ -14,6 +14,47 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Actual shared COLD custody reducers plus counterexamples at admission and
  * receiving boundaries. These tests make no claim about native game effects. */
 class LogisticsOwnerWorkTest {
+    @Test void carriedEquipmentWaitsForARealReplacementReceiverWithoutRepeatingPlacement() {
+        var job = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, new SubjectId("delivery:carried-hoe"));
+        var pickup = new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM);
+        var full = new ShipmentEndpoint.Storage(HOME, RECEIVER, TO, Optional.empty(), TO);
+        var id = new SubjectId("item:carried-hoe");
+        var item = ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, id),
+                new ExactItemStack(id, HOME, "minecraft:wooden_hoe", 1, new InventoryCustody.ContainerSlot(SOURCE, 0), new ItemCondition(59, 0)),
+                Map.of(LOGISTICS, Set.of(ActorActivityKind.COURIER)));
+        var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item.item(), job.admission(), pickup);
+        item = item.apply(claim);
+        var atSource = input(ACTOR, authority(ACTOR, true), stock(), FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var source = new ResourceStockSource(STOCK, SOURCE, 1, ResourceStockSource.Phase.DETACHED, List.of(), ContainerExactImage.empty(STOCK, SOURCE), Optional.empty(), 0, Optional.empty());
+        var exact = new ContainerExactImage(STOCK, SOURCE, Map.of(0, new ContainerExactImage.Entry(item.owner(), item.item())));
+        var capacity = new ColdContainerCapacity(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME), source, ContainerCompartmentLayout.stock(27), Set.of(0));
+        var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, 2), ACTOR, item.item(), ActorContainerItemOrder.Direction.TAKE, 0, capacity, exact, pickup);
+        var take = new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(LOGISTICS, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, 2), item.revision(), claim.operation(), job.grant(), atSource.body(), atSource.coldActor().orElseThrow().vacancy(), use);
+        item = item.apply(take).apply(new ColdEquipmentUse.Applied(take, new ContainerColdLease(use, 1))).apply(new ColdEquipmentUse.Closed(take, true));
+        var cargo = new LogisticsJob.Equipment(item.owner(), pickup, full, Optional.of(claim), Optional.empty());
+        job = job.cargo(cargo, LogisticsJob.Phase.TO_DESTINATION);
+        var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
+        var atFull = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
+        var waiting = withEquipment(atFull, item, true);
+        assertEquals(state, review(state, waiting), "arrival at the old receiver cannot reopen PLACE while its replacement is unresolved");
+        state = LogisticsOwnerCodec.snapshot(LogisticsOwnerCodec.snapshot(state));
+        assertEquals(state, review(state, waiting), "recovered waiting retains the same cargo and continuation");
+        var placing = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job.advance(LogisticsJob.Phase.PLACE)), Optional.empty(), 1);
+        assertEquals(placing, review(placing, waiting));
+        assertEquals(LogisticsJob.Phase.TO_DESTINATION, review(placing, withEquipment(atSource, item, true)).jobs().get(ACTOR).phase(), "interruption displacement must still restore the approach");
+        var replacement = new LogisticsJob.Equipment(item.owner(), pickup, pickup, Optional.of(claim), Optional.empty());
+        var offered = input(ACTOR, authority(ACTOR, true), stock(), TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(replacement), false);
+        state = review(state, withEquipment(offered, item, true));
+        assertEquals(pickup, ((LogisticsJob.Equipment) state.jobs().get(ACTOR).cargo()).receiving());
+        assertEquals(new InventoryCustody.Actor(ACTOR), item.item().custody(), "receiver selection cannot deposit or duplicate the carried tool");
+        state = review(state, withEquipment(atSource, item, false));
+        assertEquals(LogisticsJob.Phase.PLACE, state.jobs().get(ACTOR).phase(), "the adopted ready receiver resumes the ordinary placement protocol");
+    }
+    private static LogisticsReview.Input withEquipment(LogisticsReview.Input input, ExactEquipmentState item, boolean pending) {
+        return new LogisticsReview.Input(input.authority(), input.body(), input.resources(), input.economy(), input.actuation(), input.arrival(), input.coldActor(),
+                input.coldAction(), input.sourceAction(), input.transfer(), input.rejectedStock(), input.offer(), input.rerouting(), Optional.of(item), input.equipmentAction(),
+                input.equipmentRejected(), input.publicClearance(), input.unavailable(), input.materialNeed(), input.tick(), pending);
+    }
     @Test void aWarehouseStagingRequestAcceptsPartialManifestsAndCountsTheirActualDestination() {
         var request = new SubjectId("delivery:loading-stock");
         var first = job(ACTOR, LogisticsJob.Phase.TO_DESTINATION, request);

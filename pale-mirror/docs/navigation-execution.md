@@ -249,3 +249,13 @@ updates only that meal's movement target; ordinary HOT arrival or COLD travel
 checkpoint is still required before releasing authority and resuming retained
 work. Storage pickup clearance uses the same source boundary in movement and
 household completion.
+
+### Delivering carried equipment
+
+An exact-item courier uses the shared capacity-aware equipment receiver search,
+including temporary route exclusions. A reachable full box is not a replacement
+destination. Unknown capacity remains a wait. Until the logistics owner has
+adopted a usable receiver, arrival at the previous receiver cannot restart PLACE.
+Already submitted item operations still settle; interruption can restore the
+approach without releasing or duplicating the carried item. The published usable
+destination closes the selection wait and its temporary rejection cursor.

@@ -57,6 +57,12 @@ final class FrontierV3OwnedEquipmentReceiving {
     Optional<ShipmentEndpoint> advanceAvailable(net.minecraft.server.level.ServerLevel level, FrontierV3ResidentEnvironment environment,
             FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle resources,
             ResidentAuthorityState.Grant grant, ResidentProfile profile, ActorActuationFacts actor, ExactEquipmentState item, boolean hot, long tick) {
+        return advanceAvailable(level, environment, bindings, resources, grant, profile, actor, item, hot, Set.of(), tick);
+    }
+    Optional<ShipmentEndpoint> advanceAvailable(net.minecraft.server.level.ServerLevel level, FrontierV3ResidentEnvironment environment,
+            FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle resources,
+            ResidentAuthorityState.Grant grant, ResidentProfile profile, ActorActuationFacts actor, ExactEquipmentState item, boolean hot,
+            Set<SubjectId> excluded, long tick) {
         int permitted = 0, unknown = 0;
         var stores = new ArrayList<ResourceStockGenesis.Source>(); var full = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
         for (var store : resources.sources.values()) {
@@ -69,7 +75,8 @@ final class FrontierV3OwnedEquipmentReceiving {
             else unknown++;
         }
         stores.sort(Comparator.comparingLong(value -> value.container().storage().orElseThrow().endpoint().station().manhattanDistance(actor.location().supportingSurface())));
-        var selected = advance(environment, new Input(environment.geometry(), grant, profile, actor, item, List.copyOf(stores), Set.copyOf(full)), tick);
+        var unavailable = new HashSet<>(full); unavailable.addAll(excluded);
+        var selected = advance(environment, new Input(environment.geometry(), grant, profile, actor, item, List.copyOf(stores), Set.copyOf(unavailable)), tick);
         var scope = FrontierV3ActivityTrace.scope(level, grant.controller().subject());
         if (ActivityTrace.enabled(scope)) {
             var facts = new TreeMap<String, Object>();

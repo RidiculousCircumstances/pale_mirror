@@ -393,6 +393,11 @@ public final class LogisticsReview {
             return Optional.of(job.cargo(cargo.progress(Optional.of(reserve), Optional.of(reserve)), job.phase()));
         }
         if (!item.reservation().equals(Optional.of(claim)) || item.nativePending() || !grant.execution().equals(job.admission().successor())) return Optional.empty();
+        if (job.phase() == LogisticsJob.Phase.PLACE && !arrived(input, job.target()))
+            return Optional.of(job.advance(LogisticsJob.Phase.TO_DESTINATION));
+        // Settled receipts above must still close. An unresolved receiving
+        // choice cannot authorize a fresh approach completion or placement.
+        if (input.receivingPending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return Optional.empty();
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
             if (arrived(input, job.target())) return Optional.of(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE));
         } else if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
