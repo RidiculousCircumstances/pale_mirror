@@ -126,6 +126,15 @@ public record CultivationSurface(long generation, long layoutRevision,
                 || !Objects.equals(plants.get(cell.id()),cycle.generation(cell.id()))))todo.add(column);
         return new CultivationSurface(nextGeneration,layoutRevision,image,todo,next,plants);
     }
+    /** Biological time retains native preimages and reconciles each affected column once. */
+    CultivationSurface growthChanged(ResourceFieldCycle cycle, Set<ResourceFieldLayout.CellId> cells) {
+        require(cycle);
+        var touched = new HashSet<ResourceFieldLayout.ChunkColumn>();
+        for (var cell : cells) touched.add(ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell)));
+        var todo = new HashSet<>(pending);
+        for (var column : touched) reconcileColumn(cycle, column, saved, savedGenerations, todo);
+        return todo.equals(pending) ? this : new CultivationSurface(generation, layoutRevision, saved, todo, columns, savedGenerations);
+    }
     public CultivationSurface changed(ResourceFieldCycle cycle, ResourceFieldLayout.CellId cell, boolean nativeEffect) {
         require(cycle);var image=new HashMap<>(saved);var plants=new HashMap<>(savedGenerations);var column=ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(cell));
         if(nativeEffect) {
@@ -135,10 +144,16 @@ public record CultivationSurface(long generation, long layoutRevision,
             else { image.put(cell,ResourceFieldPhysicalSurface.Condition.of(current));plants.put(cell,cycle.generation(cell)); }
         } else if(!saved.containsKey(cell))throw new IllegalArgumentException("canonical field effect has no saved predecessor");
         var todo=new HashSet<>(pending);
+        reconcileColumn(cycle, column, image, plants, todo);
+        return new CultivationSurface(generation,layoutRevision,image,todo,columns,plants);
+    }
+
+    private static void reconcileColumn(ResourceFieldCycle cycle, ResourceFieldLayout.ChunkColumn column,
+            Map<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition> image,
+            Map<ResourceFieldLayout.CellId, Long> plants, Set<ResourceFieldLayout.ChunkColumn> todo) {
         boolean differs=cycle.layout().cellsIn(column).stream().filter(value -> image.containsKey(value.id()))
                 .anyMatch(value -> !image.get(value.id()).equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(value.id())))
                     || !Objects.equals(plants.get(value.id()),cycle.generation(value.id())));
         if(differs)todo.add(column);else todo.remove(column);
-        return new CultivationSurface(generation,layoutRevision,image,todo,columns,plants);
     }
 }

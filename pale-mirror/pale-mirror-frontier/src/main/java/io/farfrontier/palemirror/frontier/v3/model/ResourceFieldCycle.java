@@ -91,6 +91,13 @@ public final class ResourceFieldCycle {
                 throw new IllegalArgumentException("field cell condition is inconsistent");
             }
         }
+        public CellState grownTo(int age) {
+            if (crop != Crop.GROWING || age <= growthStage || age > ResourceSiteLifecycle.MATURE_STAGE)
+                throw new IllegalArgumentException("field growth needs an older age of the same plant");
+            boolean mature = age == ResourceSiteLifecycle.MATURE_STAGE;
+            return new CellState(soil, mature ? Crop.MATURE : Crop.GROWING, age,
+                    !mature && accounted, !mature && yielded, workAccessBlocked);
+        }
         static CellState unsurveyed() { return new CellState(Soil.UNKNOWN, Crop.UNKNOWN, 0, false, false); }
     }
 
@@ -475,22 +482,37 @@ public final class ResourceFieldCycle {
 
     /** Physical plant growth changes biology only, never the current batch's accounting or yield. */
     public ResourceFieldCycle observedGrowth(ResourceFieldLayout.CellId id, ResourceFieldPhysicalSurface.Condition after) {
-        CellState prior = cell(id);
-        var before = ResourceFieldPhysicalSurface.Condition.of(prior);
-        if (prior.soil() != Soil.FARMLAND || after.equals(before) || !after.equalsOrGrowsFrom(before))
-            throw new IllegalArgumentException("observed plant growth needs a strictly older farmland crop");
-        return replace(id, new CellState(after.soil(), after.crop(), after.growthStage(),
-                after.crop() != Crop.MATURE && prior.accounted(), after.crop() != Crop.MATURE && prior.yielded(), prior.workAccessBlocked()));
+        var grown = cell(id).grownTo(after.growthStage());
+        if (!after.equals(ResourceFieldPhysicalSurface.Condition.of(grown)))
+            throw new IllegalArgumentException("observed plant growth changed its soil or crop");
+        return replace(id, grown);
+    }
+
+    /** An environmental clock boundary changes many plants under one field epoch. */
+    public ResourceFieldCycle observedGrowth(Map<ResourceFieldLayout.CellId, CellState> changes) {
+        if (changes.isEmpty()) return this;
+        var groups = new LinkedHashMap<>(byChunk);
+        var touched = new LinkedHashMap<ResourceFieldLayout.ChunkColumn, Map<ResourceFieldLayout.CellId, CellState>>();
+        int accounted = accountedCount, harvested = harvestedCount;
+        for (var entry : changes.entrySet()) {
+            var id = entry.getKey();
+            var prior = cell(id);
+            var next = entry.getValue();
+            if (pendingPlayerBreaks.containsKey(id) || !prior.grownTo(next.growthStage()).equals(next))
+                throw new IllegalArgumentException("field growth changed a fenced plant or its work accounting");
+            var column = chunkOf(layout.requireCell(id));
+            touched.computeIfAbsent(column, key -> new LinkedHashMap<>(byChunk.get(key))).put(id, next);
+            accounted += Boolean.compare(next.accounted(), prior.accounted());
+            harvested += Boolean.compare(next.yielded(), prior.yielded());
+        }
+        touched.forEach((column, cells) -> groups.put(column, Map.copyOf(cells)));
+        return new ResourceFieldCycle(siteId, layout, epoch, groups, pendingPlayerBreaks, false,
+                accounted, harvested, accountedPrefix(layout, groups), generations, sowing);
     }
 
     public ResourceFieldCycle advanceGrowth(ResourceFieldLayout.CellId id) {
-        CellState prior = cell(id);
-        if (prior.soil() != Soil.FARMLAND || prior.crop() != Crop.GROWING || pendingPlayerBreaks.containsKey(id))
-            throw new IllegalArgumentException("field cell cannot grow from its current condition");
-        int next = Math.addExact(prior.growthStage(), 1);
-        return replace(id, new CellState(prior.soil(), next == ResourceSiteLifecycle.MATURE_STAGE ? Crop.MATURE : Crop.GROWING,
-                next, next != ResourceSiteLifecycle.MATURE_STAGE && prior.accounted(),
-                next != ResourceSiteLifecycle.MATURE_STAGE && prior.yielded(), prior.workAccessBlocked()));
+        var prior = cell(id);
+        return replace(id, prior.grownTo(prior.growthStage() + 1));
     }
 
     /** The existing stage clock advances only live planted cells. */

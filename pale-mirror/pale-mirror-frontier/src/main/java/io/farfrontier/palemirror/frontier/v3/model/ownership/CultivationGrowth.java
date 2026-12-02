@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
@@ -17,17 +18,23 @@ public final class CultivationGrowth {
         }
         public CultivationOwnerState apply(CultivationOwnerState state) {
             if (state.plantTick() != expectedTick) throw new IllegalArgumentException("field biology lost its clock predecessor");
-            var fields = state.fields(); var surfaces = new HashMap<>(state.surfaces()); var seen = new HashSet<CellMutationKey>();
+            var fields = state.fields();
+            var surfaces = new HashMap<>(state.surfaces());
+            var changes = new HashMap<SubjectId, Map<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>>();
             for (var cell : cells) {
-                var site = cell.target().siteId(); var cycle = fields.cycle(site); var surface = surfaces.get(site);
-                if (!seen.add(ResourceSiteState.mutationKey(site, cell.target().cellId())) || !cell.target().current(cycle) || !cell.before().equals(cycle.cell(cell.target().cellId()))
-                        || surface == null || !surface.saved().containsKey(cell.target().cellId())
-                        || protectedCell(state, cell.target()) || !cell.after().equals(cycle.observedGrowth(cell.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(cell.after())).cell(cell.target().cellId())))
+                var target = cell.target();
+                var cycle = fields.cycle(target.siteId());
+                var surface = surfaces.get(target.siteId());
+                if (!target.current(cycle) || !cell.before().equals(cycle.cell(target.cellId()))
+                        || surface == null || !surface.saved().containsKey(target.cellId()) || protectedCell(state, target)
+                        || changes.computeIfAbsent(target.siteId(), ignored -> new HashMap<>()).putIfAbsent(target.cellId(), cell.after()) != null)
                     throw new IllegalArgumentException("field growth lost its current unoccupied plant");
-                cycle = cycle.observedGrowth(cell.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(cell.after()));
+            }
+            for (var entry : changes.entrySet()) {
+                var site = entry.getKey();
+                var cycle = fields.cycle(site).observedGrowth(entry.getValue());
                 fields = fields.replace(fields.site(site), cycle);
-                // Keep the actual native predecessor; growth creates no work or stock.
-                surfaces.put(site, surface.changed(cycle, cell.target().cellId(), false));
+                surfaces.put(site, surfaces.get(site).growthChanged(cycle, entry.getValue().keySet()));
             }
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), fields, state.grants(), state.pending(),
                     state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, tick);
@@ -66,14 +73,15 @@ public final class CultivationGrowth {
             for (var cell : cycle.layout().cells()) {
                 var before = cycle.cell(cell.id()); var target = cycle.target(cell.id());
                 if (before.soil() != ResourceFieldCycle.Soil.FARMLAND || before.crop() != ResourceFieldCycle.Crop.GROWING || protectedCell(state, target)
-                        || !source.saved().containsKey(cell.id())) continue;
+                        || cycle.pendingPlayerBreaks().containsKey(cell.id()) || !source.saved().containsKey(cell.id())) continue;
                 // Loading freezes the physical predecessor, not biological time.
                 // SurfacePresented rejects an overtaken age and the source loader
                 // reprojects from the same saved preimage using the current plant.
                 long stages = FieldAgronomy.growthStagesBetween(bootstrap, cell.crop(), state.plantTick(), tick, surveys);
-                var grown = cycle;
-                for (long n = 0; n < Math.min(stages, ResourceSiteLifecycle.MATURE_STAGE - before.growthStage()); n++) grown = grown.advanceGrowth(cell.id());
-                if (grown != cycle) cells.add(new Cell(target, before, grown.cell(cell.id())));
+                if (stages > 0) {
+                    int next = before.growthStage() + (int) Math.min(stages, ResourceSiteLifecycle.MATURE_STAGE - before.growthStage());
+                    cells.add(new Cell(target, before, before.grownTo(next)));
+                }
             }
         }
         return Optional.of(new Advanced(state.plantTick(), tick, cells));
