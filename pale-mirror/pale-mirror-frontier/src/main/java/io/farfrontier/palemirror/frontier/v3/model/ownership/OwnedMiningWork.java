@@ -37,6 +37,24 @@ public final class OwnedMiningWork {
                     return source.deposit().available(Set.of()).stream().filter(cell -> needed.contains(cell.id())).map(cell -> new Candidate(source, cell));
                 }).toList();
     }
+    /** A clearing exposes its immediate successors without creating a stack to haul. */
+    public static Optional<ExtractionLayout.Cell> followingCut(FrontierRuleset rules, MiningJob.Work finished,
+            ExtractionOwnerState.Source source, ExactItemStack tool, boolean freePocket) {
+        var carried = finished.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
+        for (var cell : source.deposit().available(Set.of())) {
+            if (!rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
+            var output = cell.definition().coldOutput();
+            if (carried.isEmpty()) {
+                if (cell.prerequisites().contains(finished.cell())
+                        && (output.isEmpty() || freePocket && output.size() == 1 && output.getFirst().quantity() <= 64))
+                    return Optional.of(cell);
+            } else if (output.size() == 1 && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
+                    && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity()) {
+                return Optional.of(cell);
+            }
+        }
+        return Optional.empty();
+    }
     private record Prospect(SubjectId site, List<ExtractionLayout.Cell> cuts, long labour) { }
 
     public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) {

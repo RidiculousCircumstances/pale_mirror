@@ -41,11 +41,14 @@ class MiningClearingTest {
         var borrowed = stock.apply(access);
         var clearing = rules.extraction().nativeSources().orElseThrow().materials().stream().filter(value -> value.before().kind().equals("minecraft:short_grass")).findFirst().orElseThrow();
         var stone = rules.extraction().source(); var sourceId = new SubjectId("mine:clear"); var areaId = new SubjectId("area:clear");
+        var soil = rules.extraction().nativeSources().orElseThrow().materials().stream()
+                .filter(value -> value.before().kind().equals("minecraft:dirt")).findFirst().orElseThrow();
         var layout = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, new BlockPosition(1, 65, 0), at, clearing, Set.of()),
-                new ExtractionLayout.Cell(2, new BlockPosition(1, 64, 0), at, stone, Set.of(1L))), List.of(at), at, Map.of(at.support(), stone.before()));
+                new ExtractionLayout.Cell(2, new BlockPosition(1, 64, 0), at, stone, Set.of(1L)),
+                new ExtractionLayout.Cell(3, new BlockPosition(0, 64, 1), at, soil, Set.of(1L))), List.of(at), at, Map.of(at.support(), stone.before()));
         var site = new ExtractionSite(sourceId, home, layout, Set.of(), new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR, world, "a".repeat(64),
                 new NativeMineralTarget(areaId, stone.id(), new BlockPosition(1, 64, 0), FacilityFacing.WEST, at)));
-        var deposit = ExtractionDeposit.initial(site, Set.of(1L, 2L));
+        var deposit = ExtractionDeposit.initial(site, Set.of(1L, 2L, 3L));
         var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION, new BlockVolume(new BlockPosition(-16, 60, -16), new BlockPosition(16, 80, 16)), Set.of(home));
         var saved = new HashMap<BlockPosition, BlockExtraction.Block>();
         for (var position : MiningSurface.footprint(deposit)) saved.put(position, new BlockExtraction.Block("minecraft:air", Map.of()));
@@ -79,7 +82,13 @@ class MiningClearingTest {
         var restored = state.jobs().get(actor);
         var after = new ExtractionOwnerState.ChildApplied(restored, 11).apply(state);
         assertEquals(MiningJob.Phase.ACKNOWLEDGE, after.jobs().get(actor).phase());
-        assertEquals(List.of(2L), after.sources().get(sourceId).deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
+        assertEquals(List.of(2L, 3L), after.sources().get(sourceId).deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
+        var finished = after.jobs().get(actor).work().orElseThrow();
+        var opened = after.sources().get(sourceId);
+        assertEquals(3L, OwnedMiningWork.followingCut(rules, finished, opened, used.item(), true).orElseThrow().id(),
+                "the shovel can work the newly exposed soil on this visit");
+        assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false).isEmpty(),
+                "bringing up soil needs a free pocket");
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.ChildApplied(restored, 12).apply(after), "the same clearing cannot be charged twice");
     }
 }

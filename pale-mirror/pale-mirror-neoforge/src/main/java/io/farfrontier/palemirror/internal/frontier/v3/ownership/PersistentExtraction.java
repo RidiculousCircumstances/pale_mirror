@@ -283,13 +283,12 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     }
     private MiningJob acknowledged(ExtractionOwnerState state, MiningJob job, long tick) {
         var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site()); var tool = equipment.get(job.toolClaim().target().subject());
-        if (prior.execution().orElseThrow().cargo().isPresent() && source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
-            var previous = prior.execution().orElseThrow();
-            for (var cell : source.deposit().available(Set.of())) {
-                var output = cell.definition().coldOutput();
-                if (output.size() != 1 || !output.getFirst().itemKind().equals(previous.cargo().orElseThrow().part().itemKind()) || previous.cargo().orElseThrow().part().quantity() + output.getFirst().quantity() > 64
-                        || !rules.tools().serviceable(tool.item(), cell.definition().toolRequirement())) continue;
-                var work = MiningJob.prepare(source, cell, job.admission().successor(), job.id(), rules, tick);
+        if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
+            boolean freePocket = prior.execution().orElseThrow().cargo().isEmpty() && stock != null
+                    && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
+            var cell = OwnedMiningWork.followingCut(rules, prior, source, tool.item(), freePocket);
+            if (cell.isPresent()) {
+                var work = MiningJob.prepare(source, cell.orElseThrow(), job.admission().successor(), job.id(), rules, tick);
                 return job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
             }
         }
