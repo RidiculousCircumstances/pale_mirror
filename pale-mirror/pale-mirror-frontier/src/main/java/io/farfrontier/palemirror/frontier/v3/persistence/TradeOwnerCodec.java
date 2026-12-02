@@ -27,8 +27,9 @@ public final class TradeOwnerCodec {
                 out.writeByte(3); id(out, supplies.mission()); id(out, supplies.parcel()); id(out, supplies.recipient()); ActorItemSlotCodec.write(out, supplies.pocket());
             }
             case TradeAgreement.Group group -> {
-                out.writeByte(2); ResidentAuthorityCodec.owner(out, group.owner()); id(out, group.mission()); out.writeInt(group.parcels().size());
+                out.writeByte(group.deliveryTicks().isPresent() ? 4 : 2); ResidentAuthorityCodec.owner(out, group.owner()); id(out, group.mission()); out.writeInt(group.parcels().size());
                 for (var parcel : group.parcels()) id(out, parcel);
+                if (group.deliveryTicks().isPresent()) out.writeLong(group.deliveryTicks().getAsLong());
             }
         }
     }
@@ -36,11 +37,13 @@ public final class TradeOwnerCodec {
         var id = id(in); var buyer = ResidentAuthorityCodec.owner(in); var buying = party(in); var seller = ResidentAuthorityCodec.owner(in); var selling = party(in);
         String item = in.readUTF(); int quantity = in.readInt(); var price = new FixedScalar(in.readLong()); var transport = new FixedScalar(in.readLong());
         long sequence = in.readLong(), quoted = in.readLong(), expires = in.readLong();
-        var delivery = switch (in.readUnsignedByte()) {
+        int deliveryTag = in.readUnsignedByte();
+        var delivery = switch (deliveryTag) {
             case 1 -> TradeAgreement.Courier.INSTANCE;
-            case 2 -> {
+            case 2, 4 -> {
                 var owner = ResidentAuthorityCodec.owner(in); var mission = id(in); int n = UnitGroupStateCodec.count(in, ResourceCargoState.MAX_PARCELS); var parcels = new ArrayList<SubjectId>();
-                for (int i = 0; i < n; i++) parcels.add(id(in)); yield new TradeAgreement.Group(owner, mission, parcels);
+                for (int i = 0; i < n; i++) parcels.add(id(in));
+                yield new TradeAgreement.Group(owner, mission, parcels, deliveryTag == 4 ? OptionalLong.of(in.readLong()) : OptionalLong.empty());
             }
             case 3 -> { var mission = id(in); var parcel = id(in); var recipient = id(in); var slot = ActorItemSlotCodec.read(in);
                 if (!(slot instanceof ActorItemSlot.Pocket pocket)) throw new IOException("provisions delivery lost its explicit personal pocket");

@@ -31,8 +31,8 @@ public final class EconomicExchangePlanning {
                 long departure = sale.receiptTick();
                 if (lane.organizer().equals(offer.organizer())) departure = Math.addExact(departure, sale.order().returnTicks());
                 long arrival = Math.addExact(departure, offer.deliveryTicks());
-                if (arrival - now > Math.min(domestic.horizonTicks(), need.deadlineTicks())) continue;
-                int wanted = (int) Math.min(offer.quantity(), need.purchase());
+                int wanted = (int) Math.min(offer.quantity(), need.purchaseCapacityAt(arrival - now, domestic.horizonTicks()));
+                if (wanted == 0) continue;
                 long money = domestic.purchaseBudgets().getOrDefault(offer.item(), 0L);
                 int before = offer.affordableQuantity(wanted, money);
                 int after = offer.affordableQuantity(wanted, Math.addExact(money, revenue));

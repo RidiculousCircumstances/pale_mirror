@@ -142,6 +142,12 @@ class OwnedProductionDemandTest {
         var exchange = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(), List.of(wheat), 0).orElseThrow();
         assertEquals(80_000_000, production.supply().economy().orElseThrow().inquiryCash(0));
         assertEquals(0, production.supply().economy().orElseThrow().withExportOutlook(List.of()).inquiryCash(0));
+        var later = new SupplyPlanner.Demand(32, 0, 0, 0, 0, Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE,
+                SupplyPlanner.Reason.STOCK_REPLENISHMENT), Optional.empty(), 28);
+        assertEquals(4, later.purchaseCapacityAt(exchange.arrivalTick(), 24_000));
+        assertEquals(0, later.purchaseDeadline(5, 24_000));
+        assertEquals(24_000, later.purchaseDeadline(4, 24_000));
+        assertEquals(0, later.purchaseCapacityAt(24_001, 24_000));
         assertEquals(16, exchange.additionalUnits());
         assertEquals(80_000_000, exchange.invoice());
         assertTrue(exchange.receiptTick() >= 8 * 8 + 10);

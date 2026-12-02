@@ -49,7 +49,7 @@ class GroupTradeJourneyTest {
                 slots, TransportJob.Phase.ADMITTING, 0, 1);
         var deal = original.agreement();
         deal = new TradeAgreement(deal.id(), deal.buyer(), deal.buyingParty(), deal.seller(), deal.sellingParty(), deal.item(), deal.quantity(), deal.unitPrice(), deal.transportCost(),
-                deal.sequence(), deal.quotedAt(), deal.expiresAt(), new TradeAgreement.Group(owner, proposal.id(), permits.stream().map(ResourceCargoPermit::delivery).toList()));
+                deal.sequence(), deal.quotedAt(), deal.expiresAt(), new TradeAgreement.Group(owner, proposal.id(), permits.stream().map(ResourceCargoPermit::delivery).toList(), OptionalLong.of(50)));
         var offer = new GroupTradeJob(deal, proposal, GroupTradeJob.Phase.RESERVING_TRANSPORT, 0, 1, 1);
         var transport = TransportOwnerState.fresh(owner, Set.of(actor), Map.of());
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject()),
@@ -86,6 +86,7 @@ class GroupTradeJourneyTest {
             if (purchase.phase() == GroupTradeJob.Phase.WAITING && mission.phase() == TransportJob.Phase.TO_SOURCE) {
                 var expected = basis.buyer.shipment(Optional.of(mission), basis.destination, tick);
                 assertEquals((long) deal.quantity(), expected.quantities().get(deal.item()));
+                assertEquals(OptionalLong.of(deal.quotedAt() + 50), expected.expectedAt());
                 assertTrue(basis.buyer.shipment(Optional.of(mission.phase(TransportJob.Phase.CANCELLING)), basis.destination, tick).quantities().isEmpty());
                 assertTrue(basis.buyer.shipment(Optional.empty(), basis.destination, tick).quantities().isEmpty());
                 var delayed = basis.buyer.shipment(Optional.of(mission), basis.destination, Long.MAX_VALUE);

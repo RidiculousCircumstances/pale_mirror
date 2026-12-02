@@ -11,9 +11,13 @@ public record TradeAgreement(SubjectId id, CanonicalOwnerId buyer, GoodsTradePar
         FixedScalar transportCost, long sequence, long quotedAt, long expiresAt, Delivery delivery) {
     public sealed interface Delivery permits Courier, Group, Provisions { }
     public enum Courier implements Delivery { INSTANCE }
-    public record Group(CanonicalOwnerId owner, SubjectId mission, List<SubjectId> parcels) implements Delivery {
+    public record Group(CanonicalOwnerId owner, SubjectId mission, List<SubjectId> parcels, OptionalLong deliveryTicks) implements Delivery {
+        public Group(CanonicalOwnerId owner, SubjectId mission, List<SubjectId> parcels) {
+            this(owner, mission, parcels, OptionalLong.empty());
+        }
         public Group {
             Objects.requireNonNull(owner); Objects.requireNonNull(mission); parcels = List.copyOf(parcels);
+            if (deliveryTicks.isPresent() && deliveryTicks.getAsLong() <= 0) throw new IllegalArgumentException("nonpositive delivery duration");
             if (owner.kind() != CanonicalOwnerId.Kind.TRANSPORT || parcels.isEmpty() || parcels.size() > ResourceCargoState.MAX_PARCELS || parcels.stream().distinct().count() != parcels.size())
                 throw new IllegalArgumentException("trade group contract lost its explicit dispatcher, mission or parcel manifest");
         }

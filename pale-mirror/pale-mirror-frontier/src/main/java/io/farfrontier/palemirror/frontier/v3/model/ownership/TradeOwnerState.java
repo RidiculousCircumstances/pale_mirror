@@ -89,7 +89,9 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         }
         if (remaining == 0) return ShipmentOutlook.EMPTY;
         long start = order.agreement().quotedAt();
-        long eta = start + Math.min(Long.MAX_VALUE - start, mission.provisions().durationTicks());
+        var groupDelivery = (TradeAgreement.Group) order.agreement().delivery();
+        long duration = groupDelivery.deliveryTicks().orElse(mission.provisions().durationTicks());
+        long eta = start + Math.min(Long.MAX_VALUE - start, duration);
         return new ShipmentOutlook(Map.of(order.agreement().item(), remaining), accounts,
                 eta > tick ? OptionalLong.of(eta) : OptionalLong.empty());
     }

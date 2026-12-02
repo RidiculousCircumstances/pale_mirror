@@ -191,6 +191,21 @@ public final class SupplyPlanner {
                     || urgentPurchase < 0 || urgentPurchase > purchase)
                 throw new IllegalArgumentException("invalid supply demand");
         }
+        /** Only the urgent part of a recurring consumption need expires at its
+         * first deadline. Later deliveries can cover the outstanding replenishment
+         * within the same plan, without counting as emergency coverage. */
+        public long purchaseCapacityAt(long arrival, long horizon) {
+            if (arrival > horizon) return 0;
+            if (arrival <= deadlineTicks) return purchase;
+            return recurringRemainder();
+        }
+        public long purchaseDeadline(long lot, long horizon) {
+            return lot > 0 && lot <= recurringRemainder() ? horizon : Math.min(deadlineTicks, horizon);
+        }
+        private long recurringRemainder() {
+            return reasons.contains(Reason.CONSUMPTION_DEADLINE) && reasons.contains(Reason.STOCK_REPLENISHMENT)
+                    ? purchase - urgentPurchase : 0;
+        }
         public boolean urgent(long leadTicks) {
             return urgentPurchase > 0 && (reasons.contains(Reason.CONSUMPTION_DEADLINE) || reasons.contains(Reason.CRITICAL_PRODUCTION_DEADLINE))
                     && deadlineTicks <= leadTicks;
