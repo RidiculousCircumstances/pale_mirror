@@ -11,7 +11,7 @@ public final class EconomicPlanProjection {
      * planner. This preserves station-local stock, allocations and restart inputs. */
     public static SupplyPlanner.Plan describe(EconomicSnapshot facts, EconomicPlanningRules policy, SupplyPlanner.Assessment assessment) {
         var targets = new TreeMap<String, Long>();
-        facts.stocks().forEach((item, stock) -> targets.put(item, Math.max(stock.target(), facts.reserves().get(item).protectedQuantity())));
+        facts.stocks().forEach((item, stock) -> targets.put(item, Math.max(stock.target(), facts.reserves().get(item).quantity())));
         long horizon = Math.max(Math.multiplyExact(facts.dayTicks(), policy.horizonDays()),
                 facts.reserves().values().stream().mapToLong(SupplyReservePlanner.Target::horizonTicks).max().orElseThrow());
         return describe(facts, policy, assessment, horizon, targets);
@@ -25,12 +25,18 @@ public final class EconomicPlanProjection {
         var supply = assessment.plan();
         supply.inputRequirements().forEach((item, amount) -> domestic.merge(item, amount, Math::addExact));
         var missing = new TreeMap<String, Long>();
+        var saleable = new TreeMap<String, Long>();
         domestic.forEach((item, target) -> {
             var stock = facts.stocks().get(item); var reserve = facts.reserves().get(item);
             var need = facts.needs().get(item);
-            long directProtection = Math.addExact(need.immediate(), need.consumption().over(
-                    Math.min(horizon, Math.max(facts.dayTicks(), reserve.timing().leadTicks()))));
-            long minimum = Math.min(target, Math.max(reserve.protectedQuantity(), Math.max(directProtection, supply.require(item).protectedInput())));
+            long replenishment = Math.max(facts.dayTicks(), reserve.timing().leadTicks());
+            long prefix = DatedStockCoverage.assess(0, need, 0, stock.arrivals(), replenishment).maximumShortfall();
+            // A derived ingredient buffer only applies to the quantity selected by the
+            // domestic plan. Firm consumption and assigned inputs remain protected.
+            long buffer = Math.min(target, reserve.protectedQuantity());
+            long keep = Math.max(stock.protectedMinimum(), Math.max(buffer, Math.max(prefix, supply.require(item).protectedInput())));
+            saleable.put(item, Math.max(0, stock.available() - keep));
+            long minimum = Math.min(target, keep);
             reserves.put(item, new SupplyReservePlanner.Target(target, minimum, target, Math.max(horizon, reserve.timing().leadTicks()),
                     reserve.consumption(), reserve.timing()));
             long arriving = stock.arrivals().stream().filter(a -> a.afterTicks() <= horizon).mapToLong(SupplyPlanner.Arrival::quantity).sum();
@@ -38,7 +44,6 @@ public final class EconomicPlanProjection {
         });
         var projected = new EconomicRequirements.Projection(domestic, missing);
         var funding = new EconomicFunding().allocate(facts, assessment, projected, horizon);
-        var saleable = EconomicStockRelease.assess(facts, supply, reserves);
         var production = new TreeMap<String, Long>();
         facts.stocks().forEach((item, stock) -> {
             var demand = supply.require(item);

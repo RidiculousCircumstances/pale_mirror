@@ -119,6 +119,19 @@ class OwnedProductionDemandTest {
             }
         }
     }
+    @Test void stockingTargetAllowsSalesAfterLocalObligationsAreCovered() {
+        String grain = "minecraft:wheat";
+        var resident = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(resident.id()), RULES.residentLife());
+        var stock = batchStock(Map.of(grain, 24, FoodCatalog.BREAD, 32));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock.stock(), stock.stores(), List.of(), List.of(),
+                household, List.of(), List.of(resident), Map.of(FoodCatalog.BREAD, 2L, grain, 6L), List.of(), 0,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var plan = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0).supply();
+        assertEquals(64, plan.reserves().get(grain).quantity());
+        assertEquals(18, plan.economy().orElseThrow().saleableStock().get(grain));
+    }
     @Test void timberExportReleasesWorkersWhenTheBuyerWithdrawsOrCannotReceiveInTime() {
         String timber = "minecraft:oak_log";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

@@ -90,6 +90,24 @@ class EconomicPlannerTest {
         var poor = new EconomicPlanner().plan(facts(5, 90, 2, 10000, List.of(oven()), List.of()), RULES);
         assertEquals(0, poor.economy().orElseThrow().saleableStock().get("food"));
     }
+    @Test void releaseKeepsFoodThroughTheDeliveryDateAndIgnoresUndatedIncoming() {
+        var base = facts(30, 0, 0, 0, List.of(), List.of());
+        var reserve = base.reserves().get("food");
+        var stocks = new TreeMap<>(base.stocks());
+        for (var eta : List.of(20L, 80L, 101L)) {
+            stocks.put("food", new SupplyPlanner.Stock(30, 10, 0, 100, 0, 1, 10, ESSENTIAL,
+                    List.of(new SupplyPlanner.Arrival(10, eta))));
+            var input = new EconomicSnapshot(base.dayTicks(), stocks, base.needs(), base.flows(), base.reserves(),
+                    base.processes(), base.commitments(), base.market(), base.replacementPrices(), List.of(), 0);
+            var plan = new EconomicPlanner().plan(input, RULES);
+            long keep = Math.max(reserve.protectedQuantity(), Math.min(10, Math.ceilDiv(eta, 10)));
+            assertEquals(30 - keep, plan.economy().orElseThrow().saleableStock().get("food"));
+        }
+        stocks.put("food", new SupplyPlanner.Stock(30, 10, 0, 100, 0, 1, 10, ESSENTIAL));
+        var undated = new EconomicSnapshot(base.dayTicks(), stocks, base.needs(), base.flows(), base.reserves(),
+                base.processes(), base.commitments(), base.market(), base.replacementPrices(), List.of(), 0);
+        assertEquals(20, new EconomicPlanner().plan(undated, RULES).economy().orElseThrow().saleableStock().get("food"));
+    }
     private static final EconomicPlanningRules RULES = new EconomicPlanningRules(4, 4, 256);
     private static final SupplyPolicy ORDINARY = new SupplyPolicy(1000, 1, 64, 100, 500, false);
     private static final SupplyPolicy ESSENTIAL = new SupplyPolicy(1000, 1, 64, 100, 500, true);

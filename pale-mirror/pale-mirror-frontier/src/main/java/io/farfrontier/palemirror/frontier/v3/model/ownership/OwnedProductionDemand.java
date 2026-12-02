@@ -832,8 +832,10 @@ public final class OwnedProductionDemand {
             long immediate = item.equals(FoodCatalog.BREAD) ? breadImmediate : stock.target();
             needs.put(item, new SupplyReservePlanner.Need(rate, immediate));
             var timing = new SupplyReservePlanner.Timing(Math.max(1, lead), SupplyReservePlanner.TimingBasis.INITIAL_ESTIMATE);
-            long protect = Math.max(stock.protectedMinimum(), catalog.get(item).target(input.workers().size()));
-            long target = Math.max(stock.target(), protect);
+            // The catalog describes a desired stocking level. Only current obligations and
+            // the replenishment interval require withholding goods from exchange.
+            long protect = stock.protectedMinimum();
+            long target = Math.max(Math.max(stock.target(), protect), catalog.get(item).target(input.workers().size()));
             long reorder = Math.max(protect, Math.min(target, stock.reorderPoint()));
             reserves.put(item, new SupplyReservePlanner.Target(target, protect, reorder, Math.max(day, timing.leadTicks()), rate, timing));
         });
