@@ -31,6 +31,7 @@ dependencies {
     runtimeBundle 'org.drools:drools-model-compiler:10.2.0'
     runtimeBundle 'org.drools:drools-tms:10.2.0'
     runtimeBundle 'org.jgrapht:jgrapht-core:1.5.3'
+    runtimeBundle 'org.pcollections:pcollections:5.0.0'
     // Keep the private bundle's transitive resolution aligned with the exact
     // shared artifacts installed by the NeoForge composition.
     // The shared Pekko closure is listed explicitly. Local owners do not enable
@@ -91,6 +92,7 @@ tasks.register('verifyIsolatedRuntime') {
             [
                     'org/drools/modelcompiler/KieBaseBuilder.class',
                     'org/drools/tms/TruthMaintenanceSystemFactoryImpl.class',
+                    'org/pcollections/TreePMap.class',
                     'org/apache/pekko/persistence/r2dbc/journal/R2dbcJournal.class',
                     'org/apache/pekko/persistence/r2dbc/snapshot/R2dbcSnapshotStore.class',
                     'io/farfrontier/palemirror/internal/thirdparty/netty/channel/Channel.class',

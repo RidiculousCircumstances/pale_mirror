@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.util.*;
+import org.pcollections.TreePMap;
 
 /** Finite, shared non-stock capacity in one hypothetical plan, e.g. usable
  * wear of exact tools. No repair, inventory reservation or physical authority. */
@@ -33,15 +34,16 @@ public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> 
      * Deterministic depletion is conservative for overlapping alternative sets;
      * it never claims an optimal matching of arbitrary tools. */
     static final class Budget {
-        private final Map<String, Long> remaining;
+        private TreePMap<String, Long> remaining;
         Budget(List<SupplyPlanner.Process> processes) {
-            remaining = new TreeMap<>();
+            remaining = TreePMap.empty();
             for (var process : processes) process.finite().ifPresent(value -> value.available().forEach((id, amount) -> {
-                var previous = remaining.putIfAbsent(id, amount);
+                var previous = remaining.get(id);
+                if (previous == null) remaining = remaining.plus(id, amount);
                 if (previous != null && !previous.equals(amount)) throw new IllegalArgumentException("inconsistent shared finite capacity");
             }));
         }
-        Budget(Budget source) { remaining = new TreeMap<>(source.remaining); }
+        Budget(Budget source) { remaining = source.remaining; }
         boolean permits(SupplyPlanner.Process process, long prior, long additional) {
             return process.finite().map(value -> Math.subtractExact(value.required(Math.addExact(prior, additional)), value.required(prior))
                     <= value.available().keySet().stream().mapToLong(id -> remaining.get(id)).reduce(0, Math::addExact)).orElse(true);
@@ -59,7 +61,7 @@ public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> 
             process.finite().ifPresent(value -> {
                 long needed = Math.subtractExact(value.required(Math.addExact(prior, additional)), value.required(prior));
                 for (var id : new TreeSet<>(value.available().keySet())) { long used = Math.min(needed, remaining.get(id));
-                    remaining.put(id, remaining.get(id) - used); needed -= used; }
+                    remaining = remaining.plus(id, remaining.get(id) - used); needed -= used; }
             });
         }
     }
