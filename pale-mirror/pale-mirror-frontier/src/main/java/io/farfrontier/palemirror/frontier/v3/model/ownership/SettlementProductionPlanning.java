@@ -214,7 +214,7 @@ public final class SettlementProductionPlanning {
                     long share = process.batches() / equipmentStations.get(step.recipe());
                     step = allocation.toolInputs(step, rules.production().require(step.recipe()), process.inputs(), share, couriers);
                 }
-                allocation.replenish(step);
+                allocation.replenish(step, process == null ? Set.of() : process.fuels().keySet());
             }
             finalSteps.add(step);
         }
@@ -318,7 +318,11 @@ public final class SettlementProductionPlanning {
         if (recipe.requiresCombustion() && phase != SettlementProductionPlan.Phase.DISPATCH) {
             rules.production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
             fuelPort = Optional.of(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
-            preferred = branch.flatMap(value -> value.fuels().keySet().stream().sorted().findFirst());
+            var port = fuelPort.orElseThrow();
+            preferred = branch.flatMap(value -> value.fuels().keySet().stream().min(Comparator
+                    .comparing((String kind) -> present(stock, port, kind) == 0)
+                    .thenComparing(Comparator.comparingLong((String kind) -> value.fuels().get(kind)).reversed())
+                    .thenComparing(Comparator.naturalOrder())));
             if (preferred.isEmpty()) preferred = stock.allocations().plan().flatMap(value -> value.step(station.owner()))
                     .filter(value -> value.recipe().equals(recipeId)).flatMap(SettlementProductionPlan.Step::preferredFuel);
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);

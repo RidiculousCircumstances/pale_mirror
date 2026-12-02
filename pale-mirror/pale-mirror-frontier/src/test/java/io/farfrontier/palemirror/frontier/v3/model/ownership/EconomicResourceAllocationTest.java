@@ -160,11 +160,23 @@ class EconomicResourceAllocationTest {
         var stock = initial(true);
         var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
         assertTrue(allocation.resume(oven));
-        allocation.replenish(oven);
+        allocation.replenish(oven, Set.of(PLANK));
         var assigned = admit(stock, decision(1, List.of(oven), allocation.groups()));
         assertEquals(new FuelRequirement(PLANK, 4), assigned.allocations().fuel(OVEN).orElseThrow());
         assertEquals(1, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, LOG));
         assertEquals(0, assigned.resources().unclaimedQuantity(ContainerResourceAccounts.id(FUEL), HOME, PLANK));
+    }
+    @Test void nextBatchCanUseAvailableSecondPlannedFuelAndLeavesUnselectedTimberForTheMill() {
+        var rare = "minecraft:acacia_planks";
+        var oven = new SettlementProductionPlan.Step(new SubjectId("lot:bread-order"), OVEN, BakeryRecipes.BREAD,
+                SettlementProductionPlan.Phase.WORK, INPUT, Optional.of(FUEL), Map.of(), Optional.empty(),
+                Map.of(LOG, 300L, PLANK, 300L, rare, 300L), Optional.of(rare), 1800, 0, Map.of());
+        var stock = initial(4, false);
+        var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK, rare));
+        allocation.replenish(oven, Set.of(rare, PLANK));
+        var admitted = admit(stock, decision(1, List.of(oven), allocation.groups()));
+        assertEquals(new FuelRequirement(PLANK, 4), admitted.allocations().fuel(OVEN).orElseThrow());
+        assertEquals(8, admitted.allocations().available(LOG, Optional.empty()));
     }
     @Test void acceptedFuelPickupSurvivesAlternativeSelectionAndQuantityShrinkWithoutInventingIncomingStock() {
         var output = new SubjectId("lot:bread-order");

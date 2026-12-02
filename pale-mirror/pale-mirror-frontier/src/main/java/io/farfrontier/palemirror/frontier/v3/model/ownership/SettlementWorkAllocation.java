@@ -115,12 +115,12 @@ final class SettlementWorkAllocation {
 
     private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
         long missing = requiredHeat - coveredHeat(step);
-        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, false);
+        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, Optional.empty());
         return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
     }
 
     boolean reservePartialHeat(SettlementProductionPlan.Step step) {
-        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true, false);
+        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true, Optional.empty());
         return !fuel.isEmpty() && assign(step, false, Map.of(), fuel);
     }
 
@@ -156,33 +156,33 @@ final class SettlementWorkAllocation {
                 step.heat(), step.currentHeat(), step.dependencies());
     }
 
-    void replenish(SettlementProductionPlan.Step step) {
+    void replenish(SettlementProductionPlan.Step step, Set<String> plannedFuels) {
         var materials = new TreeMap<String, Long>();
         step.materials().forEach((item, count) -> materials.put(item, (long) count));
         assign(step, false, materials, Map.of());
         long backed = coveredHeat(step);
-        long target = step.preferredFuel().isPresent() ? step.heat() : step.currentHeat();
+        long target = plannedFuels.isEmpty() ? step.currentHeat() : step.heat();
         // A fallback may finish the current batch. An optional next load
         // must respect the chosen fuel chain and leave its feedstock usable.
         assign(step, false, Map.of(), reserveFuel(step, Map.of(), target - backed, false,
-                step.phase() == SettlementProductionPlan.Phase.WORK, step.preferredFuel().isPresent()));
+                step.phase() == SettlementProductionPlan.Phase.WORK, plannedFuels.isEmpty() ? Optional.empty() : Optional.of(plannedFuels)));
     }
 
     private Map<String, Long> reserveFuel(SettlementProductionPlan.Step step, Map<String, Long> materials,
-            long missing, boolean complete, boolean compatibleAfterIgnition, boolean preferredOnly) {
+            long missing, boolean complete, boolean compatibleAfterIgnition, Optional<Set<String>> plannedFuels) {
         if (step.fuelPort().isEmpty() || missing <= 0) return Map.of();
         var port = step.fuelPort().orElseThrow();
         var reserved = step.fuels().keySet().stream().filter(item -> budget.reserved(use(step, port, item)) > 0).min(String::compareTo);
         var present = step.fuels().keySet().stream().filter(item -> SettlementProductionPlanning.present(stock, port, item) > 0).min(String::compareTo);
         var candidates = step.fuels().keySet().stream()
-                .filter(kind -> !preferredOnly || step.preferredFuel().filter(kind::equals).isPresent()).sorted(Comparator
-                .comparing((String kind) -> step.phase() == SettlementProductionPlan.Phase.SUPPLY && present.filter(kind::equals).isEmpty())
+                .filter(kind -> plannedFuels.isEmpty() || plannedFuels.orElseThrow().contains(kind)).sorted(Comparator
+                .comparing((String kind) -> (plannedFuels.isPresent() || step.phase() == SettlementProductionPlan.Phase.SUPPLY) && present.filter(kind::equals).isEmpty())
                 .thenComparing(kind -> step.preferredFuel().filter(kind::equals).isEmpty()).thenComparing(kind -> kind)).toList();
         for (String kind : candidates) {
             if (reserved.filter(item -> !item.equals(kind)).isPresent()) continue;
             boolean preferred = step.preferredFuel().filter(kind::equals).isPresent();
             if (present.filter(item -> !item.equals(kind)).isPresent() && (!compatibleAfterIgnition
-                    || step.phase() == SettlementProductionPlan.Phase.WORK && !preferred)) continue;
+                    || step.phase() == SettlementProductionPlan.Phase.WORK && plannedFuels.isEmpty() && !preferred)) continue;
             long incomingMaterial = Math.max(0, materials.getOrDefault(kind, 0L) - budget.covered(use(step, step.input(), kind)));
             long onPort = budget.covered(use(step, port, kind));
             long wanted = Math.ceilDiv(missing, step.fuels().get(kind));
