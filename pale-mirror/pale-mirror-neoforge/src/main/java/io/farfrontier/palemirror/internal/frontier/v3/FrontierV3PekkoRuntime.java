@@ -22,8 +22,9 @@ import java.util.concurrent.atomic.*;
 /** One runtime epoch. Pekko owns mailboxes and execution; admitted work is
  * bounded before tell. No worker writes canonical state or accesses Minecraft. */
 final class FrontierV3PekkoRuntime implements AutoCloseable {
-    private sealed interface Address permits Owner, Critical, Auxiliary, Realtime, Action, ActionAccount, ActionWorker { }
+    private sealed interface Address permits Owner, Critical, Auxiliary, Realtime, Action, ActionAccount, ActionWorker, Forecast { }
     private record Owner(ScheduledExecutionOwner declaration) implements Address { }
+    private record Forecast(ScheduledExecutionOwner declaration) implements Address { }
     private record Realtime(ScheduledExecutionOwner declaration) implements Address { }
     private record Action(ScheduledExecutionOwner owner, CommandId command) implements Address { }
     private record ActionAccount(ScheduledExecutionOwner owner) implements Address { }
@@ -40,9 +41,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private record Run(Dispatch dispatch,CpuServiceScheduler.Lease<Address> lease) { }
     private record Finished(Address address,List<Work> continuing,CpuServiceScheduler.Lease<Address> lease,long cpu) implements Message { }
     private record Reclassify(Work work) implements Message { }
-    private enum Resource { OWNER, COMBAT, CRITICAL, REALTIME, ACTION }
+    private enum Resource { OWNER, COMBAT, CRITICAL, REALTIME, ACTION, FORECAST }
     private enum Admission { CAPACITY_SLOT, RETAINED_QUEUE }
     private static Resource resource(Address address) {
+        if (address instanceof Forecast) return Resource.FORECAST;
         if (address instanceof Action || address instanceof ActionAccount) return Resource.ACTION;
         if(address instanceof Realtime)return Resource.REALTIME;
         if(address instanceof Critical)return Resource.CRITICAL;
@@ -50,7 +52,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         return Resource.OWNER;
     }
     private static final AtomicLong EPOCHS = new AtomicLong();
-    private static final int ACTION_WORKERS = 2;
+    private static final int ACTION_WORKERS = 2, FORECAST_WORKERS = 2;
     private static final int MAX_OWNER_ACTORS = 4096;
     private final ActorSystem<Message> system;
     private final Map<Address, List<Work>> staged = new LinkedHashMap<>();
@@ -100,6 +102,12 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                   type = Dispatcher
                   executor = "thread-pool-executor"
                   thread-pool-executor.fixed-pool-size = %d
+                  throughput = 1
+                }
+                pm-forecast-dispatcher {
+                  type = Dispatcher
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = 2
                   throughput = 1
                 }
                 pm-action-dispatcher {
@@ -220,6 +228,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 int limit = switch (resource) {
                     case OWNER -> workers;
                     case ACTION -> ACTION_WORKERS;
+                    case FORECAST -> FORECAST_WORKERS;
                     default -> 1;
                 };
                 while(inFlight.stream().filter(address->resource(address)==resource).count()<limit) {
@@ -249,6 +258,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                             case CRITICAL->"pm-critical-dispatcher";
                             case ACTION->"pm-action-dispatcher";
                             case OWNER->"pm-owner-dispatcher";
+                            case FORECAST->"pm-forecast-dispatcher";
                         };
                         var props=MailboxSelector.fromConfig("pm-work-mailbox").withNext(DispatcherSelector.fromConfig(dispatcher));
                         ref=context.spawn(Behaviors.<Run>receiveMessage(run->{
@@ -424,6 +434,13 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         if (owner.kind() == ScheduledExecutionOwner.Kind.COMBAT)
             return advice(owner, ScheduledAdviceService.RESPONSIVE, urgency, result, slice);
         return retained(new Owner(owner), urgency, result, slice);
+    }
+    /** Heavy optimization has bounded CPU capacity separate from control and
+     * assigned actions. Fairness remains charged to the originating settlement. */
+    synchronized <T> Optional<CompletableFuture<T>> queuedForecast(ScheduledExecutionOwner owner,
+            ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice) {
+        if (owner.kind() != ScheduledExecutionOwner.Kind.SETTLEMENT) throw new IllegalArgumentException("forecast requires its settlement");
+        return retained(new Forecast(owner), urgency, result, slice);
     }
     synchronized <T> Optional<CompletableFuture<T>> queuedAction(ScheduledExecutionOwner owner, CommandId command,
             ScheduledExecutionUrgency urgency, CompletableFuture<T> result, Runnable slice) {

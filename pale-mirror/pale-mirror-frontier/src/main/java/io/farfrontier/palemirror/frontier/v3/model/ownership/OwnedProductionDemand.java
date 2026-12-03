@@ -152,6 +152,9 @@ public final class OwnedProductionDemand {
             List<SourcingMarket.Selection> selections) { }
     private final Optional<AcceptedSupply> accepted;
     private final TimedSupply timed;
+    /** Domestic decisions finish before independent capacity/export refinements. */
+    public enum Purpose { DOMESTIC, PORTFOLIO }
+    private final Purpose purpose;
     private final OptionalLong portfolioReceivables;
     private final List<TradeMarketPricing.ProspectiveExport> exports;
     private final Set<String> pendingAssessments = new TreeSet<>();
@@ -164,6 +167,12 @@ public final class OwnedProductionDemand {
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
             Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
             OptionalLong portfolioReceivables) {
+        this(input, market, externalIncoming, accepted, timed, exports, portfolioReceivables, Purpose.PORTFOLIO);
+    }
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
+            Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
+            OptionalLong portfolioReceivables, Purpose purpose) {
+        this.purpose = Objects.requireNonNull(purpose);
         this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
         this.accepted = Objects.requireNonNull(accepted);
@@ -486,6 +495,15 @@ public final class OwnedProductionDemand {
                 decision.foodOutlook().isPresent() ? OptionalLong.of(0) : OptionalLong.empty())
                 .calculate().withSources(decision.sourcingSelections());
     }
+    public static Result calculateDomestic(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed,
+                List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate();
+    }
+    public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
+                Optional.of(new AcceptedSupply(decision.supply(), Optional.empty(), decision.sourcingSelections())),
+                timed, List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate().withSources(decision.sourcingSelections());
+    }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
                 .thenComparing(EquipmentStockProjection.Unit::id)).toList();
@@ -649,8 +667,8 @@ public final class OwnedProductionDemand {
         }
         // Each quantity is a standalone upper bound. The accepted portfolio below
         // shares labour across products and applies the buyer's actual deadline.
-        var independent = portfolioReceivables.isPresent() || !exports.isEmpty() ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
-        if (maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
+        var independent = purpose == Purpose.PORTFOLIO && (portfolioReceivables.isPresent() || !exports.isEmpty()) ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
+        if (purpose == Purpose.PORTFOLIO && maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
             String bread = FoodCatalog.BREAD;
             long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
             long spareFood = Math.max(0, independent.capacity().getOrDefault(bread, 0L) - householdFood);
@@ -685,7 +703,7 @@ public final class OwnedProductionDemand {
                 }).filter(extra -> extra > 0).ifPresent(extra -> sourceCapacity.put(item, Math.toIntExact(extra)));
             }
         }
-        if (!exports.isEmpty()) {
+        if (purpose == Purpose.PORTFOLIO && !exports.isEmpty()) {
             final var base = shared;
             var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, sourceCapacity, input.tick(), input.window().ticks(),
                     maximum, policy.sourcing().orElseThrow().labourValuePerTick()));
@@ -731,7 +749,8 @@ public final class OwnedProductionDemand {
         // admitted capacity. Neither quantity grants extra extraction capacity.
         selectedSources.forEach((item, quantity) -> raw.merge(item, quantity, Math::max));
         requests.sort(Comparator.comparing(Request::inputsReady).reversed().thenComparing(value -> value.recipe().id().value()));
-        var outlook = portfolioReceivables.isPresent() ? optionalAssessment("FOOD_OUTLOOK", () -> foodOutlook(scopedAssessment, independent,
+        if (purpose == Purpose.DOMESTIC) pendingAssessments.add("PORTFOLIO_OUTLOOK");
+        var outlook = purpose == Purpose.PORTFOLIO && portfolioReceivables.isPresent() ? optionalAssessment("FOOD_OUTLOOK", () -> foodOutlook(scopedAssessment, independent,
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),

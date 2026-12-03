@@ -47,6 +47,12 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);
     }
+    <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, Supplier<Optional<T>> slice) {
+        return calculations.prepareForecastSlices(owner, slice);
+    }
+    <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
+        return calculations.prepareForecastSlices(owner, urgency, slice);
+    }
     /** A stage keeps one serialization key across yields, retries and late cancellation. */
     static CommandId actionCommand(String stage, ActorExecutionId execution) {
         var identity = execution.actorId().value() + "/" + execution.generation();

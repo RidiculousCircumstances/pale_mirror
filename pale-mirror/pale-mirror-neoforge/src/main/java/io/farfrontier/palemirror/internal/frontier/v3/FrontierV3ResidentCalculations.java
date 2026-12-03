@@ -40,8 +40,18 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     }
     <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
             ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
+        return prepareSlices(owner, assignedOperation, urgency, slice, false);
+    }
+    <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, Supplier<Optional<T>> slice) {
+        return prepareForecastSlices(owner, ScheduledExecutionUrgency.BACKGROUND, slice);
+    }
+    <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
+        return prepareSlices(owner, null, urgency, slice, true);
+    }
+    private <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
+            ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice, boolean forecast) {
         requireOpen();
-        var trace = FrontierV3DelayTrace.task(assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner);
+        var trace = FrontierV3DelayTrace.task(forecast ? "ECONOMIC_FORECAST" : assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner);
         CompletableFuture<T> result = trace.id == 0 ? new CompletableFuture<>() : new FrontierV3DelayTrace.TracedFuture<>(trace);
         trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
@@ -52,7 +62,8 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
             try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
             catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
         });
-        var admitted = assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run)
+        var admitted = forecast ? workers.queuedForecast(owner, urgency, result, run)
+                : assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run)
                 : workers.queuedAction(owner, assignedOperation, urgency, result, run);
         if (admitted.isEmpty()) trace.mark("QUEUE_BUSY");
         return admitted;

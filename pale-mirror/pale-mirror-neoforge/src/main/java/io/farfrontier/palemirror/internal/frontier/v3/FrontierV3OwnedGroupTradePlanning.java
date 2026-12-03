@@ -58,7 +58,11 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
     }
     private record Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision,
-            boolean waitingDispatch, Optional<FrontierV3GeographicTravel.Waiting> geographyWait) {
+            boolean waitingDispatch, Optional<FrontierV3GeographicTravel.Waiting> geographyWait, boolean waitingEconomicDecision) {
+        Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision,
+                boolean waitingDispatch, Optional<FrontierV3GeographicTravel.Waiting> geographyWait) {
+            this(job, exhausted, pricing, waitingCommercialDecision, waitingDispatch, geographyWait, false);
+        }
         Step(Optional<GroupTradeJob> job, boolean exhausted, Optional<Priced> pricing, boolean waitingCommercialDecision, boolean waitingDispatch) {
             this(job, exhausted, pricing, waitingCommercialDecision, waitingDispatch, Optional.empty());
         }
@@ -293,6 +297,56 @@ final class FrontierV3OwnedGroupTradePlanning {
         long minimumFreightTicks;
         MinimumFreight rejectedFreight;
         Input provisionedInput;
+        private record PurchaseAssessment(FrontierV3OwnedManufacturing.Input manufacturing, SourcingMarket market) { }
+        private record EconomicWait(FrontierV3OwnedManufacturing.Input.EconomicBasis manufacturing,
+                long cash, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid) {
+            boolean current(Input input, Candidate option) {
+                return manufacturing.equals(input.manufacturing().economicBasis()) && cash == availableCash(input)
+                        && ask.equals(option.ask()) && bid.equals(option.bid());
+            }
+        }
+        private EconomicWait economicWait;
+        private PurchaseAssessment purchaseInput;
+        private long purchaseTick;
+        private static final class EconomicIncomplete extends RuntimeException {
+            EconomicIncomplete() { super(null, null, false, false); }
+        }
+        private static final EconomicIncomplete ECONOMIC_INCOMPLETE = new EconomicIncomplete();
+        private io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation purchaseContinuation;
+        private Optional<OwnedProductionDemand.Result> purchaseResult;
+        private static final class EconomicYield extends RuntimeException {
+            EconomicYield() { super(null, null, false, false); }
+        }
+        private static final EconomicYield ECONOMIC_YIELD = new EconomicYield();
+        private OwnedProductionDemand.Result assessPurchase(SourcingMarket market) {
+            // Keep one captured pure invocation while the surrounding route
+            // cursor receives newer publications. Exact admission still checks
+            // the current quote, stock, cash and participants before effects.
+            if (purchaseContinuation == null) {
+                purchaseInput = new PurchaseAssessment(input.manufacturing(), market);
+                purchaseContinuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+                purchaseResult = null;
+            }
+            if (purchaseResult == null) {
+                var completed = purchaseContinuation.advance(() -> {
+                    try { return Optional.of(purchaseInput.manufacturing().calculate(purchaseInput.market())); }
+                    catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) { return Optional.<OwnedProductionDemand.Result>empty(); }
+                });
+                if (completed.isEmpty()) throw ECONOMIC_YIELD;
+                purchaseResult = completed.orElseThrow();
+            }
+            boolean current = purchaseInput.manufacturing().economicBasis().equals(input.manufacturing().economicBasis())
+                    && purchaseInput.market().equals(market);
+            if (!current) {
+                purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
+                throw ECONOMIC_YIELD;
+            }
+            if (purchaseResult.isEmpty()) throw ECONOMIC_INCOMPLETE;
+            purchaseTick = purchaseInput.manufacturing().tick();
+            var result = purchaseResult.orElseThrow();
+            purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
+            return result;
+        }
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> provisionObservation = Map.of();
         Map<String, Object> valuation = Map.of();
@@ -406,7 +460,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
                 var result = one(); if (result.isEmpty()) return Optional.empty();
-                if (result.orElseThrow().geographyWait().isPresent()) return result;
+                if (result.orElseThrow().geographyWait().isPresent() || result.orElseThrow().waitingEconomicDecision()) return result;
                 if (result.orElseThrow().waitingDispatch()) return result;
                 if (result.orElseThrow().waitingCommercialDecision()) return result;
                 if (result.orElseThrow().exhausted()) return result;
@@ -417,6 +471,16 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         Optional<Step> one() {
             try { return onePrepared(); }
+            catch (EconomicIncomplete incomplete) {
+                gate = "WAITING_ECONOMIC_INPUT"; lastRefusal = "ECONOMIC_SEARCH_PENDING";
+                var option = candidates.get(Math.min(candidate, candidates.size() - 1));
+                economicWait = new EconomicWait(input.manufacturing().economicBasis(), availableCash(input), option.ask(), option.bid());
+                return Optional.of(new Step(Optional.empty(), false, Optional.empty(), false, false, Optional.empty(), true));
+            }
+            catch (EconomicYield yielded) {
+                gate = "WAITING_ECONOMIC_SEARCH";
+                return Optional.empty();
+            }
             catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
                 // This is the same pure preparation cursor. No quote or stock
                 // effect was published: retain its contact/route work and yield
@@ -933,7 +997,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
             long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
             var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
-            var calculated = input.manufacturing().calculate(new SourcingMarket(availableCash,
+            var calculated = assessPurchase(new SourcingMarket(availableCash,
                     sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
             long proposed = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
             int preparable = fundedQuantity(Math.toIntExact(Math.min(quantity, proposed)), choice.ask().limit().raw(), freightCash,
@@ -942,16 +1006,17 @@ final class FrontierV3OwnedGroupTradePlanning {
             long deadline = requirement.deadlineTicks();
             if (choice.prospective()) {
                 long horizon = input.manufacturing().window().ticks();
-                preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(deliveryTicks, horizon)));
+                preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick)), horizon)));
                 if (preparable == 0) return refuse("NO_TIMELY_FUNDED_EXPORT_DEMAND");
                 deadline = requirement.purchaseDeadline(preparable, horizon);
                 market = market.lot(preparable);
             }
-            long requiredBy = input.tick() + Math.min(Long.MAX_VALUE - input.tick(), deadline);
+            long requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
+            if (requiredBy < input.tick()) { advice = null; return refuse("ECONOMIC_DEADLINE_ELAPSED"); }
             var candidatePrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(Math.max(1, preparable))));
             if (preparable > 0 && candidatePrice.compareTo(choice.bid().limit()) <= 0 && forecast.foodToLoad() > 0
                     && (!provisioned || consumption(choice.home()).isPresent()))
-                market = market.preparing(preparation(choice, forecast, loading), calculated.require(choice.ask().itemKind()).deadlineTicks());
+                market = market.preparing(preparation(choice, forecast, loading), Math.max(0, requiredBy - input.tick()));
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
                     choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice);
             if (!provisioned) {
@@ -1174,7 +1239,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             return loads;
         }
         private static boolean supported(SurfaceAnchor point, KnownPedestrianRouteKnowledge knowledge) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
+        void next() { economicWait = null; purchaseContinuation = null; purchaseInput = null; purchaseResult = null; geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
@@ -1345,6 +1410,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (active >= MAX_LOCAL_PREPARATIONS && !cursor.waiting && cursor.future == null
                     && (inspection != null || tick < cursor.nextInspection)) continue;
             task = cursor;
+            if (cursor.economicWait != null) {
+                var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
+                if (option.isEmpty() || cursor.economicWait.current(input, option.orElseThrow())) continue;
+                cursor.economicWait = null; cursor.purchaseContinuation = null; cursor.purchaseInput = null; cursor.purchaseResult = null;
+            }
             if (cursor.dispatchWaiting) {
                 if (tick < cursor.retryAt && !cursor.dispatchAvailable(input)) continue;
                 cursor.dispatchWaiting = false;
@@ -1373,6 +1443,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                         cursor.geographyWait = step.geographyWait().orElseThrow();
                         cursor.geographyWait.dependency.ifPresent(value -> value.whenComplete((ignored, failure) -> ready.run()));
                         if (cursor.geographyWait.dependency.isEmpty()) ready.run();
+                        FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+                        continue;
+                    }
+                    if (step.waitingEconomicDecision()) {
                         FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                         continue;
                     }
@@ -1428,7 +1502,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
             try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
                     input.buyer().revision())) {
-                admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+                admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareForecastSlices(cursor.key.owner(), () -> {
                     var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
                     return PedestrianRoutePlanning.completedStep(result);
                 });

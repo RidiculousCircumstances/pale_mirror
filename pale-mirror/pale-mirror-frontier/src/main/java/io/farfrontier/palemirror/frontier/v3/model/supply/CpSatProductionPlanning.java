@@ -361,6 +361,16 @@ final class CpSatProductionPlanning {
         var need = new Need(request.item(), quantity, Math.min(request.quantity(), possible), ready, null, null, false, request.allowed(), request.fresh(), true);
         needs.add(need); return new Root(request, quantity, ready, need, priority);
     }
+    record Query(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
+            List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
+            Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
+        Query {
+            accepted = List.copyOf(accepted); requests = List.copyOf(requests); priorities = List.copyOf(priorities);
+            var copied = new TreeMap<String, List<SupplyPlanner.Arrival>>();
+            arrivals.forEach((item, values) -> copied.put(item, List.copyOf(values)));
+            arrivals = Map.copyOf(copied); reservations = Map.copyOf(reservations);
+        }
+    }
     private static JointOutcome optimize(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
             Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
@@ -370,50 +380,79 @@ final class CpSatProductionPlanning {
             List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
             Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
             java.util.function.Function<String, CpSolver> solvers) {
-        Native.load();
-        var all = new ArrayList<>(accepted); all.addAll(requests);
-        var draft = new CpSatProductionPlanning(basis, all, requests.getFirst(), arrivals, reservations);
-        for (var goal : accepted) {
-            var need = new Need(goal.item(), draft.model.newConstant(goal.quantity()), goal.quantity(),
-                    draft.model.newConstant(Math.min(goal.deadline(), draft.horizon)), null, null, false, goal.allowed(), goal.fresh(), true);
-            draft.needs.add(need);
-            if (goal.held() >= 0) draft.heldByAcceptedRoot.put(need, goal.held());
-        }
-        var roots = new ArrayList<Root>();
-        for (int i = 0; i < requests.size(); i++) roots.add(draft.root(requests.get(i), priorities.get(i), arrivals));
-        draft.connect();
-        CpSolver witness = null; boolean coverageOptimal = true;
-        for (var priority : new TreeSet<>(priorities)) {
-            // Compare fractions of explicit needs within a tier. Raw units of
-            // arrows, bread and tools have no common economic utility.
-            var objective = LinearExpr.newBuilder();
-            roots.stream().filter(r -> r.priority() == priority).forEach(root -> objective.addTerm(root.quantity(),
-                    Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
-            draft.model.maximize(objective);
-            var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority);
-            if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
-            if (status == CpSolverStatus.INFEASIBLE) throw new IllegalStateException("accepted hypothetical production became infeasible");
-            if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(objective) == 0) {
-                // A later advisory tier cannot veto an already backed food
-                // plan. Its zeros remain unknown, never a shortage proof.
-                if (witness == null) throw new ProductionPlanningIncomplete("production search has no useful required-priority witness yet");
-                coverageOptimal = false; break;
+        var query = new Query(basis, accepted, requests, priorities, arrivals, reservations);
+        return ProductionPlanningContinuation.evaluate(query, () -> new Calculation(query, solvers));
+    }
+    /** One retained optimizer, never shared between independent invocations.
+     * Completing a phase returns to Pekko before the next native solve. */
+    static final class Calculation {
+        private CpSatProductionPlanning draft;
+        private CpSolver witness;
+        private final java.util.function.Function<String, CpSolver> solvers;
+        private final List<Root> roots;
+        private final List<Integer> priorities;
+        private int phase;
+        private boolean coverageOptimal = true;
+        private JointOutcome result;
+        private ProductionPlanningIncomplete incomplete;
+        Calculation(Query query, java.util.function.Function<String, CpSolver> solvers) {
+            Native.load(); this.solvers = solvers;
+            var all = new ArrayList<>(query.accepted()); all.addAll(query.requests());
+            draft = new CpSatProductionPlanning(query.basis(), all, query.requests().getFirst(), query.arrivals(), query.reservations());
+            for (var goal : query.accepted()) {
+                var need = new Need(goal.item(), draft.model.newConstant(goal.quantity()), goal.quantity(),
+                        draft.model.newConstant(Math.min(goal.deadline(), draft.horizon)), null, null, false, goal.allowed(), goal.fresh(), true);
+                draft.needs.add(need);
+                if (goal.held() >= 0) draft.heldByAcceptedRoot.put(need, goal.held());
             }
-            coverageOptimal &= status == CpSolverStatus.OPTIMAL;
-            witness = candidate;
-            draft.model.addEquality(objective, candidate.value(objective));
-            draft.hint(candidate);
+            roots = new ArrayList<>();
+            for (int i = 0; i < query.requests().size(); i++) roots.add(draft.root(query.requests().get(i), query.priorities().get(i), query.arrivals()));
+            priorities = List.copyOf(new TreeSet<>(query.priorities()));
+            draft.connect();
         }
-        roots.forEach(r -> draft.costs.add(r.ready()));
-        draft.model.minimize(draft.costs);
-        // Refinement is optional: it can reduce incidental work in a partial
-        // witness, but failure never takes away its already backed coverage.
-        var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
-        if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
-        var result = new TreeMap<String, Long>();
-        for (var root : roots) result.put(root.goal().item(), witness.value(root.quantity()));
-        var first = roots.getFirst();
-        return new JointOutcome(draft.read(witness, first.quantity(), first.ready(), first.need(), coverageOptimal), Map.copyOf(result));
+        boolean complete() { return result != null || incomplete != null; }
+        JointOutcome result() {
+            if (incomplete != null) throw incomplete;
+            if (result == null) throw new IllegalStateException("production calculation unfinished");
+            return result;
+        }
+        boolean advance() {
+            if (complete()) return true;
+            if (phase < priorities.size()) {
+                int priority = priorities.get(phase++);
+                var objective = LinearExpr.newBuilder();
+                roots.stream().filter(r -> r.priority() == priority).forEach(root -> objective.addTerm(root.quantity(),
+                        Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
+                draft.model.maximize(objective);
+                var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority);
+                if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
+                if (status == CpSolverStatus.INFEASIBLE) throw new IllegalStateException("accepted hypothetical production became infeasible");
+                if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(objective) == 0) {
+                    if (witness == null) {
+                        incomplete = new ProductionPlanningIncomplete("production search has no useful required-priority witness yet");
+                        draft = null; roots.clear();
+                        return true;
+                    }
+                    coverageOptimal = false; phase = priorities.size();
+                } else {
+                    coverageOptimal &= status == CpSolverStatus.OPTIMAL;
+                    witness = candidate;
+                    draft.model.addEquality(objective, candidate.value(objective));
+                    draft.hint(candidate);
+                }
+                return false;
+            }
+            roots.forEach(r -> draft.costs.add(r.ready()));
+            draft.model.minimize(draft.costs);
+            var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
+            if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
+            var quantities = new TreeMap<String, Long>();
+            for (var root : roots) quantities.put(root.goal().item(), witness.value(root.quantity()));
+            var first = roots.getFirst();
+            result = new JointOutcome(draft.read(witness, first.quantity(), first.ready(), first.need(), coverageOptimal), Map.copyOf(quantities));
+            draft = null; witness = null; roots.clear();
+            return true;
+        }
     }
     private void hint(CpSolver solver) {
         model.getBuilder().clearSolutionHint();

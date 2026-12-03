@@ -99,3 +99,43 @@ endpoint catalog stayed unstarted~60s on the shared settlement advice address;
 JFR sampled heavy CP-SAT/protobuf work on all four owner dispatcher threads.
 Partial supply itself already supports a smaller executable batch; do not add a
 second station-order resize protocol based on its upper-bound batch count.
+
+## Forecast isolation and useful execution (Dec3)
+
+The native stack capture `build/cp-sat/dispatch/current-threads.txt` found all four
+owner-preparation threads spending1130CPU seconds in1137elapsed seconds inside
+repeated CP-SAT assessments.200ms per solve did not bound a Market invocation:
+independent source, food and exchange probes ran many solves in one owner visit.
+A short staffing cursor on the same address could therefore take minutes to finish.
+
+* Heavy economic and purchase-quote preparation uses Pekko's separate bounded
+  `pm-forecast-dispatcher` (two workers). Existing CPU accounting still charges
+  settlement owners and rotates their queued continuations. Control/worker
+  selection stays on owner preparation; admitted operations use assigned actions.
+  There is no new scheduler or canonical owner.
+* A `ProductionPlanningContinuation` captures one pure invocation. A typed exact
+  query includes process/stock/scope basis, accepted/requested goals, priorities,
+  arrivals and reservations. The retained optimizer advances one priority or
+  refinement phase per visit. Completed results and UNKNOWN knowledge replay;
+  a separate yield signal cannot be swallowed as an optional unknown. Completed
+  models are released; bounded history never evicts the prefix and repeats it.
+  Building a model plus one bounded native search remains the indivisible visit.
+* `Purpose.DOMESTIC` finishes all local production, tool-demand refinement,
+  sourced inputs and preparation-consumption reconciliation before normal owner
+  acceptance. `PORTFOLIO_OUTLOOK` means those additional estimates are pending,
+  not known zero. A later `Purpose.PORTFOLIO` calculation captures the current
+  state and proposes a complete amendment through the same owner admission.
+  Export extension changes execution, so it is never pasted onto an unrelated
+  accepted plan as independent advice. Existing reservations/jobs remain with
+  their actual owners throughout both passes.
+* Each home has one active forecast/reply, rather than a request for each stock
+  event. Changes accumulate in current owner publications and the successor
+  captures their latest state. Food demand is an explicit basis dependency.
+  Audit timing starts at accepted completion. An identical incomplete basis is
+  not rerun indefinitely with the same seed/time bound; changed demand, material,
+  capacity or market facts permit a new invocation.
+
+This addresses orchestration, not the remaining financial CP-SAT migration or
+proof of regional sustainable output. Forecast capacity from an earlier plan is
+not automatically current after a domestic revision. The origin plan binding
+in EconomyHandle remains authoritative; no stale stock or forecast grants work.

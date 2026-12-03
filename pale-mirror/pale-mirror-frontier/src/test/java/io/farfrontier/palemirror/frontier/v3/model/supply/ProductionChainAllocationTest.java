@@ -5,6 +5,39 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void aYieldRetainsBothThePriorityWitnessAndAnEarlierUnknownAssessment() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
+        var stock = Map.of("bread", 0L, "grain", 1L);
+        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
+        var goal = new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var unknown = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
+            calls.incrementAndGet(); unknown.incrementAndGet();
+            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0);
+            return solver;
+        };
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solved = phase -> {
+            calls.incrementAndGet(); var solver = new com.google.ortools.sat.CpSolver();
+            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
+        };
+        var continuation = new ProductionPlanningContinuation();
+        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
+        for (int visit = 0; visit < 8 && result.isEmpty(); visit++) {
+            int before = calls.get();
+            result = continuation.advance(() -> {
+                assertThrows(ProductionPlanningIncomplete.class, () -> CpSatProductionPlanning.optimize(basis, List.of(),
+                        List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired));
+                return CpSatProductionPlanning.optimize(basis, List.of(), List.of(goal), List.of(0), Map.of(), Map.of(), solved);
+            });
+            assertTrue(calls.get() - before <= 1, "a continuation visit cannot run several native searches");
+        }
+        assertEquals(1, result.orElseThrow().quantities().get("bread"));
+        assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
+        assertEquals(1, unknown.get(), "UNKNOWN remains unknown without rerunning it on every replay");
+        assertEquals(3, calls.get(), "the successful priority witness survives until cost refinement");
+    }
+
     @Test void aLaterUnfinishedPriorityCannotDiscardAlreadyBackedFood() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var forge = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 0, Map.of(), 0, 1, 1, 1);

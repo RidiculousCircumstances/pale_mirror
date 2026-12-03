@@ -18,6 +18,27 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
+        var initial = input(0, 0);
+        assertEquals(initial.economicBasis(), at(initial, 1).economicBasis());
+        assertNotEquals(initial.economicBasis(), at(initial, RULES.residentLife().dayTicks() * 4L).economicBasis());
+        assertNotEquals(initial.economicBasis(), input(64, 0).economicBasis());
+    }
+
+    @Test void domesticBreadCanExecuteBeforeExportCapacityAndFoodSensitivityAreKnown() {
+        var input = suppliedBakery();
+        var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(), List.of(), 0,
+                pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
+        var result = market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC);
+        assertTrue(result.pendingAssessments().contains("PORTFOLIO_OUTLOOK"));
+        assertTrue(result.independentFoodCapacity().isEmpty());
+        assertTrue(result.sourceCapacity().isEmpty());
+        assertTrue(result.chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
+        assertTrue(result.workplaces().stream().anyMatch(work -> work.station().equals(input.stations().getFirst().station().id()) && work.batches() > 0));
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "preparing a plan never produces physical bread");
+    }
+
     @Test void productionTargetCoversActualMealsThroughoutItsCapacityWindow() {
         var input = suppliedBakery();
         var life = RULES.residentLife(); var food = life.foods().require(FoodCatalog.BREAD);

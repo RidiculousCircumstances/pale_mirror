@@ -19,13 +19,13 @@ final class FrontierV3OwnedProductionAllocation {
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, List<MiningSourceOpportunity> mineralOpportunities, Object permissions,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
-            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
+            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine && mineralOpportunities.equals(other.mineralOpportunities)
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
                     && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries)
-                    && consumptions.equals(other.consumptions) && peerSelections.equals(other.peerSelections);
+                    && consumptions.equals(other.consumptions) && peerSelections.equals(other.peerSelections) && foodDemand.equals(other.foodDemand);
         }
     }
     private final class Home {
@@ -33,11 +33,13 @@ final class FrontierV3OwnedProductionAllocation {
         CompletableFuture<Optional<Prepared>> preparing;
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
         Prepared delivering;
-        Basis preparedBasis, acceptedBasis;
+        Basis preparedBasis, acceptedBasis, incompleteBasis;
         List<SourcingMarket.Selection> acceptedSources = List.of();
         IndependentFoodSupply acceptedFoodCapacity = IndependentFoodSupply.EMPTY;
         Map<String, Integer> acceptedSourceCapacity = Map.of();
-        long nextAudit;
+        long nextAudit, observedTick;
+        OwnedProductionDemand.Purpose nextPurpose = OwnedProductionDemand.Purpose.DOMESTIC;
+        OwnedProductionDemand.Purpose preparingPurpose;
         Home(SubjectId id) { this.id = id; }
     }
     private final FrontierBootstrap bootstrap;
@@ -70,6 +72,9 @@ final class FrontierV3OwnedProductionAllocation {
             economy.discardPrepared(home.delivering.plan());
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.preparedBasis;
+                home.nextAudit = home.observedTick + bootstrap.ruleset().cadence().strategicReviewInterval();
+                home.nextPurpose = home.preparingPurpose == OwnedProductionDemand.Purpose.DOMESTIC
+                        ? OwnedProductionDemand.Purpose.PORTFOLIO : OwnedProductionDemand.Purpose.DOMESTIC;
                 // A directory publication may already have woken this reader
                 // before the derived assessment was available.
                 var trade = bindings.trades().get(home.id);
@@ -104,7 +109,8 @@ final class FrontierV3OwnedProductionAllocation {
         }
         if (home.preparing != null && home.preparing.isDone() && home.delivery == null) {
             var selected = home.preparing.join(); home.preparing = null;
-            if (selected.isEmpty()) return;
+            if (selected.isEmpty()) { home.incompleteBasis = home.preparedBasis; return; }
+            home.incompleteBasis = null;
             var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
             var actualConsumptions = FrontierV3OwnedManufacturing.activeConsumptions(bindings, home.id);
             if (!home.preparedBasis.peerSelections().equals(FrontierV3OwnedManufacturing.peerSelections(bindings, home.id))
@@ -130,7 +136,8 @@ final class FrontierV3OwnedProductionAllocation {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         adoptCompleted(index);
-        var home = homes.get(index); var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
+        var home = homes.get(index); home.observedTick = level.getGameTime();
+        var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
         if (economy == null || stock == null || economy.state().isEmpty() || stock.state().isEmpty()
                 || home.delivery != null || home.preparing != null) return;
         var economic = economy.state().orElseThrow();
@@ -150,25 +157,33 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), List.of(input.incoming(), input.shipment()), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections());
-        if (basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
+                        station.canPrepare() ? station.revision() : -1L)).toList(), List.of(input.incoming(), input.shipment()), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
+                HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()));
+        // Identical UNKNOWN is retained knowledge, not another runnable search.
+        // Material, demand, capacity or market changes admit a fresh invocation.
+        if (basis.same(home.incompleteBasis)) return;
+        if (home.nextPurpose == OwnedProductionDemand.Purpose.DOMESTIC && basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
                 && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
         home.preparedBasis = basis;
+        var purpose = home.nextPurpose;
         long tick = level.getGameTime();
-        environment.<Optional<Prepared>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+        var continuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        environment.<Optional<Prepared>>prepareForecastSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
-                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
+                purpose == OwnedProductionDemand.Purpose.DOMESTIC ? io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY
+                        : io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.BACKGROUND,
+                () -> continuation.advance(() -> {
                     try {
-                        var result = sourcing.calculate(input);
-                        return Optional.of(Optional.of(new Prepared(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick), result)));
+                        var result = sourcing.calculate(input, purpose);
+                        return Optional.of(new Prepared(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick), result));
                     } catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
                         // A bounded solver attempt must not erase accepted work or
                         // publish zero capability as if a shortage had been proved.
                         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.debug("PMV3_PRODUCTION_SEARCH_PENDING home={} reason={}", home.id, incomplete.getMessage());
-                        return Optional.of(Optional.empty());
+                        return Optional.<Prepared>empty();
                     }
-                }).ifPresent(future -> {
-                    home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
+                })).ifPresent(future -> {
+                    home.preparingPurpose = purpose; home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
                 });
     }
