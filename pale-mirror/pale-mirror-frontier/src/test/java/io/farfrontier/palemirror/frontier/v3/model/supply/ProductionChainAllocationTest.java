@@ -26,7 +26,7 @@ class ProductionChainAllocationTest {
         assertEquals(5, domestic.sourceReleaseTick("grain", lot, 10));
         var remainder = lot.next().allocateNewOutput("grain", 1, 20, Set.of("early", "late"));
         assertEquals(1, remainder.quantity());
-        assertEquals(10, lot.next().sourceReleaseTick("grain", remainder, 20));
+        assertEquals(5, lot.next().sourceReleaseTick("grain", remainder, 20), "both units are released by the same early batch");
     }
 
     @Test void assembledExportCanLeaveOnceItsLastInputArrivesAndWorkFinishes() {
@@ -115,6 +115,52 @@ class ProductionChainAllocationTest {
         var second = first.next().allocate("cotton", 1, 10, Set.of("cotton-field")); assertEquals(1, second.quantity());
         assertEquals(0, second.next().allocate("wheat", 1, 10, Set.of("wheat-field")).quantity());
     }
+    @Test void jointlyReplansEarlierFuelChoiceToLeaveTheOnlyToolMaterialAvailable() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of(), 10, Map.of("wood", 10L, "coal", 10L), 0, 1, 1, 1);
+        var tool = new SupplyPlanner.Process("tool", "tool", 1, Map.of("wood", 1), 0, Map.of(), 0, 1, 1, 1);
+        var stock = Map.of("bread", 0L, "tool", 0L, "wood", 1L, "coal", 1L);
+        var planner = new ProductionChainAllocation(List.of(bake, tool), stock, Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "tool", 1L, "wood", 1L, "coal", 2L));
+        var food = planner.allocate("bread", 1, 10, Set.of("bake"));
+        assertEquals(1, food.quantity());
+        var together = food.next().allocate("tool", 1, 10, Set.of("tool"));
+        assertEquals(1, together.quantity(), "the earlier hypothetical fuel may change without losing the bread");
+        assertEquals(1L, together.next().plannedProcesses().stream().filter(p -> p.process().equals("bake")).findFirst().orElseThrow().fuels().get("coal"));
+        assertEquals(0, together.next().allocate("wood", 1, 10, Set.of()).quantity());
+    }
+    @Test void combinesPartialFuelStocksToCompleteOneUsefulBatch() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of(), 10, Map.of("wood", 4L, "coal", 6L), 0, 1, 1, 1);
+        var planner = new ProductionChainAllocation(List.of(bake), Map.of("bread", 0L, "wood", 1L, "coal", 1L), Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "wood", 1L, "coal", 1L));
+        var food = planner.allocate("bread", 1, 10, Set.of("bake"));
+        assertEquals(1, food.quantity());
+        assertEquals(Map.of("wood", 1L, "coal", 1L), food.next().plannedProcesses().getFirst().fuels());
+    }
+    @Test void circularFuelConversionCannotInventItsOwnStartingStock() {
+        var boards = new SupplyPlanner.Process("boards", "boards", 2, Map.of("logs", 1), 0, Map.of(), 0, 1, 1, 10);
+        var logs = new SupplyPlanner.Process("logs", "logs", 1, Map.of("boards", 1), 0, Map.of(), 0, 1, 1, 10);
+        var planner = new ProductionChainAllocation(List.of(boards, logs), Map.of("boards", 0L, "logs", 0L), Map.of(), Map.of(), Map.of(), Map.of("boards", 1L, "logs", 1L));
+        assertEquals(0, planner.allocate("boards", 1, 100, Set.of("boards")).quantity());
+    }
+
+    @Test void aPublishedEarlyExportCannotBePostponedToFreeLabourForAnotherRoot() {
+        var early = new SupplyPlanner.Process("early", "boards", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("worker", 2L));
+        var late = new SupplyPlanner.Process("late", "boards", 1, Map.of(), 0, Map.of(), 0, 80, 1, 1);
+        var other = new SupplyPlanner.Process("other", "ore", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 2, Map.of("worker", 2L));
+        var planner = new ProductionChainAllocation(List.of(early, late, other), Map.of("boards", 0L, "ore", 0L), Map.of(), Map.of("worker", 2L), Map.of(), Map.of("boards", 1L, "ore", 1L));
+        var export = planner.allocateNewOutput("boards", 1, 100, Set.of("early", "late"));
+        assertEquals(1, planner.sourceReleaseTick("boards", export, 100));
+        assertEquals(0, export.next().allocate("ore", 1, 100, Set.of("other")).quantity(), "a quoted early delivery remains a real temporal constraint");
+    }
+    @Test void laterAllocationCannotCountTheSameExistingExportStockAgainAfterReoptimization() {
+        var make = new SupplyPlanner.Process("make", "boards", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1);
+        var planner = new ProductionChainAllocation(List.of(make), Map.of("boards", 1L), Map.of(), Map.of(), Map.of(), Map.of("boards", 1L));
+        var first = planner.allocate("boards", 1, 100, Set.of("make")); assertEquals(1, first.existingStock());
+        var second = first.next().allocate("boards", 1, 100, Set.of("make"));
+        assertEquals(1, second.quantity()); assertEquals(0, second.existingStock());
+        assertEquals(Map.of("boards", 1L), second.next().additionalProduction());
+    }
+
     private static ProductionChainAllocation allocation(long labour, long fuel) {
         var field = new SupplyPlanner.Process("field", "grain", 2, Map.of(), 0, Map.of(), 0, 10, 1, 20, 2, Map.of("person", labour));
         var oven = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 2), 1, Map.of("fuel", 10L), 0,

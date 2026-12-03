@@ -229,19 +229,35 @@ public final class StationSupplyPlanning {
         if (!station.canPrepare()) return Optional.empty();
         for (var request : demand.requests()) {
             var recipe = request.recipe();
+            var workplace = demand.workplaces().stream().filter(value -> value.station().equals(station.station().id())
+                    && value.recipe().equals(recipe.id().value())).findFirst();
+            if (request.maintenance().isEmpty() && !demand.workplaces().isEmpty() && workplace.isEmpty()) continue;
+            long selectedBatches = workplace.map(OwnedProductionDemand.Workplace::batches).orElse(request.batches());
             boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
             if ((!request.inputsReady() && !restore && !(forecastHeat > 0 && recipe.requiresCombustion()))
                     || !OwnedProductionDemand.supports(rules.production(), station.station(), recipe)) continue;
             if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;
-            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), request.batches(), speed, tick);
+            int batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, request.recipe(), Math.min(request.batches(), selectedBatches), speed, tick);
             if (batches == 0 && recipe.requiresCombustion()) {
                 long future = restore ? ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed) : forecastHeat;
                 batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future);
             }
             if (batches < 1) continue;
-            var allocation = request.recipe().allocate(OwnedProductionDemand.materialsAt(stock, stores, station.station()), batches).orElseThrow();
+            var actualMaterials = OwnedProductionDemand.materialsAt(stock, stores, station.station());
+            if (workplace.isPresent() && request.maintenance().isEmpty()) {
+                var selected = workplace.orElseThrow(); var constrained = new TreeMap<String, Integer>();
+                for (var entry : selected.materials().entrySet()) {
+                    if (entry.getValue() % selected.batches() != 0) throw new IllegalArgumentException("nonintegral selected recipe materials");
+                    long amount = Math.multiplyExact(entry.getValue() / selected.batches(), batches);
+                    constrained.put(entry.getKey(), (int) Math.min(amount, actualMaterials.getOrDefault(entry.getKey(), 0)));
+                }
+                actualMaterials = constrained;
+            }
+            var chosenMaterials = request.recipe().allocate(actualMaterials, batches);
+            if (chosenMaterials.isEmpty()) continue; // Changed stock requires another economic review, not ingredient substitution.
+            var allocation = chosenMaterials.orElseThrow();
             var output = request.maintenance().map(ExactItemStack::id).orElseGet(() -> new SubjectId("lot:station-" + station.owner().subject().value().replace(':', '-') + "-" + (station.revision() + 1)));
             var order = new StationSupplyOrder(station.owner(), station.revision() + 1, request.recipe().id(), batches, allocation.quantities(), request.maintenance(), output);
             order.require(rules.production(), station.station()); return Optional.of(order);

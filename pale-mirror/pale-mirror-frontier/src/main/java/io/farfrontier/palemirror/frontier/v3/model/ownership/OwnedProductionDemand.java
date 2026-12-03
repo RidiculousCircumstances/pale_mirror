@@ -70,10 +70,22 @@ public final class OwnedProductionDemand {
             return spareHeat < additionalHeat;
         }
     }
+    /** Derived station-specific witness, consumed while constructing the accepted physical steps. */
+    public record Workplace(SubjectId station, String recipe, long batches, Map<String, Long> materials, Map<String, Long> fuels) {
+        public Workplace { materials = Map.copyOf(materials); fuels = Map.copyOf(fuels); }
+    }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
             List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
-            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook) {
+            Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections, IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook, List<Workplace> workplaces) {
+        public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
+                List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
+                List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
+                Map<String, Set<String>> capacityRestoration, List<ResourceConsumptionCommitment> consumptions, List<SourcingMarket.Selection> sourcingSelections,
+                IndependentFoodSupply independentFoodSupply, Map<String, Integer> sourceCapacity, List<EconomicExportPlanning.SourceSale> exportOrders, Optional<FoodOutlook> foodOutlook) {
+            this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions,
+                    sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, List.of());
+        }
         public Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
                 List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
                 List<ProductionChainAllocation.PlannedProcess> chain, Map<String, Long> targets,
@@ -91,18 +103,19 @@ public final class OwnedProductionDemand {
             this(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, List.of());
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces);
         }
         public Result withSources(List<SourcingMarket.Selection> values) {
-            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, consumptions, values, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces);
         }
         public Map<String, Long> independentFoodCapacity() { return independentFoodSupply.capacity(); }
         public Result withIndependentFoodSupply(IndependentFoodSupply advice) { return withForecast(advice, foodOutlook); }
         private Result withForecast(IndependentFoodSupply advice, Optional<FoodOutlook> outlook) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets,
-                    capacityRestoration, consumptions, sourcingSelections, advice, sourceCapacity, exportOrders, outlook);
+                    capacityRestoration, consumptions, sourcingSelections, advice, sourceCapacity, exportOrders, outlook, workplaces);
         }
         public Result {
+            workplaces = List.copyOf(workplaces);
             Objects.requireNonNull(foodOutlook); exportOrders = List.copyOf(exportOrders); sourceCapacity = Map.copyOf(sourceCapacity); Objects.requireNonNull(independentFoodSupply); sourcingSelections = List.copyOf(sourcingSelections); consumptions = List.copyOf(consumptions);
             capacityRestoration = Map.copyOf(capacityRestoration); targets = Map.copyOf(targets); Objects.requireNonNull(valuation);
             requests = List.copyOf(requests); rawShortfalls = Map.copyOf(rawShortfalls); blocked = Map.copyOf(blocked);
@@ -230,6 +243,14 @@ public final class OwnedProductionDemand {
             plan.backedRecipes().forEach((alias, count) -> backed.merge(recipes.get(alias), count, Math::addExact));
             return new SupplyPlanner.Plan(demands, plan.reserves(), plan.preferredPurchaseSpending(), plan.preferredPurchaseQuantities(),
                     plan.inputRequirements(), plan.economy(), backed);
+        }
+        List<Workplace> workplaces(ProductionChainAllocation allocation) {
+            var result = new ArrayList<Workplace>();
+            for (var process : allocation.plannedProcesses()) {
+                var scope = local.get(process.process());
+                if (scope != null) result.add(new Workplace(new SubjectId(scope.scope()), recipes.get(process.process()), process.batches(), process.inputs(), process.fuels()));
+            }
+            return List.copyOf(result);
         }
         Set<String> ids(Set<String> original) {
             return recipes.entrySet().stream().filter(entry -> original.contains(entry.getValue())).map(Map.Entry::getKey)
@@ -595,18 +616,18 @@ public final class OwnedProductionDemand {
         });
         var scoped = scopedAssessment;
         var shared = scoped.planner().withArrivals(timed.arrivals()).withArrivals(purchases);
-        long coveredMeals = 0;
-        for (var root : targets.entrySet().stream().sorted(Comparator
-                .<Map.Entry<String, Long>>comparingInt(entry -> input.consumableTargets().containsKey(entry.getKey()) ? 0 : 1)
-                .thenComparing(Map.Entry::getKey)).toList()) {
+        var productionRoots = new ArrayList<ProductionChainAllocation.Request>();
+        for (var root : targets.entrySet()) {
             long wanted = Math.max(0L, root.getValue() - undatedTargets.getOrDefault(root.getKey(), 0L));
             if (wanted == 0) continue;
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
                     .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
-            var allocation = shared.allocate(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives));
-            shared = allocation.next();
-            if (root.getKey().equals(FoodCatalog.BREAD)) coveredMeals = allocation.quantity();
+            int priority = root.getKey().equals(FoodCatalog.BREAD) ? 0 : restores.containsKey(root.getKey()) ? 1 : 2;
+            productionRoots.add(new ProductionChainAllocation.Request(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives), priority));
         }
+        var domestic = shared.allocateAll(productionRoots);
+        shared = domestic.next();
+        long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L);
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();
@@ -697,7 +718,7 @@ public final class OwnedProductionDemand {
                 purchases, selectedChain, foodRate) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                independent, sourceCapacity, exportOrders, outlook);
+                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared));
     }
     private Optional<FoodOutlook> foodOutlook(ScopedAllocation scoped, IndependentFoodSupply independent,
             Map<String, List<SupplyPlanner.Arrival>> purchases, List<ProductionChainAllocation.PlannedProcess> chain,

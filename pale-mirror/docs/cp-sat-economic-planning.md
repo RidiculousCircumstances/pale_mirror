@@ -1,0 +1,33 @@
+# CP-SAT economic planning migration
+
+Accepted: replace production choice across all settlement chains with OR-Tools CP-SAT. Towns remain independent; no central redistribution, fictional stocks, credits or mandated trades. Physical resource owners and execution stay authoritative.
+
+## Mapped replacement boundary
+
+* `EconomicPlanner.evaluateDomestic` chooses local/import portfolios; `SupplyPlanner.assess/expand` chooses roots, recipes, purchases and fuel using `SupplyResources`.
+* `OwnedProductionDemand` separately chooses manufacture/repair and then repeats material allocation using `ProductionChainAllocation` (PCA).
+* `EconomicExportPlanning` chooses conditional exports with finite budgets. Native `FrontierV3OwnedManufacturing.Market.calculate` compares portfolios again.
+* Station aliases preserve scoped inputs/heat/calendar in hypothetical PCA, but `ScopedAllocation.recipes` aggregates station identity; `SettlementProductionPlanning.choose` selects physical stations again.
+* Eight native Drools classes implement mostly execution admission/derived local advice. No central Drools economic optimizer exists. Removing Drools cannot substitute for moving the actual Java choices.
+
+## Delivery sequence and invariants
+
+1. Replace recursive PCA branch selection with a bounded common CP-SAT material-flow model through its real consumers. Keep accepted quantities, causal dates, stock scope, heat, calendars, cumulative work/tool limits, and immutable failed trials. Reoptimize hypothetical earlier choices together rather than freezing a greedy prefix. Expose timeout separately from proven shortage. This is the first connected increment, not complete migration.
+2. Pass all domestic targets to that model jointly with explicit policy priorities. Remove duplicate feasible branch selection in requests. Bring recipe/material alternatives and equipment manufacture/repair into the same candidate model.
+3. Add funded purchase choices, conditional sale decisions and real dated cash constraints to the same solve. Remove old portfolio comparisons; keep actual quote/consent/funding validation.
+4. Preserve selected station and project identity through accepted plan to physical admission. Shared extraction work is one operation with multiple outputs, explicit prerequisites and conflicts; compatible shared access is not a blanket slot exclusion.
+5. Convert any remaining economic rule logic to typed model construction. Delete Drools only when all consumers have replacements; ownership/combat rules are not automatically replaced by an optimizer.
+
+Pure solver runs off the Minecraft thread, one native search worker per solve, bounded global owner preparation admission. Limit model and search cost; record status, objective/bound, dimensions and duration. Keep accepted plan on incomplete preparation, never report solver timeout as zero capability. Future forecasts never become physical inventory.
+
+Verification targets competing chains, shared and overlapping resources, scoped stock/heat, dated input/output, alternative fuel mixtures, invalidated acceptance and useful successor work. Use existing geographic composition for adoption; no food grants to prove production.
+
+## First increment limits
+
+The current model aggregates one activity per process. A source's explicit release curve is authoritative (do not serialize a concurrent harvest wave again). Separate early and late waves of the SAME process, and productive cycles seeded from existing stock, require operation expansion before claiming complete capacity. Current accepted export release dates and existing-stock attribution are pinned across later solves. Scoped single-slot workstations select one new fuel kind; abstract unscoped processes may support a mixture. Physical admission retains its chosen station, ingredients and fuel limits through SettlementWorkAllocation; already accepted work/pickups remain obligations.
+
+JFR event `io.farfrontier.palemirror.ProductionPlanSolve` records phase/status, model size, branches/conflicts, objective/bound and duration. The existing activity recorder enables it in the raw capture. A feasible result is not a proof of maximal capacity. UNKNOWN on a required priority retains the prior accepted plan.
+
+Policy for the first domestic solve is explicit: food, then restoration of currently missing productive capacity, then other targets. Within a tier the objective approximates relative target coverage, not an incomparable sum of raw item counts. Cost refinement follows feasible coverage; this is not yet the full financial objective.
+
+The private runtime packages upstream OR-Tools v9.15 `Loader.java` under Apache-2.0 with one adaptation: reuse an already mounted resource filesystem before creating one. A fresh-JVM test solves against the actual shaded artifact through SecureJarHandler3.0.8's real union provider; normal Maven tests cannot establish this mod-loader boundary.

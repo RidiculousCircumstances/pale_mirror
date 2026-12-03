@@ -10,6 +10,7 @@ dependencies {
     implementation 'it.unimi.dsi:fastutil:8.5.12'
     implementation 'org.jgrapht:jgrapht-core:1.5.3'
     implementation 'org.pcollections:pcollections:5.0.0'
+    implementation 'com.google.ortools:ortools-java:9.15.6755'
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testImplementation 'com.tngtech.archunit:archunit-junit5:1.5.0'

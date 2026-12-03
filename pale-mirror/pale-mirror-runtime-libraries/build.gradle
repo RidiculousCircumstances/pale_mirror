@@ -25,6 +25,12 @@ configurations {
 }
 
 dependencies {
+    compileOnly 'net.java.dev.jna:jna-platform:5.14.0'
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'net.java.dev.jna:jna-platform:5.14.0'
+    testImplementation 'cpw.mods:securejarhandler:3.0.8'
     runtimeBundle enforcedPlatform('org.apache.pekko:pekko-bom_2.13:2.0.0')
     runtimeBundle 'org.apache.pekko:pekko-persistence-r2dbc_2.13:2.0.0-M1'
     runtimeBundle 'org.postgresql:r2dbc-postgresql:1.1.1.RELEASE'
@@ -32,6 +38,7 @@ dependencies {
     runtimeBundle 'org.drools:drools-tms:10.2.0'
     runtimeBundle 'org.jgrapht:jgrapht-core:1.5.3'
     runtimeBundle 'org.pcollections:pcollections:5.0.0'
+    runtimeBundle 'com.google.ortools:ortools-java:9.15.6755'
     // Keep the private bundle's transitive resolution aligned with the exact
     // shared artifacts installed by the NeoForge composition.
     // The shared Pekko closure is listed explicitly. Local owners do not enable
@@ -40,6 +47,8 @@ dependencies {
 }
 
 tasks.named('shadowJar') {
+    // Our upstream Loader adaptation must precede the dependency's original.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     configurations = [project.configurations.runtimeBundle]
     archiveClassifier = 'isolated'
     manifest.attributes('Automatic-Module-Name': 'io.farfrontier.palemirror.runtime.libraries')
@@ -58,6 +67,9 @@ tasks.named('shadowJar') {
     relocate 'org.antlr', 'io.farfrontier.palemirror.internal.thirdparty.antlr'
     relocate 'com.google.common', 'io.farfrontier.palemirror.internal.thirdparty.guava'
     relocate 'com.google.thirdparty', 'io.farfrontier.palemirror.internal.thirdparty.guava_support'
+    // OR-Tools JNI exchanges serialized byte arrays. Its Java protobuf runtime
+    // is private; solver/JNI class names and platform native resources stay intact.
+    relocate 'com.google.protobuf', 'io.farfrontier.palemirror.internal.thirdparty.protobuf'
     // Minecraft's client supplies Codec independently of the dedicated server.
     relocate 'org.apache.commons.codec', 'io.farfrontier.palemirror.internal.thirdparty.commons_codec'
     mergeServiceFiles()
@@ -68,8 +80,22 @@ tasks.named('shadowJar') {
     // The verified transport is Java NIO. Native binaries are neither needed nor
     // safe to load under the relocated Netty package names.
     exclude 'META-INF/native/**'
+    // Minecraft supplies JNA. Keep that JNI identity under the game loader.
+    exclude 'com/sun/jna/**'
     exclude 'META-INF/versions/**/module-info.class'
     exclude 'module-info.class'
+}
+
+repositories { maven { url = uri('https://maven.neoforged.net/releases') } }
+// The adapted upstream loader retains its Java 8 ABI, including verification
+// under Gradle's older JVM. Game/domain classes still target Java 21.
+tasks.named('compileJava', JavaCompile) { options.release = 8 }
+tasks.named('test') {
+    dependsOn tasks.named('shadowJar')
+    useJUnitPlatform()
+    // NeoForge grants this access to SecureJarHandler at launch as well.
+    jvmArgs '--add-opens=java.base/java.lang.invoke=ALL-UNNAMED'
+    systemProperty 'packagedRuntime', tasks.named('shadowJar').flatMap { it.archiveFile }.get().asFile.absolutePath
 }
 
 artifacts {
@@ -82,7 +108,7 @@ tasks.named('assemble') { dependsOn tasks.named('shadowJar') }
 tasks.register('verifyIsolatedRuntime') {
     group = 'verification'
     description = 'Checks the module/service boundaries required by the NeoForge owner runtime.'
-    dependsOn tasks.named('shadowJar')
+    dependsOn tasks.named('shadowJar'), tasks.named('test')
     def artifact = tasks.named('shadowJar').flatMap { it.archiveFile }
     inputs.file(artifact)
     def moduleLibraries = configurations.runtimeBundle.incoming.artifacts.artifactFiles

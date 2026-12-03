@@ -84,7 +84,8 @@ public final class SettlementProductionPlanning {
                         Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(request -> !restorations.contains(request.recipe().product().itemKind()))).toList();
         var stationDemand = new OwnedProductionDemand.Result(ranked, demand.rawShortfalls(), demand.blocked(),
-                demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration());
+                demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration(),
+                demand.consumptions(), demand.sourcingSelections(), demand.independentFoodSupply(), demand.sourceCapacity(), demand.exportOrders(), demand.foodOutlook(), demand.workplaces());
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
         var repairTargets = new HashSet<SubjectId>();
         var lostTools = equipment.stream().filter(item -> item.retired() || !item.lastItem().economicOwnerId().equals(stock.owner().subject()))
@@ -150,7 +151,7 @@ public final class SettlementProductionPlanning {
                         .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
                         .thenComparing(step -> step.id().value())).toList();
-        var allocation = new SettlementWorkAllocation(stock, warehouses, managed);
+        var allocation = new SettlementWorkAllocation(stock, warehouses, managed, demand.workplaces());
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();
@@ -209,9 +210,13 @@ public final class SettlementProductionPlanning {
                 .collect(java.util.stream.Collectors.groupingBy(SettlementProductionPlan.Step::recipe, java.util.stream.Collectors.counting()));
         for (var step : executable) {
             if (ready.contains(step.id()) && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()) {
-                var process = selected.get(step.recipe().value());
+                var aggregate = selected.get(step.recipe().value());
+                var stationKey = step.producer().subject(); var recipeKey = step.recipe();
+                var local = demand.workplaces().stream().filter(value -> value.station().equals(stationKey) && value.recipe().equals(recipeKey.value())).findFirst();
+                var process = local.map(value -> new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(
+                        value.recipe(), rules.production().require(recipeKey).product().itemKind(), value.batches(), value.materials(), value.fuels())).orElse(aggregate);
                 if (process != null && equipmentStations.containsKey(step.recipe())) {
-                    long share = process.batches() / equipmentStations.get(step.recipe());
+                    long share = local.isPresent() ? process.batches() : process.batches() / equipmentStations.get(step.recipe());
                     step = allocation.toolInputs(step, rules.production().require(step.recipe()), process.inputs(), share, couriers);
                 }
                 allocation.replenish(step, process == null ? Set.of() : process.fuels().keySet());
@@ -313,7 +318,9 @@ public final class SettlementProductionPlanning {
         Optional<ResourceCustody.Container> fuelPort = Optional.empty(); long heat = 0, currentHeat = 0;
         Optional<String> preferred = Optional.empty();
         var dependencies = new TreeMap<String, Long>();
-        var branch = demand.chain().stream().filter(value -> value.process().equals(recipeId.value())).findFirst();
+        var branch = demand.workplaces().stream().filter(value -> value.station().equals(station.station().id()) && value.recipe().equals(recipeId.value()))
+                .map(value -> new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(value.recipe(), recipe.product().itemKind(), value.batches(), value.materials(), value.fuels()))
+                .findFirst().or(() -> demand.chain().stream().filter(value -> value.process().equals(recipeId.value())).findFirst());
         branch.ifPresent(value -> { dependencies.putAll(value.inputs()); value.fuels().forEach((kind, count) -> dependencies.merge(kind, count, Math::addExact)); });
         if (recipe.requiresCombustion() && phase != SettlementProductionPlan.Phase.DISPATCH) {
             rules.production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));

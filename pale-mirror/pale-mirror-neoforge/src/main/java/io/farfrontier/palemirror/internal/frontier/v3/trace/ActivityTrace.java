@@ -62,6 +62,7 @@ public final class ActivityTrace {
             this.scope = Objects.requireNonNull(scope); this.destination = Objects.requireNonNull(destination);
             recording.setName("Pale Mirror activities " + id);
             recording.enable(Point.class).withoutStackTrace(); recording.enable("jdk.DataLoss");
+            recording.enable("io.farfrontier.palemirror.ProductionPlanSolve").withoutStackTrace();
             recording.setToDisk(true); recording.setMaxAge(age); recording.setMaxSize(bytes);
             try { recording.setDestination(destination); recording.setDumpOnExit(true); }
             catch (IOException failure) { recording.close(); throw failure; }

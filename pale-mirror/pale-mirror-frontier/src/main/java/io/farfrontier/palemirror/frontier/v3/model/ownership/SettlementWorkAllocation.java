@@ -9,16 +9,30 @@ import java.util.*;
 /** Selects concrete port assignments against one settlement's finite stock. */
 final class SettlementWorkAllocation {
     private final ResourceStockState stock;
+    private record WorkplaceKey(SubjectId station, String recipe) { }
+    private final Map<WorkplaceKey, OwnedProductionDemand.Workplace> workplaces;
     private final ResourceAllocationState.Budget budget;
     private final List<SettlementProductionPlan.Allocation> groups = new ArrayList<>();
     private final Set<SubjectId> pickups = new HashSet<>();
     private final Map<SubjectId, SettlementProductionPlan.Step> resized = new HashMap<>();
 
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
+        this(stock, stores, managed, List.of());
+    }
+    SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed, List<OwnedProductionDemand.Workplace> selected) {
         this.stock = stock;
+        var choices = new HashMap<WorkplaceKey, OwnedProductionDemand.Workplace>();
+        selected.forEach(value -> choices.put(new WorkplaceKey(value.station(), value.recipe()), value));
+        workplaces = Map.copyOf(choices);
         budget = new ResourceAllocationState.Budget(stock, stores, managed);
     }
 
+    private Optional<OwnedProductionDemand.Workplace> workplace(SettlementProductionPlan.Step step) {
+        return Optional.ofNullable(workplaces.get(new WorkplaceKey(step.producer().subject(), step.recipe().value())));
+    }
+    private Optional<Set<String>> selectedFuels(SettlementProductionPlan.Step step) {
+        return workplace(step).map(value -> value.fuels().keySet());
+    }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
 
@@ -68,7 +82,7 @@ final class SettlementWorkAllocation {
         var arrivedOrEnRoute = new HashMap<String, Integer>();
         var available = new HashMap<String, Integer>();
         var allowed = new TreeMap<>(order.materials());
-        if (!retained) recipe.ingredients().forEach(ingredient -> ingredient.acceptedItems().forEach(item -> allowed.put(item, 64)));
+        if (!retained && workplace(step).isEmpty()) recipe.ingredients().forEach(ingredient -> ingredient.acceptedItems().forEach(item -> allowed.put(item, 64)));
         allowed.forEach((item, count) -> {
             int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             arrivedOrEnRoute.put(item, incoming);
@@ -115,12 +129,12 @@ final class SettlementWorkAllocation {
 
     private boolean support(SettlementProductionPlan.Step step, Map<String, Long> materials, long requiredHeat, boolean compatibleAfterIgnition) {
         long missing = requiredHeat - coveredHeat(step);
-        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, Optional.empty());
+        var fuel = reserveFuel(step, materials, missing, true, compatibleAfterIgnition, selectedFuels(step));
         return (missing <= 0 || !fuel.isEmpty()) && assign(step, materials, fuel);
     }
 
     boolean reservePartialHeat(SettlementProductionPlan.Step step) {
-        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true, Optional.empty());
+        var fuel = reserveFuel(step, Map.of(), step.currentHeat() - coveredHeat(step), false, true, selectedFuels(step));
         return !fuel.isEmpty() && assign(step, false, Map.of(), fuel);
     }
 
@@ -187,6 +201,8 @@ final class SettlementWorkAllocation {
             long onPort = budget.covered(use(step, port, kind));
             long wanted = Math.ceilDiv(missing, step.fuels().get(kind));
             long units = Math.min(Math.min(wanted, 64 - onPort), budget.free(kind) - incomingMaterial);
+            var selected = workplace(step);
+            if (selected.isPresent()) units = Math.min(units, Math.max(0, selected.orElseThrow().fuels().getOrDefault(kind, 0L) - onPort));
             if (units > 0 && (!complete || wanted == units)) return Map.of(kind, onPort + units);
         }
         return Map.of();

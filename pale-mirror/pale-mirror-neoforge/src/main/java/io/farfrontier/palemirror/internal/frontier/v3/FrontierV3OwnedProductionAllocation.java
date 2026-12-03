@@ -158,8 +158,15 @@ final class FrontierV3OwnedProductionAllocation {
         environment.<Optional<Prepared>>prepareOwnerSlices(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
-                    var result = sourcing.calculate(input);
-                    return Optional.of(Optional.of(new Prepared(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick), result)));
+                    try {
+                        var result = sourcing.calculate(input);
+                        return Optional.of(Optional.of(new Prepared(SettlementProductionPlanning.choose(bootstrap.ruleset(), economic, state, stores, input.equipment(), living, activity, stations, couriers, result, tick), result)));
+                    } catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
+                        // A bounded solver attempt must not erase accepted work or
+                        // publish zero capability as if a shortage had been proved.
+                        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.debug("PMV3_PRODUCTION_SEARCH_PENDING home={} reason={}", home.id, incomplete.getMessage());
+                        return Optional.of(Optional.empty());
+                    }
                 }).ifPresent(future -> {
                     home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
