@@ -53,8 +53,9 @@ last substantive report time in the ledger; no reports are needed while idle.
   protocol, not participants' business decisions.
 - Use the shared assigned-action scheduler for independent preparation of every
   admitted production or transport step, including new chains. Charge the job's
-  settlement and retain a stable cursor key across yields. Forecasts and worker
-  selection use owner preparation. Resource mutations stay with their owners.
+  settlement and retain a stable cursor key across yields. Heavy economic
+  forecasts use the bounded forecast dispatcher; worker selection uses owner
+  preparation. Resource mutations stay with their owners.
 - Preserve typed authority, exclusive physical custody, valid interruption and
   recovery, bounded work/state and observable failures. Detailed
   [technical contracts](docs/engineering-technical-contracts.md) apply to the
