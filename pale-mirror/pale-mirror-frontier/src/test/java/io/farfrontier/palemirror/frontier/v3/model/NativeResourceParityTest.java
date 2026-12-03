@@ -489,7 +489,7 @@ class NativeResourceParityTest {
             if (point.x() < source.x() - 2 || point.x() > source.x() + 40
                     || point.z() < source.z() - 2 || point.z() > source.z() + 2) return Optional.empty();
             var value = point.y() < 63 ? stone : air;
-            if (point.y() == 63 && (point.z() == source.z() && point.x() >= source.x()
+            if ((point.y() == 63 || point.y() == 64) && (point.z() == source.z() && point.x() >= source.x()
                     || point.equals(blocked))) value = ore;
             return Optional.of(new KnownBlockGeometry.Sample<>(value, 1,
                     point.equals(blocked) ? KnownBlockGeometry.Sample.Permission.PROTECTED : KnownBlockGeometry.Sample.Permission.PUBLIC));

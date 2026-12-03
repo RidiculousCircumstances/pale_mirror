@@ -172,6 +172,12 @@ public final class NativeMiningBlueprint {
                 // Sequential faces share their already planned opening and retain
                 // its dependencies, so no face can start before access exists.
                 var dependencies = new HashSet<>(Set.of(cells.getLast().id()));
+                // The layout also requires direct proof of the worker's two
+                // standing-clearance cuts, even when transitively completed.
+                for (var cell : cells)
+                    if (cell.source().equals(from.support().offset(0, 1, 0))
+                            || cell.source().equals(from.support().offset(0, 2, 0)))
+                        dependencies.add(cell.id());
                 boolean clear = true;
                 for (int height : List.of(3, 2, 1)) {
                     var point = floor.support().offset(0, height, 0);
