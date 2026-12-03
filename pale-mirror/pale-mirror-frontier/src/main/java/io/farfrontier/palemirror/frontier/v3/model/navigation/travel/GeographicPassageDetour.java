@@ -16,10 +16,11 @@ public final class GeographicPassageDetour {
     private final List<Position> points = new ArrayList<>();
     private final Map<Long, Integer> lattice = new HashMap<>();
     private final Map<Integer, TravelCorridor.Point> elevated = new HashMap<>();
+    private final Set<Integer> dryVertices = new HashSet<>();
     private final Set<DefaultWeightedEdge> validated = new HashSet<>();
     private final List<TravelCorridor.Point> accepted = new ArrayList<>();
     private final int minX, minZ, columns, rows;
-    private int vertex, edgeVertex, direction, connectorVertex, connectorEnd, segment, height;
+    private int vertex, edgeVertex, direction, connectorVertex, connectorEnd, probe, segment, height;
     private List<Integer> candidate;
     private GeographicSurfacePassage checking;
     private DefaultWeightedEdge checkedEdge;
@@ -89,7 +90,25 @@ public final class GeographicPassageDetour {
                 if (!allowance.getAsBoolean()) return Optional.empty();
                 var path = new AStarShortestPath<>(graph, (Integer a, Integer b) -> flat(a).distance(flat(b))).getPath(0,1);
                 if (path == null) { result = Optional.empty(); continue; }
-                candidate = path.getVertexList(); segment = height = 0; accepted.clear();
+                candidate = path.getVertexList(); probe = segment = height = 0; accepted.clear();
+            }
+            // Every incident footprint contains its vertex's centre column. One wet
+            // centre therefore rejects all of those edges before we survey a strip.
+            if (probe < candidate.size()) {
+                if (!allowance.getAsBoolean()) return Optional.empty();
+                // Check the far endpoint first. A wet destination defeats every detour.
+                int id = candidate.get(candidate.size() - 1 - probe++);
+                if (dryVertices.contains(id)) continue;
+                var point = points.get(id);
+                if (dry.test(new GeographicSurfacePassage.Column((int) Math.floor(point.x()), (int) Math.floor(point.z())))) {
+                    dryVertices.add(id);
+                } else if (id == 0 || id == 1) {
+                    result = Optional.empty();
+                } else {
+                    graph.removeVertex(id);
+                    candidate = null;
+                }
+                continue;
             }
             if (segment < candidate.size() - 1) {
                 int a = candidate.get(segment), b = candidate.get(segment+1);

@@ -86,7 +86,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private long retainedFieldReads, retainedAfterEviction;
 
     private volatile long sampledPassageColumns, publishedPassageColumns;
-    private final ThreadLocal<FrontierV3GeneratorForecast> passageSamplers;
+    private final ThreadLocal<FrontierV3NoiseColumnSampler> passageSamplers;
     private final java.util.concurrent.atomic.AtomicLong detoursStarted=new java.util.concurrent.atomic.AtomicLong(),
             detoursReady=new java.util.concurrent.atomic.AtomicLong(),detoursExhausted=new java.util.concurrent.atomic.AtomicLong();
     // Only atlas centre-to-centre transitions selected by a funded journey enter
@@ -96,7 +96,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     private final ArrayDeque<Map<String, Object>> rejectedTransitions = new ArrayDeque<>();
     private record Passage(PassagePreparation cursor, CompletableFuture<Optional<TravelCorridor>> future) { }
     private final LinkedHashMap<GeographicSurfacePassage.Footprint, Passage> passages = new LinkedHashMap<>(16, .75f, true);
-    private final LinkedHashMap<GeographicSurfacePassage.Column, FrontierV3GeneratorForecast.Surface> dryColumns = new LinkedHashMap<>(256, .75f, true);
+    private final LinkedHashMap<GeographicSurfacePassage.Column, FrontierV3NoiseColumnSampler.Surface> dryColumns = new LinkedHashMap<>(256, .75f, true);
     private final FieldCache fields = new FieldCache(MAX_FIELDS);
     static final class Field {
         final FieldKey key;
@@ -230,7 +230,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
     }
     FrontierV3GeographicTravel(ServerLevel level, FrontierV3ResidentEnvironment environment, WorldBounds bounds, String world) {
         this.environment = environment; build = new Build(level, bounds, world);
-        passageSamplers = ThreadLocal.withInitial(() -> build.definition.open(closed::get));
+        passageSamplers = ThreadLocal.withInitial(() -> build.definition.open(closed::get).columns);
     }
     /** Thread-safe admission only; all generator/graph work remains on the common bounded preparation lane. */
     synchronized Optional<CompletableFuture<Image>> image() {
@@ -377,7 +377,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         return !value.cursor().wider && fundedCrossings.contains(key) ? Optional.empty() : Optional.of(false);
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
-    private FrontierV3GeneratorForecast.Surface surface(GeographicSurfacePassage.Column column) {
+    private FrontierV3NoiseColumnSampler.Surface surface(GeographicSurfacePassage.Column column) {
         synchronized (dryColumns) {
             var known=dryColumns.get(column); if (known != null) return known;
             sampledPassageColumns++;
