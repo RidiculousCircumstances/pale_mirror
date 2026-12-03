@@ -495,6 +495,23 @@ class OwnedProductionDemandTest {
         return OwnedGuardEquipmentDemand.read(guardEconomy(count),
                 GuardRecruitmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), RULES));
     }
+    @Test void equipmentWearKeepsAnUnmetOrderButAnotherCompletedUnitRequiresReconfirmation() {
+        var policy = guardNeeds(2).getFirst();
+        var first = new EquipmentDemand("first-post", policy.requirements(), 1, Optional.empty(), policy.acquisition());
+        var second = new EquipmentDemand("second-post", policy.requirements(), 1, Optional.empty(), policy.acquisition());
+        var needs = List.of(first, second);
+        var condition = RULES.tools().require("minecraft:iron_sword").pristine();
+        var unit = new EquipmentStockProjection.Unit(new SubjectId("item:first-sword"), "minecraft:iron_sword", condition);
+        var deficits = EquipmentStockProjection.deficits(RULES.tools(), List.of(unit), needs);
+        assertEquals(1, deficits.size()); assertEquals(second, deficits.getFirst().demand());
+        assertTrue(new ProductionEquipmentCoverage(List.of(unit), List.of(unit)).stillNeeds(RULES.tools(), needs, deficits),
+                "the first post still owns its coverage; it cannot cover the second post again");
+        var worn = new EquipmentStockProjection.Unit(unit.id(), unit.kind(), condition.wear(1));
+        assertTrue(new ProductionEquipmentCoverage(List.of(worn), List.of(worn)).stillNeeds(RULES.tools(), needs, deficits));
+        var made = new EquipmentStockProjection.Unit(new SubjectId("item:second-sword"), unit.kind(), condition);
+        assertFalse(new ProductionEquipmentCoverage(List.of(unit, made), List.of(unit, made)).stillNeeds(RULES.tools(), needs, deficits),
+                "a completed or already backed unit must retire the old duplicate request");
+    }
     private static SettlementEconomyState guardEconomy(int count) {
         return new SettlementEconomyState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
                 0, ResidentWorkPermissions.none(), count, 0, Optional.empty(), Optional.empty());

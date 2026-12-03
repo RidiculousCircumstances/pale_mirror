@@ -90,3 +90,15 @@ Field permission priorities are not a capacity identity: the gate checks the
 potential worker set used by that calculation instead of the full priority map.
 A regression uses an actual two-cell cultivation fixture and checks work progress,
 source additions, lost rights, unavailability and changed declarations.
+
+The next native sample isolated the same mistake in equipment: a wear/loan/custody
+revision was treated as a whole-decision epoch. `ProductionEquipmentCoverage` is
+now the shared read-only projection used by optimization and ready admission.
+A proposal retains ALL captured equipment demands, including already covered
+pools. Admission checks that its unfulfilled orders are still needed; wear or a
+move to another hand is not itself an invalidation. Newly fulfilled coverage or a
+changed exact maintenance target requires retained reconciliation. Previously
+covered pools still consume their units during this check, avoiding double-use
+of the same sword between two posts. Actual worker capabilities must remain;
+permission priorities and social/profile metadata do not define a new capacity.
+Current owners still admit each concrete worker and equipment operation.

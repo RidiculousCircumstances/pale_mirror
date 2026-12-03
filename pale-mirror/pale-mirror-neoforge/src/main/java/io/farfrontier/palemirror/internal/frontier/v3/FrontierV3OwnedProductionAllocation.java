@@ -18,7 +18,7 @@ final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
-            List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, List<SubjectId> fieldWorkers, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
+            List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand) {
@@ -26,15 +26,18 @@ final class FrontierV3OwnedProductionAllocation {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && mineralOpportunities.equals(other.mineralOpportunities) && permissions.equals(other.permissions)
+                    && equipment.equals(other.equipment) && living.equals(other.living)
                     && semanticGate(other).equals("READY") && deliveries.equals(other.deliveries);
         }
         String semanticGate(Basis other) { return semanticGate(other, Set.of()); }
         String semanticGate(Basis other, Set<String> selected) {
             if (other == null) return "NO_CURRENT_FACTS";
             if (!catalog.retainedBy(other.catalog, selected)) return "SOURCE_DECLARATION_CHANGED";
-            if (!other.fieldWorkers.containsAll(fieldWorkers)) return "FIELD_WORKER_CAPACITY_CHANGED";
-            if (!equipment.equals(other.equipment)) return "EQUIPMENT_CHANGED";
-            if (!living.equals(other.living)) return "RESIDENT_CAPACITY_CHANGED";
+            for (var worker : living) {
+                var current = other.living.stream().filter(value -> value.id().equals(worker.id())).findFirst();
+                if (current.isEmpty() || worker.capabilities().entrySet().stream().anyMatch(entry -> current.orElseThrow().capability(entry.getKey()) < entry.getValue()))
+                    return "RESIDENT_CAPACITY_CHANGED";
+            }
             if (bandages != other.bandages || !weapons.equals(other.weapons) || arrows != other.arrows) return "DOMAIN_NEEDS_CHANGED";
             if (!availableStores.equals(other.availableStores)) return "STORAGE_AVAILABILITY_CHANGED";
             if (!stations.equals(other.stations)) return "STATION_OPERATION_CHANGED";
@@ -131,8 +134,19 @@ final class FrontierV3OwnedProductionAllocation {
         String gate = before.basis().semanticGate(snapshot.basis(), selectedProcesses);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
-        boolean sameMeaning = gate.equals("READY");
-        if (sameMeaning) {
+        if (gate.equals("READY")) {
+            var input = snapshot.input();
+            var coverage = ProductionEquipmentCoverage.read(bootstrap.ruleset(), home.id, input.equipment(), input.activities(),
+                    input.stations(), input.stock(), input.living(), tick);
+            if (!coverage.stillNeeds(bootstrap.ruleset().tools(), selected.orElseThrow().demand().equipmentNeeds(), selected.orElseThrow().demand().toolDeficits())) gate = "EQUIPMENT_NEED_REDUCED";
+            for (var request : selected.orElseThrow().demand().requests()) if (request.maintenance().isPresent()) {
+                var target = request.maintenance().orElseThrow();
+                if (input.equipment().stream().flatMap(value -> value.currentItem().stream())
+                        .noneMatch(item -> item.id().equals(target.id()) && item.condition().equals(target.condition()))) gate = "MAINTENANCE_TARGET_CHANGED";
+            }
+        }
+        boolean sameMeaning = gate.equals("READY") || gate.equals("EQUIPMENT_NEED_REDUCED") || gate.equals("MAINTENANCE_TARGET_CHANGED");
+        if (gate.equals("READY")) {
             var progress = ProductionPlanningProgress.compare(before.input().stock().resources(), before.couriers(),
                     snapshot.input().stock().resources(), snapshot.couriers());
             gate = switch (progress) {
@@ -262,7 +276,6 @@ final class FrontierV3OwnedProductionAllocation {
         var basis = new Basis(state.resources(), state.access(), state.pending(),
                 input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
                 input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()), economic.permissions(),
-                OwnedFieldEquipmentDemand.potentialWorkers(bootstrap.ruleset(), living, economic.permissions()).stream().map(ResidentProfile::id).toList(),
                 OwnedClinicalDemand.bandages(bootstrap.ruleset().clinical(), input.clinical(), living, state),
                 OwnedGuardEquipmentDemand.read(economic, input.security()), OwnedGuardAmmunitionDemand.read(bootstrap.ruleset(), economic, input.security()).target(),
                 state.sources().containers().values().stream().filter(ResourceStockSource::available).map(ResourceStockSource::container).collect(java.util.stream.Collectors.toSet()), input.equipment(), living,
