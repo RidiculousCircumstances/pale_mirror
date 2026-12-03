@@ -247,3 +247,33 @@ cover an unseeded cycle after a useful accepted food obligation (no optimizer
 query and no released grain) and immediate/grouped finite capacity at an unbounded
 horizon. Existing arrival/local-stock/carry checks remain. This is not a measured
 native forecast speedup yet, nor a resolution of memory growth.
+
+## Column sharing for retained geometry
+
+The ef7 dump near22minutes contains7.13GB live; Part minimum-retained heap is
+1.303GB, including1.238GB in backing Object arrays. Native old-generation live
+continued towards6.8GiB at31minutes. The process was stopped natively before OOM:
+quiesced at1873277, all dimensions saved, authentic jointcheckpoint
+stop-1796335278-d145e9cb. A shutdown navigation callback reported cancellation of
+its closed preparation epoch; checkpoint capture passed. This was not an OOM.
+
+RegionalBlockMap previously copied a flat block table for every changed chunk
+and every clipped collision-proof window. Its private map now shares immutable
+vertical columns. A sparse with() copies only changed columns and the small
+column directory. Full replace() compares/reuses equal columns. A horizontal
+window retains selected columns only, with no parent/full-chunk reference.
+Full signed coordinates, explicit unknown versus absence, standard Map hashes,
+exact equality and immutable entry iteration remain intact. The existing
+fastutil dependency supplies the bounded directories; no new package/pool.
+
+38 relevant checks pass (regional facts4, invalidation13, scopes15, projection6).
+An added parity case covers negative coordinates, vertical levels, sparse edits,
+removal, old-view/window stability, foreign-nibble lookup and immutable entries.
+A retained standalone comparison runs the exact old class and current class on
+identical 12-region maps,512 sparse edits and9 proof windows/edit, retaining64
+versions. Checksums agree. Three alternating measured repetitions after warm-up:
+with32 levels, allocation was1.21–1.24GB old versus50–78MB columns; with1level,
+allocation was39–44MB old versus45–48MB columns. Sparse column metadata is not
+universally cheaper. Dense sharing and sparse updates are the intended gain;
+this fixture is not a native heap, throughput or starvation result. Sources,
+classpath and measurements: E/view-hints-deploy/column-comparison/.

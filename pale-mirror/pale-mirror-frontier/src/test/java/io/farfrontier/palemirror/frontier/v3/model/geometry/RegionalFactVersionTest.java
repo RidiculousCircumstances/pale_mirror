@@ -11,6 +11,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RegionalFactVersionTest {
+    @Test void sharedColumnsPreserveCompleteMapAndWindowFactsAcrossSparseEditsAndRemoval() {
+        var original = new java.util.HashMap<BlockPosition, Optional<String>>();
+        for (int x = -16; x < 0; x++) for (int z = -16; z < 0; z++) for (int y : new int[]{-80, 64, 320})
+            original.put(new BlockPosition(x, y, z), y == 64 ? Optional.empty() : Optional.of("value:" + x + ":" + y + ":" + z));
+        var state = RegionalBlockMap.copyOf(original); var region = new Region(-1, -1);
+        assertEquals(original, state); assertEquals(state, original); assertEquals(original.hashCode(), state.hashCode());
+        assertNull(state.in(region).get(new BlockPosition(0, 320, 0)), "a matching nibble must not alias a foreign column");
+        var edit = new BlockPosition(-15, 64, -15);
+        var area = new WorldBounds(-3, -3, 3, 3);
+        var window = state.token(region, area).orElseThrow();
+        var changed = state.with(Map.of(edit, Optional.of("changed")));
+        var expected = new java.util.HashMap<>(original); expected.put(edit, Optional.of("changed"));
+        assertEquals(expected, changed); assertEquals(expected.hashCode(), changed.hashCode());
+        assertEquals(original, state, "sparse edits cannot mutate a prior view");
+        assertEquals(window, changed.token(region, area).orElseThrow(), "a remote column edit leaves the clipped proof exact");
+        var clipped = new java.util.HashMap<BlockPosition, Optional<String>>();
+        expected.forEach((position, value) -> { if (area.contains(position)) clipped.put(position, value); });
+        assertEquals(window, RegionalBlockMap.copyOf(clipped).token(region, area).orElseThrow());
+        expected.remove(new BlockPosition(-1, 64, -1));
+        var removed = changed.replace(Map.of(region, expected));
+        assertEquals(expected, removed); assertEquals(expected.hashCode(), removed.hashCode());
+        assertNotEquals(window, removed.token(region, area).orElseThrow(), "absence differs from explicit unknown evidence");
+        assertThrows(UnsupportedOperationException.class, () -> changed.in(region).put(edit, Optional.empty()));
+        assertThrows(UnsupportedOperationException.class, () -> changed.in(region).entrySet().iterator().next().setValue(Optional.empty()));
+        assertEquals(java.util.Set.of(region), changed.changesFrom(state));
+        assertTrue(removed.replace(Map.of(region, Map.of())).isEmpty());
+    }
+
     @Test void clippedRegionalProofReusesFactsAndKeepsExactNegativeBoundaryAndUnknownCells() {
         var reads = new AtomicInteger();
         var border = new BlockPosition(-1, 64, -1);
