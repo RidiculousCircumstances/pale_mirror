@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResourceProspectingTest {
+    @Test void resumedSurveyCrossesRecordedColumnsInSlicesAndRetriesTheFirstUnconfirmedOne() {
+        var previous = List.of(new Region(0, 0), new Region(1, 0), new Region(2, 0));
+        var unknown = new Region(3, 0);
+        var cursor = new FrontierV3ResourceProspecting.Columns(new WorldBounds(0, 0, 64, 64),
+                new BlockPosition(0, 64, 0), 64, 16, List.of(previous.get(0), previous.get(1), previous.get(2), unknown));
+        assertTrue(cursor.nextUnknown(previous::contains, 2).isEmpty());
+        assertEquals(Optional.of(unknown), cursor.nextUnknown(previous::contains, 2));
+        assertEquals(Optional.of(unknown), cursor.nextUnknown(previous::contains, 2));
+    }
+
     @Test void sourceDiscoveryExpandsAfterItsInitialSurveyAndRetiresAtTheWorldBoundary() {
         var bounds = new WorldBounds(-35, -35, 90, 90);
         var original = new Region(0, 0);

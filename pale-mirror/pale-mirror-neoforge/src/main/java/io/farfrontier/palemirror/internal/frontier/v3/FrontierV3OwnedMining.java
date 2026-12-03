@@ -132,7 +132,7 @@ final class FrontierV3OwnedMining {
                     var survey = prospect == null ? new FrontierV3ResourceProspecting.Survey(bootstrap, id) : prospect.survey();
                     if (!survey.busy()) {
                         prospects.put(id, new Prospecting(survey, selection.wanted()));
-                        survey.request(selection.wanted(), tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
+                        survey.request(selection.wanted(), SiteUseState.Kind.EXTRACTION, land.state().orElseThrow(), tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
                     }
                 }
                 tasks.remove(id);

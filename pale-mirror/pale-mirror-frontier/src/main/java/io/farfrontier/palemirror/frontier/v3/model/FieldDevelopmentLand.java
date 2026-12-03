@@ -76,7 +76,7 @@ public final class FieldDevelopmentLand {
                     && min.z() <= centre.z() + radius && max.z() >= centre.z() - radius;
         }
     }
-    private record Facts(FrontierBootstrap bootstrap, Map<Region, SurveyedTerrain> surveys, List<ResourceSite> fields, Origin origin, SearchArea search,
+    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields, Origin origin, SearchArea search,
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
@@ -234,7 +234,7 @@ public final class FieldDevelopmentLand {
             boolean sameGeometry = retained != null && (currentRegional.isPresent() && retained.regional().isPresent()
                     ? currentRegional.orElseThrow().matches(retained.regional().orElseThrow(), retained.regions())
                     : Objects.equals(geometry.version(), retained.geometryVersion()));
-            if (retained != null && retained.bootstrap() == state.bootstrap() && retained.surveys().equals(state.surveys())
+            if (retained != null && retained.bootstrap() == state.bootstrap()
                     && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin)
                     && retained.search().equals(search) && sameGeometry && retained.blocks().matches(knowledge)) {
                 // Only selection facts are reused. Refresh each admitted sample's
@@ -258,7 +258,7 @@ public final class FieldDevelopmentLand {
                 Optional<Facts> evidence=Optional.empty();
                 var complete = regionalBlocks.or(reads::completed);
                 if (complete.isPresent()) {
-                    var facts = new Facts(state.bootstrap(), state.surveys(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
+                    var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
                             currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
                     evidence=Optional.of(facts);
                     synchronized (LAND) {

@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
+import io.farfrontier.palemirror.frontier.v3.model.ImmutableInputView;
 import io.farfrontier.palemirror.frontier.v3.model.Settlement;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
@@ -65,6 +66,15 @@ final class FrontierV3ResourceProspecting {
             return pending.isEmpty() ? Optional.empty() : Optional.of(pending.getFirst());
         }
 
+        Optional<Region> nextUnknown(java.util.function.Predicate<Region> observed, int budget) {
+            for (int i = 0; i < budget; i++) {
+                var candidate = current();
+                if (candidate.isEmpty() || !observed.test(candidate.orElseThrow())) return candidate;
+                observed(candidate.orElseThrow());
+            }
+            return Optional.empty();
+        }
+
         void observed(Region region) {
             if (current().filter(region::equals).isEmpty())
                 throw new IllegalArgumentException("survey completion changed its requested column");
@@ -96,6 +106,7 @@ final class FrontierV3ResourceProspecting {
         private final SubjectId home;
         private final FrontierBootstrap bootstrap;
         private final Map<String, Columns> searches = new HashMap<>();
+        private final ImmutableInputView<List<SiteUseState.Area>> knownParcels = new ImmutableInputView<>();
         private List<Columns> activeSearches = List.of();
         private Region requestedRegion;
         private long next;
@@ -109,14 +120,18 @@ final class FrontierV3ResourceProspecting {
 
         boolean busy() { return loading != null || saving != null; }
 
-        void request(Set<String> interests, long tick, FrontierV3ResidentEnvironment environment, Runnable ready) {
+        void request(Set<String> interests, SiteUseState.Kind kind, LandUseOwnerState known, long tick,
+                FrontierV3ResidentEnvironment environment, Runnable ready) {
             if (busy() || tick < next || bootstrap.ruleset().genesis().natural().isEmpty()) return;
             var active = new ArrayList<Columns>();
             Columns leastSurveyed = null;
             for (String interest : new TreeSet<>(interests)) {
                 var cursor = searches.computeIfAbsent(interest, unused -> new Columns(bootstrap,
                         io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home)));
-                if (cursor.current().isEmpty()) continue;
+                // After a restart the cursor starts at home, but the land owner's observations survive.
+                // Both the captured tile and this town's prior discovery of the whole parcel are needed.
+                // Bound replay even when most of the annulus has already been observed.
+                if (cursor.nextUnknown(region -> alreadySurveyed(known, kind, region), 8).isEmpty()) continue;
                 active.add(cursor);
                 if (leastSurveyed == null || cursor.observations < leastSurveyed.observations) leastSurveyed = cursor;
             }
@@ -162,6 +177,16 @@ final class FrontierV3ResourceProspecting {
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             saving.whenComplete((value, failure) -> ready.run());
             return false;
+        }
+        private boolean alreadySurveyed(LandUseOwnerState known, SiteUseState.Kind kind, Region region) {
+            var terrain = known.surveys().get(region);
+            if (terrain == null) return false;
+            var min = new BlockPosition(region.x() * 16, terrain.minY(), region.z() * 16);
+            var max = new BlockPosition(min.x() + 15, terrain.maxY() - 1, min.z() + 15);
+            var areas = known.rights().areas();
+            var local = knownParcels.get(List.of(areas, kind), () -> areas.values().stream()
+                    .filter(area -> area.kind() == kind && area.knownBy().contains(home)).toList());
+            return local.stream().anyMatch(area -> area.extent().contains(min) && area.extent().contains(max));
         }
         private void observed() {
             for (var cursor : activeSearches) cursor.observed(requestedRegion);
