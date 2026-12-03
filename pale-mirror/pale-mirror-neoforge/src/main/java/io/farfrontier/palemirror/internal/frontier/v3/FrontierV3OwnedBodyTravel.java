@@ -410,7 +410,8 @@ final class FrontierV3OwnedBodyTravel {
                         io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(next.orElseThrow(), now,
                                 1.0 / goal.orElseThrow().ticksPerEdge()), journey.authorityEpoch(), false);
                 confirmation.change(command("geographic-continuation", state.sequence()), new ActorBodyOwnerEvent.GeographicContinued(travel, onward));
-                geographicContinuation.clear(); admittedPassages = environment.geometry().navigationGeometry().passages();
+                geographicContinuation.clear(); landing.clear(); approachRecovery.clear();
+                admittedPassages = environment.geometry().navigationGeometry().passages();
                 gate = "CONTINUING_GEOGRAPHIC_TRAJECTORY"; return true;
             }
             if (!geographicContinuation.requiresLanding()) {
@@ -420,7 +421,7 @@ final class FrontierV3OwnedBodyTravel {
         var contact = landing.read(environment, calculationOwner, state, ready);
         if (contact.isPresent()) {
             confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
-            geographicContinuation.clear(); landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
+            geographicContinuation.clear(); landing.clear(); approachRecovery.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
         }
         if (landing.unresolved()) {
             var approach = approachRecovery.read(environment, calculationOwner, state, ready);

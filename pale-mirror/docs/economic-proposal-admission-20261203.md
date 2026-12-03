@@ -336,3 +336,14 @@ checked first; adopted continuation clears both old preparations. Exact missing
 collision/column counts were added to the contact diagnostic. ActorColdTravel
 checks and packaging pass. Native continuation of the pinned cargo is still the
 next discriminator.
+
+The b0bd9db07 native check now confirms the successor: the same pack actor kept
+all7string, obtained a known local approach (COLD_TRAVEL at1921488, canonical
+position -2593,176,4128), then resumed GEOGRAPHIC_COLD_TRAVEL at1923911. Its
+canonical point was -2621,180,4155 and projected point -2679.227,183.789,4216.227.
+No position/cargo was forced. E/approach-progress-deploy/handoff-progress.json and
+handoff-successor.json correlate the same world/process/actor. This establishes
+that the pinned handoff can advance; it does not establish cargo arrival/payment.
+After success or an adopted onward journey, both alternate preparations must be
+cleared; the small follow-up severs the old approach cursor as well as the landing
+and geographic continuation.
