@@ -137,7 +137,7 @@ final class FrontierV3GeographicSteering {
             }
             discardTask(); return Optional.empty();
         }
-        FrontierV3ResidentNavigation.prepareRouteRead(cursor.key, goal.urgency(), () -> cursor.advance(environment))
+        FrontierV3ResidentNavigation.prepareAssignedRouteRead(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home), cursor.key, goal.urgency(), () -> cursor.advance(environment))
                 .ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }

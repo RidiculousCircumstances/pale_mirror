@@ -56,7 +56,7 @@ final class FrontierV3OwnedTransport {
         }
         FrontierV3OwnedCargo cargo(CanonicalOwnerId resource) {
             var stock = bindings.resources().get(resource.subject());
-            return cargo.computeIfAbsent(resource, ignored -> new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.OWNER, owner.owner,
+            return cargo.computeIfAbsent(resource, ignored -> new FrontierV3OwnedCargo(owner.owner,
                     () -> owner.state().flatMap(TransportOwnerState::job).map(value -> value.admissions().keySet()).orElse(Set.of()),
                     this::admitted, stock, bindings, actors, system, ready, actor -> ready.run()));
         }
@@ -124,8 +124,9 @@ final class FrontierV3OwnedTransport {
                 job.admissions().keySet().forEach(bindings::nativeBodyReady);
             }
             if (!route.isEmpty() && owner.routeGeometry == null && routeIndex == null) {
-                environment.<io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex>prepareOwnerSlices(
+                environment.<io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex>prepareAssignedSlices(
                         new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),
+                        new io.farfrontier.palemirror.frontier.v3.api.CommandId("transport:index/" + job.id().value().replace(':', '/')),
                         io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
                         () -> Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.RouteSpatialIndex(route)))
                         .ifPresent(value -> { routeIndex = value; value.whenComplete((ignored, failure) -> ready.run()); });
@@ -327,7 +328,7 @@ final class FrontierV3OwnedTransport {
             var read = stock.read().orElseThrow();
             var availableSources = OwnedStockAvailability.withdrawable(bootstrap, owner.owner.subject(), read.state().resources(),
                     stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), portion.itemKind(), true);
-            var result = supplies.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), owner.owner.subject(), job.grant(order.actorId()).execution(),
+            var result = supplies.advanceAssigned(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), owner.owner.subject(), job.grant(order.actorId()).execution(),
                     job.transition(), 1, portion.destinationAccountId(), portion.itemKind(), facts, read, stock.sources, geometry -> {
                         var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, owner.owner.subject(), facts.location().supportingSurface()));
                         for (var source : availableSources)

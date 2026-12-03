@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -162,7 +163,7 @@ final class FrontierV3OwnedActivityNavigation {
             knowledge = preparing.join(); knowledgeGeometry = preparingGoal.geometry(); preparing = null; preparingGoal = null;
         }
         if (preparing == null && (knowledgeGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(knowledgeGeometry, current.geometry())))
-            environment.<KnownPedestrianRouteKnowledge>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, current.grant().controller().subject()), current.urgency(),
+            environment.<KnownPedestrianRouteKnowledge>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()), FrontierV3ResidentEnvironment.actionCommand("hot-knowledge", current.grant().execution()), current.urgency(),
                     () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; preparingGoal = current; value.whenComplete((ignored, error) -> ready.run()); });
         if (knowledge == null) { gate = preparing == null ? "KNOWLEDGE_ADMISSION" : "KNOWLEDGE_WAIT"; return; }
         gate = "LOCAL_CORRECTION";
@@ -186,6 +187,7 @@ final class FrontierV3OwnedActivityNavigation {
         preparing = null; preparingGoal = null; preparedGoal = null; knowledge = null; knowledgeGeometry = null; overtakenReported = false;
     }
     private final class Navigation implements FrontierV3ActuationNavigation {
+        public Optional<SubjectId> assignedSettlement() { return Optional.of(resident.declaration().settlementId()); }
         public boolean permitsMovement(MovementOrder order) { return false; }
         public boolean permitsActivityGoal(MovementOrder order) { return goal().filter(value -> value.order().equals(order) || geographicOrder != null && geographicOrder.equals(order)
                     && ActorMovement.sameGoalIdentity(value.order(), order)).isPresent(); }

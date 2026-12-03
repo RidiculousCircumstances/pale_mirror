@@ -62,7 +62,7 @@ final class FrontierV3FollowingApproach {
         var urgency = required ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND;
         // Even the look-ahead belongs to an admitted courier. It starts with
         // background urgency and keeps its navigation dependency across yields.
-        FrontierV3ResidentNavigation.prepareRouteRead(key, urgency, FrontierV3ResidentEnvironment.Preparation.ASSIGNED_ACTION, () -> {
+        FrontierV3ResidentNavigation.prepareAssignedRouteRead(key.owner(), key, urgency, () -> {
             Supplier<Advice> search = () -> inspect(knowledge.get(), next);
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {

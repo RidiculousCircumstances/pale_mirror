@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
@@ -231,9 +232,14 @@ final class FrontierV3RouteNavigation {
         var knowledge = permission.routeKnowledge(goal);
         if (key.isEmpty() || knowledge.isEmpty()) return;
         var address = new RouteWait(goal, key.orElseThrow(), origin, knowledge.orElseThrow().geometry().version(), "");
-        FrontierV3ResidentNavigation.prepareRouteRead(address.key(), ScheduledExecutionUrgency.BACKGROUND, () -> routeAdvice(
-                () -> knowledge.orElseThrow().plannedSegment(origin, goal.order().orElseThrow())))
-                .ifPresent(future -> LOOKAHEADS.put(actor, new Lookahead(address, future)));
+        java.util.function.Supplier<RouteAdvice> query = () -> routeAdvice(
+                () -> knowledge.orElseThrow().plannedSegment(origin, goal.order().orElseThrow()));
+        var settlement = permission.assignedSettlement();
+        var preparation = settlement.isPresent()
+                ? FrontierV3ResidentNavigation.prepareAssignedRouteRead(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
+                        settlement.orElseThrow()), address.key(), ScheduledExecutionUrgency.BACKGROUND, query)
+                : FrontierV3ResidentNavigation.prepareRouteRead(address.key(), ScheduledExecutionUrgency.BACKGROUND, query);
+        preparation.ifPresent(future -> LOOKAHEADS.put(actor, new Lookahead(address, future)));
     }
     private static void publishLookahead(Lookahead lookahead) {
         if (lookahead.published || !lookahead.preparation.isDone()) return;

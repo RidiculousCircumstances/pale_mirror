@@ -287,7 +287,7 @@ final class FrontierV3OwnedBodyTravel {
                 var image = PreparedNavigationGeometry.find(geometry, route.geometryProof().orElseThrow().regions());
                 if (image.isEmpty()) {
                     if (preparingGeometry != null && preparingGeometry.isDone()) { preparingGeometry.join(); preparingGeometry = null; }
-                    if (preparingGeometry == null) environment.<PreparedNavigationGeometry.Image>prepareOwnerSlices(key.owner(), selected.urgency(),
+                    if (preparingGeometry == null) environment.<PreparedNavigationGeometry.Image>prepareAssignedSlices(key.owner(), key.command(), selected.urgency(),
                             () -> Optional.of(PreparedNavigationGeometry.prepare(geometry, route.geometryProof().orElseThrow().regions()))).ifPresent(future -> {
                         preparingGeometry = future; future.whenComplete((ignored, failure) -> ready.run());
                     });
@@ -394,13 +394,13 @@ final class FrontierV3OwnedBodyTravel {
                 travelDue.accept(Math.addExact(now, 20)); gate = "WAITING_GEOGRAPHIC_CONTINUATION"; return true;
             }
         } else geographicContinuation.clear();
-        var contact = landing.read(environment, state, ready);
+        var contact = landing.read(environment, calculationOwner, state, ready);
         if (contact.isPresent()) {
             confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
             geographicContinuation.clear(); landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
         }
         if (landing.blocked()) {
-            var approach = approachRecovery.read(environment, state, ready);
+            var approach = approachRecovery.read(environment, calculationOwner, state, ready);
             if (approach.isPresent()) {
                 var prepared = approach.orElseThrow();
                 long ticks = goal.map(Goal::ticksPerEdge).orElseGet(() -> Math.max(1L, (long) Math.ceil(1 / journey.trajectory().workPerTick())));
@@ -456,7 +456,7 @@ final class FrontierV3OwnedBodyTravel {
         speculative = vacancy.isEmpty();
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
         var geographic = geographicRead;
-        environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(),
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareAssignedSlices(key.owner(), key.command(),
                 vacancy.isPresent() ? selected.urgency() : ScheduledExecutionUrgency.BACKGROUND, () -> {
             Supplier<PedestrianRoutePlanning.Prepared<Optional<Route>>> read = () -> PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try {

@@ -287,6 +287,12 @@ final class FrontierV3OwnedSupplyPlanning {
                 "route", FrontierV3ResidentNavigation.diagnostic(selected.key));
     }
     Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        return prepare(environment, input, tick, false);
+    }
+    Result advanceAssigned(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        return prepare(environment, input, tick, true);
+    }
+    private Result prepare(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean assigned) {
         if (task != null && (!sameIntent(task.input, input) || releasedAllowance(task.input, input))) clear();
         if (negative != null && sameIntent(negative, input) && negative.unavailable().equals(input.unavailable()) && negative.read().supply().equals(input.read().supply())
                 && negative.sources().equals(input.sources()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(negative.geometry(), input.geometry())
@@ -316,10 +322,13 @@ final class FrontierV3OwnedSupplyPlanning {
             return result;
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
-        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
-            return PedestrianRoutePlanning.forLocalActivityPreparation(() ->
-                    FrontierV3ResidentNavigation.captureStep(view, reads, () -> prepareSelection(selected::advance)));
-        }).ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
+        java.util.function.Supplier<Optional<PedestrianRoutePlanning.Prepared<Optional<Result>>>> slice = () ->
+                PedestrianRoutePlanning.forLocalActivityPreparation(() ->
+                        FrontierV3ResidentNavigation.captureStep(view, reads, () -> prepareSelection(selected::advance)));
+        var futureSlot = assigned
+                ? environment.prepareAssignedSlices(selected.key.owner(), selected.key.command(), ScheduledExecutionUrgency.ORDINARY, slice)
+                : environment.prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, slice);
+        futureSlot.ifPresent(future -> { selected.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE", false);
     }
     /** Expected route refusals are proposal outcomes, never failed owner futures. */

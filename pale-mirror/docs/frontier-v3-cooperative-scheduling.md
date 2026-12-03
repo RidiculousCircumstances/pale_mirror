@@ -87,20 +87,25 @@ selects another batch; a self-message cannot bypass service accounting. One batc
 per address is in flight. Existing bounded same-owner immutable memoization is
 retained inside a batch. Thread count does not grow with owner count.
 
-Use `Preparation.ASSIGNED_ACTION` for immutable preparation that advances a
-specific admitted job. Supply the settlement and a stable command identifying
-its cursor. The coordinator charges actual CPU to the settlement and runs at
-most one slice per command at a time, including during cancellation. Two Pekko
-workers serve these operations across all settlements. Forecasts and candidate
-selection continue through owner preparation. The first consumers are field
-unloading and courier pickup/receiving, including the onward approach.
+Use `prepareAssignedSlices` for independent, immutable preparation of an
+already admitted production or transport step. Supply the settlement that owns
+the job and a stable command for its cursor. The coordinator charges CPU to the
+settlement and runs at most one slice per settlement and command, including
+during cancellation. Two Pekko workers serve assigned operations across towns.
 
-Keep the cursor and dependency wake in the activity. Yielding runnable work
-retains its place in CPU arbitration. On an external wait, return the dependency
-to the activity and resubmit on readiness. The activity checks its current job
-and cargo before applying the result. New consumers can use the same dispatcher
-once their preparation reads a captured snapshot and can overlap other jobs
-from the same settlement.
+Shared cargo handling covers pickup, receiving, delivery and tool return.
+Field crews select their next cells in a single settlement cohort. Forestry
+workers select their next tree. Station work selects stock portions and the
+resident movement adapters prepare the current or following approach. Freight
+parties prepare their journey and provisions after admission. New production
+chains inherit these shared paths and use the same API for specialized steps.
+
+Keep the cursor and dependency wake in the activity. Yield runnable work with
+its cursor intact. On an external wait, release the worker and resubmit upon
+readiness. The activity checks its current job and cargo before applying the
+result. Forecasts, worker selection and proposed orders use owner preparation.
+Shared route searches retain their own scheduler. Inventory debits, physical
+interaction and publication stay with their authoritative owners.
 
 Legacy exact preparation, combat planning and short real-time work currently keep
 their separate executor bulkheads. Each bulkhead has its own ledger and capacity;

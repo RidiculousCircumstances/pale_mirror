@@ -124,7 +124,7 @@ final class FrontierV3GeographicApproachRecovery {
     private String status = "PREPARING";
     String diagnostic() { return status; }
 
-    Optional<Approach> read(FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state, Runnable ready) {
+    Optional<Approach> read(FrontierV3ResidentEnvironment environment, ScheduledExecutionOwner settlement, ActorBodyOwnerState state, Runnable ready) {
         var geometry = environment.geometry();
         if (cursor != null) {
             if (!cursor.expected.equals(state.travel().orElseThrow()) || !cursor.profile.equals(state.body().location().navigationProfile())) clear();
@@ -155,7 +155,7 @@ final class FrontierV3GeographicApproachRecovery {
             return Optional.empty();
         }
         var selected = cursor;
-        FrontierV3ResidentNavigation.prepareRouteRead(selected.key, ScheduledExecutionUrgency.ORDINARY, () -> selected.advance(geometry))
+        FrontierV3ResidentNavigation.prepareAssignedRouteRead(settlement, selected.key, ScheduledExecutionUrgency.ORDINARY, () -> selected.advance(geometry))
                 .ifPresent(value -> { future = value; value.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }

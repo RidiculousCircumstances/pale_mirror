@@ -26,7 +26,7 @@ final class FrontierV3OwnedGuardSupply {
             clear(); geometry = input.geometry(); preparingDuty = duty; departure = input.body();
         }
         var captured = geometry;
-        var result = planning.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(captured, duty.home(), duty.execution(),
+        var result = planning.advanceAssigned(environment, new FrontierV3OwnedSupplyPlanning.Input(captured, duty.home(), duty.execution(),
                 GuardDuty.Phase.RESUPPLYING.wireTag(), duty.revision() + 1, GuardAmmunition.accountId(duty), GuardAmmunition.ARROW,
                 input.body(), input.read(), input.sources(),
                 current -> KnownPedestrianRouteKnowledge.forPublicJourney(current, duty.home(), List.of()).forProfile(input.body().location().navigationProfile()),

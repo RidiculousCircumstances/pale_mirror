@@ -107,7 +107,7 @@ final class FrontierV3TransportPurchases {
             if (member.body().travel().isPresent() || !member.authority().permitsActuation(job.grant(actor).execution())) return new Prepared(Optional.empty(), true);
             var facts = actors.get(actor).actuationFacts().orElseThrow(); long sequence = state.revision() + 1;
             var account = new SubjectId("custody:road-provisions/" + job.id().value().replace(':', '/') + "/" + sequence);
-            var selection = planning.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), seller.owner.subject(), job.grant(actor).execution(),
+            var selection = planning.advanceAssigned(environment, new FrontierV3OwnedSupplyPlanning.Input(environment.geometry(), seller.owner.subject(), job.grant(actor).execution(),
                     job.transition(), 1, account, food.itemKind(), facts, supplier.read().orElseThrow(), supplier.sources, geometry -> {
                         var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, state.owner().subject(), facts.location().supportingSurface()));
                         supplier.sources.values().forEach(source -> source.container().storage().ifPresent(storage -> passages.addAll(ShipmentEndpointComposition.passages(geometry, storage.endpoint()))));

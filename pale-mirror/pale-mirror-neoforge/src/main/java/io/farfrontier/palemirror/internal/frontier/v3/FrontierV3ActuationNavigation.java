@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
@@ -10,6 +11,7 @@ import java.util.Optional;
 
 /** Current owner facts for a native actuator. No route search, mutation or cached readiness grant. */
 interface FrontierV3ActuationNavigation {
+    default Optional<SubjectId> assignedSettlement() { return Optional.empty(); }
     boolean permitsMovement(MovementOrder order);
     boolean permitsActivityGoal(MovementOrder order);
     PedestrianTraversalPolicy traversal();

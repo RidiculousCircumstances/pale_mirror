@@ -822,7 +822,7 @@ final class FrontierV3ResidentEconomy {
                 if (!access.equals(transferAccess)) { transferAccess = access; transfer = null; }
                 if (transfer == null) {
                     var ledger = stock.state().orElseThrow().resources(); var order = activity.meal().orElseThrow().supply();
-                    environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
+                    environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), FrontierV3ResidentEnvironment.actionCommand("stock-portions", access.activity().execution()), ScheduledExecutionUrgency.ORDINARY,
                             () -> { try { return Optional.of(Optional.of(MaterialSourceSelection.select(ledger, order))); } catch (IllegalArgumentException missing) { return Optional.of(Optional.empty()); } })
                             .ifPresent(value -> { transfer = value; value.whenComplete((ignored, error) -> wakeStock()); });
                 } else if (transfer.isDone()) {
@@ -992,7 +992,7 @@ final class FrontierV3ResidentEconomy {
                     if (!access.equals(transferAccess)) { transferAccess = access; transfer = null; }
                     if (transfer == null) {
                         var ledger = stock.state().orElseThrow().resources();
-                        environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
+                        environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), FrontierV3ResidentEnvironment.actionCommand("stock-portions", access.activity().execution()), ScheduledExecutionUrgency.ORDINARY,
                                 () -> { try { return Optional.of(Optional.of(MaterialSourceSelection.select(ledger, order))); } catch (IllegalArgumentException changed) { return Optional.of(Optional.empty()); } })
                                 .ifPresent(value -> { transfer = value; value.whenComplete((ignored, error) -> wake(actor)); });
                     } else if (transfer.isDone()) {

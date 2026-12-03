@@ -408,7 +408,7 @@ final class FrontierV3OwnedFieldWork {
         });
         refreshDemand(level, environment, owner, home, resources);
         prepareSelections(level, environment, home, state, resources);
-        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.ASSIGNED_ACTION, owner.owner,
+        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())
@@ -1062,7 +1062,7 @@ final class FrontierV3OwnedFieldWork {
             home.computedSelections.add(choice);
             home.currentReady.run();
         });
-        environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
+        environment.prepareAssignedSlices(home.key.owner(), new CommandId("field:cell-selection"), ScheduledExecutionUrgency.ORDINARY, calculation::advance).ifPresent(future -> {
             home.selectionJobs.putAll(expected); home.selecting = future; home.selectingActors = Set.copyOf(expected.keySet());
             expected.keySet().forEach(actor -> home.selectionCohorts.put(actor, cohort));
             expected.forEach((actor, job) -> { if (job.phase() == CultivationJob.Phase.SELECT_CELL && !hasHarvest(state, job)) home.readyActors.remove(actor); });

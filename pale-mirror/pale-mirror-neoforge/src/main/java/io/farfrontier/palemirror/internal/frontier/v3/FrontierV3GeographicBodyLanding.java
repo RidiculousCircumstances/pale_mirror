@@ -22,7 +22,7 @@ final class FrontierV3GeographicBodyLanding {
     String diagnostic() { return diagnostic; }
     Map<String, Object> details() { return facts; }
     boolean blocked() { return currentResult && result != null && result.contact().isEmpty() && result.missing().isEmpty(); }
-    Optional<NavigationContact> read(FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state, Runnable ready) {
+    Optional<NavigationContact> read(FrontierV3ResidentEnvironment environment, ScheduledExecutionOwner settlement, ActorBodyOwnerState state, Runnable ready) {
         currentResult = false;
         var travel = state.travel().orElseThrow();
         if (!travel.equals(expected)) { clear(); expected = travel; }
@@ -51,7 +51,7 @@ final class FrontierV3GeographicBodyLanding {
             var prior = result;
             capturedProfile = profile;
             var journey = (GeographicJourney) travel.journey(); var point = journey.pointAt(journey.departedAtTick());
-            environment.<Step>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.TERRAIN, state.body().owner().subject()),
+            environment.<Step>prepareAssignedSlices(settlement, FrontierV3ResidentEnvironment.actionCommand("geographic-landing", travel.grant().execution()),
                     ScheduledExecutionUrgency.ORDINARY, () -> {
                         var footprint = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(SurfaceAnchor.at(
                                 (int) Math.floor(point.x()), (int) Math.floor(point.y()) - 1, (int) Math.floor(point.z()))), profile.footprintRadius() + 3);

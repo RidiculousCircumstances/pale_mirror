@@ -45,6 +45,7 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         CompletableFuture<T> result = trace.id == 0 ? new CompletableFuture<>() : new FrontierV3DelayTrace.TracedFuture<>(trace);
         trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
+        if (assignedOperation != null) trace.mark("ACTION_KEY", assignedOperation.value(), 0);
         result.whenComplete((done,failure)->{trace.mark(result.isCancelled() ? "CANCELLED" : failure==null?"READY":"FAILED");trace.notifyReady(ready);});
         Runnable run = () -> trace.run(()->{
             trace.mark("RUNNING");

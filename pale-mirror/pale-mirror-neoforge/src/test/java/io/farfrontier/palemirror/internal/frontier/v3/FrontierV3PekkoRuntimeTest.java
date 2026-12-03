@@ -41,6 +41,9 @@ class FrontierV3PekkoRuntimeTest {
                 }).orElseThrow();
                 runtime.queuedAction(settlement, other, ordinary, independent, () -> independent.complete(3)).orElseThrow();
                 assertEquals(3, independent.get(3, TimeUnit.SECONDS));
+                var otherTown = new CompletableFuture<Integer>();
+                runtime.queuedAction(owner("second-settlement"), first, ordinary, otherTown, () -> otherTown.complete(4)).orElseThrow();
+                assertEquals(4, otherTown.get(3, TimeUnit.SECONDS), "the same local command can advance in another settlement");
             } finally { release.countDown(); }
             assertEquals(2, next.get(3, TimeUnit.SECONDS));
             assertEquals(1, forecast.get(3, TimeUnit.SECONDS));

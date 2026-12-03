@@ -25,7 +25,7 @@ final class FrontierV3OwnedEquipmentReceiving {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>> future;
         Planning(Input input) {
             this.input = input; geometry = input.geometry(); latest = geometry;
-            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.grant().controller().subject()),
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.profile().settlementId()),
                     new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:exact-receiving/" + input.grant().execution().activityOwnerId().value().replace(':', '/') + "/" + input.item().owner().subject().value().replace(':', '/')));
         }
         Optional<ShipmentEndpoint> advance() {
@@ -106,7 +106,7 @@ final class FrontierV3OwnedEquipmentReceiving {
             clear(); retryAfter = tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
-        environment.<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+        environment.<PedestrianRoutePlanning.Prepared<Optional<ShipmentEndpoint>>>prepareAssignedSlices(cursor.key.owner(), cursor.key.command(), ScheduledExecutionUrgency.ORDINARY,
                 () -> FrontierV3ResidentNavigation.captureStep(view, reads, cursor::advance)).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
     }

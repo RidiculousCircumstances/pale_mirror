@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
+import io.farfrontier.palemirror.frontier.v3.api.CommandId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import java.util.*;
@@ -45,10 +47,14 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);
     }
-    enum Preparation { OWNER, ASSIGNED_ACTION }
-    <T> Optional<CompletableFuture<T>> prepareSlices(Preparation preparation, ScheduledExecutionOwner settlement,
-            io.farfrontier.palemirror.frontier.v3.api.CommandId command, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
-        return calculations.prepareSlices(settlement, preparation == Preparation.ASSIGNED_ACTION ? Objects.requireNonNull(command) : null, urgency, slice);
+    /** A stage keeps one serialization key across yields, retries and late cancellation. */
+    static CommandId actionCommand(String stage, ActorExecutionId execution) {
+        var identity = execution.actorId().value() + "/" + execution.generation();
+        return new CommandId(stage + ":" + UUID.nameUUIDFromBytes(identity.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    <T> Optional<CompletableFuture<T>> prepareAssignedSlices(ScheduledExecutionOwner settlement,
+            CommandId command, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
+        return calculations.prepareSlices(settlement, Objects.requireNonNull(command), urgency, slice);
     }
     void prioritizePreparation(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
         calculations.prioritize(future, urgency);

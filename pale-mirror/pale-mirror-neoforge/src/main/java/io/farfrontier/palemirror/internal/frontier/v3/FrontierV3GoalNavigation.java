@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.LocalNavigationEnvelope;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.TraversalCapability;
@@ -19,6 +20,7 @@ final class FrontierV3GoalNavigation {
     /** Opaque provider permission, minted here only and bound to the original command/body. */
     abstract static sealed class ProviderPermission permits CapturedPermission, UnmodeledPermission {
         private ProviderPermission() { }
+        Optional<SubjectId> assignedSettlement() { return Optional.empty(); }
         abstract boolean current(Mob actor);
         abstract boolean nativePlanningOnly();
         abstract NativePreparationMode nativePreparationMode();
@@ -70,6 +72,7 @@ final class FrontierV3GoalNavigation {
         @Override void stationReached(Mob candidate) {
             if (activityOrder.isPresent() && current(candidate)) actuation.movementChangedIfCurrent(candidate);
         }
+        @Override Optional<SubjectId> assignedSettlement() { return actuation.navigation().flatMap(FrontierV3ActuationNavigation::assignedSettlement); }
         @Override boolean current(Mob candidate) {
             return candidate == actor.get() && actuation.current(candidate) && actuation.navigationProfile().equals(Optional.of(profile))
                     && (!courtesy || actuation.navigation().filter(FrontierV3ActuationNavigation::permitsCourtesy).isPresent())

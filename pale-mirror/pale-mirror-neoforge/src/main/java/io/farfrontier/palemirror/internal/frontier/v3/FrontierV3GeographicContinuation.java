@@ -60,7 +60,7 @@ final class FrontierV3GeographicContinuation {
                     (int) Math.floor(selected.target().y()) - 1, (int) Math.floor(selected.target().z()));
             // The anchor names the already selected semantic exterior target;
             // the current virtual start remains a Point, never a physical support.
-            environment.<Step>prepareOwnerSlices(owner, goal.urgency(), () -> {
+            environment.<Step>prepareAssignedSlices(owner, FrontierV3ResidentEnvironment.actionCommand("geographic-leg", goal.grant().execution()), goal.urgency(), () -> {
                 try {
                     var next = environment.geographicTravel().orElseThrow().nextLeg(selected.start(), List.of(target), reading).corridor();
                     return Optional.of(new Step(next.totalCost() > 0 ? Optional.of(next) : Optional.empty(), Optional.empty()));

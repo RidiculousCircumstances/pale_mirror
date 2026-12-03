@@ -712,8 +712,8 @@ final class FrontierV3OwnedGuard {
         }
         if (supplyPreparation == null) {
             var resources = index.state().resources();
-            environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
-                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
+            environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
+                    FrontierV3ResidentEnvironment.actionCommand("stock-portions", duty.execution()), io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
                         try { return Optional.of(Optional.of(MaterialSourceSelection.select(resources, supply.order()))); }
                         catch (IllegalArgumentException unavailable) { return Optional.of(Optional.empty()); }
                     }).ifPresent(future -> { supplyPreparation = future; wake(future); });
@@ -874,6 +874,7 @@ final class FrontierV3OwnedGuard {
         return new BlockPosition(net.minecraft.util.Mth.floor(entity.getX()), net.minecraft.util.Mth.floor(entity.getY()) - 1, net.minecraft.util.Mth.floor(entity.getZ()));
     }
     private final class Navigation implements FrontierV3ActuationNavigation {
+        public Optional<SubjectId> assignedSettlement() { return Optional.ofNullable(appointment()).map(value -> value.duty().home()); }
         public boolean permitsMovement(MovementOrder order) { return false; }
         public boolean permitsActivityGoal(MovementOrder order) { return order.equals(goal()); }
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(bootstrap); }

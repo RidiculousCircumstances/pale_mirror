@@ -187,7 +187,7 @@ final class FrontierV3OwnedClinical {
                     if (!access.equals(sliceAccess)) { sliceAccess = access; slices = null; }
                     if (slices == null) {
                         var order = session.supply().orElseThrow(); var ledger = input.stock().resources();
-                        environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
+                        environment.<Optional<List<MaterialSourceSelection.Slice>>>prepareAssignedSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), FrontierV3ResidentEnvironment.actionCommand("stock-portions", access.activity().execution()), ScheduledExecutionUrgency.ORDINARY,
                                 () -> { try { return Optional.of(Optional.of(MaterialSourceSelection.select(ledger, order))); } catch (IllegalArgumentException gone) { return Optional.of(Optional.empty()); } })
                                 .ifPresent(future -> { slices = future; future.whenComplete((ignored, error) -> ready.run()); });
                     } else if (slices.isDone() && slices.join().isPresent()) {

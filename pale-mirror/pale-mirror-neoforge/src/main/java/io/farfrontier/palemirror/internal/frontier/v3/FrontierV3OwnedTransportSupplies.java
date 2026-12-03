@@ -83,7 +83,7 @@ final class FrontierV3OwnedTransportSupplies {
             clear(); return new Result(Optional.of(rest.contact(order)), false);
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key); var captured = geometry; var from = recipient; var source = donor; var refused = Set.copyOf(excluded);
-        environment.<PedestrianRoutePlanning.Prepared<Optional<Contact>>>prepareOwnerSlices(key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Contact>>>prepareAssignedSlices(key.owner(), key.command(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var prepared = PedestrianRoutePlanning.<Optional<Contact>>prepare(view, reads, () -> {
                 try {
                     var passages = PedestrianLocalDeparture.interiorPassages(captured, job.controller().subject(), from.supportingSurface());

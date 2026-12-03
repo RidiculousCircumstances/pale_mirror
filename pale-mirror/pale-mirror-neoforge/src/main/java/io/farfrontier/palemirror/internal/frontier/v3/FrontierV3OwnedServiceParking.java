@@ -37,7 +37,7 @@ final class FrontierV3OwnedServiceParking {
             for (int x = bounds.minX() >> 4; x <= (bounds.maxXExclusive() - 1) >> 4; x++)
                 for (int z = bounds.minZ() >> 4; z <= (bounds.maxZExclusive() - 1) >> 4; z++)
                     footprint.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x, z));
-            environment.<Result>prepareOwnerSlices(owner, ScheduledExecutionUrgency.ORDINARY,
+            environment.<Result>prepareAssignedSlices(owner, FrontierV3ResidentEnvironment.actionCommand("service-parking", execution), ScheduledExecutionUrgency.ORDINARY,
                     () -> Optional.of(ImmutablePlanningScope.within(() -> {
                         var departure = PedestrianLocalDeparture.forOwnedResident(geometry, profile, body, passages.get());
                         var clearance = ServiceClearanceRoutes.fromOwned(geometry, body, departure, Set.of());

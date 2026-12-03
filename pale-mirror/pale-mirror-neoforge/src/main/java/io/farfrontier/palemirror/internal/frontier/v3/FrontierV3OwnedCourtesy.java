@@ -426,6 +426,7 @@ final class FrontierV3OwnedCourtesy {
     private final class Navigation implements FrontierV3ActuationNavigation {
         private final SubjectId actor; private final WeakReference<Mob> body;
         Navigation(SubjectId actor, WeakReference<Mob> body) { this.actor = actor; this.body = body; }
+        public Optional<SubjectId> assignedSettlement() { return Optional.of(residents.get(actor).declaration().settlementId()); }
         public boolean permitsMovement(MovementOrder order) { return false; }
         public boolean permitsActivityGoal(MovementOrder order) { return false; }
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(geometry().bootstrap()); }
