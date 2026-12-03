@@ -27,6 +27,7 @@ public final class OwnedMiningSourceSelection {
     private final Set<Object> rejectedComponents = new HashSet<>();
     private int equivalentOriginsSkipped;
     private final Input input;
+    private final Optional<MiningSourceOpportunity> preferred;
     private FrontierWorldState geometry;
     private final Map<String, Long> missing;
     private final Set<BlockPosition> indexedOrOpened = new HashSet<>();
@@ -42,7 +43,13 @@ public final class OwnedMiningSourceSelection {
     private int rejectedBlueprints, rejectedRoutes, rejectedTargets;
     private String traceGate = "DEMAND_SELECTION", routeReason = "", blueprintReason = "";
     private boolean routeAwaitable;
-    public OwnedMiningSourceSelection(Input input) { this.input = Objects.requireNonNull(input); geometry = input.geometry(); missing = input.missing(); }
+    public OwnedMiningSourceSelection(Input input) { this(input, Optional.empty()); }
+    public OwnedMiningSourceSelection(Input input, Optional<MiningSourceOpportunity> preferred) {
+        this.input = Objects.requireNonNull(input); this.preferred = Objects.requireNonNull(preferred);
+        geometry = input.geometry(); missing = input.missing();
+    }
+    public NativeMineralTarget selectedTarget() { return Objects.requireNonNull(target); }
+    public NativeMiningBlueprint.Plan selectedOpening() { return Objects.requireNonNull(plan); }
     public String gate() { return traceGate; }
     public Set<String> wanted() { return wanted == null ? Set.of() : wanted; }
     public Map<String, Object> progress() {
@@ -88,13 +95,21 @@ public final class OwnedMiningSourceSelection {
                     .noneMatch(this::canExtend)) { traceGate = "SOURCE_BUDGET_EXHAUSTED"; return Optional.of(Optional.empty()); }
             var materials = policy.materials().stream().flatMap(material -> material.coldOutput().stream())
                     .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
-            wanted = wantedProducts(materials, missing, remaining, input.fuel());
+            wanted = preferred.map(p -> Set.of(p.product())).orElseGet(() -> wantedProducts(materials, missing, remaining, input.fuel()));
             if (wanted.isEmpty()) { traceGate = "NO_NEEDED_UNADMITTED_PROSPECT"; return Optional.of(Optional.empty()); }
             input.mines().sources().values().forEach(source -> indexedOrOpened.addAll(source.deposit().site().layout().cellsByPosition().keySet()));
             candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream()
                     .filter(prospect -> prospect.material().coldOutput().stream().anyMatch(output -> wanted.contains(output.itemKind())))
                     .filter(prospect -> indexedOrOpened.add(prospect.source()))
                     .toList();
+            if (preferred.isPresent()) {
+                var chosen = preferred.orElseThrow().target();
+                var material = policy.materials().stream().filter(m -> m.id().equals(chosen.materialId())).findFirst().orElseThrow();
+                candidates = List.of(new NativeMineralProspects.Prospect(chosen.areaId(), material, chosen.source(), 0));
+                direction = OUTWARD.indexOf(chosen.outward());
+                distance = Math.toIntExact(Math.abs((long) chosen.entrance().x() - chosen.source().x())
+                        + Math.abs((long) chosen.entrance().z() - chosen.source().z()));
+            }
             ground = new DevelopmentGroundKnowledge(geometry, LandUseExclusions.columns(geometry, input.fields()), input.surveys());
             departures = FrontierWorldStateSupport.settlement(bootstrap, home).structures().stream().flatMap(facility -> FrontierTraversalPlan.facilityPorts(facility).stream()
                     .flatMap(port -> port.exteriorApproach().stream())).distinct().toList();
@@ -104,6 +119,7 @@ public final class OwnedMiningSourceSelection {
         var budget = PreparationSliceBudget.bounded(128);
         while (budget.tryAcquire()) {
             if (candidate >= candidates.size()) {
+                if (preferred.isPresent()) { traceGate = "ACCEPTED_PROSPECT_CHANGED"; return Optional.of(Optional.empty()); }
                 if (alternatives == null) alternatives = java.util.stream.Stream.concat(
                         java.util.stream.StreamSupport.stream(Spliterators.spliteratorUnknownSize(
                                 NativeMineralProspects.supplemented(bootstrap, input.rights(), home, wanted, input.surveys()), 0), false),
@@ -128,6 +144,10 @@ public final class OwnedMiningSourceSelection {
                 var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
                 var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground, input.surveys()), home, selection,
                         reason -> blueprintReason = reason + " source=" + selection.source() + " entrance=" + selection.entrance());
+                if (compiled.isPresent() && preferred.isPresent()
+                        && !NativeMiningBlueprint.signature(compiled.orElseThrow()).equals(NativeMiningBlueprint.signature(preferred.orElseThrow().opening()))) {
+                    blueprintReason = "ACCEPTED_PROSPECT_CHANGED"; rejectedBlueprints++; next(policy); continue;
+                }
                 boolean overlapsField = compiled.filter(value -> !NativeMiningBlueprint.avoidsFields(value.layout(), input.fields().values())).isPresent();
                 if (overlapsField) blueprintReason = "FIELD_COLUMN_CONFLICT source=" + selection.source() + " entrance=" + selection.entrance();
                 if (compiled.isEmpty() || overlapsField) { rejectedBlueprints++; traceGate = "BLUEPRINT_REJECTED"; next(policy); continue; }
@@ -236,6 +256,10 @@ public final class OwnedMiningSourceSelection {
                 && input.mines().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()));
     }
     private void next(NativeMineralRules policy) {
+        if (preferred.isPresent()) {
+            if (target != null) PedestrianRoutePlanning.retireCompletedReadPhase();
+            target = null; plan = null; candidate = candidates.size(); return;
+        }
         // Failed blueprints never reached navigation; another CPU slice can
         // continue directly without publishing an empty route checkpoint.
         if (target != null) PedestrianRoutePlanning.retireCompletedReadPhase();

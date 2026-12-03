@@ -119,6 +119,7 @@ final class FrontierV3SecurityOwners {
     }
     record MiningColumn(ExtractionHandle owner, SubjectId site) { }
     static final class ExtractionHandle {
+        final FrontierV3MiningOpportunities opportunities = new FrontierV3MiningOpportunities();
         final CanonicalOwnerId owner; final ActorRef<PersistentExtraction.Command> actor;
         private volatile PersistentExtraction.Projection view; private volatile boolean failed;
         ExtractionHandle(CanonicalOwnerId owner, ActorRef<PersistentExtraction.Command> actor) { this.owner = owner; this.actor = actor; }

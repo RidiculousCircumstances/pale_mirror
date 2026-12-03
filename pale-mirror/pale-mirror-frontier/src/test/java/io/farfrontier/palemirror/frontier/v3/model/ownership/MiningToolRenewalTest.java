@@ -54,6 +54,31 @@ class MiningToolRenewalTest {
     private static List<EquipmentDemand> demands(int sources) {
         return OwnedMiningEquipmentDemand.read(RULES, mines(sources), LIVING, Map.of("minecraft:raw_iron", 2L));
     }
+    @Test void prospectiveExtensionCountsOnlyNewOreAndKeepsPriorDepletion() {
+        var before = mines(1, true); var original = before.sources().values().iterator().next();
+        var depleted = original.deposit().extracted(1, 1, "test:completed-stone-cut");
+        var retained = new ExtractionOwnerState.Source(depleted, original.operation(), original.areas(), original.grants(), Optional.empty());
+        var current = new ExtractionOwnerState(before.owner(), 1, Map.of(depleted.site().id(), retained), Optional.empty(), 0, 0, Map.of());
+        var standing = depleted.site().layout().entrance();
+        var source = standing.support().offset(0, 1, -1);
+        var coal = RULES.extraction().definitions().stream().filter(d -> d.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
+        var addition = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, source, standing, coal, Set.of())),
+                List.of(standing), standing, depleted.site().layout().terrainSupports());
+        var area = original.areas().keySet().iterator().next();
+        var opening = new NativeMiningBlueprint.Plan(addition, Set.of(area));
+        var layout = NativeMiningBlueprint.append(depleted.site().layout(), addition);
+        var site = new ExtractionSite(depleted.site().id(), HOME, layout, depleted.site().mineralDeposits(), depleted.site().origin());
+        var proposal = new ExtractionOwnerState.Pending(site, original.operation(), original.areas(), Optional.of(retained));
+        var target = new NativeMineralTarget(area, coal.id(), source, FacilityFacing.SOUTH, standing);
+        var opportunity = new MiningSourceOpportunity("minecraft:coal", target, opening, proposal, current.sourceDeclarations(), 1000);
+        var projected = opportunity.projected(current);
+        assertEquals(ExtractionDeposit.Disposition.EXTRACTED, projected.cells().get(1L).disposition());
+        var forecast = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, t -> true);
+        assertEquals(1, forecast.processes().size());
+        assertEquals(1, forecast.processes().getFirst().maximumBatches(), "the old coal is already accounted for by the admitted source");
+        assertEquals(depleted, current.sources().get(site.id()).deposit(), "a hypothetical extension cannot change the owner");
+    }
+
     @Test void datedOutputChargesTheSharedOpeningOnceAndRetainsItsLabour() {
         var before = mines(1, true);
         var original = before.sources().values().iterator().next();
@@ -111,7 +136,13 @@ class MiningToolRenewalTest {
         for (var unavailable : List.of(closed, blocked)) {
             var unavailableSource = new ExtractionOwnerState.Source(unavailable, source.operation(), source.areas(), source.grants(), Optional.empty());
             var unavailableState = new ExtractionOwnerState(state.owner(), 1, Map.of(deposit.site().id(), unavailableSource), Optional.empty(), 0, 0, Map.of());
-            assertTrue(OwnedMiningWork.capacity(RULES, unavailableState, labour, cell -> 0, requirement -> 0, requirement -> true).processes().stream().noneMatch(process -> process.product().equals("minecraft:coal")));
+            var forecast = OwnedMiningWork.capacity(RULES, unavailableState, labour, cell -> 0, requirement -> 0, requirement -> true)
+                    .processes().stream().anyMatch(process -> process.product().equals("minecraft:coal"));
+            assertEquals(unavailable == closed, forecast, "known undeveloped work can be planned, a bedrock substitution cannot");
+            if (unavailable == closed) {
+                assertFalse(unavailable.remainingWork(3).isEmpty());
+                assertTrue(unavailable.remainingCuts(3).isEmpty(), "future work grants no current extraction admission");
+            }
             assertTrue(OwnedMiningWork.candidates(unavailableState, coal).isEmpty());
         }
     }

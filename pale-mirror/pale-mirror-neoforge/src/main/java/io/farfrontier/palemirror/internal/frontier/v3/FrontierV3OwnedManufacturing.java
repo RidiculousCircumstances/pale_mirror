@@ -8,10 +8,12 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlannin
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentWearValuation;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.TreeFelling;
@@ -116,7 +118,15 @@ final class FrontierV3OwnedManufacturing {
             List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
-            Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment) {
+            Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities) {
+        Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
+                List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
+                Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick,
+                Map<String, Long> incoming, Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment) {
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security,
+                    field, forest, mining, tick, incoming, surveys, shipment, List.of());
+        }
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
                 List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
@@ -125,7 +135,7 @@ final class FrontierV3OwnedManufacturing {
             this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
-            surveys = Map.copyOf(surveys);
+            surveys = Map.copyOf(surveys); mineralOpportunities = List.copyOf(mineralOpportunities);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
         Map<String, Long> anticipatedPurchases() {
@@ -252,17 +262,28 @@ final class FrontierV3OwnedManufacturing {
                     .flatMap(cell -> cell.definition().coldOutput().stream()).map(BlockExtraction.Output::itemKind).distinct().toList();
             var receivers = new HashMap<String, List<BlockPosition>>();
             for (String item : resources) receivers.put(item, storageContacts(item));
-            return OwnedMiningWork.capacity(rules(), input, labour, cell -> {
+            for (var opportunity : mineralOpportunities) receivers.putIfAbsent(opportunity.product(), storageContacts(opportunity.product()));
+            java.util.function.ToLongFunction<ExtractionLayout.Cell> travel = cell -> {
                 var face = cell.workstation().support();
                 long inward = origin.manhattanDistance(face);
                 long outward = cell.definition().coldOutput().stream()
                         .flatMap(output -> receivers.getOrDefault(output.itemKind(), List.of()).stream())
                         .mapToLong(face::manhattanDistance).min().orElse(inward);
                 return Math.multiplyExact(Math.addExact(inward, outward), rules().resourceHarvestColdTravelTicksPerEdge());
-            }, requirement -> rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
+            };
+            java.util.function.ToLongFunction<ToolRequirement> wear = requirement ->
+                    rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
-                    .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0),
-                    requirement -> tools.stream().anyMatch(tool -> rules().tools().serviceable(tool, requirement)));
+                    .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0);
+            java.util.function.Predicate<ToolRequirement> serviceable =
+                    requirement -> tools.stream().anyMatch(tool -> rules().tools().serviceable(tool, requirement));
+            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, serviceable);
+            var processes = new ArrayList<>(known.processes()); var expenses = new HashMap<>(known.wearExpenses());
+            for (var opportunity : mineralOpportunities) {
+                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, serviceable);
+                processes.addAll(candidate.processes()); expenses.putAll(candidate.wearExpenses());
+            }
+            return new OwnedMiningWork.Capacity(processes, expenses);
         }
 
         private List<BlockPosition> storageContacts(String item) {
@@ -323,7 +344,14 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
-                trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY));
+                trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
+                mineralOpportunities(bindings, home, tick));
+    }
+    private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
+        var mine = bindings.extractions().get(home);
+        if (mine == null || mine.state().isEmpty()) return List.of();
+        return bindings.land().flatMap(land -> land.state()).map(land ->
+                mine.opportunities.read(mine.state().orElseThrow(), land.rights(), bindings.managedFields(), land.surveys(), tick)).orElse(List.of());
     }
     private FrontierV3OwnedManufacturing() { }
 }

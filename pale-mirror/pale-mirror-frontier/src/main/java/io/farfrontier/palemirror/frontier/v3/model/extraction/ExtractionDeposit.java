@@ -80,7 +80,11 @@ public record ExtractionDeposit(ExtractionSite site, Map<Long, CellState> cells,
     }
     /** Outstanding permitted cuts for one mineral, including the target. An
      * external solid obstruction or unopened required cell invalidates the branch. */
-    public Set<Long> remainingCuts(long target) {
+    public Set<Long> remainingCuts(long target) { return remainingCuts(target, true); }
+    /** Known future work includes declared fronts that still need development.
+     * Worker admission continues to require the actual opened frontier. */
+    public Set<Long> remainingWork(long target) { return remainingCuts(target, false); }
+    private Set<Long> remainingCuts(long target, boolean requireOpened) {
         if (cells.get(target).disposition() != Disposition.PRESENT) return Set.of();
         var pending = new ArrayDeque<Long>(); var visited = new HashSet<Long>(); var cuts = new HashSet<Long>();
         pending.add(target);
@@ -88,7 +92,7 @@ public record ExtractionDeposit(ExtractionSite site, Map<Long, CellState> cells,
             long id = pending.removeFirst();
             if (!visited.add(id)) continue;
             if (id == target || !cleared(id)) {
-                if (!development.openedCells().contains(id) || cells.get(id).disposition() != Disposition.PRESENT) return Set.of();
+                if (requireOpened && !development.openedCells().contains(id) || cells.get(id).disposition() != Disposition.PRESENT) return Set.of();
                 cuts.add(id);
             }
             pending.addAll(site.layout().require(id).prerequisites());

@@ -16,13 +16,13 @@ import org.apache.pekko.actor.typed.ActorSystem;
 final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
-    private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, Object permissions,
+    private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine, List<MiningSourceOpportunity> mineralOpportunities, Object permissions,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
-                    && field == other.field && forest == other.forest && mine == other.mine
+                    && field == other.field && forest == other.forest && mine == other.mine && mineralOpportunities.equals(other.mineralOpportunities)
                     && permissions == other.permissions && equipment.equals(other.equipment) && living.equals(other.living)
                     && stations.equals(other.stations) && incoming.equals(other.incoming) && market.equals(other.market) && deliveries.equals(other.deliveries)
                     && consumptions.equals(other.consumptions) && peerSelections.equals(other.peerSelections);
@@ -146,7 +146,7 @@ final class FrontierV3OwnedProductionAllocation {
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), state.access(), state.pending(),
                 input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
-                input.mining().map(ExtractionOwnerState::sources).orElse(null), economic.permissions(), input.equipment(), living,
+                input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), economic.permissions(), input.equipment(), living,
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),

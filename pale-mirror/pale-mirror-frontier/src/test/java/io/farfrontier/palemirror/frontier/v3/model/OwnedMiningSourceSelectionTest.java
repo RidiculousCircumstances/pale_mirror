@@ -44,6 +44,63 @@ class OwnedMiningSourceSelectionTest {
         }
         fail("selector did not reach an observable route wait");
     }
+    private static MiningSourceOpportunity opportunity() {
+        var selector = selection();
+        for (int n = 0; n < 100_000; n++) {
+            var result = step(selector, WORLD, (geometry, from, to) -> found(from, to)).result();
+            if (result.isEmpty()) continue;
+            var pending = result.orElseThrow().orElseThrow();
+            return new MiningSourceOpportunity("minecraft:cobblestone", selector.selectedTarget(), selector.selectedOpening(),
+                    pending, Map.of(), 10_000);
+        }
+        throw new AssertionError("fixture must expose a valid known source");
+    }
+    @Test void acceptedOpportunityPinsTheOpeningAndUnknownChangesRequireReconsideration() {
+        var opportunity = opportunity(); var home = WORLD.bootstrap().settlements().getFirst().id();
+        var owner = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD.bootstrap().worldId(), CanonicalOwnerId.Kind.EXTRACTION, home));
+        var input = new OwnedMiningSourceSelection.Input(WORLD, owner, WORLD.siteUses(), Map.of(), Map.of("minecraft:cobblestone", 1L));
+        var selected = new OwnedMiningSourceSelection(input, Optional.of(opportunity));
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        for (int n = 0; n < 10_000 && result.isEmpty(); n++) result = step(selected, WORLD, (g, a, b) -> found(a, b)).result();
+        assertEquals(opportunity.proposal().site().layout(), result.orElseThrow().orElseThrow().site().layout());
+        assertTrue(owner.sources().isEmpty(), "planning cannot admit physical sources");
+        var point = opportunity.target().source();
+        var changed = WORLD.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
+                Map.of(point, NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
+        var stale = new OwnedMiningSourceSelection(new OwnedMiningSourceSelection.Input(changed, owner, changed.siteUses(), Map.of(),
+                Map.of("minecraft:cobblestone", 1L)), Optional.of(opportunity));
+        result = Optional.empty();
+        for (int n = 0; n < 10_000 && result.isEmpty(); n++) result = step(stale, changed, (g, a, b) -> found(a, b)).result();
+        assertTrue(result.orElseThrow().isEmpty(), "a changed opening cannot silently switch to another investment");
+        assertEquals("ACCEPTED_PROSPECT_CHANGED", stale.gate());
+    }
+    @Test void competingOpportunitiesShareOneAdmissionAndNeverCreateWarehouseStock() {
+        var first = opportunity(); var home = WORLD.bootstrap().settlements().getFirst().id();
+        var owner = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD.bootstrap().worldId(), CanonicalOwnerId.Kind.EXTRACTION, home));
+        var second = new MiningSourceOpportunity(first.product(), first.target(), first.opening(), first.proposal(), Map.of(), 10_001);
+        var labour = Map.of("worker", 1_000_000L);
+        var process = OwnedMiningWork.opportunityCapacity(WORLD.bootstrap().ruleset(), owner, first, labour, c -> 0, t -> 0, t -> true)
+                .processes().getFirst();
+        // A second distinct quotation still represents the same limited admission.
+        var alternative = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Process("other:" + second.processId(),
+                process.product(), process.outputPerBatch(), process.inputs(), process.burnTicksPerBatch(), process.fuels(),
+                process.availableFuelTicks(), process.firstOutputDelayTicks(), process.operationTicks(), process.maximumBatches(),
+                process.labourTicksPerOperation(), process.labourCapacity(), process.recipesPerOperation(), process.releases(),
+                process.finite(), process.labourLimits());
+        var allocation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(List.of(process, alternative),
+                Map.of(process.product(), 0L), Map.of(), labour, Map.of(), Map.of(process.product(), 1L));
+        var chosen = allocation.allocateNewOutput(process.product(), 1, 1_000_000, Set.of(process.id()));
+        assertEquals(1, chosen.quantity());
+        assertEquals(0, chosen.next().allocateNewOutput(process.product(), 1, 1_000_000, Set.of(alternative.id())).quantity());
+        assertTrue(first.current(owner, WORLD.siteUses(), List.of(), 1));
+        assertFalse(first.current(owner, WORLD.siteUses(), List.of(), 10_000));
+        var order = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(
+                first.processId(), first.product(), 1, Map.of(), Map.of());
+        assertTrue(first.selectedBy(List.of(order), owner, WORLD.siteUses(), List.of(), 1));
+        assertFalse(first.selectedBy(List.of(), owner, WORLD.siteUses(), List.of(), 1), "withdrawn economic branch cannot open a mine");
+        assertFalse(first.selectedBy(List.of(order), owner, WORLD.siteUses(), List.of(), 10_000), "route readiness cannot revive an expired investment");
+        assertTrue(owner.sources().isEmpty());
+    }
     @Test void completedNegativeOriginDoesNotDelayAnotherAlreadyReadyOrigin() {
         var selection = selection(); park(selection, (geometry, from, to) -> waiting());
         var calls = new AtomicInteger();
