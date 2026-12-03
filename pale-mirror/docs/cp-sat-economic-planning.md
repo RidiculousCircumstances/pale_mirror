@@ -139,3 +139,25 @@ This addresses orchestration, not the remaining financial CP-SAT migration or
 proof of regional sustainable output. Forecast capacity from an earlier plan is
 not automatically current after a domestic revision. The origin plan binding
 in EconomyHandle remains authoritative; no stale stock or forecast grants work.
+
+## Corrective controller boundary (Dec3)
+
+The first phased integration still had one high-level starvation path: the
+single active PORTFOLIO slot returned before reading fresh mandatory inputs.
+A courier/consumption mismatch rejected it but left PORTFOLIO selected again.
+Separate dispatchers and bounded solve phases alone could not close this hole.
+
+Control now observes current inputs while an optional forecast is active. A
+changed basis cancels that pure invocation after its running phase returns and
+admits a fresh DOMESTIC successor under the same serialized settlement key.
+Mandatory invocations coalesce further changes until their result. Rejected or
+incomplete optional work returns control to DOMESTIC; incomplete suppression is
+indexed by purpose as well as basis. Existing obligation checks remain intact.
+This conservative invalidation may reduce optional forecast completion under
+continuous change; it is not a claim that the financial/trade migration is done.
+
+`inspect trade settlement:N` exposes `productionPreparation`: invocation,
+purpose/captured tick, last accepted domestic tick, preemption/rejection counts,
+outcome and continuation visits/query completions/cache hits/current phase.
+These are disposable diagnostics, not canonical economic state. They distinguish
+long live computation, stale adoption, unresolved search and missing wakeups.

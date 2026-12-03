@@ -410,6 +410,7 @@ final class CpSatProductionPlanning {
             priorities = List.copyOf(new TreeSet<>(query.priorities()));
             draft.connect();
         }
+        String nextPhase() { return phase < priorities.size() ? "priority:" + priorities.get(phase) : "cost-refinement"; }
         boolean complete() { return result != null || incomplete != null; }
         JointOutcome result() {
             if (incomplete != null) throw incomplete;

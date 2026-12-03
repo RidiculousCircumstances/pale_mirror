@@ -33,7 +33,11 @@ final class FrontierV3OwnedProductionAllocation {
         CompletableFuture<Optional<Prepared>> preparing;
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
         Prepared delivering;
-        Basis preparedBasis, acceptedBasis, incompleteBasis;
+        Basis preparedBasis, acceptedBasis;
+        final EnumMap<OwnedProductionDemand.Purpose, Basis> incomplete = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation continuation;
+        long invocation, capturedTick, lastDomesticTick, preemptions, rejections;
+        String outcome = "CREATED";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         IndependentFoodSupply acceptedFoodCapacity = IndependentFoodSupply.EMPTY;
         Map<String, Integer> acceptedSourceCapacity = Map.of();
@@ -72,6 +76,8 @@ final class FrontierV3OwnedProductionAllocation {
             economy.discardPrepared(home.delivering.plan());
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.preparedBasis;
+                home.outcome = "ACCEPTED_" + home.preparingPurpose;
+                if (home.preparingPurpose == OwnedProductionDemand.Purpose.DOMESTIC) home.lastDomesticTick = home.observedTick;
                 home.nextAudit = home.observedTick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 home.nextPurpose = home.preparingPurpose == OwnedProductionDemand.Purpose.DOMESTIC
                         ? OwnedProductionDemand.Purpose.PORTFOLIO : OwnedProductionDemand.Purpose.DOMESTIC;
@@ -103,14 +109,22 @@ final class FrontierV3OwnedProductionAllocation {
                     var peer = bindings.economies().get(organizer);
                     if (peer != null) bindings.economicClientReady(peer.owner);
                 }
-            } else home.acceptedBasis = null;
+            } else {
+                home.acceptedBasis = null; home.nextPurpose = OwnedProductionDemand.Purpose.DOMESTIC;
+                home.outcome = "OWNER_REJECTED_" + home.preparingPurpose; home.rejections++;
+            }
             home.delivering = null;
             bindings.economicClientReady(economy.owner);
         }
         if (home.preparing != null && home.preparing.isDone() && home.delivery == null) {
             var selected = home.preparing.join(); home.preparing = null;
-            if (selected.isEmpty()) { home.incompleteBasis = home.preparedBasis; return; }
-            home.incompleteBasis = null;
+            if (selected.isEmpty()) {
+                home.incomplete.put(home.preparingPurpose, home.preparedBasis);
+                home.nextPurpose = OwnedProductionDemand.Purpose.DOMESTIC;
+                home.outcome = "INCOMPLETE_" + home.preparingPurpose;
+                return;
+            }
+            home.incomplete.remove(home.preparingPurpose);
             var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
             var actualConsumptions = FrontierV3OwnedManufacturing.activeConsumptions(bindings, home.id);
             if (!home.preparedBasis.peerSelections().equals(FrontierV3OwnedManufacturing.peerSelections(bindings, home.id))
@@ -119,6 +133,8 @@ final class FrontierV3OwnedProductionAllocation {
                 // An old absence cannot revoke a newly accepted/loaded delivery.
                 // Revisit only this home's preparation, not a world revision.
                 home.acceptedBasis = null; home.nextAudit = 0;
+                home.nextPurpose = OwnedProductionDemand.Purpose.DOMESTIC;
+                home.outcome = "OBLIGATIONS_CHANGED_" + home.preparingPurpose; home.rejections++;
                 bindings.economicClientReady(economy.owner); ready.run(); return;
             }
             home.delivering = selected.orElseThrow();
@@ -139,7 +155,7 @@ final class FrontierV3OwnedProductionAllocation {
         var home = homes.get(index); home.observedTick = level.getGameTime();
         var economy = bindings.economies().get(home.id); var stock = bindings.resources().get(home.id);
         if (economy == null || stock == null || economy.state().isEmpty() || stock.state().isEmpty()
-                || home.delivery != null || home.preparing != null) return;
+                || home.delivery != null) return;
         var economic = economy.state().orElseThrow();
         if (economic.production().map(SettlementProductionPlan::sequence).orElse(0L) > economic.productionAdmitted()) return;
         var household = bindings.activities().get(home.id); if (household == null || household.state().isEmpty()) return;
@@ -159,11 +175,23 @@ final class FrontierV3OwnedProductionAllocation {
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
                         station.canPrepare() ? station.revision() : -1L)).toList(), List.of(input.incoming(), input.shipment()), sourcing.basis(), SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
                 HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()));
+        if (home.preparing != null) {
+            if (home.preparingPurpose == OwnedProductionDemand.Purpose.PORTFOLIO && !basis.same(home.preparedBasis)) {
+                // Cancellation stops this pure invocation after its running phase
+                // returns. The existing owner key keeps the successor serialized.
+                home.preparing.cancel(false); home.preparing = null;
+                home.nextPurpose = OwnedProductionDemand.Purpose.DOMESTIC;
+                home.outcome = "MANDATORY_INPUT_CHANGED"; home.preemptions++;
+            } else {
+                describe(home, economy, !basis.same(home.preparedBasis));
+                return;
+            }
+        }
         // Identical UNKNOWN is retained knowledge, not another runnable search.
         // Material, demand, capacity or market changes admit a fresh invocation.
-        if (basis.same(home.incompleteBasis)) return;
+        if (basis.same(home.incomplete.get(home.nextPurpose))) { describe(home, economy, false); return; }
         if (home.nextPurpose == OwnedProductionDemand.Purpose.DOMESTIC && basis.same(home.acceptedBasis) && level.getGameTime() < home.nextAudit
-                && economic.production().flatMap(economy::productionAssessment).isPresent()) return;
+                && economic.production().flatMap(economy::productionAssessment).isPresent()) { describe(home, economy, false); return; }
         home.preparedBasis = basis;
         var purpose = home.nextPurpose;
         long tick = level.getGameTime();
@@ -183,8 +211,20 @@ final class FrontierV3OwnedProductionAllocation {
                         return Optional.<Prepared>empty();
                     }
                 })).ifPresent(future -> {
+                    home.continuation = continuation; home.invocation++; home.capturedTick = tick;
+                    home.outcome = "PREPARING";
                     home.preparingPurpose = purpose; home.preparing = future; home.nextAudit = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
                 });
+        describe(home, economy, false);
+    }
+    private static void describe(Home home, FrontierV3SecurityOwners.EconomyHandle economy, boolean changed) {
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("invocation", home.invocation); facts.put("purpose", home.preparingPurpose);
+        facts.put("capturedTick", home.capturedTick); facts.put("lastDomesticTick", home.lastDomesticTick);
+        facts.put("active", home.preparing != null); facts.put("mandatoryInputChanged", changed);
+        facts.put("outcome", home.outcome); facts.put("preemptions", home.preemptions); facts.put("rejections", home.rejections);
+        if (home.continuation != null) facts.put("progress", home.continuation.progress());
+        economy.productionPreparation = Collections.unmodifiableMap(facts);
     }
 }

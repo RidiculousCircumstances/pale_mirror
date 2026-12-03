@@ -316,6 +316,7 @@ final class FrontierV3SecurityOwners {
         }
     }
     static final class EconomyHandle {
+        volatile Map<String, Object> productionPreparation = Map.of();
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
         private record Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }

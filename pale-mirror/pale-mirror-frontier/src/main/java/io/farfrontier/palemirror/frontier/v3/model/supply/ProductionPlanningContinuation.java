@@ -15,16 +15,21 @@ public final class ProductionPlanningContinuation {
     private static final Yield YIELD = new Yield();
     private final Map<CpSatProductionPlanning.Query, CpSatProductionPlanning.Calculation> assessments = new HashMap<>();
     private boolean visited, complete;
+    private volatile int visits, unique, finished;
+    private volatile long reused;
+    private volatile String phase = "QUEUED";
+    public record Progress(int visits, int uniqueQueries, int completedQueries, long cacheHits, String phase) { }
+    public Progress progress() { return new Progress(visits, unique, finished, reused, phase); }
 
     /** The supplier must be pure and keep the same captured inputs across visits.
      * At most one previously unfinished CP-SAT phase runs in a visit. */
     public <T> Optional<T> advance(Supplier<T> calculation) {
         if (complete || ACTIVE.get() != null) throw new IllegalStateException("invalid production continuation scope");
-        visited = false;
+        visited = false; visits++;
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());
-            complete = true; assessments.clear();
+            complete = true; phase = "COMPLETE"; assessments.clear();
             return Optional.of(result);
         } catch (Yield ignored) {
             return Optional.empty();
@@ -43,16 +48,18 @@ public final class ProductionPlanningContinuation {
             return calculation.result();
         }
         var calculation = scope.assessments.get(query);
-        if (calculation != null && calculation.complete()) return calculation.result();
+        if (calculation != null && calculation.complete()) { scope.reused++; return calculation.result(); }
         if (scope.visited) throw YIELD;
         scope.visited = true;
         if (calculation == null) {
             // Never evict the replay prefix: eviction could endlessly repeat it.
             if (scope.assessments.size() == MAX_ASSESSMENTS)
                 throw new ProductionPlanningIncomplete("economic invocation exceeded its assessment capacity");
-            calculation = create.get(); scope.assessments.put(query, calculation);
+            calculation = create.get(); scope.assessments.put(query, calculation); scope.unique++;
         }
+        scope.phase = query.requests().getFirst().item() + "/" + calculation.nextPhase();
         if (!calculation.advance()) throw YIELD;
+        scope.finished++;
         return calculation.result();
     }
 }

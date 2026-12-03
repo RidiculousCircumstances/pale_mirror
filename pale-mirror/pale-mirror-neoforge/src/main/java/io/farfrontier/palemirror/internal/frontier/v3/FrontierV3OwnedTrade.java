@@ -386,6 +386,7 @@ final class FrontierV3OwnedTrade {
         var economic = bindings.economies().get(home);
         var production = economic == null ? Optional.<SettlementProductionPlan>empty() : economic.state().flatMap(SettlementEconomyState::production);
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
+        if (economic != null) result.add("productionPreparation", new com.google.gson.Gson().toJsonTree(economic.productionPreparation));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
