@@ -315,3 +315,24 @@ make the previous publication current while compression is pending. The added
 lease regression exercises exactly this ordering. All3 focused checks and the
 packaged JAR pass after using a valid terrain-tile fixture; an initial empty
 fixture failed constructor validation and was corrected (not a product failure).
+
+## Prepare a positive alternative while the original contact is unresolved
+
+The b252 deployment recovered330/0 and published terrain:79completed navigation
+snapshots/84observed columns, no failures or held tickets at the first native
+performance cut. The same seven-string actor nevertheless remained at the same
+point for the bounded five-minute observation. This is a failed handoff outcome,
+not claimed trade recovery. Full-height column-knownness was still false and the
+contact reader had no ready contact.
+
+A second gate forbade even preparing the existing bounded positive approach
+unless the original contact's missing-region set was empty. A fully known column
+at every height is stronger than the positive contact/path required for another
+entry. The body now allows that existing preparation whenever its current answer
+has no usable known contact. This does not certify a negative route or move a
+body: GeographicApproached still requires the existing exact entry, backtrack
+bound, path and current expected travel/authority. A ready original contact is
+checked first; adopted continuation clears both old preparations. Exact missing
+collision/column counts were added to the contact diagnostic. ActorColdTravel
+checks and packaging pass. Native continuation of the pinned cargo is still the
+next discriminator.

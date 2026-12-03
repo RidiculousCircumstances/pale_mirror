@@ -22,7 +22,9 @@ final class FrontierV3GeographicBodyLanding {
     private Map<String, Object> facts = Map.of();
     String diagnostic() { return diagnostic; }
     Map<String, Object> details() { return facts; }
-    boolean blocked() { return currentResult && result != null && result.contact().isEmpty() && result.missing().isEmpty(); }
+    /** No usable positive contact is enough to prepare another positive entry.
+     * It does not prove that unknown parts of this column are impassable. */
+    boolean unresolved() { return currentResult && result != null && result.contact().isEmpty(); }
     Optional<NavigationContact> read(FrontierV3ResidentEnvironment environment, ScheduledExecutionOwner settlement, ActorBodyOwnerState state, Runnable ready) {
         currentResult = false;
         var travel = state.travel().orElseThrow();
@@ -87,6 +89,7 @@ final class FrontierV3GeographicBodyLanding {
                                 .map(cell -> Map.<String, Object>of("dry", cell.dry(), "supportSafe", cell.supportSafe(), "boxes", cell.shape().boxes().size(),
                                         "block", cell.observedState().map(Object::toString).orElse("unlabelled"))).orElse(Map.of());
                         return Optional.of(new Step(contact, Set.copyOf(missing), Set.copyOf(missingCells), Map.of("point", point, "profile", profile,
+                                "missingCollisionCells", missingCells.size(), "missingColumns", missing.size(),
                                 "footprintColumns", List.copyOf(columns), "candidateContacts", contacts.size(), "pointCell", pointCell), revision, proof));
                     }).ifPresent(future -> { preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }

@@ -140,7 +140,7 @@ final class FrontierV3OwnedBodyTravel {
         facts.put("lastGeometryChanges", lastGeometryChanges);
         if (!lastGeographicSelection.isEmpty()) facts.put("geographicSelection", lastGeographicSelection);
         if (!landing.details().isEmpty()) facts.put("landing", landing.details());
-        if (landing.blocked()) facts.put("geographicApproach", approachRecovery.diagnostic());
+        if (landing.unresolved()) facts.put("geographicApproach", approachRecovery.diagnostic());
         if (preparation != null) {
             facts.put("preparationDone", preparation.isDone());
             facts.put("preparationAgeMillis", Math.max(0, System.nanoTime() - preparationStartedNanos) / 1_000_000);
@@ -422,7 +422,7 @@ final class FrontierV3OwnedBodyTravel {
             confirmation.change(command("geographic-landing", state.sequence()), new ActorBodyOwnerEvent.GeographicLanded(travel, contact.orElseThrow()));
             geographicContinuation.clear(); landing.clear(); gate = "CONFIRMING_GEOGRAPHIC_CONTACT"; return true;
         }
-        if (landing.blocked()) {
+        if (landing.unresolved()) {
             var approach = approachRecovery.read(environment, calculationOwner, state, ready);
             if (approach.isPresent()) {
                 var prepared = approach.orElseThrow();
