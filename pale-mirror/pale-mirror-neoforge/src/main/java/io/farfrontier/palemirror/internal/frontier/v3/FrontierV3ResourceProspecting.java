@@ -26,6 +26,8 @@ final class FrontierV3ResourceProspecting {
     static final class Columns {
         private final WorldBounds bounds;
         private final BlockPosition origin;
+        record Progress(int radius, int index, long observations) { }
+        private final int initialRadius;
         private final int increment;
         private final int maximumRadius;
         private int radius;
@@ -50,10 +52,28 @@ final class FrontierV3ResourceProspecting {
             this.bounds = bounds;
             this.origin = origin;
             this.increment = increment;
+            this.initialRadius = radius;
             this.radius = radius;
             maximumRadius = Math.max(Math.max(origin.x() - bounds.minX(), bounds.maxXExclusive() - 1 - origin.x()),
                     Math.max(origin.z() - bounds.minZ(), bounds.maxZExclusive() - 1 - origin.z()));
             pending = List.copyOf(initial);
+        }
+
+        Progress progress() { return new Progress(radius, index, observations); }
+
+        void resume(Progress saved) {
+            if (saved.index() < 0 || saved.observations() < 0 || saved.radius() < initialRadius) return;
+            if (saved.radius() > initialRadius) {
+                if (saved.radius() > maximumRadius || saved.radius() != maximumRadius
+                        && (saved.radius() - initialRadius) % increment != 0) return;
+                int previous = initialRadius + ((saved.radius() - initialRadius - 1) / increment) * increment;
+                var ring = annulus(previous, saved.radius());
+                if (saved.index() > ring.size()) return;
+                pending = ring;
+                radius = saved.radius();
+            } else if (saved.index() > pending.size()) return;
+            index = saved.index();
+            observations = saved.observations();
         }
 
         Optional<Region> current() {
@@ -107,13 +127,16 @@ final class FrontierV3ResourceProspecting {
         private final FrontierBootstrap bootstrap;
         private final Map<String, Columns> searches = new HashMap<>();
         private final ImmutableInputView<List<SiteUseState.Area>> knownParcels = new ImmutableInputView<>();
-        private List<Columns> activeSearches = List.of();
+        private final FrontierV3ProspectingProgress progress;
+        private Map<String, Columns> activeSearches = Map.of();
+        private SiteUseState.Kind activeKind;
         private Region requestedRegion;
         private long next;
         private CompletableFuture<FrontierV3NavigationTerrain.Prospect> loading;
         private CompletableFuture<PersistentLandUse.Receipt> saving;
 
-        Survey(FrontierBootstrap bootstrap, SubjectId home) {
+        Survey(FrontierBootstrap bootstrap, SubjectId home, FrontierV3ProspectingProgress progress) {
+            this.progress = progress;
             this.home = home;
             this.bootstrap = bootstrap;
         }
@@ -123,16 +146,20 @@ final class FrontierV3ResourceProspecting {
         void request(Set<String> interests, SiteUseState.Kind kind, LandUseOwnerState known, long tick,
                 FrontierV3ResidentEnvironment environment, Runnable ready) {
             if (busy() || tick < next || bootstrap.ruleset().genesis().natural().isEmpty()) return;
-            var active = new ArrayList<Columns>();
+            var active = new HashMap<String, Columns>();
             Columns leastSurveyed = null;
             for (String interest : new TreeSet<>(interests)) {
-                var cursor = searches.computeIfAbsent(interest, unused -> new Columns(bootstrap,
-                        io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home)));
+                var cursor = searches.computeIfAbsent(interest, unused -> {
+                    var created = new Columns(bootstrap,
+                            io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateSupport.settlement(bootstrap, home));
+                    progress.read(home, kind, interest).ifPresent(created::resume);
+                    return created;
+                });
                 // After a restart the cursor starts at home, but the land owner's observations survive.
                 // Both the captured tile and this town's prior discovery of the whole parcel are needed.
                 // Bound replay even when most of the annulus has already been observed.
                 if (cursor.nextUnknown(region -> alreadySurveyed(known, kind, region), 8).isEmpty()) continue;
-                active.add(cursor);
+                active.put(interest, cursor);
                 if (leastSurveyed == null || cursor.observations < leastSurveyed.observations) leastSurveyed = cursor;
             }
             if (leastSurveyed == null) return;
@@ -140,7 +167,9 @@ final class FrontierV3ResourceProspecting {
             var request = environment.prospect(selected, true);
             if (request.isEmpty()) return;
             requestedRegion = selected;
-            activeSearches = active.stream().filter(cursor -> cursor.current().orElseThrow().equals(selected)).toList();
+            active.values().removeIf(cursor -> !cursor.current().orElseThrow().equals(selected));
+            activeSearches = active;
+            activeKind = kind;
             next = tick + environment.geometry().bootstrap().ruleset().cadence().strategicReviewInterval();
             loading = request.orElseThrow();
             loading.whenComplete((value, failure) -> ready.run());
@@ -189,8 +218,11 @@ final class FrontierV3ResourceProspecting {
             return local.stream().anyMatch(area -> area.extent().contains(min) && area.extent().contains(max));
         }
         private void observed() {
-            for (var cursor : activeSearches) cursor.observed(requestedRegion);
-            activeSearches = List.of();
+            activeSearches.forEach((interest, cursor) -> {
+                cursor.observed(requestedRegion);
+                progress.record(home, activeKind, interest, cursor.progress());
+            });
+            activeSearches = Map.of();
         }
     }
 

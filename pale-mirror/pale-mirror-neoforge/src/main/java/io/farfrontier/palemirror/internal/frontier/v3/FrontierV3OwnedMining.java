@@ -129,7 +129,7 @@ final class FrontierV3OwnedMining {
             if (selected.isEmpty()) {
                 var selection = task.cursor.selection;
                 if (selection.gate().equals("PROSPECTS_EXHAUSTED") && !selection.wanted().isEmpty()) {
-                    var survey = prospect == null ? new FrontierV3ResourceProspecting.Survey(bootstrap, id) : prospect.survey();
+                    var survey = prospect == null ? new FrontierV3ResourceProspecting.Survey(bootstrap, id, FrontierV3ProspectingProgress.get(level)) : prospect.survey();
                     if (!survey.busy()) {
                         prospects.put(id, new Prospecting(survey, selection.wanted()));
                         survey.request(selection.wanted(), SiteUseState.Kind.EXTRACTION, land.state().orElseThrow(), tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));

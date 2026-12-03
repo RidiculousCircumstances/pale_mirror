@@ -8,6 +8,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResourceProspectingTest {
+    @Test void worldSaveResumesTheLastConfirmedRingWithoutSkippingAnUnansweredSurvey() {
+        var bounds = new WorldBounds(-65, -65, 133, 133);
+        var start = new BlockPosition(0, 64, 0);
+        var home = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:1");
+        var kind = io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION;
+        var cursor = new FrontierV3ResourceProspecting.Columns(bounds, start, 0, 32, List.of(new Region(0, 0)));
+        var save = new FrontierV3ProspectingProgress(new net.minecraft.nbt.CompoundTag());
+        do {
+            cursor.observed(cursor.current().orElseThrow());
+        } while (cursor.progress().radius() < 64);
+        save.record(home, kind, "minecraft:coal", cursor.progress());
+        var restored = new FrontierV3ProspectingProgress(save.save(new net.minecraft.nbt.CompoundTag(), null).getCompound("owners"));
+        assertTrue(restored.read(home, kind, "minecraft:raw_iron").isEmpty());
+        var fresh = new FrontierV3ResourceProspecting.Columns(bounds, start, 0, 32, List.of(new Region(0, 0)));
+        fresh.resume(restored.read(home, kind, "minecraft:coal").orElseThrow());
+        do {
+            assertEquals(cursor.current(), fresh.current());
+            cursor.observed(cursor.current().orElseThrow());
+            fresh.observed(fresh.current().orElseThrow());
+        } while (cursor.current().isPresent());
+        assertTrue(fresh.current().isEmpty());
+    }
+
     @Test void resumedSurveyCrossesRecordedColumnsInSlicesAndRetriesTheFirstUnconfirmedOne() {
         var previous = List.of(new Region(0, 0), new Region(1, 0), new Region(2, 0));
         var unknown = new Region(3, 0);

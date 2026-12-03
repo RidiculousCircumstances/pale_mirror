@@ -130,7 +130,7 @@ final class FrontierV3OwnedCultivation {
                 var advice = task.result.observation();
                 if (advice.missingOutput() > 0 && advice.newCellLimit() > 0
                         && Set.of("NO_REGISTERED_PARCEL_IN_RANGE", "NO_REACHABLE_CELLS_FOUND").contains(advice.outcome()))
-                    surveys.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Survey(bootstrap, key))
+                    surveys.computeIfAbsent(id, key -> new FrontierV3ResourceProspecting.Survey(bootstrap, key, FrontierV3ProspectingProgress.get(level)))
                             .request(Set.of("arable"), io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,
                                     land.state().orElseThrow(), level.getGameTime(), environment, () -> bindings.signalEconomicReady(home.owner, ready));
                 tasks.remove(id);
