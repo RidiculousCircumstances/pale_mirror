@@ -20,8 +20,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 /** Spatial eligibility shared by economic native surveys and their readback scope. */
 final class FrontierV3ResourceProspecting {
     private FrontierV3ResourceProspecting() { }
-    /** Demand-owned survey order. A rejected/failed request keeps its current
-     * column; a successful observation advances into a new finite annulus. */
+    /** Demand-owned survey order. An unavailable request keeps its current
+     * column; a completed observation advances into a new finite annulus. */
     static final class Columns {
         private final WorldBounds bounds;
         private final BlockPosition origin;
@@ -140,7 +140,10 @@ final class FrontierV3ResourceProspecting {
                 if (pending.isCompletedExceptionally()) return false;
                 var receipt = pending.join();
                 land.published(new PersistentLandUse.Projection(receipt.state().rights().revision(), receipt.state()));
-                if (receipt.accepted()) observed();
+                // The land owner has evaluated this observation. A definite refusal (for
+                // example a competing parcel or oversized tile) must not pin the survey
+                // cursor. Only a missing reply retries the same column.
+                observed();
                 return receipt.accepted();
             }
             if (loading == null || !loading.isDone()) return false;

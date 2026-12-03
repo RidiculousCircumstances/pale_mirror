@@ -804,8 +804,8 @@ final class FrontierV3SecurityOwners {
     static Behavior<Command> create(WorldRegistration registration, FrontierBootstrap bootstrap,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
             EconomicLedger initialFinance, Map<SubjectId, ResidentNutrition> initialNutrition, Rules rules, Runnable ready,
-            ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
-        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment, stock, initialFinance, initialNutrition, rules, ready, residentDirectory));
+            ActorRef<FrontierV3ResidentOwners.Command> residentDirectory, java.nio.file.Path surveyDirectory) {
+        return Behaviors.setup(context -> new Directory(context, registration, bootstrap, residents, equipment, stock, initialFinance, initialNutrition, rules, ready, residentDirectory, surveyDirectory));
     }
     private static final class Directory extends AbstractBehavior<Command> {
         private final UUID incarnation;
@@ -883,7 +883,7 @@ final class FrontierV3SecurityOwners {
         Directory(ActorContext<Command> context, WorldRegistration registration, FrontierBootstrap bootstrap,
                 Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock,
             EconomicLedger initialFinance, Map<SubjectId, ResidentNutrition> initialNutrition, Rules rules, Runnable ready,
-            ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
+            ActorRef<FrontierV3ResidentOwners.Command> residentDirectory, java.nio.file.Path surveyDirectory) {
             super(context); this.initialNutrition = Map.copyOf(initialNutrition); this.registration=Objects.requireNonNull(registration);this.incarnation=registration.incarnation();
             if(!registration.owner().world().equals(bootstrap.worldId()))throw new IllegalArgumentException("resource directory belongs to another registered world");
             this.bootstrap = bootstrap; this.residents = Map.copyOf(residents);
@@ -921,6 +921,7 @@ final class FrontierV3SecurityOwners {
                 var rights = io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan.initial(bootstrap, new ResourceSiteState(Map.of(), Map.of(), Map.of()),
                         io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState.empty());
                 var actor = context.spawn(PersistentLandUse.create(incarnation, new LandUseOwnerState(owner, rights), bootstrap,
+                        new io.farfrontier.palemirror.frontier.v3.persistence.LandSurveyArchive(surveyDirectory),
                         context.messageAdapter(PersistentLandUse.Projection.class, LandPublished::new)), "land-use");
                 land = new LandHandle(owner, actor); getContext().watchWith(actor, new Stopped(owner)); bindings.land = land;
             } else land = null;

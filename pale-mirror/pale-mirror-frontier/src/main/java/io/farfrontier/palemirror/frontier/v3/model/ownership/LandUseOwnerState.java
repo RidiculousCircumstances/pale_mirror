@@ -8,13 +8,12 @@ import java.util.*;
 
 /** Shared nominal land rights; neither household copies nor a global economy round grant land. */
 public record LandUseOwnerState(CanonicalOwnerId owner, SiteUseState rights, Map<Region, SurveyedTerrain> surveys) {
-    public static final int MAX_EXTRA_SURVEYS = 192;
     public LandUseOwnerState(CanonicalOwnerId owner, SiteUseState rights) {
         this(owner, rights, Map.of());
     }
     public LandUseOwnerState {
         Objects.requireNonNull(owner); Objects.requireNonNull(rights); surveys = Map.copyOf(surveys);
-        if (surveys.size() > MAX_EXTRA_SURVEYS || surveys.entrySet().stream().anyMatch(entry ->
+        if (surveys.size() > SurveyedTerrain.MAX_TILES || surveys.entrySet().stream().anyMatch(entry ->
                 entry.getValue().tiles().size() != 1 || !entry.getValue().tiles().containsKey(entry.getKey())))
             throw new IllegalArgumentException("invalid surveyed land catalogue");
         if (owner.kind() != CanonicalOwnerId.Kind.LAND_USE) throw new IllegalArgumentException("foreign land authority");
@@ -45,7 +44,7 @@ public record LandUseOwnerState(CanonicalOwnerId owner, SiteUseState rights, Map
                 var tile = terrain.orElseThrow();
                 var region = tile.tiles().keySet().iterator().next();
                 if (!atlas.containsKey(region)) {
-                    if (atlas.size() >= MAX_EXTRA_SURVEYS) throw new IllegalArgumentException("survey catalogue is full");
+                    if (atlas.size() >= SurveyedTerrain.MAX_TILES) throw new IllegalArgumentException("survey catalogue is full");
                     atlas = new HashMap<>(atlas);
                     atlas.put(region, tile);
                     if (next == state.rights) next = next.reviseSurvey();

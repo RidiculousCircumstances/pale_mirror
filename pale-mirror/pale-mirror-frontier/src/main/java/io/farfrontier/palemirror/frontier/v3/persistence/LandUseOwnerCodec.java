@@ -10,8 +10,9 @@ import java.util.*;
 
 /** Reuses the declared geography codec; events contain only one bounded admission. */
 public final class LandUseOwnerCodec {
-    private static final int FORMAT = 1, DISCOVERY_FORMAT = 2;
-    private static final int MAX_BYTES = 16 * 1024 * 1024, MAX_TERRAIN_TILE_BYTES = 48 * 1024;
+    private static final int FORMAT = 1, DISCOVERY_FORMAT = 2, ATLAS_SNAPSHOT = 3;
+    private static final int MAX_BYTES = 16 * 1024 * 1024;
+    static final int MAX_TERRAIN_TILE_BYTES = 48 * 1024;
     private LandUseOwnerCodec() { }
     public static byte[] snapshot(LandUseOwnerState state) {
         return write(out -> {
@@ -27,12 +28,47 @@ public final class LandUseOwnerCodec {
         return read(bytes, in -> {
             var owner = ResidentAuthorityCodec.owner(in);
             var rights = SiteUseStateCodec.read(in);
-            int count = in.available() == 0 ? 0 : UnitGroupStateCodec.count(in, LandUseOwnerState.MAX_EXTRA_SURVEYS);
+            int count = in.available() == 0 ? 0 : UnitGroupStateCodec.count(in, SurveyedTerrain.MAX_TILES);
             var surveys = new HashMap<Region, SurveyedTerrain>();
             for (int i = 0; i < count; i++) {
                 var tile = readTerrain(in);
                 if (tile.tiles().size() != 1 || surveys.putIfAbsent(tile.tiles().keySet().iterator().next(), tile) != null)
                     throw new IOException("duplicate surveyed tile");
+            }
+            return new LandUseOwnerState(owner, rights, surveys);
+        });
+    }
+    /** The world checkpoint captures immutable terrain files and the PostgreSQL snapshot together. */
+    public static byte[] snapshot(LandUseOwnerState state, LandSurveyArchive archive) {
+        return write(ATLAS_SNAPSHOT, out -> {
+            ResidentAuthorityCodec.owner(out, state.owner());
+            SiteUseStateCodec.write(out, state.rights());
+            out.writeInt(state.surveys().size());
+            for (var entry : state.surveys().entrySet().stream().sorted(Map.Entry.comparingByKey(
+                    Comparator.comparingInt(Region::x).thenComparingInt(Region::z))).toList()) {
+                var tile = entry.getValue();
+                archive.store(tile);
+                out.writeInt(entry.getKey().x());
+                out.writeInt(entry.getKey().z());
+                out.write(HexFormat.of().parseHex(tile.sha256()));
+            }
+        });
+    }
+    public static LandUseOwnerState snapshot(byte[] bytes, LandSurveyArchive archive) {
+        if (bytes.length > 0 && bytes[0] == FORMAT) return snapshot(bytes);
+        return readPayload(bytes, in -> {
+            if (in.readUnsignedByte() != ATLAS_SNAPSHOT) throw new IOException("unknown land snapshot format");
+            var owner = ResidentAuthorityCodec.owner(in);
+            var rights = SiteUseStateCodec.read(in);
+            int count = UnitGroupStateCodec.count(in, SurveyedTerrain.MAX_TILES);
+            if (in.available() != count * 40) throw new IOException("invalid surveyed terrain index");
+            var surveys = new HashMap<Region, SurveyedTerrain>();
+            for (int i = 0; i < count; i++) {
+                var region = new Region(in.readInt(), in.readInt());
+                String hash = HexFormat.of().formatHex(in.readNBytes(32));
+                var tile = archive.load(hash);
+                if (!tile.tiles().containsKey(region) || surveys.putIfAbsent(region, tile) != null)
+                    throw new IOException("duplicate or misplaced surveyed terrain");
             }
             return new LandUseOwnerState(owner, rights, surveys);
         });

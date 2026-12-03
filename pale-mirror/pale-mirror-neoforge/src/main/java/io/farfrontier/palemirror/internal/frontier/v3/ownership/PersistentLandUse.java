@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
 import io.farfrontier.palemirror.frontier.v3.model.Settlement;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.persistence.LandUseOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.LandSurveyArchive;
 import java.time.Duration;
 import java.util.*;
 import org.apache.pekko.actor.typed.*;
@@ -22,15 +23,16 @@ public final class PersistentLandUse extends EventSourcedBehavior<PersistentLand
     public record Projection(long sequence, LandUseOwnerState state) { }
     private final LandUseOwnerState initial;
     private final FrontierBootstrap bootstrap;
+    private final LandSurveyArchive archive;
     private final Set<SubjectId> settlements;
     private final ActorRef<Projection> publications;
-    public static Behavior<Command> create(UUID incarnation, LandUseOwnerState initial, FrontierBootstrap bootstrap, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentLandUse(incarnation, initial, bootstrap, publications));
+    public static Behavior<Command> create(UUID incarnation, LandUseOwnerState initial, FrontierBootstrap bootstrap, LandSurveyArchive archive, ActorRef<Projection> publications) {
+        return Behaviors.setup(context -> new PersistentLandUse(incarnation, initial, bootstrap, archive, publications));
     }
-    private PersistentLandUse(UUID incarnation, LandUseOwnerState initial, FrontierBootstrap bootstrap, ActorRef<Projection> publications) {
+    private PersistentLandUse(UUID incarnation, LandUseOwnerState initial, FrontierBootstrap bootstrap, LandSurveyArchive archive, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.LAND), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.initial = initial; this.publications = publications;
-        this.bootstrap = bootstrap;
+        this.bootstrap = bootstrap; this.archive = archive;
         settlements = bootstrap.settlements().stream().map(Settlement::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     @Override public LandUseOwnerState emptyState() { return initial; }
@@ -81,8 +83,8 @@ public final class PersistentLandUse extends EventSourcedBehavior<PersistentLand
     }
     @Override public SnapshotAdapter<LandUseOwnerState> snapshotAdapter() {
         return new SnapshotAdapter<>() {
-            public Object toJournal(LandUseOwnerState state) { return LandUseOwnerCodec.snapshot(state); }
-            public LandUseOwnerState fromJournal(Object bytes) { return LandUseOwnerCodec.snapshot((byte[]) bytes); }
+            public Object toJournal(LandUseOwnerState state) { return LandUseOwnerCodec.snapshot(state, archive); }
+            public LandUseOwnerState fromJournal(Object bytes) { return LandUseOwnerCodec.snapshot((byte[]) bytes, archive); }
         };
     }
 }

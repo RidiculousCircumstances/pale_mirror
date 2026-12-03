@@ -163,6 +163,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             throw new IllegalArgumentException("persistent host must load stored snapshots after event retention");
         database = config.getString("pekko.persistence.r2dbc.connection-factory.database");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
+        var surveyDirectory = level.getServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                .resolve("frontier-v3").resolve("economic-surveys");
         var root = Behaviors.<Command>setup(context -> {
             var pendingEquipment=new HashMap<CanonicalOwnerId,PendingEquipment>();
             var equipmentReplies=context.messageAdapter(FrontierV3SecurityOwners.CreationReceipt.class,EquipmentDelivered::new);
@@ -178,7 +180,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             }).onMessage(OpenSecurity.class, open -> {
                 if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
                 var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment, declaredStock, finance, initialNutrition, open.rules(), () -> ready.run(),
-                        context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
+                        context.getChild("residents").orElseThrow().unsafeUpcast(), surveyDirectory.resolve(command.declaration().incarnation().toString())), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(AdmitEquipment.class,admit->{
                 if(!admit.declaration().world().equals(command.declaration()))throw new IllegalArgumentException("equipment creation belongs to another world registration");

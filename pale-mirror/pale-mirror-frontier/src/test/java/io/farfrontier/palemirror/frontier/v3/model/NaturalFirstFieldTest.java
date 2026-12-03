@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.persistence.LandUseOwnerCodec;
+import io.farfrontier.palemirror.frontier.v3.persistence.LandSurveyArchive;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.LandUseOwnerState;
 import io.farfrontier.palemirror.frontier.v3.worldgen.*;
@@ -214,6 +215,34 @@ class NaturalFirstFieldTest {
             assertTrue(NativeMineralProspects.supplemented(bootstrap, rights, home, Set.of(output), recovered.surveys()).next()
                     .stream().anyMatch(prospect -> mine.extent().contains(prospect.source())));
         }
+    }
+    @Test void surveyOfAdditionalTownsSurvivesRecoveryBeyondFormerSharedLimit(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        var start = world(new SurfaceClimate("test:plain", 700, 700, true, false));
+        var bootstrap = start.bootstrap();
+        var data = bootstrap.terrain().surveyedTerrain().orElseThrow().data();
+        var tile = data.tiles().values().iterator().next();
+        var land = new LandUseOwnerState(new CanonicalOwnerId(bootstrap.worldId(),
+                CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")), new SiteUseState(0, Map.of(), Map.of()));
+        for (int index = 0; index < 194; index++) {
+            var region = new Region(index, 0);
+            int x = index * 16;
+            var home = bootstrap.settlements().get(index % 2).id();
+            var terrain = new SurveyedTerrain(data.minY(), data.maxY(), data.palette(), data.climates(), Map.of(region, tile));
+            var kind = index % 2 == 0 ? SiteUseState.Kind.CULTIVATION : SiteUseState.Kind.EXTRACTION;
+            var area = new SiteUseState.Area(new SubjectId("land:sample-" + index), kind,
+                    new BlockVolume(new BlockPosition(x, data.minY(), 0), new BlockPosition(x + 15, data.maxY() - 1, 15)), Set.of(home));
+            land = new LandUseOwnerState.Discover(home, area, Optional.of(terrain)).apply(land);
+            if (index == 0) land = new LandUseOwnerState.Admit(home, Map.of(
+                    new SiteUseState.Operation(kind, new SubjectId("field:first")), Set.of(area.id()))).apply(land);
+        }
+        var archive = new LandSurveyArchive(directory);
+        byte[] checkpoint = LandUseOwnerCodec.snapshot(land, archive);
+        var resumed = LandUseOwnerCodec.snapshot(checkpoint, new LandSurveyArchive(directory));
+        assertEquals(land, resumed);
+        var lost = resumed.surveys().get(new Region(193, 0));
+        java.nio.file.Files.delete(directory.resolve(lost.sha256()));
+        assertThrows(IllegalArgumentException.class, () -> LandUseOwnerCodec.snapshot(checkpoint, new LandSurveyArchive(directory)));
     }
     @Test void nativeForestKnowledgeDoesNotGrantLandAndSelectionRetainsAnExclusiveRecoverableRight() {
         var initial=world(new SurfaceClimate("test:plain",700,700,true,false));
