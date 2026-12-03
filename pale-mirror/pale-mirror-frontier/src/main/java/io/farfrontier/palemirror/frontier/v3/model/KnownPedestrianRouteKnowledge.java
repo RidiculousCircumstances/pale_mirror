@@ -116,11 +116,12 @@ public final class KnownPedestrianRouteKnowledge {
         settlement.structures().stream().filter(facility -> FrontierTraversalPlan.facilityPort(facility).isPresent())
                 .forEach(facility -> passages.add(new SettlementPassage(home, new Passage(facility, Passage.Reach.PUBLIC_ACCESS))));
         passages.addAll(additional);
-        return passages.isEmpty() ? forFrontier(state) : forJourney(state, passages.stream().distinct().toList());
+        return forJourney(state, passages);
     }
 
     /** Cross-settlement tasks declare their authorized ports, not their own obstacle rules. */
     public static KnownPedestrianRouteKnowledge forJourney(FrontierWorldState state, List<SettlementPassage> passages) {
+        if (passages.isEmpty()) return forFrontier(state);
         var sites = KnownSiteGeometry.forState(state);
         return forJourneyPrepared(state, passages, sites);
     }
@@ -130,7 +131,7 @@ public final class KnownPedestrianRouteKnowledge {
         // Storage declares its enclosing facility, not a new passage per chest.
         // Apply the facility bound to distinct declarations before retaining a cache key.
         passages = List.copyOf(passages).stream().distinct().toList();
-        if (passages.isEmpty() || passages.size() > SettlementLayout.MAX_PLOTS * 2)
+        if (passages.size() > SettlementLayout.MAX_PLOTS * 2)
             throw new IllegalArgumentException("journey needs bounded declared facility passages");
         refresh(state, sites);
         JourneyKey key = new JourneyKey(Set.copyOf(passages));

@@ -9,6 +9,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownPedestrianGeometryScopesTest {
+    @Test void provisioningInTheOpenUsesOrdinaryTerrainAccess() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:outdoor-provisions"), 139L,
+                FrontierRulesets.installed("frontier-v3-leisure-seats-r37")));
+        var home = state.bootstrap().settlements().getFirst();
+        var outside = new SurfaceAnchor(home.anchor().offset(400, 0, 400));
+        var permissions = PedestrianLocalDeparture.interiorPassages(state, home.id(), outside);
+        assertTrue(permissions.isEmpty());
+        assertEquals(KnownPedestrianRouteKnowledge.forFrontier(state).geometry().version(),
+                KnownPedestrianRouteKnowledge.forJourney(state, permissions).geometry().version());
+    }
+
     @Test void immutableBuildingGeometryKeepsItsLineageWhenPreparationChangesWorkers() throws Exception {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:worker-geometry-lineage"), 139L,

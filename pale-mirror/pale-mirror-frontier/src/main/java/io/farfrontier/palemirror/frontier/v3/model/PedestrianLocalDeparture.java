@@ -75,9 +75,7 @@ public final class PedestrianLocalDeparture {
 
     private static KnownPedestrianRouteKnowledge journey(FrontierWorldState state,
             List<KnownPedestrianRouteKnowledge.SettlementPassage> passages) {
-        var declarations = passages.stream().distinct().toList();
-        return declarations.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(state)
-                : KnownPedestrianRouteKnowledge.forJourney(state, declarations);
+        return KnownPedestrianRouteKnowledge.forJourney(state, passages);
     }
 
     public static boolean publicPosition(FrontierWorldState state, SurfaceAnchor surface) {
