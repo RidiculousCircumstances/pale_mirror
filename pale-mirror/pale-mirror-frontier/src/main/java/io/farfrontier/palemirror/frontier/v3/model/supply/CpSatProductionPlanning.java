@@ -59,6 +59,11 @@ final class CpSatProductionPlanning {
         long finite = Math.addExact(maximumDate, totalDuration);
         for (var g : goals) if (g.deadline() != Long.MAX_VALUE) finite = Math.max(finite, g.deadline());
         if (request.deadline() != Long.MAX_VALUE) finite = Math.max(finite, request.deadline());
+        // When every obligation is dated, later work is irrelevant to this
+        // solve. Do not give all time variables the sum of every maximum recipe
+        // duration (potentially years) for a one-day production question.
+        if (roots.stream().allMatch(goal -> goal.deadline() != Long.MAX_VALUE))
+            finite = roots.stream().mapToLong(ProductionChainAllocation.Goal::deadline).max().orElse(0);
         horizon = Math.max(1, Math.min(finite, Long.MAX_VALUE / 1024));
         basis.stock().forEach((item, amount) -> {
             if (amount > 0) sources.add(new Source(item, model.newConstant(amount), amount, model.newConstant(0), null, null, false, true));
@@ -268,6 +273,15 @@ final class CpSatProductionPlanning {
         long branches, conflicts;
         double objective, bound;
     }
+    @jdk.jfr.Name("io.farfrontier.palemirror.ProductionPlanProblem")
+    @jdk.jfr.Label("One incomplete production model")
+    @jdk.jfr.Category("Pale Mirror")
+    @jdk.jfr.Enabled(false)
+    static final class ProblemEvent extends jdk.jfr.Event {
+        String phase, protobufBase64;
+        int variables, constraints;
+    }
+    private static final java.util.concurrent.atomic.AtomicBoolean problemCaptured = new java.util.concurrent.atomic.AtomicBoolean();
     private static CpSolverStatus run(CpSolver solver, CpModel model, String phase) {
         var event = new SolveEvent(); event.phase = phase;
         event.variables = model.getBuilder().getVariablesCount(); event.constraints = model.getBuilder().getConstraintsCount();
@@ -275,6 +289,17 @@ final class CpSatProductionPlanning {
         var status = solver.solve(model);
         event.status = status.name(); event.branches = solver.numBranches(); event.conflicts = solver.numConflicts();
         event.objective = solver.objectiveValue(); event.bound = solver.bestObjectiveBound(); event.commit();
+        var problem = new ProblemEvent();
+        if (!problem.isEnabled()) problemCaptured.set(false);
+        else if (status == CpSolverStatus.UNKNOWN && problemCaptured.compareAndSet(false, true)) {
+            byte[] bytes = model.getBuilder().build().toByteArray();
+            if (bytes.length <= 2 * 1024 * 1024) {
+                problem.phase = phase; problem.variables = event.variables; problem.constraints = event.constraints;
+                problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.commit();
+                System.getLogger("io.farfrontier.palemirror.ProductionOptimization").log(System.Logger.Level.INFO,
+                        "PMV3_PRODUCTION_MODEL_CAPTURED phase={0} variables={1} constraints={2}", phase, event.variables, event.constraints);
+            }
+        }
         return status;
     }
     private static CpSolver solver() {
@@ -298,7 +323,7 @@ final class CpSatProductionPlanning {
         if (!request.fresh()) possible = Math.addExact(possible, arrivals.getOrDefault(request.item(), List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         for (var p : processes) if (p.product().equals(request.item()) && request.allowed().contains(p.id()))
             possible = Math.addExact(possible, Math.multiplyExact(p.maximumBatches(), p.outputPerBatch()));
-        var quantity = integer(Math.min(request.quantity(), possible), "requested");
+        var quantity = integer(Math.min(request.quantity(), possible), "requested:" + request.item());
         var ready = integer(Math.min(request.deadline(), horizon), "requested-ready");
         var need = new Need(request.item(), quantity, Math.min(request.quantity(), possible), ready, null, null, false, request.allowed(), request.fresh(), true);
         needs.add(need); return new Root(request, quantity, ready, need, priority);

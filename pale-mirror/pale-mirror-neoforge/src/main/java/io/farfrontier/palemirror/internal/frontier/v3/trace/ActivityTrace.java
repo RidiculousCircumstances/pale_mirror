@@ -63,6 +63,7 @@ public final class ActivityTrace {
             recording.setName("Pale Mirror activities " + id);
             recording.enable(Point.class).withoutStackTrace(); recording.enable("jdk.DataLoss");
             recording.enable("io.farfrontier.palemirror.ProductionPlanSolve").withoutStackTrace();
+            recording.enable("io.farfrontier.palemirror.ProductionPlanProblem").withoutStackTrace();
             recording.setToDisk(true); recording.setMaxAge(age); recording.setMaxSize(bytes);
             try { recording.setDestination(destination); recording.setDumpOnExit(true); }
             catch (IOException failure) { recording.close(); throw failure; }
