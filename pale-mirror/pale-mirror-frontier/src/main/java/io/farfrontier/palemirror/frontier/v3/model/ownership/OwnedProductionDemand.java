@@ -83,8 +83,12 @@ public final class OwnedProductionDemand {
         public Workplace { materials = Map.copyOf(materials); fuels = Map.copyOf(fuels); }
     }
     /** Immutable proposal definition, without the captured ledger, actors or world geometry. */
-    public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses) {
-        public Definition { sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses); }
+    public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
+            List<SupplyPlanner.Process> processes, Map<String, Long> costs) {
+        public Definition {
+            sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
+            processes = List.copyOf(processes); costs = Map.copyOf(costs);
+        }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -202,6 +206,11 @@ public final class OwnedProductionDemand {
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
             Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
             OptionalLong portfolioReceivables, Purpose purpose) {
+        this(input, market, externalIncoming, accepted, timed, exports, portfolioReceivables, purpose, Optional.empty());
+    }
+    private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
+            Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
+            OptionalLong portfolioReceivables, Purpose purpose, Optional<Definition> compiled) {
         this.purpose = Objects.requireNonNull(purpose);
         this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
@@ -221,6 +230,16 @@ public final class OwnedProductionDemand {
                 .filter(value -> input.workers().stream().anyMatch(worker -> worker.capability(HumanCapability.INDUSTRY) > 0))
                 .filter(value -> input.stations().stream().anyMatch(station -> station.station().maintenanceSlot().isPresent()
                     && supports(input.rules().production(), station.station(), value))).sorted(Comparator.comparing(value -> value.id().value())).toList();
+        if (compiled.isPresent()) {
+            // Admission updates stock and obligations, not the chosen recipe
+            // definition or its source valuation. Do not rebuild reachability,
+            // ingredient alternatives and all-product costs on the native lane.
+            var definition = compiled.orElseThrow();
+            processes = definition.processes(); valuationProcesses = processes;
+            valuations = List.of(); costs = definition.costs();
+            sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
+            return;
+        }
         var baseline = recipes.stream().map(value -> process(value, ProductionRecipeInputs.select(value, kind -> references.get(kind)))).toList();
         var candidates = new ArrayList<>(input.sources()); candidates.addAll(baseline);
         var coveredMaterials = present();
@@ -532,7 +551,8 @@ public final class OwnedProductionDemand {
     public static Execution projectExecution(Input input, Result proposal, Map<String, Long> incoming, TimedSupply timed) {
         return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
                 Optional.of(new AcceptedSupply(proposal.supply(), Optional.empty(), proposal.sourcingSelections())), timed,
-                List.of(), OptionalLong.empty(), Purpose.DOMESTIC).projectExecution(proposal);
+                List.of(), OptionalLong.empty(), Purpose.DOMESTIC, Optional.of(proposal.definition()
+                        .orElseThrow(() -> new IllegalArgumentException("execution proposal lacks its compiled recipe definition")))).projectExecution(proposal);
     }
     private Execution projectExecution(Result proposal) {
         var roots = new TreeMap<>(proposal.targets());
@@ -910,7 +930,7 @@ public final class OwnedProductionDemand {
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses())));
+                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs)));
     }
     private void addStationInputs(Map<String, Long> targets) {
         for (var station : input.stations()) station.supply().ifPresent(order -> {
