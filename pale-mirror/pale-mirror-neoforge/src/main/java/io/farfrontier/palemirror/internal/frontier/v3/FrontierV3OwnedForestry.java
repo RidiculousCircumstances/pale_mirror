@@ -194,8 +194,7 @@ final class FrontierV3OwnedForestry {
         if (stock == null || stock.state().isEmpty()) return;
         var rawRequirements = stock.state().orElseThrow().allocations().rawRequirements();
         var economy = bindings.economies().get(id);
-        var heat = economy == null ? FuelProspect.NONE : economy.currentProductionAssessment()
-                .flatMap(OwnedProductionDemand.Result::foodOutlook).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
+        var heat = economy == null ? FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(FuelProspect.NONE);
         var explorationSources = work.explorationSources(state);
         if (task != null) {

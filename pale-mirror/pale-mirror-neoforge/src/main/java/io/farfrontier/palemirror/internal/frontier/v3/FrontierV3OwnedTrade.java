@@ -280,8 +280,7 @@ final class FrontierV3OwnedTrade {
             var sellerQuotes = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId()))
                     .filter(Objects::nonNull).flatMap(peer -> peer.state().stream()).map(seller -> {
                         var economy = bindings.economies().get(seller.owner().subject());
-                        var output = economy == null ? Map.<String, Integer>of() : economy.currentProductionAssessment()
-                                .map(OwnedProductionDemand.Result::sourceCapacity).orElse(Map.of());
+                        var output = economy == null ? Map.<String, Integer>of() : economy.sourceCapacity(tick);
                         return new TradeQuotePlanning.SellerOutlook(seller, output);
                     }).toList();
             long marketRevision = group.priceRevision();
@@ -377,7 +376,7 @@ final class FrontierV3OwnedTrade {
             traced = state;
         }
     }
-    static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+    static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var result = new com.google.gson.JsonObject(); var handle = bindings.trades().get(home);
         if (handle == null) { result.addProperty("status", "unknown_settlement"); return result; }
         var state = handle.state().orElse(null); var finance = bindings.finance().state().orElse(null);
@@ -388,6 +387,15 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         if (economic != null) result.add("productionPreparation", new com.google.gson.Gson().toJsonTree(economic.productionPreparation));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
+        result.addProperty("productionForecastReady", economic != null && economic.forecast(tick).isPresent());
+        if (economic != null) economic.forecast(tick).ifPresent(forecast -> {
+            result.addProperty("productionForecastAsOfTick", forecast.asOfTick());
+            result.addProperty("productionForecastValidUntilTick", forecast.validUntilTick());
+            result.add("pendingForecastAssessments", new com.google.gson.Gson().toJsonTree(forecast.pendingAssessments()));
+            result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(forecast.sourceCapacity()));
+            result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(forecast.food().capacity()));
+            forecast.outlook().ifPresent(outlook -> result.add("foodOutlook", new com.google.gson.Gson().toJsonTree(outlook)));
+        });
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
             var breadCost = assessment.valuation().opportunities().get(FoodCatalog.BREAD);
@@ -395,8 +403,6 @@ final class FrontierV3OwnedTrade {
             var breadQuote = state.participant().prices().get(FoodCatalog.BREAD);
             if (breadQuote != null) result.addProperty("breadAskRaw", breadQuote.ask().raw());
             result.add("pendingProductionAssessments", new com.google.gson.Gson().toJsonTree(assessment.pendingAssessments()));
-            assessment.foodOutlook().ifPresent(outlook -> result.add("foodOutlook", new com.google.gson.Gson().toJsonTree(outlook)));
-            result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(assessment.sourceCapacity()));
             var orders = new com.google.gson.JsonArray();
             for (var sale : assessment.exportOrders()) {
                 var planned = new com.google.gson.JsonObject();
@@ -407,7 +413,6 @@ final class FrontierV3OwnedTrade {
                 orders.add(planned);
             }
             result.add("conditionalSales", orders);
-            result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(assessment.independentFoodCapacity()));
             for (var selected : assessment.sourcingSelections()) {
                 var value = new com.google.gson.JsonObject();
                 value.addProperty("offer", selected.offer()); value.addProperty("item", selected.item());

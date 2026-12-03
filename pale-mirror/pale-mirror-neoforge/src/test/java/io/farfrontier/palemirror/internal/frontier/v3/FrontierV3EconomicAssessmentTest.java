@@ -68,6 +68,8 @@ class FrontierV3EconomicAssessmentTest {
         handle.published(new PersistentSettlementEconomy.Projection(state.revision(), state));
         assertTrue(handle.productionAssessment(a).isEmpty(), "restored decisions await their owner's derived publication");
         assertTrue(handle.assessed(a, first));
+        assertTrue(handle.independentFoodSupply(0).capacity().isEmpty(), "execution advice cannot silently become a capacity publication");
+        assertTrue(handle.forecast(ProductionForecast.read(0, 100, first), 0));
         assertSame(first, handle.productionAssessment(a).orElseThrow());
 
         var second = demand(20).withIndependentFoodSupply(new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 3L), Map.of())); var b = plan(2, second);
@@ -76,18 +78,25 @@ class FrontierV3EconomicAssessmentTest {
         var publication = new PersistentSettlementEconomy.Projection(state.revision(), state);
         handle.published(publication);
         assertTrue(handle.productionAssessment(b).isEmpty(), "a new plan cannot borrow the former plan's assessment");
-        assertEquals(Map.of(FoodCatalog.BREAD, 6L), handle.independentFoodSupply().capacity(),
+        assertEquals(Map.of(FoodCatalog.BREAD, 6L), handle.independentFoodSupply(10).capacity(),
                 "an independent owner fact does not disappear in the plan/assessment handoff");
         assertTrue(handle.assessed(b, second));
         assertFalse(handle.assessed(a, first), "an accepted old reply may arrive after a newer publication");
         assertSame(second, handle.productionAssessment(b).orElseThrow());
-        assertEquals(Map.of(FoodCatalog.BREAD, 3L), handle.independentFoodSupply().capacity());
+        assertEquals(Map.of(FoodCatalog.BREAD, 6L), handle.independentFoodSupply(10).capacity(),
+                "new execution advice cannot overwrite the independent forecast");
+        assertTrue(handle.forecast(ProductionForecast.read(10, 100, second), 10));
+        assertFalse(handle.forecast(ProductionForecast.read(0, 100, first), 10), "a late forecast cannot replace a newer one");
+        assertEquals(Map.of(FoodCatalog.BREAD, 3L), handle.independentFoodSupply(10).capacity());
+        assertTrue(handle.independentFoodSupply(110).capacity().isEmpty(), "expired outlook is not current capacity");
+        assertThrows(IllegalArgumentException.class, () -> ProductionForecast.read(10, 100,
+                second.withPendingAssessment("PORTFOLIO_OUTLOOK")));
         assertTrue(handle.productionAssessment(a).isEmpty());
 
         var recovered = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
         recovered.published(publication);
         assertTrue(recovered.productionAssessment(b).isEmpty());
-        assertTrue(recovered.independentFoodSupply().capacity().isEmpty(), "recovery needs a fresh capacity publication");
+        assertTrue(recovered.independentFoodSupply(10).capacity().isEmpty(), "recovery needs a fresh capacity publication");
         assertTrue(recovered.assessed(b, second));
         assertSame(second, recovered.productionAssessment(b).orElseThrow());
     }

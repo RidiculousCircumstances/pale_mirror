@@ -320,8 +320,9 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
         private record Assessment(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) { }
-        private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment, IndependentFoodSupply capacity) { }
+        private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment) { }
         private volatile Publication publication;
+        private volatile ProductionForecast forecast;
         private Assessment prepared;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
@@ -340,9 +341,22 @@ final class FrontierV3SecurityOwners {
             var current = publication;
             return current == null || current.assessment() == null ? Optional.empty() : Optional.of(current.assessment().demand());
         }
-        IndependentFoodSupply independentFoodSupply() {
-            var current = publication;
-            return current == null ? IndependentFoodSupply.EMPTY : current.capacity();
+        Optional<ProductionForecast> forecast(long tick) {
+            return Optional.ofNullable(forecast).filter(value -> value.current(tick));
+        }
+        synchronized boolean forecast(ProductionForecast next, long tick) {
+            if (!next.current(tick) || forecast != null && next.asOfTick() <= forecast.asOfTick()) return false;
+            forecast = next;
+            return true;
+        }
+        IndependentFoodSupply independentFoodSupply(long tick) {
+            return forecast(tick).map(ProductionForecast::food).orElse(IndependentFoodSupply.EMPTY);
+        }
+        Map<String, Integer> sourceCapacity(long tick) {
+            return forecast(tick).map(ProductionForecast::sourceCapacity).orElse(Map.of());
+        }
+        Optional<OwnedProductionDemand.FoodOutlook> foodOutlook(long tick) {
+            return forecast(tick).flatMap(ProductionForecast::outlook);
         }
         /** Registration grants no authority. Only a matching accepted owner publication activates it. */
         synchronized void prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
@@ -356,7 +370,7 @@ final class FrontierV3SecurityOwners {
         synchronized boolean assessed(SettlementProductionPlan plan, OwnedProductionDemand.Result demand) {
             var current = publication;
             if (current == null || current.view().state().production().filter(plan::equals).isEmpty()) return false;
-            publication = new Publication(current.view(), new Assessment(plan, demand), demand.independentFoodSupply());
+            publication = new Publication(current.view(), new Assessment(plan, demand));
             discardPrepared(plan);
             return true;
         }
@@ -368,14 +382,13 @@ final class FrontierV3SecurityOwners {
                 failed = true; throw new IllegalStateException("conflicting economic publications");
             }
             var advice = current == null ? null : current.assessment();
-            var capacity = current == null ? IndependentFoodSupply.EMPTY : current.capacity();
             if (advice != null && next.state().production().filter(advice.plan()::equals).isEmpty()) advice = null;
             if (prepared != null && next.state().production().filter(prepared.plan()::equals).isPresent()) {
-                advice = prepared; capacity = advice.demand().independentFoodSupply(); prepared = null;
+                advice = prepared; prepared = null;
             } else if (prepared != null && next.state().production().map(SettlementProductionPlan::sequence).orElse(0L) >= prepared.plan().sequence()) {
                 prepared = null;
             }
-            publication = new Publication(next, advice, capacity);
+            publication = new Publication(next, advice);
         }
     }
     static final class EquipmentHandle {

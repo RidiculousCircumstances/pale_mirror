@@ -138,7 +138,7 @@ final class FrontierV3ResidentEconomy {
             current.put(bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.resumeCurrent(level, environment, index, budget));
         }
         for (int i = 0; i < bootstrap.settlements().size(); i++) {
-            int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(index));
+            int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(level, index));
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);

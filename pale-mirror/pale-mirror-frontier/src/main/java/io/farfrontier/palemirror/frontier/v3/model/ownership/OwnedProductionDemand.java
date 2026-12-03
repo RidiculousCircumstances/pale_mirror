@@ -152,7 +152,7 @@ public final class OwnedProductionDemand {
             List<SourcingMarket.Selection> selections) { }
     private final Optional<AcceptedSupply> accepted;
     private final TimedSupply timed;
-    /** Domestic decisions finish before independent capacity/export refinements. */
+    /** Execution excludes standalone capacity/outlook probes; PORTFOLIO is advisory. */
     public enum Purpose { DOMESTIC, PORTFOLIO }
     private final Purpose purpose;
     private final OptionalLong portfolioReceivables;
@@ -496,13 +496,21 @@ public final class OwnedProductionDemand {
                 .calculate().withSources(decision.sourcingSelections());
     }
     public static Result calculateDomestic(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
+        return calculateDomestic(input, market, incoming, timed, List.of());
+    }
+    public static Result calculateDomestic(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> exports) {
         return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed,
-                List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate();
+                exports, OptionalLong.empty(), Purpose.DOMESTIC).calculate();
     }
     public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
+        return reconcileDomestic(input, decision, incoming, timed, List.of());
+    }
+    public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> exports) {
         return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
                 Optional.of(new AcceptedSupply(decision.supply(), Optional.empty(), decision.sourcingSelections())),
-                timed, List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate().withSources(decision.sourcingSelections());
+                timed, exports, OptionalLong.empty(), Purpose.DOMESTIC).calculate().withSources(decision.sourcingSelections());
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
@@ -660,6 +668,12 @@ public final class OwnedProductionDemand {
         long maximum = policy.economics().map(EconomicPlanningRules::maximumExportItems).orElse(0);
         var reserve = new HashMap<String, Long>();
         var sourceCapacity = new TreeMap<String, Integer>();
+        var exportable = processes.stream().filter(process -> {
+            if (!references.containsKey(process.product())) return false;
+            var recipe = byId.get(process.id());
+            return recipe == null ? process.inputs().isEmpty() && process.burnTicksPerBatch() == 0
+                    : recipe.outcome() instanceof ProductionRecipeOutcome.Fungible;
+        }).toList();
         var domesticInputs = new HashMap<String, Long>();
         for (var step : shared.plannedProcesses()) {
             step.inputs().forEach((kind, quantity) -> domesticInputs.merge(kind, quantity, Math::addExact));
@@ -672,13 +686,9 @@ public final class OwnedProductionDemand {
             String bread = FoodCatalog.BREAD;
             long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
             long spareFood = Math.max(0, independent.capacity().getOrDefault(bread, 0L) - householdFood);
-            var sources = processes.stream().filter(process -> {
-                if (!references.containsKey(process.product())) return false;
-                if (process.product().equals(bread) && (spareFood == 0 || !input.consumableTargets().containsKey(bread))) return false;
-                var recipe = byId.get(process.id());
-                return recipe == null ? process.inputs().isEmpty() && process.burnTicksPerBatch() == 0
-                        : recipe.outcome() instanceof ProductionRecipeOutcome.Fungible;
-            }).collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
+            var sources = exportable.stream().filter(process -> !process.product().equals(bread)
+                    || spareFood > 0 && input.consumableTargets().containsKey(bread))
+                    .collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
             for (var entry : sources.entrySet()) {
                 String item = entry.getKey();
                 long protectedUnits = plan.require(item).protectedInput();
@@ -703,9 +713,24 @@ public final class OwnedProductionDemand {
                 }).filter(extra -> extra > 0).ifPresent(extra -> sourceCapacity.put(item, Math.toIntExact(extra)));
             }
         }
-        if (purpose == Purpose.PORTFOLIO && !exports.isEmpty()) {
+        // Execution validates just the quoted products against this same
+        // residual allocation. Standalone capacity forecasts are not grants.
+        var exportLimits = new TreeMap<>(sourceCapacity);
+        if (purpose == Purpose.DOMESTIC && maximum > 0) for (var quote : exports) {
+            String item = quote.lane().item();
+            if (exportable.stream().noneMatch(process -> process.product().equals(item))) continue;
+            long protectedUnits = plan.require(item).protectedInput();
+            if (item.equals("minecraft:wheat")) protectedUnits = Math.max(protectedUnits,
+                    HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).wheatTarget());
+            long local = Math.max(0, protectedUnits - domesticInputs.getOrDefault(item, 0L));
+            if (item.equals(FoodCatalog.BREAD)) local = Math.max(local,
+                    Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(item, 0L)) - coveredMeals);
+            reserve.put(item, local);
+            exportLimits.put(item, Math.toIntExact(Math.min(Integer.MAX_VALUE, maximum)));
+        }
+        if (!exports.isEmpty()) {
             final var base = shared;
-            var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, sourceCapacity, input.tick(), input.window().ticks(),
+            var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, exportLimits, input.tick(), input.window().ticks(),
                     maximum, policy.sourcing().orElseThrow().labourValuePerTick()));
             if (outlook.isPresent()) {
                 shared = outlook.orElseThrow().allocation(); exportOrders = outlook.orElseThrow().orders();

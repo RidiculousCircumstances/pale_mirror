@@ -54,7 +54,45 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
         Market { peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
         Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections); }
+        /** Time is not an invalidation revision. Only the selected, still
+         * hypothetical intents impose a quote deadline on this proposal. */
+        long validUntil(OwnedProductionDemand.Result decision) {
+            long until = Long.MAX_VALUE;
+            var offers = prices.stream().flatMap(value -> value.get().stream()).toList();
+            for (var selected : decision.sourcingSelections()) {
+                var offer = offers.stream().filter(value -> value.reference().value().equals(selected.offer())
+                        && value.item().equals(selected.item())).findFirst();
+                if (offer.isEmpty()) return tick;
+                until = Math.min(until, offer.orElseThrow().expires());
+            }
+            for (var use : decision.consumptions()) if (!activeConsumptions.contains(use)) {
+                var offer = offers.stream().filter(value -> value.preparation().filter(preparation -> preparation.consumption().equals(use)).isPresent())
+                        .findFirst();
+                if (offer.isEmpty()) return tick;
+                until = Math.min(until, offer.orElseThrow().expires());
+            }
+            for (var sale : decision.exportOrders()) until = Math.min(until, sale.order().lane().expires());
+            return until;
+        }
         OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
+        /** Reconfirm the chosen portfolio after a real custody/stock change.
+         * This still contains bounded CP work and must run in a continuation.
+         * It does not restart market alternatives or standalone capacity probes. */
+        OwnedProductionDemand.Result reconcile(Input input, OwnedProductionDemand.Result decision) {
+            var consumptions = new ArrayList<>(activeConsumptions);
+            if (consumptions.isEmpty()) {
+                var selections = new HashMap<>(peerSelections); selections.put(input.home(), decision.sourcingSelections());
+                var offers = prices.stream().flatMap(value -> value.get().stream()).toList();
+                TradeMarketPricing.selectedPreparation(input.home(), offers, selections,
+                        decision.consumptions().stream().map(ResourceConsumptionCommitment::use).toList(), labour, input.tick())
+                        .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
+            }
+            long provisionTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
+            var exports = decision.exportOrders().stream().map(io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning.SourceSale::order)
+                    .filter(value -> value.lane().expires() > input.tick()).distinct().toList();
+            return input.calculate(SourcingMarket.none(), exports, provisionTarget, OptionalLong.empty(), Optional.of(decision),
+                    OwnedProductionDemand.Purpose.DOMESTIC).consumptions(consumptions);
+        }
         OwnedProductionDemand.Result calculate(Input input, OwnedProductionDemand.Purpose purpose) {
             // sourcingOffers consumes purchases for this home only. Filter
             // before its empty check: a foreign offer must not trigger this
@@ -73,7 +111,7 @@ final class FrontierV3OwnedManufacturing {
                     : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
                             input.home(), offered, input.rules().production().fuels(), labour, tick, cash);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
-            var decision = input.calculate(market, purpose == OwnedProductionDemand.Purpose.DOMESTIC ? List.of() : exports,
+            var decision = input.calculate(market, exports,
                     provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose);
             // Probe at most one alternative against the same domestic resources. The
             // optimistic quote selects what to evaluate, never an executable purchase.
@@ -255,8 +293,8 @@ final class FrontierV3OwnedManufacturing {
                 timber = new OwnedProductionDemand.TimedSupply(accounts, arrivals);
             }
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
-                return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber)
-                        : OwnedProductionDemand.calculateDomestic(input, market, undated, timber);
+                return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)
+                        : OwnedProductionDemand.calculateDomestic(input, market, undated, timber, exports);
             if (decision.isPresent()) return OwnedProductionDemand.reconcile(input, decision.orElseThrow(), undated, timber, exports);
             if (portfolioReceivables.isPresent())
                 return OwnedProductionDemand.calculatePortfolio(input, market, undated, timber, exports, portfolioReceivables.getAsLong());

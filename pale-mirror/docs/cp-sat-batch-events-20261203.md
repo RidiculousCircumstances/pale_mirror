@@ -2,7 +2,9 @@
 
 Implements the mathematical part of the accepted fundamental repair, following
 [regression audit R1–R6](cp-sat-regression-audit-20261203.md).
-The independent forecast/admission repair R7/E1 remains a separate unfinished
+The independent forecast/admission repair R7/E1 is described in
+[economic proposal admission](economic-proposal-admission-20261203.md). Its
+implementation and verification are a separate
 part of the same assignment. This document is not a sustainable-economy claim.
 
 ## Representation

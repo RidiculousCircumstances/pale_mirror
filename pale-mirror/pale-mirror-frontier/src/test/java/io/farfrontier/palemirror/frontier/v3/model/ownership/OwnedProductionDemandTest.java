@@ -108,6 +108,11 @@ class OwnedProductionDemandTest {
                     OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
             int promised = result.exportOrders().stream().mapToInt(o -> o.quantity()).sum();
             assertEquals(grain == 3 ? 0 : 4, promised);
+            var execution = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(),
+                    OwnedProductionDemand.TimedSupply.EMPTY, List.of(order));
+            assertEquals(promised, execution.exportOrders().stream().mapToInt(EconomicExportPlanning.SourceSale::quantity).sum(),
+                    "foreground export work must protect the same household need without borrowing a standalone forecast");
+            assertTrue(execution.independentFoodCapacity().isEmpty());
             assertEquals(0, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
             if (promised > 0) {
                 assertTrue(result.requests().stream().anyMatch(r ->
@@ -225,6 +230,13 @@ class OwnedProductionDemandTest {
         var order = new TradeMarketPricing.ProspectiveExport(timber, new FixedScalar(20_000_000), 80_000_000, 1_000);
         var production = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
                 OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
+        var executable = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY, List.of(order));
+        assertFalse(executable.exportOrders().isEmpty(), "execution must retain feasible export work without waiting for an all-product forecast");
+        assertTrue(executable.sourceCapacity().isEmpty(), "an executable export is not standalone free capacity");
+        assertTrue(executable.pendingAssessments().contains("PORTFOLIO_OUTLOOK"));
+        assertEquals(production.exportOrders().stream().mapToInt(EconomicExportPlanning.SourceSale::quantity).sum(),
+                executable.exportOrders().stream().mapToInt(EconomicExportPlanning.SourceSale::quantity).sum());
         var wheat = new TradeMarketPricing.Offer(new SubjectId("quote:purchase"), HOME, neighbour, HOME, grain, 32,
                 new FixedScalar(5_000_000), freight, true, 10, 0, 2_000);
         var expense = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(12_000_000), 10);

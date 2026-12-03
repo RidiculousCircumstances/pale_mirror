@@ -102,7 +102,7 @@ final class FrontierV3OwnedMining {
             bindings.staffingReady(id); ready.run();
         }
         if (task != null && task.cursor.preview && (task.planning == null || task.planning.isDone()) && (!state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations())
-                || economyNeedsOpening(id, state))) {
+                || economyNeedsOpening(id, state, tick))) {
             FrontierV3ResidentNavigation.releaseNative(task.key); tasks.remove(id); nextReview.remove(id); return;
         }
         if (task != null && task.delivery == null && (task.planning == null || task.planning.isDone())
@@ -203,8 +203,7 @@ final class FrontierV3OwnedMining {
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
         var economy = bindings.economies().get(id);
-        var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.currentProductionAssessment()
-                .flatMap(OwnedProductionDemand.Result::foodOutlook).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
+        var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(OwnedProductionDemand.FuelProspect.NONE);
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick), fuel,
@@ -215,10 +214,10 @@ final class FrontierV3OwnedMining {
         return economy != null && economy.state().flatMap(SettlementEconomyState::production)
                 .map(plan -> opportunity.selectedBy(plan.chain(), state, rights, bindings.managedFields().values(), tick)).orElse(false);
     }
-    private boolean economyNeedsOpening(SubjectId home, ExtractionOwnerState mines) {
+    private boolean economyNeedsOpening(SubjectId home, ExtractionOwnerState mines, long tick) {
         var economy = bindings.economies().get(home);
         if (economy == null || economy.state().isEmpty()) return false;
-        var fuel = economy.currentProductionAssessment().flatMap(OwnedProductionDemand.Result::foodOutlook)
+        var fuel = economy.foodOutlook(tick)
                 .map(OwnedProductionDemand.FoodOutlook::fuelProspect).orElse(OwnedProductionDemand.FuelProspect.NONE);
         return uncovered(bootstrap.ruleset(), mines,
                 economy.state().orElseThrow().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of()), fuel);

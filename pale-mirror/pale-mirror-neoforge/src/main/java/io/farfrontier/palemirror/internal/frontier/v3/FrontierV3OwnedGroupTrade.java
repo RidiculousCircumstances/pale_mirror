@@ -168,7 +168,7 @@ final class FrontierV3OwnedGroupTrade {
             var assessment = bindings.economies().get(dispatcher).currentProductionAssessment();
             var replacement = GoodsTransportValuation.replacement(party, ration, assessment.map(OwnedProductionDemand.Result::valuation));
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply()));
+                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick)));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
@@ -176,7 +176,7 @@ final class FrontierV3OwnedGroupTrade {
                     var source = bindings.resources().get(value.owner.subject());
                     var assessment = bindings.economies().get(value.owner.subject()).currentProductionAssessment();
                     return new FrontierV3OwnedTrade.Seller(value.state().orElseThrow(), source.state().orElseThrow(), source.sources,
-                            assessment.map(OwnedProductionDemand.Result::sourceCapacity).orElse(Map.of()),
+                            bindings.economies().get(value.owner.subject()).sourceCapacity(tick),
                             assessment.map(OwnedProductionDemand.Result::exportOrders).orElse(List.of()));
                 }).toList();
         var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

@@ -12,6 +12,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void domesticPreparationProgressesWithoutCancellingTheSameSettlementsYieldingOutlook() throws Exception {
+        var settlement = owner("independent-outlook");
+        var background = new CompletableFuture<Integer>(); var domestic = new CompletableFuture<Integer>();
+        var started = new CountDownLatch(1); var completeOutlook = new AtomicBoolean();
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            runtime.queuedForecast(settlement, ScheduledExecutionUrgency.BACKGROUND, background, () -> {
+                started.countDown(); if (completeOutlook.get()) background.complete(7);
+            }).orElseThrow();
+            assertTrue(started.await(3, TimeUnit.SECONDS));
+            runtime.queuedForecast(settlement, ScheduledExecutionUrgency.ORDINARY, domestic, () -> domestic.complete(3)).orElseThrow();
+            assertEquals(3, domestic.get(3, TimeUnit.SECONDS));
+            assertFalse(background.isDone(), "foreground completion must not cancel the independent forecast");
+            completeOutlook.set(true);
+            assertEquals(7, background.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void assignedOperationsProgressDuringForecastAndSerializeCancelledSlicesUntilReturn() throws Exception {
         var settlement = owner("busy-settlement");
         var first = new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:first");

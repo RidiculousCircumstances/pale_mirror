@@ -57,7 +57,7 @@ final class FrontierV3ServerDiagnostic {
             var owners = host.diagnosticOwners().orElse(null);
             if (owners == null) result = head + ",\"status\":\"pending\"}";
             else {
-                var facts = FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id));
+                var facts = FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime());
                 var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue())); result = JSON.toJson(value);
             }
         } else if (view.equals("settlement_layout") && host.playerInformation() != null) {
