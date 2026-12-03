@@ -171,8 +171,7 @@ public final class NativeMiningBlueprint {
                 var additions = new ArrayList<ExtractionLayout.Cell>();
                 // Sequential faces share their already planned opening and retain
                 // its dependencies, so no face can start before access exists.
-                var dependencies = cells.stream().map(ExtractionLayout.Cell::id)
-                        .collect(java.util.stream.Collectors.toSet());
+                var dependencies = new HashSet<>(Set.of(cells.getLast().id()));
                 boolean clear = true;
                 for (int height : List.of(3, 2, 1)) {
                     var point = floor.support().offset(0, height, 0);

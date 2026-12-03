@@ -486,7 +486,7 @@ class NativeResourceParityTest {
         var stone = new NavigationBlockState("minecraft:stone", Map.of());
         var blocked = source.offset(0, 0, 1);
         KnownBlockGeometry<NavigationBlockState> survey = point -> {
-            if (point.x() < source.x() - 2 || point.x() > source.x() + 3
+            if (point.x() < source.x() - 2 || point.x() > source.x() + 40
                     || point.z() < source.z() - 2 || point.z() > source.z() + 2) return Optional.empty();
             var value = point.y() < 63 ? stone : air;
             if (point.y() == 63 && (point.z() == source.z() && point.x() >= source.x()
@@ -496,12 +496,16 @@ class NativeResourceParityTest {
         };
         var plan = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state, state.siteUses(), survey), home, target).orElseThrow();
         var cells = plan.layout().cells();
-        assertTrue(cells.size() > 1, "connected known ore must share the initial access");
+        assertTrue(cells.size() > 16, "a long connected vein must pass the direct-dependency limit through transitive dependencies");
         assertTrue(cells.size() <= state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().cellsPerAdmission());
         assertFalse(cells.stream().anyMatch(c -> c.source().equals(blocked)), "protected adjacent ore cannot become a cut");
         assertTrue(cells.stream().allMatch(c -> survey.at(c.source()).isPresent()), "unknown continuation grants no production");
-        for (var cell : cells.subList(1, cells.size()))
-            assertTrue(cell.prerequisites().contains(cells.getFirst().id()), "ore beyond the first opening waits for it");
+        var parents = new HashSet<Long>();
+        for (var cell : cells) {
+            assertTrue(parents.containsAll(cell.prerequisites()), "each face waits for earlier work");
+            if (!parents.isEmpty()) assertFalse(cell.prerequisites().isEmpty());
+            parents.add(cell.id());
+        }
         assertEquals(plan, NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state, state.siteUses(), survey), home, target).orElseThrow());
     }
 
