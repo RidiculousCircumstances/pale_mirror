@@ -74,3 +74,19 @@ This change does not establish constant-time admission for arbitrary inventory
 changes, sustainable regional food balance, HOT physical movement or long-term
 heap stability. Native checks and artifact/process identity are recorded in the
 continuity ledger and ignored `build/cp-sat/forecast-admission/` evidence.
+
+## Native correction: source progress is not source identity
+
+The first a5a1ae3e8 deployment exposed an over-strict gate added during this
+repair: raw field/forest/mine snapshot identity rejected normal progress. Its
+initial process-bound observations are retained separately; this candidate was
+not accepted as a working economic repair. `ProductionSourceCatalog` now checks
+stable declarations/layouts/rights and usable field state. Source additions are
+allowed; disappearing or replaced old declarations/rights remain invalidations.
+Only selected mineral opening process identities need to remain available.
+Growth, cell work, depletion and surface publication are not catalogue changes.
+A harvest that changes actual lots still requires inventory reconciliation.
+Field permission priorities are not a capacity identity: the gate checks the
+potential worker set used by that calculation instead of the full priority map.
+A regression uses an actual two-cell cultivation fixture and checks work progress,
+source additions, lost rights, unavailability and changed declarations.

@@ -18,18 +18,21 @@ final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
-            List<MiningSourceOpportunity> mineralOpportunities, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
+            List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, List<SubjectId> fieldWorkers, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+                    && field == other.field && forest == other.forest && mine == other.mine
+                    && mineralOpportunities.equals(other.mineralOpportunities) && permissions.equals(other.permissions)
                     && semanticGate(other).equals("READY") && deliveries.equals(other.deliveries);
         }
-        String semanticGate(Basis other) {
+        String semanticGate(Basis other) { return semanticGate(other, Set.of()); }
+        String semanticGate(Basis other, Set<String> selected) {
             if (other == null) return "NO_CURRENT_FACTS";
-            if (field != other.field || forest != other.forest || mine != other.mine || !mineralOpportunities.equals(other.mineralOpportunities)) return "SOURCE_CAPACITY_CHANGED";
-            if (!permissions.equals(other.permissions)) return "WORK_PERMISSIONS_CHANGED";
+            if (!catalog.retainedBy(other.catalog, selected)) return "SOURCE_DECLARATION_CHANGED";
+            if (!other.fieldWorkers.containsAll(fieldWorkers)) return "FIELD_WORKER_CAPACITY_CHANGED";
             if (!equipment.equals(other.equipment)) return "EQUIPMENT_CHANGED";
             if (!living.equals(other.living)) return "RESIDENT_CAPACITY_CHANGED";
             if (bandages != other.bandages || !weapons.equals(other.weapons) || arrows != other.arrows) return "DOMAIN_NEEDS_CHANGED";
@@ -123,7 +126,9 @@ final class FrontierV3OwnedProductionAllocation {
         }
         home.incomplete.remove(preparation.purpose());
         var before = preparation.snapshot();
-        String gate = before.basis().semanticGate(snapshot.basis());
+        var selectedProcesses = selected.orElseThrow().demand().chain().stream().map(ProductionChainAllocation.PlannedProcess::process)
+                .collect(java.util.stream.Collectors.toSet());
+        String gate = before.basis().semanticGate(snapshot.basis(), selectedProcesses);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
         boolean sameMeaning = gate.equals("READY");
@@ -256,7 +261,8 @@ final class FrontierV3OwnedProductionAllocation {
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), state.access(), state.pending(),
                 input.field().map(CultivationOwnerState::fields).orElse(null), input.forest().map(ForestryOwnerState::sources).orElse(null),
-                input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), economic.permissions(),
+                input.mining().map(ExtractionOwnerState::sources).orElse(null), input.mineralOpportunities(), ProductionSourceCatalog.read(input.field(), input.forest(), input.mining(), input.mineralOpportunities()), economic.permissions(),
+                OwnedFieldEquipmentDemand.potentialWorkers(bootstrap.ruleset(), living, economic.permissions()).stream().map(ResidentProfile::id).toList(),
                 OwnedClinicalDemand.bandages(bootstrap.ruleset().clinical(), input.clinical(), living, state),
                 OwnedGuardEquipmentDemand.read(economic, input.security()), OwnedGuardAmmunitionDemand.read(bootstrap.ruleset(), economic, input.security()).target(),
                 state.sources().containers().values().stream().filter(ResourceStockSource::available).map(ResourceStockSource::container).collect(java.util.stream.Collectors.toSet()), input.equipment(), living,

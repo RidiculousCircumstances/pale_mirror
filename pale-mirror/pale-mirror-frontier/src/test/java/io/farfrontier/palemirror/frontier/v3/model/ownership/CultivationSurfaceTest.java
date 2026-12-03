@@ -10,6 +10,27 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Saved-source race and before-exposure conflict tests, not native evidence. */
 class CultivationSurfaceTest {
+    @Test void economicSourceIdentitySurvivesCellProgressAndNewFieldsButNotLostRightsOrLayout() {
+        var initial = fixture();
+        var before = ProductionSourceCatalog.read(Optional.of(initial), Optional.empty(), Optional.empty(), List.of());
+        var cycle = initial.fields().cycle(SITE);
+        var fields = initial.fields().replace(initial.fields().site(SITE), cycle.tilled(A));
+        var worked = new CultivationOwnerState(initial.owner(), initial.revision() + 1, initial.landRevision(), fields,
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), initial.surfaces(), initial.plantTick());
+        var after = ProductionSourceCatalog.read(Optional.of(worked), Optional.empty(), Optional.empty(), List.of());
+        assertTrue(before.retainedBy(after, Set.of()), "ordinary tilling cannot invalidate the source catalogue");
+        var entry = after.fields().get(SITE);
+        var extraId = new SubjectId("site:new-field");
+        var extra = new ResourceSiteDeclaration(extraId, HOME, entry.declaration().facilityId(), entry.declaration().kind(), entry.declaration().land());
+        var expanded = new HashMap<>(after.fields()); expanded.put(extraId,
+                new ProductionSourceCatalog.Field(extra, entry.layout(), entry.rights(), true));
+        assertTrue(before.retainedBy(new ProductionSourceCatalog(expanded, Map.of(), Map.of(), Map.of()), Set.of()),
+                "a newly discovered opportunity does not revoke the already feasible proposal");
+        for (var lost : List.of(new ProductionSourceCatalog.Field(entry.declaration(), entry.layout(), Set.of(), true),
+                new ProductionSourceCatalog.Field(entry.declaration(), entry.layout(), entry.rights(), false),
+                new ProductionSourceCatalog.Field(extra, entry.layout(), entry.rights(), true)))
+            assertFalse(before.retainedBy(new ProductionSourceCatalog(Map.of(SITE, lost), Map.of(), Map.of(), Map.of()), Set.of()));
+    }
     @Test void repeatedAccessStillRejectsChangedLayoutsAndForeignSavedCells() {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE);
         var surface = capture(initial, cycle.cellStates()).surfaces().get(SITE);
