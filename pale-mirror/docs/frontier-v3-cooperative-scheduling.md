@@ -87,6 +87,21 @@ selects another batch; a self-message cannot bypass service accounting. One batc
 per address is in flight. Existing bounded same-owner immutable memoization is
 retained inside a batch. Thread count does not grow with owner count.
 
+Use `Preparation.ASSIGNED_ACTION` for immutable preparation that advances a
+specific admitted job. Supply the settlement and a stable command identifying
+its cursor. The coordinator charges actual CPU to the settlement and runs at
+most one slice per command at a time, including during cancellation. Two Pekko
+workers serve these operations across all settlements. Forecasts and candidate
+selection continue through owner preparation. The first consumers are field
+unloading and courier pickup/receiving, including the onward approach.
+
+Keep the cursor and dependency wake in the activity. Yielding runnable work
+retains its place in CPU arbitration. On an external wait, return the dependency
+to the activity and resubmit on readiness. The activity checks its current job
+and cargo before applying the result. New consumers can use the same dispatcher
+once their preparation reads a captured snapshot and can overlap other jobs
+from the same settlement.
+
 Legacy exact preparation, combat planning and short real-time work currently keep
 their separate executor bulkheads. Each bulkhead has its own ledger and capacity;
 CPU fairness cannot preempt a surviving unbounded legacy handler. Consolidating
