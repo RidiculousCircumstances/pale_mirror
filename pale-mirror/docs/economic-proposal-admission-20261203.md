@@ -347,3 +347,33 @@ that the pinned handoff can advance; it does not establish cargo arrival/payment
 After success or an adopted onward journey, both alternate preparations must be
 cleared; the small follow-up severs the old approach cursor as well as the landing
 and geographic continuation.
+
+## Non-progressing local refinement after a geographic handoff
+
+The final1dbaafe05 deployment recovered330/0 in the same world. At1940251
+the cargo actor had4onward geographic continuations; at1953297 it had9,
+retaining7string. The companion resident:1-12 nevertheless stayed at
+(-2619,178,4155). A short Northwatch trace and an indexed read of its latest
+6body journal events distinguish this from slow persistence: sequences10005–10010
+alternate TravelStarted with a SINGLETON current-origin route and next-tick
+TravelCheckpointed(index0), same grant/generation308/order revision25.
+Evidence E/final-handoff-deploy/guide-events-{raw,decoded}.txt and
+build/hunger-live-20261127/northwatch-guide-loop.*. No state was changed by
+this diagnostic; the production ActorBodyOwnerCodec decoded the saved records.
+
+A macro-leg may end inside a previously learned local-refinement area. The old
+refiner clamps its beyond point to that endpoint, then accepts nearby internal
+contacts, including origin, as a successful local exit. New preferred targets
+must differ from origin and leave that learned area. A leg ending inside the
+area uses the existing bounded perimeter search; final preferred refusal uses
+the same path. Unknown exits remain awaitable; known blocked exits remain final
+refusals. No abstract crossing or physical arrival is fabricated. Equal entry
+crossings choose the longer crossing and stable area ordering. The focused
+regression covers the singleton premise, blocked/unknown exits and successive
+nested/overlapping passages. Native companion progress is still required after
+deployment; cargo progress alone does not establish a completed group delivery.
+
+Clearwater's short trace d7c10f55 shows real forestry admission, coal delivery
+and READY bakery input followed by worker attendance; it does not establish a
+whole sustained food cycle. Its earlier IDLE cut is not evidence of a permanent
+worker-selection failure. Raw renewal and new paid trade remain open.

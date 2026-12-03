@@ -10,6 +10,67 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PassageRefinementTest {
+    @Test void aCoarseLegEndingInsideLearnedTerrainMustLeaveItInsteadOfRepeatedlyArrivingAtItsOwnOrigin() {
+        var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(1, 64, 0);
+        var marker = new PassageRefinementArea("test:geography", new WorldBounds(-4, -4, 9, 9), UnitNavigationProfile.VILLAGER, from, to, 100);
+        var corridor = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(.5, 65, .5), new TravelCorridor.Point(1.5, 65, .5)), List.of(1.0));
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var prepared = GeographicRouteRefinement.prepare(Set.of(marker), world, from, corridor);
+        assertTrue(prepared.corridor().isEmpty());
+        assertEquals(from, prepared.local().getFirst());
+        assertTrue(prepared.local().size() > 1);
+        assertFalse(marker.area().contains(prepared.local().getLast().support()), "an internal coarse endpoint is not an exit from the learned local problem");
+        for (int n = 1; n < prepared.local().size(); n++) assertTrue(world.canTraverse(prepared.local().get(n - 1), prepared.local().get(n)));
+        PedestrianRouteGeometry unknown = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return world.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return marker.area().contains(new BlockPosition(x, 64, z)) ? world.supportAt(x, z) : null; }
+            public boolean supportColumnKnown(int x, int z) { return supportAt(x, z) != null; }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        assertTrue(assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> GeographicRouteRefinement.prepare(Set.of(marker), unknown, from, corridor)).awaitable());
+        PedestrianRouteGeometry closed = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return world.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return world.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor at) { return !marker.area().contains(at.support()); }
+        };
+        assertFalse(assertThrows(KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> GeographicRouteRefinement.prepare(Set.of(marker), closed, from, corridor)).awaitable(), "known blocked exits cannot be turned into an unproduced wait or abstract crossing");
+    }
+    @Test void successiveRefinementLeavesNestedAndOverlappingAreasWithoutReturningToTheSameContact() {
+        var from = SurfaceAnchor.at(0, 64, 0); var to = SurfaceAnchor.at(1, 64, 0);
+        var outer = new PassageRefinementArea("test:geography", new WorldBounds(-4, -4, 9, 9), UnitNavigationProfile.VILLAGER, from, to, 100);
+        var inner = new PassageRefinementArea("test:geography", new WorldBounds(-2, -2, 5, 5), UnitNavigationProfile.VILLAGER, from, to, 100);
+        var overlap = new PassageRefinementArea("test:geography", new WorldBounds(0, -3, 8, 7), UnitNavigationProfile.VILLAGER, from, to, 100);
+        PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 64, z); }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var markers = new LinkedHashSet<>(List.of(inner, overlap, outer));
+        var visited = new HashSet<SurfaceAnchor>();
+        var at = from;
+        for (int step = 0; step < 8; step++) {
+            assertTrue(visited.add(at), "overlapping local areas must not bounce the traveller between old contacts");
+            var end = step == 0 ? new TravelCorridor.Point(1.5, 65, .5) : new TravelCorridor.Point(24.5, 65, .5);
+            var corridor = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(at.x() + .5, 65, at.z() + .5), end), List.of(32.0));
+            var prepared = GeographicRouteRefinement.prepare(markers, world, at, corridor);
+            if (prepared.corridor().isPresent()) {
+                var point = prepared.corridor().orElseThrow().points().getLast();
+                at = SurfaceAnchor.at((int) Math.floor(point.x()), 64, (int) Math.floor(point.z()));
+            } else {
+                assertTrue(prepared.local().size() > 1);
+                for (int n = 1; n < prepared.local().size(); n++) assertTrue(world.canTraverse(prepared.local().get(n - 1), prepared.local().get(n)));
+                at = prepared.local().getLast();
+            }
+            if (at.x() >= 8) return;
+        }
+        fail("successive local and macro segments never passed the overlapping areas");
+    }
     @Test void localAttachmentUsesTheAdaptiveAtlasNeighbourhoodAndReturnsOnlyAFirstMovementSegment() {
         PedestrianRouteGeometry world = new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(-16, -16, 176, 32); }

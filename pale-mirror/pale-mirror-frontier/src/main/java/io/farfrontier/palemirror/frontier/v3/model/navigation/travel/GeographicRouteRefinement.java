@@ -11,7 +11,12 @@ public final class GeographicRouteRefinement {
     private GeographicRouteRefinement() { }
     public static Optional<PassageRefinementArea.Crossing> first(Set<PassageRefinementArea> passages, TravelCorridor corridor) {
         return passages.stream().map(passage -> passage.crossing(corridor)).flatMap(Optional::stream)
-                .filter(crossing -> crossing.exit() > 1e-7).min(Comparator.comparingDouble(PassageRefinementArea.Crossing::enter));
+                .filter(crossing -> crossing.exit() > 1e-7).min(Comparator.comparingDouble(PassageRefinementArea.Crossing::enter)
+                        .thenComparing(Comparator.comparingDouble(PassageRefinementArea.Crossing::exit).reversed())
+                        .thenComparingInt(crossing -> crossing.passage().area().minX())
+                        .thenComparingInt(crossing -> crossing.passage().area().minZ())
+                        .thenComparingInt(crossing -> crossing.passage().area().width())
+                        .thenComparingInt(crossing -> crossing.passage().area().depth()));
     }
     public static Prepared prepare(Set<PassageRefinementArea> passages, PedestrianRouteGeometry geometry, SurfaceAnchor origin, TravelCorridor corridor) {
         var first = first(passages, corridor);
@@ -22,9 +27,14 @@ public final class GeographicRouteRefinement {
         int x = (int) Math.floor(beyond.x()), z = (int) Math.floor(beyond.z());
         var targets = new LinkedHashSet<SurfaceAnchor>();
         for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-            for (var at : geometry.surfacesAt(x + dx, z + dz)) if (geometry.clearStation(at)) targets.add(at);
+            for (var at : geometry.surfacesAt(x + dx, z + dz))
+                if (!at.equals(origin) && !crossing.passage().area().contains(at.support()) && geometry.clearStation(at)) targets.add(at);
         // This is only a query for missing geometry. It cannot grant arrival or a supporting surface.
-        if (targets.isEmpty()) targets.add(SurfaceAnchor.at(x, (int) Math.floor(beyond.y()) - 1, z));
+        // A coarse leg may end inside the learned area. Reaching that centre
+        // (or already standing near it) does not complete the local crossing.
+        if (targets.isEmpty() && !crossing.passage().area().contains(new BlockPosition(x, origin.y(), z)))
+            targets.add(SurfaceAnchor.at(x, (int) Math.floor(beyond.y()) - 1, z));
+        if (targets.isEmpty()) return escape(crossing.passage().area(), geometry, origin);
         int minX = Math.max(geometry.bounds().minX(), Math.min(origin.x(), x) - 16);
         int minZ = Math.max(geometry.bounds().minZ(), Math.min(origin.z(), z) - 16);
         int maxX = Math.min(geometry.bounds().maxXExclusive(), Math.max(origin.x(), x) + 17);
@@ -37,18 +47,25 @@ public final class GeographicRouteRefinement {
             if (unavailable.awaitable()) throw unavailable;
             // The preferred connector failed. Search all exits of the learned local area,
             // rather than relabelling a final NO_PATH as a wait without a producer.
-            var area = crossing.passage().area(); var exits = new LinkedHashSet<SurfaceAnchor>();
-            int west = area.minX() - 4, east = area.maxXExclusive() + 3, north = area.minZ() - 4, south = area.maxZExclusive() + 3;
-            for (int cx = west; cx <= east; cx++) { collect(geometry, exits, cx, north); collect(geometry, exits, cx, south); }
-            for (int cz = north + 1; cz < south; cz++) { collect(geometry, exits, west, cz); collect(geometry, exits, east, cz); }
-            if (exits.isEmpty()) exits.add(SurfaceAnchor.at(west, origin.y(), north)); // ordinary missing-geometry request
-            int bx = Math.max(geometry.bounds().minX(), Math.min(west, origin.x()) - 2);
-            int bz = Math.max(geometry.bounds().minZ(), Math.min(north, origin.z()) - 2);
-            int ex = Math.min(geometry.bounds().maxXExclusive(), Math.max(east, origin.x()) + 3);
-            int ez = Math.min(geometry.bounds().maxZExclusive(), Math.max(south, origin.z()) + 3);
-            var escape = new BoundedPedestrianGeometry(query.geometry(), new WorldBounds(bx, bz, ex - bx, ez - bz));
-            return local(escape, origin, exits);
+            return escape(crossing.passage().area(), geometry, origin);
         }
+    }
+    private static Prepared escape(WorldBounds area, PedestrianRouteGeometry geometry, SurfaceAnchor origin) {
+        var exits = new LinkedHashSet<SurfaceAnchor>();
+        int west = area.minX() - 4, east = area.maxXExclusive() + 3, north = area.minZ() - 4, south = area.maxZExclusive() + 3;
+        for (int cx = west; cx <= east; cx++) { collect(geometry, exits, cx, north); collect(geometry, exits, cx, south); }
+        for (int cz = north + 1; cz < south; cz++) { collect(geometry, exits, west, cz); collect(geometry, exits, east, cz); }
+        exits.remove(origin);
+        if (exits.isEmpty()) {
+            var seed = SurfaceAnchor.at(west, origin.y(), north);
+            exits.add(seed.equals(origin) ? SurfaceAnchor.at(east, origin.y(), north) : seed);
+        }
+        int bx = Math.max(geometry.bounds().minX(), Math.min(west, origin.x()) - 2);
+        int bz = Math.max(geometry.bounds().minZ(), Math.min(north, origin.z()) - 2);
+        int ex = Math.min(geometry.bounds().maxXExclusive(), Math.max(east, origin.x()) + 3);
+        int ez = Math.min(geometry.bounds().maxZExclusive(), Math.max(south, origin.z()) + 3);
+        var escape = new BoundedPedestrianGeometry(geometry, new WorldBounds(bx, bz, ex - bx, ez - bz));
+        return local(escape, origin, exits);
     }
     /** A free surface is only a candidate. Select a connected contact with one bounded search. */
     public static List<SurfaceAnchor> toward(PedestrianRouteGeometry geometry, SurfaceAnchor origin, TravelCorridor.Point target) {
