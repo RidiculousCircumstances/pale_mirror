@@ -757,7 +757,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         }
         if (tasks.get(cursor.selected.key()) != cursor || !runnable(cursor.selected, tick, canAdmit)) return Optional.empty();
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
-        environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareAssignedSlices(cursor.key.owner(), cursor.key.command(), ScheduledExecutionUrgency.ORDINARY,
                 () -> PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
                         () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> { cursor.latest = input; return cursor.advance(); })))))
                 .ifPresent(future -> {

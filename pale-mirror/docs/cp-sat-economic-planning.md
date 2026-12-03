@@ -86,3 +86,16 @@ remain distinct from settled cash.
 by item: an earlier DEFERRED line cannot consume a later READY line's quota and
 fabricate early material availability. Its regression follows the resulting
 supply through dated production, in addition to checking the selected line.
+
+Execution dispatch must remain independent from economic advice. The actual
+cargo request, supplied station order and admitted meal already have stable
+preparation keys; their delivery/attendance/dining preparation uses the existing
+assigned-action scheduler with those keys and settlement CPU accounting. They
+must not serialize behind this settlement's complete economic optimization.
+This changes no worker acquisition, resource rights or result validation. Broad
+forecast, market and unassigned employment decisions stay owner preparation.
+Native evidence: an allocated wheat delivery had eight vacant couriers yet its
+endpoint catalog stayed unstarted~60s on the shared settlement advice address;
+JFR sampled heavy CP-SAT/protobuf work on all four owner dispatcher threads.
+Partial supply itself already supports a smaller executable batch; do not add a
+second station-order resize protocol based on its upper-bound batch count.
