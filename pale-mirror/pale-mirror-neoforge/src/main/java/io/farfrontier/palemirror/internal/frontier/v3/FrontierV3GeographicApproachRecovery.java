@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
  * not relocated, and the existing addressed local planner owns every path. */
 final class FrontierV3GeographicApproachRecovery {
     record Approach(double entryWork, NavigationContact entry, List<SurfaceAnchor> path, PassageRefinementArea area) { }
-    private record Answer(Optional<Approach> approach, Set<PedestrianGeometryRevision.Region> missing, String status) { }
+    private record Answer(Optional<Approach> approach, Set<PedestrianGeometryRevision.Region> missing, Set<BlockPosition> missingCells, String status) { }
     private static final class Cursor {
         final ActorColdTravel expected;
         FrontierWorldState geometry;
@@ -26,6 +26,7 @@ final class FrontierV3GeographicApproachRecovery {
         final UnitNavigationProfile profile;
         final PedestrianPreparationWaitIndex.Key key;
         final Set<PedestrianGeometryRevision.Region> missing = new LinkedHashSet<>();
+        final Set<BlockPosition> missingCells = new LinkedHashSet<>();
         KnownPedestrianRouteKnowledge knowledge;
         NavigationContact entry;
         double entryWork;
@@ -49,7 +50,7 @@ final class FrontierV3GeographicApproachRecovery {
             var latest = KnownPedestrianRouteKnowledge.forFrontier(current).forProfile(profile);
             var stamp = latest.stationRevision(regions);
             if (revision != null && !revision.equals(stamp)) {
-                entry = null; backward = 1; missing.clear(); retained = null;
+                entry = null; backward = 1; missing.clear(); missingCells.clear(); retained = null;
             }
             revision = stamp; geometry = current; knowledge = latest;
             if (retained != null) return Optional.of(retained);
@@ -63,7 +64,7 @@ final class FrontierV3GeographicApproachRecovery {
             var ground = KnownPedestrianGround.forFrontier(geometry);
             NavigationCollisionView cells = position -> {
                 var value = ground.collisionAt(position);
-                if (value.isEmpty()) missing.add(new PedestrianGeometryRevision.Region(position.x() >> 4, position.z() >> 4));
+                if (value.isEmpty()) { missing.add(PedestrianGeometryRevision.Region.at(position)); missingCells.add(position); }
                 return value;
             };
             var allowance = PreparationSliceBudget.bounded(4);
@@ -87,7 +88,7 @@ final class FrontierV3GeographicApproachRecovery {
             }
             if (entry == null) {
                 if (backward <= 32 && journey.trajectory().checkpointWork() > 0) return Optional.empty();
-                return Optional.of(new Answer(Optional.empty(), Set.copyOf(missing), "LANDING_UNAVAILABLE:NO_SURFACE_ENTRY"));
+                return Optional.of(new Answer(Optional.empty(), Set.copyOf(missing), Set.copyOf(missingCells), "LANDING_UNAVAILABLE:NO_SURFACE_ENTRY"));
             }
             var forward = corridor.pointAt(Math.min(corridor.totalCost(), journey.trajectory().checkpointWork() + 24));
             var from = new TravelCorridor.Point(entry.x(), entry.feetY(), entry.z());
@@ -106,7 +107,7 @@ final class FrontierV3GeographicApproachRecovery {
                     path = GeographicRouteRefinement.prepare(Set.of(area), local, entry.support(), segment).local();
                 }
                 if (path.size() > 1) return Optional.of(new Answer(Optional.of(new Approach(entryWork, entry,
-                        List.copyOf(path.subList(0, Math.min(128, path.size()))), area)), Set.of(), "READY"));
+                        List.copyOf(path.subList(0, Math.min(128, path.size()))), area)), Set.of(), Set.of(), "READY"));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.awaitable()) return Optional.empty();
                 for (int cx = x >> 4; cx <= (x + width - 1) >> 4; cx++) for (int cz = z >> 4; cz <= (z + depth - 1) >> 4; cz++)
@@ -140,7 +141,8 @@ final class FrontierV3GeographicApproachRecovery {
                 .filter(cursor.proof::matches).isEmpty()) result = null;
         if (result != null) {
             if (result.approach().isPresent()) return result.approach();
-            for (var region : result.missing()) environment.prospect(region, true).ifPresent(value -> {
+            for (var region : result.missing()) environment.geometry(region, result.missingCells().stream()
+                    .filter(point -> PedestrianGeometryRevision.Region.at(point).equals(region)).collect(java.util.stream.Collectors.toSet())).ifPresent(value -> {
                 surveys.put(region, value); value.whenComplete((ignored, failure) -> ready.run());
             });
             status = result.status(); return Optional.empty();

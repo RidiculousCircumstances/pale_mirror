@@ -30,6 +30,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
     private static final class ProspectRequest {
         final CompletableFuture<Prospect> result = new CompletableFuture<Prospect>().orTimeout(3, java.util.concurrent.TimeUnit.MINUTES);
         boolean ground;
+        boolean geometry;
+        final Set<BlockPosition> points = new LinkedHashSet<>();
     }
     record Prospect(Region region, List<TreeDescriptor> trees, Optional<SurveyedTerrain> terrain) {
         Prospect { trees = List.copyOf(trees); }
@@ -43,6 +45,17 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         }
         request.ground |= ground;
         return Optional.of(request.result);
+    }
+    /** Unlike economic prospecting, completion acknowledges a full published
+     * navigation snapshot and the requested native collision observations. */
+    Optional<CompletableFuture<Prospect>> geometry(Region region, Set<BlockPosition> points) {
+        if (points.stream().anyMatch(point -> !Region.at(point).equals(region)))
+            throw new IllegalArgumentException("geometry request contains a foreign column");
+        var result = prospect(region, false);
+        result.ifPresent(ignored -> {
+            var request = prospects.get(region); request.geometry = true; request.points.addAll(points);
+        });
+        return result;
     }
     private ServerLevel level;
     private int cursor;
@@ -58,6 +71,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         FrontierV3TerrainCapture.LoadedSurvey prospect;
         Snapshot snapshot;
         CompletableFuture<SurveyedTerrain> compressed;
+        SurveyedTerrain published;
+        long publishedAt = -1;
         final Set<PedestrianDemandKey> consumers = new HashSet<>();
         final Set<BlockPosition> points;
         boolean observing;
@@ -72,10 +87,13 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             return false;
         }
         void observed(Collection<BlockPosition> captured) { if(observing) points.removeAll(captured); }
+        boolean geometryCurrent() { return published != null && publishedAt == writes; }
+        void published(SurveyedTerrain survey) { published = survey; publishedAt = copiedAt; }
     }
 
     void observed(Collection<BlockPosition> captured) {
         pending.values().forEach(work -> work.observed(captured));
+        prospects.values().forEach(request -> request.points.removeAll(captured));
     }
 
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Set<BlockPosition> demands, Set<BlockPosition> shortcuts,
@@ -97,13 +115,15 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 requested.computeIfAbsent(region, ignored -> new ArrayList<>()).add(point);
         }
         prospects.values().removeIf(request -> request.result.isDone());
-        prospects.keySet().forEach(region -> requested.computeIfAbsent(region, ignored -> new ArrayList<>()));
+        prospects.forEach((region, request) -> requested.computeIfAbsent(region, ignored -> new ArrayList<>()).addAll(request.points));
         // Snapshot publication and ticket changes stay on the native owner.
         boolean copied = false;
         for (var entry : List.copyOf(pending.entrySet())) {
             var region = entry.getKey(); var work = entry.getValue(); var column = new ChunkPos(region.x(), region.z());
             work.consumers.retainAll(liveConsumers);
             if (requested.containsKey(region)) work.consumers.addAll(consumers.apply(region));
+            var prospect = prospects.get(region);
+            if (prospect != null) work.points.addAll(prospect.points);
             // A changed coverage result is recomputed before it republishes its
             // missing samples. The actual addressed consumer still owns that wait.
             if (work.consumers.isEmpty() && !prospects.containsKey(region)) { abandoned++; release(region); continue; }
@@ -112,7 +132,8 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 if (!work.loaded.isDone()) continue;
                 work.loaded.join();
                 if (!presented.test(column)) continue;
-                if (work.observing || !needsSurvey.test(region)) {
+                boolean needsGeometry = prospect != null && prospect.geometry && !work.geometryCurrent();
+                if (!needsGeometry && (work.observing || !needsSurvey.test(region))) {
                     boolean prospectReady = completeProspect(environment, region, column, work);
                     if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE) && prospectReady) { observedColumns++;release(region); }
                     continue;
@@ -120,7 +141,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
                 if (work.compressed != null && work.compressed.isDone()) {
                     var result = work.compressed.join(); work.compressed = null;
                     if (work.copiedAt == work.writes) {
-                        publish.accept(result); completed++;
+                        publish.accept(result); work.published(result); completed++;
                         boolean prospectReady = completeProspect(environment, region, column, work);
                         if(work.observe(observe,FrontierV3NavigationObservation.BATCH_SIZE) && prospectReady) { observedColumns++;release(region); }
                         continue;
@@ -171,6 +192,12 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         var chunk = level.getChunkSource().getChunkNow(column.x, column.z);
         if (chunk == null) return false;
         Optional<SurveyedTerrain> terrain = Optional.empty();
+        if (request.geometry) {
+            if (!work.geometryCurrent() || !request.points.isEmpty()) return false;
+            terrain = Optional.of(work.published);
+        }
+        // A coalesced economic prospect still needs its ground/climate data;
+        // navigation publication is not a substitute for that separate result.
         if (request.ground) {
             if (work.prospect == null || work.prospectedAt != work.writes) {
                 int depth = environment.geometry().bootstrap().ruleset().extraction().nativeSources()

@@ -35,6 +35,11 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     Optional<CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region region, boolean ground) {
         return content == null ? Optional.empty() : content.prospect(region, ground);
     }
+    Optional<CompletableFuture<FrontierV3NavigationTerrain.Prospect>> geometry(
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region region,
+            Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> points) {
+        return content == null ? Optional.empty() : content.geometry(region, points);
+    }
     void learnPassage(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea passage) {
         if (content == null) throw new IllegalStateException("navigation content owner unavailable");
         content.learnPassage(passage);

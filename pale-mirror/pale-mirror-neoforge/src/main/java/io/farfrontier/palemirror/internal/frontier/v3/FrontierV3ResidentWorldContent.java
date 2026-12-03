@@ -74,6 +74,9 @@ final class FrontierV3ResidentWorldContent {
     Optional<java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>> prospect(Region region, boolean ground) {
         return terrain.prospect(region, ground);
     }
+    Optional<java.util.concurrent.CompletableFuture<FrontierV3NavigationTerrain.Prospect>> geometry(Region region, Set<BlockPosition> points) {
+        return terrain.geometry(region, points);
+    }
     void learnPassage(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.PassageRefinementArea passage) {
         if (!bootstrap.bounds().contains(passage.attemptedFrom().support()) || !bootstrap.bounds().contains(passage.attemptedTo().support()))
             throw new IllegalArgumentException("learned local passage leaves the registered world");

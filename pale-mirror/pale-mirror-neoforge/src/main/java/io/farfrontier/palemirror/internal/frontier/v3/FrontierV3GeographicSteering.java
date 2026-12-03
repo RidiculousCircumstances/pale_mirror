@@ -122,7 +122,7 @@ final class FrontierV3GeographicSteering {
                 route = selected.route(); routeKnowledge = cursor.knowledge; discardTask();
                 return Optional.of(ActorMovement.segmentOrder(goal.order(), route.getLast()));
             }
-            for (var region : selected.missing()) environment.prospect(region, true).ifPresent(future -> {
+            for (var region : selected.missing()) environment.geometry(region, Set.of()).ifPresent(future -> {
                 surveys.put(region, future); future.whenComplete((ignored, failure) -> ready.run());
             });
             if (surveys.isEmpty() && selected.refused().isPresent()) {

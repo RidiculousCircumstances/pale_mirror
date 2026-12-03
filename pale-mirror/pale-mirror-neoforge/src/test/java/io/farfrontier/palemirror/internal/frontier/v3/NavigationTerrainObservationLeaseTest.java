@@ -8,6 +8,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationTerrainObservationLeaseTest {
+    @Test void copyingAfterAWriteDoesNotAcknowledgePublicationOfTheNewGeometry() {
+        var lease = new FrontierV3NavigationTerrain.Pending(CompletableFuture.completedFuture(null), Set.of(), List.of());
+        int[] starts = new int[257]; short[] ends = new short[256], cells = new short[256], ground = new short[256];
+        for (int i = 0; i < 256; i++) { starts[i] = i; ends[i] = 128; ground[i] = 0; }
+        starts[256] = 256;
+        var solid = new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState("minecraft:stone", Map.of())));
+        var tile = new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.Tile(0, 128, starts, ends, cells, ground);
+        var image = new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain(0, 128, List.of(solid),
+                Map.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(0, 0), tile));
+        assertFalse(lease.geometryCurrent());
+        lease.published(image);
+        assertTrue(lease.geometryCurrent());
+        lease.writes = 1;
+        assertFalse(lease.geometryCurrent(), "a native write invalidates the previous publication");
+        lease.copiedAt = 1;
+        assertFalse(lease.geometryCurrent(), "starting a new capture cannot make the old image current while compression is pending");
+        lease.published(image);
+        assertTrue(lease.geometryCurrent(), "readiness follows actual publication for the current write generation");
+        lease.writes = 2;
+        assertFalse(lease.geometryCurrent());
+    }
+
     @Test void queuedAndDeferredPointsKeepTheirLeaseUntilActualBoundedCapture() {
         var first=new BlockPosition(0,63,0);var second=new BlockPosition(1,63,0);
         var lease=new FrontierV3NavigationTerrain.Pending(CompletableFuture.completedFuture(null),Set.of(),List.of(first,second,first));

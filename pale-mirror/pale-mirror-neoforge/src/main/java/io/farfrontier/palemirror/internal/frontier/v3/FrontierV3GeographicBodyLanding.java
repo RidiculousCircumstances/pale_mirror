@@ -10,7 +10,8 @@ import java.util.concurrent.CompletableFuture;
 
 /** Only the current frozen point needs exact geometry. Existing terrain leases supply missing contact columns. */
 final class FrontierV3GeographicBodyLanding {
-    private record Step(Optional<NavigationContact> contact, Set<PedestrianGeometryRevision.Region> missing, Map<String, Object> facts, Object revision, PreparedNavigationGeometry.Proof proof) { }
+    private record Step(Optional<NavigationContact> contact, Set<PedestrianGeometryRevision.Region> missing,
+            Set<BlockPosition> missingCells, Map<String, Object> facts, Object revision, PreparedNavigationGeometry.Proof proof) { }
     private ActorColdTravel expected;
     private CompletableFuture<Step> preparing;
     private final Map<PedestrianGeometryRevision.Region, CompletableFuture<FrontierV3NavigationTerrain.Prospect>> surveys = new LinkedHashMap<>();
@@ -41,7 +42,8 @@ final class FrontierV3GeographicBodyLanding {
         if (result != null && currentResult) {
             diagnostic = result.missing().isEmpty() ? "GEOGRAPHIC_CONTACT_BLOCKED" : "WAITING_GEOGRAPHIC_CONTACT_GEOMETRY";
             for (var region : result.missing()) if (!surveys.containsKey(region))
-                environment.prospect(region, true).ifPresent(future -> {
+                environment.geometry(region, result.missingCells().stream().filter(point -> PedestrianGeometryRevision.Region.at(point).equals(region))
+                        .collect(java.util.stream.Collectors.toSet())).ifPresent(future -> {
                     surveys.put(region, future); future.whenComplete((ignored, failure) -> ready.run());
                 });
             return Optional.empty();
@@ -60,10 +62,11 @@ final class FrontierV3GeographicBodyLanding {
                         if (prior != null && prior.revision().equals(revision)) return Optional.of(prior);
                         var ground = KnownPedestrianGround.forFrontier(geometry);
                         var missing = new LinkedHashSet<PedestrianGeometryRevision.Region>();
+                        var missingCells = new LinkedHashSet<BlockPosition>();
                         var columns = new ArrayList<Map<String, Object>>();
                         NavigationCollisionView cells = position -> {
                             var cell = ground.collisionAt(position);
-                            if (cell.isEmpty()) missing.add(new PedestrianGeometryRevision.Region(position.x() >> 4, position.z() >> 4));
+                            if (cell.isEmpty()) { missing.add(PedestrianGeometryRevision.Region.at(position)); missingCells.add(position); }
                             return cell;
                         };
                         java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> candidates = (x, z) -> {
@@ -83,7 +86,7 @@ final class FrontierV3GeographicBodyLanding {
                         var pointCell = ground.collisionAt(new BlockPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z())))
                                 .map(cell -> Map.<String, Object>of("dry", cell.dry(), "supportSafe", cell.supportSafe(), "boxes", cell.shape().boxes().size(),
                                         "block", cell.observedState().map(Object::toString).orElse("unlabelled"))).orElse(Map.of());
-                        return Optional.of(new Step(contact, Set.copyOf(missing), Map.of("point", point, "profile", profile,
+                        return Optional.of(new Step(contact, Set.copyOf(missing), Set.copyOf(missingCells), Map.of("point", point, "profile", profile,
                                 "footprintColumns", List.copyOf(columns), "candidateContacts", contacts.size(), "pointCell", pointCell), revision, proof));
                     }).ifPresent(future -> { preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
         }

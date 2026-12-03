@@ -277,3 +277,41 @@ allocation was39–44MB old versus45–48MB columns. Sparse column metadata is n
 universally cheaper. Dense sharing and sparse updates are the intended gain;
 this fixture is not a native heap, throughput or starvation result. Sources,
 classpath and measurements: E/view-hints-deploy/column-comparison/.
+
+## Geographic handoff readiness: actual missing facts
+
+On281673028 the ordinary cut1873277→1897664 contains734bread output/588meals,
+121hungry. This is one cycle, not repeated balance/export acceptance. Old-generation
+live was~5.0–5.2GiB around12–20minutes and~5.4GiB around28minutes; lower than ef7
+at comparable age, but no permanent plateau claim. Evidence E/column-deploy/.
+
+A more decisive trade blocker is the same pack actor: at1892196 and1906260 it
+still holds7string and waits at the identical frozen point
+(-2596.090442,173.218296,4133.090442), WAITING_GEOGRAPHIC_CONTACT_GEOMETRY. Its
+mission is TO_DESTINATION. This is not merely long travel time; no cargo or
+position was forced. The exact actor/point/pre-fix status is retained.
+
+The contact reader requested economic prospect(region,true). That request
+returns a limited-depth terrain image; when a region was already surveyed,
+NavigationTerrain could complete it without publishing navigation geometry or
+observing any missing collision points. The contact consumer joined/discarded
+the payload. Moreover supportColumnKnown requires full-height coverage. Repeating
+that prospect did not promise the facts on which the contact wait depended.
+
+The shared terrain owner now admits geometry(region,missingPoints) on its existing
+bounded leases. Completion requires the full navigation snapshot to have been
+published for the current write generation and actual observation of requested
+cells, not just queue insertion. Landing/approach retain exact missing collision
+positions; geographic steering requests full column coverage. All three consume
+this readiness path. A coalesced economic prospect still obtains its separate
+ground/climate result. No new pool, forced contact or weakened geometry check.
+The existing lease-acknowledgement and passage-orientation checks plus packaged
+JAR verification pass. The actual frozen-cargo continuation remains to be checked
+after deployment; completion of this code change is not trade acceptance.
+
+The publication acknowledgement has its own publishedAt generation; copiedAt
+only identifies an in-flight snapshot. A new native write and recopy cannot
+make the previous publication current while compression is pending. The added
+lease regression exercises exactly this ordering. All3 focused checks and the
+packaged JAR pass after using a valid terrain-tile fixture; an initial empty
+fixture failed constructor validation and was corrected (not a product failure).
