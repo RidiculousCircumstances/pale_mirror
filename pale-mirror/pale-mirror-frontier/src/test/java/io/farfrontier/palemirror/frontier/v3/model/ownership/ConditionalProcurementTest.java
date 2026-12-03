@@ -23,6 +23,22 @@ class ConditionalProcurementTest {
         return new SupplyPlanner.Stock(0, 0, 0, 4, 0, 0, 100,
                 new SupplyPolicy(1000, 1, 64, 100, 500, false));
     }
+    @Test void conditionalOfferCannotBorrowTheReadySuppliersEarlierDateOrQuantity() {
+        var conditional = new SourcingMarket.Selection("conditional", COAL, 8, 80, 10,
+                ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        var ready = new SourcingMarket.Selection("ready", COAL, 3, 30, 100,
+                ProcurementSelection.Departure.READY, Optional.empty());
+        var projection = SourcingMarket.readyArrivals(List.of(conditional, ready), Map.of(COAL, 3L));
+        assertEquals(Map.of(COAL, List.of(new SupplyPlanner.Arrival(3, 100))), projection);
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of(COAL, 1), 0, Map.of(), 0, 1, 1, 3);
+        var inventory = new ProductionChainAllocation(List.of(bake), Map.of(COAL, 0L, "bread", 0L),
+                Map.of(), Map.of(), Map.of(), Map.of(COAL, 1L, "bread", 1L)).withArrivals(projection);
+        assertEquals(0, inventory.allocate("bread", 3, 50, Set.of("bake")).quantity());
+        assertEquals(3, inventory.allocate("bread", 3, 103, Set.of("bake")).quantity());
+        assertEquals(Map.of(COAL, List.of(new SupplyPlanner.Arrival(3, 100))),
+                SourcingMarket.readyArrivals(List.of(conditional, ready), Map.of(COAL, 10L)),
+                "an unmatched aggregate never fabricates a second confirmed source");
+    }
     @Test void buyerSelectionStartsOnePreparationWithoutInventingDeliveredGoodsAndWithdrawalReleasesOnlyTheHold() {
         var quote = offer(); var facts = Map.of(COAL, need(COAL)); var planner = new SupplyPlanner();
         var baseline = planner.plan(facts, List.of(), List.of());

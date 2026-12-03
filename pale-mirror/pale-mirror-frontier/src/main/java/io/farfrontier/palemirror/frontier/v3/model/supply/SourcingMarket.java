@@ -49,6 +49,21 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             throw new IllegalArgumentException("invalid bounded sourcing market");
     }
     public static SourcingMarket none() { return new SourcingMarket(0, 0, Map.of(), List.of()); }
+    /** Dated physical projection of selected READY lines. Conditional intent
+     * can share an item name, but never borrows a ready line's quantity or ETA. */
+    public static Map<String, List<SupplyPlanner.Arrival>> readyArrivals(List<Selection> selections, Map<String, Long> quantities) {
+        var remaining = new HashMap<>(quantities);
+        var result = new TreeMap<String, List<SupplyPlanner.Arrival>>();
+        for (var choice : selections.stream().filter(value -> value.departure() == Departure.READY)
+                .sorted(Comparator.comparingLong(Selection::deliveryTicks).thenComparing(Selection::offer)).toList()) {
+            long quantity = Math.min(choice.quantity(), remaining.getOrDefault(choice.item(), 0L));
+            if (quantity <= 0) continue;
+            result.computeIfAbsent(choice.item(), ignored -> new ArrayList<>()).add(new SupplyPlanner.Arrival(quantity, choice.deliveryTicks()));
+            remaining.merge(choice.item(), -quantity, Math::addExact);
+        }
+        result.replaceAll((item, arrivals) -> List.copyOf(arrivals));
+        return Map.copyOf(result);
+    }
     public Allocation allocate() { return new Allocation(this, Optional.empty()); }
     /** Reconsider quantities within an accepted portfolio without inventing
      * offers, arrival dates or another source-selection decision. */

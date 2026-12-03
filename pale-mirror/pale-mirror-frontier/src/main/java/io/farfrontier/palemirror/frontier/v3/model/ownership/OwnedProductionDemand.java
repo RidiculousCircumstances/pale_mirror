@@ -609,7 +609,7 @@ public final class OwnedProductionDemand {
         // fuel choices: per-station advice must not independently spend the same
         // conversion feedstock as raw fuel.
         var selections = accepted.map(AcceptedSupply::selections).orElse(assessment.sourcingSelections());
-        var purchases = purchaseArrivals(selections, plan.preferredPurchaseQuantities());
+        var purchases = SourcingMarket.readyArrivals(selections, plan.preferredPurchaseQuantities());
         // An archer's carried magazine or an accepted order covers its own
         // target. Without an ETA it cannot release inputs for another job.
         var undatedTargets = new HashMap<>(incoming);
@@ -825,21 +825,6 @@ public final class OwnedProductionDemand {
             }
         }
         return new FuelProspect(Math.multiplyExact(fed - covered, perBread), known, sourceHeat);
-    }
-
-    private static Map<String, List<SupplyPlanner.Arrival>> purchaseArrivals(List<SourcingMarket.Selection> selections,
-            Map<String, Long> quantities) {
-        var remaining = new HashMap<>(quantities);
-        var result = new HashMap<String, List<SupplyPlanner.Arrival>>();
-        for (var choice : selections.stream().sorted(Comparator.comparingLong(SourcingMarket.Selection::deliveryTicks)
-                .thenComparing(SourcingMarket.Selection::offer)).toList()) {
-            long quantity = Math.min(choice.quantity(), remaining.getOrDefault(choice.item(), 0L));
-            if (quantity == 0) continue;
-            result.computeIfAbsent(choice.item(), ignored -> new ArrayList<>())
-                    .add(new SupplyPlanner.Arrival(quantity, choice.deliveryTicks()));
-            remaining.merge(choice.item(), -quantity, Math::addExact);
-        }
-        return result;
     }
 
     /** Finite organizer-owned preparation advice. No unconfirmed market output

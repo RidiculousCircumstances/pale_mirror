@@ -54,3 +54,35 @@ but CP-SAT probing is disabled for the short search slices: the second captured
 native model starts search after300ms with default probing versus a complete
 optimum in183ms without it. This is measured on captured problems, not a claim
 of universal solver speedup.
+
+## Next economic Assessment replacement boundary
+
+Replace the complete `SupplyPlanner.Assessment` decision, not only offer
+variables inside PCA. Its consumer contract includes exact economic selections,
+READY physical quantities, backed recipes, protected input dependencies,
+late-recovery intent and complete restart bundles. `Demand.purchase` overlaps
+unsecured recovery intent; it is not an independently purchased quantity.
+`EconomicRestartFunding` must project the solver witness, rather than selecting
+missing bundle parts after the solve. Retire the no-import comparison in
+`EconomicPlanner.evaluateDomestic` when the common model owns that choice.
+
+Important actual inputs: incoming already includes dated arrivals; undated
+incoming/promised quantities may reduce replenishment intent but cannot fund a
+dated process. Retain admitted dependencies before new work and do not duplicate
+an unsecured existing order. `requiredInput` is one finite owner requirement,
+including an already admitted late delivery. Scoped native input has no explicit
+commitments: occupied stock/heat and promised output are captured separately in
+`collectCoverage`/`localStock`; do not retain them twice. Keep consumption-prefix
+deadlines via `DatedStockCoverage`, not just a terminal stock target.
+
+Purchases need shared cash, offer quantities, aggregate-lot tariff alternatives,
+shared preparation capacity and exact READY offer lines. Deferred intent remains
+possible without becoming executable supply. Reconcile stays inside the selected
+portfolio and does not invent a new supplier, cash or ETA. Fixed transport cost
+belongs to the whole offer lot, not each consumer. Conditional export proceeds
+remain distinct from settled cash.
+
+`SourcingMarket.readyArrivals` now makes the READY projection before aggregating
+by item: an earlier DEFERRED line cannot consume a later READY line's quota and
+fabricate early material availability. Its regression follows the resulting
+supply through dated production, in addition to checking the selected line.
