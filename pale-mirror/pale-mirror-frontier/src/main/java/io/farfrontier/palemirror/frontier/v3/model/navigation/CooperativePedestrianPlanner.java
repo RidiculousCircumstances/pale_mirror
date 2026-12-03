@@ -95,7 +95,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     private long earlySurveysRequested, earlySurveysObserved;
     private final Map<PedestrianRouteRequest, Long> admittedAt = new LinkedHashMap<>();
     private final Map<PedestrianDemandKey, java.util.Set<PedestrianRouteRequest>> calculationAddresses = new java.util.HashMap<>();
-    private final Map<Object, PedestrianRouteGeometry> synchronizedScopes = new LinkedHashMap<>();
+    // A reconstructible latest-view/identity hint. Exact live calculation
+    // addresses retain their publication watermark after cache eviction; this
+    // directory must not pin full views after their actual readers release them.
+    private final com.google.common.cache.Cache<Object, PedestrianRouteGeometry> synchronizedScopes =
+            com.google.common.cache.CacheBuilder.newBuilder().concurrencyLevel(1).maximumSize(MAX_RESULTS).weakValues().build();
 
     /** Observes exact calculation addresses. The adapter retains only a numeric
      * diagnostic ID for each traced live address, which follows a compatible rebase. */
@@ -153,7 +157,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var regional = geometry.regionalRevision();
         if (regional.isPresent()) {
             var revision = regional.orElseThrow();
-            var latest = synchronizedScopes.get(revision.scope());
+            var latest = synchronizedScopes.getIfPresent(revision.scope());
             // A cached view can be evicted while exact searches in its scope
             // still hold a cursor. Their address is the remaining watermark.
             if (revision.publicationOrder() >= 0)
@@ -791,7 +795,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     /** No surveying/search here: compare at most the bounded retained regional dependency tokens. */
     private void synchronizeScope(PedestrianRouteGeometry geometry) {
         Object scope = geometry.regionalRevision().orElseThrow().scope();
-        if (synchronizedScopes.get(scope) == geometry) return;
+        if (synchronizedScopes.getIfPresent(scope) == geometry) return;
         for (var request : java.util.List.copyOf(pending.keySet())) if (request.geometry() != geometry && sameScope(request, geometry)) {
             long since = admittedAt.get(request);
             var replacement = request.readdress(geometry);
@@ -865,8 +869,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             progressRevision++;
         }
-        if (synchronizedScopes.size() >= MAX_RESULTS && !synchronizedScopes.containsKey(scope))
-            synchronizedScopes.remove(synchronizedScopes.keySet().iterator().next());
         synchronizedScopes.put(scope, geometry);
     }
     public synchronized java.util.List<PedestrianPlanningChange> drainChanges() {
@@ -1155,7 +1157,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         completedView = null;
         awaitingPublication.clear(); retainedDemands = java.util.Set.of();
         regions.clear(); corridors.clear(); itineraries.clear(); estimates.clear(); retainedSurfaces = 0; retainedRegions = 0;
-        synchronizedScopes.clear();
+        synchronizedScopes.invalidateAll();
         retrySurveys.clear(); earlySurveys.clear();
         knowledgeDemandCache = null;
     }

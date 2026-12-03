@@ -171,3 +171,43 @@ still checks the complete exact key. Retirement/clear removes both directories.
 Existing pressure/reuse/local-invalidation/boundary/topology tests pass; the
 collection fixture models cleared weak entries without timing-dependent GC.
 This closes the evidenced retention path, not a claim all heap growth is solved.
+
+
+## Same-process growth after d81
+
+The d81 live dump near the start contains5.714GB live; the late dump in the same
+process contains8.002GB. OLD-generation live was approximately5.3GiB at8minutes,
+6.7at16 and7.3at25. The server was stopped natively at1839754, saving a joint
+point before another fatal OOM. Do not mistake the initial plateau for stability.
+Strong late roots identify more historical view pins:
+
+* ProfiledPedestrianGeometry→CooperativePedestrianPlanner.synchronizedScopes
+  (sample views10MB each). This reconstructible latest-view hint now uses bounded
+  weak values. Live calculation addresses still own their geometry/publication
+  watermark; delayed requests are rebased through that existing fallback.
+* RegionalBlockMap.Part→old knowledge→ImmutableResultView.Key.inputs→
+  ServiceClearanceTargets.EGRESSES. The unchanged64-result memo now holds an
+  opaque reader token. Guava weak identity keys map active readers to tokens;
+  a token contains no reader/world. Cache eviction can recompute, never authorize
+  another view's exits.
+* KnownPedestrianGeometryScopes.Working.scopes held up to256 full compositions
+  on every computing thread. Historical hints now use weak values; a single
+  strong current composition seed retains incremental changed-region reuse.
+
+Active logistics Planning→PekkoRuntime.accepted is also visible in the dump.
+Its run/release path removes completed/cancelled work; this observation alone is
+not treated as a leak and those operations are not weakened or discarded.
+
+Fifteen scope checks,34 worker/watermark checks,3 relevant service checks and25
+of26 demand checks pass. The remaining direct-search-heavy-reservation fixture
+fails identically with all three exact pre-change classes first on the classpath
+(previous-view-hints-check.log); no full-suite-green claim is made. No GC-timing
+assertions were added. The three cache changes remove specific ownership pins;
+longer native heap and economy stability still require observation.
+
+The30-second allocation profile is retained as allocation.jfr. Its first sample
+per thread can include allocation before recording and is excluded in the
+compact adjusted summary. Sampled weights point to navigation/body checks,
+surface lookup and temporary collections; they are not exact byte accounting.
+Regenerable1.7GB JSON output and older MAT indexes were removed; raw dumps and
+compact reports remain within the diagnostic retention budget.

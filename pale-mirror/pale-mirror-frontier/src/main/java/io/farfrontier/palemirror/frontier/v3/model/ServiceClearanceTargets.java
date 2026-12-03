@@ -9,6 +9,10 @@ import java.util.Set;
 
 /** Geometry-owned selection of a reachable free target outside a declared service passage. */
 public final class ServiceClearanceTargets {
+    // Weak identity lookup mirrors ImmutableResultView's exact input identity,
+    // but cached exit sets retain only an opaque token, never the reader/world.
+    private static final com.google.common.cache.Cache<KnownPedestrianRouteKnowledge, Object> READERS =
+            com.google.common.cache.CacheBuilder.newBuilder().maximumSize(64).weakKeys().build();
     private static final ImmutableResultView<ServiceAccessBoundary, Set<SurfaceAnchor>> EGRESSES = new ImmutableResultView<>(64);
     private ServiceClearanceTargets() { }
 
@@ -59,6 +63,7 @@ public final class ServiceClearanceTargets {
         private static final int[][] STEPS={{1,0},{-1,0},{0,1},{0,-1}};
         private final ServiceAccessBoundary boundary;
         private final KnownPedestrianRouteKnowledge knowledge;
+        private final Object reader;
         private final java.util.Iterator<SurfaceAnchor> occupied;
         private final Set<SurfaceAnchor> candidates=new java.util.HashSet<>();
         private java.util.Iterator<SurfaceAnchor> neighbours=java.util.Collections.emptyIterator();
@@ -67,7 +72,8 @@ public final class ServiceClearanceTargets {
         private Set<SurfaceAnchor> completed;
         public EgressSearch(ServiceAccessBoundary boundary,KnownPedestrianRouteKnowledge knowledge) {
             this.boundary=boundary;this.knowledge=knowledge;occupied=boundary.occupiedSurfaces().iterator();
-            completed=EGRESSES.find(List.of(knowledge),boundary).orElse(null);
+            reader=READERS.asMap().computeIfAbsent(knowledge,ignored->new Object());
+            completed=EGRESSES.find(List.of(reader),boundary).orElse(null);
         }
         public Optional<Set<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
             if(completed!=null)return Optional.of(completed);
@@ -79,7 +85,9 @@ public final class ServiceClearanceTargets {
                 } else if(current!=null && step<STEPS.length) {
                     var offset=STEPS[step++];neighbours=knowledge.surfacesAt(current.x()+offset[0],current.z()+offset[1]).iterator();
                 } else if(occupied.hasNext()) {current=occupied.next();step=0;}
-                else {completed=EGRESSES.get(List.of(knowledge),boundary,()->Set.copyOf(candidates));return Optional.of(completed);}
+                else {
+                    completed=EGRESSES.get(List.of(reader),boundary,()->Set.copyOf(candidates));return Optional.of(completed);
+                }
             }
             return Optional.empty();
         }

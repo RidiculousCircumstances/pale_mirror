@@ -16,7 +16,11 @@ final class KnownPedestrianGeometryScopes {
     /** Reconstructible facts: cache eviction cannot manufacture a terrain change. */
     private record RegionFacts(Object ground, Object hard, Object overlay, Object accessRestrictions) { }
     private static final class Working {
-        final Map<Object, Scope> scopes = new LinkedHashMap<>();
+        // A scope is a disposable composition hint, not a reader's geometry
+        // authority. Keep one strong current seed; old task hints must not pin
+        // hundreds of whole-world historical maps on every computing thread.
+        final com.google.common.cache.Cache<Object, Scope> scopes = com.google.common.cache.CacheBuilder.newBuilder()
+                .maximumSize(MAX_SCOPES).weakValues().build();
         Scope compositionBasis;
     }
     private static final ThreadLocal<Working> WORKING = ThreadLocal.withInitial(Working::new);
@@ -30,7 +34,7 @@ final class KnownPedestrianGeometryScopes {
         var working = WORKING.get();
         var overlay = RegionalSurfaceMap.copyOf(overlayMap);
         var ground = capturedGround;
-        var prior = working.scopes.get(key);
+        var prior = working.scopes.getIfPresent(key);
         if (prior != null && !prior.ground().scope().equals(ground.scope())) prior = null;
         var basis = prior != null ? prior : working.compositionBasis;
         if (basis != null && !basis.ground().scope().equals(ground.scope())) basis = null;
@@ -68,7 +72,6 @@ final class KnownPedestrianGeometryScopes {
                 : new PedestrianGeometryRevision(new ScopeIdentity(ground.scope(), key),
                 ground.geometryScope(), ground.baseline(), tokens.with(updates));
         revision = revision.publishedAt(ground.publicationOrder());
-        if (working.scopes.size() >= MAX_SCOPES && !working.scopes.containsKey(key)) working.scopes.remove(working.scopes.keySet().iterator().next());
         working.compositionBasis = new Scope(hard, overlay, accessRestrictions, ground, revision);
         working.scopes.put(key, working.compositionBasis); return revision;
     }
