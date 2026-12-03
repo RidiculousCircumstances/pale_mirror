@@ -1,5 +1,10 @@
 # CP-SAT economic planning migration
 
+Current regression inventory: [Dec3 audit](cp-sat-regression-audit-20261203.md).
+Six baseline behavior losses are reproduced, and forecast/admission progress
+remains open. The implementation and bounded model limits below do not establish
+complete behavior preservation or sustainable regional food/trade.
+
 Accepted: replace production choice across all settlement chains with OR-Tools CP-SAT. Towns remain independent; no central redistribution, fictional stocks, credits or mandated trades. Physical resource owners and execution stay authoritative.
 
 ## Mapped replacement boundary
