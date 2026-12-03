@@ -1,7 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import java.util.*;
-import java.lang.ref.WeakReference;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 
 /** Bounded reusable layered regions, including cooperative construction; no world/task authority. */
 final class PedestrianRegionCache {
@@ -55,7 +56,20 @@ final class PedestrianRegionCache {
     // Share completed graphs still held by admitted searches after strong-cache
     // eviction. Weak references add no strong graph retention; exact keys and the
     // bounded directory keep the ordinary version/retirement boundary intact.
-    private final Map<Evicted, WeakReference<PedestrianRegion>> recentEvictions = new LinkedHashMap<>();
+    private final Cache<Evicted, PedestrianRegion> recentEvictions = CacheBuilder.newBuilder()
+            .maximumSize(MAX_RECENT_EVICTIONS).weakValues().build();
+    /** Approximate reuse policy, never geometry evidence. A hash collision may
+     * promote a rebuilt graph but cannot return an old graph or permit movement.
+     * Cleared weak values must release their heavy exact revision keys. */
+    private record EvictionHint(Object bucket, PedestrianRegion.Tile tile,
+            io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds, int versionHash) { }
+    private final Cache<EvictionHint, Boolean> recentDemand = CacheBuilder.newBuilder()
+            .maximumSize(MAX_RECENT_EVICTIONS).build();
+    private static EvictionHint hint(Object bucket, Object key, PedestrianRegion.Tile tile) {
+        return key instanceof RegionalKey regional
+                ? new EvictionHint(bucket, tile, regional.bounds(), 31 * System.identityHashCode(regional.baseline()) + Objects.hashCode(regional.revision()))
+                : new EvictionHint(bucket, tile, null, Objects.hashCode(key));
+    }
     private final Map<PedestrianRouteGeometry, Bucket<PedestrianRegion.Tile>> views = new WeakHashMap<>();
     record RegionalKey(PedestrianRegion.Tile tile, Object baseline, Object revision, io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
         @Override public int hashCode() { return 31 * tile.hashCode() + bounds.hashCode(); }
@@ -229,12 +243,11 @@ final class PedestrianRegionCache {
             lookups++; entry = bucket.entries.get(key);
             if (entry != null) { if (entry.region != null) completedHits++; touch(entry); }
             else {
-                var retained = recentEvictions.get(new Evicted(bucket, key));
-                var shared = retained == null ? null : retained.get();
+                var shared = recentEvictions.getIfPresent(new Evicted(bucket, key));
                 if (shared != null) {
                     completedHits++; weakGraphHits++;
                     if (!bucket.retired) {
-                        recentEvictions.remove(new Evicted(bucket, key));
+                        recentEvictions.invalidate(new Evicted(bucket, key));
                         var restored = bucket.acquire(key, geometry, tile);
                         restored.initialGeometry = null; restored.region = shared; restored.countedCompletion = true;
                         bucket.slots += shared.size() - restored.accountedSize; bucket.builders--;
@@ -257,7 +270,8 @@ final class PedestrianRegionCache {
                     buildsStarted++;
                     layeredCacheMisses++;
                     if (bucket.tiles.containsKey(tile)) newVersionMisses++;
-                    boolean repeated = recentEvictions.remove(new Evicted(bucket, key)) != null;
+                    boolean repeated = recentDemand.asMap().remove(hint(bucket, key, tile)) != null;
+                    recentEvictions.invalidate(new Evicted(bucket, key));
                     if (repeated) recentEvictedRebuilds++;
                     if (bucket.retired) entry = new Entry(geometry, tile, bucket, key);
                     else {
@@ -311,10 +325,8 @@ final class PedestrianRegionCache {
         }
     }
     private void evict(Entry entry) {
-        var history = new Evicted(entry.bucket, entry.key);
-        if (!recentEvictions.containsKey(history) && recentEvictions.size() >= MAX_RECENT_EVICTIONS)
-            recentEvictions.remove(recentEvictions.keySet().iterator().next());
-        recentEvictions.put(history, new WeakReference<>(entry.region));
+        recentDemand.put(hint(entry.bucket, entry.key, entry.tile), Boolean.TRUE);
+        if (entry.region != null) recentEvictions.put(new Evicted(entry.bucket, entry.key), entry.region);
         entry.bucket.remove(entry); slots -= entry.accountedSize;
         probation.remove(entry); building.remove(entry);
         if (reused.remove(entry)) reusedSlots -= entry.accountedSize;
@@ -323,7 +335,8 @@ final class PedestrianRegionCache {
     private void forget(Bucket<?> bucket) {
         bucket.retired = true; boundaries.forget(bucket);
         for (var entry : new ArrayList<>(bucket.entries.values())) evict(entry);
-        recentEvictions.keySet().removeIf(history -> history.bucket() == bucket);
+        recentEvictions.asMap().keySet().removeIf(history -> history.bucket() == bucket);
+        recentDemand.asMap().keySet().removeIf(history -> history.bucket() == bucket);
     }
     private void retireCollectedViews() {
         var live = new HashSet<>(views.values());
@@ -348,12 +361,13 @@ final class PedestrianRegionCache {
     }
     /** Bounded scope counters; neither ordinary diagnostics nor inspection scan regional graphs. */
     synchronized Map<String, Long> retentionDiagnostic() {
+        recentEvictions.cleanUp(); recentDemand.cleanUp();
         var counts = diagnostic(); long reserved = 0;
         for (var bucket : scoped.values()) reserved += bucket.slots;
         for (var bucket : views.values()) reserved += bucket.slots;
         return Map.of("scopes", counts.retainedScopes(), "entries", counts.retainedEntries(),
                 "distinctScopedTiles", counts.distinctScopedTiles(), "reservedSurfaceSlots", reserved, "builders", counts.retainedBuilders(),
-                "weakEntries", (long) recentEvictions.size());
+                "weakEntries", recentEvictions.size(), "reuseHints", recentDemand.size());
     }
     synchronized void clear() {
         for (var bucket : scoped.values()) forget(bucket);
@@ -361,6 +375,6 @@ final class PedestrianRegionCache {
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
         boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
-        completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.clear();
+        completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();
     }
 }

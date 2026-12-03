@@ -41,9 +41,10 @@ It is not a permission to spend the old inventory image.
 
 A changed execution input is re-netted through existing `SupplyPlanner` over
 only the selected recipe branch, using current consumable targets, stock,
-incoming cargo, equipment coverage and current station work. This does not call
-CP-SAT, evaluate alternative portfolios, query navigation or recompute dated
-capacity. Current resource owners alone admit the resulting physical allocation.
+incoming cargo, equipment coverage and current station work. The proposal retains its compiled recipes and source costs, so this does not
+rebuild all-product reachability, ingredient alternatives or valuations. It does
+not call CP-SAT, evaluate alternative portfolios, query navigation or recompute
+dated capacity. Current resource owners alone admit the resulting physical allocation.
 Expired hypothetical source/preparation/export intents still require new advice.
 
 `Execution` separates additional work from actual station orders still retained
@@ -139,3 +140,34 @@ invalidate them in the existing focused checks. Seven service checks passed;
 the kitchen outdoor-buffer fixture failed also with both exact pre-change classes
 placed first on the test classpath (`previous-service-check.log`). It is not
 reported green. Heap stability still requires a native observation.
+
+
+## Current native result and weak-directory retention
+
+On8cc789ab5 all12 homes advanced production plans. The Northwatch trace
+`5daafeea-601e-4da3-a44d-67661a3925b4`,20:11:50–20:26:24UTC Dec3,
+contains24407events with start/end and no gaps, loss, producer errors or duplicate
+effects. Three actual bread recipe effects produced20+21+19loaves. This proves
+production, not sustainable regional food/export or physical HOT execution.
+Observed projection maxima were7–16ms CPU; retaining the compiled processes and
+source costs avoids rerunning reachability/ingredient-choice/valuation in that
+native admission step. That optimization is separately component-checked.
+
+The8cc process reached8GiB again with allocation stalls. It was stopped natively
+before another fatal OOM, quiesced at1814913, and captured a joint point. The
+current histogram is retained; a fresh heap request after shutdown could not
+attach and is not claimed as a dump. No heap-limit increase was used.
+
+A further **strong** path in the retained heap (weak/soft references excluded)
+is RegionalBlockMap.Part→regional version→RegionalKey→Evicted→recentEvictions.
+The directory had weak graph values but strong heavy keys. Collected graphs
+therefore left historical geometry pinned until the metadata quota was recycled;
+unbuilt/null graphs were also recorded. The existing Guava dependency now owns
+weak-value cleanup, removing the exact key when its graph is collected. A
+separate bounded lightweight hint records repeated demand for admission policy;
+it holds no revision/baseline/terrain. Hash collisions can promote a newly built
+graph but cannot return another graph or validate a route. Actual graph reuse
+still checks the complete exact key. Retirement/clear removes both directories.
+Existing pressure/reuse/local-invalidation/boundary/topology tests pass; the
+collection fixture models cleared weak entries without timing-dependent GC.
+This closes the evidenced retention path, not a claim all heap growth is solved.

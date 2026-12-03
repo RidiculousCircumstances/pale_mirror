@@ -159,7 +159,10 @@ class PedestrianCertifiedRegionTest {
     /** Deterministically model weak-value collection; no GC timing or extra production hook. */
     private static void collectWeakRecoveryValues(PedestrianRegionCache cache) throws Exception {
         var field = PedestrianRegionCache.class.getDeclaredField("recentEvictions"); field.setAccessible(true);
-        for (var value : ((Map<?, ?>) field.get(cache)).values()) ((java.lang.ref.Reference<?>) value).clear();
+        // Guava removes a weak entry's key when its graph is collected. Model
+        // that event without depending on a particular collector or GC timing.
+        var weak = (com.google.common.cache.Cache<?, ?>) field.get(cache);
+        weak.invalidateAll(); weak.cleanUp();
     }
 
     @Test void smallUnfinishedSurveysDoNotEvictCompletedMapWithCapacityToSpare() {
