@@ -96,6 +96,9 @@ public final class OwnedMiningWork {
                     .limit(planning.maximumOrderItems()).toList();
             var paidCuts = new HashMap<SubjectId, Set<Long>>();
             long labourCost = 0, wear = 0;
+            var releases = new ArrayList<SupplyPlanner.OutputRelease>();
+            var labourLimits = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit>();
+            int completed = 0;
             for (var prospect : ordered) {
                 var siteCuts = paidCuts.computeIfAbsent(prospect.site(), ignored -> new HashSet<>());
                 for (var cut : prospect.cuts()) if (siteCuts.add(cut.id())) {
@@ -103,14 +106,19 @@ public final class OwnedMiningWork {
                     var requirement = cut.definition().toolRequirement();
                     wear = Math.addExact(wear, Math.multiplyExact(wearPrice.applyAsLong(requirement), requirement.wear()));
                 }
+                // The opening is charged only on its first dependent output.
+                // Publish the same cumulative work as dated output and labour
+                // requirements, including quantities between release points.
+                completed++;
+                releases.add(new SupplyPlanner.OutputRelease(labourCost, completed));
+                labourLimits.add(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(completed, labourCost));
             }
-            long first = ordered.getFirst().labour();
+            long first = releases.getFirst().afterTicks();
             long labourPerBatch = Math.ceilDiv(labourCost, ordered.size());
-            // Keep the availability forecast conservative for expensive later approaches.
             long period = ordered.getLast().labour();
             String id = "mining-capacity:" + state.owner().subject().value() + "/" + material.id();
             result.add(new SupplyPlanner.Process(id, output.itemKind(), output.quantity(), Map.of(), 0, Map.of(), 0,
-                    first, period, ordered.size(), labourPerBatch, labour));
+                    first, period, ordered.size(), labourPerBatch, labour, 1, releases, Optional.empty(), labourLimits));
             expenses.put(id, Math.ceilDiv(wear, ordered.size()));
         }
         return new Capacity(result, expenses);

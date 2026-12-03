@@ -54,6 +54,34 @@ class MiningToolRenewalTest {
     private static List<EquipmentDemand> demands(int sources) {
         return OwnedMiningEquipmentDemand.read(RULES, mines(sources), LIVING, Map.of("minecraft:raw_iron", 2L));
     }
+    @Test void datedOutputChargesTheSharedOpeningOnceAndRetainsItsLabour() {
+        var before = mines(1, true);
+        var original = before.sources().values().iterator().next();
+        var prior = original.deposit().site();
+        var cells = new ArrayList<>(prior.layout().cells());
+        var coal = RULES.extraction().definitions().stream()
+                .filter(d -> d.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
+        var face = cells.get(2);
+        cells.add(new ExtractionLayout.Cell(5, face.workstation().support().offset(0, 1, -1), face.workstation(), coal, Set.of(3L)));
+        var layout = ExtractionLayout.surveyed(cells, prior.layout().accessSurfaces(),
+                prior.layout().entrance(), prior.layout().terrainSupports());
+        var site = new ExtractionSite(prior.id(), HOME, layout, prior.mineralDeposits(), prior.origin());
+        var deposit = ExtractionDeposit.initial(site, Set.of(1L, 2L, 3L, 4L, 5L));
+        var source = new ExtractionOwnerState.Source(deposit, original.operation(), original.areas(), original.grants(), Optional.empty());
+        var state = new ExtractionOwnerState(before.owner(), 0, Map.of(site.id(), source), Optional.empty(), 0, 0, Map.of());
+        var process = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 1, requirement -> true)
+                .processes().stream().filter(v -> v.product().equals("minecraft:coal")).findFirst().orElseThrow();
+        long opening = List.of(1L, 2L, 3L).stream().map(layout::require)
+                .mapToLong(c -> RULES.workCatalog().require(c.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
+        long second = opening + RULES.workCatalog().require("minecraft:coal_ore", WorkOperation.EXTRACT).workUnits();
+        assertEquals(1, process.recipesAvailableBy(second - 1));
+        assertEquals(2, process.recipesAvailableBy(second), "the second output must not wait for a second excavation of the opening");
+        assertEquals(opening, process.labourTicks(1), "one output must still pay the full opening");
+        assertEquals(second, process.labourTicks(2));
+        assertTrue(before.sources().values().iterator().next().deposit().cells().values().stream()
+                .allMatch(c -> c.disposition() == ExtractionDeposit.Disposition.PRESENT), "forecast cannot excavate");
+    }
+
     @Test void oneHealthyPickAndShovelCoverSequentialStoneSoilAndIronInOneSource() {
         var demands = demands(1);
         assertTrue(EquipmentStockProjection.deficits(RULES.tools(), List.of(tool("pick", "stone_pickaxe", 100), tool("shovel", "stone_shovel", 100)), demands).isEmpty(),

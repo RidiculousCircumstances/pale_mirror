@@ -53,6 +53,17 @@ public final class OwnedMiningSourceSelection {
         facts.put("blueprintReason", blueprintReason); facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes); facts.put("targetsRejected", rejectedTargets);
         facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable); facts.put("equivalentOriginsSkipped", equivalentOriginsSkipped);
         if (candidates != null && candidate < candidates.size()) facts.put("material", candidates.get(candidate).material().id());
+        if (plan != null) {
+            var output = new TreeMap<String, Long>();
+            long work = 0;
+            for (var cell : plan.layout().cells()) {
+                for (var item : cell.definition().coldOutput()) output.merge(item.itemKind(), (long) item.quantity(), Long::sum);
+                work = Math.addExact(work, geometry.bootstrap().ruleset().workCatalog()
+                        .require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits());
+            }
+            facts.put("plannedOutput", output); facts.put("plannedCutCells", plan.layout().cells().size());
+            facts.put("plannedWorkUnits", work);
+        }
         return Map.copyOf(facts);
     }
     public Optional<Optional<ExtractionOwnerState.Pending>> advance(FrontierWorldState latestGeometry) {
@@ -218,8 +229,10 @@ public final class OwnedMiningSourceSelection {
     }
 
     private boolean canExtend(ExtractionOwnerState.Source source) {
-        return source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
-                && source.deposit().site().layout().cells().size() < input.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumCellsPerSite()
+        // An unused soil or stone cell does not close a mine to further ore.
+        // The owner retains every old cell/depletion record and refuses an
+        // extension while a worker is operating in this source.
+        return source.deposit().site().layout().cells().size() < input.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumCellsPerSite()
                 && input.mines().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()));
     }
     private void next(NativeMineralRules policy) {

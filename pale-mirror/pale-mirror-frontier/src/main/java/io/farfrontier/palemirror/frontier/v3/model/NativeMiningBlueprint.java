@@ -122,6 +122,9 @@ public final class NativeMiningBlueprint {
         if(!admitArea(state,home,faceFloor.support(),areas) || !retain(ground,faceFloor.support(),declared) || !contact(state,current,faceFloor)
                 || !traversable(state,current,previous,faceFloor))return refused(refusal, "FACE_SUBSTRATE_CONTACT_OR_EDGE");
         access.add(faceFloor);
+        sourceFacts.add(target.source());
+        if (material.before().kind().endsWith("_ore"))
+            extendVein(state, home, material, cells, access, after, declared, areas, sourceFacts, policy.cellsPerAdmission());
         if (cells.size() > policy.cellsPerAdmission()) return refused(refusal, "LAYOUT_CELL_LIMIT");
         // A legal ceiling above standing height is still part of the exact
         // saved predecessor. Retain its native volume; do not declare a cut or
@@ -140,6 +143,65 @@ public final class NativeMiningBlueprint {
         // Clearance comes from the exact survey and retained removal graph. No AIR substrate is fabricated or projected.
         declared.keySet().removeAll(sourceFacts); declared.remove(target.source());
         return Optional.of(new Plan(ExtractionLayout.surveyed(cells,access,target.entrance(),declared),areas));
+    }
+    /** Add only known faces that can actually be worked from a retained contact.
+     * A bounded admission can stop inside a vein; it never credits unexplored ore. */
+    private static void extendVein(Input state, SubjectId home, BlockExtraction.Definition material,
+            List<ExtractionLayout.Cell> cells, List<SurfaceAnchor> access,
+            Map<BlockPosition, NavigationBlockState> after, Map<BlockPosition, BlockExtraction.Block> declared,
+            Set<SubjectId> areas, Set<BlockPosition> cuts, int limit) {
+        var frontier = new ArrayDeque<SurfaceAnchor>();
+        frontier.add(access.getLast());
+        while (!frontier.isEmpty() && cells.size() < limit) {
+            var from = frontier.removeFirst();
+            for (var facing : List.of(FacilityFacing.NORTH, FacilityFacing.EAST, FacilityFacing.SOUTH, FacilityFacing.WEST)) {
+                var source = from.support().offset(facing.x(), 1, facing.z());
+                var sample = state.ground().at(source);
+                if (cuts.contains(source) || declared.containsKey(source) || sample.isEmpty()
+                        || sample.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC) continue;
+                var block = sample.orElseThrow().block();
+                if (!material.before().equals(new BlockExtraction.Block(block.kind(), block.properties()))) continue;
+                var floor = new SurfaceAnchor(source.offset(0, -1, 0));
+                var nextAreas = new HashSet<>(areas);
+                var nextTerrain = new LinkedHashMap<>(declared);
+                if (!admitArea(state, home, source, nextAreas)
+                        || !admitArea(state, home, floor.support(), nextAreas)
+                        || cuts.contains(floor.support()) || !retain(state.ground(), floor.support(), nextTerrain)) continue;
+                var nextAfter = new HashMap<>(after);
+                var additions = new ArrayList<ExtractionLayout.Cell>();
+                // Sequential faces share their already planned opening and retain
+                // its dependencies, so no face can start before access exists.
+                var dependencies = cells.stream().map(ExtractionLayout.Cell::id)
+                        .collect(java.util.stream.Collectors.toSet());
+                boolean clear = true;
+                for (int height : List.of(3, 2, 1)) {
+                    var point = floor.support().offset(0, height, 0);
+                    var observed = state.ground().at(point);
+                    if (nextAfter.containsKey(point)) continue;
+                    if (observed.isEmpty()) { clear = false; break; }
+                    var value = observed.orElseThrow().block();
+                    if (value.kind().equals("minecraft:air") || value.kind().equals("minecraft:cave_air")) continue;
+                    var definition = state.geometry().bootstrap().ruleset().extraction()
+                            .definitionFor(new BlockExtraction.Block(value.kind(), value.properties()));
+                    if (definition.isEmpty() || declared.containsKey(point)
+                            || observed.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC
+                            || !admitArea(state, home, point, nextAreas)) { clear = false; break; }
+                    long id = cells.size() + additions.size() + 1L;
+                    additions.add(new ExtractionLayout.Cell(id, point, from, definition.orElseThrow(), Set.copyOf(dependencies)));
+                    dependencies.add(id);
+                    var removed = definition.orElseThrow().after();
+                    nextAfter.put(point, new NavigationBlockState(removed.kind(), removed.properties()));
+                }
+                if (!clear || additions.isEmpty() || cells.size() + additions.size() > limit) continue;
+                java.util.function.Function<BlockPosition, Optional<NavigationBlockState>> geometry = point ->
+                        nextAfter.containsKey(point) ? Optional.of(nextAfter.get(point)) : state.ground().at(point).map(KnownBlockGeometry.Sample::block);
+                if (!contact(state, geometry, floor) || !traversable(state, geometry, from, floor)) continue;
+                cells.addAll(additions);
+                additions.forEach(cell -> cuts.add(cell.source()));
+                after.putAll(nextAfter); declared.putAll(nextTerrain); areas.addAll(nextAreas);
+                access.add(floor); frontier.addLast(floor);
+            }
+        }
     }
     private static Optional<Plan> refused(java.util.function.Consumer<String> refusal, String reason) {
         refusal.accept(reason); return Optional.empty();

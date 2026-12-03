@@ -474,6 +474,37 @@ class NativeResourceParityTest {
         var block=state.bootstrap().terrain().surveyedTerrain().orElseThrow().cellAt(source).orElseThrow().observedState().orElseThrow();
         return new BlockExtraction.Block(block.kind(),block.properties());
     }
+    @Test void surveyedVeinSharesOpeningAndStopsAtProtectedOrUnknownFaces() {
+        var state = world(); var home = state.bootstrap().settlements().getFirst().id();
+        var seed = NativeMineralProspects.read(state, home).stream()
+                .filter(p -> p.material().before().kind().equals("minecraft:stone")).findFirst().orElseThrow();
+        var source = new BlockPosition(seed.source().x(), 63, seed.source().z());
+        var target = new NativeMineralTarget(seed.area(), "pale_mirror:coal_extraction", source,
+                FacilityFacing.WEST, SurfaceAnchor.at(source.x() - 1, 62, source.z()));
+        var ore = new NavigationBlockState("minecraft:coal_ore", Map.of());
+        var air = new NavigationBlockState("minecraft:air", Map.of());
+        var stone = new NavigationBlockState("minecraft:stone", Map.of());
+        var blocked = source.offset(0, 0, 1);
+        KnownBlockGeometry<NavigationBlockState> survey = point -> {
+            if (point.x() < source.x() - 2 || point.x() > source.x() + 3
+                    || point.z() < source.z() - 2 || point.z() > source.z() + 2) return Optional.empty();
+            var value = point.y() < 63 ? stone : air;
+            if (point.y() == 63 && (point.z() == source.z() && point.x() >= source.x()
+                    || point.equals(blocked))) value = ore;
+            return Optional.of(new KnownBlockGeometry.Sample<>(value, 1,
+                    point.equals(blocked) ? KnownBlockGeometry.Sample.Permission.PROTECTED : KnownBlockGeometry.Sample.Permission.PUBLIC));
+        };
+        var plan = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state, state.siteUses(), survey), home, target).orElseThrow();
+        var cells = plan.layout().cells();
+        assertTrue(cells.size() > 1, "connected known ore must share the initial access");
+        assertTrue(cells.size() <= state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().cellsPerAdmission());
+        assertFalse(cells.stream().anyMatch(c -> c.source().equals(blocked)), "protected adjacent ore cannot become a cut");
+        assertTrue(cells.stream().allMatch(c -> survey.at(c.source()).isPresent()), "unknown continuation grants no production");
+        for (var cell : cells.subList(1, cells.size()))
+            assertTrue(cell.prerequisites().contains(cells.getFirst().id()), "ore beyond the first opening waits for it");
+        assertEquals(plan, NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(state, state.siteUses(), survey), home, target).orElseThrow());
+    }
+
     static FrontierWorldState world() {
         var rules=FrontierRulesets.installed("frontier-v3-natural-resources-r41");var world=new WorldId("frontier:resource-parity");
         var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),rules.genesis().hiveAnchors(),rules.genesis().natural().orElseThrow());
