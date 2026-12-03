@@ -26,7 +26,7 @@ Verification targets competing chains, shared and overlapping resources, scoped 
 
 The current model aggregates one activity per process. A source's explicit release curve is authoritative (do not serialize a concurrent harvest wave again). Separate early and late waves of the SAME process, and productive cycles seeded from existing stock, require operation expansion before claiming complete capacity. Current accepted export release dates and existing-stock attribution are pinned across later solves. Scoped single-slot workstations select one new fuel kind; abstract unscoped processes may support a mixture. Physical admission retains its chosen station, ingredients and fuel limits through SettlementWorkAllocation; already accepted work/pickups remain obligations.
 
-JFR event `io.farfrontier.palemirror.ProductionPlanSolve` records phase/status, model size, branches/conflicts, objective/bound and duration. The existing activity recorder enables it in the raw capture. A feasible result is not a proof of maximal capacity. UNKNOWN on a required priority retains the prior accepted plan.
+JFR event `io.farfrontier.palemirror.ProductionPlanSolve` records phase/status, model size, branches/conflicts, objective/bound and duration. The existing activity recorder enables it in the raw capture. A feasible result is not a proof of maximal capacity. UNKNOWN before any useful witness retains the prior accepted plan. A later unfinished priority retains the already backed witness and reports incomplete coverage; weighted objective optimality is not an individual item's maximum-capacity proof.
 
 Policy for the first domestic solve is explicit: food, then restoration of currently missing productive capacity, then other targets. Within a tier the objective approximates relative target coverage, not an incomparable sum of raw item counts. Cost refinement follows feasible coverage; this is not yet the full financial objective.
 
@@ -40,3 +40,17 @@ where element/table alternatives did not improve this case. Curves now share an
 expression for identical count/data and omit quantities beyond the actual dated
 horizon. No interpolation across a step, timeout increase or extra worker pool.
 The regression checks finite wear and release boundaries through actual output.
+
+Execution progress and forecast knowledge are separate. `Selection` and joint
+allocation expose coverage optimality. `OwnedProductionDemand.Result` retains
+explicit pending assessment purposes; independent capacity maps omit unknown
+entries, source/export/sensitivity probes cannot veto the backed domestic plan,
+and optional exchange comparison retains the usable decision on an incomplete
+alternative. Existing stock owners still admit only real backed quantities.
+Native trade diagnostics expose `pendingProductionAssessments`. A deterministic
+regression expires the later tier and verifies the first food batch survives;
+expiration before any witness still publishes no plan. Normal presolve remains,
+but CP-SAT probing is disabled for the short search slices: the second captured
+native model starts search after300ms with default probing versus a complete
+optimum in183ms without it. This is measured on captured problems, not a claim
+of universal solver speedup.

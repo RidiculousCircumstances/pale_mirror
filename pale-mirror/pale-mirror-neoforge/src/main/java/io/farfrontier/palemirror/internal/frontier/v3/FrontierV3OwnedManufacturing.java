@@ -87,14 +87,17 @@ final class FrontierV3OwnedManufacturing {
                 var possible = EconomicExchangePlanning.next(input.home(), decision.supply(), alternatives, offered, tick);
                 if (possible.isPresent() && (funded.isEmpty() || EconomicExchangePlanning.prefer(possible.get(), funded.get(), decision.supply()))) {
                     var candidateSales = exports.stream().filter(q -> q.lane().reference().equals(possible.get().sale())).toList();
-                    var candidate = input.calculate(market, candidateSales, provisionTarget, OptionalLong.of(receivables));
-                    var actual = EconomicExchangePlanning.next(input.home(), candidate.supply(), candidate.exportOrders(), offered, tick);
-                    // A currently funded sale may rank as a way to finance a later purchase.
-                    // That purchase still needs a live offer and settled cash at dispatch.
-                    if (actual.isPresent()
-                            && (funded.isEmpty() || EconomicExchangePlanning.prefer(actual.get(), funded.get(), decision.supply()))) {
-                        exports = candidateSales;
-                        decision = candidate;
+                    try {
+                        var candidate = input.calculate(market, candidateSales, provisionTarget, OptionalLong.of(receivables));
+                        var actual = EconomicExchangePlanning.next(input.home(), candidate.supply(), candidate.exportOrders(), offered, tick);
+                        // A currently funded sale may rank as a way to finance a later purchase.
+                        // That purchase still needs a live offer and settled cash at dispatch.
+                        if (actual.isPresent()
+                                && (funded.isEmpty() || EconomicExchangePlanning.prefer(actual.get(), funded.get(), decision.supply()))) {
+                            exports = candidateSales; decision = candidate;
+                        }
+                    } catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
+                        decision = decision.withPendingAssessment("ALTERNATIVE_EXCHANGE");
                     }
                 }
             }

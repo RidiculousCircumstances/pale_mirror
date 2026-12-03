@@ -393,6 +393,7 @@ final class FrontierV3OwnedTrade {
             if (breadCost != null) result.addProperty("breadLocalUnitCostRaw", breadCost.raw());
             var breadQuote = state.participant().prices().get(FoodCatalog.BREAD);
             if (breadQuote != null) result.addProperty("breadAskRaw", breadQuote.ask().raw());
+            result.add("pendingProductionAssessments", new com.google.gson.Gson().toJsonTree(assessment.pendingAssessments()));
             assessment.foodOutlook().ifPresent(outlook -> result.add("foodOutlook", new com.google.gson.Gson().toJsonTree(outlook)));
             result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(assessment.sourceCapacity()));
             var orders = new com.google.gson.JsonArray();

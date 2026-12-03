@@ -5,6 +5,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void aLaterUnfinishedPriorityCannotDiscardAlreadyBackedFood() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
+        var forge = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 0, Map.of(), 0, 1, 1, 1);
+        var stock = Map.of("bread", 0L, "tool", 0L, "grain", 1L, "metal", 1L);
+        var basis = new ProductionChainAllocation.Basis(List.of(bake, forge), stock, Map.of(), Map.of(), Map.of(),
+                Map.of("bread", 1L, "tool", 1L, "grain", 1L, "metal", 1L), Map.of());
+        var goals = List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false),
+                new ProductionChainAllocation.Goal("tool", 1, 10, Set.of("forge"), false));
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> bounded = phase -> {
+            var solver = new com.google.ortools.sat.CpSolver();
+            // Zero is an intentional deterministic expiration, not a timing race.
+            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(phase.equals("priority:0") ? 1 : 0);
+            return solver;
+        };
+        var result = CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0, 1), Map.of(), Map.of(), bounded);
+        assertEquals(1, result.quantities().get("bread"));
+        assertFalse(result.outcome().coverageOptimal(), "the lower-priority zero is not a shortage proof");
+        assertTrue(result.outcome().planned().stream().anyMatch(step -> step.process().equals("bake")
+                && step.batches() == 1 && step.inputs().equals(Map.of("grain", 1L))));
+        assertThrows(ProductionPlanningIncomplete.class, () -> CpSatProductionPlanning.optimize(basis,
+                List.of(), goals, List.of(1, 2), Map.of(), Map.of(), bounded), "no earlier witness means no invented plan");
+    }
     @Test void cumulativeToolAndReleaseBoundariesDoNotInterpolateAcrossAPlateau() {
         var wear = List.of(new FiniteProductionCapacity.Limit(1, 4), new FiniteProductionCapacity.Limit(4, 8),
                 new FiniteProductionCapacity.Limit(5, 9), new FiniteProductionCapacity.Limit(6, 10),

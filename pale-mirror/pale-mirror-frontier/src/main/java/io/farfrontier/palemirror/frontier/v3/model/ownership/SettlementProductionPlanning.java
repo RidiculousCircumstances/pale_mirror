@@ -85,7 +85,7 @@ public final class SettlementProductionPlanning {
                     .thenComparing(request -> !restorations.contains(request.recipe().product().itemKind()))).toList();
         var stationDemand = new OwnedProductionDemand.Result(ranked, demand.rawShortfalls(), demand.blocked(),
                 demand.toolDeficits(), demand.supply(), demand.valuation(), demand.chain(), demand.targets(), demand.capacityRestoration(),
-                demand.consumptions(), demand.sourcingSelections(), demand.independentFoodSupply(), demand.sourceCapacity(), demand.exportOrders(), demand.foodOutlook(), demand.workplaces());
+                demand.consumptions(), demand.sourcingSelections(), demand.independentFoodSupply(), demand.sourceCapacity(), demand.exportOrders(), demand.foodOutlook(), demand.workplaces(), demand.pendingAssessments());
         var priorOrders = new HashMap<CanonicalOwnerId, StationSupplyOrder>();
         var repairTargets = new HashSet<SubjectId>();
         var lostTools = equipment.stream().filter(item -> item.retired() || !item.lastItem().economicOwnerId().equals(stock.owner().subject()))

@@ -8,8 +8,8 @@ import java.util.*;
  * A positive flow carries a causal date; cycles cannot manufacture their own inputs. */
 final class CpSatProductionPlanning {
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of());
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true);
         Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
@@ -335,7 +335,9 @@ final class CpSatProductionPlanning {
     }
     private static CpSolver solver() {
         var solver = new CpSolver();
-        solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(0.2).setRandomSeed(1);
+        // Captured native models spent the whole short slice in probing.
+        // Keep normal presolve, but let bounded attempts reach actual search.
+        solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(0.2).setRandomSeed(1).setCpModelProbingLevel(0);
         return solver;
     }
     record JointOutcome(Outcome outcome, Map<String, Long> quantities) { }
@@ -362,6 +364,12 @@ final class CpSatProductionPlanning {
     private static JointOutcome optimize(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
             Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
+        return optimize(basis, accepted, requests, priorities, arrivals, reservations, ignored -> solver());
+    }
+    static JointOutcome optimize(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
+            List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
+            Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
+            java.util.function.Function<String, CpSolver> solvers) {
         Native.load();
         var all = new ArrayList<>(accepted); all.addAll(requests);
         var draft = new CpSatProductionPlanning(basis, all, requests.getFirst(), arrivals, reservations);
@@ -374,7 +382,7 @@ final class CpSatProductionPlanning {
         var roots = new ArrayList<Root>();
         for (int i = 0; i < requests.size(); i++) roots.add(draft.root(requests.get(i), priorities.get(i), arrivals));
         draft.connect();
-        CpSolver witness = null;
+        CpSolver witness = null; boolean coverageOptimal = true;
         for (var priority : new TreeSet<>(priorities)) {
             // Compare fractions of explicit needs within a tier. Raw units of
             // arrows, bread and tools have no common economic utility.
@@ -382,25 +390,30 @@ final class CpSatProductionPlanning {
             roots.stream().filter(r -> r.priority() == priority).forEach(root -> objective.addTerm(root.quantity(),
                     Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
             draft.model.maximize(objective);
-            var candidate = solver(); var status = run(candidate, draft.model, "priority:" + priority);
+            var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority);
             if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
             if (status == CpSolverStatus.INFEASIBLE) throw new IllegalStateException("accepted hypothetical production became infeasible");
-            if (status == CpSolverStatus.UNKNOWN)
-                throw new ProductionPlanningIncomplete("production search did not finish a required priority within its slice");
-            if (status == CpSolverStatus.FEASIBLE && candidate.value(objective) == 0)
-                throw new ProductionPlanningIncomplete("production search has not proved that zero output is the maximum");
+            if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(objective) == 0) {
+                // A later advisory tier cannot veto an already backed food
+                // plan. Its zeros remain unknown, never a shortage proof.
+                if (witness == null) throw new ProductionPlanningIncomplete("production search has no useful required-priority witness yet");
+                coverageOptimal = false; break;
+            }
+            coverageOptimal &= status == CpSolverStatus.OPTIMAL;
             witness = candidate;
             draft.model.addEquality(objective, candidate.value(objective));
             draft.hint(candidate);
         }
         roots.forEach(r -> draft.costs.add(r.ready()));
         draft.model.minimize(draft.costs);
-        var refined = solver(); var status = run(refined, draft.model, "cost-refinement");
+        // Refinement is optional: it can reduce incidental work in a partial
+        // witness, but failure never takes away its already backed coverage.
+        var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
         if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
         var result = new TreeMap<String, Long>();
         for (var root : roots) result.put(root.goal().item(), witness.value(root.quantity()));
         var first = roots.getFirst();
-        return new JointOutcome(draft.read(witness, first.quantity(), first.ready(), first.need()), Map.copyOf(result));
+        return new JointOutcome(draft.read(witness, first.quantity(), first.ready(), first.need(), coverageOptimal), Map.copyOf(result));
     }
     private void hint(CpSolver solver) {
         model.getBuilder().clearSolutionHint();
@@ -408,7 +421,7 @@ final class CpSatProductionPlanning {
             var variable = model.getIntVarFromProtoIndex(i); model.addHint(variable, solver.value(variable));
         }
     }
-    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root) {
+    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal) {
         var produced = new TreeMap<String, Long>(); var planned = new ArrayList<ProductionChainAllocation.PlannedProcess>();
         for (var work : works) {
             long batches = solver.value(work.added()); if (batches == 0) continue;
@@ -419,6 +432,6 @@ final class CpSatProductionPlanning {
             planned.add(new ProductionChainAllocation.PlannedProcess(p.id(), p.product(), batches, materials, fuels));
         }
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
-        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, planned);
+        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, planned, coverageOptimal);
     }
 }
