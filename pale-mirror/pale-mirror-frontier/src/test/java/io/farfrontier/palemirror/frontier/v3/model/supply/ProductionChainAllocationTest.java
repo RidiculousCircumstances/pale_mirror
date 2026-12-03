@@ -161,6 +161,16 @@ class ProductionChainAllocationTest {
         assertEquals(Map.of("boards", 1L), second.next().additionalProduction());
     }
 
+    @Test void separatelyCapturedEqualLargeToolCapacitiesAreOneSharedNumericBudget() {
+        var a = new FiniteProductionCapacity(Map.of("tool", Long.valueOf("10000")), List.of(new FiniteProductionCapacity.Limit(1, 6000)));
+        var b = new FiniteProductionCapacity(Map.of("tool", Long.valueOf("10000")), List.of(new FiniteProductionCapacity.Limit(1, 6000)));
+        var first = new SupplyPlanner.Process("first", "a", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 0, Map.of(), 1, List.of(), Optional.of(a));
+        var second = new SupplyPlanner.Process("second", "b", 1, Map.of(), 0, Map.of(), 0, 1, 1, 1, 0, Map.of(), 1, List.of(), Optional.of(b));
+        var planner = new ProductionChainAllocation(List.of(first, second), Map.of("a", 0L, "b", 0L), Map.of(), Map.of(), Map.of(), Map.of("a", 1L, "b", 1L));
+        var selected = planner.allocate("a", 1, 10, Set.of("first")); assertEquals(1, selected.quantity());
+        assertEquals(0, selected.next().allocate("b", 1, 10, Set.of("second")).quantity());
+    }
+
     private static ProductionChainAllocation allocation(long labour, long fuel) {
         var field = new SupplyPlanner.Process("field", "grain", 2, Map.of(), 0, Map.of(), 0, 10, 1, 20, 2, Map.of("person", labour));
         var oven = new SupplyPlanner.Process("oven", "food", 1, Map.of("grain", 2), 1, Map.of("fuel", 10L), 0,

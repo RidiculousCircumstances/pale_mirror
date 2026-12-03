@@ -199,7 +199,7 @@ final class CpSatProductionPlanning {
             var finite = p.finite().orElseThrow();
             finite.available().forEach((pool, amount) -> {
                 var before = capacity.putIfAbsent(pool, amount);
-                if (before != null && before != amount) throw new IllegalArgumentException("inconsistent finite capacity");
+                if (before != null && !before.equals(amount)) throw new IllegalArgumentException("inconsistent finite capacity");
             });
             var used = counts.get(p.id());
             var required = used == null ? model.newConstant(finite.required(basis.used().getOrDefault(p.id(), 0L))) : step(used, finite.cumulative(), "finite-required");
