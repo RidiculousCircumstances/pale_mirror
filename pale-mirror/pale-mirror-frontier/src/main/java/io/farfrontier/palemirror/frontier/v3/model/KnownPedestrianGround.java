@@ -119,15 +119,17 @@ public final class KnownPedestrianGround {
         var terrain = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
         var roads = roads(state.bootstrap(), state.routeTopology());
         var local = frontierLocal(state.bootstrap());
-        var inputs = java.util.List.<Object>of(terrain, roads, local, sites.supports(),
-                sites.retainedBlocks(), state.navigationGeometry().cells(), spatial);
+        var cells = state.navigationGeometry().cells();
+        var supports = sites.supports();
+        var retained = sites.retainedBlocks();
+        var inputs = java.util.List.<Object>of(terrain, roads, local, supports, retained, cells, spatial);
         var coverage = com.google.common.base.Suppliers.memoize(() ->
                 COVERAGE_PROJECTIONS.get(inputs, "frontier-support", () -> {
                     var regions = new java.util.HashSet<>(terrain.tiles().keySet());
                     regions.addAll(roads.regions()); regions.addAll(local.regions());
-                    regions.addAll(RegionalSurfaceMap.copyOf(sites.supports()).regions());
-                    regions.addAll(RegionalBlockMap.copyOf(sites.retainedBlocks()).regions());
-                    regions.addAll(RegionalBlockMap.copyOf(state.navigationGeometry().cells()).regions());
+                    regions.addAll(RegionalSurfaceMap.copyOf(supports).regions());
+                    regions.addAll(RegionalBlockMap.copyOf(retained).regions());
+                    regions.addAll(RegionalBlockMap.copyOf(cells).regions());
                     regions.addAll(spatial.potentialSupportRegions());
                     var envelope = java.util.Collections.unmodifiableSet(regions);
                     return regions.size() > MAX_COVERAGE_REGIONS

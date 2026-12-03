@@ -19,9 +19,12 @@ class MarketPricingTest {
         var limit = new FixedScalar(20);
         var a = new TradeMarketPricing.ProspectiveExport(timber, limit, 50, 50);
         var b = new TradeMarketPricing.ProspectiveExport(grain, limit, 50, 5);
-        var selected = TradeMarketPricing.preferredProspective(List.of(a, b), 0);
+        var selected = TradeMarketPricing.preferredProspective(List.of(a, b), 0, 0);
         assertEquals(List.of("grain"), selected.stream().map(q -> q.lane().item()).toList());
         assertEquals(36, selected.getFirst().budgetCost(3));
+        var nearDeadline = TradeMarketPricing.preferredProspective(List.of(a, b), 0, 4);
+        assertEquals(List.of("timber"), nearDeadline.stream().map(q -> q.lane().item()).toList(),
+                "a cargo that cannot be produced before departure must release the shared budget");
     }
 
     @Test void priceAdviceUsesTimelinessRecoveryRateAndDeliberateWaitFromActualBuyerSelection() {

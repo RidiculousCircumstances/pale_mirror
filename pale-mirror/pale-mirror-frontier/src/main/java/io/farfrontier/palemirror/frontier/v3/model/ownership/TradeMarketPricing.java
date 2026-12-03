@@ -116,6 +116,11 @@ public final class TradeMarketPricing {
             if (deliveredCeiling.raw() < 1 || buyerCash < 0 || requiredByTick < 0 || returnTicks < 0 || lane.departure() != ProcurementSelection.Departure.READY)
                 throw new IllegalArgumentException("invalid prospective purchase consent");
         }
+        /** Time left for producing this cargo before the buyer needs it delivered. */
+        public long productionWindow(long tick) {
+            if (tick < lane.atTick() || tick >= lane.expires() || tick >= requiredByTick) return 0;
+            return Math.max(0, requiredByTick - tick - lane.deliveryTicks());
+        }
         public int affordable(long labour) { return affordable(labour, buyerCash); }
         public int affordable(long labour, long remainingBudget) {
             int count = lane.affordableQuantity(lane.quantity(), Math.min(buyerCash, remainingBudget));
@@ -131,13 +136,14 @@ public final class TradeMarketPricing {
         }
     }
     /** A buyer's current request is a single economic opportunity across sellers. */
-    public static List<ProspectiveExport> preferredProspective(List<ProspectiveExport> candidates, long labour) {
+    public static List<ProspectiveExport> preferredProspective(List<ProspectiveExport> candidates, long labour, long tick) {
         record BuyerItem(SubjectId buyer, String item) { }
         var chosen = new LinkedHashMap<BuyerItem, ProspectiveExport>();
         var cash = new HashMap<SubjectId, Long>();
-        for (var candidate : candidates) cash.merge(candidate.lane().buyer(), candidate.buyerCash(), Math::min);
+        for (var candidate : candidates) if (candidate.productionWindow(tick) > 0)
+            cash.merge(candidate.lane().buyer(), candidate.buyerCash(), Math::min);
         var dispatchers = new HashSet<SubjectId>();
-        var ranked = candidates.stream().filter(quote -> quote.affordable(labour) > 0)
+        var ranked = candidates.stream().filter(quote -> quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
                 .sorted(Comparator.comparingLong(ProspectiveExport::requiredByTick)
                         .thenComparingLong(quote -> {
                             var lane = quote.lane();

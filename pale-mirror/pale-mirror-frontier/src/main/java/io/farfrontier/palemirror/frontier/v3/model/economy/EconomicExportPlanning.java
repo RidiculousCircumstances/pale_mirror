@@ -106,8 +106,7 @@ public final class EconomicExportPlanning {
         for (var quote : offers) {
             var route = quote.lane();
             String item = route.item();
-            if (route.expires() <= tick || tick >= quote.requiredByTick()) continue;
-            long deadline = Math.min(horizon, quote.requiredByTick() - tick - route.deliveryTicks());
+            long deadline = Math.min(horizon, quote.productionWindow(tick));
             long wanted = Math.min(remainingOutput.getOrDefault(item, 0), Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer()))));
             if (wanted == 0 || deadline <= 0) continue;
             var options = processes.stream().filter(process -> process.product().equals(item))

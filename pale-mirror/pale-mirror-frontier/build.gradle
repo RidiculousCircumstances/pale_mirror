@@ -7,6 +7,7 @@ dependencies {
     // Minecraft already supplies this library; only explicitly declared jarJar
     // dependencies are embedded by the NeoForge adapter.
     implementation 'com.google.guava:guava:32.1.2-jre'
+    implementation 'it.unimi.dsi:fastutil:8.5.12'
     implementation 'org.jgrapht:jgrapht-core:1.5.3'
     implementation 'org.pcollections:pcollections:5.0.0'
     testImplementation platform('org.junit:junit-bom:5.11.4')

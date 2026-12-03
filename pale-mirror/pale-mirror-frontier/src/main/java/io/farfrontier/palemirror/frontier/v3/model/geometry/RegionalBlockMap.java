@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import java.util.*;
 
 /** Immutable block facts with structural sharing and exact, cached regional fingerprints. */
@@ -12,7 +13,7 @@ public final class RegionalBlockMap<V> extends AbstractMap<BlockPosition, V> {
     private static final class Part<V> extends ImmutableRegionalValue<Map<BlockPosition, V>> {
         private volatile BoundedValueMemo<Window, Optional<Part<V>>> windows;
         Part(Map<BlockPosition, V> values) {
-            super(Collections.unmodifiableMap(new HashMap<>(values)));
+            super(Collections.unmodifiableMap(new Object2ObjectOpenHashMap<>(values)));
         }
         Optional<Part<V>> within(Window window) {
             var retained = windows;
@@ -26,7 +27,8 @@ public final class RegionalBlockMap<V> extends AbstractMap<BlockPosition, V> {
                     if (position.x() >= window.minX() && position.x() < window.maxX()
                             && position.z() >= window.minZ() && position.z() < window.maxZ()) selected.put(position, value);
                 });
-                return selected.isEmpty() ? Optional.empty() : Optional.of(new Part<>(selected));
+                if (selected.isEmpty()) return Optional.empty();
+                return Optional.of(selected.size() == values.size() ? this : new Part<>(selected));
             });
         }
     }

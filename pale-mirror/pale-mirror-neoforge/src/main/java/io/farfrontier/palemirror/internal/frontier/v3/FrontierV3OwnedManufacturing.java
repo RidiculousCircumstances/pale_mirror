@@ -64,7 +64,7 @@ final class FrontierV3OwnedManufacturing {
             if (consumptions.isEmpty()) TradeMarketPricing.selectedPreparation(input.home(), all, peerSelections, previous, labour, tick)
                     .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
             long provisionTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour)
+            var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
                     .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
             var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
                     : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
