@@ -71,6 +71,8 @@ class MiningToolRenewalTest {
         var proposal = new ExtractionOwnerState.Pending(site, original.operation(), original.areas(), Optional.of(retained));
         var target = new NativeMineralTarget(area, coal.id(), source, FacilityFacing.SOUTH, standing);
         var opportunity = new MiningSourceOpportunity("minecraft:coal", target, opening, proposal, current.sourceDeclarations(), 1000);
+        assertTrue(current.permitsOpening(addition));
+        assertFalse(current.permitsOpening(depleted.site().layout()), "the same declared ore cannot be offered by a second project");
         var projected = opportunity.projected(current);
         assertEquals(ExtractionDeposit.Disposition.EXTRACTED, projected.cells().get(1L).disposition());
         var forecast = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, t -> true);

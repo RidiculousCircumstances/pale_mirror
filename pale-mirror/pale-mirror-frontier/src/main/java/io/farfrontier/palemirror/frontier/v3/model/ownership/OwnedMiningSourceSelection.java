@@ -144,6 +144,9 @@ public final class OwnedMiningSourceSelection {
                 var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
                 var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground, input.surveys()), home, selection,
                         reason -> blueprintReason = reason + " source=" + selection.source() + " entrance=" + selection.entrance());
+                if (compiled.isPresent() && !input.mines().permitsOpening(compiled.orElseThrow().layout())) {
+                    blueprintReason = "DECLARED_MINE_GEOMETRY_CONFLICT"; rejectedBlueprints++; next(policy); continue;
+                }
                 if (compiled.isPresent() && preferred.isPresent()
                         && !NativeMiningBlueprint.signature(compiled.orElseThrow()).equals(NativeMiningBlueprint.signature(preferred.orElseThrow().opening()))) {
                     blueprintReason = "ACCEPTED_PROSPECT_CHANGED"; rejectedBlueprints++; next(policy); continue;

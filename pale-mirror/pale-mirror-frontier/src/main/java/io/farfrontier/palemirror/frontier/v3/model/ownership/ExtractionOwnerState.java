@@ -81,6 +81,28 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
     public Map<SubjectId, ExtractionSite> sourceDeclarations() {
         return sources.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().deposit().site()));
     }
+    /** New excavation cannot consume another declared cut or retained access support. */
+    public boolean permitsOpening(ExtractionLayout addition) {
+        return permitsOpening(addition.cells(), addition.terrainSupports());
+    }
+    private boolean permitsOpening(List<ExtractionLayout.Cell> additions, Map<BlockPosition, BlockExtraction.Block> terrain) {
+        var cuts = additions.stream().map(ExtractionLayout.Cell::source).collect(java.util.stream.Collectors.toSet());
+        for (var source : sources.values()) {
+            var layout = source.deposit().site().layout();
+            if (layout.cells().stream().anyMatch(c -> cuts.contains(c.source()) || terrain.containsKey(c.source()))
+                    || layout.terrainSupports().entrySet().stream().anyMatch(e -> cuts.contains(e.getKey())
+                        || terrain.containsKey(e.getKey()) && !terrain.get(e.getKey()).equals(e.getValue()))) return false;
+        }
+        return true;
+    }
+    private boolean permitsProposal(Pending proposal) {
+        var before = proposal.predecessor().map(s -> s.deposit().site().layout());
+        long boundary = before.map(l -> l.cells().stream().mapToLong(ExtractionLayout.Cell::id).max().orElse(0)).orElse(0L);
+        var cells = proposal.site().layout().cells().stream().filter(c -> c.id() > boundary).toList();
+        var terrain = new HashMap<>(proposal.site().layout().terrainSupports());
+        before.ifPresent(l -> l.terrainSupports().keySet().forEach(terrain::remove));
+        return permitsOpening(cells, terrain);
+    }
     public Offered offer(Map<SubjectId, ExtractionSite> expectedDeclarations, Pending proposal, long reviewTick) {
         if (!sourceDeclarations().equals(expectedDeclarations)) throw new IllegalArgumentException("mining source declarations changed during preparation");
         var event = new Offered(revision, proposal, reviewTick);
@@ -97,7 +119,7 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
     public record Offered(long expectedRevision, Pending proposal, long nextReviewTick) implements Change {
         public Offered { Objects.requireNonNull(proposal); }
         public ExtractionOwnerState apply(ExtractionOwnerState state) {
-            if (state.revision() != expectedRevision || state.pending().isPresent()
+            if (state.revision() != expectedRevision || state.pending().isPresent() || !state.permitsProposal(proposal)
                     || proposal.predecessor().filter(before -> !before.equals(state.sources().get(proposal.site().id()))
                         || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.site().equals(proposal.site().id()))).isPresent()) throw new IllegalArgumentException("stale mining admission proposal");
             return new ExtractionOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), Optional.of(proposal), nextReviewTick, state.workSequence(), state.jobs());
