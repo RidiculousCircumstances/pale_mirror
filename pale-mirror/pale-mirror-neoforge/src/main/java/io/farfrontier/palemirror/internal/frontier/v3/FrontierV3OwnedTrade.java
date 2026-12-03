@@ -92,7 +92,7 @@ final class FrontierV3OwnedTrade {
                     .findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList());
         }
         FrontierV3OwnedCargo cargo(FrontierV3SecurityOwners.ResourceHandle resource) {
-            return cargo.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedCargo(owner.owner,
+            return cargo.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.OWNER, owner.owner,
                     () -> owner.state().flatMap(TradeOwnerState::job).map(value -> Set.of(value.actor())).orElse(Set.of()), this::admitted, resource, bindings, residents, system, ready, actor -> ready.run()));
         }
         boolean admitted(ResourceStockChange.Prepared request) {

@@ -88,7 +88,7 @@ final class FrontierV3OwnedLogistics {
                 ActivityTrace.record(scope, null, "logistics-preparation", ActivityTrace.Kind.DECISION, event.phase(), event.reason(),
                         owner.owner.subject().value(), nativeLevel.getGameTime(), owner.state().map(LogisticsOwnerState::revision).orElse(-1L), "ADVISORY", details);
             });
-            cargo = new FrontierV3OwnedCargo(owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
+            cargo = new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.ASSIGNED_ACTION, owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                     this::admitted, stock, bindings, residents, system, this::wakeStockWork, execution -> wakeCourier(execution.actorId()));
             equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
             for (var actor : people) {

@@ -473,7 +473,7 @@ final class FrontierV3OwnedForestryWork {
             if (retained != null && (retained.phase() == ForestryJob.Phase.RETURN_TOOL || retained.phase() == ForestryJob.Phase.TO_RETURN_TOOL)) return false;
             entry.getValue().clear(); return true;
         });
-        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
+        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.OWNER, owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == ForestryJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())

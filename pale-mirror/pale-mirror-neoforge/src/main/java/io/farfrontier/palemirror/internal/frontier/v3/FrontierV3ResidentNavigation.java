@@ -133,11 +133,19 @@ final class FrontierV3ResidentNavigation {
     }
     static synchronized <T> Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<T>>> prepareRouteRead(
             PedestrianPreparationWaitIndex.Key key, ScheduledExecutionUrgency urgency, java.util.function.Supplier<T> query) {
+        return prepareRouteRead(key, urgency, FrontierV3ResidentEnvironment.Preparation.OWNER, query);
+    }
+    static synchronized <T> Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<T>>> prepareRouteRead(
+            PedestrianPreparationWaitIndex.Key key, ScheduledExecutionUrgency urgency, FrontierV3ResidentEnvironment.Preparation preparation,
+            java.util.function.Supplier<T> query) {
         if (owner == null) return Optional.empty();
         var view = PedestrianRoutePlanning.readView();
         var reads = waits.reads(key);
-        return owner.prepareOwnerSlices(key.owner(), urgency,
+        return owner.prepareSlices(preparation, key.owner(), key.command(), urgency,
                 () -> Optional.of(PedestrianRoutePlanning.prepareReplay(view, reads, query)));
+    }
+    static synchronized void prioritizePreparation(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
+        if (owner != null) owner.prioritizePreparation(future, urgency);
     }
     static synchronized Optional<CompletableFuture<PedestrianShortcutSearch.Outcome>> prepareShortcut(
             PedestrianPreparationWaitIndex.Key key, PedestrianShortcutSearch search) {

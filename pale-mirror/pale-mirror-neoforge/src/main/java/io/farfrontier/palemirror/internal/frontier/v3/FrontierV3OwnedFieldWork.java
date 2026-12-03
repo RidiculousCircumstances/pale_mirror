@@ -408,7 +408,7 @@ final class FrontierV3OwnedFieldWork {
         });
         refreshDemand(level, environment, owner, home, resources);
         prepareSelections(level, environment, home, state, resources);
-        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
+        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation.ASSIGNED_ACTION, owner.owner,
                 () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                 request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actorId())))
                     .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.access().activity().execution())

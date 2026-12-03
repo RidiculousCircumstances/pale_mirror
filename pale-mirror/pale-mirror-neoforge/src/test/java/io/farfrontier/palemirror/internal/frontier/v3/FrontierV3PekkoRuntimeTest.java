@@ -12,6 +12,45 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void assignedOperationsProgressDuringForecastAndSerializeCancelledSlicesUntilReturn() throws Exception {
+        var settlement = owner("busy-settlement");
+        var first = new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:first");
+        var other = new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:other");
+        var forecast = new CompletableFuture<Integer>();
+        var active = new CompletableFuture<Integer>();
+        var next = new CompletableFuture<Integer>();
+        var independent = new CompletableFuture<Integer>();
+        var forecasting = new CountDownLatch(1);
+        var running = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var returned = new AtomicBoolean();
+        var ordinary = ScheduledExecutionUrgency.ORDINARY;
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            try {
+                runtime.queuedAdvice(settlement, ordinary, forecast, () -> {
+                    forecasting.countDown(); awaitRelease(release); forecast.complete(1);
+                }).orElseThrow();
+                assertTrue(forecasting.await(3, TimeUnit.SECONDS));
+                runtime.queuedAction(settlement, first, ordinary, active, () -> {
+                    running.countDown(); awaitRelease(release); returned.set(true);
+                }).orElseThrow();
+                assertTrue(running.await(3, TimeUnit.SECONDS));
+                active.cancel(false);
+                runtime.queuedAction(settlement, first, ordinary, next, () -> {
+                    assertTrue(returned.get()); next.complete(2);
+                }).orElseThrow();
+                runtime.queuedAction(settlement, other, ordinary, independent, () -> independent.complete(3)).orElseThrow();
+                assertEquals(3, independent.get(3, TimeUnit.SECONDS));
+            } finally { release.countDown(); }
+            assertEquals(2, next.get(3, TimeUnit.SECONDS));
+            assertEquals(1, forecast.get(3, TimeUnit.SECONDS));
+        }
+    }
+    private static void awaitRelease(CountDownLatch release) {
+        try { assertTrue(release.await(5, TimeUnit.SECONDS)); }
+        catch (InterruptedException failure) { throw new AssertionError(failure); }
+    }
+
     @Test void anActiveReaderPromotesItsExistingSharedCursorWithoutPromotingBackgroundSiblings() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         var first = new AtomicReference<String>(); var progress = new AtomicInteger(); var active = new AtomicInteger();

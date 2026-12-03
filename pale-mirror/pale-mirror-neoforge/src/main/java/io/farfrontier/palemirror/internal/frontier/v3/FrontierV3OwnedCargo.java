@@ -184,9 +184,11 @@ final class FrontierV3OwnedCargo {
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
     private final Map<SurfaceAnchor, FrontierWorldState> unavailableContacts = new HashMap<>();
-    FrontierV3OwnedCargo(CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
+    private final FrontierV3ResidentEnvironment.Preparation preparation;
+    FrontierV3OwnedCargo(FrontierV3ResidentEnvironment.Preparation preparation, CanonicalOwnerId owner, java.util.function.Supplier<Set<SubjectId>> activeActors, java.util.function.Predicate<ResourceStockChange.Prepared> admitted,
             FrontierV3SecurityOwners.ResourceHandle resource,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, java.util.function.Consumer<ActorExecutionId> actorReady) {
+        this.preparation = Objects.requireNonNull(preparation);
         this.owner = owner; this.activeActors = activeActors; this.admitted = admitted; this.resource = resource; this.residents = residents; this.ready = ready; this.actorReady = Objects.requireNonNull(actorReady); this.bindings=bindings;
         executor = new FrontierV3OwnedResourceExecutor(resource.owner, owner, resource.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
             public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
@@ -430,7 +432,7 @@ final class FrontierV3OwnedCargo {
         var retained = choice.plan;
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(choice.key);
         try (var trace = FrontierV3DelayTrace.operation(owner, job.id(), level.getGameTime(), stock.revision())) {
-            environment.prepareOwnerSlices(choice.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+            environment.prepareSlices(preparation, choice.key.owner(), choice.key.command(), ScheduledExecutionUrgency.ORDINARY,
                     () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(retained::advance), () -> retained.forecastWait != null))
                     .ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> actorReady.accept(job.admission().successor())); });
         }

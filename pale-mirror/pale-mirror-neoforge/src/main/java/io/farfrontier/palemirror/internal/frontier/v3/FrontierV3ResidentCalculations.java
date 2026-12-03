@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.api.CommandId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -35,17 +36,23 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         return result;
     }
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner,ScheduledExecutionUrgency urgency,Supplier<Optional<T>> slice) {
+        return prepareSlices(owner, null, urgency, slice);
+    }
+    <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
+            ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         requireOpen();
-        var trace = FrontierV3DelayTrace.task("OWNER_PREPARATION", traceWorld, owner);
+        var trace = FrontierV3DelayTrace.task(assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner);
         CompletableFuture<T> result = trace.id == 0 ? new CompletableFuture<>() : new FrontierV3DelayTrace.TracedFuture<>(trace);
         trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
         result.whenComplete((done,failure)->{trace.mark(result.isCancelled() ? "CANCELLED" : failure==null?"READY":"FAILED");trace.notifyReady(ready);});
-        var admitted = workers.queuedAdvice(owner,urgency,result,()->trace.run(()->{
+        Runnable run = () -> trace.run(()->{
             trace.mark("RUNNING");
             try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
             catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
-        }));
+        });
+        var admitted = assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run)
+                : workers.queuedAction(owner, assignedOperation, urgency, result, run);
         if (admitted.isEmpty()) trace.mark("QUEUE_BUSY");
         return admitted;
     }

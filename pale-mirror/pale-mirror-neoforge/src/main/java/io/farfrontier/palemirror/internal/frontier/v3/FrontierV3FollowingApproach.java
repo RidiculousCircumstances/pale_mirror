@@ -55,10 +55,14 @@ final class FrontierV3FollowingApproach {
             if (current) return advice.result();
         }
         advice = null;
+        if (preparation != null && !urgent && required)
+            FrontierV3ResidentNavigation.prioritizePreparation(preparation, ScheduledExecutionUrgency.ORDINARY);
         if (preparation != null || waiting && (!required || urgent) && !FrontierV3ResidentNavigation.nativeReady(key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)) return Result.WAITING;
         var urgency = required ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND;
-        FrontierV3ResidentNavigation.prepareRouteRead(key, urgency, () -> {
+        // Even the look-ahead belongs to an admitted courier. It starts with
+        // background urgency and keeps its navigation dependency across yields.
+        FrontierV3ResidentNavigation.prepareRouteRead(key, urgency, FrontierV3ResidentEnvironment.Preparation.ASSIGNED_ACTION, () -> {
             Supplier<Advice> search = () -> inspect(knowledge.get(), next);
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {

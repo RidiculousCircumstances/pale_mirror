@@ -45,6 +45,11 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);
     }
+    enum Preparation { OWNER, ASSIGNED_ACTION }
+    <T> Optional<CompletableFuture<T>> prepareSlices(Preparation preparation, ScheduledExecutionOwner settlement,
+            io.farfrontier.palemirror.frontier.v3.api.CommandId command, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
+        return calculations.prepareSlices(settlement, preparation == Preparation.ASSIGNED_ACTION ? Objects.requireNonNull(command) : null, urgency, slice);
+    }
     void prioritizePreparation(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
         calculations.prioritize(future, urgency);
     }
