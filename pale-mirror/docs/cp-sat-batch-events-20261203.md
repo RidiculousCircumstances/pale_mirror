@@ -73,3 +73,32 @@ shared workers/tools supplied requested20/64/64 bread, reporting exact coverage;
 the initial exploratory timings were477ms cold and94/91ms warm. These are pure
 calculation timings, not live-world throughput, HOT latency or a controlled
 performance comparison. Game-server adoption must be checked separately.
+
+## Native adoption and an existing memory failure
+
+92e0348e3 was installed and verified in the geographic world; process
+7be6201c-066c-4a80-83e8-31747a184532 recovered330 residents without failed owners.
+The predecessor had already exhausted its8G Java heap before installation. Its
+last clean world/PostgreSQL point was restored, so cross-restart flow totals
+cannot be compared as one uninterrupted simulation. No food/resources were
+injected. A process-bound Southgate activity capture completed without data loss,
+producer errors or duplicate/conflicting effects:19 transfers,4 fuel effects and
+1 recipe effect. This confirms activity, not sustained food or solved admission.
+R7/E1 remain observable on the new process.
+
+The retained predecessor heap was analysed locally with EclipseMAT1.17. Its
+8.225GB live objects include substantial geometry retention. A source-proven
+amplification was found in retained-departure refinement: copying the complete
+surface overlay for one column, then rebuilding all regional columns. Refinement
+now applies sparse changes through RegionalSurfaceMap, sharing other regions.
+On65,536 columns and16 departures, the same-output pure comparison allocated
+353,700,368bytes before and1,774,688bytes after. This is not proof all heap
+retention is resolved or a steady-state latency benchmark.
+
+Geometry scopes:15 tests pass, including immutable original, sparse replacement,
+removal, no-op and untouched regional sharing. The wider legacy route-knowledge
+suite has14 fixture failures; missing actor declarations and incompatible authored
+contacts are among them. Two representative failures were reproduced with the
+exact pre-change KnownPedestrianRouteKnowledge class placed first on the test
+classpath (previous-navigation-check.log). The other12 were not independently
+reproduced; the suite is not reported green. Packaging checks pass separately.

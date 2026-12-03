@@ -83,7 +83,7 @@ public final class KnownPedestrianRouteKnowledge {
     }
     private final Object scopeKey;
     private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision capturedGround;
-    private final java.util.Map<TerrainColumn, List<SurfaceAnchor>> overlay;
+    private final RegionalSurfaceMap overlay;
     private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry;
     private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry terrainGeometry;
     private final UnitNavigationProfile profile;
@@ -657,8 +657,7 @@ public final class KnownPedestrianRouteKnowledge {
                     "retained departure is not on compatible known support: " + start);
         var previous = departures.get(start);
         if (previous != null) return previous;
-        var refinedOverlay = new java.util.LinkedHashMap<>(overlay);
-        refinedOverlay.put(new TerrainColumn(start.x(), start.z()), List.of(start));
+        var refinedOverlay = overlay.with(Map.of(new TerrainColumn(start.x(), start.z()), List.of(start)));
         var revision = KnownPedestrianGeometryScopes.revision(new RefinedScope(scopeKey, start), hard, refinedOverlay,
                 raisedContact ? accessRestrictions.overlay(Set.of(start.support()), Set.of()) : accessRestrictions, capturedGround);
         var refined = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry() {

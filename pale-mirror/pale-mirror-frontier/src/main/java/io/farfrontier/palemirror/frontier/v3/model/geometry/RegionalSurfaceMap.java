@@ -62,6 +62,18 @@ public final class RegionalSurfaceMap extends AbstractMap<TerrainColumn, List<Su
     public Set<Region> changesFrom(RegionalSurfaceMap previous) {
         return regions.changesFrom(previous.regions);
     }
+    /** Apply sparse column changes without cloning the complete surface world.
+     * Empty levels remove the column; all untouched regional facts stay shared. */
+    public RegionalSurfaceMap with(Map<TerrainColumn, List<SurfaceAnchor>> changes) {
+        var updates = new HashMap<Region, Map<TerrainColumn, List<SurfaceAnchor>>>();
+        changes.forEach((column, levels) -> {
+            Objects.requireNonNull(column); Objects.requireNonNull(levels);
+            if (levels.equals(get(column)) || levels.isEmpty() && !containsKey(column)) return;
+            var selected = updates.computeIfAbsent(region(column), key -> new HashMap<>(in(key)));
+            if (levels.isEmpty()) selected.remove(column); else selected.put(column, levels);
+        });
+        return replace(updates);
+    }
     public RegionalSurfaceMap replace(Map<Region, Map<TerrainColumn, List<SurfaceAnchor>>> updates) {
         var next = new HashMap<Region, Optional<Columns>>();
         int count = size, fingerprint = hash;

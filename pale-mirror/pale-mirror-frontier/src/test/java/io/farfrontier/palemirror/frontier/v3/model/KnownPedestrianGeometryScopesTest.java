@@ -234,6 +234,14 @@ class KnownPedestrianGeometryScopesTest {
         assertSame(blocks.token(PedestrianGeometryRevision.Region.at(remote)), changed.token(PedestrianGeometryRevision.Region.at(remote)));
         assertSame(facts.token(PedestrianGeometryRevision.Region.at(remote)), next.token(PedestrianGeometryRevision.Region.at(remote)));
         assertSame(surfaces.token(PedestrianGeometryRevision.Region.at(remote)), reduced.token(PedestrianGeometryRevision.Region.at(remote)));
+        var raised = new SurfaceAnchor(local.offset(0, 1, 0));
+        var refined = surfaces.with(Map.of(column, List.of(raised)));
+        assertEquals(List.of(new SurfaceAnchor(local)), surfaces.get(column), "a departure cannot mutate captured ground");
+        assertEquals(List.of(raised), refined.get(column));
+        assertSame(surfaces.in(PedestrianGeometryRevision.Region.at(remote)), refined.in(PedestrianGeometryRevision.Region.at(remote)),
+                "one departure column must not clone all remote surface facts");
+        assertSame(refined, refined.with(Map.of(column, refined.get(column))));
+        assertEquals(reduced, surfaces.with(Map.of(column, List.of())));
     }
     @Test void interiorShapeChangeDoesNotInvalidateUnchangedRegionBoundary() {
         var versions = new KnownPedestrianGroundVersions(); var bootstrap = new Object();
