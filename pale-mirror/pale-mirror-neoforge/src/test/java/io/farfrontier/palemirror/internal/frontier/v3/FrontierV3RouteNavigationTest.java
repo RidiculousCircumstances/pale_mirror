@@ -45,6 +45,26 @@ class FrontierV3RouteNavigationTest {
                 new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(List.of(start,target),List.of(target))),Optional.empty(),List.of());
         assertSame(restricted,FrontierV3RouteNavigation.continuedGoal(restricted,retained),"hard scope changes cannot reuse old permission");
     }
+    @Test void pickupPrefixSurvivesHandoffOnlyAtItsOwnOriginAndWithCurrentAccess() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("test:courier-prefix"), 41L));
+        var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state);
+        var start = SurfaceAnchor.at(0, 63, 0);
+        var contact = start.offset(12, 0, 0);
+        var cells = List.of(start, start.offset(1, 0, 0), start.offset(2, 0, 0));
+        var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var job = new SubjectId("work:courier-prefix");
+        var execution = new ActorExecutionId(actor, ActorActivityKind.COURIER, job, 1);
+        var profile = io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;
+        var prepared = new FrontierV3PreparedDeparture(execution, profile, contact,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(cells));
+        var order = new MovementOrder(job, actor, 4, 2, List.of(contact), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        assertTrue(prepared.matches(execution, profile, order));
+        assertEquals(cells, prepared.validated(knowledge, start).orElseThrow());
+        assertFalse(order.arrivedAt(cells.getLast()));
+        assertFalse(prepared.matches(new ActorExecutionId(actor, ActorActivityKind.COURIER, job, 2), profile, order));
+        assertTrue(prepared.validated(knowledge.withTaskExclusions(java.util.Set.of(cells.get(1))), start).isEmpty());
+        assertTrue(prepared.validated(knowledge, cells.get(1)).isEmpty());
+    }
     @Test void boundedPrefixKeepsTheDistantSemanticGoal() {
         var start = SurfaceAnchor.at(288, 63, 10);
         var target = SurfaceAnchor.at(450, 63, 10);

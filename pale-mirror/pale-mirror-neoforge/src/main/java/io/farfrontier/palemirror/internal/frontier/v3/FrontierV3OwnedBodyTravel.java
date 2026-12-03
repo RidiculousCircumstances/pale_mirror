@@ -16,7 +16,7 @@ final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
         FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
         Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint, Optional<LocalNavigationEnvelope> localEnvelope,
-        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor) {
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor, Optional<FrontierV3PreparedDeparture> departure) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -27,16 +27,19 @@ final class FrontierV3OwnedBodyTravel {
         }
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
-            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty(), Optional.empty());
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
         Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope, corridor);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope, corridor, departure);
         }
         Goal within(LocalNavigationEnvelope envelope) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope), corridor);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope), corridor, departure);
         }
         Goal along(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, Optional.of(path));
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, Optional.of(path), departure);
+        }
+        Goal withDeparture(FrontierV3PreparedDeparture prepared) {
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, corridor, Optional.of(prepared));
         }
         Goal {
             Objects.requireNonNull(corridor);
@@ -59,7 +62,10 @@ final class FrontierV3OwnedBodyTravel {
             Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor,
             Optional<FrontierV3GeographicTravel.Waiting> forecastWait, Optional<PreparedNavigationGeometry.Proof> geometryProof) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
-            this(goal, List.copyOf(path), profile, Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(proof(goal, path, profile)));
+            this(goal, path, profile, "");
+        }
+        Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile, String basis) {
+            this(goal, List.copyOf(path), profile, Optional.empty(), basis, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(proof(goal, path, profile)));
         }
         Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
             this(goal, List.of(), profile, Optional.of(failure), reason, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -238,11 +244,21 @@ final class FrontierV3OwnedBodyTravel {
             waiting = false;
         }
         if (preparation != null) {
-            if (!preparation.isDone()) return true;
+            if (!preparation.isDone()) {
+                if (speculative) FrontierV3ResidentNavigation.prioritizePreparation(preparation, selected.urgency());
+                return true;
+            }
             var step = preparation.join();
             if (step.observation().result().isEmpty()) {
                 preparation = null;
-                waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
+                waiting = FrontierV3ResidentNavigation.awaitNative(key, step, ready);
+                if (speculative) {
+                    // The resident reached the checkpoint during this background read.
+                    // Re-declare its existing dependency with movement service now.
+                    waiting = false;
+                    prepare(environment, selected, body.location(), origin, vacancy);
+                }
+                gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
             if (route.forecastWait().isPresent()) {
@@ -327,6 +343,13 @@ final class FrontierV3OwnedBodyTravel {
             }
             var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             travellingGoal = selected.order();
+            if (FrontierV3DelayTrace.pointsEnabled()) {
+                var order = selected.order();
+                try (var scope = FrontierV3DelayTrace.waitingOperation(calculationOwner, key.command().value(), level.getGameTime())) {
+                    FrontierV3DelayTrace.task("MOVEMENT_DEPARTURE", state.body().owner().world().value(), calculationOwner)
+                            .mark(route.reason().isEmpty() ? "ROUTE" : route.reason(), order.ownerId().value(), route.path().size());
+                }
+            }
             confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
             clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
         }
@@ -441,7 +464,7 @@ final class FrontierV3OwnedBodyTravel {
         }
         // One future departure at a time. A delivered dependency is replayed
         // with movement priority only when the actor reaches this checkpoint.
-        if (preparation == null && !waiting)
+        if (preparation == null && !waiting && !FrontierV3ResidentNavigation.deferLookahead())
             prepare(environment, selected, state.body().location(), origin, Optional.empty());
     }
     private void prepare(FrontierV3ResidentEnvironment environment, Goal selected, ActorLocation location, SurfaceAnchor origin,
@@ -491,6 +514,11 @@ final class FrontierV3OwnedBodyTravel {
                                 knowledge.routeToAnyRequest(origin, List.of(origin)).geometry(), origin, estimate.corridor());
                         return Optional.of(refined.corridor().isPresent() ? Route.geographic(selected, refined.corridor().orElseThrow(), location.navigationProfile())
                                 : new Route(selected, refined.local(), location.navigationProfile()));
+                    }
+                    var departure = selected.departure().flatMap(prefix -> prefix.validated(knowledge, origin));
+                    if (departure.isPresent()) {
+                        preparationStage = "PREPARED_DEPARTURE";
+                        return Optional.of(new Route(selected, departure.orElseThrow(), location.navigationProfile(), "PREPARED_DEPARTURE"));
                     }
                     preparationStage = selected.routeHint().isEmpty() ? "ROUTE" : "JOIN_ROUTE_HINT";
                     var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())

@@ -321,6 +321,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
         } finally {
             admissionContended = !ready.isEmpty() || !deferred.isEmpty();
+            movementBacklogged = fairness.movementBacklogged();
         }
     }
     /** Passive scheduling hint. False does not prove no pending demand: workers,
@@ -405,15 +406,21 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (admitted == null) break;
             PedestrianRouteRequest victim = null;
             if (pending.size() == MAX_PENDING) {
-                var admittedTask = suspended.get(admitted);
-                if (admittedTask != null && !admittedTask.lightweightRetention()
-                        && activeProbes(fairness.lane(admitted)) > 1) {
-                    // Reclaim excess probe slots, not another holder's slot.
-                    // Only returned, served slices may yield, as before.
-                    var probes = ready.stream().filter(request -> fairness.lane(request) == fairness.lane(admitted)
-                            && pending.get(request).initialLocalProbe()).toList();
-                    victim = fairness.yieldFor(admitted, pending.keySet(), probes);
-                } else victim = fairness.yieldFor(admitted, pending.keySet(), ready);
+                // A protected or in-flight slot in one lane cannot prevent another
+                // lane from rotating a returned slice. Candidates of the same lane
+                // and reservation kind have exactly the same eligible victims.
+                while (admitted != null) {
+                    var lane = fairness.lane(admitted);
+                    boolean excessProbes = activeProbes(lane) > 1;
+                    boolean reclaimProbe = excessProbes && retainedGraph(admitted);
+                    var peers = reclaimProbe ? ready.stream().filter(request -> fairness.lane(request) == lane
+                            && pending.get(request).initialLocalProbe()).toList() : ready;
+                    victim = fairness.yieldFor(admitted, pending.keySet(), peers);
+                    if (victim != null) break;
+                    candidates.removeIf(request -> fairness.lane(request) == lane
+                            && (excessProbes && retainedGraph(request)) == reclaimProbe);
+                    admitted = fairness.nextAdmission(pending.keySet(), candidates);
+                }
                 if (victim == null) break;
             }
             // Resuming a saved graph releases its slot before saving the
@@ -436,6 +443,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         }
         return inventory;
     }
+    /** New optional lookahead can wait until physical departures stop queuing. */
+    private volatile boolean movementBacklogged;
+    public boolean movementBacklogged() { return movementBacklogged; }
+
+    private boolean retainedGraph(PedestrianRouteRequest request) {
+        var task = suspended.get(request);
+        return task != null && !task.lightweightRetention();
+    }
+
     private long activeProbes(PedestrianPlanningFairness.Lane lane) {
         return pending.entrySet().stream().filter(entry -> fairness.lane(entry.getKey()) == lane
                 && entry.getValue().initialLocalProbe()).count();

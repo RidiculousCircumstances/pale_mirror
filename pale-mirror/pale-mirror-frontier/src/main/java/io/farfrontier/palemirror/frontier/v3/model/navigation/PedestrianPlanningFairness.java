@@ -23,6 +23,12 @@ final class PedestrianPlanningFairness {
     private Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf = request -> null;
     private final EnumMap<Lane, ScheduledExecutionOwner> lastGrant = new EnumMap<>(Lane.class);
     private final EnumMap<Lane, ScheduledExecutionOwner> lastAdmission = new EnumMap<>(Lane.class);
+    // Movement alternates a bounded short-departure opportunity with its ordinary FIFO turn.
+    private final NavigableSet<PedestrianRouteRequest> nearDepartures = new TreeSet<>(Comparator
+            .comparingLong(PedestrianPlanningFairness::minimumDistance)
+            .thenComparingLong(request -> waitingOrder.get(request)));
+    private final Set<ScheduledExecutionOwner> oldestMovementNext = new HashSet<>();
+    boolean movementBacklogged() { return waiting.get(Lane.MOVEMENT).size() > quota(Lane.MOVEMENT); }
     private final Set<ScheduledExecutionOwner> oldestEstimateNext = new HashSet<>();
     void owners(Function<PedestrianRouteRequest, ScheduledExecutionOwner> ownerOf) { this.ownerOf = Objects.requireNonNull(ownerOf); }
     private long nextOrder;
@@ -49,9 +55,9 @@ final class PedestrianPlanningFairness {
         var old = lanes.get(request);
         if (old != null && old.compareTo(lane) <= 0) return;
         var order = waitingOrder.get(request);
-        if (order != null) { waiting.get(old).remove(order); localWaiting.get(old).remove(order); }
+        if (order != null) { if (old == Lane.MOVEMENT) nearDepartures.remove(request); waiting.get(old).remove(order); localWaiting.get(old).remove(order); }
         lanes.put(request, lane);
-        if (order != null) { waiting.get(lane).put(order, request); if (canProbe(request)) localWaiting.get(lane).put(order, request); }
+        if (order != null) { if (lane == Lane.MOVEMENT) nearDepartures.add(request); waiting.get(lane).put(order, request); if (canProbe(request)) localWaiting.get(lane).put(order, request); }
     }
     Lane lane(PedestrianRouteRequest request) { return Objects.requireNonNull(lanes.get(request)); }
     int quota(Lane lane) {
@@ -70,10 +76,12 @@ final class PedestrianPlanningFairness {
         long order = nextOrder = Math.incrementExact(nextOrder);
         arrivalOrder.putIfAbsent(request, order);
         waitingOrder.put(request, order); waiting.get(lane(request)).put(order, request);
+        if (lane(request) == Lane.MOVEMENT) nearDepartures.add(request);
         if (canProbe(request)) localWaiting.get(lane(request)).put(order, request);
     }
     void admit(PedestrianRouteRequest request) {
         served.remove(request); returnedWork.remove(request);
+        if (waitingOrder.containsKey(request) && lane(request) == Lane.MOVEMENT) nearDepartures.remove(request);
         var order = waitingOrder.remove(request);
         if (order != null) { waiting.get(lane(request)).remove(order); localWaiting.get(lane(request)).remove(order); }
     }
@@ -87,7 +95,15 @@ final class PedestrianPlanningFairness {
     }
     Collection<PedestrianRouteRequest> eligibleHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible,
             java.util.function.Predicate<Lane> allowedLane) {
-        return eligibleHeads(waiting, eligible, allowedLane);
+        var heads = eligibleHeads(waiting, eligible, allowedLane);
+        if (allowedLane.test(Lane.MOVEMENT)) {
+            int remaining = 8;
+            for (var request : nearDepartures) if (eligible.test(request)) {
+                heads.add(request);
+                if (--remaining == 0) break;
+            }
+        }
+        return heads;
     }
     Collection<PedestrianRouteRequest> eligibleProbeHeads(java.util.function.Predicate<PedestrianRouteRequest> eligible,
             java.util.function.Predicate<Lane> allowedLane) {
@@ -138,7 +154,8 @@ final class PedestrianPlanningFairness {
         return oldest;
     }
     private int compareWaiting(Lane lane, ScheduledExecutionOwner owner, PedestrianRouteRequest first, PedestrianRouteRequest second) {
-        if (lane == Lane.ESTIMATE && !oldestEstimateNext.contains(owner)) {
+        if (lane == Lane.ESTIMATE && !oldestEstimateNext.contains(owner)
+                || lane == Lane.MOVEMENT && !oldestMovementNext.contains(owner)) {
             int distance = Long.compare(minimumDistance(first), minimumDistance(second));
             if (distance != 0) return distance;
         }
@@ -235,6 +252,7 @@ final class PedestrianPlanningFairness {
         lastAdmission.put(lane, owner);
         // Protect FIFO turns as well as a chance for a nearer estimate. Keep
         // the rotation per owner, because the lane is shared by many owners.
+        if (lane == Lane.MOVEMENT && !oldestMovementNext.add(owner)) oldestMovementNext.remove(owner);
         if (lane == Lane.ESTIMATE && !oldestEstimateNext.add(owner)) oldestEstimateNext.remove(owner);
     }
     void restore(PedestrianRouteRequest request, Address address) {
@@ -244,10 +262,11 @@ final class PedestrianPlanningFairness {
         if (address.returnedWork() > 0) returnedWork.put(request, address.returnedWork());
         if (address.waitingOrder() != null) {
             waitingOrder.put(request, address.waitingOrder());
+            if (address.lane() == Lane.MOVEMENT) nearDepartures.add(request);
             waiting.get(address.lane()).put(address.waitingOrder(), request);
             if (canProbe(request)) localWaiting.get(address.lane()).put(address.waitingOrder(), request);
         }
     }
     void remove(PedestrianRouteRequest request) { admit(request); lanes.remove(request); arrivalOrder.remove(request); }
-    void clear() { lastGrant.clear(); lastAdmission.clear(); oldestEstimateNext.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
+    void clear() { nearDepartures.clear(); oldestMovementNext.clear(); lastGrant.clear(); lastAdmission.clear(); oldestEstimateNext.clear(); lanes.clear(); arrivalOrder.clear(); waitingOrder.clear(); served.clear(); returnedWork.clear(); waiting.values().forEach(Map::clear); localWaiting.values().forEach(Map::clear); nextOrder = 0; cursor = 0; }
 }

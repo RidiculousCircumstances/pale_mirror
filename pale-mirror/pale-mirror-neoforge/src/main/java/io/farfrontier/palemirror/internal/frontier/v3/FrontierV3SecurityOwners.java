@@ -201,6 +201,7 @@ final class FrontierV3SecurityOwners {
     static final class LogisticsHandle {
         final CanonicalOwnerId owner; final ActorRef<PersistentLogistics.Command> actor;
         volatile List<CargoDeliveryNeed> demands = List.of();
+        final Map<SubjectId, FrontierV3PreparedDeparture> departures = new java.util.concurrent.ConcurrentHashMap<>();
         private volatile PersistentLogistics.Projection view; private volatile boolean failed;
         LogisticsHandle(CanonicalOwnerId owner, ActorRef<PersistentLogistics.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<ResourceStockChange> refusedStock() { return Optional.ofNullable(view).flatMap(PersistentLogistics.Projection::refusedStock); }

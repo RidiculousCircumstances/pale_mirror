@@ -134,7 +134,11 @@ final class FrontierV3GoalNavigation {
     enum BlockReason { PATH_UNAVAILABLE, KNOWN_NO_PATH, PATH_STALLED, TRAFFIC_BLOCKED, TARGET_CHUNK_UNLOADED, OFF_CONTRACT,
         UNSUPPORTED_CAPABILITY, UNSUPPORTED_MEDIUM, SEARCH_BUDGET_EXHAUSTED }
     record Goal(List<SurfaceAnchor> legalStations, TraversalCapability capability, FrontierV3NavigationScope scope,
+                Optional<MovementOrder> order, List<SurfaceAnchor> routeHint, Optional<FrontierV3PreparedDeparture> departure) {
+        Goal(List<SurfaceAnchor> stations, TraversalCapability capability, FrontierV3NavigationScope scope,
                 Optional<MovementOrder> order, List<SurfaceAnchor> routeHint) {
+            this(stations, capability, scope, order, routeHint, Optional.empty());
+        }
         Goal {
             legalStations = List.copyOf(Objects.requireNonNull(legalStations, "navigation goal stations"));
             Objects.requireNonNull(capability, "navigation capability");

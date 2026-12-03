@@ -106,6 +106,7 @@ final class FrontierV3ResidentNavigation {
             refreshSubscriptions();
         } finally { remainingNanos = Math.max(0L, remainingNanos - (System.nanoTime() - started)); }
     }
+    static synchronized boolean deferLookahead() { return planner != null && planner.movementBacklogged(); }
     static synchronized boolean available() { return owner != null; }
     /** Workers see an immutable scheduling image, never the native wait index
      * or a callback acquiring the ResidentNavigation monitor under planner lock. */

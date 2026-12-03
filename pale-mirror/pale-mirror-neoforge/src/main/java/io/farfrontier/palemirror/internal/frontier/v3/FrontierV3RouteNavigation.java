@@ -144,20 +144,20 @@ final class FrontierV3RouteNavigation {
             // Traffic, unavailable chunks and hard-contract failures keep their
             // own dispositions; they are not missing strategic route detail.
             if (route.isEmpty() && (permission.nativePlanningOnly()
-                    || shortApproach(actor, goal.legalStations()) || permission.routeKnowledge(goal).isEmpty())) {
+                    || goal.departure().isEmpty() && shortApproach(actor, goal.legalStations()) || permission.routeKnowledge(goal).isEmpty())) {
                 var direct = FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
                         goal.scope(), goal.order(), permission, true);
                 if (permission.nativePlanningOnly() || !refineLocalRefusal(direct)
                         || permission.routeKnowledge(goal).isEmpty()) { releaseRouteWait(actor); return direct; }
             }
             if (route.isEmpty()) {
-                var planned = plan(level, actor, goal, permission);
+                var planned = plan(level, actor, goal, permission, true);
                 if (planned.result().isPresent()) return planned.result().orElseThrow();
                 route = planned.route();
             }
             leg = leg(goal, route, nearest(actor, route));
             if (leg.stations().isEmpty() || !local(actor, leg.stations())) {
-                var planned = plan(level, actor, goal, permission);
+                var planned = plan(level, actor, goal, permission, false);
                 if (planned.result().isPresent()) return planned.result().orElseThrow();
                 leg = leg(goal, planned.route(), 0);
             }
@@ -194,9 +194,11 @@ final class FrontierV3RouteNavigation {
             }
             LEGS.remove(actor);
             FrontierV3MinecraftGoalNavigation.stop(actor);
-            var replanned = plan(level, actor, goal, permission);
+            var replanned = plan(level, actor, goal, permission, false);
             if (replanned.result().isPresent()) return replanned.result().orElseThrow();
-            var advanced = pursueLeg(level, actor, LEGS.get(actor), permission);
+            var replacement = leg(goal, replanned.route(), 0);
+            LEGS.put(actor, replacement);
+            var advanced = pursueLeg(level, actor, replacement, permission);
             return advanced.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED && advanced.transitHint().isEmpty()
                     ? waiting("local-leg-blocked;semantic-goal-retained") : advanced;
         }
@@ -228,6 +230,7 @@ final class FrontierV3RouteNavigation {
             }
             releaseRouteWait(actor);
         }
+        if (FrontierV3ResidentNavigation.deferLookahead()) return;
         var key = permission.routeWaitKey(goal);
         var knowledge = permission.routeKnowledge(goal);
         if (key.isEmpty() || knowledge.isEmpty()) return;
@@ -262,7 +265,7 @@ final class FrontierV3RouteNavigation {
     }
     private record Planned(List<SurfaceAnchor> route, Optional<FrontierV3MinecraftGoalNavigation.Result> result) { }
     private static Planned plan(ServerLevel level, Mob actor, FrontierV3GoalNavigation.Goal goal,
-                                FrontierV3GoalNavigation.ProviderPermission permission) {
+                                FrontierV3GoalNavigation.ProviderPermission permission, boolean firstDeparture) {
         var knowledge = permission.routeKnowledge(goal);
         if (goal.order().isEmpty() || knowledge.isEmpty())
             return new Planned(List.of(), Optional.of(waiting("route-knowledge-unavailable")));
@@ -270,6 +273,13 @@ final class FrontierV3RouteNavigation {
         if (body.isEmpty()) return new Planned(List.of(), Optional.of(waiting("route-departure-unobserved")));
         try {
             var origin = body.orElseThrow().supportingSurface(); var currentKnowledge = knowledge.orElseThrow();
+            var prepared = goal.departure().filter(prefix -> firstDeparture && !ROUTE_WAITS.containsKey(actor))
+                    .flatMap(prefix -> prefix.validated(currentKnowledge, origin))
+                    .filter(points -> points.stream().allMatch(point -> goal.scope().permits(point.support())));
+            if (prepared.isPresent()) {
+                releaseRouteWait(actor);
+                return new Planned(prepared.orElseThrow(), Optional.empty());
+            }
             var key = permission.routeWaitKey(goal);
             List<SurfaceAnchor> route;
             if (key.isPresent()) {
@@ -295,7 +305,6 @@ final class FrontierV3RouteNavigation {
             } else route = currentKnowledge.plannedSegment(origin, goal.order().orElseThrow());
             if (route.isEmpty() || route.stream().anyMatch(s -> !goal.scope().permits(s.support())))
                 throw new IllegalArgumentException("planned route segment escaped its hard task scope");
-            LEGS.put(actor, leg(goal, route, 0));
             return new Planned(route, Optional.empty());
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH

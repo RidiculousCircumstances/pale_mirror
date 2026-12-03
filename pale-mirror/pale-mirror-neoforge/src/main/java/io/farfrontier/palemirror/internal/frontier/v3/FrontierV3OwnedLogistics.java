@@ -218,6 +218,11 @@ final class FrontierV3OwnedLogistics {
                 entry.getValue().clear();
                 return true;
             });
+            owner.departures.entrySet().removeIf(entry -> {
+                var job = state.jobs().get(entry.getKey());
+                return job == null || !entry.getValue().execution().equals(job.admission().successor())
+                        || !(job.pendingPickup() || job.phase() == LogisticsJob.Phase.TO_DESTINATION);
+            });
             onward.entrySet().removeIf(entry -> {
                 var job = state.jobs().get(entry.getKey());
                 if (job != null && job.pendingPickup() && residents.get(entry.getKey()).authorityView()
@@ -333,6 +338,8 @@ final class FrontierV3OwnedLogistics {
                 if (!withdrawn) {
                     var approach = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
                     onwardRoute = approach.readiness();
+                    if (approach.departure().isPresent()) owner.departures.put(actor, approach.departure().orElseThrow());
+                    else owner.departures.remove(actor);
                     var currentDestination = job.cargo().destination();
                     onwardContact = approach.contact().filter(point -> !currentDestination.equals(point));
                 }

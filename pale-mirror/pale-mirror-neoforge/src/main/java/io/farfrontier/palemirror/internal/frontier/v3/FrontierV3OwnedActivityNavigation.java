@@ -130,7 +130,7 @@ final class FrontierV3OwnedActivityNavigation {
         if (current.localEnvelope().isPresent()) {
             var scope = new FrontierV3NavigationScope.Restricted(current.localEnvelope().orElseThrow());
             var order = current.order();
-            var goal = new FrontierV3GoalNavigation.Goal(order.legalStations(), order.capability(), scope, Optional.of(order), current.routeHint());
+            var goal = new FrontierV3GoalNavigation.Goal(order.legalStations(), order.capability(), scope, Optional.of(order), current.routeHint(), current.departure());
             var result = FrontierV3GoalNavigation.pursue(level, actor, goal, actuation, current.pace());
             gate = result.status() + ":" + result.reason();
             return;
@@ -170,7 +170,10 @@ final class FrontierV3OwnedActivityNavigation {
         if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation)) {
             boolean report = overtaken && !overtakenReported;
             boolean localArrival = report && FrontierV3MinecraftGoalNavigation.observation(actor).targets().stream().anyMatch(station -> FrontierV3SemanticMovement.arrived(level, actor, station));
-            var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), current.routeHint(), current.geometry().bootstrap().bounds()), actuation);
+            var goal = new FrontierV3GoalNavigation.Goal(current.order().legalStations(), current.order().capability(),
+                    new FrontierV3NavigationScope.ObservedWorld(current.geometry().bootstrap().bounds()), Optional.of(current.order()),
+                    current.routeHint(), current.departure());
+            var result = FrontierV3GoalNavigation.pursue(level, actor, goal, actuation);
             gate = result.status() + ":" + result.reason();
             if (result.blockReason().equals(Optional.of(FrontierV3GoalNavigation.BlockReason.KNOWN_NO_PATH)))
                 resident.rejectedRoute(new FrontierV3OwnedRouteRejection(current.grant(), current.order(), facts.location().supportingSurface(), knowledgeGeometry));

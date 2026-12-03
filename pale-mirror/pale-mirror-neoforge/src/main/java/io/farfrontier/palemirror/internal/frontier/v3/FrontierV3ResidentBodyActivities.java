@@ -333,6 +333,11 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
         });
+        if (job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
+            var prepared = addresses.logistics().get(grant.controller().subject()).departures.get(job.actor());
+            if (prepared != null && prepared.matches(grant.execution(), body.location().navigationProfile(), order))
+                goal = goal.withDeparture(prepared);
+        }
         if (job.phase() == LogisticsJob.Phase.CLEARING)
             goal = goal.withCheckpoint(point -> ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
         return Optional.of(goal);

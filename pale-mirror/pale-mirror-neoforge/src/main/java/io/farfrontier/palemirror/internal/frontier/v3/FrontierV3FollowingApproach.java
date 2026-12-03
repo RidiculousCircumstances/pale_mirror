@@ -13,7 +13,8 @@ import java.util.function.Supplier;
 /** One future transition, addressed to its admitted activity. Business owners supply the contacts. */
 final class FrontierV3FollowingApproach {
     enum Readiness { WAITING, REACHABLE, UNAVAILABLE }
-    record Result(Readiness readiness, Optional<SurfaceAnchor> contact) {
+    record Result(Readiness readiness, Optional<FrontierV3PreparedDeparture> departure) {
+        Optional<SurfaceAnchor> contact() { return departure.map(FrontierV3PreparedDeparture::destination); }
         static final Result WAITING = new Result(Readiness.WAITING, Optional.empty());
         static final Result UNAVAILABLE = new Result(Readiness.UNAVAILABLE, Optional.empty());
     }
@@ -59,11 +60,12 @@ final class FrontierV3FollowingApproach {
             FrontierV3ResidentNavigation.prioritizePreparation(preparation, ScheduledExecutionUrgency.ORDINARY);
         if (preparation != null || waiting && (!required || urgent) && !FrontierV3ResidentNavigation.nativeReady(key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)) return Result.WAITING;
+        if (!required && !waiting && FrontierV3ResidentNavigation.deferLookahead()) return Result.WAITING;
         var urgency = required ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND;
         // Even the look-ahead belongs to an admitted courier. It starts with
         // background urgency and keeps its navigation dependency across yields.
         FrontierV3ResidentNavigation.prepareAssignedRouteRead(key.owner(), key, urgency, () -> {
-            Supplier<Advice> search = () -> inspect(knowledge.get(), next);
+            Supplier<Advice> search = () -> inspect(admitted, knowledge.get(), next);
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {
             preparation = future;
@@ -91,7 +93,7 @@ final class FrontierV3FollowingApproach {
                 : KnownPedestrianRouteKnowledge.forJourney(geometry, passages)).forProfile(profile);
     }
 
-    private static Advice inspect(KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
+    private static Advice inspect(ActorExecutionId admitted, KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
             var targets = endpoints.receivers();
             if (targets.size() > 1) {
@@ -106,7 +108,8 @@ final class FrontierV3FollowingApproach {
             int margin = endpoints.profile().footprintRadius() + 3;
             var footprint = new HashSet<>(KnownPedestrianRouteKnowledge.geometryFootprint(route.route(), margin));
             footprint.addAll(KnownPedestrianRouteKnowledge.geometryFootprint(List.of(selected), margin));
-            return new Advice(new Result(Readiness.REACHABLE, Optional.of(selected)), Set.copyOf(footprint));
+            return new Advice(new Result(Readiness.REACHABLE, Optional.of(new FrontierV3PreparedDeparture(
+                    admitted, endpoints.profile(), selected, PedestrianPathProof.from(route.route())))), Set.copyOf(footprint));
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             return new Advice(unavailable.awaitable() ? Result.WAITING : Result.UNAVAILABLE, Set.of());
         }

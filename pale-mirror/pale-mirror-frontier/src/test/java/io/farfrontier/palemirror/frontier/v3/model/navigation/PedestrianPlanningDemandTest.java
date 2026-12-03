@@ -7,6 +7,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningDemandTest {
+    @Test void shortDepartureOutsideTheFifoWindowAndLongWaitingMovementBothGetService() {
+        var geometry = ground(PedestrianGeometryRevision.initial());
+        var start = SurfaceAnchor.at(1, 63, 1);
+        var fairness = new PedestrianPlanningFairness();
+        var requests = new ArrayList<PedestrianRouteRequest>();
+        for (int i = 0; i < 24; i++) {
+            var request = PedestrianRouteRequest.of(geometry, start, SurfaceAnchor.at(90 - i, 63, 1));
+            fairness.requested(request, PedestrianPlanningService.MOVEMENT_EXECUTION);
+            fairness.defer(request);
+            requests.add(request);
+        }
+        var shortLeg = requests.getLast();
+        assertEquals(shortLeg, fairness.nextAdmission(List.of()));
+        fairness.rememberAdmission(shortLeg);
+        fairness.admit(shortLeg);
+        assertEquals(requests.getFirst(), fairness.nextAdmission(List.of(shortLeg)));
+    }
     @Test void newShortEstimateAndOlderDistantEstimateBothReceiveAGrantFromTheirOwner() {
         var geometry = coverageGround(new Object(), Set.of(new PedestrianGeometryRevision.Region(0, 0)), false, false);
         var start = SurfaceAnchor.at(1, 63, 1);
