@@ -59,6 +59,7 @@ public final class ProductionChainAllocation {
     private final Map<String, List<SupplyPlanner.Arrival>> arrivals;
     private final Map<String, Long> labourReservations;
     private final CpSatProductionPlanning.Outcome outcome;
+    private volatile Set<String> possibleMaterials;
 
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices) {
@@ -131,12 +132,32 @@ public final class ProductionChainAllocation {
     private Selection allocate(String item, long maximum, long deadline, Set<String> allowed, boolean fresh) {
         if (!basis.stock().containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
         if (maximum == 0) return new Selection(this, 0, 0, true);
+        if (!possibleMaterials().contains(item)) return new Selection(this, 0, 0, true);
         var request = new Goal(item, maximum, deadline, allowed, fresh, -1, outcome.carry().getOrDefault(item, List.of()));
         var result = CpSatProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
         if (result.quantity() == 0) return new Selection(this, 0, 0, result.coverageOptimal());
         var accepted = new ArrayList<>(goals); accepted.add(new Goal(item, result.quantity(), fresh ? Math.min(deadline, result.requestReady()) : deadline,
                 allowed, fresh, result.existingStock(), request.carry(), result.events()));
         return new Selection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result), result.quantity(), result.existingStock(), result.coverageOptimal());
+    }
+    /** Optimistic material closure proves absence only. Ignore deadlines,
+     * scopes, allowed recipes, spent capacity, labour and heat here: those
+     * restrictions remain the solver's responsibility for every positive case.
+     * A hypothetical earlier allocation may be rearranged or retain a leftover. */
+    private Set<String> possibleMaterials() {
+        var ready = possibleMaterials;
+        if (ready != null) return ready;
+        var seeds = new HashMap<String, Long>();
+        basis.stock().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
+        basis.local().values().forEach(local -> {
+            local.inputs().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
+            local.fuels().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
+        });
+        arrivals.forEach((item, lots) -> { if (lots.stream().anyMatch(lot -> lot.quantity() > 0)) seeds.put(item, 1L); });
+        outcome.carry().forEach((item, lots) -> { if (lots.stream().anyMatch(lot -> lot.quantity() > 0)) seeds.put(item, 1L); });
+        ready = ProductionReachability.items(basis.processes(), seeds, Map.of(), Long.MAX_VALUE);
+        possibleMaterials = ready;
+        return ready;
     }
     public record DatedSelection(Selection lot, long afterTicks) { }
     public DatedSelection dateNewOutput(String item, Selection feasible, long deadline, Set<String> allowed) {

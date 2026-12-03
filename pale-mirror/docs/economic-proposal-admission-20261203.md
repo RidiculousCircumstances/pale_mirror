@@ -211,3 +211,39 @@ compact adjusted summary. Sampled weights point to navigation/body checks,
 surface lookup and temporary collections; they are not exact byte accounting.
 Regenerable1.7GB JSON output and older MAT indexes were removed; raw dumps and
 compact reports remain within the diagnostic retention budget.
+
+## Native follow-through on ef7 and material reachability
+
+The installed ef7 process recovered330/0. In the observer interval1839754→1863752
+(23998 ticks, including the initial observer-start gap), bread output was469 and
+meal consumption509. Between the two actual stock cuts1843867→1863752, regional
+bread rose359→384 and wheat4600→5052. This is progress, not sustainable balance:
+149of330 were hungry at the latter cut; bread was concentrated in some towns.
+Cumulative treasury counters were unchanged between those cuts, so their historic
+nonzero values do not prove new paid trade. Several caravans remained in transit.
+
+Redwillow trace8803b6ab-c516-4910-8931-c7d9ea7e21d5,21:39:19–21:42:40UTC Dec3,
+is complete:3689events, start/end, no gaps/loss/errors/duplicate/conflicting effects.
+The previously observed running operation59488 actually transformed42wheat into
+14bread at1852397; its successor59864 produced2more at1853347. Meal counters rose
+one each for8residents. This proves execution and meal progress in ordinary COLD,
+not HOT movement, attribution of every meal to those exact lots, or self-sufficiency.
+Evidence:build/cp-sat/forecast-admission/view-hints-deploy/redwillow.* andfood-day.json.
+
+Six homes had not published their first whole PORTFOLIO after that observation.
+Its standalone capacity queries include materials with no available input chain.
+The existing constructor retains unreachable alternatives for conditional purchase
+advice, so simply removing their recipes would change economic intent. Instead,
+ProductionChainAllocation.allocate now uses the existing ProductionReachability
+closure as a negative-only prefilter. All positive global stock, scoped input/fuel
+stock, arrivals and retained carry seed it; no quantity sums, speculative used
+capacity, allowed-root restriction, deadline, heat or labour restriction enters.
+Thus impossible material cycles return unchanged allocation and a proven zero
+without starting CP-SAT. All positive cases and joint allocateAll keep the solver.
+The finite-capacity calendar saturates before arithmetic at Long.MAX_VALUE.
+
+83 focused checks pass:23chain allocation and60OwnedProductionDemand. New checks
+cover an unseeded cycle after a useful accepted food obligation (no optimizer
+query and no released grain) and immediate/grouped finite capacity at an unbounded
+horizon. Existing arrival/local-stock/carry checks remain. This is not a measured
+native forecast speedup yet, nor a resolution of memory growth.

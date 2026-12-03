@@ -5,6 +5,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anUnseededRecipeCycleNeedsNoSolverAndPreservesAnAlreadyUsefulPlan() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
+        var a = new SupplyPlanner.Process("a", "a", 1, Map.of("b", 1), 0, Map.of(), 0, 1, 1, 10);
+        var b = new SupplyPlanner.Process("b", "b", 1, Map.of("a", 1), 0, Map.of(), 0, 1, 1, 10);
+        var stock = Map.of("bread", 0L, "grain", 1L, "a", 0L, "b", 0L);
+        var original = new ProductionChainAllocation(List.of(bake, a, b), stock, Map.of(), Map.of(), Map.of(), stock);
+        var useful = original.allocate("bread", 1, 10, Set.of("bake")).next();
+        var continuation = new ProductionPlanningContinuation();
+        var absent = continuation.advance(() -> useful.allocate("a", 10, Long.MAX_VALUE, Set.of("a"))).orElseThrow();
+        assertEquals(0, absent.quantity());
+        assertTrue(absent.coverageOptimal(), "absence is proven, not an expired optimizer answer");
+        assertSame(useful, absent.next(), "a rejected alternative preserves the accepted witness and obligations");
+        assertEquals(0, continuation.progress().uniqueQueries(), "a materially disconnected branch must not occupy the optimizer");
+        assertEquals(0, absent.next().allocate("bread", 1, 10, Set.of("bake")).quantity(),
+                "rejecting an impossible branch must not release grain already promised to bread");
+    }
+
+    @Test void anUnboundedOutlookSaturatesImmediateFiniteCapacityBeforeArithmeticCanOverflow() {
+        var single = new SupplyPlanner.Process("source", "ore", 1, Map.of(), 0, Map.of(), 0, 0, 1, 7);
+        assertEquals(0, single.recipesAvailableBy(-1));
+        assertEquals(1, single.recipesAvailableBy(0));
+        assertEquals(7, single.recipesAvailableBy(Long.MAX_VALUE));
+        var grouped = new SupplyPlanner.Process("source", "ore", 1, Map.of(), 0, Map.of(), 0, 0, 1, 7, 0, Map.of(), 3);
+        assertEquals(3, grouped.recipesAvailableBy(0));
+        assertEquals(6, grouped.recipesAvailableBy(1));
+        assertEquals(7, grouped.recipesAvailableBy(2));
+        assertEquals(7, grouped.recipesAvailableBy(Long.MAX_VALUE));
+    }
+
     @Test void aYieldRetainsBothThePriorityWitnessAndAnEarlierUnknownAssessment() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var stock = Map.of("bread", 0L, "grain", 1L);

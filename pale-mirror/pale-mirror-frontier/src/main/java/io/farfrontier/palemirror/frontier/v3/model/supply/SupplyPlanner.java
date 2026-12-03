@@ -170,8 +170,11 @@ public final class SupplyPlanner {
             if (afterTicks < firstOutputDelayTicks) return 0;
             if (!releases.isEmpty()) return releases.stream().filter(release -> release.afterTicks() <= afterTicks)
                     .mapToLong(OutputRelease::recipes).max().orElse(0);
-            return Math.min(maximumBatches, Math.multiplyExact(recipesPerOperation,
-                    Math.addExact(1, (afterTicks - firstOutputDelayTicks) / operationTicks)));
+            long additionalOperations = (afterTicks - firstOutputDelayTicks) / operationTicks;
+            // Cap before adding or multiplying: an unbounded outlook still has
+            // this source's finite capacity, even with immediate unit operations.
+            if (additionalOperations >= Math.ceilDiv(maximumBatches, recipesPerOperation) - 1L) return maximumBatches;
+            return Math.multiplyExact(recipesPerOperation, additionalOperations + 1);
         }
     }
     public record Demand(long purchase, long production, long recoveryProduction, long protectedInput, long deadlineTicks,
