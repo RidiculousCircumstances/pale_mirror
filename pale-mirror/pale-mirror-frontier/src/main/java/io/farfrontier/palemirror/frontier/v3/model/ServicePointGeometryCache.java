@@ -18,8 +18,8 @@ final class ServicePointGeometryCache {
             return new ServiceBoundaryProvider.SearchFootprint(boundary, center, preferred, population, waiting);
         }
     }
-    private record Entry(Request request, KnownPedestrianRouteKnowledge knowledge,
-                         KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking, Set<PedestrianGeometryRevision.Region> dependencies, ServiceAccessPoint point) { }
+    private record Entry(Request request, Optional<PedestrianGeometryRevision> revision,
+                         Optional<PedestrianGeometryRevision> waitingRevision, Set<BlockPosition> noParking, Set<PedestrianGeometryRevision.Region> dependencies, ServiceAccessPoint point) { }
     private final Map<SubjectId, Entry> entries = new LinkedHashMap<>(16, .75f, true);
     ServiceAccessPoint get(SubjectId id, Request request, KnownPedestrianRouteKnowledge knowledge,
             KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking) {
@@ -36,12 +36,12 @@ final class ServicePointGeometryCache {
         if (previous != null && previous.request().facility().equals(request.facility())
                 && previous.request().settlement().equals(request.settlement())
                 && previous.request().searchFootprint().equals(request.searchFootprint())
-                && previous.noParking() == noParking && compatible(previous.knowledge(), knowledge, previous.dependencies())
-                && compatible(previous.waitingKnowledge(), waitingKnowledge, previous.dependencies())) {
+                && previous.noParking() == noParking && compatible(previous.revision(), knowledge, previous.dependencies())
+                && compatible(previous.waitingRevision(), waitingKnowledge, previous.dependencies())) {
             var point=previous.request().equals(request)?previous.point():new ServiceAccessPoint(request.facility(),request.settlement(),
                     request.station(),request.boundary(),previous.point().waitingSurfaces(),previous.point().egressSurfaces());
-            if (previous.knowledge() != knowledge || previous.waitingKnowledge() != waitingKnowledge || point!=previous.point())
-                publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, previous.dependencies(), point));
+            if (point!=previous.point())
+                publish(id, previous, new Entry(request, previous.revision(), previous.waitingRevision(), noParking, previous.dependencies(), point));
             return budget->Optional.of(point);
         }
         var expected=previous;
@@ -62,7 +62,8 @@ final class ServicePointGeometryCache {
                     var result=waiting.advance(budget);if(result.isEmpty())return Optional.empty();places=result.orElseThrow();
                 }
                 completed=new ServiceAccessPoint(request.facility(),request.settlement(),request.station(),request.boundary(),places,egress);
-                publish(id,expected,new Entry(request,knowledge,waitingKnowledge,noParking,request.searchFootprint().geometryRegions(),completed));
+                var dependencies=request.searchFootprint().geometryRegions();
+                publish(id,expected,new Entry(request,localRevision(knowledge,dependencies),localRevision(waitingKnowledge,dependencies),noParking,dependencies,completed));
                 return Optional.of(completed);
             }
         };
@@ -74,11 +75,14 @@ final class ServicePointGeometryCache {
         entries.put(id, next);
         if (entries.size() > 64) entries.remove(entries.keySet().iterator().next());
     }
-    private static boolean compatible(KnownPedestrianRouteKnowledge previous, KnownPedestrianRouteKnowledge knowledge,
+    /** A completed local result must not pin a historical whole-world view. */
+    private static Optional<PedestrianGeometryRevision> localRevision(KnownPedestrianRouteKnowledge knowledge,
             Set<PedestrianGeometryRevision.Region> dependencies) {
-        if (previous == knowledge) return true;
-        var before = previous.geometry().regionalRevision();
+        return knowledge.geometry().regionalRevision().map(value->value.restrictedTo(dependencies));
+    }
+    private static boolean compatible(Optional<PedestrianGeometryRevision> previous, KnownPedestrianRouteKnowledge knowledge,
+            Set<PedestrianGeometryRevision.Region> dependencies) {
         var after = knowledge.geometry().regionalRevision();
-        return before.isPresent() && after.isPresent() && after.orElseThrow().matches(before.orElseThrow(), dependencies);
+        return previous.isPresent() && after.isPresent() && after.orElseThrow().matches(previous.orElseThrow(), dependencies);
     }
 }

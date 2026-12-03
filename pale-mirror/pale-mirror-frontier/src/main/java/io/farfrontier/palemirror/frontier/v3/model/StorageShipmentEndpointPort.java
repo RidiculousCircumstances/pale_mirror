@@ -8,7 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometry
 final class StorageShipmentEndpointPort implements ShipmentEndpointPort {
     private static final int CONTACT_SEARCH_RADIUS=16;
     private record ContactQuery(ShipmentEndpoint.Storage endpoint,BlockPosition position) { }
-    private record Contact(KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor station,
+    private record Contact(java.util.Optional<PedestrianGeometryRevision> revision,SurfaceAnchor station,
                            java.util.Set<PedestrianGeometryRevision.Region> dependencies) { }
     private static final ImmutableResultView<ContactQuery,java.util.concurrent.atomic.AtomicReference<Contact>> CONTACTS = new ImmutableResultView<>(512);
     @Override public ShipmentEndpoint.Kind kind() { return ShipmentEndpoint.Kind.DECLARED_STORAGE; }
@@ -102,12 +102,12 @@ final class StorageShipmentEndpointPort implements ShipmentEndpointPort {
         }
         // A remote field edit does not change this local contact. Retain only
         // walking facts under the complete profile/scope and exact regional versions.
-        retained.compareAndSet(before,new Contact(knowledge,selected,dependencies(storage,position)));
+        var dependencies=dependencies(storage,position);
+        retained.compareAndSet(before,new Contact(knowledge.geometry().regionalRevision().map(value->value.restrictedTo(dependencies)),selected,dependencies));
         return selected;
     }
     private static boolean compatible(Contact before,KnownPedestrianRouteKnowledge knowledge) {
-        if(before.knowledge()==knowledge)return true;
-        var previous=before.knowledge().geometry().regionalRevision();var current=knowledge.geometry().regionalRevision();
+        var previous=before.revision();var current=knowledge.geometry().regionalRevision();
         return previous.isPresent() && current.isPresent()
                 && current.orElseThrow().matches(previous.orElseThrow(),before.dependencies());
     }

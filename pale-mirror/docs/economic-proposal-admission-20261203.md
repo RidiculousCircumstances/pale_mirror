@@ -125,3 +125,17 @@ Eclipse MAT reports8.26GB live, including1.585GB minimum retention under regiona
 block parts and substantial shared geometry roots in navigation/preparation.
 This is an independent blocker to a long native economy measurement, not evidence
 that the new current-prefix projection caused a crash; it was not installed.
+
+
+The fresh heap also provides a specific strong root: `StorageShipmentEndpointPort`
+→ CONTACTS → Contact → KnownPedestrianRouteKnowledge → complete surface/collision
+view → RegionalBlockMap.Part. A cached local container contact therefore pinned
+historical remote terrain. Contact now retains only `regionalRevision.restrictedTo`
+its existing consulted footprint. `ServicePointGeometryCache` uses the same
+existing local proof for completed exits/waiting results. Incomplete calculations
+still own their live inputs until completion; no weak validity or hash-only
+comparison was introduced. Remote edits reuse results and local obstructions
+invalidate them in the existing focused checks. Seven service checks passed;
+the kitchen outdoor-buffer fixture failed also with both exact pre-change classes
+placed first on the test classpath (`previous-service-check.log`). It is not
+reported green. Heap stability still requires a native observation.
