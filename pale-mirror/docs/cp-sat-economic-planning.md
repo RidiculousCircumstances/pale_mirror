@@ -1,9 +1,9 @@
 # CP-SAT economic planning migration
 
 Current regression inventory: [Dec3 audit](cp-sat-regression-audit-20261203.md).
-Six baseline behavior losses are reproduced, and forecast/admission progress
-remains open. The implementation and bounded model limits below do not establish
-complete behavior preservation or sustainable regional food/trade.
+The six reproduced model losses are addressed by the
+[batch-event model](cp-sat-batch-events-20261203.md). Forecast/admission progress
+remains open. Component checks do not establish sustainable regional food/trade.
 
 Accepted: replace production choice across all settlement chains with OR-Tools CP-SAT. Towns remain independent; no central redistribution, fictional stocks, credits or mandated trades. Physical resource owners and execution stay authoritative.
 
@@ -29,7 +29,18 @@ Verification targets competing chains, shared and overlapping resources, scoped 
 
 ## First increment limits
 
-The current model aggregates one activity per process. A source's explicit release curve is authoritative (do not serialize a concurrent harvest wave again). Separate early and late waves of the SAME process, and productive cycles seeded from existing stock, require operation expansion before claiming complete capacity. Current accepted export release dates and existing-stock attribution are pinned across later solves. Scoped single-slot workstations select one new fuel kind; abstract unscoped processes may support a mixture. Physical admission retains its chosen station, ingredients and fuel limits through SettlementWorkAllocation; already accepted work/pickups remain obligations.
+The model uses separate variable-size batch events, expanding a compact model
+when its production falls short of an optimistic material bound. A source's
+explicit release curve remains authoritative; parallel harvests are not serialized
+again. Event/flow capacity limits retain a feasible lower bound and mark incomplete
+coverage. Accepted goals retain sufficient event layout independently of surplus.
+Previously produced surplus keeps its origin event and release bound, rather than
+becoming free stock. Hypothetical fuel/worker allocations remain replaceable.
+Current accepted export release dates and existing-stock attribution are pinned
+across later solves. Scoped single-slot workstations select one new external fuel
+kind per batch; already local fuel is separate. Station heat remainders expire
+during gaps. Physical admission retains chosen ingredients/fuel limits through
+SettlementWorkAllocation; already accepted work/pickups remain obligations.
 
 JFR event `io.farfrontier.palemirror.ProductionPlanSolve` records phase/status, model size, branches/conflicts, objective/bound and duration. The existing activity recorder enables it in the raw capture. A feasible result is not a proof of maximal capacity. UNKNOWN before any useful witness retains the prior accepted plan. A later unfinished priority retains the already backed witness and reports incomplete coverage; weighted objective optimality is not an individual item's maximum-capacity proof.
 

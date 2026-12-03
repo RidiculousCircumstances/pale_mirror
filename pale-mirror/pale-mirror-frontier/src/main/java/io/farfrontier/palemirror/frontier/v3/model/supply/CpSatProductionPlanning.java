@@ -7,19 +7,24 @@ import java.util.*;
 /** Pure finite material-flow optimization. No world reads, resource claims or executors.
  * A positive flow carries a causal date; cycles cannot manufacture their own inputs. */
 final class CpSatProductionPlanning {
+    private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true);
-        Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); }
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of());
+        Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
     private record Source(String item, LinearArgument quantity, long maximum, LinearArgument date,
             String process, String localScope, boolean fuelOnly, boolean existing) { }
     private record Need(String item, LinearArgument quantity, long maximum, LinearArgument date,
-            String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root) { }
+            String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root, List<ProductionChainAllocation.Carry> carry) {
+        Need(String item, LinearArgument quantity, long maximum, LinearArgument date, String process, String scope, boolean fuel, Set<String> allowed, boolean fresh, boolean root) { this(item, quantity, maximum, date, process, scope, fuel, allowed, fresh, root, List.of()); }
+    }
     private record Flow(Source source, Need need, IntVar quantity) { }
-    private record Work(SupplyPlanner.Process process, IntVar count, IntVar added, IntVar start, IntVar end,
-            IntVar labour, IntVar service, Map<String, IntVar> fuels) { }
+    private record Work(String id, SupplyPlanner.Process process, IntVar count, IntVar added, IntVar start, IntVar end,
+            IntVar labour, IntVar service, BoolVar active, Map<String, IntVar> fuels) { }
+    private record HeatSource(String scope, String event, LinearArgument quantity, long maximum, LinearArgument date) { }
+    private record HeatNeed(Work work, String scope, IntVar input, IntVar remainder) { }
     private final CpModel model = new CpModel();
     private final ProductionChainAllocation.Basis basis;
     private final List<SupplyPlanner.Process> processes;
@@ -29,7 +34,11 @@ final class CpSatProductionPlanning {
     private final Map<Need, Long> heldByAcceptedRoot = new IdentityHashMap<>();
     private final List<Work> works = new ArrayList<>();
     private final LinearExprBuilder costs = LinearExpr.newBuilder();
-    private final Map<String, List<IntVar>> heatUses = new HashMap<>();
+    private final List<HeatSource> heatSources = new ArrayList<>();
+    private final List<HeatNeed> heatNeeds = new ArrayList<>();
+    private final Map<String, String> eventProcesses = new HashMap<>();
+    private final boolean relaxed;
+    private boolean completeExpansion = true;
     private final Map<String, Long> initialHeat = new HashMap<>();
     private final Map<String, IntVar> counts = new HashMap<>();
     private final Map<String, IntVar> ranks = new HashMap<>();
@@ -40,10 +49,11 @@ final class CpSatProductionPlanning {
     private final Map<CurveKey, IntVar> curves = new HashMap<>();
     private int serial;
     private CpSatProductionPlanning(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> goals,
-            ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
-        this.basis = basis; this.reservations = reservations;
+            ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, int slots, boolean relaxed) {
+        this.basis = basis; this.reservations = reservations; this.relaxed = relaxed;
         var roots = new ArrayList<>(goals); roots.add(request);
         var required = new HashSet<String>();
+        roots.forEach(root -> root.carry().forEach(carry -> required.add(carry.process())));
         for (var goal : roots) for (var p : basis.processes())
             if (p.product().equals(goal.item()) && goal.allowed().contains(p.id())) required.add(p.id());
         boolean changed;
@@ -56,16 +66,15 @@ final class CpSatProductionPlanning {
             for (var p : basis.processes()) if (inputs.contains(p.product())) changed |= required.add(p.id());
         } while (changed);
         processes = basis.processes().stream().filter(p -> required.contains(p.id())).sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList();
-        long maximumDate = arrivals.values().stream().flatMap(List::stream).mapToLong(SupplyPlanner.Arrival::afterTicks).max().orElse(0);
-        long totalDuration = processes.stream().mapToLong(p -> p.completionTicks(p.maximumBatches())).reduce(0, Math::addExact);
-        long finite = Math.addExact(maximumDate, totalDuration);
-        for (var g : goals) if (g.deadline() != Long.MAX_VALUE) finite = Math.max(finite, g.deadline());
-        if (request.deadline() != Long.MAX_VALUE) finite = Math.max(finite, request.deadline());
-        // When every obligation is dated, later work is irrelevant to this
-        // solve. Do not give all time variables the sum of every maximum recipe
-        // duration (potentially years) for a one-day production question.
-        if (roots.stream().allMatch(goal -> goal.deadline() != Long.MAX_VALUE))
+        long finite;
+        if (roots.stream().allMatch(goal -> goal.deadline() != Long.MAX_VALUE)) {
             finite = roots.stream().mapToLong(ProductionChainAllocation.Goal::deadline).max().orElse(0);
+        } else {
+            long maximumDate = arrivals.values().stream().flatMap(List::stream).mapToLong(SupplyPlanner.Arrival::afterTicks).max().orElse(0);
+            long totalDuration = processes.stream().mapToLong(p -> p.completionTicks(p.maximumBatches())).reduce(0, Math::addExact);
+            finite = Math.addExact(maximumDate, totalDuration);
+            for (var goal : roots) if (goal.deadline() != Long.MAX_VALUE) finite = Math.max(finite, goal.deadline());
+        }
         horizon = Math.max(1, Math.min(finite, Long.MAX_VALUE / 1024));
         basis.stock().forEach((item, amount) -> {
             if (amount > 0) sources.add(new Source(item, model.newConstant(amount), amount, model.newConstant(0), null, null, false, true));
@@ -81,9 +90,18 @@ final class CpSatProductionPlanning {
             value.fuels().forEach((item, amount) -> addLocalSource(scope, item, amount, true));
             initialHeat.put(scope, value.heat());
         });
-        for (var p : processes) addWork(p);
-        constrainLabour(); constrainFinite(); constrainMachines();
-        heatUses.forEach((scope, uses) -> model.addLessOrEqual(sum(uses), initialHeat.getOrDefault(scope, 0L)));
+        var slotCounts = new HashMap<String, Integer>(); long events = 0;
+        for (var p : processes) {
+            int retained = roots.stream().flatMap(root -> root.carry().stream()).filter(carry -> carry.process().equals(p.id()))
+                    .mapToInt(carry -> Integer.parseInt(carry.event().substring(carry.event().lastIndexOf('#') + 1)) + 1).max().orElse(1);
+            int planned = roots.stream().mapToInt(root -> root.events().getOrDefault(p.id(), 1)).max().orElse(1);
+            int limit = Math.max(Math.max(slots, retained), planned); slotCounts.put(p.id(), limit);
+            events += Math.min(limit, Math.max(0, p.recipesAvailableBy(horizon) - basis.used().getOrDefault(p.id(), 0L)));
+        }
+        if (events > MAX_BATCH_EVENTS) throw new ProductionPlanningIncomplete("production event model exceeds retained capacity");
+        for (var p : processes) addWork(p, slotCounts.get(p.id()));
+        constrainLabour(); constrainFinite(); if (!relaxed) constrainMachines();
+        connectHeat();
     }
     private void addLocalSource(String scope, String item, long amount, boolean fuel) {
         if (amount > 0) sources.add(new Source(item, model.newConstant(amount), amount, model.newConstant(0), null, scope, fuel, false));
@@ -148,80 +166,136 @@ final class CpSatProductionPlanning {
     private static long duration(SupplyPlanner.Process p, long count) {
         return count == 0 ? 0 : Math.addExact(p.firstOutputDelayTicks(), Math.multiplyExact(Math.ceilDiv(count, p.recipesPerOperation()) - 1, p.operationTicks()));
     }
-    private void addWork(SupplyPlanner.Process p) {
+    private IntVar calendar(IntVar recipes, SupplyPlanner.Process process) {
+        var result = integer(duration(process, recipes.getDomain().max()), "calendar-prefix");
+        var nonempty = model.newBoolVar("calendar-nonempty");
+        model.addGreaterOrEqual(recipes, 1).onlyEnforceIf(nonempty); model.addEquality(recipes, 0).onlyEnforceIf(nonempty.not());
+        model.addEquality(result, LinearExpr.affine(operationCount(recipes, process), process.operationTicks(),
+                process.firstOutputDelayTicks() - process.operationTicks())).onlyEnforceIf(nonempty);
+        model.addEquality(result, 0).onlyEnforceIf(nonempty.not());
+        return result;
+    }
+    private long heatBound(String scope) {
+        long required = 0, largest = 0;
+        for (var process : processes) {
+            var local = basis.local().get(process.id());
+            if (!Objects.equals(scope, local == null ? process.id() : local.scope())) continue;
+            required = Math.addExact(required, Math.multiplyExact(process.maximumBatches(), process.burnTicksPerBatch()));
+            largest = Math.max(largest, process.fuels().values().stream().mapToLong(Long::longValue).max().orElse(0));
+        }
+        return Math.addExact(Math.addExact(required, initialHeat.getOrDefault(scope, 0L)), largest);
+    }
+    private void addWork(SupplyPlanner.Process p, int slots) {
         long prior = basis.used().getOrDefault(p.id(), 0L);
         if (prior > p.maximumBatches()) throw new IllegalArgumentException("used production exceeds capacity");
-        long maximumRecipes = Math.max(prior, p.recipesAvailableBy(horizon));
-        var count = model.newIntVar(prior, maximumRecipes, p.id()); counts.put(p.id(), count);
-        var added = integer(maximumRecipes - prior, "new-recipes"); model.addEquality(added, LinearExpr.affine(count, 1, -prior));
-        var on = model.newBoolVar("active:" + p.id());
-        model.addGreaterOrEqual(added, 1).onlyEnforceIf(on); model.addEquality(added, 0).onlyEnforceIf(on.not());
-        var start = integer(horizon, "start"); var end = integer(horizon, "end");
-        ranks.put(p.id(), integer(processes.size(), "dependency-rank"));
-        model.addEquality(start, 0).onlyEnforceIf(on.not()); model.addEquality(end, 0).onlyEnforceIf(on.not());
-        var operations = operationCount(count, p);
-        var totalService = integer(duration(p, p.maximumBatches()), "calendar");
-        var nonempty = model.newBoolVar("nonempty:" + p.id());
-        model.addGreaterOrEqual(count, 1).onlyEnforceIf(nonempty); model.addEquality(count, 0).onlyEnforceIf(nonempty.not());
-        model.addEquality(totalService, LinearExpr.affine(operations, p.operationTicks(), p.firstOutputDelayTicks() - p.operationTicks())).onlyEnforceIf(nonempty);
-        model.addEquality(totalService, 0).onlyEnforceIf(nonempty.not());
-        var service = integer(duration(p, p.maximumBatches()) - duration(p, prior), "service");
-        model.addEquality(service, LinearExpr.affine(totalService, 1, -duration(p, prior)));
-        // Explicit source releases already include parallel field/ore work and
-        // biological waiting. Reapplying a serial recipe duration would delay a
-        // whole owner-confirmed harvest wave beyond its actual release.
-        if (!p.releases().isEmpty() && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0) model.addEquality(start, 0);
-        else model.addGreaterOrEqual(end, sum(List.of(start, service))).onlyEnforceIf(on);
-        if (p.releases().isEmpty()) model.addGreaterOrEqual(end, totalService).onlyEnforceIf(on);
-        else {
-            var curve = p.releases().stream().map(r -> new FiniteProductionCapacity.Limit(r.recipes(), r.afterTicks())).toList();
-            model.addGreaterOrEqual(end, step(count, curve, "release")).onlyEnforceIf(on);
-        }
-        IntVar work;
-        if (p.labourLimits().isEmpty()) work = scaled(operations, p.labourTicksPerOperation(), Math.ceilDiv(p.maximumBatches(), p.recipesPerOperation()), "labour-total");
-        else work = step(count, p.labourLimits(), "labour-total");
-        var labour = integer(p.labourTicks(p.maximumBatches()) - p.labourTicks(prior), "labour-new");
-        model.addEquality(labour, LinearExpr.affine(work, 1, -p.labourTicks(prior)));
-        costs.add(labour); costs.add(added); costs.add(end);
+        long maximum = Math.max(prior, p.recipesAvailableBy(horizon));
+        int count = (int) Math.min(slots, maximum - prior);
+        completeExpansion &= count == maximum - prior;
         var stock = basis.local().get(p.id()); String scope = stock == null ? null : stock.scope();
-        if (scope != null) intervals.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(
-                model.newOptionalIntervalVar(start, service, end, on, "machine:" + p.id()));
-        var output = scaled(added, p.outputPerBatch(), p.maximumBatches(), "output");
-        sources.add(new Source(p.product(), output, Math.multiplyExact(p.maximumBatches(), p.outputPerBatch()), end, p.id(), null, false, false));
-        p.inputs().forEach((item, quantity) -> needs.add(new Need(item, scaled(added, quantity, p.maximumBatches(), "input"),
-                Math.multiplyExact(p.maximumBatches(), quantity), start, p.id(), scope, false, null, false, false)));
-        var fuels = new TreeMap<String, IntVar>();
-        if (p.burnTicksPerBatch() > 0) {
-            String heatScope = scope == null ? p.id() : scope;
-            long heat = scope == null ? basis.heat().getOrDefault(p.id(), 0L) : stock.heat();
-            initialHeat.putIfAbsent(heatScope, heat);
-            var initial = integer(heat, "initial-heat"); heatUses.computeIfAbsent(heatScope, ignored -> new ArrayList<>()).add(initial);
-            var energy = LinearExpr.newBuilder().add(initial);
-            // No free heat is claimed by inactive work.
-            model.addLessOrEqual(initial, LinearExpr.term(on, heat));
-            var fuelKinds = new ArrayList<Literal>();
-            p.fuels().forEach((item, burn) -> {
-                long maximum = Math.ceilDiv(Math.multiplyExact(p.maximumBatches(), p.burnTicksPerBatch()), burn);
-                var fuel = integer(maximum, "fuel"); fuels.put(item, fuel); energy.addTerm(fuel, burn);
-                if (scope != null) {
-                    var kind = model.newBoolVar("fuel-kind:" + serial++); fuelKinds.add(kind);
-                    model.addLessOrEqual(fuel, LinearExpr.term(kind, maximum));
+        IntVar before = model.newIntVar(prior, prior, "prior:" + p.id());
+        LinearArgument previousEnd = model.newConstant(Math.min(horizon, duration(p, prior)));
+        IntVar beforeCalendar = model.newIntVar(duration(p, prior), duration(p, prior), "prior-calendar");
+        BoolVar previousActive = null;
+        for (int index = 0; index < count; index++) {
+            String id = p.id() + "#" + index; eventProcesses.put(id, p.id());
+            var added = integer(maximum - prior, "batch:" + id);
+            var total = model.newIntVar(prior, maximum, "prefix:" + id);
+            model.addEquality(total, sum(List.of(before, added)));
+            var on = model.newBoolVar("active:" + id);
+            model.addGreaterOrEqual(added, 1).onlyEnforceIf(on); model.addEquality(added, 0).onlyEnforceIf(on.not());
+            if (previousActive != null) model.addImplication(on, previousActive);
+            var start = integer(horizon, "start:" + id); var end = integer(horizon, "end:" + id);
+            ranks.put(id, integer(MAX_BATCH_EVENTS, "dependency-rank"));
+            model.addEquality(start, 0).onlyEnforceIf(on.not()); model.addEquality(end, 0).onlyEnforceIf(on.not());
+            var operations = operationCount(added, p);
+            var ownCalendar = calendar(added, p); var totalCalendar = calendar(total, p);
+            var service = integer(Math.max(duration(p, maximum - prior), duration(p, maximum) - duration(p, prior)), "service");
+            model.addMaxEquality(service, new LinearArgument[]{ownCalendar, difference(totalCalendar, beforeCalendar)});
+            boolean declaredRelease = !p.releases().isEmpty() && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0;
+            if (!relaxed) {
+                if (declaredRelease) {
+                    model.addEquality(start, 0);
+                    var curve = p.releases().stream().map(r -> new FiniteProductionCapacity.Limit(r.recipes(), r.afterTicks())).toList();
+                    model.addGreaterOrEqual(end, step(total, curve, "release")).onlyEnforceIf(on);
+                } else {
+                    model.addGreaterOrEqual(start, previousEnd).onlyEnforceIf(on);
+                    model.addEquality(end, sum(List.of(start, service))).onlyEnforceIf(on);
+                    model.addGreaterOrEqual(end, totalCalendar).onlyEnforceIf(on);
                 }
-                model.addLessOrEqual(fuel, LinearExpr.term(on, maximum));
-                needs.add(new Need(item, fuel, maximum, start, p.id(), scope, true, null, false, false));
-            });
-            if (!fuelKinds.isEmpty()) model.addAtMostOne(fuelKinds.toArray(Literal[]::new));
-            model.addGreaterOrEqual(energy, LinearExpr.term(added, p.burnTicksPerBatch()));
+            }
+            IntVar labour;
+            if (p.labourLimits().isEmpty()) labour = scaled(operations, p.labourTicksPerOperation(), Math.ceilDiv(maximum - prior, p.recipesPerOperation()), "labour-new");
+            else {
+                labour = integer(p.labourTicks(maximum) - p.labourTicks(prior), "labour-new");
+                model.addEquality(labour, difference(step(total, p.labourLimits(), "labour-prefix"), step(before, p.labourLimits(), "labour-before")));
+            }
+            costs.add(labour); costs.add(added); costs.add(end);
+            if (scope != null && !relaxed) intervals.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(
+                    model.newOptionalIntervalVar(start, service, end, on, "machine:" + id));
+            var output = scaled(added, p.outputPerBatch(), maximum - prior, "output");
+            sources.add(new Source(p.product(), output, Math.multiplyExact(maximum - prior, p.outputPerBatch()), end, id, null, false, false));
+            p.inputs().forEach((item, quantity) -> needs.add(new Need(item, scaled(added, quantity, maximum - prior, "input"),
+                    Math.multiplyExact(maximum - prior, quantity), start, id, scope, false, null, false, false)));
+            var fuels = new TreeMap<String, IntVar>();
+            var work = new Work(id, p, total, added, start, end, labour, service, on, fuels);
+            if (p.burnTicksPerBatch() > 0) {
+                String heatScope = scope == null ? p.id() : scope;
+                initialHeat.putIfAbsent(heatScope, scope == null ? basis.heat().getOrDefault(p.id(), 0L) : stock.heat());
+                long required = Math.multiplyExact(maximum - prior, p.burnTicksPerBatch());
+                long heatMaximum = heatBound(heatScope);
+                var incoming = integer(heatMaximum, "heat-in"); var remainder = integer(heatMaximum, "heat-remainder");
+                var energy = LinearExpr.newBuilder().add(incoming);
+                p.fuels().forEach((item, burn) -> {
+                    long units = Math.ceilDiv(required, burn);
+                    var fuel = integer(units, "fuel"); fuels.put(item, fuel); energy.addTerm(fuel, burn);
+                    model.addLessOrEqual(fuel, LinearExpr.term(on, units));
+                    needs.add(new Need(item, fuel, units, start, id, scope, true, null, false, false));
+                });
+                model.addLessOrEqual(incoming, LinearExpr.term(on, heatMaximum));
+                model.addLessOrEqual(remainder, LinearExpr.term(on, heatMaximum));
+                model.addEquality(sum(List.of(scaled(added, p.burnTicksPerBatch(), maximum - prior, "heat-used"), remainder)), energy);
+                heatNeeds.add(new HeatNeed(work, heatScope, incoming, remainder));
+                heatSources.add(new HeatSource(heatScope, id, remainder, heatMaximum, end));
+            }
+            works.add(work); before = total; beforeCalendar = totalCalendar; previousEnd = end; previousActive = on;
         }
-        works.add(new Work(p, count, added, start, end, labour, service, fuels));
+        counts.put(p.id(), before);
+    }
+    /** Heat follows one physical station timeline. A remainder expires during a
+     * gap; it is not perpetual stock and cannot fork into several successors. */
+    private void connectHeat() {
+        initialHeat.forEach((scope, amount) -> { if (amount > 0) heatSources.add(new HeatSource(scope, null, model.newConstant(amount), amount, model.newConstant(0))); });
+        var outgoing = new IdentityHashMap<HeatSource, List<IntVar>>();
+        var successors = new IdentityHashMap<HeatSource, List<Literal>>();
+        for (var need : heatNeeds) {
+            var incoming = new ArrayList<IntVar>(); var predecessors = new ArrayList<Literal>();
+            for (var source : heatSources) {
+                if (!source.scope().equals(need.scope()) || Objects.equals(source.event(), need.work().id())) continue;
+                var amount = integer(source.maximum(), "heat-flow"); var active = model.newBoolVar("heat-flow-active");
+                model.addGreaterOrEqual(amount, 1).onlyEnforceIf(active); model.addEquality(amount, 0).onlyEnforceIf(active.not());
+                model.addLessOrEqual(amount, source.quantity());
+                if (!relaxed) {
+                    model.addLessOrEqual(source.date(), need.work().start()).onlyEnforceIf(active);
+                    model.addLessOrEqual(sum(List.of(amount, difference(need.work().start(), source.date()))), source.quantity()).onlyEnforceIf(active);
+                    if (source.event() != null) model.addLessThan(ranks.get(source.event()), ranks.get(need.work().id())).onlyEnforceIf(active);
+                }
+                incoming.add(amount); predecessors.add(active);
+                outgoing.computeIfAbsent(source, ignored -> new ArrayList<>()).add(amount);
+                successors.computeIfAbsent(source, ignored -> new ArrayList<>()).add(active);
+            }
+            model.addEquality(sum(incoming), need.input());
+            if (!relaxed && !predecessors.isEmpty()) model.addAtMostOne(predecessors.toArray(Literal[]::new));
+        }
+        outgoing.forEach((source, amounts) -> model.addLessOrEqual(sum(amounts), source.quantity()));
+        if (!relaxed) successors.values().forEach(values -> model.addAtMostOne(values.toArray(Literal[]::new)));
     }
     private void constrainLabour() {
         var allocations = new HashMap<String, List<IntVar>>();
         var allProcesses = new HashMap<String, SupplyPlanner.Process>(); basis.processes().forEach(p -> allProcesses.put(p.id(), p));
         for (var p : basis.processes()) {
-            var job = works.stream().filter(w -> w.process().id().equals(p.id())).findFirst();
+            var jobs = works.stream().filter(w -> w.process().id().equals(p.id())).toList();
             long reserved = p.labourTicks(reservations.getOrDefault(p.id(), 0L));
-            if (p.labourCapacity().isEmpty() || job.isEmpty() && reserved == 0) continue;
+            if (p.labourCapacity().isEmpty() || jobs.isEmpty() && reserved == 0) continue;
             var crew = new ArrayList<IntVar>();
             p.labourCapacity().forEach((worker, declared) -> {
                 long capacity = Math.min(declared, basis.labour().getOrDefault(worker, 0L));
@@ -230,7 +304,8 @@ final class CpSatProductionPlanning {
                     allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
                 }
             });
-            model.addEquality(sum(crew), job.isPresent() ? LinearExpr.affine(job.orElseThrow().labour(), 1, reserved) : model.newConstant(reserved));
+            var required = LinearExpr.newBuilder().add(reserved); jobs.forEach(job -> required.add(job.labour()));
+            model.addEquality(sum(crew), required);
         }
         allocations.forEach((worker, values) -> model.addLessOrEqual(sum(values), basis.labour().getOrDefault(worker, 0L)));
     }
@@ -259,7 +334,7 @@ final class CpSatProductionPlanning {
             calendars.put(stock.scope(), stock.operatingTicks());
             var total = totals.computeIfAbsent(stock.scope(), ignored -> LinearExpr.newBuilder());
             total.add(duration(p, basis.used().getOrDefault(p.id(), 0L)));
-            works.stream().filter(w -> w.process().id().equals(p.id())).findFirst().ifPresent(w -> total.add(w.service()));
+            works.stream().filter(w -> w.process().id().equals(p.id())).forEach(w -> total.add(w.service()));
         }
         totals.forEach((scope, total) -> model.addLessOrEqual(total, calendars.get(scope)));
         intervals.values().forEach(values -> model.addNoOverlap(values.toArray(IntervalVar[]::new)));
@@ -269,19 +344,25 @@ final class CpSatProductionPlanning {
         long maximumPrice = Math.max(1, basis.prices().values().stream().filter(v -> v != Long.MAX_VALUE).mapToLong(Long::longValue).max().orElse(1));
         for (var need : needs) {
             for (var source : sources) {
-                if (!source.item().equals(need.item()) || source.maximum() == 0 || source.process() != null && source.process().equals(need.process())) continue;
+                if (!source.item().equals(need.item()) || source.maximum() == 0 || !relaxed && source.process() != null && source.process().equals(need.process())) continue;
                 if (source.localScope() != null && (!source.localScope().equals(need.scope()) || source.fuelOnly() != need.fuel())) continue;
                 if (need.fresh() && source.process() == null) continue;
-                if (need.allowed() != null && source.process() != null && !need.allowed().contains(source.process())) continue;
+                var carry = need.carry().stream().filter(value -> value.event().equals(source.process())).findFirst();
+                if (need.allowed() != null && source.process() != null && !need.allowed().contains(eventProcesses.get(source.process())) && carry.isEmpty()) continue;
                 var amount = integer(Math.min(need.maximum(), source.maximum()), "flow");
                 var on = model.newBoolVar("flow-active:" + serial++);
                 model.addGreaterOrEqual(amount, 1).onlyEnforceIf(on); model.addEquality(amount, 0).onlyEnforceIf(on.not());
-                model.addLessOrEqual(source.date(), need.date()).onlyEnforceIf(on);
-                if (source.process() != null && need.process() != null)
+                if (!relaxed) model.addLessOrEqual(source.date(), need.date()).onlyEnforceIf(on);
+                if (carry.isPresent() && need.allowed() != null && !need.allowed().contains(eventProcesses.get(source.process()))) {
+                    model.addLessOrEqual(amount, carry.orElseThrow().quantity());
+                    if (!relaxed) model.addLessOrEqual(source.date(), carry.orElseThrow().releasedBy()).onlyEnforceIf(on);
+                }
+                if (!relaxed && source.process() != null && need.process() != null)
                     model.addLessThan(ranks.get(source.process()), ranks.get(need.process())).onlyEnforceIf(on);
                 incoming.computeIfAbsent(need, ignored -> new ArrayList<>()).add(amount);
                 outgoing.computeIfAbsent(source, ignored -> new ArrayList<>()).add(amount);
                 flows.add(new Flow(source, need, amount));
+                if (flows.size() > MAX_MATERIAL_FLOWS) throw new ProductionPlanningIncomplete("production material graph exceeds retained capacity");
                 if (source.process() == null && !need.root()) {
                     long price = basis.prices().getOrDefault(source.item(), 0L);
                     // Objective units are normalized independently from exact physical constraints.
@@ -292,6 +373,17 @@ final class CpSatProductionPlanning {
             model.addEquality(sum(incoming.getOrDefault(need, List.of())), need.quantity());
         }
         outgoing.forEach((source, values) -> model.addLessOrEqual(sum(values), source.quantity()));
+        if (!relaxed) for (var work : works) if (basis.local().containsKey(work.process().id())) {
+            var kinds = new ArrayList<Literal>();
+            for (var kind : work.fuels().keySet()) {
+                var external = flows.stream().filter(flow -> work.id().equals(flow.need().process()) && flow.need().fuel()
+                        && flow.need().item().equals(kind) && flow.source().localScope() == null).map(Flow::quantity).toList();
+                if (external.isEmpty()) continue;
+                var selected = model.newBoolVar("external-fuel-kind"); kinds.add(selected);
+                model.addEquality(sum(external), 0).onlyEnforceIf(selected.not());
+            }
+            if (!kinds.isEmpty()) model.addAtMostOne(kinds.toArray(Literal[]::new));
+        }
         heldByAcceptedRoot.forEach((need, held) -> model.addEquality(sum(flows.stream()
                 .filter(f -> f.need() == need && f.source().existing()).map(Flow::quantity).toList()), held));
     }
@@ -343,8 +435,8 @@ final class CpSatProductionPlanning {
     record JointOutcome(Outcome outcome, Map<String, Long> quantities) { }
     private record Root(ProductionChainAllocation.Goal goal, IntVar quantity, IntVar ready, Need need, int priority) { }
     static JointOutcome solveAll(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
-            List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
-        return optimize(basis, accepted, requests.stream().map(r -> new ProductionChainAllocation.Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false)).toList(),
+            List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Map<String, List<ProductionChainAllocation.Carry>> carry) {
+        return optimize(basis, accepted, requests.stream().map(r -> new ProductionChainAllocation.Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false, -1, carry.getOrDefault(r.item(), List.of()))).toList(),
                 requests.stream().map(ProductionChainAllocation.Request::priority).toList(), arrivals, reservations);
     }
     static Outcome solve(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
@@ -356,9 +448,10 @@ final class CpSatProductionPlanning {
         if (!request.fresh()) possible = Math.addExact(possible, arrivals.getOrDefault(request.item(), List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         for (var p : processes) if (p.product().equals(request.item()) && request.allowed().contains(p.id()))
             possible = Math.addExact(possible, Math.multiplyExact(p.maximumBatches(), p.outputPerBatch()));
+        possible = Math.addExact(possible, request.carry().stream().filter(carry -> !request.allowed().contains(carry.process())).mapToLong(ProductionChainAllocation.Carry::quantity).sum());
         var quantity = integer(Math.min(request.quantity(), possible), "requested:" + request.item());
         var ready = integer(Math.min(request.deadline(), horizon), "requested-ready");
-        var need = new Need(request.item(), quantity, Math.min(request.quantity(), possible), ready, null, null, false, request.allowed(), request.fresh(), true);
+        var need = new Need(request.item(), quantity, Math.min(request.quantity(), possible), ready, null, null, false, request.allowed(), request.fresh(), true, request.carry());
         needs.add(need); return new Root(request, quantity, ready, need, priority);
     }
     record Query(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
@@ -386,72 +479,130 @@ final class CpSatProductionPlanning {
     /** One retained optimizer, never shared between independent invocations.
      * Completing a phase returns to Pekko before the next native solve. */
     static final class Calculation {
+        // This bounds retained optimization state, not gameplay capacity. A
+        // truncated event model publishes a lower bound, never a false maximum.
+        private final Query query;
         private CpSatProductionPlanning draft;
         private CpSolver witness;
         private final java.util.function.Function<String, CpSolver> solvers;
-        private final List<Root> roots;
+        private List<Root> roots;
         private final List<Integer> priorities;
-        private int phase;
+        private final Map<Integer, Long> achieved = new TreeMap<>();
+        private int phase, slots = 1;
+        private Long upper;
         private boolean coverageOptimal = true;
-        private JointOutcome result;
+        private JointOutcome retained, result;
         private ProductionPlanningIncomplete incomplete;
+        private record Frame(CpSatProductionPlanning model, List<Root> roots) { }
         Calculation(Query query, java.util.function.Function<String, CpSolver> solvers) {
-            Native.load(); this.solvers = solvers;
-            var all = new ArrayList<>(query.accepted()); all.addAll(query.requests());
-            draft = new CpSatProductionPlanning(query.basis(), all, query.requests().getFirst(), query.arrivals(), query.reservations());
-            for (var goal : query.accepted()) {
-                var need = new Need(goal.item(), draft.model.newConstant(goal.quantity()), goal.quantity(),
-                        draft.model.newConstant(Math.min(goal.deadline(), draft.horizon)), null, null, false, goal.allowed(), goal.fresh(), true);
-                draft.needs.add(need);
-                if (goal.held() >= 0) draft.heldByAcceptedRoot.put(need, goal.held());
-            }
-            roots = new ArrayList<>();
-            for (int i = 0; i < query.requests().size(); i++) roots.add(draft.root(query.requests().get(i), query.priorities().get(i), query.arrivals()));
+            Native.load(); this.solvers = solvers; this.query = query;
             priorities = List.copyOf(new TreeSet<>(query.priorities()));
-            draft.connect();
+            var frame = build(false); draft = frame.model(); roots = frame.roots();
         }
-        String nextPhase() { return phase < priorities.size() ? "priority:" + priorities.get(phase) : "cost-refinement"; }
+        private Frame build(boolean relaxed) {
+            var all = new ArrayList<>(query.accepted()); all.addAll(query.requests());
+            var model = new CpSatProductionPlanning(query.basis(), all, query.requests().getFirst(), query.arrivals(), query.reservations(), slots, relaxed);
+            if (model.works.size() > MAX_BATCH_EVENTS) throw new ProductionPlanningIncomplete("production event model exceeds retained capacity");
+            for (var goal : query.accepted()) {
+                var need = new Need(goal.item(), model.model.newConstant(goal.quantity()), goal.quantity(),
+                        model.model.newConstant(Math.min(goal.deadline(), model.horizon)), null, null, false, goal.allowed(), goal.fresh(), true, goal.carry());
+                model.needs.add(need);
+                if (goal.held() >= 0) model.heldByAcceptedRoot.put(need, goal.held());
+            }
+            var newRoots = new ArrayList<Root>();
+            for (int i = 0; i < query.requests().size(); i++) newRoots.add(model.root(query.requests().get(i), query.priorities().get(i), query.arrivals()));
+            model.connect();
+            achieved.forEach((priority, value) -> model.model.addEquality(objective(newRoots, priority), value));
+            return new Frame(model, newRoots);
+        }
+        private static LinearExpr objective(List<Root> roots, int priority) {
+            var expression = LinearExpr.newBuilder();
+            roots.stream().filter(root -> root.priority() == priority).forEach(root -> expression.addTerm(root.quantity(),
+                    Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
+            return expression.build();
+        }
+        String nextPhase() {
+            return phase < priorities.size() ? "priority:" + priorities.get(phase) + (upper == null ? "/material-bound" : "/events:" + slots) : "cost-refinement";
+        }
         boolean complete() { return result != null || incomplete != null; }
         JointOutcome result() {
             if (incomplete != null) throw incomplete;
             if (result == null) throw new IllegalStateException("production calculation unfinished");
             return result;
         }
+        private JointOutcome read(CpSolver solver, boolean optimal) {
+            var quantities = new TreeMap<String, Long>();
+            for (var root : roots) quantities.put(root.goal().item(), solver.value(root.quantity()));
+            var first = roots.getFirst();
+            return new JointOutcome(draft.read(solver, first.quantity(), first.ready(), first.need(), optimal), Map.copyOf(quantities));
+        }
+        private static JointOutcome unfinished(JointOutcome value) {
+            var outcome = value.outcome();
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events()), value.quantities());
+        }
+        private boolean expand() {
+            int next = Math.multiplyExact(slots, 2);
+            long events = draft.processes.stream().mapToLong(process -> Math.min(next,
+                    Math.max(0, process.recipesAvailableBy(draft.horizon) - query.basis().used().getOrDefault(process.id(), 0L)))).sum();
+            if (events > MAX_BATCH_EVENTS) return false;
+            int previousSlots = slots; slots = next;
+            try {
+                var expanded = build(false); draft = expanded.model(); roots = expanded.roots(); witness = null;
+                return true;
+            } catch (ProductionPlanningIncomplete capacity) { slots = previousSlots; return false; }
+        }
         boolean advance() {
             if (complete()) return true;
             if (phase < priorities.size()) {
-                int priority = priorities.get(phase++);
-                var objective = LinearExpr.newBuilder();
-                roots.stream().filter(r -> r.priority() == priority).forEach(root -> objective.addTerm(root.quantity(),
-                        Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
-                draft.model.maximize(objective);
-                var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority);
+                int priority = priorities.get(phase);
+                if (upper == null) {
+                    // Ignore calendars/dates and allow fuel mixtures only for
+                    // an optimistic resource bound. This is never an executable
+                    // witness. Matching it proves a compact event model enough.
+                    upper = roots.stream().filter(root -> root.priority() == priority)
+                            .mapToLong(root -> Math.multiplyExact(root.goal().quantity(), Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity())))).sum();
+                    try {
+                        var bound = build(true); var expression = objective(bound.roots(), priority);
+                        bound.model().model.maximize(expression);
+                        var solver = solvers.apply("priority:" + priority); var status = run(solver, bound.model().model, "material-bound:" + priority);
+                        if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production bound: " + bound.model().model.validate());
+                        if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE)
+                            upper = (long) Math.ceil(solver.bestObjectiveBound());
+                    } catch (ProductionPlanningIncomplete capacity) {
+                        // An unavailable optimistic bound cannot erase useful
+                        // execution. The requested amount is still an upper bound.
+                    }
+                    return false;
+                }
+                var expression = objective(roots, priority); draft.model.maximize(expression);
+                var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
-                if (status == CpSolverStatus.INFEASIBLE) throw new IllegalStateException("accepted hypothetical production became infeasible");
-                if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(objective) == 0) {
-                    if (witness == null) {
-                        incomplete = new ProductionPlanningIncomplete("production search has no useful required-priority witness yet");
-                        draft = null; roots.clear();
+                if (status == CpSolverStatus.INFEASIBLE) {
+                    if (!draft.completeExpansion && expand()) return false;
+                    incomplete = new ProductionPlanningIncomplete("accepted production needs a larger event model or changed obligations");
+                    draft = null; roots.clear(); return true;
+                }
+                if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(expression) == 0) {
+                    if (witness == null && retained == null) {
+                        incomplete = new ProductionPlanningIncomplete("production search has no useful required-priority witness yet"); draft = null; roots.clear();
                         return true;
                     }
+                    if (witness == null) { result = unfinished(retained); draft = null; roots.clear(); return true; }
                     coverageOptimal = false; phase = priorities.size();
-                } else {
-                    coverageOptimal &= status == CpSolverStatus.OPTIMAL;
-                    witness = candidate;
-                    draft.model.addEquality(objective, candidate.value(objective));
-                    draft.hint(candidate);
+                    return false;
                 }
+                witness = candidate; retained = read(candidate, false);
+                long value = candidate.value(expression);
+                if (status == CpSolverStatus.OPTIMAL && value < upper && !draft.completeExpansion && expand()) return false;
+                coverageOptimal &= status == CpSolverStatus.OPTIMAL && (value == upper || draft.completeExpansion);
+                achieved.put(priority, value); draft.model.addEquality(expression, value); draft.hint(candidate);
+                phase++; upper = null;
                 return false;
             }
-            roots.forEach(r -> draft.costs.add(r.ready()));
-            draft.model.minimize(draft.costs);
+            roots.forEach(root -> draft.costs.add(root.ready())); draft.model.minimize(draft.costs);
             var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
             if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
-            var quantities = new TreeMap<String, Long>();
-            for (var root : roots) quantities.put(root.goal().item(), witness.value(root.quantity()));
-            var first = roots.getFirst();
-            result = new JointOutcome(draft.read(witness, first.quantity(), first.ready(), first.need(), coverageOptimal), Map.copyOf(quantities));
-            draft = null; witness = null; roots.clear();
+            result = read(witness, coverageOptimal); draft = null; witness = null; retained = null; roots.clear();
             return true;
         }
     }
@@ -462,16 +613,26 @@ final class CpSatProductionPlanning {
         }
     }
     private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal) {
-        var produced = new TreeMap<String, Long>(); var planned = new ArrayList<ProductionChainAllocation.PlannedProcess>();
+        var produced = new TreeMap<String, Long>();
+        var grouped = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
+        var carry = new TreeMap<String, List<ProductionChainAllocation.Carry>>();
+        var events = new TreeMap<String, Integer>();
         for (var work : works) {
             long batches = solver.value(work.added()); if (batches == 0) continue;
-            var p = work.process(); var materials = new TreeMap<String, Long>(); var fuels = new TreeMap<String, Long>();
-            p.inputs().forEach((item, count) -> materials.put(item, Math.multiplyExact(batches, count)));
-            work.fuels().forEach((item, value) -> { if (solver.value(value) > 0) fuels.put(item, solver.value(value)); });
-            produced.merge(p.product(), Math.multiplyExact(batches, p.outputPerBatch()), Math::addExact);
-            planned.add(new ProductionChainAllocation.PlannedProcess(p.id(), p.product(), batches, materials, fuels));
+            var p = work.process(); var previous = grouped.get(p.id());
+            events.merge(p.id(), Integer.parseInt(work.id().substring(work.id().lastIndexOf('#') + 1)) + 1, Math::max);
+            var materials = new TreeMap<String, Long>(); var fuels = new TreeMap<String, Long>();
+            if (previous != null) { materials.putAll(previous.inputs()); fuels.putAll(previous.fuels()); }
+            p.inputs().forEach((item, count) -> materials.merge(item, Math.multiplyExact(batches, count), Math::addExact));
+            work.fuels().forEach((item, value) -> { if (solver.value(value) > 0) fuels.merge(item, solver.value(value), Math::addExact); });
+            long output = Math.multiplyExact(batches, p.outputPerBatch());
+            produced.merge(p.product(), output, Math::addExact);
+            grouped.put(p.id(), new ProductionChainAllocation.PlannedProcess(p.id(), p.product(), batches + (previous == null ? 0 : previous.batches()), materials, fuels));
+            long spent = flows.stream().filter(flow -> work.id().equals(flow.source().process())).mapToLong(flow -> solver.value(flow.quantity())).sum();
+            if (spent < output) carry.computeIfAbsent(p.product(), ignored -> new ArrayList<>()).add(new ProductionChainAllocation.Carry(work.id(), p.id(), output - spent, solver.value(work.end())));
         }
+        carry.replaceAll((item, values) -> List.copyOf(values));
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
-        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, planned, coverageOptimal);
+        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events);
     }
 }

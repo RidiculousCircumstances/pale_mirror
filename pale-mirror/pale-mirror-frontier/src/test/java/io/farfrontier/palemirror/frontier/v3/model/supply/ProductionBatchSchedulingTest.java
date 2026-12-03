@@ -1,0 +1,114 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Dates and shared budgets across real successor batches, independently of the optimizer's layout. */
+class ProductionBatchSchedulingTest {
+    private static SupplyPlanner.Process process(String id, String product, int output, Map<String, Integer> inputs,
+            long heat, Map<String, Long> fuels, long duration, int maximum, int group) {
+        return new SupplyPlanner.Process(id, product, output, inputs, heat, fuels, 0, duration, duration, maximum, 0, Map.of(), group);
+    }
+    private static ProductionChainAllocation plan(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
+            Map<String, ProductionChainAllocation.ProcessStock> local) {
+        var prices = new TreeMap<String, Long>(); stock.keySet().forEach(item -> prices.put(item, 1L));
+        return new ProductionChainAllocation(processes, stock, Map.of(), Map.of(), Map.of(), prices, local);
+    }
+    @Test void aLateInputCannotJoinAnOperationWhichAlreadyConsumedItsOtherRecipes() {
+        var p = process("p", "x", 1, Map.of("input", 1), 0, Map.of(), 10, 4, 2);
+        var draft = new ProductionChainAllocation(List.of(p), Map.of("x", 0L, "input", 0L), Map.of("p", 1L),
+                Map.of(), Map.of(), Map.of("x", 1L, "input", 1L))
+                .withArrivals(Map.of("input", List.of(new SupplyPlanner.Arrival(1, 15))));
+        assertEquals(0, draft.allocate("x", 1, 15, Set.of("p")).quantity());
+        assertEquals(1, draft.allocate("x", 1, 25, Set.of("p")).quantity());
+    }
+    @Test void residualHeatFeedsTheNextStationRecipeButExpiresDuringARealGap() {
+        var a = process("a", "x", 1, Map.of(), 1, Map.of("coal", 2L), 1, 1, 1);
+        var b = process("b", "y", 1, Map.of("input", 1), 1, Map.of("coal", 2L), 1, 1, 1);
+        var port = new ProductionChainAllocation.ProcessStock("station", Map.of(), Map.of(), 0, 30);
+        var draft = plan(List.of(a, b), Map.of("x", 0L, "y", 0L, "coal", 1L, "input", 1L), Map.of("a", port, "b", port));
+        var first = draft.allocate("x", 1, 1, Set.of("a"));
+        assertEquals(1, first.next().allocate("y", 1, 2, Set.of("b")).quantity());
+        var delayed = plan(List.of(a, b), Map.of("x", 0L, "y", 0L, "coal", 1L, "input", 0L), Map.of("a", port, "b", port))
+                .withArrivals(Map.of("input", List.of(new SupplyPlanner.Arrival(1, 10))));
+        assertEquals(0, delayed.allocate("x", 1, 1, Set.of("a")).next().allocate("y", 1, 20, Set.of("b")).quantity());
+    }
+    @Test void localFuelCanBeCompletedByOneExternalKind() {
+        var p = process("p", "x", 1, Map.of(), 10, Map.of("coal", 5L, "wood", 5L), 1, 1, 1);
+        var port = new ProductionChainAllocation.ProcessStock("station", Map.of(), Map.of("coal", 1L), 0, 10);
+        assertEquals(1, plan(List.of(p), Map.of("x", 0L, "coal", 0L, "wood", 1L), Map.of("p", port))
+                .allocate("x", 1, 10, Set.of("p")).quantity());
+    }
+    @Test void aBufferedSurplusRetainsItsOriginWithoutBecomingFreeNewProduction() {
+        var a = process("a", "x", 2, Map.of("input", 1), 0, Map.of(), 1, 1, 1);
+        var b = process("b", "x", 1, Map.of("ore", 1), 0, Map.of(), 1, 1, 1);
+        var first = plan(List.of(a, b), Map.of("x", 0L, "input", 1L, "ore", 0L), Map.of()).allocate("x", 1, 1, Set.of("a"));
+        var remainder = first.next().allocate("x", 3, 2, Set.of("b"));
+        assertEquals(1, remainder.quantity());
+        assertEquals(0, remainder.next().allocate("x", 1, 3, Set.of("b")).quantity());
+        assertEquals(Map.of("x", 1L), first.next().allocateAll(List.of(
+                new ProductionChainAllocation.Request("x", 3, 2, Set.of("b"), 0))).quantities());
+    }
+    @Test void successiveWavesCanReuseAProcessAndStockSeededConversionCanReturnToIt() {
+        var p = process("p", "x", 1, Map.of(), 0, Map.of(), 1, 2, 1);
+        var other = process("other", "y", 1, Map.of(), 0, Map.of(), 1, 1, 1);
+        var first = plan(List.of(p, other), Map.of("x", 0L, "y", 0L), Map.of()).allocate("x", 1, 1, Set.of("p"));
+        var second = first.next().allocate("x", 1, 2, Set.of("p"));
+        assertEquals(1, second.quantity());
+        assertEquals(0, second.next().allocate("x", 1, 3, Set.of("p")).quantity(), "fully consumed early waves remain feasible when another query starts");
+        assertEquals(1, second.next().allocate("y", 1, 3, Set.of("other")).quantity());
+        var a = process("a", "a", 2, Map.of("b", 1), 0, Map.of(), 1, 3, 1);
+        var b = process("b", "b", 2, Map.of("a", 1), 0, Map.of(), 1, 3, 1);
+        var one = plan(List.of(a, b), Map.of("a", 1L, "b", 0L), Map.of()).allocate("b", 1, 10, Set.of("b"));
+        var two = one.next().allocateNewOutput("a", 1, 20, Set.of("a"));
+        assertEquals(1, two.quantity());
+        assertEquals(2, two.next().allocate("b", 2, 30, Set.of("b")).quantity());
+        var self = process("self", "a", 2, Map.of("a", 1), 0, Map.of(), 1, 2, 1);
+        var seeded = plan(List.of(self), Map.of("a", 1L), Map.of());
+        assertEquals(3, seeded.allocate("a", 3, 10, Set.of("self")).quantity());
+        assertEquals(0, plan(List.of(self), Map.of("a", 0L), Map.of()).allocate("a", 3, 10, Set.of("self")).quantity());
+    }
+    @Test void oneRequestCanNeedTwoUpstreamWavesEvenWithoutAProductionCycle() {
+        var a = process("a", "a", 1, Map.of("input", 1), 0, Map.of(), 1, 2, 1);
+        var p = process("p", "p", 1, Map.of("a", 1), 0, Map.of(), 10, 1, 1);
+        var q = process("q", "q", 1, Map.of("a", 1), 0, Map.of(), 1, 1, 1);
+        var z = process("z", "z", 1, Map.of("p", 1, "q", 1), 0, Map.of(), 1, 1, 1);
+        var draft = plan(List.of(a, p, q, z), Map.of("input", 1L, "a", 0L, "p", 0L, "q", 0L, "z", 0L), Map.of())
+                .withArrivals(Map.of("input", List.of(new SupplyPlanner.Arrival(1, 10))));
+        assertEquals(1, draft.allocate("z", 1, 13, Set.of("z")).quantity());
+    }
+    @Test void separatedPartialGroupsRequireTwoRealWorkerOperations() {
+        for (long labour : List.of(10L, 20L)) {
+            var crew = Map.of("worker", labour);
+            var p = new SupplyPlanner.Process("p", "x", 1, Map.of("input", 1), 0, Map.of(), 0, 10, 10, 2, 10, crew, 2);
+            var draft = new ProductionChainAllocation(List.of(p), Map.of("input", 1L, "x", 0L), Map.of(), crew, Map.of(), Map.of("input", 1L, "x", 1L))
+                    .withArrivals(Map.of("input", List.of(new SupplyPlanner.Arrival(1, 20))));
+            var first = draft.allocate("x", 1, 10, Set.of("p"));
+            assertEquals(1, first.quantity());
+            assertEquals(labour == 10 ? 0 : 1, first.next().allocate("x", 1, 30, Set.of("p")).quantity());
+        }
+    }
+    @Test void aSharedMachineCanFinishOneBatchOnBothSidesOfAnotherRecipe() {
+        var a = process("a", "a", 1, Map.of(), 0, Map.of(), 1, 3, 1);
+        var b = process("b", "b", 1, Map.of("input", 1), 0, Map.of(), 14, 1, 1);
+        var port = new ProductionChainAllocation.ProcessStock("station", Map.of(), Map.of(), 0, 17);
+        var draft = plan(List.of(a, b), Map.of("a", 0L, "b", 0L, "input", 0L), Map.of("a", port, "b", port))
+                .withArrivals(Map.of("input", List.of(new SupplyPlanner.Arrival(1, 2))));
+        var result = draft.allocateAll(List.of(new ProductionChainAllocation.Request("a", 3, 17, Set.of("a"), 0),
+                new ProductionChainAllocation.Request("b", 1, 16, Set.of("b"), 0)));
+        assertEquals(Map.of("a", 3L, "b", 1L), result.quantities());
+        assertTrue(result.coverageOptimal());
+    }
+    @Test void residualHeatRetainsTheStationCapacityAcrossDifferentRecipeFuelCatalogs() {
+        var a = process("a", "a", 1, Map.of(), 1, Map.of("coal", 10L), 1, 1, 1);
+        var b = process("b", "b", 1, Map.of(), 1, Map.of("wood", 1L), 1, 1, 1);
+        var c = process("c", "c", 1, Map.of(), 8, Map.of("wood", 1L), 8, 1, 1);
+        var port = new ProductionChainAllocation.ProcessStock("station", Map.of(), Map.of(), 0, 10);
+        var draft = plan(List.of(a, b, c), Map.of("a", 0L, "b", 0L, "c", 0L, "coal", 1L, "wood", 0L), Map.of("a", port, "b", port, "c", port));
+        var first = draft.allocate("a", 1, 1, Set.of("a"));
+        var second = first.next().allocate("b", 1, 2, Set.of("b"));
+        assertEquals(1, second.quantity());
+        assertEquals(1, second.next().allocate("c", 1, 10, Set.of("c")).quantity());
+    }
+}

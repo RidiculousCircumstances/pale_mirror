@@ -26,9 +26,13 @@ public final class ProductionChainAllocation {
         }
     }
 
-    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held) {
-        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh) { this(item, quantity, deadline, allowed, fresh, -1); }
-        Goal { allowed = Set.copyOf(allowed); }
+    /** A leftover keeps its producing event; it is never a second free stock source. */
+    record Carry(String event, String process, long quantity, long releasedBy) { }
+    record Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held, List<Carry> carry, Map<String, Integer> events) {
+        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh) { this(item, quantity, deadline, allowed, fresh, -1, List.of(), Map.of()); }
+        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held) { this(item, quantity, deadline, allowed, fresh, held, List.of(), Map.of()); }
+        Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held, List<Carry> carry) { this(item, quantity, deadline, allowed, fresh, held, carry, Map.of()); }
+        Goal { allowed = Set.copyOf(allowed); carry = List.copyOf(carry); events = Map.copyOf(events); }
     }
     record Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
             Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local) {
@@ -110,11 +114,11 @@ public final class ProductionChainAllocation {
         if (requests.size() > 256 || requests.stream().map(Request::item).distinct().count() != requests.size()
                 || requests.stream().anyMatch(r -> !basis.stock().containsKey(r.item()))) throw new IllegalArgumentException("invalid joint production roots");
         if (requests.isEmpty()) return new JointSelection(this, Map.of(), true);
-        var result = CpSatProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations);
+        var result = CpSatProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations, outcome.carry());
         var accepted = new ArrayList<>(goals);
         requests.forEach(r -> {
             long amount = result.quantities().getOrDefault(r.item(), 0L);
-            if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false));
+            if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false, -1, outcome.carry().getOrDefault(r.item(), List.of()), result.outcome().events()));
         });
         return new JointSelection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result.outcome()), result.quantities(), result.outcome().coverageOptimal());
     }
@@ -127,11 +131,11 @@ public final class ProductionChainAllocation {
     private Selection allocate(String item, long maximum, long deadline, Set<String> allowed, boolean fresh) {
         if (!basis.stock().containsKey(item) || maximum < 0 || deadline < 0) throw new IllegalArgumentException("invalid production request");
         if (maximum == 0) return new Selection(this, 0, 0, true);
-        var request = new Goal(item, maximum, deadline, allowed, fresh);
+        var request = new Goal(item, maximum, deadline, allowed, fresh, -1, outcome.carry().getOrDefault(item, List.of()));
         var result = CpSatProductionPlanning.solve(basis, goals, request, arrivals, labourReservations);
         if (result.quantity() == 0) return new Selection(this, 0, 0, result.coverageOptimal());
         var accepted = new ArrayList<>(goals); accepted.add(new Goal(item, result.quantity(), fresh ? Math.min(deadline, result.requestReady()) : deadline,
-                allowed, fresh, result.existingStock()));
+                allowed, fresh, result.existingStock(), request.carry(), result.events()));
         return new Selection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result), result.quantity(), result.existingStock(), result.coverageOptimal());
     }
     public record DatedSelection(Selection lot, long afterTicks) { }

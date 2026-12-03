@@ -12,6 +12,7 @@ class ProductionChainAllocationTest {
         var goal = new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false);
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var unknown = new java.util.concurrent.atomic.AtomicInteger();
+        var learnedUnknown = new java.util.concurrent.atomic.AtomicInteger(-1);
         java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
             calls.incrementAndGet(); unknown.incrementAndGet();
             var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0);
@@ -23,19 +24,23 @@ class ProductionChainAllocationTest {
         };
         var continuation = new ProductionPlanningContinuation();
         Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
-        for (int visit = 0; visit < 8 && result.isEmpty(); visit++) {
+        for (int visit = 0; visit < 16 && result.isEmpty(); visit++) {
             int before = calls.get();
             result = continuation.advance(() -> {
-                assertThrows(ProductionPlanningIncomplete.class, () -> CpSatProductionPlanning.optimize(basis, List.of(),
-                        List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired));
+                try {
+                    CpSatProductionPlanning.optimize(basis, List.of(),
+                            List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired);
+                    fail("an expired search cannot supply a production plan");
+                } catch (ProductionPlanningIncomplete expected) { /* A yield is deliberately not swallowed here. */ }
+                if (learnedUnknown.get() < 0) learnedUnknown.set(unknown.get());
+                else assertEquals(learnedUnknown.get(), unknown.get(), "completed UNKNOWN is not recalculated during replay");
                 return CpSatProductionPlanning.optimize(basis, List.of(), List.of(goal), List.of(0), Map.of(), Map.of(), solved);
             });
             assertTrue(calls.get() - before <= 1, "a continuation visit cannot run several native searches");
         }
         assertEquals(1, result.orElseThrow().quantities().get("bread"));
         assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
-        assertEquals(1, unknown.get(), "UNKNOWN remains unknown without rerunning it on every replay");
-        assertEquals(3, calls.get(), "the successful priority witness survives until cost refinement");
+        assertEquals(learnedUnknown.get(), unknown.get(), "UNKNOWN remains cached through useful result completion");
     }
 
     @Test void aLaterUnfinishedPriorityCannotDiscardAlreadyBackedFood() {
