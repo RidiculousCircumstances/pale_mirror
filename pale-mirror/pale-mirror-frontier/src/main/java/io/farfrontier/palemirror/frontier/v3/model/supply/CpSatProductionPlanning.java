@@ -36,6 +36,8 @@ final class CpSatProductionPlanning {
     private final Map<String, List<IntervalVar>> intervals = new HashMap<>();
     private final Map<String, Long> reservations;
     private final long horizon;
+    private record CurveKey(int count, List<FiniteProductionCapacity.Limit> limits) { }
+    private final Map<CurveKey, IntVar> curves = new HashMap<>();
     private int serial;
     private CpSatProductionPlanning(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> goals,
             ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
@@ -95,21 +97,49 @@ final class CpSatProductionPlanning {
         var scaled = integer(Math.multiplyExact(maximum, coefficient), name);
         model.addEquality(scaled, LinearExpr.term(value, coefficient)); return scaled;
     }
-    /** Compact step curve; equal adjacent values share one interval. */
+    /** Exact cumulative curve. Equal plateaus and affine runs share constraints;
+     * do not expand a linear tool-wear curve into hundreds of Boolean choices. */
     private IntVar step(IntVar count, List<FiniteProductionCapacity.Limit> limits, String name) {
-        var value = integer(limits.getLast().units(), name); var choices = new ArrayList<Literal>();
-        var zero = model.newBoolVar(name + ":zero"); choices.add(zero);
-        model.addEquality(count, 0).onlyEnforceIf(zero); model.addEquality(value, 0).onlyEnforceIf(zero);
-        int previous = 0;
-        for (int i = 0; i < limits.size();) {
-            int end = i; while (end + 1 < limits.size() && limits.get(end + 1).units() == limits.get(i).units()) end++;
-            var range = model.newBoolVar(name + ":range:" + i); choices.add(range);
-            model.addGreaterOrEqual(count, previous + 1).onlyEnforceIf(range);
-            model.addLessOrEqual(count, limits.get(end).recipes()).onlyEnforceIf(range);
-            model.addEquality(value, limits.get(i).units()).onlyEnforceIf(range);
-            previous = limits.get(end).recipes(); i = end + 1;
+        return curves.computeIfAbsent(new CurveKey(count.getIndex(), limits),
+                ignored -> cumulative(model, count, limits, name + ":" + serial++));
+    }
+    private record CurveRange(long first, long last, long value) { }
+    private static IntVar cumulative(CpModel model, IntVar count, List<FiniteProductionCapacity.Limit> limits, String name) {
+        long maximum = count.getDomain().max();
+        var ranges = new ArrayList<CurveRange>(); ranges.add(new CurveRange(0, 0, 0));
+        long previous = 0;
+        for (int i = 0; i < limits.size() && previous < maximum;) {
+            int end = i;
+            while (end + 1 < limits.size() && limits.get(end + 1).units() == limits.get(i).units()) end++;
+            long last = Math.min(maximum, limits.get(end).recipes());
+            ranges.add(new CurveRange(previous + 1, last, limits.get(i).units()));
+            previous = last; i = end + 1;
         }
-        model.addExactlyOne(choices.toArray(Literal[]::new)); return value;
+        var value = model.newIntVar(0, ranges.getLast().value(), name);
+        var choices = new ArrayList<Literal>();
+        for (int i = 0; i < ranges.size();) {
+            var first = ranges.get(i); int end = i; long slope = 0;
+            if (first.first() == first.last() && i + 1 < ranges.size()
+                    && ranges.get(i + 1).first() == ranges.get(i + 1).last()) {
+                slope = ranges.get(i + 1).value() - first.value(); end++;
+                while (end + 1 < ranges.size() && ranges.get(end + 1).first() == ranges.get(end + 1).last()
+                        && ranges.get(end + 1).value() - ranges.get(end).value() == slope) end++;
+            }
+            long offset;
+            try { offset = Math.subtractExact(first.value(), Math.multiplyExact(slope, first.first())); }
+            catch (ArithmeticException overflow) { end = i; slope = 0; offset = first.value(); }
+            var expression = LinearExpr.affine(count, slope, offset);
+            if (i == 0 && end == ranges.size() - 1) model.addEquality(value, expression);
+            else {
+                var choice = model.newBoolVar(name + ":range:" + i); choices.add(choice);
+                model.addGreaterOrEqual(count, first.first()).onlyEnforceIf(choice);
+                model.addLessOrEqual(count, ranges.get(end).last()).onlyEnforceIf(choice);
+                model.addEquality(value, expression).onlyEnforceIf(choice);
+            }
+            i = end + 1;
+        }
+        if (!choices.isEmpty()) model.addExactlyOne(choices.toArray(Literal[]::new));
+        return value;
     }
     private IntVar operationCount(IntVar count, SupplyPlanner.Process p) {
         var operations = integer(Math.ceilDiv(p.maximumBatches(), p.recipesPerOperation()), "operations");
@@ -121,8 +151,9 @@ final class CpSatProductionPlanning {
     private void addWork(SupplyPlanner.Process p) {
         long prior = basis.used().getOrDefault(p.id(), 0L);
         if (prior > p.maximumBatches()) throw new IllegalArgumentException("used production exceeds capacity");
-        var count = model.newIntVar(prior, p.maximumBatches(), p.id()); counts.put(p.id(), count);
-        var added = integer(p.maximumBatches() - prior, "new-recipes"); model.addEquality(added, LinearExpr.affine(count, 1, -prior));
+        long maximumRecipes = Math.max(prior, p.recipesAvailableBy(horizon));
+        var count = model.newIntVar(prior, maximumRecipes, p.id()); counts.put(p.id(), count);
+        var added = integer(maximumRecipes - prior, "new-recipes"); model.addEquality(added, LinearExpr.affine(count, 1, -prior));
         var on = model.newBoolVar("active:" + p.id());
         model.addGreaterOrEqual(added, 1).onlyEnforceIf(on); model.addEquality(added, 0).onlyEnforceIf(on.not());
         var start = integer(horizon, "start"); var end = integer(horizon, "end");

@@ -5,6 +5,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void cumulativeToolAndReleaseBoundariesDoNotInterpolateAcrossAPlateau() {
+        var wear = List.of(new FiniteProductionCapacity.Limit(1, 4), new FiniteProductionCapacity.Limit(4, 8),
+                new FiniteProductionCapacity.Limit(5, 9), new FiniteProductionCapacity.Limit(6, 10),
+                new FiniteProductionCapacity.Limit(7, 11));
+        var releases = List.of(new SupplyPlanner.OutputRelease(5, 1), new SupplyPlanner.OutputRelease(10, 4),
+                new SupplyPlanner.OutputRelease(11, 5), new SupplyPlanner.OutputRelease(12, 6), new SupplyPlanner.OutputRelease(13, 7));
+        // The second operation pays for a whole shared approach; later pieces
+        // cost one extra unit each. These are exact owner-declared steps.
+        for (var example : List.of(new long[]{3, 13, 0}, new long[]{4, 13, 1}, new long[]{7, 13, 1},
+                new long[]{8, 13, 4}, new long[]{9, 13, 5}, new long[]{10, 13, 6},
+                new long[]{11, 13, 7}, new long[]{11, 9, 1}, new long[]{11, 10, 4})) {
+            var finite = new FiniteProductionCapacity(Map.of("pick", example[0]), wear);
+            var source = new SupplyPlanner.Process("mine", "ore", 1, Map.of(), 0, Map.of(), 0, 5, 1, 7,
+                    0, Map.of(), 1, releases, Optional.of(finite));
+            var plan = new ProductionChainAllocation(List.of(source), Map.of("ore", 0L),
+                    Map.of(), Map.of(), Map.of(), Map.of("ore", 1L));
+            assertEquals(example[2], plan.allocate("ore", 7, example[1], Set.of("mine")).quantity(),
+                    "wear=" + example[0] + ", deadline=" + example[1]);
+        }
+    }
     @Test void aSpecialistCanBeReleasedFromAnEarlierJobWithoutCountingEitherWorkerTwice() {
         var field = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 1, 1, 2, 10,
                 Map.of("a-baker", 10L, "b-farmer", 10L));

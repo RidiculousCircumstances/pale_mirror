@@ -31,3 +31,12 @@ JFR event `io.farfrontier.palemirror.ProductionPlanSolve` records phase/status, 
 Policy for the first domestic solve is explicit: food, then restoration of currently missing productive capacity, then other targets. Within a tier the objective approximates relative target coverage, not an incomparable sum of raw item counts. Cost refinement follows feasible coverage; this is not yet the full financial objective.
 
 The private runtime packages upstream OR-Tools v9.15 `Loader.java` under Apache-2.0 with one adaptation: reuse an already mounted resource filesystem before creating one. A fresh-JVM test solves against the actual shaded artifact through SecureJarHandler3.0.8's real union provider; normal Maven tests cannot establish this mod-loader boundary.
+
+Native adoption exposed excessive Boolean expansion of cumulative source releases,
+labour and tool wear: a captured 2790-variable/6930-constraint model spent its
+200ms slice in probing without entering search. Exact plateau/affine-run encoding
+halved full solve time on that captured model (about0.93s to0.43s, same optimum),
+where element/table alternatives did not improve this case. Curves now share an
+expression for identical count/data and omit quantities beyond the actual dated
+horizon. No interpolation across a step, timeout increase or extra worker pool.
+The regression checks finite wear and release boundaries through actual output.
