@@ -140,8 +140,19 @@ class OwnedProductionDemandTest {
             int sold = result.exportOrders().stream().mapToInt(sale -> sale.quantity()).sum();
             assertEquals(4 * logs, sold);
             assertEquals(0, held.stock().resources().totalQuantity(HOME, planks));
-            if (sold > 0) assertTrue(result.requests().stream().anyMatch(request ->
-                    request.recipe().product().itemKind().equals(planks) && request.batches() >= logs));
+            if (sold > 0) {
+                assertTrue(result.requests().stream().anyMatch(request ->
+                        request.recipe().product().itemKind().equals(planks) && request.batches() >= logs));
+                var earlier = new TradeMarketPricing.Offer(lane.reference(), buyer, HOME, buyer, planks, lane.quantity(),
+                        price, lane.delivery(), true, lane.deliveryTicks(), 0, lane.expires() / 2);
+                var comparable = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                        OwnedProductionDemand.TimedSupply.EMPTY, List.of(new TradeMarketPricing.ProspectiveExport(
+                                earlier, price, 12 * price.raw(), order.requiredByTick())), 0);
+                var receipt = result.exportOrders().getFirst();
+                assertEquals(receipt.quantity(), comparable.exportOrders().getFirst().quantity());
+                assertEquals(receipt.receiptTick(), comparable.exportOrders().getFirst().receiptTick(),
+                        "changing the validity of an ample quote cannot delay an already feasible shipment");
+            }
         }
     }
 

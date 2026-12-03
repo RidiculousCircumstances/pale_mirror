@@ -121,15 +121,42 @@ public final class ProductionChainAllocation {
     /** Source quotations price new output. Stock already earmarked for another
      * purpose, including predicted receipts, cannot be sold a second time. */
     public Selection allocateNewOutput(String item, long maximum, long deadline, Set<String> allowed) {
+        var production = forNewOutput(item);
+        var selected = production.allocate(item, maximum, deadline, allowed);
+        return selected.quantity() == 0 ? new Selection(this, 0, 0) : restoreHeldStock(item, selected);
+    }
+
+    private ProductionChainAllocation forNewOutput(String item) {
         var production = new ProductionChainAllocation(this);
-        long held = existing.get(item);
         production.existing = existing.plus(item, 0L);
         production.arrivals = arrivals.minus(item);
-        var selected = production.allocate(item, maximum, deadline, allowed);
-        if (selected.quantity() == 0) return new Selection(this, 0, 0);
-        selected.next().existing = selected.next().existing.plus(item, held);
+        return production;
+    }
+
+    private Selection restoreHeldStock(String item, Selection selected) {
+        selected.next().existing = selected.next().existing.plus(item, existing.get(item));
         if (arrivals.containsKey(item)) selected.next().arrivals = selected.next().arrivals.plus(item, arrivals.get(item));
         return selected;
+    }
+
+    public record DatedSelection(Selection lot, long afterTicks) { }
+
+    /** Advance a feasible assembled lot to a proven release date. Each trial sizes only
+     * the already selected quantity. Retain the allocation that proves that date, since
+     * an earlier release can require a different input source or fuel. */
+    public DatedSelection dateNewOutput(String item, Selection feasible, long deadline, Set<String> allowed) {
+        if (feasible.quantity() <= 0) throw new IllegalArgumentException("an export date requires a nonempty lot");
+        var basis = forNewOutput(item);
+        long first = 0, last = deadline;
+        while (first < last) {
+            long at = first + (last - first) / 2;
+            var draft = new ProductionChainAllocation(basis);
+            if (draft.supply(item, feasible.quantity(), at, Set.of(), Optional.of(allowed))) {
+                feasible = restoreHeldStock(item, new Selection(draft, feasible.quantity(), 0));
+                last = at;
+            } else first = at + 1;
+        }
+        return new DatedSelection(feasible, last);
     }
 
     /** Delivery can start when the lot selected by allocateNewOutput is ready.

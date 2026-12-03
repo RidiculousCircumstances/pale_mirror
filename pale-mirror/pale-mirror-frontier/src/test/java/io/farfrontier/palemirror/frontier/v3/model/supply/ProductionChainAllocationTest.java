@@ -29,6 +29,21 @@ class ProductionChainAllocationTest {
         assertEquals(10, lot.next().sourceReleaseTick("grain", remainder, 20));
     }
 
+    @Test void assembledExportCanLeaveOnceItsLastInputArrivesAndWorkFinishes() {
+        var boards = new SupplyPlanner.Process("saw", "boards", 8, Map.of("logs", 2), 0, Map.of(), 0, 10, 10, 1);
+        var source = new ProductionChainAllocation(List.of(boards), Map.of("boards", 7L, "logs", 1L),
+                Map.of(), Map.of(), Map.of(), Map.of("boards", 1L, "logs", 1L))
+                .withArrivals(Map.of("logs", List.of(new SupplyPlanner.Arrival(1, 50)),
+                        "boards", List.of(new SupplyPlanner.Arrival(10, 1))));
+        var allowed = Set.of("saw");
+        var lot = source.allocateNewOutput("boards", 8, 500, allowed);
+        var dated = source.dateNewOutput("boards", lot, 500, allowed);
+        assertEquals(8, dated.lot().quantity());
+        assertEquals(60, dated.afterTicks());
+        assertEquals(0, dated.lot().next().allocateNewOutput("boards", 1, 500, allowed).quantity());
+        assertEquals(17, dated.lot().next().allocate("boards", 17, 1, Set.of()).quantity());
+    }
+
     @Test void machineCalendarIsSharedByRecipesAndIndependentFromTheNumberOfWorkers() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("wheat", 3), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));
         var alternative = new SupplyPlanner.Process("cake", "cake", 1, Map.of("wheat", 1), 0, Map.of(), 0, 10, 10, 100, 10, Map.of("crew", 10000L));

@@ -131,8 +131,15 @@ public final class EconomicExportPlanning {
             // A route worth using at full volume may become a loss when finite
             // cultivation can only supply a smaller load.
             if (actual == 0 || !quote.supports(actual, labourValue)) continue;
+            long ready;
+            if (manufactured) {
+                var dated = candidate.dateNewOutput(item, sale, deadline, allowed);
+                sale = dated.lot();
+                ready = dated.afterTicks();
+            } else {
+                ready = candidate.sourceReleaseTick(item, sale, deadline);
+            }
             accepted = sale.next();
-            long ready = manufactured ? deadline : candidate.sourceReleaseTick(item, sale, deadline);
             orders.add(new SourceSale(quote, actual, Math.addExact(tick, Math.addExact(ready, route.deliveryTicks()))));
             reserved.add(item);
             var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));
