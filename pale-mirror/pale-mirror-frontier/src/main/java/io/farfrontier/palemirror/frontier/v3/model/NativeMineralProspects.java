@@ -131,13 +131,22 @@ public final class NativeMineralProspects {
             for (int run = starts[column]; run < starts[column + 1]; run++) {
                 var material = cells[run] < 0 ? null : materials[cells[run]];
                 if (material == null) continue;
-                int y = ends[run] - 1, depth = ground[column] - y;
-                if (depth < 0 || depth > maximumDepth) continue;
-                var source = new BlockPosition(x, y, z);
-                for (var area : tileAreas) if (area.extent().contains(source)) {
-                    long cost = depth * 16L + Math.abs((long) x - center.x()) + Math.abs((long) z - center.z());
-                    result.add(new Prospect(area.id(), material, source, cost));
-                    break;
+                int top = ends[run] - 1;
+                int bottom = material.before().kind().endsWith("_ore")
+                        ? Math.max(run == starts[column] ? tile.minY() : ends[run - 1], ground[column] - maximumDepth)
+                        : top;
+                // Every known ore block remains independently discoverable after
+                // the higher face is depleted. Terrain runs compress storage,
+                // not the recoverable resource volume.
+                for (int y = Math.min(top, ground[column]); y >= bottom; y--) {
+                    int depth = ground[column] - y;
+                    if (depth > maximumDepth) continue;
+                    var source = new BlockPosition(x, y, z);
+                    for (var area : tileAreas) if (area.extent().contains(source)) {
+                        long cost = depth * 16L + Math.abs((long) x - center.x()) + Math.abs((long) z - center.z());
+                        result.add(new Prospect(area.id(), material, source, cost));
+                        break;
+                    }
                 }
             }
         }

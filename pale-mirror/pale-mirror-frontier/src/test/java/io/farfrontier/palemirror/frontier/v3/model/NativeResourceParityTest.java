@@ -474,6 +474,35 @@ class NativeResourceParityTest {
         var block=state.bootstrap().terrain().surveyedTerrain().orElseThrow().cellAt(source).orElseThrow().observedState().orElseThrow();
         return new BlockExtraction.Block(block.kind(),block.properties());
     }
+    @Test void compressedVerticalOreRunRetainsEveryLowerFaceForLaterDiscovery() {
+        var state = world(); var boot = state.bootstrap(); var home = boot.settlements().getFirst().id();
+        var seed = NativeMineralProspects.read(state, home).stream()
+                .filter(p -> p.material().before().kind().equals("minecraft:stone")).findFirst().orElseThrow();
+        var at = seed.source(); var region = new Region(at.x() >> 4, at.z() >> 4);
+        var palette = new ArrayList<>(boot.terrain().surveyedTerrain().orElseThrow().data().palette());
+        short ore = (short) palette.size();
+        palette.add(new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState("minecraft:coal_ore", Map.of()))));
+        var starts = new int[257]; var ends = new short[1024]; var cells = new short[1024];
+        var ground = new short[256];
+        for (int col = 0; col < 256; col++) {
+            int j = col * 4; starts[col] = j; ground[col] = 63;
+            ends[j] = 60; cells[j] = 0;
+            ends[j + 1] = 63; cells[j + 1] = ore;
+            ends[j + 2] = 64; cells[j + 2] = 1;
+            ends[j + 3] = 320; cells[j + 3] = 2;
+        }
+        starts[256] = 1024;
+        var survey = new SurveyedTerrain(-64, 320, palette,
+                Map.of(region, new SurveyedTerrain.Tile(55, 320, starts, ends, cells, ground)));
+        var known = NativeMineralProspects.supplemented(boot, state.siteUses(), home,
+                Set.of("minecraft:coal"), Map.of(region, survey));
+        var heights = new HashSet<Integer>();
+        while (known.hasNext()) for (var p : known.next())
+            if (p.source().x() == at.x() && p.source().z() == at.z()) heights.add(p.source().y());
+        assertEquals(Set.of(60, 61, 62), heights, "depleting the top cannot hide the rest of a surveyed vertical seam");
+        assertTrue(state.extractionSites().deposits().isEmpty(), "enumerating ore cannot admit or extract it");
+    }
+
     @Test void surveyedVeinSharesOpeningAndStopsAtProtectedOrUnknownFaces() {
         var state = world(); var home = state.bootstrap().settlements().getFirst().id();
         var seed = NativeMineralProspects.read(state, home).stream()
