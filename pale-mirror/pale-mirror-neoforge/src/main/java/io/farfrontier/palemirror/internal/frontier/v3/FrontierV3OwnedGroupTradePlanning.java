@@ -417,6 +417,14 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         Optional<Step> one() {
             try { return onePrepared(); }
+            catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
+                // This is the same pure preparation cursor. No quote or stock
+                // effect was published: retain its contact/route work and yield
+                // rather than failing the whole simulation or refusing a supply.
+                gate = "WAITING_ECONOMIC_SEARCH";
+                lastRefusal = "ECONOMIC_SEARCH_PENDING";
+                return Optional.empty();
+            }
             catch (FrontierV3GeographicTravel.Waiting wait) {
                 gate = "WAITING_GEOGRAPHIC_FORECAST";
                 return Optional.of(new Step(Optional.empty(), false, Optional.empty(), false, false, Optional.of(wait)));
