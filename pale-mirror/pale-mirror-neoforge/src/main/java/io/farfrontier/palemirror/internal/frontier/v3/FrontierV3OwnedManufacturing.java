@@ -74,25 +74,11 @@ final class FrontierV3OwnedManufacturing {
             for (var sale : decision.exportOrders()) until = Math.min(until, sale.order().lane().expires());
             return until;
         }
-        OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
-        /** Reconfirm the chosen portfolio after a real custody/stock change.
-         * This still contains bounded CP work and must run in a continuation.
-         * It does not restart market alternatives or standalone capacity probes. */
-        OwnedProductionDemand.Result reconcile(Input input, OwnedProductionDemand.Result decision) {
-            var consumptions = new ArrayList<>(activeConsumptions);
-            if (consumptions.isEmpty()) {
-                var selections = new HashMap<>(peerSelections); selections.put(input.home(), decision.sourcingSelections());
-                var offers = prices.stream().flatMap(value -> value.get().stream()).toList();
-                TradeMarketPricing.selectedPreparation(input.home(), offers, selections,
-                        decision.consumptions().stream().map(ResourceConsumptionCommitment::use).toList(), labour, input.tick())
-                        .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
-            }
-            long provisionTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            var exports = decision.exportOrders().stream().map(io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning.SourceSale::order)
-                    .filter(value -> value.lane().expires() > input.tick()).distinct().toList();
-            return input.calculate(SourcingMarket.none(), exports, provisionTarget, OptionalLong.empty(), Optional.of(decision),
-                    OwnedProductionDemand.Purpose.DOMESTIC).consumptions(consumptions);
+        OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision) {
+            long provisions = decision.consumptions().stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
+            return input.projectExecution(decision, provisions).consumptions(decision.consumptions());
         }
+        OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
         OwnedProductionDemand.Result calculate(Input input, OwnedProductionDemand.Purpose purpose) {
             // sourcingOffers consumes purchases for this home only. Filter
             // before its empty check: a foreign offer must not trigger this
@@ -253,9 +239,7 @@ final class FrontierV3OwnedManufacturing {
             // Supply and labour compete over the same window. The shorter
             // replenishment reserve alone is not this window's consumption.
             // Provisioning is a separate one-time root, added exactly once.
-            long continuingFood = Math.addExact(food.breadImmediate(),
-                    HouseholdFoodDemand.breadConsumption(rules, living, tick).over(window().ticks()));
-            long breadTarget = Math.addExact(Math.max(food.breadTarget(), continuingFood), provisionTarget);
+            long breadTarget = breadTarget(food, provisionTarget);
             var result = plan(breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
@@ -274,8 +258,18 @@ final class FrontierV3OwnedManufacturing {
                 List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, Map.of(FoodCatalog.BREAD, breadTarget, rules.clinical().bandage(), OwnedClinicalDemand.bandages(rules.clinical(), clinical, living, stock),
-                            GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules, economy, security).target()), sources, tick, window(), expenses);
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses);
+            var supplies = supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
+            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
+                return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)
+                        : OwnedProductionDemand.calculateDomestic(input, market, undated, timber, exports);
+            if (decision.isPresent()) return OwnedProductionDemand.reconcile(input, decision.orElseThrow(), undated, timber, exports);
+            if (portfolioReceivables.isPresent())
+                return OwnedProductionDemand.calculatePortfolio(input, market, undated, timber, exports, portfolioReceivables.getAsLong());
+            return OwnedProductionDemand.calculate(input, market, undated, timber, exports);
+        }
+        private record Supplies(Map<String, Long> incoming, OwnedProductionDemand.TimedSupply timed) { }
+        private Supplies supplies() {
             var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
             var undated = incoming;
             if (!shipment.quantities().isEmpty()) {
@@ -292,13 +286,24 @@ final class FrontierV3OwnedManufacturing {
                 } else undated = anticipatedPurchases();
                 timber = new OwnedProductionDemand.TimedSupply(accounts, arrivals);
             }
-            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
-                return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)
-                        : OwnedProductionDemand.calculateDomestic(input, market, undated, timber, exports);
-            if (decision.isPresent()) return OwnedProductionDemand.reconcile(input, decision.orElseThrow(), undated, timber, exports);
-            if (portfolioReceivables.isPresent())
-                return OwnedProductionDemand.calculatePortfolio(input, market, undated, timber, exports, portfolioReceivables.getAsLong());
-            return OwnedProductionDemand.calculate(input, market, undated, timber, exports);
+            return new Supplies(undated, timber);
+        }
+        private long breadTarget(HouseholdFoodDemand.Demand food, long provisions) {
+            long continuing = Math.addExact(food.breadImmediate(), HouseholdFoodDemand.breadConsumption(rules(), living, tick).over(window().ticks()));
+            return Math.addExact(Math.max(food.breadTarget(), continuing), provisions);
+        }
+        private Map<String, Long> consumableTargets(long bread) {
+            return Map.of(FoodCatalog.BREAD, bread,
+                    rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock),
+                    GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
+        }
+        private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions) {
+            var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
+            var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
+            var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
+                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses());
+            var supplies = supplies();
+            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed());
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();

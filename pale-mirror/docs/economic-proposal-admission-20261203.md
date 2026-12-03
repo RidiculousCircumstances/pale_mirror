@@ -29,34 +29,39 @@ Forecast output itself is never passed off as an accepted export order.
 
 ## Ready proposal admission
 
-The adapter checks the current admitted decision generation and substantive
-source/worker/equipment/domain/demand/market facts. Reasons are exposed separately
-in `productionPreparation.rejectionReasons`; there is no world-revision check.
-It then distinguishes ordinary delivery progress from changed material needs:
+The adapter checks the admitted decision generation, source declarations/rights,
+worker identities/capabilities, station declarations, guard policy and selected
+market intent. Ordinary station phases, consumption, wear and inventory changes
+are current inputs to execution projection, not whole-proposal invalidations.
+Reasons and projection CPU time are exposed in `productionPreparation`.
 
-* `UNCHANGED`: same economic deliveries and resource account contents;
-* `PICKUP_PROGRESS`: same delivery identity, admission and complete destination
-  manifest; all resource-account changes are bounded transfers from its captured
-  pending pickup sources to the same courier's carrying account. Multiple pickup
-  stops can advance. Lots, ownership and claims are unchanged, and no unrelated
-  account may change;
-* material creation/consumption, PLACE, cancellation, a changed manifest or other
-  custody changes need fresh confirmation rather than this narrow certificate.
+`ProductionPlanningProgress` still classifies unchanged input, same-manifest
+multi-stop PICKUP progress, and other material/delivery changes for diagnosis.
+It is not a permission to spend the old inventory image.
 
-After a compatible result, `SettlementProductionPlanning.choose` projects the
-nearest physical steps again over CURRENT stock, pending effects, retained jobs,
-station operations and budget. The stock owner alone admits the allocation.
-The adapter never sends the captured physical plan or reuses its sequence.
+A changed execution input is re-netted through existing `SupplyPlanner` over
+only the selected recipe branch, using current consumable targets, stock,
+incoming cargo, equipment coverage and current station work. This does not call
+CP-SAT, evaluate alternative portfolios, query navigation or recompute dated
+capacity. Current resource owners alone admit the resulting physical allocation.
+Expired hypothetical source/preparation/export intents still require new advice.
 
-When only inventory/delivery facts changed, the selected portfolio is retained
-for an off-thread `Market.reconcile` continuation. This rebuilds current roots,
-station deficits and the joint CP allocation without searching all market
-alternatives or all-product capacities again. It is still a solver operation,
-not a cheap certificate. It retains current accepted transport consumptions;
-hypothetical preparation must still match a current selected offer, and expired
-export opportunities are removed. Material changes during confirmation can
-require another confirmation. A change to substantive needs/capacity or an
-expired selected intent instead requires a new decision.
+`Execution` separates additional work from actual station orders still retained
+by the stock owner's allocation. Such an order contributes one output promise;
+its missing inputs and heat use existing `SupplyPlanner.Dependency`. Its original
+output ID survives the projection even when its own promise has removed it from
+the additional chain or its fuel is temporarily missing. It neither creates a
+second oven job nor turns an unaccepted speculative request into a commitment.
+Physically backed machine operations, cargo and exact-item custody retain their
+existing closing paths. Withdrawal remains a decision of the current owner; a
+projection is not cancellation of an admitted order.
+
+`SettlementProductionPlanning.choose` rebuilds nearest physical steps from these
+current facts. It never sends the captured physical plan or reuses its sequence.
+Only actual stock can be granted. Actionable raw needs and additional batches
+are current residual needs, not the old CP result copied into a fresh envelope.
+A projection schedules a new asynchronous economic review; it publishes no new
+dated capacity forecast or hypothetical export-capacity proof.
 
 Quote validity is an explicit selected-intent deadline, not a raw tick in the
 invalidation basis. A ready decision cannot retain an expired speculative trip;
@@ -85,7 +90,7 @@ stable declarations/layouts/rights and usable field state. Source additions are
 allowed; disappearing or replaced old declarations/rights remain invalidations.
 Only selected mineral opening process identities need to remain available.
 Growth, cell work, depletion and surface publication are not catalogue changes.
-A harvest that changes actual lots still requires inventory reconciliation.
+A harvest that changes actual lots uses current execution projection.
 Field permission priorities are not a capacity identity: the gate checks the
 potential worker set used by that calculation instead of the full priority map.
 A regression uses an actual two-cell cultivation fixture and checks work progress,
@@ -95,10 +100,28 @@ The next native sample isolated the same mistake in equipment: a wear/loan/custo
 revision was treated as a whole-decision epoch. `ProductionEquipmentCoverage` is
 now the shared read-only projection used by optimization and ready admission.
 A proposal retains ALL captured equipment demands, including already covered
-pools. Admission checks that its unfulfilled orders are still needed; wear or a
-move to another hand is not itself an invalidation. Newly fulfilled coverage or a
-changed exact maintenance target requires retained reconciliation. Previously
+pools. Execution projection rechecks its unfulfilled orders; wear or a move to
+another hand is not itself an invalidation. Newly fulfilled coverage removes
+additional orders, and changed exact maintenance targets are not reissued. Previously
 covered pools still consume their units during this check, avoiding double-use
 of the same sword between two posts. Actual worker capabilities must remain;
 permission priorities and social/profile metadata do not define a new capacity.
 Current owners still admit each concrete worker and equipment operation.
+
+
+## Current-prefix checks
+
+Focused production regression checks show that bread delivered while a proposal
+was computing removes both a duplicate batch and its grain demand. Projection
+completes with zero optimizer queries. A newly admitted oven order that loses
+fuel retains the same output ID and actionable heat dependency while a second
+oven remains unused. Existing selected-chain replacement, fulfilled equipment,
+physical resource admission and forecast-expiry checks remain in the focused run.
+These pure results do not establish sustainable native food output.
+
+The43a predecessor again exhausted its8GiB heap after approximately36 minutes.
+Its fresh dump is retained separately from the earlier geometry experiment.
+Eclipse MAT reports8.26GB live, including1.585GB minimum retention under regional
+block parts and substantial shared geometry roots in navigation/preparation.
+This is an independent blocker to a long native economy measurement, not evidence
+that the new current-prefix projection caused a crash; it was not installed.

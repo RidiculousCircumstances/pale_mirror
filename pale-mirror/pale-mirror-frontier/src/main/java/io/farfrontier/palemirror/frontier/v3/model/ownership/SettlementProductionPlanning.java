@@ -67,6 +67,14 @@ public final class SettlementProductionPlanning {
             ResourceStockState stock, List<ContainerRecord> stores, List<ExactEquipmentState> equipment,
             Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
             Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand, long tick) {
+        return choose(rules, economy, stock, stores, equipment, living, activity, stations, couriers,
+                new OwnedProductionDemand.Execution(demand, Set.of()), tick);
+    }
+    public static SettlementProductionPlan choose(FrontierRuleset rules, SettlementEconomyState economy,
+            ResourceStockState stock, List<ContainerRecord> stores, List<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> living, SettlementActivityState activity, List<ProductionStationOwnerState> stations,
+            Collection<LogisticsJob> couriers, OwnedProductionDemand.Execution execution, long tick) {
+        var demand = execution.demand();
         var selected = demand.chain().stream().collect(java.util.stream.Collectors.toMap(value -> value.process(), java.util.function.Function.identity()));
         var requests = demand.requests().stream().filter(request -> request.maintenance().isPresent() || selected.containsKey(request.recipe().id().value()))
                 .map(request -> request.maintenance().isPresent() ? request : new OwnedProductionDemand.Request(request.recipe(),
@@ -98,7 +106,7 @@ public final class SettlementProductionPlanning {
                     // An unstarted ordinary order is not permanent ownership of
                     // this workplace. Follow today's selected production chain;
                     // machine work and exact-item maintenance close separately.
-                    .filter(order -> retainOrder(rules, state, order, selected.keySet(), stock, living, tick))
+                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(rules, state, order, selected.keySet(), stock, living, tick))
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
@@ -198,6 +206,7 @@ public final class SettlementProductionPlanning {
         stock.access().values().forEach(access -> access.economicUse().ifPresent(use -> delivering.add(use.step())));
         var executable = candidates.stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.SUPPLY
                 || ready.contains(step.id()) || staged.contains(step.id()) || allocation.hasPickup(step.id()) || delivering.contains(step.id())
+                || execution.continuing().contains(step.id())
                 || retained.contains(step.id()) && step.preparation().orElseThrow().maintenance().isPresent())
                 .map(allocation::resized).toList();
         // A single unfinished operation can accumulate the residue. Do not take

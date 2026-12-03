@@ -15,11 +15,11 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Independent execution proposals and nonbinding outlooks. Both use the existing
  * bounded forecast service, charged to their settlement at their own urgency. */
 final class FrontierV3OwnedProductionAllocation {
-    private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis) { }
+    private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected) { }
     private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
             List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
-            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, Object incoming, Object market,
+            List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, List<ProductionStationSpec> stationDeclarations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand) {
         boolean same(Basis other) {
@@ -27,10 +27,12 @@ final class FrontierV3OwnedProductionAllocation {
                     && field == other.field && forest == other.forest && mine == other.mine
                     && mineralOpportunities.equals(other.mineralOpportunities) && permissions.equals(other.permissions)
                     && equipment.equals(other.equipment) && living.equals(other.living)
+                    && stations.equals(other.stations) && incoming.equals(other.incoming) && foodDemand.equals(other.foodDemand)
+                    && bandages == other.bandages && arrows == other.arrows && availableStores.equals(other.availableStores)
                     && semanticGate(other).equals("READY") && deliveries.equals(other.deliveries);
         }
-        String semanticGate(Basis other) { return semanticGate(other, Set.of()); }
-        String semanticGate(Basis other, Set<String> selected) {
+        String semanticGate(Basis other) { return semanticGate(other, Set.of(), true); }
+        String semanticGate(Basis other, Set<String> selected, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
             if (!catalog.retainedBy(other.catalog, selected)) return "SOURCE_DECLARATION_CHANGED";
             for (var worker : living) {
@@ -38,14 +40,11 @@ final class FrontierV3OwnedProductionAllocation {
                 if (current.isEmpty() || worker.capabilities().entrySet().stream().anyMatch(entry -> current.orElseThrow().capability(entry.getKey()) < entry.getValue()))
                     return "RESIDENT_CAPACITY_CHANGED";
             }
-            if (bandages != other.bandages || !weapons.equals(other.weapons) || arrows != other.arrows) return "DOMAIN_NEEDS_CHANGED";
-            if (!availableStores.equals(other.availableStores)) return "STORAGE_AVAILABILITY_CHANGED";
-            if (!stations.equals(other.stations)) return "STATION_OPERATION_CHANGED";
-            if (!incoming.equals(other.incoming)) return "INCOMING_CHANGED";
+            if (!weapons.equals(other.weapons)) return "GUARD_POLICY_CHANGED";
+            if (!other.stationDeclarations.containsAll(stationDeclarations)) return "STATION_DECLARATION_CHANGED";
             if (!consumptions.equals(other.consumptions)) return "CONSUMPTION_INTENT_CHANGED";
             if (!peerSelections.equals(other.peerSelections)) return "PEER_SELECTION_CHANGED";
-            if (!foodDemand.equals(other.foodDemand)) return "HOUSEHOLD_DEMAND_CHANGED";
-            if (!market.equals(other.market)) return "MARKET_CHANGED";
+            if (usesMarket && !market.equals(other.market)) return "MARKET_CHANGED";
             return "READY";
         }
     }
@@ -54,16 +53,14 @@ final class FrontierV3OwnedProductionAllocation {
     private record Advice(OwnedProductionDemand.Result demand, long validUntil) { }
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
             ProductionPlanningContinuation continuation, CompletableFuture<Optional<Advice>> future) { }
-    private record Proposal(OwnedProductionDemand.Result demand, Snapshot snapshot) { }
     private static final class Home {
         final SubjectId id;
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Basis> incomplete = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
         Prepared delivering;
-        Proposal proposal;
         Basis acceptedBasis;
-        long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, reconciliations, nextAudit, nextForecast;
+        long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         final Map<String, Long> rejectionReasons = new TreeMap<>();
@@ -107,7 +104,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.delivering.basis(); home.lastDomesticTick = tick;
                 home.outcome = "ACCEPTED_DOMESTIC";
-                home.nextAudit = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
+                home.nextAudit = home.delivering.reprojected() ? tick : tick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 selectionsChanged(home, home.delivering.demand().sourcingSelections());
                 var trade = bindings.trades().get(home.id);
                 if (trade != null) bindings.economicClientReady(trade.owner);
@@ -131,51 +128,41 @@ final class FrontierV3OwnedProductionAllocation {
         var before = preparation.snapshot();
         var selectedProcesses = selected.orElseThrow().demand().chain().stream().map(ProductionChainAllocation.PlannedProcess::process)
                 .collect(java.util.stream.Collectors.toSet());
-        String gate = before.basis().semanticGate(snapshot.basis(), selectedProcesses);
+        var proposal = selected.orElseThrow().demand();
+        boolean usesMarket = !proposal.sourcingSelections().isEmpty() || !proposal.exportOrders().isEmpty();
+        String gate = before.basis().semanticGate(snapshot.basis(), selectedProcesses, usesMarket);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
-        if (gate.equals("READY")) {
-            var input = snapshot.input();
-            var coverage = ProductionEquipmentCoverage.read(bootstrap.ruleset(), home.id, input.equipment(), input.activities(),
-                    input.stations(), input.stock(), input.living(), tick);
-            if (!coverage.stillNeeds(bootstrap.ruleset().tools(), selected.orElseThrow().demand().equipmentNeeds(), selected.orElseThrow().demand().toolDeficits())) gate = "EQUIPMENT_NEED_REDUCED";
-            for (var request : selected.orElseThrow().demand().requests()) if (request.maintenance().isPresent()) {
-                var target = request.maintenance().orElseThrow();
-                if (input.equipment().stream().flatMap(value -> value.currentItem().stream())
-                        .noneMatch(item -> item.id().equals(target.id()) && item.condition().equals(target.condition()))) gate = "MAINTENANCE_TARGET_CHANGED";
-            }
-        }
-        boolean sameMeaning = gate.equals("READY") || gate.equals("EQUIPMENT_NEED_REDUCED") || gate.equals("MAINTENANCE_TARGET_CHANGED");
-        if (gate.equals("READY")) {
-            var progress = ProductionPlanningProgress.compare(before.input().stock().resources(), before.couriers(),
-                    snapshot.input().stock().resources(), snapshot.couriers());
-            gate = switch (progress) {
-                case UNCHANGED -> "READY";
-                case PICKUP_PROGRESS -> "READY_PICKUP_PROGRESS";
-                default -> progress.name();
-            };
-        }
-        if ((gate.equals("READY") || gate.equals("READY_PICKUP_PROGRESS")) && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
+        if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
         home.admissionGate = gate;
-        if (!gate.equals("READY") && !gate.equals("READY_PICKUP_PROGRESS")) {
-            // A custody transition can change actual station deficits. Retain
-            // the chosen portfolio for off-thread reconfirmation; never wave it
-            // through or rebuild every market alternative on the native thread.
-            home.proposal = sameMeaning && !gate.equals("INTENT_EXPIRED") ? new Proposal(selected.orElseThrow().demand(), snapshot) : null;
+        if (!gate.equals("READY")) {
             home.acceptedBasis = null; home.nextAudit = 0; home.rejections++;
             home.rejectionReasons.merge(gate, 1L, Math::addExact);
             home.outcome = "REVIEW_REQUIRED_" + gate;
             bindings.economicClientReady(economy.owner); ready.run(); describe(home, economy); return;
         }
-        if (gate.equals("READY_PICKUP_PROGRESS")) home.pickupAdoptions++;
-        home.proposal = null;
-        var input = snapshot.input(); var result = selected.orElseThrow().demand();
-        // The witness selects work, but it cannot reuse an old physical allocation.
-        // Retained pickups, pending effects, station generations and stock budgets
-        // are projected again over current owner publications without another solve.
+        var input = snapshot.input();
+        var progress = ProductionPlanningProgress.compare(before.input().stock().resources(), before.couriers(), input.stock().resources(), snapshot.couriers());
+        boolean reproject = progress != ProductionPlanningProgress.Result.UNCHANGED
+                || !before.basis().stations().equals(snapshot.basis().stations()) || !before.basis().foodDemand().equals(snapshot.basis().foodDemand())
+                || !before.basis().equipment().equals(snapshot.basis().equipment()) || !before.basis().incoming().equals(snapshot.basis().incoming())
+                || before.basis().bandages() != snapshot.basis().bandages() || before.basis().arrows() != snapshot.basis().arrows()
+                || !before.basis().availableStores().equals(snapshot.basis().availableStores());
+        long began = FrontierV3CpuTime.read();
+        var execution = reproject ? snapshot.market().projectExecution(input, proposal) : new OwnedProductionDemand.Execution(proposal, Set.of());
+        var result = execution.demand();
+        if (reproject) {
+            home.projections++; long cpu = FrontierV3CpuTime.read() - began;
+            home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
+            home.admissionGate = "READY_CURRENT_PREFIX_" + progress;
+        }
+        if (progress == ProductionPlanningProgress.Result.PICKUP_PROGRESS) home.pickupAdoptions++;
+        // Rebuild physical allocations from current publications. Projection has
+        // already netted actionable source needs and additional recipe volumes;
+        // the resource owner grants only actual stock, never the old CP image.
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
-                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), result, tick);
-        home.delivering = new Prepared(plan, result, snapshot.basis());
+                input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
+        home.delivering = new Prepared(plan, result, snapshot.basis(), reproject);
         economy.prepared(plan, result);
         var decision = new SettlementEconomyEvent.ProductionPlanned(plan.sequence() - 1, plan);
         home.delivery = FrontierV3RetainedOwnerAsk.ask(economy.actor, reply -> new PersistentSettlementEconomy.Plan(decision, reply),
@@ -236,25 +223,16 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose) {
         var continuation = new ProductionPlanningContinuation();
-        var proposal = home.proposal;
-        boolean reconcile = purpose == OwnedProductionDemand.Purpose.DOMESTIC && proposal != null
-                && proposal.snapshot().basis().semanticGate(snapshot.basis()).equals("READY")
-                && proposal.snapshot().input().economy().production().equals(snapshot.input().economy().production());
         environment.<Optional<Advice>>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
                 () -> continuation.advance(() -> {
                     try {
-                        var result = reconcile ? snapshot.market().reconcile(snapshot.input(), proposal.demand())
-                                : snapshot.market().calculate(snapshot.input(), purpose);
+                        var result = snapshot.market().calculate(snapshot.input(), purpose);
                         return Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
                                 ? snapshot.market().validUntil(result) : Long.MAX_VALUE));
                     } catch (ProductionPlanningIncomplete incomplete) { return Optional.<Advice>empty(); }
                 })).ifPresent(future -> {
                     home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future));
-                    if (purpose == OwnedProductionDemand.Purpose.DOMESTIC) {
-                        if (reconcile) home.reconciliations++;
-                        home.proposal = null;
-                    }
                     home.invocation++; home.outcome = "PREPARING";
                     future.whenComplete((ignored, failure) -> {
                         bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
@@ -282,7 +260,8 @@ final class FrontierV3OwnedProductionAllocation {
                 stations.stream().map(station -> new StationBasis(station.station().id(), station.supply(), station.machine().operation().map(ProductionOperation::outputId),
                         station.machine().operation().filter(ProductionOperation::transformed).isPresent(),
                         station.machine().operation().filter(operation -> !operation.complete() && !operation.transformed() && station.machine().burnRemaining(level.getGameTime()) == 0).isPresent(),
-                        station.canPrepare() ? station.revision() : -1L)).toList(), List.of(input.incoming(), input.shipment()), sourcing.basis(),
+                        station.canPrepare() ? station.revision() : -1L)).toList(), stations.stream().map(ProductionStationOwnerState::station).toList(),
+                List.of(input.incoming(), input.shipment()), sourcing.basis(),
                 SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
                 HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()));
         return new Snapshot(input, sourcing, couriers, basis);
@@ -292,7 +271,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("invocation", home.invocation); facts.put("lastDomesticTick", home.lastDomesticTick);
         facts.put("outcome", home.outcome); facts.put("rejections", home.rejections); facts.put("admissionGate", home.admissionGate);
         facts.put("pickupAdoptions", home.pickupAdoptions); facts.put("forecasts", home.forecasts);
-        facts.put("reconciliations", home.reconciliations);
+        facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
+        facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         var active = new TreeMap<String, Object>();
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
