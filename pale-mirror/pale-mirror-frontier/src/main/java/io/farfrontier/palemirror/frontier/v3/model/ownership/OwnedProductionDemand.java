@@ -622,15 +622,16 @@ public final class OwnedProductionDemand {
         // shares labour across products and applies the buyer's actual deadline.
         var independent = portfolioReceivables.isPresent() || !exports.isEmpty() ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
         if (maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
-            var sources = input.sources().stream().filter(p -> p.inputs().isEmpty() && p.burnTicksPerBatch() == 0)
-                    .collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
             String bread = FoodCatalog.BREAD;
             long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
             long spareFood = Math.max(0, independent.capacity().getOrDefault(bread, 0L) - householdFood);
-            if (spareFood > 0 && input.consumableTargets().containsKey(bread)) {
-                var bakeries = processes.stream().filter(process -> process.product().equals(bread)).toList();
-                if (!bakeries.isEmpty()) sources.put(bread, bakeries);
-            }
+            var sources = processes.stream().filter(process -> {
+                if (!references.containsKey(process.product())) return false;
+                if (process.product().equals(bread) && (spareFood == 0 || !input.consumableTargets().containsKey(bread))) return false;
+                var recipe = byId.get(process.id());
+                return recipe == null ? process.inputs().isEmpty() && process.burnTicksPerBatch() == 0
+                        : recipe.outcome() instanceof ProductionRecipeOutcome.Fungible;
+            }).collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
             for (var entry : sources.entrySet()) {
                 String item = entry.getKey();
                 long protectedUnits = plan.require(item).protectedInput();

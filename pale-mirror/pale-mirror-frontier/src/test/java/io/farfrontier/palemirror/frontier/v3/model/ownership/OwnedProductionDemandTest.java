@@ -11,6 +11,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,6 +120,31 @@ class OwnedProductionDemandTest {
             }
         }
     }
+    @Test void aFundedPlankExportUsesActualTimberAndCarpentryCapacity() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var shop = station("export_planks", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var buyer = new SubjectId("settlement:buyer");
+        String planks = "minecraft:oak_planks";
+        var price = FixedScalar.whole(100);
+        for (int logs : List.of(0, 2)) {
+            var held = logs == 0 ? batchStock() : batchStock(Map.of("minecraft:oak_log", logs));
+            var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                    household, List.of(shop), List.of(worker), Map.of(), List.of(), 0,
+                    new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+            var lane = new TradeMarketPricing.Offer(new SubjectId("quote:timber"), buyer, HOME, buyer, planks, 12,
+                    price, new DeliveryCost(FixedScalar.ZERO, 0), true, 10, 0, input.window().ticks());
+            var order = new TradeMarketPricing.ProspectiveExport(lane, price, 12 * price.raw());
+            var result = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(),
+                    OwnedProductionDemand.TimedSupply.EMPTY, List.of(order), 0);
+            int sold = result.exportOrders().stream().mapToInt(sale -> sale.quantity()).sum();
+            assertEquals(4 * logs, sold);
+            assertEquals(0, held.stock().resources().totalQuantity(HOME, planks));
+            if (sold > 0) assertTrue(result.requests().stream().anyMatch(request ->
+                    request.recipe().product().itemKind().equals(planks) && request.batches() >= logs));
+        }
+    }
+
     @Test void stockingTargetAllowsSalesAfterLocalObligationsAreCovered() {
         String grain = "minecraft:wheat";
         var resident = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
