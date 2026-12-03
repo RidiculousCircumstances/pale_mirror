@@ -71,6 +71,9 @@ public final class PedestrianRouteRequest {
             PedestrianRouteExtent extent) {
         return new PedestrianRouteRequest(geometry, geometry.version(), start, List.copyOf(targets), extent);
     }
+    boolean includesTarget(SurfaceAnchor candidate) {
+        return multipleTargets() ? java.util.Collections.binarySearch(targets, candidate, ORDER) >= 0 : target().equals(candidate);
+    }
     public boolean multipleTargets() { return targets.size() > 1; }
     /** Call only for a request with one declared endpoint. */
     public SurfaceAnchor target() {

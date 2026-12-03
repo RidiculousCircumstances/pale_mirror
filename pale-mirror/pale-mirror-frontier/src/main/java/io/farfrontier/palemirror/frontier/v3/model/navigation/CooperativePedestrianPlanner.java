@@ -11,6 +11,8 @@ import java.util.Set;
  * bounded by executor CPU grants and retention, not by Minecraft tick credits. */
 public final class CooperativePedestrianPlanner implements PedestrianRoutePlanner, AutoCloseable {
     private static final int MAX_DEFERRED_DEMANDS = 65_535;
+    private final PedestrianDeparturePaths departurePaths = new PedestrianDeparturePaths();
+    @Override public java.util.Optional<PedestrianDeparturePaths> departurePaths() { return java.util.Optional.of(departurePaths); }
     private static final int MAX_SAVED_CURSORS = 128;
     private static final int MAX_PENDING = 8, MAX_RESULTS = 128, MAX_RETAINED_SURFACES = 131_072, MAX_RETAINED_REGIONS = 16_384;
     // Same former worst case: eight active plus eight saved full graphs.
@@ -361,6 +363,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         completedCount++;
         completedOutcomes.merge(result.status(), 1L, Math::addExact);
         if (request.multipleTargets() && result.status() == PedestrianRouteResult.Status.FOUND) targetSetFound++;
+        departurePaths.remember(request, result);
         corridors.remember(request.geometry(), result, dependency);
         completed.put(request, new Completed(result, dependency, search.preparedRead())); retainedSurfaces += result.route().size();
         estimates.remember(request, search.preparedRead());
@@ -919,6 +922,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 .collect(java.util.stream.Collectors.groupingBy(PedestrianCalculationMemory.Read::query,
                         java.util.stream.Collectors.toUnmodifiableList()));
         completedView = new PedestrianRoutePlanner() {
+            @Override public java.util.Optional<PedestrianDeparturePaths> departurePaths() { return CooperativePedestrianPlanner.this.departurePaths(); }
             @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
                 return regions.knownComponent(geometry, at);
             }

@@ -144,7 +144,7 @@ final class FrontierV3RouteNavigation {
             // Traffic, unavailable chunks and hard-contract failures keep their
             // own dispositions; they are not missing strategic route detail.
             if (route.isEmpty() && (permission.nativePlanningOnly()
-                    || goal.departure().isEmpty() && shortApproach(actor, goal.legalStations()) || permission.routeKnowledge(goal).isEmpty())) {
+                    || shortApproach(actor, goal.legalStations()) && !hasPreparedDeparture(actor, goal) || permission.routeKnowledge(goal).isEmpty())) {
                 var direct = FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
                         goal.scope(), goal.order(), permission, true);
                 if (permission.nativePlanningOnly() || !refineLocalRefusal(direct)
@@ -276,6 +276,9 @@ final class FrontierV3RouteNavigation {
             var prepared = goal.departure().filter(prefix -> firstDeparture && !ROUTE_WAITS.containsKey(actor))
                     .flatMap(prefix -> prefix.validated(currentKnowledge, origin))
                     .filter(points -> points.stream().allMatch(point -> goal.scope().permits(point.support())));
+            if (prepared.isEmpty() && firstDeparture && !ROUTE_WAITS.containsKey(actor))
+                prepared = currentKnowledge.preparedSegment(origin, goal.order().orElseThrow(),
+                        cells -> cells.stream().allMatch(point -> goal.scope().permits(point.support())));
             if (prepared.isPresent()) {
                 releaseRouteWait(actor);
                 return new Planned(prepared.orElseThrow(), Optional.empty());
@@ -299,10 +302,10 @@ final class FrontierV3RouteNavigation {
                 if (pending != null && !pending.key().equals(selected)) releaseRouteWait(actor);
                 ROUTE_WAITS.put(actor, new RouteWait(goal, selected, origin, version, "route-PLANNING:awaiting-addressed-result"));
                 var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> routeAdvice(
-                        () -> currentKnowledge.plannedSegment(origin, goal.order().orElseThrow())));
+                        () -> currentKnowledge.searchSegment(origin, goal.order().orElseThrow())));
                 if (advice.unavailable().isPresent()) throw advice.unavailable().orElseThrow();
                 route = advice.route(); releaseRouteWait(actor);
-            } else route = currentKnowledge.plannedSegment(origin, goal.order().orElseThrow());
+            } else route = currentKnowledge.searchSegment(origin, goal.order().orElseThrow());
             if (route.isEmpty() || route.stream().anyMatch(s -> !goal.scope().permits(s.support())))
                 throw new IllegalArgumentException("planned route segment escaped its hard task scope");
             return new Planned(route, Optional.empty());
@@ -335,6 +338,14 @@ final class FrontierV3RouteNavigation {
         return stations.stream().allMatch(s -> Math.abs((long)s.x()-origin.getX()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
                 && Math.abs((long)s.y()+1-origin.getY()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES
                 && Math.abs((long)s.z()-origin.getZ()) <= FrontierV3PhysicalPathPolicy.MAX_PATH_NODES);
+    }
+    private static boolean hasPreparedDeparture(Mob actor, FrontierV3GoalNavigation.Goal goal) {
+        if (goal.departure().isPresent()) return true;
+        if (goal.order().isEmpty() || ROUTE_WAITS.containsKey(actor)) return false;
+        // Cheap hint for choosing the short native probe. plan() observes the actual support.
+        var pos = actor.getOnPos();
+        return PedestrianRoutePlanning.preparedDeparture(SurfaceAnchor.at(pos.getX(), pos.getY(), pos.getZ()),
+                goal.order().orElseThrow(), (destination, cells) -> true).isPresent();
     }
     private static boolean shortApproach(Mob actor, List<SurfaceAnchor> stations) {
         var origin = actor.blockPosition();

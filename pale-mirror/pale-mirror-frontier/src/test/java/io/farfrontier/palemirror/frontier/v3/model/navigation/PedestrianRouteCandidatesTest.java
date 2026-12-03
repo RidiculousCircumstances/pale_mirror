@@ -23,6 +23,25 @@ class PedestrianRouteCandidatesTest {
     private static PedestrianRouteResult found(SurfaceAnchor start, SurfaceAnchor target) {
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, java.util.stream.IntStream.rangeClosed(start.x(), target.x()).mapToObj(x -> GROUND.supportAt(x, 0)).toList(), 1, 1, "ready");
     }
+    @Test void aPartialMultiTargetDepartureCanOnlyServeItsNamedGoal() {
+        var toward = START.offset(100, 0, 0);
+        var other = START.offset(0, 0, 100);
+        var request = PedestrianRouteRequest.toAny(GROUND, START, List.of(toward, other), new PedestrianRouteExtent(3));
+        var cells = List.of(START, START.offset(1, 0, 0), START.offset(2, 0, 0));
+        var actor = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:walker");
+        var goal = new MovementOrder(actor, actor, 0, 1, List.of(toward), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var paths = new PedestrianDeparturePaths();
+        paths.remember(request, new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY, cells, 2, 1, "partial"));
+        assertTrue(paths.find(START, goal, (target, path) -> true).isEmpty());
+        paths.remember(request, new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY, cells, 2, 1,
+                "partial", Optional.empty(), Set.of(), Optional.of(toward)));
+        assertEquals(cells, paths.find(START, goal, (target, path) -> true).orElseThrow());
+        assertFalse(goal.arrivedAt(cells.getLast()));
+        var retargeted = new MovementOrder(actor, actor, 0, 2, List.of(other), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        assertTrue(paths.find(START, retargeted, (target, path) -> true).isEmpty());
+    }
     @Test void aChosenEstimateCanAnswerItsExactDirectedLegInTheSameGeometry() {
         var selected = GROUND.supportAt(6, 0);
         var alternate = GROUND.supportAt(9, 0);

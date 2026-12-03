@@ -63,6 +63,7 @@ public final class PedestrianRoutePlanning {
         boolean created = acquisition != null && !planner.hasCalculation(request);
         var result = planner.query(request,
                 context.service == null ? PedestrianPlanningService.ORDINARY : context.service);
+        if (result.route().size() > 1) planner.departurePaths().ifPresent(paths -> paths.remember(request, result));
         var reads = context.completedReads;
         if (reads != null && PedestrianCalculationMemory.capturable(result)) {
             reads.add(planner.readFact(request).orElseGet(() -> PedestrianCalculationMemory.Read.conservative(request, result)));
@@ -76,6 +77,13 @@ public final class PedestrianRoutePlanning {
      * geometry projection may compute here; ordinary owner reads must not wait
      * for its first computation or take a worker's memoization lock. */
     public static boolean preparing() { return CONTEXT.get().readBinding != null; }
+
+    public static java.util.Optional<java.util.List<SurfaceAnchor>> preparedDeparture(SurfaceAnchor origin, MovementOrder order,
+            java.util.function.BiPredicate<SurfaceAnchor, java.util.List<SurfaceAnchor>> usable) {
+        PedestrianRoutePlanner planner = CONTEXT.get().readBinding;
+        if (planner == null) synchronized (PedestrianRoutePlanning.class) { planner = current; }
+        return planner.departurePaths().flatMap(paths -> paths.find(origin, order, usable));
+    }
 
     /** Current completed evidence only, for acknowledged delivery to an exact waiting caller. */
     public static java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
@@ -106,6 +114,7 @@ public final class PedestrianRoutePlanning {
         var previousServices = context.preparedServices;
         context.preparedServices = demands;
         context.readBinding = new PedestrianRoutePlanner() {
+            @Override public java.util.Optional<PedestrianDeparturePaths> departurePaths() { return view.departurePaths(); }
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
                 return query(geometry, start, target, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.ORDINARY);
             }
@@ -332,6 +341,7 @@ public final class PedestrianRoutePlanning {
         finally { context.readBinding = previous; }
     }
     private record Remembering(PedestrianRoutePlanner delegate, PedestrianCalculationMemory memory) implements PedestrianRoutePlanner {
+        @Override public java.util.Optional<PedestrianDeparturePaths> departurePaths() { return delegate.departurePaths(); }
         public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
             return query(geometry, start, target, PedestrianRouteExtent.COMPLETE, PedestrianPlanningService.ORDINARY);
         }
@@ -432,6 +442,8 @@ public final class PedestrianRoutePlanning {
         PedestrianRoutePlanner planner;
         synchronized (PedestrianRoutePlanning.class) { planner = context.readBinding == null ? current : context.readBinding; }
         var result = planner.peek(request);
+        if (context.inspection != null && result.isPresent() && result.orElseThrow().route().size() > 1)
+            planner.departurePaths().ifPresent(paths -> paths.remember(request, result.orElseThrow()));
         if (context.completedReads != null && context.inspection != null) {
             if (result.filter(PedestrianRoutePlanning::definitive).isPresent())
                 context.completedReads.add(planner.readFact(request).orElseGet(() -> PedestrianCalculationMemory.Read.conservative(request, result.orElseThrow())));

@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 /** Calculation port. Its readiness/result does not transfer execution or award arrival. */
 @FunctionalInterface
 public interface PedestrianRoutePlanner {
+    /** Geometry hints share the lifetime of the world planner, including its detached views. */
+    default java.util.Optional<PedestrianDeparturePaths> departurePaths() { return java.util.Optional.empty(); }
     /** Detached read capability. Live queues override this with an immutable retained-result view. */
     default PedestrianRoutePlanner readView() { return this; }
     /** Opaque mutually traversable component from completed exact regional facts.

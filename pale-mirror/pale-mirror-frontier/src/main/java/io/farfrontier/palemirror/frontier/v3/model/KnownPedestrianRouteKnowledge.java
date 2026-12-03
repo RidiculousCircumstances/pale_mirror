@@ -9,6 +9,8 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalSurfaceContr
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathValidation;
 
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -468,6 +470,21 @@ public final class KnownPedestrianRouteKnowledge {
         return KnownPedestrianNavigation.plannedRoute(geometryFrom(start), start, order);
     }
     public List<SurfaceAnchor> plannedSegment(SurfaceAnchor start, MovementOrder order) {
+        return preparedSegment(start, order, cells -> true).orElseGet(() -> searchSegment(start, order));
+    }
+    public Optional<List<SurfaceAnchor>> preparedSegment(SurfaceAnchor start, MovementOrder order,
+            java.util.function.Predicate<List<SurfaceAnchor>> permitted) {
+        return PedestrianRoutePlanning.preparedDeparture(start, order,
+                (destination, cells) -> {
+                    if (!permitted.test(cells)) return false;
+                    var current = geometryFrom(start);
+                    return current.bounds().contains(destination.support())
+                            && !(current.clearanceKnown(destination) && current.blocked(destination))
+                            && PedestrianPathValidation.supportsRoute(current, cells);
+                });
+    }
+    /** A native refusal must be able to bypass advisory prefixes. */
+    public List<SurfaceAnchor> searchSegment(SurfaceAnchor start, MovementOrder order) {
         return KnownPedestrianNavigation.plannedSegment(geometryFrom(start), start, order);
     }
     public List<SurfaceAnchor> plannedSegment(SurfaceAnchor start, MovementOrder order, List<SurfaceAnchor> hint) {

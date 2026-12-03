@@ -516,12 +516,14 @@ final class FrontierV3OwnedBodyTravel {
                                 : new Route(selected, refined.local(), location.navigationProfile()));
                     }
                     var departure = selected.departure().flatMap(prefix -> prefix.validated(knowledge, origin));
+                    if (departure.isEmpty() && selected.routeHint().isEmpty())
+                        departure = knowledge.preparedSegment(origin, selected.order(), cells -> true);
                     if (departure.isPresent()) {
                         preparationStage = "PREPARED_DEPARTURE";
                         return Optional.of(new Route(selected, departure.orElseThrow(), location.navigationProfile(), "PREPARED_DEPARTURE"));
                     }
                     preparationStage = selected.routeHint().isEmpty() ? "ROUTE" : "JOIN_ROUTE_HINT";
-                    var path = selected.routeHint().isEmpty() ? knowledge.plannedSegment(origin, selected.order())
+                    var path = selected.routeHint().isEmpty() ? knowledge.searchSegment(origin, selected.order())
                             : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
                     preparationStage = "RESULT";
                     return Optional.of(new Route(selected, path, location.navigationProfile()));

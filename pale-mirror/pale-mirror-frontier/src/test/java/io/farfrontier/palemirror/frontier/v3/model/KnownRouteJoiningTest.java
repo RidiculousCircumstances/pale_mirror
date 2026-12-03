@@ -7,6 +7,35 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownRouteJoiningTest {
+    @Test void multiContactPreparationSurvivesSelectionButNotNewObstructionsOrWorldReplacement() throws Exception {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:field-departure"), 41L));
+        var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state);
+        var start = SurfaceAnchor.at(0, 63, 0);
+        var near = start.offset(3, 0, 0);
+        var far = start.offset(14, 0, 0);
+        var request = knowledge.routeToAnyRequest(start, List.of(far, near), PedestrianRouteExtent.ACTIVITY_SEGMENT);
+        var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var order = new MovementOrder(new SubjectId("work:field"), actor, 1, 1, List.of(near),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var result = PedestrianRoutePlanning.query(request);
+            for (int slice = 0; slice < 64 && result.status() == PedestrianRouteResult.Status.PLANNING; slice++) {
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+                result = PedestrianRoutePlanning.query(request);
+            }
+            assertEquals(Optional.of(near), result.destination(), result::reason);
+            var movement = PedestrianRoutePlanning.prepare(planner.readView(), () -> knowledge.plannedSegment(start, order));
+            assertEquals(result.route(), movement.observation().result());
+            assertTrue(movement.demands().isEmpty(), "selection must not cause a second single-contact search");
+            var blocked = knowledge.withTaskExclusions(Set.of(result.route().get(1)));
+            assertTrue(blocked.preparedSegment(start, order, cells -> true).isEmpty());
+            assertTrue(knowledge.preparedSegment(start, order, cells -> false).isEmpty());
+            assertTrue(knowledge.preparedSegment(start.offset(0, 0, 1), order, cells -> true).isEmpty());
+        }
+        try (var next = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(next)) {
+            assertTrue(knowledge.preparedSegment(start, order, cells -> true).isEmpty());
+        }
+    }
     @Test void longAcceptedItineraryRefinesWindowsAndKeepsItsFinalSemanticGoal() throws Exception {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:long-join"), 41L,
                 FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
