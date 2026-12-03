@@ -8,7 +8,12 @@ import java.util.Optional;
 
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
-public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, boolean unblocksWork) {
+public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority) {
+    public enum Priority { ROUTINE, BLOCKING, LAST_INPUT }
+    public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, boolean unblocksWork) {
+        this(requester, id, route, payload, unblocksWork ? Priority.BLOCKING : Priority.ROUTINE);
+    }
+    public boolean unblocksWork() { return priority != Priority.ROUTINE; }
     public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload) {
         this(requester, id, route, payload, false);
     }
@@ -27,7 +32,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
-                new Material(material.kind(), Math.toIntExact(material.quantity() - committed)), unblocksWork));
+                new Material(material.kind(), Math.toIntExact(material.quantity() - committed)), priority));
     }
     public boolean fungibleCollection() {
         return route instanceof Collect && payload instanceof Material;
@@ -86,6 +91,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         public Equipment { if (item.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY) throw new IllegalArgumentException("cargo is not an exact item"); }
     }
     public CargoDeliveryNeed {
+        Objects.requireNonNull(priority);
         Objects.requireNonNull(requester); Objects.requireNonNull(id); Objects.requireNonNull(route); Objects.requireNonNull(payload);
         if (payload instanceof Equipment item && !item.item().world().equals(requester.world())) throw new IllegalArgumentException("foreign exact cargo");
     }

@@ -622,10 +622,8 @@ final class FrontierV3OwnedLogisticsPlanning {
     private final java.util.function.Consumer<PreparationEvent> observer;
     private final Map<Key, Planning> tasks = new LinkedHashMap<>();
     private final Map<Key, Long> retryAfter = new HashMap<>();
-    private final FrontierV3FairTurn<Key> turns = new FrontierV3FairTurn<>();
-    private final FrontierV3FairTurn<Key> completions = new FrontierV3FairTurn<>();
-    private final FrontierV3FairTurn<Key> blockingTurns = new FrontierV3FairTurn<>();
-    private final FrontierV3FairTurn<Key> blockingCompletions = new FrontierV3FairTurn<>();
+    private final DeliveryTurns discovery = new DeliveryTurns();
+    private final DeliveryTurns completions = new DeliveryTurns();
     private Input witness;
     private Set<UnitNavigationProfile> readyProfiles = Set.of();
     private Planning observed;
@@ -649,24 +647,40 @@ final class FrontierV3OwnedLogisticsPlanning {
     }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
-        var candidates = preferBlockingInputs(needs.stream().filter(need -> runnable(need, tick, canAdmit)).toList());
-        var selected = (prioritized(candidates) ? blockingTurns : turns).nextReady(candidates, Need::key, need -> continuation(tasks.get(need.key()), canAdmit));
+        var candidates = discovery.preferred(needs.stream().filter(need -> runnable(need, tick, canAdmit)).toList());
+        var selected = candidates.isEmpty() ? Optional.<Need>empty() : discovery.turn(candidates).nextReady(candidates,
+                Need::key, need -> continuation(tasks.get(need.key()), canAdmit));
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
     }
     Optional<LogisticsJob> advanceCompleted(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
         var needs = currentNeeds(input);
-        var candidates = preferBlockingInputs(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList());
-        var selected = (prioritized(candidates) ? blockingCompletions : completions).next(candidates, Need::key);
+        var candidates = completions.preferred(needs.stream().filter(need -> continuation(tasks.get(need.key()), canAdmit)).toList());
+        var selected = candidates.isEmpty() ? Optional.<Need>empty() : completions.turn(candidates).next(candidates, Need::key);
         return selected.flatMap(need -> advanceSelected(environment, input, tick, canAdmit, need, needs));
     }
-    private static boolean prioritized(List<Need> selected) { return !selected.isEmpty() && selected.getFirst().value().unblocksWork(); }
-    private boolean ordinaryDeliveryNext;
-    private List<Need> preferBlockingInputs(List<Need> runnable) {
-        var blocking = runnable.stream().filter(need -> need.value().unblocksWork()).toList();
-        if (blocking.isEmpty() || blocking.size() == runnable.size()) return runnable;
-        var preferred = ordinaryDeliveryNext ? runnable.stream().filter(need -> !need.value().unblocksWork()).toList() : blocking;
-        ordinaryDeliveryNext = !ordinaryDeliveryNext;
-        return preferred;
+    // Discovery and ready-result admission run independently. Sharing the alternation
+    // lets a regular sequence of calls repeatedly spend one lane's turn in the other.
+    private static final class DeliveryTurns {
+        private final EnumMap<CargoDeliveryNeed.Priority, FrontierV3FairTurn<Key>> turns = new EnumMap<>(CargoDeliveryNeed.Priority.class);
+        private boolean ordinaryNext;
+        private boolean partialNext;
+        FrontierV3FairTurn<Key> turn(List<Need> needs) {
+            return turns.computeIfAbsent(needs.getFirst().value().priority(), ignored -> new FrontierV3FairTurn<>());
+        }
+        List<Need> preferred(List<Need> runnable) {
+            var blocking = runnable.stream().filter(need -> need.value().unblocksWork()).toList();
+            if (blocking.isEmpty()) return runnable;
+            if (blocking.size() < runnable.size()) {
+                boolean ordinary = ordinaryNext;
+                ordinaryNext = !ordinaryNext;
+                if (ordinary) return runnable.stream().filter(need -> !need.value().unblocksWork()).toList();
+            }
+            var last = blocking.stream().filter(need -> need.value().priority() == CargoDeliveryNeed.Priority.LAST_INPUT).toList();
+            if (last.isEmpty() || last.size() == blocking.size()) return blocking;
+            boolean partial = partialNext;
+            partialNext = !partialNext;
+            return partial ? blocking.stream().filter(need -> need.value().priority() == CargoDeliveryNeed.Priority.BLOCKING).toList() : last;
+        }
     }
     private Optional<LogisticsJob> advanceSelected(FrontierV3ResidentEnvironment environment, Input input, long tick,
             boolean canAdmit, Need need, List<Need> needs) {

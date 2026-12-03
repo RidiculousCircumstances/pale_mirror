@@ -66,11 +66,32 @@ public final class StationDeliveryNeeds {
                         .mapToLong(Map.Entry::getValue).sum();
                 quantity = Math.min(quantity, Math.max(0, 64 - compatible));
             }
-            if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
-                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), priority));
+            if (quantity <= 0) continue;
+            var rank = CargoDeliveryNeed.Priority.ROUTINE;
+            if (priority) {
+                rank = CargoDeliveryNeed.Priority.BLOCKING;
+                if (Math.min(64, quantity) >= urgent && completesStationInputs(rules, state, stock, firstBatch, target, speed, tick))
+                    rank = CargoDeliveryNeed.Priority.LAST_INPUT;
+            }
+            result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
+                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), rank));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
     }
+    private static boolean completesStationInputs(FrontierRuleset rules, ProductionStationOwnerState station,
+            ResourceStockState stock, Optional<Map<String, Integer>> missing, ActorContainerItemOrder.StationPort port,
+            int speed, long tick) {
+        if (port == ActorContainerItemOrder.StationPort.FUEL)
+            return missing.map(Map::isEmpty).orElse(false) && station.supply().filter(order -> order.maintenance().isEmpty()).isPresent() || station.machine().operation()
+                    .filter(operation -> !operation.transformed() && operation.materialsPresent(stock.resources())).isPresent();
+        if (missing.isEmpty() || missing.orElseThrow().size() != 1 || speed <= 0) return false;
+        var order = station.supply().orElseThrow();
+        if (order.maintenance().isPresent()) return false;
+        var recipe = rules.production().require(order.recipe());
+        return !recipe.requiresCombustion() || StationSupplyPlanning.heatAtPort(rules.production(), station, stock, tick)
+                >= ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
+    }
+
     private static void reclaimReleasedInputs(ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
             List<CargoDeliveryNeed> result) {
         if (!stock.allocations().releasesStationInputs(state.owner()) || state.supply().isPresent()

@@ -1138,6 +1138,17 @@ class OwnedProductionDemandTest {
         var needs = StationDeliveryNeeds.read(RULES, prepared, admitted, f.stores(), List.of(), FLOOR, 1000, 0);
         assertEquals(Set.of("minecraft:wheat", "minecraft:oak_planks"), needs.stream().filter(CargoDeliveryNeed::unblocksWork)
                 .map(need -> ((CargoDeliveryNeed.Material) need.payload()).kind()).collect(java.util.stream.Collectors.toSet()));
+        assertTrue(needs.stream().noneMatch(need -> need.priority() == CargoDeliveryNeed.Priority.LAST_INPUT));
+        var port = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        var ledger = f.stock().resources();
+        var planks = ledger.lots().values().stream().filter(lot -> lot.itemKind().equals("minecraft:oak_planks")).findFirst().orElseThrow();
+        var source = ledger.accounts().values().stream().filter(account -> account.lotQuantities().containsKey(planks.id())).findFirst().orElseThrow();
+        var filled = ledger.transferToNewAccount(source.id(), new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(planks.id(), 4), Map.of()));
+        var supplied = OwnedStockFixtures.fresh(STOCK, filled, f.stock().controllers()).apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var finalInputs = StationDeliveryNeeds.read(RULES, prepared, supplied, f.stores(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(need -> need.priority() == CargoDeliveryNeed.Priority.LAST_INPUT).map(need -> ((CargoDeliveryNeed.Material) need.payload()).kind()).toList();
+        assertEquals(List.of("minecraft:wheat"), finalInputs);
         var fuel = needs.stream().map(CargoDeliveryNeed::payload).map(CargoDeliveryNeed.Material.class::cast)
                 .filter(load -> load.kind().equals("minecraft:oak_planks")).findFirst().orElseThrow();
         long assignedFuel = admitted.allocations().remaining().entrySet().stream()

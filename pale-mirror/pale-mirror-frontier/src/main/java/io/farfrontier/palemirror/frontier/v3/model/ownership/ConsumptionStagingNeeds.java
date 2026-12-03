@@ -66,7 +66,7 @@ public final class ConsumptionStagingNeeds {
                     .mapToLong(value -> ((CargoDeliveryNeed.Material) value.payload()).quantity()).sum();
             int surplus = (int) Math.max(0, material.quantity() - protectedQuantity);
             if (surplus > 0) result.add(new CargoDeliveryNeed(need.requester(), need.id(), need.route(),
-                    new CargoDeliveryNeed.Material(material.kind(), surplus), need.unblocksWork()));
+                    new CargoDeliveryNeed.Material(material.kind(), surplus), need.priority()));
         }
         return List.copyOf(result);
     }
