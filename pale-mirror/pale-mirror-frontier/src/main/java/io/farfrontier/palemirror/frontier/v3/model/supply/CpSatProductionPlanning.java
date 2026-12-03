@@ -40,15 +40,20 @@ final class CpSatProductionPlanning {
     private CpSatProductionPlanning(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> goals,
             ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
         this.basis = basis; this.reservations = reservations;
-        var relevant = new HashSet<String>(); goals.forEach(g -> relevant.add(g.item())); relevant.add(request.item());
+        var roots = new ArrayList<>(goals); roots.add(request);
+        var required = new HashSet<String>();
+        for (var goal : roots) for (var p : basis.processes())
+            if (p.product().equals(goal.item()) && goal.allowed().contains(p.id())) required.add(p.id());
         boolean changed;
         do {
-            changed = false;
-            for (var p : basis.processes()) if (relevant.contains(p.product())) {
-                changed |= relevant.addAll(p.inputs().keySet()); changed |= relevant.addAll(p.fuels().keySet());
+            var inputs = new HashSet<String>();
+            for (var p : basis.processes()) if (required.contains(p.id())) {
+                inputs.addAll(p.inputs().keySet()); inputs.addAll(p.fuels().keySet());
             }
+            changed = false;
+            for (var p : basis.processes()) if (inputs.contains(p.product())) changed |= required.add(p.id());
         } while (changed);
-        processes = basis.processes().stream().filter(p -> relevant.contains(p.product())).sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList();
+        processes = basis.processes().stream().filter(p -> required.contains(p.id())).sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList();
         long maximumDate = arrivals.values().stream().flatMap(List::stream).mapToLong(SupplyPlanner.Arrival::afterTicks).max().orElse(0);
         long totalDuration = processes.stream().mapToLong(p -> p.completionTicks(p.maximumBatches())).reduce(0, Math::addExact);
         long finite = Math.addExact(maximumDate, totalDuration);

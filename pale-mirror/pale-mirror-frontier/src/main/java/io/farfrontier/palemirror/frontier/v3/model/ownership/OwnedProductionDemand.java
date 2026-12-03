@@ -193,7 +193,15 @@ public final class OwnedProductionDemand {
                     kind -> reachable.contains(kind) ? references.get(kind) : Math.addExact(references.values().stream().mapToLong(Long::longValue).max().orElseThrow(), references.get(kind))));
             selected.add(process(recipe, materials, fuelChoices));
         }
-        processes = new ArrayList<>(input.sources()); processes.addAll(materialAlternatives(selected, reachable));
+        processes = new ArrayList<>(input.sources());
+        // Prune only structurally unreachable alternatives. Shared stock,
+        // labour and fuel feasibility belong to the joint solver, not one
+        // independent optimization per candidate recipe.
+        var byProduct = selected.stream().collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
+        for (var group : byProduct.values()) {
+            var attainable = group.stream().filter(process -> reachable.containsAll(process.inputs().keySet())).toList();
+            processes.addAll(attainable.isEmpty() ? group : attainable);
+        }
         var valued = new ArrayList<>(processes);
         repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
         valuationProcesses = List.copyOf(valued);
@@ -201,20 +209,6 @@ public final class OwnedProductionDemand {
         costs = SourcingValuation.costs(valuations, references, market.offers(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
         sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
-    }
-    private List<SupplyPlanner.Process> materialAlternatives(List<SupplyPlanner.Process> candidates, Set<String> reachable) {
-        var capacity = allocation(candidates);
-        var groups = candidates.stream().collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product, TreeMap::new, java.util.stream.Collectors.toList()));
-        var result = new ArrayList<SupplyPlanner.Process>();
-        for (var group : groups.entrySet()) {
-            long quantity = Math.incrementExact(present().get(group.getKey()));
-            var backed = group.getValue().stream().filter(process -> capacity.planner().allocate(group.getKey(), quantity, Long.MAX_VALUE, capacity.ids(Set.of(process.id()))).quantity() == quantity).toList();
-            var attainable = group.getValue().stream().filter(process -> reachable.containsAll(process.inputs().keySet())).toList();
-            // Prefer a recipe chain backed by present raw stock. Undated cargo
-            // selects an attainable alternative but never makes it executable.
-            result.addAll(!backed.isEmpty() ? backed : !attainable.isEmpty() ? attainable : group.getValue());
-        }
-        return result;
     }
     /** Only the finite execution calculation expands recipes into workplaces.
      * Public recipe identities and valuation remain stable. Local stock never
