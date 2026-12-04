@@ -191,7 +191,7 @@ public final class HierarchicalPedestrianSearch {
             long optimisticWork, long destinationProbeWork, int destinationProbeNodes, boolean itineraryReusePending,
             long retainedTopologyBytes, int frontierTileX, int frontierTileZ,
             long frontierCost, long frontierHeuristic, int maximumPortalPenalty, long penalizedPortals, int reverseNodes, int reverseQueued,
-            int forwardExpanded, int reverseExpanded, boolean reverseFrontier) { }
+            int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound) { }
     synchronized Progress progress() {
         String phase = terminal != null ? "TERMINAL:" + terminal.status()
                 : sharedLocal != null ? "LOCAL"
@@ -206,7 +206,8 @@ public final class HierarchicalPedestrianSearch {
                 destinationProbe == null ? 0 : destinationProbe.nodeCount(), itineraryJoin != null, retainedTopologyBytes,
                 frontier == null ? 0 : frontier.node().tile().x(), frontier == null ? 0 : frontier.node().tile().z(),
                 frontier == null ? -1 : frontier.distance(), frontier == null ? -1 : frontier.estimate() - frontier.distance(),
-                maximumPortalPenalty, penalizedPortals, reverseDistance.size(), reverseQueue.size(), forwardExpanded, reverseExpanded, expanding != null && expandingReverse);
+                maximumPortalPenalty, penalizedPortals, reverseDistance.size(), reverseQueue.size(), forwardExpanded, reverseExpanded, expanding != null && expandingReverse,
+                queue.isEmpty() ? -1 : queue.peek().estimate(), reverseQueue.isEmpty() ? -1 : reverseQueue.peek().estimate());
     }
     /** Only an initial pair of bounded local searches may use lightweight retention.
      * Once shared/regional state has been touched, keep the conservative full
@@ -533,8 +534,11 @@ public final class HierarchicalPedestrianSearch {
                 }
                 if (queue.isEmpty() || reverseQueue.isEmpty())
                     return exhaustedFrontier(reverseQueue.isEmpty());
-                expandingReverse = reverseQueue.size() < queue.size()
-                        || reverseQueue.size() == queue.size() && !lastReverse;
+                // Cardinality alone can keep a narrow, expensive frontier
+                // running indefinitely while a cheaper opposite head waits.
+                // Both estimates are lower bounds for the same complete path.
+                expandingReverse = reverseQueue.peek().estimate() < queue.peek().estimate()
+                        || reverseQueue.peek().estimate() == queue.peek().estimate() && !lastReverse;
                 var frontier = expandingReverse ? reverseQueue : queue;
                 var distances = expandingReverse ? reverseDistance : distance;
                 Candidate candidate = frontier.remove(); work++;

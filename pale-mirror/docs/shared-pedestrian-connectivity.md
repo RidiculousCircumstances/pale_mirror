@@ -29,8 +29,10 @@ After the bounded local probes, regional A* prepares two resumable frontiers:
 forward from the source and reverse from every known admissible goal component.
 Reverse expansion reads incoming component arcs and incoming seams; it never
 reverses a drop or an individual's first-edge restriction. Both frontiers share
-one slice, retention limits, compiled images and preparation leases. The smaller
-frontier is served first, with alternating ties. A meeting provides a witness;
+one slice, retention limits, compiled images and preparation leases. The frontier
+with the smaller complete-path lower bound is served first, with alternating ties. Queue cardinality cannot
+keep a narrow expensive frontier ahead of cheaper opposite work. A meeting
+provides a witness;
 the search retains its best cost until a frontier's A* lower bound rules out a
 cheaper regional witness. Refinement still uses the original directed portals.
 This is regional cost selection, not a promise of shortest physical travel.
