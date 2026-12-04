@@ -99,6 +99,40 @@ class PedestrianRegionTopologyTest {
         assertEquals(List.of(from, to), result.route());
         assertEquals(0, overfullReads.get(), "a short proof must not wait for an unrelated crowded column");
     }
+    @Test void aLiveCompiledImageSurvivesStrongEvictionButNotRevisionOrScopeRetirement() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = wideGround(revision); var tile = new PedestrianRegion.Tile(0, 0);
+        var image = new PedestrianRegionCache().topology(geometry, tile, 100_000, () -> true).region();
+        assertNotNull(image); assertTrue(image.compiled());
+        // Force real byte pressure without surveying thousands of unrelated tiles.
+        var cache = new PedestrianRegionTopologyCache(2, 1);
+        var scope = new Object(); var otherScope = new Object(); var baseline = new Object();
+        var key = new PedestrianRegionTopologyCache.Key(scope,
+                new PedestrianRegionCache.RegionalKey(tile, baseline, revision, geometry.bounds()));
+        assertSame(image, cache.lookup(key, 1, () -> true,
+                grant -> new PedestrianRegionCache.Lookup(image, 1, false)).region());
+        assertEquals(0L, cache.diagnostic().get("entries"));
+        assertEquals(0L, cache.diagnostic().get("retainedBytes"));
+        assertSame(image, cache.completed(key), "an active cursor still owns this exact immutable image");
+        assertSame(image, cache.lookup(key, 1, () -> true, grant -> {
+            fail("a live evicted image must not invoke detailed geometry again"); return null;
+        }).region());
+        var changed = new PedestrianRegionTopologyCache.Key(scope,
+                new PedestrianRegionCache.RegionalKey(tile, baseline, new Object(), geometry.bounds()));
+        var rebuilds = new AtomicInteger();
+        assertNull(cache.lookup(changed, 1, () -> true, grant -> {
+            rebuilds.incrementAndGet(); return new PedestrianRegionCache.Lookup(null, 1, false);
+        }).region(), "another local fact basis cannot borrow the old image");
+        assertEquals(1, rebuilds.get());
+        var unrelated = new PedestrianRegionTopologyCache.Key(otherScope, key.region());
+        assertSame(image, cache.lookup(unrelated, 1, () -> true,
+                grant -> new PedestrianRegionCache.Lookup(image, 1, false)).region());
+        cache.forget(scope);
+        assertNull(cache.completed(key), "retirement must revoke weak lookup as well as strong retention");
+        assertSame(image, cache.completed(unrelated));
+        cache.clear(); assertNull(cache.completed(unrelated));
+        assertEquals(0L, cache.diagnostic().get("weakEntries"));
+    }
     @Test void moreLiveProjectionsThanBuilderSlotsAllCompleteWithoutRestartingEachOther() {
         var cache = new PedestrianRegionCache();
         var revision = PedestrianGeometryRevision.initial();

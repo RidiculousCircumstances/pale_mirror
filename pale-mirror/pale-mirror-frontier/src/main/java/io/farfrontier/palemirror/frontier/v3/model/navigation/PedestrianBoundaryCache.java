@@ -37,7 +37,9 @@ final class PedestrianBoundaryCache {
     private final LinkedHashSet<Entry> probation = new LinkedHashSet<>(), reused = new LinkedHashSet<>(), building = new LinkedHashSet<>();
     private int retainedPortals, reusedPortals;
     private long generation, lookups, hits, buildsStarted, buildsCompleted, traversalChecks, certifiedPlanes, evictions;
-    private static final class Entry {
+    private final java.util.concurrent.atomic.LongAdder busy = new java.util.concurrent.atomic.LongAdder();
+    long busyLookups() { return busy.sum(); }
+    private final class Entry {
         final Key key;
         final long generation;
         final ReentrantLock lock = new ReentrantLock();
@@ -49,7 +51,7 @@ final class PedestrianBoundaryCache {
         }
         Advance advance(int budget, BooleanSupplier mayContinue) {
             if (portals != null) return new Advance(portals, 1, 0);
-            if (!lock.tryLock()) return new Advance(null, 1, 0);
+            if (!lock.tryLock()) { busy.increment(); return new Advance(null, 1, 0); }
             try {
                 if (portals != null) return new Advance(portals, 1, 0);
                 var next = build.advance(budget, mayContinue);
@@ -143,6 +145,7 @@ final class PedestrianBoundaryCache {
         if (keys != null) for (var key : List.copyOf(keys)) remove(entries.get(key), Eviction.RETIRED_SCOPE);
     }
     synchronized void clear() {
+        busy.reset();
         generation++; entries.clear(); scopes.clear(); probation.clear(); reused.clear(); building.clear(); retainedPortals = reusedPortals = 0;
         lookups = hits = buildsStarted = buildsCompleted = traversalChecks = certifiedPlanes = evictions = 0;
         evictionReasons.clear();

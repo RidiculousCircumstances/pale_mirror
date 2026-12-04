@@ -10,6 +10,10 @@ directed inter-component arcs into primitive arrays. This image can serve exact
 local refinement as well as regional decisions. `PedestrianRegionGraph` is a
 thin goal-field adapter; it retains no second object map of cells or edges.
 The topology cache's byte accounting includes its travel witnesses and weights.
+A bounded Guava weak-value directory also finds evicted images still held by
+active searches or goal fields. It pins no graph memory, respects the same exact
+keys and scope retirement, and falls back to ordinary preparation after collection.
+Thus strong-cache pressure does not force another copy of a live compiled image.
 
 `PedestrianCompiledGeometry` lets bounded local searches read completed images
 and seams. It never starts a build or waits while reading. A missing image uses
@@ -49,6 +53,9 @@ work or acknowledge activity arrival.
 
 Planning diagnostics retain topology bytes/builds/hits plus compiled refinement,
 local graph/geometry edge reads, actual departure edge reads and connector builds.
+Weak-image hits distinguish surviving-image reuse from a rebuild; separate
+region/topology/boundary/goal-field busy counters expose unsuccessful builder-lock
+acquisitions without treating them as evidence of useful search progress.
 These counters do not drive the simulation. Compare ordinary COLD CPU together
 with completed outcomes and work progress; lower CPU from stopped work is not
 an improvement. HOT handoff and obstruction checks are separate from COLD load.

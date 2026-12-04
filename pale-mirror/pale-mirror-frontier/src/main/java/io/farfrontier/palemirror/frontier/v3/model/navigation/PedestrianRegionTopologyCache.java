@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import java.util.*;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
@@ -13,14 +15,35 @@ final class PedestrianRegionTopologyCache {
     record Key(Object scope, PedestrianRegionCache.RegionalKey region) { }
     private final LinkedHashMap<Key, PedestrianRegion> completed = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>(16, .75f, true);
-    private long retainedBytes, hits, builds, evictions, helpSlices;
-    synchronized PedestrianRegion completed(Key key) { return completed.get(key); }
-    private static final class Entry {
+    // Active search cursors/goal fields may still own an image after strong
+    // eviction. Reuse that exact immutable image without pinning another byte.
+    // Bounded strong keys are removed on collection/retirement, like the
+    // detailed-region cache; a collected value simply takes the normal build path.
+    private final Cache<Key, PedestrianRegion> recentEvictions;
+    private final java.util.concurrent.atomic.LongAdder busyLookups = new java.util.concurrent.atomic.LongAdder();
+    private final int maximumEntries;
+    private final long maximumBytes;
+    private long retainedBytes, hits, builds, evictions, helpSlices, weakHits;
+    PedestrianRegionTopologyCache() { this(MAX_ENTRIES, MAX_BYTES); }
+    PedestrianRegionTopologyCache(int maximumEntries, long maximumBytes) {
+        if (maximumEntries <= 0 || maximumBytes <= 0) throw new IllegalArgumentException("positive topology retention required");
+        this.maximumEntries = maximumEntries; this.maximumBytes = maximumBytes;
+        recentEvictions = CacheBuilder.newBuilder().maximumSize(maximumEntries).weakValues().build();
+    }
+    synchronized PedestrianRegion completed(Key key) {
+        var image = completed.get(key);
+        if (image == null) {
+            image = recentEvictions.getIfPresent(key);
+            if (image != null) weakHits++;
+        }
+        return image;
+    }
+    private final class Entry {
         final ReentrantLock lock = new ReentrantLock();
         final PedestrianRegionTopology.Build build;
         Entry(PedestrianRegion graph) { build = new PedestrianRegionTopology.Build(graph); }
         PedestrianRegionCache.Lookup advance(int budget, BooleanSupplier mayContinue) {
-            if (!lock.tryLock()) return new PedestrianRegionCache.Lookup(null, 1, false);
+            if (!lock.tryLock()) { busyLookups.increment(); return new PedestrianRegionCache.Lookup(null, 1, false); }
             try {
                 int spent = build.advance(budget, mayContinue);
                 return new PedestrianRegionCache.Lookup(build.result(), spent, false);
@@ -33,7 +56,7 @@ final class PedestrianRegionTopologyCache {
         Entry entry;
         Map.Entry<Key, Entry> help;
         synchronized (this) {
-            var summary = completed.get(key);
+            var summary = completed(key);
             if (summary != null) { hits++; return new PedestrianRegionCache.Lookup(summary, 1, false); }
             entry = building.get(key);
             help = entry == null && building.size() >= MAX_BUILDERS ? building.firstEntry() : null;
@@ -48,7 +71,7 @@ final class PedestrianRegionTopologyCache {
                 // Individual first-edge policy is a bounded overlay on a shared
                 // compiled image, not another geometry/adjacency projection.
                 synchronized (this) {
-                    var prior = completed.get(key);
+                    var prior = completed(key);
                     if (prior == null) {
                         completed.put(key, graph.region()); retainedBytes += weight(graph.region()); builds++; trim();
                     }
@@ -57,7 +80,7 @@ final class PedestrianRegionTopologyCache {
             }
             if (spent == budget || !mayContinue.getAsBoolean()) return new PedestrianRegionCache.Lookup(null, spent, false);
             synchronized (this) {
-                var summary = completed.get(key);
+                var summary = completed(key);
                 if (summary != null) { hits++; return new PedestrianRegionCache.Lookup(summary, spent, false); }
                 entry = building.get(key);
                 if (entry == null) {
@@ -93,8 +116,9 @@ final class PedestrianRegionTopologyCache {
     }
     private static long weight(PedestrianRegion region) { return region.routingSummaryBytes() + 128; }
     private void trim() {
-        while (completed.size() > MAX_ENTRIES || retainedBytes > MAX_BYTES) {
+        while (completed.size() > maximumEntries || retainedBytes > maximumBytes) {
             var oldest = completed.pollFirstEntry(); retainedBytes -= weight(oldest.getValue()); evictions++;
+            recentEvictions.put(oldest.getKey(), oldest.getValue());
         }
     }
     synchronized void forget(Object scope) {
@@ -103,10 +127,19 @@ final class PedestrianRegionTopologyCache {
             if (entry.getKey().scope().equals(scope)) { retainedBytes -= weight(entry.getValue()); entries.remove(); }
         }
         building.keySet().removeIf(key -> key.scope().equals(scope));
+        recentEvictions.asMap().keySet().removeIf(key -> key.scope().equals(scope));
     }
-    synchronized void clear() { completed.clear(); building.clear(); retainedBytes = hits = builds = evictions = helpSlices = 0; }
+    synchronized void clear() {
+        completed.clear(); building.clear(); recentEvictions.invalidateAll();
+        retainedBytes = hits = builds = evictions = helpSlices = weakHits = 0; busyLookups.reset();
+    }
     synchronized Map<String, Long> diagnostic() {
-        return Map.of("entries", (long) completed.size(), "builders", (long) building.size(), "retainedBytes", retainedBytes,
-                "hits", hits, "builds", builds, "evictions", evictions, "helpSlices", helpSlices, "maximumBytes", MAX_BYTES);
+        var result = new LinkedHashMap<String, Long>();
+        result.put("entries", (long) completed.size()); result.put("builders", (long) building.size());
+        result.put("retainedBytes", retainedBytes); result.put("hits", hits); result.put("builds", builds);
+        result.put("evictions", evictions); result.put("helpSlices", helpSlices); result.put("maximumBytes", maximumBytes);
+        result.put("weakHits", weakHits); result.put("weakEntries", recentEvictions.size());
+        result.put("topologyBusyLookups", busyLookups.sum());
+        return Map.copyOf(result);
     }
 }

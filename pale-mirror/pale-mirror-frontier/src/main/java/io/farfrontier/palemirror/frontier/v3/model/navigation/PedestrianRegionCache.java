@@ -8,6 +8,7 @@ import com.google.common.cache.CacheBuilder;
 final class PedestrianRegionCache {
     private static final int MAX_REGIONS = 2_048, MAX_SURFACES = MAX_REGIONS * PedestrianRegion.CELLS;
     private static final int MAX_BUILDERS = 64;
+    private final java.util.concurrent.atomic.LongAdder busyLookups = new java.util.concurrent.atomic.LongAdder();
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
@@ -116,7 +117,7 @@ final class PedestrianRegionCache {
         }
         Lookup advance(int budget, java.util.function.BooleanSupplier mayContinue) {
             if (region != null || limited) return new Lookup(region, 1, limited);
-            if (!builderLock.tryLock()) return new Lookup(null, 1, false);
+            if (!builderLock.tryLock()) { busyLookups.increment(); return new Lookup(null, 1, false); }
             try {
                 if (region != null || limited) return new Lookup(region, 1, limited);
                 if (build == null && departureBuild == null) {
@@ -411,6 +412,8 @@ final class PedestrianRegionCache {
             entries += bucket.entries.size(); distinct += bucket.tiles.size(); builders += bucket.builders;
         }
         var compilation = new LinkedHashMap<>(topologies.diagnostic());
+        compilation.put("regionBusyLookups", busyLookups.sum());
+        compilation.put("boundaryBusyLookups", boundaries.busyLookups());
         compilation.put("localGraphEdges", localGraphEdges.sum()); compilation.put("localGeometryEdges", localGeometryEdges.sum());
         compilation.put("localDepartureEdges", localDepartureEdges.sum()); compilation.put("compiledRefinements", compiledRefinements.sum());
         compilation.put("departureBuilds", departureBuilds.sum());
@@ -435,6 +438,7 @@ final class PedestrianRegionCache {
         boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();
+        busyLookups.reset();
         localGraphEdges.reset(); localGeometryEdges.reset(); localDepartureEdges.reset(); compiledRefinements.reset(); departureBuilds.reset();
     }
 }

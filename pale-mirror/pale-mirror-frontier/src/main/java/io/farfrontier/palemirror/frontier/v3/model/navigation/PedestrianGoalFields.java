@@ -20,6 +20,7 @@ final class PedestrianGoalFields {
     private final Map<Scope, WeakReference<Entry>> seeds = new LinkedHashMap<>();
     private final Map<Demand, SurfaceAnchor> seen = new LinkedHashMap<>(16, .75f, true);
     private int nodes;
+    private final AtomicLong busy = new AtomicLong();
     private final AtomicLong hits = new AtomicLong(), builds = new AtomicLong(), repairs = new AtomicLong(), reused = new AtomicLong(), updates = new AtomicLong(), work = new AtomicLong();
     final class Entry {
         private final PedestrianRegion region;
@@ -67,7 +68,7 @@ final class PedestrianGoalFields {
         Cursor(Entry entry, SurfaceAnchor from) { this.entry = entry; origin = at = from; }
         int advance(int budget, BooleanSupplier mayContinue) {
             if (budget <= 0 || result != null || !mayContinue.getAsBoolean()) return 0;
-            if (!entry.lock.tryLock()) return 1;
+            if (!entry.lock.tryLock()) { busy.incrementAndGet(); return 1; }
             try {
                 entry.initialize();
                 int spent = entry.field.advanceUntil(origin, budget, mayContinue); work.addAndGet(spent);
@@ -131,10 +132,11 @@ final class PedestrianGoalFields {
         return null;
     }
     synchronized Map<String, Long> diagnostic() {
-        return Map.of("sharedHits", hits.get(), "builds", builds.get(), "repairs", repairs.get(),
+        return Map.of("busyLookups", busy.get(), "sharedHits", hits.get(), "builds", builds.get(), "repairs", repairs.get(),
                 "seededLabels", reused.get(), "updates", updates.get(), "work", work.get(), "fields", (long) fields.size(), "nodes", (long) nodes);
     }
     synchronized void clear() {
+        busy.set(0);
         fields.clear(); seeds.clear(); seen.clear(); nodes = 0;
         hits.set(0); builds.set(0); repairs.set(0); reused.set(0); updates.set(0); work.set(0);
     }
