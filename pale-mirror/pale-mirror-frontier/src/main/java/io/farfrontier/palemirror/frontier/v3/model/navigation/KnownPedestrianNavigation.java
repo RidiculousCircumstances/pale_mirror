@@ -67,6 +67,9 @@ public final class KnownPedestrianNavigation {
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
                 return cells == null ? read(position) : cells.cell(position);
             }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(int x, int y, int z) {
+                return cells == null ? read(new BlockPosition(x, y, z)) : cells.cell(x, y, z);
+            }
             private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();
                 var observed = surveyed.collisionAt(position);

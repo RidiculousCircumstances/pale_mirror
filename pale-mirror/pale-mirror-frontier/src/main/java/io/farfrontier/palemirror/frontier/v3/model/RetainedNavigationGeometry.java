@@ -14,6 +14,18 @@ final class RetainedNavigationGeometry {
         Map<NavigationBlockState, NavigationObservation> priorDefinitions = Map.of();
         Projection projected = new Projection(RegionalBlockMap.copyOf(Map.of()), ImmutableRegionMap.copyOf(Map.of()));
         final Set<Region> contextualRegions = new HashSet<>();
+        final Map<Region, Set<NavigationBlockState>> sourceTypes = new HashMap<>();
+        final com.google.common.collect.SetMultimap<NavigationBlockState, Region> typeRegions =
+                com.google.common.collect.HashMultimap.create();
+
+        void indexTypes(Region region, Collection<NavigationBlockState> blocks) {
+            var types = new HashSet<>(blocks);
+            var prior = sourceTypes.getOrDefault(region, Set.of());
+            if (types.equals(prior)) return;
+            for (var block : prior) if (!types.contains(block)) typeRegions.remove(block, region);
+            for (var block : types) if (!prior.contains(block)) typeRegions.put(block, region);
+            if (types.isEmpty()) sourceTypes.remove(region); else sourceTypes.put(region, Set.copyOf(types));
+        }
     }
     private static final ThreadLocal<Working> CURRENT = ThreadLocal.withInitial(Working::new);
     private RetainedNavigationGeometry() { }
@@ -113,15 +125,21 @@ final class RetainedNavigationGeometry {
             if (observed.in(region).values().stream().anyMatch(value -> !value.dependencies().isEmpty())) contextualRegions.add(region);
             else contextualRegions.remove(region);
         }
-        changed.addAll(sources.changesFrom(priorSources));
+        var changedSources = sources.changesFrom(priorSources);
+        for (var region : changedSources) working.indexTypes(region, sources.in(region).values());
+        changed.addAll(changedSources);
         // Contextual shapes can read a neighbouring region. Recompute only this
         // bounded halo; captured neighbour identities also validate after recovery.
         for (var region : Set.copyOf(changed)) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
             if (contextualRegions.contains(new Region(region.x() + dx, region.z() + dz)))
                 changed.add(new Region(region.x() + dx, region.z() + dz));
-        if (priorDefinitions != observations.definitions() && !priorDefinitions.equals(observations.definitions())) {
-            changed.addAll(sources.regions()); changed.addAll(priorSources.regions());
-        }
+        // A newly observed block type elsewhere cannot invalidate every retained
+        // building. Compare complete definitions only for types actually used
+        // by current sources; explicit unknown and absent definitions differ.
+        if (priorDefinitions != observations.definitions()) working.typeRegions.asMap().forEach((block, regions) -> {
+            if (!Objects.equals(priorDefinitions.get(block), observations.definitions().get(block)))
+                changed.addAll(regions);
+        });
         if (changed.isEmpty()) {
             // Equal facts still acknowledge the complete current input basis;
             // otherwise later reads repeatedly compare an older immutable image.

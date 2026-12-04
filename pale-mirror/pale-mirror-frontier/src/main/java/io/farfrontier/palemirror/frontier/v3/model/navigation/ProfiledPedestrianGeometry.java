@@ -47,13 +47,18 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         this.terrain = Objects.requireNonNull(terrain); this.profile = Objects.requireNonNull(profile);
         this.poseOffsets = NavigationBodyGeometry.poseOffsets(profile);
         this.transitCollisions = terrain.collisions().map(source -> profile.operatesPassages() ? new NavigationCollisionView() {
-            public Optional<NavigationCell> cell(BlockPosition position) { return source.cell(position).map(NavigationCell::passageTransit); }
+            public Optional<NavigationCell> cell(BlockPosition position) { return transitCell(source.cell(position)); }
+            public Optional<NavigationCell> cell(int x, int y, int z) { return transitCell(source.cell(x, y, z)); }
             public boolean detailedAt(int x, int z) { return source.detailedAt(x, z); }
         } : source);
         this.occupied = Objects.requireNonNull(occupied); this.version = new Version(terrain.version(), profile);
         // Regional expansion/hash depends only on immutable terrain + explicit body
         // profile, not the query, actor or live collision predicate.
         this.revision = terrain.regionalRevision().map(source -> source.profiled(profile));
+    }
+    private static Optional<NavigationCell> transitCell(Optional<NavigationCell> cell) {
+        return cell.isPresent() && cell.orElseThrow().passageShape().isPresent()
+                ? Optional.of(cell.orElseThrow().passageTransit()) : cell;
     }
     @Override public Object version() { return version; }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
@@ -121,11 +126,14 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         }
         var source = collisions().orElseThrow();
         boolean[] passageSensitive = {false};
-        NavigationCollisionView read = position -> {
-            var cell = source.cell(position);
-            if (profile.operatesPassages() && cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
-                passageSensitive[0] = true;
-            return transit && profile.operatesPassages() ? cell.map(NavigationCell::passageTransit) : cell;
+        NavigationCollisionView read = new NavigationCollisionView() {
+            @Override public Optional<NavigationCell> cell(BlockPosition position) { return observe(source.cell(position)); }
+            @Override public Optional<NavigationCell> cell(int x, int y, int z) { return observe(source.cell(x, y, z)); }
+            private Optional<NavigationCell> observe(Optional<NavigationCell> cell) {
+                if (profile.operatesPassages() && cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
+                    passageSensitive[0] = true;
+                return transit && profile.operatesPassages() ? transitCell(cell) : cell;
+            }
         };
         var answer = NavigationBodyGeometry.clearance(read, profile, x, feetY, z);
         synchronized (standingClearance) {

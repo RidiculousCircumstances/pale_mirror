@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import java.util.*;
@@ -251,6 +252,33 @@ class NavigationShapeIntegrationTest {
         assertSame(owner, RetainedNavigationGeometry.facts(partial, Map.of()), "background input cannot force the owner to rebuild unchanged facts");
         assertEquals(Optional.of(SLAB), owner.get(point));
         assertEquals(Optional.of(NavigationCell.SOLID), RetainedNavigationGeometry.facts(full, Map.of()).get(point));
+    }
+    @Test void retainedDefinitionChangesTrackExactStatesAndForgetRemovedSources() {
+        var left = new BlockPosition(-1, 64, -1); var right = new BlockPosition(32, 64, 0);
+        var lower = new NavigationBlockState("minecraft:oak_slab", Map.of("type", "bottom"));
+        var upper = new NavigationBlockState("minecraft:oak_slab", Map.of("type", "top"));
+        var unknown = NavigationObservation.unavailable(NavigationObservation.Kind.POSITION_REQUIRED);
+        var lowerCell = new NavigationCell(SLAB.shape(), true, Optional.of(lower));
+        var upperCell = new NavigationCell(SLAB.shape(), true, Optional.of(upper));
+        var lowerDefinition = NavigationObservation.known(lowerCell);
+        var upperDefinition = NavigationObservation.known(upperCell);
+        var sources = RegionalBlockMap.copyOf(Map.of(left, lower, right, upper));
+        var before = new NavigationGeometryState(0, Map.of(), Map.of(lower, lowerDefinition, upper, upperDefinition));
+        var original = RetainedNavigationGeometry.facts(before, sources);
+        var changed = new NavigationGeometryState(1, Map.of(), Map.of(lower, unknown, upper, upperDefinition));
+        var result = RetainedNavigationGeometry.facts(changed, sources);
+        assertEquals(Optional.empty(), result.get(left));
+        assertEquals(Optional.of(upperCell), result.get(right));
+        assertSame(original.in(Region.at(right)), result.in(Region.at(right)));
+        assertEquals(Optional.of(lowerCell), original.get(left), "published facts remain immutable");
+        var removed = sources.replace(Map.of(Region.at(left), Map.of()));
+        var withoutLeft = RetainedNavigationGeometry.facts(changed, removed);
+        assertNull(withoutLeft.get(left));
+        assertSame(withoutLeft, RetainedNavigationGeometry.facts(before, removed), "a removed source no longer depends on its old definition");
+        var restored = RetainedNavigationGeometry.facts(before, sources);
+        assertEquals(Optional.of(lowerCell), restored.get(left), "an out-of-order snapshot must rebuild the right dependencies");
+        var absent = new NavigationGeometryState(2, Map.of(), Map.of(upper, upperDefinition));
+        assertNull(RetainedNavigationGeometry.facts(absent, sources).get(left), "an absent definition differs from explicit unknown");
     }
     @Test void typedUnknownAndNeighbourDependenciesSurviveCodecAndColdChangesInvalidateCapturedShapes() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:context-shape"), 41));

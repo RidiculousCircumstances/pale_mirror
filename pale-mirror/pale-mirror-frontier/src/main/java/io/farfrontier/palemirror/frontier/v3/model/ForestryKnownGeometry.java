@@ -65,6 +65,8 @@ final class ForestryKnownGeometry implements KnownSpatialGeometry.Provider {
         }
         private Image image(ForestRegion region) {
             if (!plan.mayTouch(region) && !dynamicCoverage.containsRegion(region.x(), region.z())) return EMPTY;
+            var retained = images.getIfPresent(region);
+            if (retained != null) return retained;
             return images.get(region, () -> {
                 var cells = new HashMap<BlockPosition, Cell>();
                 plan.blocksIn(region).forEach((position, block) -> cells.put(position, new Cell(new NavigationCell(NavigationShape.FULL, true,

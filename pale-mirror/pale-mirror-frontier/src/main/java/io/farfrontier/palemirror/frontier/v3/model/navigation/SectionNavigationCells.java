@@ -60,7 +60,11 @@ final class SectionNavigationCells {
     }
 
     Optional<NavigationCell> cell(BlockPosition position) {
-        int x = position.x() >> 4, y = position.y() >> 4, z = position.z() >> 4;
+        return cell(position.x(), position.y(), position.z());
+    }
+
+    Optional<NavigationCell> cell(int blockX, int blockY, int blockZ) {
+        int x = blockX >> 4, y = blockY >> 4, z = blockZ >> 4;
         var recent = RECENT.get();
         var section = recent.find(view, x, y, z);
         if (section == null) {
@@ -68,13 +72,13 @@ final class SectionNavigationCells {
             section = SECTIONS.get(address, () -> new Section(address));
             recent.remember(section);
         }
-        int offset = ((position.y() & 15) << 8) | ((position.z() & 15) << 4) | (position.x() & 15);
+        int offset = ((blockY & 15) << 8) | ((blockZ & 15) << 4) | (blockX & 15);
         var value = section.cells.get(offset);
         if (value != null) return value;
 
         // Concurrent misses read the same immutable source. A detached
         // section may finish independently after eviction.
-        value = load.apply(position);
+        value = load.apply(new BlockPosition(blockX, blockY, blockZ));
         section.cells.set(offset, value);
         return value;
     }

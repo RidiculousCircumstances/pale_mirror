@@ -146,7 +146,7 @@ public final class NavigationBodyGeometry {
         // Buried supports normally fail in this first body cell; do not scan
         // dozens of neighbours before rediscovering that same obstruction.
         int firstX = floor(x), firstY = floor(feetY), firstZ = floor(z);
-        var first = view.cell(new BlockPosition(firstX, firstY, firstZ));
+        var first = view.cell(firstX, firstY, firstZ);
         if (first.isPresent() && overlaps(first.orElseThrow(), x - half - firstX, feetY - firstY,
                 z - half - firstZ, x + half - firstX, top - firstY, z + half - firstZ))
             return Clearance.BLOCKED;
@@ -156,7 +156,7 @@ public final class NavigationBodyGeometry {
             for (int bz = floor(z - half) - 1; bz <= floor(z + half - 1e-7) + 1; bz++)
                 for (int by = floor(feetY) - 1; by <= floor(top - 1e-7) + 1; by++) {
                     var cell = bx == firstX && by == firstY && bz == firstZ
-                            ? first : view.cell(new BlockPosition(bx, by, bz));
+                            ? first : view.cell(bx, by, bz);
                     if (cell.isEmpty()) { unknown = true; continue; }
                     if (overlaps(cell.orElseThrow(), x - half - bx, feetY - by, z - half - bz,
                             x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
@@ -212,7 +212,7 @@ public final class NavigationBodyGeometry {
         for (int x = floor(minX) - 1; x <= floor(maxX - 1e-7) + 1; x++)
             for (int z = floor(minZ) - 1; z <= floor(maxZ - 1e-7) + 1; z++)
                 for (int y = floor(minY) - 1; y <= floor(maxY - 1e-7) + 1; y++) {
-                    var cell = view.cell(new BlockPosition(x, y, z));
+                    var cell = view.cell(x, y, z);
                     if (cell.isEmpty()) return false;
                     var value = cell.orElseThrow();
                     if (!value.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(
