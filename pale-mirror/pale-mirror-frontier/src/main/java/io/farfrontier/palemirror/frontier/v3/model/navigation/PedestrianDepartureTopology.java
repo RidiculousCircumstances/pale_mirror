@@ -13,7 +13,8 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
     private final int originIndex, size;
     private final boolean available;
     private final int[] firstEdges, components;
-    private int[][] transitions;
+    private int[][] transitions, incomingTransitions;
+    private int[] boundaryMasks;
     private PedestrianDepartureTopology(PedestrianRegion base, SurfaceAnchor origin, boolean available, int[] firstEdges) {
         this.base = base; this.origin = origin; this.available = available; this.firstEdges = firstEdges;
         int existing = base.topologyIndex(origin);
@@ -26,6 +27,7 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
     public int index(SurfaceAnchor at) { return at.equals(origin) ? available ? originIndex : -1 : base.topologyIndex(at); }
     public int component(int index) { return components[index]; }
     public int componentCount() { return transitions.length; }
+    public int boundaryMask(int component) { return boundaryMasks[component]; }
     private static List<Integer> without(List<Integer> source, int excluded, int extra) {
         int found = source.indexOf(excluded);
         int count = source.size() - (found >= 0 ? 1 : 0) + (extra >= 0 ? 1 : 0);
@@ -59,7 +61,12 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
         return List.copyOf(filtered);
     }
     public List<PedestrianRegion.Transition> transitions(int component) {
-        var links = transitions[component];
+        return transitionView(transitions[component]);
+    }
+    public List<PedestrianRegion.Transition> incomingTransitions(int component) {
+        return transitionView(incomingTransitions[component]);
+    }
+    private static List<PedestrianRegion.Transition> transitionView(int[] links) {
         if (links == null) return List.of();
         return new AbstractList<>() {
             public int size() { return links.length; }
@@ -70,8 +77,10 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
         };
     }
     long retainedBytes() {
-        long bytes = base.routingSummaryBytes() + 4L * (firstEdges.length + components.length) + 16L * transitions.length + 256;
+        long bytes = base.routingSummaryBytes() + 4L * (firstEdges.length + components.length + boundaryMasks.length) + 16L * transitions.length + 256;
         for (var links : transitions) if (links != null) bytes += 16L + 4L * links.length;
+        bytes += 16L * incomingTransitions.length;
+        for (var links : incomingTransitions) if (links != null) bytes += 16L + 4L * links.length;
         return bytes;
     }
 
@@ -84,7 +93,7 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
         private PedestrianDepartureTopology topology;
         private final List<Integer> firstEdges = new ArrayList<>();
         private final Map<Integer, Integer> ids = new HashMap<>();
-        private List<Integer>[] componentLinks;
+        private List<Integer>[] componentLinks, componentIncomingLinks;
         private int[] parents, penalties;
         private List<SurfaceAnchor> column;
         private boolean limited, available;
@@ -139,27 +148,41 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
                     if (topology.outgoing(next).contains(cursor)) parents[root(next)] = root(cursor);
                 } else if (phase == 4) {
                     if (cursor == parents.length) {
-                        topology.transitions = new int[ids.size()][];
-                        componentLinks = (List<Integer>[]) new List<?>[ids.size()]; cursor = edge = 0; phase = 5; continue;
+                        topology.transitions = new int[ids.size()][]; topology.incomingTransitions = new int[ids.size()][];
+                        topology.boundaryMasks = new int[ids.size()];
+                        componentLinks = (List<Integer>[]) new List<?>[ids.size()];
+                        componentIncomingLinks = (List<Integer>[]) new List<?>[ids.size()]; cursor = edge = 0; phase = 5; continue;
                     }
                     if (available || cursor != topology.originIndex)
                         topology.components[cursor] = ids.computeIfAbsent(root(cursor), ignored -> ids.size());
                     cursor++;
                 } else if (phase == 5) {
                     if (cursor == parents.length) { cursor = edge = 0; phase = 6; continue; }
+                    if (edge == 0 && topology.components[cursor] >= 0)
+                        topology.boundaryMasks[topology.components[cursor]] |= PedestrianRegion.boundaryMask(base.tile, topology.surface(cursor));
                     var outgoing = topology.outgoing(cursor);
                     if (edge == outgoing.size()) { cursor++; edge = 0; continue; }
                     int next = outgoing.get(edge++), component = topology.components[cursor];
                     if (topology.components[next] != component) {
                         if (componentLinks[component] == null) componentLinks[component] = new ArrayList<>();
                         componentLinks[component].add((cursor << 16) | next);
+                        int targetComponent = topology.components[next];
+                        if (componentIncomingLinks[targetComponent] == null) componentIncomingLinks[targetComponent] = new ArrayList<>();
+                        componentIncomingLinks[targetComponent].add((cursor << 16) | next);
                     }
                 } else if (phase == 6) {
-                    if (cursor == componentLinks.length) { phase = 7; continue; }
+                    if (cursor == componentLinks.length) { cursor = edge = 0; phase = 7; continue; }
                     var links = componentLinks[cursor];
                     if (links == null) { cursor++; continue; }
                     if (topology.transitions[cursor] == null) topology.transitions[cursor] = new int[links.size()];
                     if (edge < links.size()) topology.transitions[cursor][edge] = links.get(edge++);
+                    else { cursor++; edge = 0; }
+                } else if (phase == 7) {
+                    if (cursor == componentIncomingLinks.length) { phase = 8; continue; }
+                    var links = componentIncomingLinks[cursor];
+                    if (links == null) { cursor++; continue; }
+                    if (topology.incomingTransitions[cursor] == null) topology.incomingTransitions[cursor] = new int[links.size()];
+                    if (edge < links.size()) topology.incomingTransitions[cursor][edge] = links.get(edge++);
                     else { cursor++; edge = 0; }
                 } else {
                     var missing = geometry.clearanceKnown(origin) && geometry.knowsSupport(origin) ? Set.<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>of()

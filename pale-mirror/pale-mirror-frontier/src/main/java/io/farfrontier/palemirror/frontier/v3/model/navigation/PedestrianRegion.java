@@ -33,6 +33,8 @@ final class PedestrianRegion {
         List<Integer> outgoing(int index);
         default List<Integer> incoming(int index) { return null; }
         default List<Transition> transitions(int component) { return null; }
+        default List<Transition> incomingTransitions(int component) { return null; }
+        default int boundaryMask(int component) { return 15; }
         List<SurfaceAnchor> surfaces(int x, int z);
     }
     /** Constructed only from the provider's positive clear-plane certificate. */
@@ -51,6 +53,7 @@ final class PedestrianRegion {
         public List<Integer> outgoing(int index) { return flatOutgoing(index); }
         public List<Integer> incoming(int index) { return flatOutgoing(index); }
         public List<Transition> transitions(int component) { return List.of(); }
+        public List<Transition> incomingTransitions(int component) { return List.of(); }
         public List<SurfaceAnchor> surfaces(int x, int z) { return List.of(surface(z * SIDE + x)); }
     }
     private static final class Layered implements Topology {
@@ -136,7 +139,13 @@ final class PedestrianRegion {
     List<Integer> outgoing(int index) { return topology.outgoing(index); }
     List<Integer> incoming(int index) { return topology.incoming(index); }
     record Transition(int from, int to) { }
+    int boundaryMask(int component) { return topology.boundaryMask(component); }
+    static int boundaryMask(Tile tile, SurfaceAnchor point) {
+        int x = point.x() - tile.x() * SIDE, z = point.z() - tile.z() * SIDE;
+        return (x == SIDE - 1 ? 1 : 0) | (z == 0 ? 2 : 0) | (x == 0 ? 4 : 0) | (z == SIDE - 1 ? 8 : 0);
+    }
     List<Transition> transitions(int component) { return topology.transitions(component); }
+    List<Transition> incomingTransitions(int component) { return topology.incomingTransitions(component); }
     int cost(int from, int to) { return 1 + (penalties.length == 0 ? 0 : penalties[to]); }
     boolean unitCosts() { return unitCosts; }
     int component(SurfaceAnchor surface) { int index = topology.index(surface); return index < 0 ? -1 : topology.component(index); }

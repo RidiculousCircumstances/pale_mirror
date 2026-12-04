@@ -10,6 +10,7 @@ final class PedestrianRegionCache {
     private static final int MAX_BUILDERS = 64;
     private final java.util.concurrent.atomic.LongAdder busyLookups = new java.util.concurrent.atomic.LongAdder();
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
+    final PedestrianReachability reachability = new PedestrianReachability();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
     private final java.util.concurrent.atomic.LongAdder localGraphEdges = new java.util.concurrent.atomic.LongAdder();
@@ -263,7 +264,7 @@ final class PedestrianRegionCache {
     private synchronized Bucket<RegionalKey> regionalScope(PedestrianGeometryRevision revision) {
         if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope())) {
             var retired = scoped.keySet().iterator().next();
-            forget(scoped.remove(retired)); topologies.forget(retired);
+            forget(scoped.remove(retired)); topologies.forget(retired); reachability.forget(retired);
         }
         return scoped.computeIfAbsent(revision.geometryScope(), ignored -> new Bucket<>());
     }
@@ -412,6 +413,7 @@ final class PedestrianRegionCache {
             entries += bucket.entries.size(); distinct += bucket.tiles.size(); builders += bucket.builders;
         }
         var compilation = new LinkedHashMap<>(topologies.diagnostic());
+        compilation.putAll(reachability.diagnostic());
         compilation.put("regionBusyLookups", busyLookups.sum());
         compilation.put("boundaryBusyLookups", boundaries.busyLookups());
         compilation.put("localGraphEdges", localGraphEdges.sum()); compilation.put("localGeometryEdges", localGeometryEdges.sum());
@@ -435,7 +437,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
-        boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
+        boundaries.clear(); reachability.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();
         busyLookups.reset();

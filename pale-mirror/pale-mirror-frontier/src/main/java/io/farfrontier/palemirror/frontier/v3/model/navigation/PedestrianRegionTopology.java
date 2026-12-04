@@ -9,21 +9,23 @@ import java.util.function.BooleanSupplier;
 final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     private final PedestrianRegion.Tile tile;
     private final byte[] cells;
-    private final int[] heights;
+    private final int[] heights, boundaryMasks;
     private final short[] components, columnOffsets, columnIndices, edgeOffsets, edges, incomingOffsets, incoming;
-    private final int[][] transitions;
+    private final int[][] transitions, incomingTransitions;
     private PedestrianRegionTopology(Build source) {
         tile = source.source.tile; cells = source.cells; heights = source.heights;
         components = source.transitions.length <= 1 ? new short[0] : source.components;
         columnOffsets = source.columnOffsets; columnIndices = source.columnIndices; edgeOffsets = source.edgeOffsets;
         edges = source.edges; incomingOffsets = source.incomingOffsets; incoming = source.incoming;
-        transitions = source.transitions;
+        transitions = source.transitions; incomingTransitions = source.incomingTransitions; boundaryMasks = source.boundaryMasks;
     }
     long retainedBytes() {
-        long bytes = cells.length + 4L * heights.length + 2L * (components.length + columnOffsets.length
+        long bytes = cells.length + 4L * (heights.length + boundaryMasks.length) + 2L * (components.length + columnOffsets.length
                 + columnIndices.length + edgeOffsets.length + edges.length + incomingOffsets.length + incoming.length)
                 + 16L * transitions.length;
         for (var links : transitions) if (links != null) bytes += 16L + 4L * links.length;
+        bytes += 16L * incomingTransitions.length;
+        for (var links : incomingTransitions) if (links != null) bytes += 16L + 4L * links.length;
         return bytes;
     }
     public int size() { return heights.length; }
@@ -45,6 +47,7 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     private static int unsigned(short value) { return Short.toUnsignedInt(value); }
     public int component(int index) { return components.length == 0 ? 0 : unsigned(components[index]); }
     public int componentCount() { return transitions.length; }
+    public int boundaryMask(int component) { return boundaryMasks[component]; }
     private static List<Integer> slice(short[] values, short[] offsets, int index) {
         int begin = unsigned(offsets[index]), end = unsigned(offsets[index + 1]);
         if (begin == end) return List.of();
@@ -56,7 +59,12 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     public List<Integer> outgoing(int index) { return slice(edges, edgeOffsets, index); }
     public List<Integer> incoming(int index) { return slice(incoming, incomingOffsets, index); }
     public List<PedestrianRegion.Transition> transitions(int component) {
-        var links = transitions[component];
+        return transitionView(transitions[component]);
+    }
+    public List<PedestrianRegion.Transition> incomingTransitions(int component) {
+        return transitionView(incomingTransitions[component]);
+    }
+    private static List<PedestrianRegion.Transition> transitionView(int[] links) {
         if (links == null) return List.of();
         return new AbstractList<>() {
             public int size() { return links.length; }
@@ -80,11 +88,11 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     static final class Build {
         private PedestrianRegion source;
         private final byte[] cells;
-        private final int[] heights, incomingCounts;
+        private final int[] heights, incomingCounts, boundaryMasks;
         private final short[] components, columnOffsets, columnIndices, edgeOffsets, incomingOffsets;
         private final ArrayList<Integer> links = new ArrayList<>();
-        private final List<Integer>[] componentLinks;
-        private final int[][] transitions;
+        private final List<Integer>[] componentLinks, componentIncomingLinks;
+        private final int[][] transitions, incomingTransitions;
         private int phase, cursor, edge, column, level, written, incomingCount;
         private List<SurfaceAnchor> levels;
         private short[] edges, incoming;
@@ -96,6 +104,8 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
             columnOffsets = new short[PedestrianRegion.CELLS + 1]; columnIndices = new short[count]; edgeOffsets = new short[count + 1];
             incomingOffsets = new short[count + 1]; incomingCounts = new int[count];
             componentLinks = (List<Integer>[]) new List<?>[source.componentCount()]; transitions = new int[componentLinks.length][];
+            componentIncomingLinks = (List<Integer>[]) new List<?>[componentLinks.length]; incomingTransitions = new int[componentLinks.length][];
+            boundaryMasks = new int[componentLinks.length];
         }
         int advance(int budget, BooleanSupplier mayContinue) {
             int work = 0;
@@ -106,7 +116,8 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
                     var point = source.surface(cursor);
                     cells[cursor] = (byte) ((point.z() - source.tile.z() * PedestrianRegion.SIDE) * PedestrianRegion.SIDE
                             + point.x() - source.tile.x() * PedestrianRegion.SIDE);
-                    heights[cursor] = point.y(); components[cursor] = (short) source.component(point); cursor++;
+                    heights[cursor] = point.y(); components[cursor] = (short) source.component(point);
+                    boundaryMasks[unsigned(components[cursor])] |= PedestrianRegion.boundaryMask(source.tile, point); cursor++;
                 } else if (phase == 1) {
                     if (cursor == cells.length) { edgeOffsets[cursor] = (short) links.size(); phase = 2; continue; }
                     if (edge == 0) edgeOffsets[cursor] = (short) links.size();
@@ -117,6 +128,9 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
                         int component = unsigned(components[cursor]);
                         if (componentLinks[component] == null) componentLinks[component] = new ArrayList<>();
                         componentLinks[component].add((cursor << 16) | next);
+                        int targetComponent = unsigned(components[next]);
+                        if (componentIncomingLinks[targetComponent] == null) componentIncomingLinks[targetComponent] = new ArrayList<>();
+                        componentIncomingLinks[targetComponent].add((cursor << 16) | next);
                     }
                 } else if (phase == 2) {
                     if (column == PedestrianRegion.CELLS) {
@@ -147,11 +161,18 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
                     int target = unsigned(edges[unsigned(edgeOffsets[cursor]) + edge++]);
                     incoming[incomingCounts[target]++] = (short) cursor;
                 } else if (phase == 6) {
-                    if (cursor == transitions.length) { phase = 7; continue; }
+                    if (cursor == transitions.length) { cursor = edge = 0; phase = 7; continue; }
                     var outgoing = componentLinks[cursor];
                     if (outgoing == null) { cursor++; continue; }
                     if (transitions[cursor] == null) transitions[cursor] = new int[outgoing.size()];
                     if (edge < outgoing.size()) transitions[cursor][edge] = outgoing.get(edge++);
+                    else { cursor++; edge = 0; }
+                } else if (phase == 7) {
+                    if (cursor == incomingTransitions.length) { phase = 8; continue; }
+                    var links = componentIncomingLinks[cursor];
+                    if (links == null) { cursor++; continue; }
+                    if (incomingTransitions[cursor] == null) incomingTransitions[cursor] = new int[links.size()];
+                    if (edge < links.size()) incomingTransitions[cursor][edge] = links.get(edge++);
                     else { cursor++; edge = 0; }
                 } else {
                     result = source.routingSummary(new PedestrianRegionTopology(this)); source = null; levels = null;

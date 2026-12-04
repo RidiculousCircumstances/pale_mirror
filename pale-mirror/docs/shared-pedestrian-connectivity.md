@@ -23,6 +23,40 @@ Warm interchangeable local contacts use one reverse goal field. Economic
 estimates count the path chosen on this same graph, including internal detours;
 they are not promises of optimality, inventory capacity or arrival.
 
+## Directed regional reachability
+
+After the bounded local probes, regional A* prepares two resumable frontiers:
+forward from the source and reverse from every known admissible goal component.
+Reverse expansion reads incoming component arcs and incoming seams; it never
+reverses a drop or an individual's first-edge restriction. Both frontiers share
+one slice, retention limits, compiled images and preparation leases. The smaller
+frontier is served first, with alternating ties. A meeting provides a witness;
+the search retains its best cost until a frontier's A* lower bound rules out a
+cheaper regional witness. Refinement still uses the original directed portals.
+This is regional cost selection, not a promise of shortest physical travel.
+
+Compiled components retain a four-bit border-contact mask. A component that
+never reaches a given border cannot cross it in either direction, so its neighbor
+interior is not prepared. Unknown cells still prohibit a closed proof. An
+uncertified/uncompiled image conservatively checks the ordinary neighboring graph.
+
+An exhausted, fully known forward set cannot be left; an exhausted, fully known
+reverse set cannot be entered from outside. `PedestrianReachability` shares these
+closure proofs across compatible requests, using exact regional component IDs,
+body/access geometry scope, bounds and local revision facts. Its dependencies
+include tested neighboring borders even where no portal existed. Changes to a
+passage invalidate the affected proof; unrelated world edits do not clear every
+region or recompute connectivity. Different sets alone never prove disconnection.
+The index is bounded by proof count, total members and total dependency facts.
+A directed closed set is sufficient here; no whole-world SCC rebuild is required.
+Positive reuse continues through the shared itinerary cache.
+
+Each frontier has its own knowledge footprint. Unknown geometry on the opposite
+side cannot invalidate a proven closure. Unknown geometry on the exhausted side,
+or an unobserved alternative goal, returns an addressed knowledge dependency,
+not a cached refusal. Cancellation discards the same search cursor; a temporary
+builder wait or a partially published expansion cannot masquerade as exhaustion.
+
 ## Shared preparation waits
 
 Regions, topology projection, seams and goal fields use `SharedPreparationLease`
@@ -74,6 +108,6 @@ local graph/geometry edge reads, actual departure edge reads and connector build
 Weak-image hits distinguish surviving-image reuse from a rebuild; separate
 region/topology/boundary/goal-field busy counters expose unsuccessful builder-lock
 acquisitions without treating them as evidence of useful search progress.
-These counters do not drive the simulation. Compare ordinary COLD CPU together
+Directional expansion/queue counts and shared closure hits/member/fact counts distinguish graph search from reused connectivity. These counters do not drive the simulation. Compare ordinary COLD CPU together
 with completed outcomes and work progress; lower CPU from stopped work is not
 an improvement. HOT handoff and obstruction checks are separate from COLD load.
