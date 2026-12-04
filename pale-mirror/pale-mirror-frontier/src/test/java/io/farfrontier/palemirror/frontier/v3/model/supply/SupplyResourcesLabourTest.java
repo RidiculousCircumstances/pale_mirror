@@ -15,7 +15,7 @@ class SupplyResourcesLabourTest {
         var process = visits(550);
         var peer = new SupplyPlanner.Process("peer", "stone", 1, Map.of(), 0, Map.of(), 0,
                 100, 1, 100, 100, Map.of("worker", 550L));
-        var resources = new SupplyResources(Map.of(), List.of(process, peer), Map.of(), Map.of());
+        var resources = new SupplyResources(Map.of(), List.of(process, peer), Map.of(), Map.of(), Map.of());
         resources.allocateLabour(process, 5, 0);
         assertEquals(5, resources.labourBatches(process, 5));
         resources.allocateLabour(process, 5, 5);
@@ -23,7 +23,7 @@ class SupplyResourcesLabourTest {
     }
     @Test void theRestOfAnAlreadyPaidVisitNeedsNoAdditionalWorkerTime() {
         var process = visits(100);
-        var resources = new SupplyResources(Map.of(), List.of(process), Map.of(), Map.of());
+        var resources = new SupplyResources(Map.of(), List.of(process), Map.of(), Map.of(), Map.of());
         resources.allocateLabour(process, 1, 0);
         assertEquals(4, resources.labourBatches(process, 1));
         resources.allocateLabour(process, 4, 1);

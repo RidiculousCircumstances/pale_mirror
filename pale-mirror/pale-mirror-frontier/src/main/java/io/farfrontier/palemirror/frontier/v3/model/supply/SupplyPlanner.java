@@ -279,9 +279,17 @@ public final class SupplyPlanner {
         }
     }
     /** Ephemeral dependency advice from the same source-selection pass, never another durable plan. */
-    public record Assessment(Plan plan, List<Restart> restarts, List<SourcingMarket.Selection> sourcingSelections) {
+    public record Assessment(Plan plan, List<Restart> restarts, List<SourcingMarket.Selection> sourcingSelections,
+            List<ProductionChainAllocation.PlannedProcess> processes) {
         public Assessment(Plan plan, List<Restart> restarts) { this(plan, restarts, List.of()); }
-        public Assessment { Objects.requireNonNull(plan); restarts = List.copyOf(restarts); sourcingSelections = List.copyOf(sourcingSelections); }
+        public Assessment(Plan plan, List<Restart> restarts, List<SourcingMarket.Selection> sourcingSelections) {
+            this(plan, restarts, sourcingSelections, List.of());
+        }
+        public Assessment { Objects.requireNonNull(plan); restarts = List.copyOf(restarts); sourcingSelections = List.copyOf(sourcingSelections); processes = List.copyOf(processes); }
+    }
+    /** Scoped variants share the selected recipe's total ceiling during reconciliation. */
+    public record ProcessLimit(String group, long batches) {
+        public ProcessLimit { if (Objects.requireNonNull(group).isBlank() || batches < 0) throw new IllegalArgumentException("invalid selected process ceiling"); }
     }
     public Plan plan(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments, SourcingMarket market) {
         return assess(facts, capacities, commitments, market).plan();
@@ -309,9 +317,19 @@ public final class SupplyPlanner {
             Map<String, Long> unsecuredOutput) {
         return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local, unsecuredOutput);
     }
+    public Assessment reconcileScoped(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            Plan selected, Map<String, Long> costs, Map<String, ProductionChainAllocation.ProcessStock> local, Map<String, Long> directUses,
+            Map<String, Long> unsecuredOutput, Map<String, ProcessLimit> limits) {
+        return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local, unsecuredOutput, limits);
+    }
     private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
             Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local,
             Map<String, Long> unsecuredOutput) {
+        return assess(facts, capacities, commitments, directUses, sourcing, local, unsecuredOutput, Map.of());
+    }
+    private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
+            Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local,
+            Map<String, Long> unsecuredOutput, Map<String, ProcessLimit> limits) {
         var observed = Map.copyOf(facts); var processes = List.copyOf(capacities);
         directUses = Map.copyOf(directUses);
         commitments = List.copyOf(commitments);
@@ -328,7 +346,7 @@ public final class SupplyPlanner {
             process.fuels().keySet().forEach(item -> requireStock(observed, item));
         }
         validateDependencies(observed, processes, commitments);
-        var resources = new SupplyResources(observed, processes, directUses, local);
+        var resources = new SupplyResources(observed, processes, directUses, local, limits);
         var unsecured = resources.retain(commitments);
         var pendingUnsecured = new HashMap<>(unsecuredOutput);
         for (var product : unsecured) pendingUnsecured.put(product, observed.get(product).promisedProduction());
@@ -404,10 +422,10 @@ public final class SupplyPlanner {
             // only ready sources. Conditional imports neither back recipes nor
             // erase the raw dependency while their preparation is outstanding.
             var physical = assess(facts, capacities, commitments, directUses,
-                    SourcingMarket.retained(executable, sourcing.processUnitCosts()), local, unsecuredOutput);
-            return new Assessment(physical.plan(), physical.restarts(), selections);
+                    SourcingMarket.retained(executable, sourcing.processUnitCosts()), local, unsecuredOutput, limits);
+            return new Assessment(physical.plan(), physical.restarts(), selections, physical.processes());
         }
-        return new Assessment(decision, resources.restarts(), selections);
+        return new Assessment(decision, resources.restarts(), selections, resources.plannedProcesses());
     }
     private void expand(Map<String, Stock> stocks, List<Process> capacities, Map<String, Demand> demands, Map<String, Long> allocatedBatches, SupplyResources resources,
                         String item, long amount, long deadline, Set<Reason> reasons, Set<String> ancestors, SourcingMarket.Allocation sourcing) {

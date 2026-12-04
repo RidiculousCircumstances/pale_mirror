@@ -310,8 +310,11 @@ public final class OwnedProductionDemand {
                     plan.inputRequirements(), plan.economy(), backed);
         }
         List<Workplace> workplaces(ProductionChainAllocation allocation) {
+            return workplaces(allocation.plannedProcesses());
+        }
+        List<Workplace> workplaces(List<ProductionChainAllocation.PlannedProcess> processes) {
             var result = new ArrayList<Workplace>();
-            for (var process : allocation.plannedProcesses()) {
+            for (var process : processes) {
                 var scope = local.get(process.process());
                 if (scope != null) result.add(new Workplace(new SubjectId(scope.scope()), recipes.get(process.process()), process.batches(), process.inputs(), process.fuels()));
             }
@@ -322,8 +325,11 @@ public final class OwnedProductionDemand {
                     .collect(java.util.stream.Collectors.toSet());
         }
         List<ProductionChainAllocation.PlannedProcess> recipes(ProductionChainAllocation allocation) {
+            return recipes(allocation.plannedProcesses());
+        }
+        List<ProductionChainAllocation.PlannedProcess> recipes(List<ProductionChainAllocation.PlannedProcess> processes) {
             var result = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
-            for (var value : allocation.plannedProcesses()) {
+            for (var value : processes) {
                 String id = recipes.get(value.process()); var previous = result.get(id);
                 var inputs = new TreeMap<>(value.inputs()); var fuels = new TreeMap<>(value.fuels());
                 if (previous != null) {
@@ -588,20 +594,16 @@ public final class OwnedProductionDemand {
         var continuing = new HashSet<SubjectId>();
         var obligations = completionDependencies(proposal, continuing);
         var facts = stockFacts(targets);
+        var limits = new TreeMap<String, SupplyPlanner.ProcessLimit>();
+        scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original, selected.get(original).batches())));
         var assessment = new SupplyPlanner().reconcileScoped(facts, scoped.processes(), obligations,
-                proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured);
+                proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured, limits);
         var plan = scoped.publicPlan(assessment.plan());
-        var byId = processes.stream().collect(java.util.stream.Collectors.toMap(SupplyPlanner.Process::id, value -> value));
-        var chain = new ArrayList<ProductionChainAllocation.PlannedProcess>();
-        for (var previous : proposal.chain()) {
-            var process = byId.get(previous.process()); if (process == null) continue;
-            var need = plan.require(previous.product());
-            long wanted = need.process().filter(previous.process()::equals).isPresent()
-                    ? Math.ceilDiv(Math.addExact(need.production(), need.recoveryProduction()), process.outputPerBatch()) : 0;
-            long batches = Math.min(previous.batches(), Math.max(wanted, plan.backedRecipes().getOrDefault(previous.process(), 0L)));
-            if (batches > 0) chain.add(new ProductionChainAllocation.PlannedProcess(previous.process(), previous.product(), batches,
-                    scaled(previous.inputs(), batches, previous.batches()), scaled(previous.fuels(), batches, previous.batches())));
-        }
+        // The current pass owns both quantities and resource choices. Scaling
+        // the old mix could publish planks after reconciliation selected coal
+        // and removed the plank producer. Ceilings were applied before commit,
+        // including the shared total across station variants of one recipe.
+        var chain = scoped.recipes(assessment.processes());
         var counts = new HashMap<String, Long>(); chain.forEach(process -> counts.put(process.process(), process.batches()));
         var requests = new ArrayList<>(repairs);
         for (var request : proposal.requests()) if (request.maintenance().isEmpty()) {
@@ -618,7 +620,7 @@ public final class OwnedProductionDemand {
         var pending = new TreeSet<>(proposal.pendingAssessments()); pending.add("EXECUTION_REPROJECTED");
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
-                Map.of(), List.of(), Optional.empty(), List.of(), pending, proposal.equipmentNeeds(), proposal.definition()), continuing);
+                Map.of(), List.of(), Optional.empty(), scoped.workplaces(assessment.processes()), pending, proposal.equipmentNeeds(), proposal.definition()), continuing);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -670,11 +672,6 @@ public final class OwnedProductionDemand {
             }
         }
         return List.copyOf(result);
-    }
-    private static Map<String, Long> scaled(Map<String, Long> quantities, long count, long original) {
-        var result = new TreeMap<String, Long>();
-        quantities.forEach((item, quantity) -> result.put(item, Math.ceilDiv(Math.multiplyExact(quantity, count), original)));
-        return Map.copyOf(result);
     }
     private Result calculate() {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()

@@ -1201,6 +1201,36 @@ class OwnedProductionDemandTest {
                 "confirmed cargo still needs to reach the ports before hiring attendance");
     }
 
+    @Test void changedFuelUsesTheCurrentReconciliationAndSharesTheSelectedCeilingAcrossNewStations() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("prefix_fuel", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var before = batchStock(Map.of("minecraft:wheat", 60, "minecraft:oak_planks", 32, "minecraft:coal", 1));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, before.stock(), before.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var original = proposal.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        assertTrue(original.fuels().containsKey("minecraft:oak_planks"));
+        var second = station("prefix_fuel_other", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var after = batchStock(Map.of("minecraft:wheat", 120, "minecraft:coal", 8));
+        var current = new OwnedProductionDemand.Input(RULES, HOME, after.stock(), after.stores(), List.of(), List.of(), household,
+                List.of(oven, second), List.of(worker), Map.of(FoodCatalog.BREAD, 40L), List.of(), 1, new SupplyPlanningWindow(24000));
+        var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
+        assertEquals(0, scope.progress().uniqueQueries());
+        var bread = execution.demand().chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        assertEquals(Set.of("minecraft:coal"), bread.fuels().keySet(), "publication cannot resurrect exhausted planks after current reconciliation used coal");
+        assertTrue(bread.batches() <= original.batches(), "a second station and increased demand cannot multiply the selected recipe budget");
+        var workplaces = execution.demand().workplaces().stream().filter(value -> value.recipe().equals(BakeryRecipes.BREAD.value())).toList();
+        assertEquals(bread.batches(), workplaces.stream().mapToLong(OwnedProductionDemand.Workplace::batches).sum());
+        assertEquals(bread.fuels().get("minecraft:coal"), workplaces.stream().mapToLong(value -> value.fuels().getOrDefault("minecraft:coal", 0L)).sum());
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), after.stock(), after.stores(), List.of(), List.of(worker), household,
+                List.of(oven, second), List.of(), execution, 1);
+        assertFalse(plan.steps().isEmpty());
+        assertTrue(plan.steps().stream().filter(step -> step.recipe().equals(BakeryRecipes.BREAD))
+                .allMatch(step -> step.preferredFuel().equals(Optional.of("minecraft:coal"))));
+    }
+
     @Test void currentStockNetsTheSelectedBranchWithoutReenteringTheOptimizer() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

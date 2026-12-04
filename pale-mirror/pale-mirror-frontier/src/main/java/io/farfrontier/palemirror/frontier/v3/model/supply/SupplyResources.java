@@ -8,6 +8,9 @@ final class SupplyResources {
     private final Map<String, Long> undated = new HashMap<>();
     private final Map<String, Long> unsecuredOutput = new HashMap<>();
     private final Map<String, String> fuels = new HashMap<>();
+    private final Map<String, SupplyPlanner.ProcessLimit> limits;
+    private final Map<String, Long> remaining = new HashMap<>();
+    private final Map<String, ProductionChainAllocation.PlannedProcess> planned = new TreeMap<>();
     private final Map<String, Long> processReady = new HashMap<>();
     private final Map<String, Long> inputRequirements = new HashMap<>();
     private final Map<String, Long> directUses;
@@ -62,7 +65,15 @@ final class SupplyResources {
     }
 
     SupplyResources(Map<String, SupplyPlanner.Stock> stocks, List<SupplyPlanner.Process> processes,
-                    Map<String, Long> directUses, Map<String, ProductionChainAllocation.ProcessStock> local) {
+                    Map<String, Long> directUses, Map<String, ProductionChainAllocation.ProcessStock> local,
+                    Map<String, SupplyPlanner.ProcessLimit> limits) {
+        this.limits = Map.copyOf(limits);
+        if (!processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet()).containsAll(limits.keySet()))
+            throw new IllegalArgumentException("selected ceiling lacks its process");
+        limits.values().forEach(limit -> {
+            var prior = remaining.putIfAbsent(limit.group(), limit.batches());
+            if (prior != null && prior != limit.batches()) throw new IllegalArgumentException("inconsistent shared recipe ceiling");
+        });
         this.directUses = Map.copyOf(directUses); this.local = Map.copyOf(local);
         var scopes = new HashMap<String, ProductionChainAllocation.ProcessStock>();
         local.values().forEach(value -> {
@@ -94,6 +105,8 @@ final class SupplyResources {
                 : process.recipesForLabour(Math.addExact(process.labourTicks(allocated),
                         labour.available(process))) - allocated;
         long maximum = finite.maximum(process, allocated, Math.min(work, process.maximumBatches() - allocated));
+        var limit = limits.get(process.id());
+        if (limit != null) maximum = Math.min(maximum, remaining.get(limit.group()));
         var scope = local.get(process.id()); if (scope == null) return maximum;
         long low = 0, high = maximum;
         while (low < high) {
@@ -103,6 +116,12 @@ final class SupplyResources {
         return low;
     }
     void allocateLabour(SupplyPlanner.Process process, long batches, long allocated) {
+        var limit = limits.get(process.id());
+        if (limit != null) {
+            long left = remaining.get(limit.group()) - batches;
+            if (left < 0) throw new IllegalArgumentException("production exceeds selected recipe ceiling");
+            remaining.put(limit.group(), left);
+        }
         finite.consume(process, allocated, batches);
         var scope = local.get(process.id()); if (scope != null) operating.merge(scope.scope(), -operatingTicks(process, allocated, batches), Math::addExact);
         if (process.labourCapacity().isEmpty()) return;
@@ -176,6 +195,18 @@ final class SupplyResources {
     }
     void commit(SupplyPlanner.Process process, long planned, long backed, long allocated) {
         var intended = requirements(process, planned, allocated); var secured = requirements(process, backed, allocated);
+        var previous = this.planned.get(process.id());
+        var inputs = new TreeMap<>(intended.inputs());
+        intended.localInputs().forEach((item, quantity) -> inputs.merge(item, quantity, Math::addExact));
+        inputs.values().removeIf(quantity -> quantity == 0);
+        var fuel = new TreeMap<>(intended.localFuels());
+        intended.fuel().ifPresent(value -> fuel.merge(value.item(), value.quantity(), Math::addExact));
+        if (previous != null) {
+            previous.inputs().forEach((item, quantity) -> inputs.merge(item, quantity, Math::addExact));
+            previous.fuels().forEach((item, quantity) -> fuel.merge(item, quantity, Math::addExact));
+        }
+        this.planned.put(process.id(), new ProductionChainAllocation.PlannedProcess(process.id(), process.product(),
+                Math.addExact(planned, previous == null ? 0 : previous.batches()), inputs, fuel));
         if (backed > 0) {
             long ready = readyAt(process, backed, allocated).orElseThrow(() -> new IllegalArgumentException("unbacked production coverage"));
             processReady.put(process.id(), ready); secured.external().forEach(this::consume);
@@ -190,6 +221,7 @@ final class SupplyResources {
                 - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
         localHeat.put(scope.scope(), Math.max(0, Math.addExact(localHeat.get(scope.scope()), generated) - requiredHeat));
     }
+    List<ProductionChainAllocation.PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
     private void consume(String item, long quantity) {
         for (var entry : available.get(item).entrySet()) {
             long used = Math.min(quantity, entry.getValue());

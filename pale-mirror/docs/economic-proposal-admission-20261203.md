@@ -377,3 +377,42 @@ Clearwater's short trace d7c10f55 shows real forestry admission, coal delivery
 and READY bakery input followed by worker attendance; it does not establish a
 whole sustained food cycle. Its earlier IDLE cut is not evidence of a permanent
 worker-selection failure. Raw renewal and new paid trade remain open.
+
+## Project the current resource choice, not the previous mix
+
+The07bdd8174 native successor is confirmed for the SAME companion: at1972345
+resident:1-12 left the singleton loop, adopted a real local exit and resumed
+GEOGRAPHIC_COLD_TRAVEL with1onward continuation, projected(-2642.2155,180.6084,4179.2155).
+E/refinement-deploy/guide-successor.json. The bounded functionalcheck used60TPS
+and restored20; this is progression evidence, not normal latency or paidarrival.
+
+Another source contradiction exists in projectExecution: SupplyResources may
+choose current coal after planks deplete, while the published chain scales the
+OLD fuel map. That map drives preferredFuel and actual supply. Current dependency
+assessment could drop a plank producer while publication continued asking for
+planks. The Dawnbridge trace is compatible with this defect but does NOT isolate
+it: local stock/arrivals can legally cover a missing upstream PROCESS.
+
+The transient SupplyPlanner.Assessment now carries the actual planned processes
+from the same commit pass: full external+local material/fuel uses and batches.
+Scoped workplaces and public chain aggregate that same witness. The old quantity
+ceiling is enforced before selection/commit, shared across station aliases of a
+recipe. Deferred-purchase reassessment retains these ceilings and its own physical
+uses. Backed coverage remains separate from recovery intent. No extra CP solve,
+owner store, queue or persistence format was introduced.
+
+Focusedchecking:92existingOwnedProductionDemand/SupplyPlanner/SupplyResourcesLabour
+checks passed; the new fuel/ceiling edge passed after a fixture correction. Its
+first fixture omitted coal from the original compiled alternatives, so it could
+not exercise the claimed switch; one initially available coal now makes that
+alternative reachable while planks remain necessary. The edge checks current
+coal publication, matching scoped/public uses, a second oven sharing the original
+ceiling and0CP queries. Two existing private-constructor calls were updated; their
+assertions remain intact.
+
+The separate pre-fix accelerated2cycle check1979026→2027138 has no observer gaps:
+199bread/514mealunits,267hungry; bread558→248,wheat6185→5654, no treasurychanges.
+80TPS functional mode restored20. This FAILED food/export acceptance; async work
+does not scale with ticks, so it is not a normal-speed capacity measurement.
+The previous ordinary gap-free24kwindow had301bread/379mealunits/1880wheat harvested.
+New resource-witness code is not responsible for these pre-deployment observations.
