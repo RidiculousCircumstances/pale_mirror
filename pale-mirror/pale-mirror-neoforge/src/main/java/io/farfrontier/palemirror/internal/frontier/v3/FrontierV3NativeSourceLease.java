@@ -33,13 +33,21 @@ final class FrontierV3NativeSourceLease {
         var ticket=UUID.nameUUIDFromBytes((owner.toString()+"/"+operation).getBytes(StandardCharsets.UTF_8));
         var lease=new Lease(ticket,Set.copyOf(columns));var prior=leases.putIfAbsent(operation,lease);
         if(prior!=null && !prior.equals(lease))throw new IllegalStateException("native source execution changed its leased footprint");
-        if(prior==null)columns.forEach(column -> level.getChunkSource().addRegionTicket(TYPE,column,0,ticket));
+        if(prior==null)columns.forEach(column -> {
+            level.getChunkSource().addRegionTicket(TYPE,column,0,ticket);
+            if (FrontierV3ChunkTrace.enabled())
+                FrontierV3ChunkTrace.record(level,column,"SOURCE_REQUEST",null,owner.toString(),operation.toString());
+        });
         return footprint.stream().allMatch(pos -> FrontierV3LoadedWorld.chunk(level,pos)!=null);
     }
     void retain(ServerLevel level, Set<UUID> operations) {
         for(var iterator=leases.entrySet().iterator();iterator.hasNext();) {
             var entry=iterator.next();if(operations.contains(entry.getKey()))continue;
-            var lease=entry.getValue();lease.columns().forEach(column -> level.getChunkSource().removeRegionTicket(TYPE,column,0,lease.ticket()));iterator.remove();
+            var lease=entry.getValue();lease.columns().forEach(column -> {
+                level.getChunkSource().removeRegionTicket(TYPE,column,0,lease.ticket());
+                if (FrontierV3ChunkTrace.enabled())
+                    FrontierV3ChunkTrace.record(level,column,"SOURCE_RELEASE",null,owner.toString(),entry.getKey().toString());
+            });iterator.remove();
         }
     }
 }

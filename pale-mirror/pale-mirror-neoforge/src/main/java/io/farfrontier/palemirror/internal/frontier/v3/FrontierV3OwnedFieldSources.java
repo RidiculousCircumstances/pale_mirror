@@ -152,6 +152,7 @@ final class FrontierV3OwnedFieldSources {
         var key = new ResourceFieldLayout.ChunkColumn(column.x, column.z);
         var declarations = bindings.fieldColumns().getOrDefault(key, List.of());
         var chain = CompletableFuture.completedFuture(raw);
+        FrontierV3ChunkTrace.declarations(level, column, "RESTORE_FIELD", declarations.size());
         for (var declaration : declarations) chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;
     }

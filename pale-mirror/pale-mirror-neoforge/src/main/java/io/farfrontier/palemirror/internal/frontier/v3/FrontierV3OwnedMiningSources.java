@@ -178,6 +178,7 @@ final class FrontierV3OwnedMiningSources {
     }
     CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ExtractionGeometryIndex.Chunk(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
+        FrontierV3ChunkTrace.declarations(level, column, "RESTORE_MINING", bindings.miningColumns().getOrDefault(key, List.of()).size());
         for (var declaration : bindings.miningColumns().getOrDefault(key, List.of()))
             chain = chain.thenComposeAsync(image -> restore(level, declaration, new ExtractionRegion(declaration.site(), column.x, column.z), image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;

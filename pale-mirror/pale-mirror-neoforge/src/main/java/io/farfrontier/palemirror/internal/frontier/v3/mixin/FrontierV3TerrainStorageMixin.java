@@ -22,7 +22,9 @@ abstract class FrontierV3TerrainStorageMixin implements FrontierV3TerrainStorage
     }
     @Inject(method = "write", at = @At("RETURN"), require = 1)
     private void frontierV3$observeTerrainWrite(ChunkPos chunk, CompoundTag data, CallbackInfoReturnable<CompletableFuture<Void>> callback) {
-        if ((Object) this instanceof FrontierV3TerrainStorageOwner owner)
+        if ((Object) this instanceof FrontierV3TerrainStorageOwner owner) {
             FrontierV3StoredTerrainInspection.wrote(owner.frontierV3$terrainLevel(), chunk);
+            FrontierV3ChunkTrace.record(owner.frontierV3$terrainLevel(), chunk, "WRITE_SUBMITTED", data);
+        }
     }
 }

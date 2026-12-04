@@ -40,7 +40,10 @@ public final class FrontierV3StoredTerrainInspection {
         java.util.concurrent.Executor queued = main::tell;
         var access = (FrontierV3TerrainStorageAccess) storage;
         return access.frontierV3$terrainReads().read(new ReadKey(column, stamp), () -> access.frontierV3$synchronizeTerrain(before, queued)
-                .thenComposeAsync(ignored -> storage.read(column), queued)
+                .thenComposeAsync(ignored -> {
+                    FrontierV3ChunkTrace.record(level, column, "STORED_READ", null);
+                    return storage.read(column);
+                }, queued)
                 .thenApplyAsync(raw -> new Snapshot(column, raw, stamp), queued));
     }
     /** Identity retained by the snapshot/read future, never saved or inferred. */

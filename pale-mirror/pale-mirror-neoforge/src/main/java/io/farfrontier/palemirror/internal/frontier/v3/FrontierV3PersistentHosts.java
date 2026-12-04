@@ -65,10 +65,15 @@ final class FrontierV3PersistentHosts {
     /** Called only for actual chunk construction, not auxiliary storage reads. */
     static boolean hasSourceScope(ServerLevel level, net.minecraft.world.level.ChunkPos column) {
         var server = level.getServer();
-        return STOCK_SOURCE_READS.getOrDefault(server, Map.of()).containsKey(column)
-                || FIELD_SOURCE_READS.getOrDefault(server, Set.of()).contains(column)
+        if (STOCK_SOURCE_READS.getOrDefault(server, Map.of()).containsKey(column)) return true;
+        boolean possible = FIELD_SOURCE_READS.getOrDefault(server, Set.of()).contains(column)
                 || FOREST_SOURCE_READS.getOrDefault(server, Set.of()).contains(column)
                 || MINING_SOURCE_READS.getOrDefault(server, Set.of()).contains(column);
+        if (!possible) return false;
+        var host = get(server);
+        // The broad genesis scope is a recovery fence, not a declaration that
+        // every prospective source needs a serialized native image forever.
+        return host == null || host.requiresNativeSourceImage(column);
     }
     static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreSourceImage(ServerLevel level, net.minecraft.world.level.ChunkPos column,
             CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read, BiConsumer<BlockPosition, BlockState> edits) {

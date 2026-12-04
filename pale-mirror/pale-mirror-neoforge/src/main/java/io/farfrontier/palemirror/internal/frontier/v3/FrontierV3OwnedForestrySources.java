@@ -94,6 +94,7 @@ final class FrontierV3OwnedForestrySources {
     }
     CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw, BiConsumer<BlockPosition, BlockState> edits) {
         var key = new ForestRegion(column.x, column.z); var chain = CompletableFuture.completedFuture(raw);
+        FrontierV3ChunkTrace.declarations(level, column, "RESTORE_FOREST", bindings.forestColumns().getOrDefault(key, List.of()).size());
         for (var declaration : bindings.forestColumns().getOrDefault(key, List.of()))
             chain = chain.thenComposeAsync(image -> restore(level, declaration, key, image, edits), FrontierV3StoredTerrainInspection.loadExecutor(level));
         return chain;

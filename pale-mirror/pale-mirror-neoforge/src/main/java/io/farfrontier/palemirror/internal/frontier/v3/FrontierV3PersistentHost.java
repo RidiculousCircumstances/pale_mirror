@@ -82,6 +82,18 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     CompletableFuture<FrontierV3OwnedForestrySources> forestrySources() { return forestrySourceAddress; }
     CompletableFuture<FrontierV3OwnedFieldSources> fieldSources() { return fieldSourceAddress; }
     CompletableFuture<FrontierV3OwnedStockSources> stockSources() { return stockSourceAddress; }
+
+    /** Called on the native load executor. Do not infer an empty catalogue
+     * before recovery; afterwards use the same live indices as source restore. */
+    boolean requiresNativeSourceImage(net.minecraft.world.level.ChunkPos column) {
+        if (phase != Phase.REGISTERED || !fieldSourceAddress.isDone() || !forestrySourceAddress.isDone() || !miningSourceAddress.isDone()
+                || fieldSourceAddress.isCompletedExceptionally() || forestrySourceAddress.isCompletedExceptionally() || miningSourceAddress.isCompletedExceptionally())
+            return true;
+        var bindings = securityBindings.join();
+        return bindings.fieldColumns().containsKey(new io.farfrontier.palemirror.frontier.v3.model.ResourceFieldLayout.ChunkColumn(column.x, column.z))
+                || bindings.forestColumns().containsKey(new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(column.x, column.z))
+                || bindings.miningColumns().containsKey(new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionGeometryIndex.Chunk(column.x, column.z));
+    }
     void sourceChunkChanged(net.minecraft.world.level.ChunkPos column) {
         if (initialContent.changed(column)) ready.run();
     }

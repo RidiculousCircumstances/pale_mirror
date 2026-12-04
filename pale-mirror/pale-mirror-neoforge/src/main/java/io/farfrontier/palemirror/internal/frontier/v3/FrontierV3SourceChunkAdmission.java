@@ -20,7 +20,11 @@ final class FrontierV3SourceChunkAdmission {
     static CompletableFuture<Void> prepare(ServerLevel level, ChunkAccess privateChunk) {
         var executor = FrontierV3StoredTerrainInspection.loadExecutor(level);
         return CompletableFuture.supplyAsync(() -> {
-            if (!FrontierV3PersistentHosts.hasSourceScope(level, privateChunk.getPos())) return null;
+            if (!FrontierV3PersistentHosts.hasSourceScope(level, privateChunk.getPos())) {
+                FrontierV3ChunkTrace.record(level, privateChunk.getPos(), "ADMISSION_SKIPPED", null);
+                return null;
+            }
+            FrontierV3ChunkTrace.record(level, privateChunk.getPos(), "ADMISSION_REQUIRED", null);
             var target = privateChunk instanceof ImposterProtoChunk wrapped ? wrapped.getWrapped() : privateChunk;
             // Saved FULL chunks retain block-entity NBT in their one-shot
             // post-load processor. Hydrate that private image before taking

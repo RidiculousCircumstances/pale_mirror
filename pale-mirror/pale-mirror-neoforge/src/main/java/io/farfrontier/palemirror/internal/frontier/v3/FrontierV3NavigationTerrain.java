@@ -181,6 +181,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
             var interested = consumers.apply(region);
             if (interested.isEmpty() && !prospects.containsKey(region)) continue;
             level.getChunkSource().addRegionTicket(TICKET, column, 0, ticket);
+            FrontierV3ChunkTrace.record(level, column, "SURVEY_REQUEST", null);
             try { pending.put(region, new Pending(new NeoForgeWorld(level).getChunkAtAsync(region.x(), region.z()), interested, requested.get(region))); }
             catch (RuntimeException failure) { failed(region, failure); }
             if (required.isEmpty()) break;
@@ -237,6 +238,7 @@ final class FrontierV3NavigationTerrain implements AutoCloseable {
         var work = pending.remove(region);
         if (work != null && work.compressed != null) work.compressed.cancel(false);
         level.getChunkSource().removeRegionTicket(TICKET, new ChunkPos(region.x(), region.z()), 0, ticket);
+        FrontierV3ChunkTrace.record(level, new ChunkPos(region.x(), region.z()), "SURVEY_RELEASE", null);
     }
     Map<String, Object> diagnostic() {
         return Map.of("tickets", pending.size(), "completed", completed, "failures", failures, "abandoned", abandoned,
