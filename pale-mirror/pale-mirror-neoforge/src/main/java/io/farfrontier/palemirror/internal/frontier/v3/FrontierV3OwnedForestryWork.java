@@ -792,6 +792,21 @@ final class FrontierV3OwnedForestryWork {
         var requested = resources.state().orElseThrow().allocations().rawRequirements();
         boolean needsTimber = bootstrap.ruleset().forestry().harvests().stream()
                 .anyMatch(harvest -> requested.getOrDefault(harvest.outputItem(), 0L) > 0);
+        if (job != null && job.phase() == ForestryJob.Phase.DRAIN) {
+            var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(traceScope)) {
+                boolean maintenance = StationSupplyPlanning.maintenanceBacked(resources.state().orElseThrow(), job.toolClaim().target().subject());
+                boolean permitted = settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor);
+                String gate = !canPrepareNextTree(job) ? "RETAINED_TREE_WORK" : grant == null ? "NO_CURRENT_GRANT"
+                        : !ordinary ? "ORDINARY_WORK_UNAVAILABLE" : !needsTimber ? "NO_TIMBER_DEMAND"
+                        : maintenance ? "MAINTENANCE_READY" : !permitted ? "ECONOMIC_PERMISSION_WITHDRAWN" : "READY";
+                ActivityTrace.record(traceScope, job.admission().successor(), "forestry-recovery-gate", ActivityTrace.Kind.DECISION,
+                        gate.equals("READY") ? "PERMITTED" : "DEFERRED", gate, job.id().value(), reviewTick, state.revision(),
+                        hot.isPresent() ? "HOT" : "COLD", Map.of("rawRequirements", requested, "tool", job.toolClaim().target().subject().value(),
+                                "ordinaryWindow", readiness.window().name(), "hasMeal", readiness.member().flatMap(SettlementActivityState.Person::meal).isPresent(),
+                                "retainedWork", job.work().isPresent(), "toolRetired", item.retired(), "toolPending", item.nativePending()));
+            }
+        }
         if (canPrepareNextTree(job) && grant != null && ordinary && needsTimber
                 && !StationSupplyPlanning.maintenanceBacked(resources.state().orElseThrow(), job.toolClaim().target().subject())
                 && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)) {
