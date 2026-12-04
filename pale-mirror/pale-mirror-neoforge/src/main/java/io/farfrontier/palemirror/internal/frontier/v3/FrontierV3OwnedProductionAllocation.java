@@ -64,6 +64,7 @@ final class FrontierV3OwnedProductionAllocation {
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         final Map<String, Long> rejectionReasons = new TreeMap<>();
+        final Map<String, Long> startReasons = new TreeMap<>();
         Home(SubjectId id) { this.id = id; }
     }
     private final FrontierBootstrap bootstrap;
@@ -210,18 +211,21 @@ final class FrontierV3OwnedProductionAllocation {
         var snapshot = capture(level, home); if (snapshot == null) return;
         long tick = level.getGameTime();
         if (home.delivery == null && !home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC)
-                && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.DOMESTIC))
-                && (!snapshot.basis().same(home.acceptedBasis) || tick >= home.nextAudit || economy.currentProductionAssessment().isEmpty()))
-            start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC);
+                && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.DOMESTIC))) {
+            String reason = !snapshot.basis().same(home.acceptedBasis) ? "BASIS_CHANGED"
+                    : tick >= home.nextAudit ? "AUDIT_DUE"
+                    : economy.currentProductionAssessment().isEmpty() ? "NO_ASSESSMENT" : null;
+            if (reason != null) start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, reason);
+        }
         if (!home.preparations.containsKey(OwnedProductionDemand.Purpose.PORTFOLIO) && tick >= home.nextForecast
                 && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.PORTFOLIO)))
-            start(environment, home, snapshot, OwnedProductionDemand.Purpose.PORTFOLIO);
+            start(environment, home, snapshot, OwnedProductionDemand.Purpose.PORTFOLIO, "FORECAST_DUE");
         describe(home, economy);
     }
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {
         return economy.state().filter(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L) == state.productionAdmitted()).isPresent();
     }
-    private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose) {
+    private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason) {
         var continuation = new ProductionPlanningContinuation();
         environment.<Optional<Advice>>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
@@ -234,6 +238,7 @@ final class FrontierV3OwnedProductionAllocation {
                 })).ifPresent(future -> {
                     home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future));
                     home.invocation++; home.outcome = "PREPARING";
+                    home.startReasons.merge(purpose.name() + "/" + reason, 1L, Math::addExact);
                     future.whenComplete((ignored, failure) -> {
                         bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                     });
@@ -274,6 +279,8 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
         facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
+        facts.put("startReasons", Map.copyOf(home.startReasons));
+        facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
         var active = new TreeMap<String, Object>();
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
                 "capturedTick", preparation.snapshot().input().tick(), "ready", preparation.future().isDone(), "progress", preparation.continuation().progress())));
