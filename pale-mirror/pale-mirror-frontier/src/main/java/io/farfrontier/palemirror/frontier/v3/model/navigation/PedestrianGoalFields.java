@@ -85,6 +85,9 @@ final class PedestrianGoalFields {
     synchronized Entry acquire(PedestrianRouteGeometry geometry, PedestrianRegion region, SurfaceAnchor goal) {
         return acquire(geometry, new Key(region, List.of(goal)));
     }
+    synchronized Entry acquire(PedestrianRouteGeometry geometry, PedestrianRegion region, List<SurfaceAnchor> goals) {
+        return acquire(geometry, new Key(region, goals));
+    }
     /** A distinct origin confirms demand. The first local request retains its
      * ordinary search and never pays to initialise a one-use goal field. */
     synchronized Entry recurring(PedestrianRouteGeometry geometry, PedestrianRegion region,

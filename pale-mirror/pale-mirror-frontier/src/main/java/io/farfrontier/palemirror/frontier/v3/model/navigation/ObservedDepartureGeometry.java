@@ -32,15 +32,18 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
         collisions=delegate.collisions().orElseThrow();version=new Version(delegate.version(),evidence);
         revision=delegate.regionalRevision().map(base->{
             var updates=new HashMap<PedestrianGeometryRevision.Region,Optional<Object>>();
-            for(int dx:new int[]{-1,0,1})for(int dz:new int[]{-1,0,1}) {
-                var region=new PedestrianGeometryRevision.Region((origin().x()+dx)>>4,(origin().z()+dz)>>4);
-                updates.put(region,Optional.of(new Region(base.at(region.x(),region.z()),evidence)));
-            }
+            // The profile already versions its full collision halo. Individual
+            // first-edge policy changes only this node; seams include BOTH
+            // endpoint tile tokens, so neighbouring internal graphs stay shared.
+            var region=PedestrianGeometryRevision.Region.at(origin().support());
+            updates.put(region,Optional.of(new Region(base.at(region.x(),region.z()),evidence)));
             return new PedestrianGeometryRevision(new Version(base.scope(),evidence),base.geometryScope(),base.baseline(),
                     ImmutableRegionMap.copyOf(base.revisions()).with(updates)).publishedAt(base.publicationOrder());
         });
     }
     private SurfaceAnchor origin(){return contact.support();}
+    @Override public PedestrianRouteGeometry sharedGeometry() { return delegate; }
+    @Override public Optional<SurfaceAnchor> departureSupport() { return Optional.of(origin()); }
     private boolean valid(){return bounds().contains(origin().support()) && delegate.knowsSupport(origin())
             && !delegate.supportExcluded(origin()) && departure().contact().isPresent();}
     /** Retain the observed horizontal pose. A changed partial block can move

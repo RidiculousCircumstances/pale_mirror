@@ -101,6 +101,28 @@ class UnitNavigationProfileTest {
         };
         return new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
     }
+    @Test void compiledDeparturesPreserveActualFenceSidesAndShareTheUnaffectedTerrain() {
+        var base = fenceDepartureGeometry(Optional.empty(), false); var origin = floor(0, 0);
+        var cache = new PedestrianRegionCache(); var tile = new PedestrianRegion.Tile(0, 0);
+        var common = cache.topology(base, tile, 100_000, () -> true).region(); assertNotNull(common);
+        for (double x : new double[]{.925000011921, .074999988079}) {
+            var observed = new ObservedDepartureGeometry(base, UnitNavigationProfile.VILLAGER,
+                    new NavigationContact(origin, x, 65, .5));
+            var target = floor(x > .5 ? 1 : -1, 0);
+            var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(observed, origin, target), cache, null, null);
+            PedestrianRouteResult result = null;
+            for (int n = 0; n < 4096; n++) {
+                result = search.advance(256);
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            KnownPedestrianNavigation.requireRoute(observed, result.route());
+            assertEquals(1, result.route().stream().filter(origin::equals).count());
+            assertSame(common, cache.completed(base, tile));
+            assertEquals(base.regionalRevision().orElseThrow().at(-1, 0), observed.regionalRevision().orElseThrow().at(-1, 0),
+                    "the neighbour's internal terrain does not depend on this individual's pose");
+        }
+    }
     private static ProfiledPedestrianGeometry fenceDepartureGeometry(Optional<BlockPosition> changed, boolean unknown) {
         io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView collision = position -> {
             if (changed.filter(position::equals).isPresent()) return unknown ? Optional.empty()
@@ -112,7 +134,10 @@ class UnitNavigationProfileTest {
             return Optional.of(position.y() == 64 ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID
                     : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
         };
+        var revision = PedestrianGeometryRevision.initial();
         var raw = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
             public SurfaceAnchor supportAt(int x, int z) { return floor(x, z); }
             public boolean blocked(SurfaceAnchor surface) { return false; }

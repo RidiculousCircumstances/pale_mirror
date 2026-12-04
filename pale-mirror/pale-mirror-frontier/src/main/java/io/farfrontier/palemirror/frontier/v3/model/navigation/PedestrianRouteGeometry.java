@@ -5,6 +5,10 @@ import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 
 /** Immutable read-only navigation knowledge. Null support means unknown, never open ground. */
 public interface PedestrianRouteGeometry {
+    /** The same body/access geometry without an individual's first-edge pose.
+     * A decorator must preserve its own permissions when exposing this view. */
+    default PedestrianRouteGeometry sharedGeometry() { return this; }
+    default java.util.Optional<SurfaceAnchor> departureSupport() { return java.util.Optional.empty(); }
     /** Derived immutable-world version only: a cache/cancellation token, never execution authority. */
     default Object version() { return this; }
     /** Explicit compatible scope and per-region revisions; absent providers invalidate conservatively. */

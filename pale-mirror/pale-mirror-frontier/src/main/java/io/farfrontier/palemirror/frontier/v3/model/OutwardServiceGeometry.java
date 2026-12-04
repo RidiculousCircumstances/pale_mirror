@@ -12,6 +12,7 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     private final Map<SurfaceAnchor,Set<SurfaceAnchor>> incoming;
     private final Object version;
     private final Optional<PedestrianGeometryRevision> revision;
+    private final PedestrianRouteGeometry shared;
     static PedestrianRouteGeometry constrain(PedestrianRouteGeometry source,Set<ServiceAccessBoundary> boundaries) {
         return boundaries.isEmpty()?source:new OutwardServiceGeometry(source,boundaries);
     }
@@ -32,11 +33,15 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
             }
         }
         incoming=Map.copyOf(rules);
+        var common = source.sharedGeometry();
+        shared = common == source ? this : constrain(common, captured);
     }
     private boolean permits(SurfaceAnchor from,SurfaceAnchor to) {
         var origins=incoming.get(to);return origins==null || origins.contains(from);
     }
     @Override public Object version() { return version; }
+    @Override public PedestrianRouteGeometry sharedGeometry() { return shared; }
+    @Override public Optional<SurfaceAnchor> departureSupport() { return source.departureSupport(); }
     // The complete outgoing policy scopes both demand delivery and graph reuse.
     // Passing through terrain-only tokens would lend another caller's permission;
     // omitting revision entirely would lose async results on each rebuilt view.

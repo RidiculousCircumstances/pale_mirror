@@ -1,0 +1,54 @@
+# Shared pedestrian connectivity
+
+COLD travel, HOT route preparation and economic estimates use one derived graph
+under `CooperativePedestrianPlanner`. Region keys include the exact local
+geometry, body profile, bounds and access policy. A change elsewhere does not
+replace a region. Missing geometry remains a knowledge dependency.
+
+`PedestrianRegionTopology` compiles forward/reverse adjacency, components and
+directed inter-component arcs into primitive arrays. This image can serve exact
+local refinement as well as regional decisions. `PedestrianRegionGraph` is a
+thin goal-field adapter; it retains no second object map of cells or edges.
+The topology cache's byte accounting includes its travel witnesses and weights.
+
+`PedestrianCompiledGeometry` lets bounded local searches read completed images
+and seams. It never starts a build or waits while reading. A missing image uses
+the original bounded geometry probe. That path preserves short legal routes
+when an unrelated dense part of the tile exceeds a full-region build limit.
+Warm interchangeable local contacts use one reverse goal field. Economic
+estimates count the path chosen on this same graph, including internal detours;
+they are not promises of optimality, inventory capacity or arrival.
+
+## Individual departure
+
+An observed body may stand off-centre or on a changed partial support. Its real
+first edge still needs the original footprint, support/descent, swept collision
+and service access checks. This is not a new reusable terrain fact.
+
+`ObservedDepartureGeometry` exposes shared profile geometry separately and binds
+first-edge evidence only to its origin tile. `OutwardServiceGeometry` keeps its
+own restrictions on both views. `PedestrianDepartureTopology` derives a bounded
+connector over the compiled base image, checking actual first edges and removing
+all incoming edges to the original origin. It rebuilds only component metadata;
+it does not rescan other cells' physical geometry. Unknown actual footprint
+cannot borrow the base graph's clear centre. The pinned base image is charged
+conservatively in the connector's byte allowance.
+
+A non-centred contact that can leave only to A must never use a shared path
+A -> original origin -> B to invent another departure. This restriction also
+applies to warm goal fields and cross-tile seams. Shared itinerary suffixes omit
+the individual origin tile when they can be published independently.
+
+## Execution and observability
+
+Existing `TimedKnownRoute` / `GeographicJourney` retain the journey clock.
+`ActorColdTravel` retains activity and exclusive body custody. HOT materializes
+from that progress and confirms physical motion/arrival through the existing
+native provider. A forecast or a prepared route does not transfer goods, finish
+work or acknowledge activity arrival.
+
+Planning diagnostics retain topology bytes/builds/hits plus compiled refinement,
+local graph/geometry edge reads, actual departure edge reads and connector builds.
+These counters do not drive the simulation. Compare ordinary COLD CPU together
+with completed outcomes and work progress; lower CPU from stopped work is not
+an improvement. HOT handoff and obstruction checks are separate from COLD load.

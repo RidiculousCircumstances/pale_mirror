@@ -3,36 +3,52 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.*;
 
-/** Exact directed cell graph for reusable regional refinement; levels and components stay distinct. */
+/** Thin goal-field adapter over compiled connectivity. It never expands a
+ * retained primitive image back into a second set of object maps and edges. */
 final class PedestrianRegionGraph implements IncrementalGoalField.Graph<SurfaceAnchor> {
+    private final PedestrianRegion region;
     private final List<SurfaceAnchor> nodes;
-    private final Map<SurfaceAnchor, List<SurfaceAnchor>> outgoing, incoming;
-    private final Map<SurfaceAnchor, Integer> costs;
-    private final boolean unitCosts;
+    private final int[][] legacyIncoming;
     PedestrianRegionGraph(PedestrianRegion region) {
-        var points = new ArrayList<SurfaceAnchor>(region.size());
-        for (int index = 0; index < region.size(); index++) points.add(region.surface(index));
-        nodes = List.copyOf(points);
-        var weights = new HashMap<SurfaceAnchor, Integer>();
-        for (int index = 0; index < nodes.size(); index++) weights.put(nodes.get(index), region.cost(index, index));
-        costs = Map.copyOf(weights); unitCosts = region.unitCosts();
-        var next = new HashMap<SurfaceAnchor, List<SurfaceAnchor>>();
-        var previous = new HashMap<SurfaceAnchor, List<SurfaceAnchor>>();
-        for (var node : nodes) previous.put(node, new ArrayList<>());
-        for (int index = 0; index < region.size(); index++) {
-            var adjacent = new ArrayList<SurfaceAnchor>(); var from = nodes.get(index);
-            for (int edge : region.outgoing(index)) if (region.component(from) == region.component(nodes.get(edge))) {
-                var to = nodes.get(edge); adjacent.add(to); previous.get(to).add(from);
-            }
-            next.put(from, List.copyOf(adjacent));
+        this.region = region;
+        nodes = new AbstractList<>() {
+            public int size() { return region.size(); }
+            public SurfaceAnchor get(int index) { return region.surface(Objects.checkIndex(index, size())); }
+        };
+        // Unversioned legacy providers have no compiled reverse adjacency.
+        // The production compiled/plane path retains no extra edge arrays.
+        if (region.size() == 0 || region.incoming(0) != null) legacyIncoming = null;
+        else {
+            int[] counts = new int[region.size()];
+            for (int i = 0; i < region.size(); i++) for (int next : region.outgoing(i)) counts[next]++;
+            legacyIncoming = new int[counts.length][];
+            for (int i = 0; i < counts.length; i++) { legacyIncoming[i] = new int[counts[i]]; counts[i] = 0; }
+            for (int i = 0; i < region.size(); i++) for (int next : region.outgoing(i)) legacyIncoming[next][counts[next]++] = i;
         }
-        previous.replaceAll((node, values) -> List.copyOf(values));
-        outgoing = Collections.unmodifiableMap(next); incoming = Collections.unmodifiableMap(previous);
     }
     public List<SurfaceAnchor> nodes() { return nodes; }
-    public boolean contains(SurfaceAnchor node) { return outgoing.containsKey(node); }
-    public List<SurfaceAnchor> successors(SurfaceAnchor node) { return outgoing.getOrDefault(node, List.of()); }
-    public List<SurfaceAnchor> predecessors(SurfaceAnchor node) { return incoming.getOrDefault(node, List.of()); }
-    public int cost(SurfaceAnchor from, SurfaceAnchor to) { return costs.get(to); }
-    public boolean unitCosts() { return unitCosts; }
+    public boolean contains(SurfaceAnchor node) { return region.topologyIndex(node) >= 0; }
+    private List<SurfaceAnchor> adjacent(SurfaceAnchor node, boolean reverse) {
+        int index = region.topologyIndex(node);
+        if (index < 0) return List.of();
+        var links = reverse ? legacyIncoming == null ? region.incoming(index)
+                : com.google.common.primitives.Ints.asList(legacyIncoming[index]) : region.outgoing(index);
+        int component = region.componentAt(index);
+        return new AbstractList<>() {
+            public int size() {
+                int count = 0;
+                for (int next : links) if (region.componentAt(next) == component) count++;
+                return count;
+            }
+            public SurfaceAnchor get(int at) {
+                if (at < 0) throw new IndexOutOfBoundsException(at);
+                for (int next : links) if (region.componentAt(next) == component && at-- == 0) return region.surface(next);
+                throw new IndexOutOfBoundsException(at);
+            }
+        };
+    }
+    public List<SurfaceAnchor> successors(SurfaceAnchor node) { return adjacent(node, false); }
+    public List<SurfaceAnchor> predecessors(SurfaceAnchor node) { return adjacent(node, true); }
+    public int cost(SurfaceAnchor from, SurfaceAnchor to) { int at = region.topologyIndex(to); return region.cost(at, at); }
+    public boolean unitCosts() { return region.unitCosts(); }
 }

@@ -11,6 +11,14 @@ final class PedestrianRegionCache {
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
+    private final java.util.concurrent.atomic.LongAdder localGraphEdges = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder localGeometryEdges = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder localDepartureEdges = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder compiledRefinements = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder departureBuilds = new java.util.concurrent.atomic.LongAdder();
+    void localGraphEdge() { localGraphEdges.increment(); }
+    void localGeometryEdge() { localGeometryEdges.increment(); }
+    void localDepartureEdge() { localDepartureEdges.increment(); }
     // A complete finite component can reject many start/contact variants. Keep
     // only positive closure proofs: a probe stopped by its budget or missing
     // geometry is never a negative-connectivity fact. Each probe has <=1024 nodes.
@@ -87,13 +95,14 @@ final class PedestrianRegionCache {
     private final LinkedHashSet<Entry> probation = new LinkedHashSet<>(), reused = new LinkedHashSet<>(), building = new LinkedHashSet<>();
     private int slots, reusedSlots;
     private final Set<Bucket<PedestrianRegion.Tile>> unversionedBuckets = new HashSet<>();
-    private static final class Entry {
+    private final class Entry {
         private final java.util.concurrent.locks.ReentrantLock builderLock = new java.util.concurrent.locks.ReentrantLock();
         private PedestrianRouteGeometry initialGeometry;
         private final PedestrianRegion.Tile tile;
         private final Bucket<?> bucket;
         private final Object key;
         private PedestrianRegionBuild build;
+        private PedestrianDepartureTopology.Build departureBuild;
         private volatile PedestrianRegion region;
         private volatile boolean limited;
         // A worker publishes the allocated capacity after a slice. Its private
@@ -110,17 +119,28 @@ final class PedestrianRegionCache {
             if (!builderLock.tryLock()) return new Lookup(null, 1, false);
             try {
                 if (region != null || limited) return new Lookup(region, 1, limited);
-                if (build == null) { build = new PedestrianRegionBuild(initialGeometry, tile, OptionalInt.empty()); initialGeometry = null; }
-                int work = build.advance(budget, mayContinue);
-                buildingSize = build.surfaceCapacity();
-                region = build.result(); limited = build.limited();
-                if (region != null || limited) build = null;
+                if (build == null && departureBuild == null) {
+                    if (initialGeometry.regionalRevision().isPresent() && initialGeometry.sharedGeometry() != initialGeometry
+                            && initialGeometry.departureSupport().filter(at -> PedestrianRegion.Tile.at(at).equals(tile)).isPresent())
+                        { departureBuilds.increment(); departureBuild = new PedestrianDepartureTopology.Build(PedestrianRegionCache.this, initialGeometry, tile); }
+                    else build = new PedestrianRegionBuild(initialGeometry, tile, OptionalInt.empty());
+                    initialGeometry = null;
+                }
+                int work;
+                if (departureBuild != null) {
+                    work = departureBuild.advance(budget, mayContinue); buildingSize = departureBuild.surfaceCapacity();
+                    region = departureBuild.result(); limited = departureBuild.limited();
+                } else {
+                    work = build.advance(budget, mayContinue); buildingSize = build.surfaceCapacity();
+                    region = build.result(); limited = build.limited();
+                }
+                if (region != null || limited) { build = null; departureBuild = null; }
                 return new Lookup(region, work, limited);
             } finally { builderLock.unlock(); }
         }
     }
     /** Key lookup and tile counts share the entry's lifetime with the bounded retention queues. */
-    private static final class Bucket<K> {
+    private final class Bucket<K> {
         private final Map<K, Entry> entries = new LinkedHashMap<>();
         private final Map<PedestrianRegion.Tile, Integer> tiles = new HashMap<>();
         private int slots, builders;
@@ -138,12 +158,14 @@ final class PedestrianRegionCache {
         }
     }
     record Lookup(PedestrianRegion region, int work, boolean limited) { }
+    private static PedestrianRegionTopologyCache.Key topologyKey(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile) {
+        var revision = geometry.regionalRevision().orElseThrow();
+        return new PedestrianRegionTopologyCache.Key(revision.geometryScope(),
+                new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
+    }
     Lookup topology(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, int budget,
             java.util.function.BooleanSupplier mayContinue) {
-        var revision = geometry.regionalRevision().orElseThrow();
-        var key = new PedestrianRegionTopologyCache.Key(revision.geometryScope(),
-                new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
-        return topologies.lookup(key, budget, mayContinue, remaining -> region(geometry, tile, remaining, mayContinue));
+        return topologies.lookup(topologyKey(geometry, tile), budget, mayContinue, remaining -> region(geometry, tile, remaining, mayContinue));
     }
     Lookup region(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, int budget) {
         return region(geometry, tile, budget, () -> true);
@@ -152,6 +174,11 @@ final class PedestrianRegionCache {
             java.util.function.BooleanSupplier mayContinue) {
         if (budget <= 0) return new Lookup(null, 0, false);
         if (geometry.regionalRevision().isPresent()) {
+            var compiled = topologies.completed(topologyKey(geometry, tile));
+            if (compiled != null) {
+                synchronized (this) { lookups++; completedHits++; }
+                return new Lookup(compiled, 1, false);
+            }
             var revision = geometry.regionalRevision().orElseThrow();
             var regions = regionalScope(revision);
             var key = new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds());
@@ -164,16 +191,38 @@ final class PedestrianRegionCache {
     PedestrianRegion.Refinement refine(PedestrianRouteGeometry geometry, PedestrianRegion region,
                                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
                                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor to) {
+        if (region.compiled()) compiledRefinements.increment();
         return region.certifiedPlane() || from.equals(to) ? region.refine(from, to)
                 : region.refine(from, to, goalFields.acquire(geometry, region, to));
     }
     /** Pure warm-field lookup. No terrain reads, graph construction or queue acquisition. */
     synchronized PedestrianRegion completed(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile) {
         if (geometry.regionalRevision().isEmpty()) return null;
+        var compiled = topologies.completed(topologyKey(geometry, tile));
+        if (compiled != null) return compiled;
         var revision = geometry.regionalRevision().orElseThrow(); var bucket = scoped.get(revision.geometryScope());
         if (bucket == null) return null;
         var entry = bucket.entries.get(new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
         return entry == null ? null : entry.region;
+    }
+    boolean compiled(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile) {
+        var region = completed(geometry, tile);
+        return region != null && region.compiled();
+    }
+    /** One shared field for interchangeable local contacts. Only positive,
+     * already compiled components enter this bounded warm path. */
+    PedestrianRegion.Refinement compiledLocal(PedestrianRouteGeometry geometry,
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> goals) {
+        if (goals.size() > PedestrianRegion.SIDE) return null;
+        var region = completed(geometry, PedestrianRegion.Tile.at(from));
+        if (region == null || !region.compiled() || region.component(from) < 0) return null;
+        int component = region.component(from);
+        var reachable = goals.stream().filter(goal -> region.component(goal) == component).toList();
+        if (reachable.isEmpty()) return null;
+        compiledRefinements.increment();
+        if (region.certifiedPlane()) return region.refine(from, reachable.stream().min(Comparator.comparingLong(from::manhattanDistance)).orElseThrow());
+        return region.refine(from, reachable.getFirst(), goalFields.acquire(geometry, region, reachable));
     }
     synchronized PedestrianRegion.Refinement sharedLocal(PedestrianRouteGeometry geometry,
             io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor from,
@@ -228,13 +277,19 @@ final class PedestrianRegionCache {
     }
     PedestrianBoundaryCache.Lookup boundary(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to,
             int budget, java.util.function.BooleanSupplier mayContinue) {
+        var key = boundaryKey(geometry, from, to);
+        return boundaries.lookup(key, geometry, from, to, budget, mayContinue, () -> !((Bucket<?>) key.scope()).retired);
+    }
+    List<PedestrianItineraryCache.Portal> completedBoundary(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to) {
+        return boundaries.completed(boundaryKey(geometry, from, to));
+    }
+    private PedestrianBoundaryCache.Key boundaryKey(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to) {
         var revision = geometry.regionalRevision();
         Bucket<?> scope = revision.isPresent() ? regionalScope(revision.orElseThrow()) : viewScope(geometry);
         Object origin = revision.map(value -> value.at(from.tile.x(), from.tile.z())).orElse(geometry.version());
         Object target = revision.map(value -> value.at(to.tile.x(), to.tile.z())).orElse(geometry.version());
         Object baseline = revision.map(PedestrianGeometryRevision::baseline).orElse(geometry.version());
-        var key = new PedestrianBoundaryCache.Key(scope, geometry.bounds(), from.tile, to.tile, baseline, origin, target);
-        return boundaries.lookup(key, geometry, from, to, budget, mayContinue, () -> !scope.retired);
+        return new PedestrianBoundaryCache.Key(scope, geometry.bounds(), from.tile, to.tile, baseline, origin, target);
     }
     private <K> Lookup advance(Bucket<K> bucket, K key, PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile,
                                 int budget, java.util.function.BooleanSupplier mayContinue) {
@@ -355,9 +410,13 @@ final class PedestrianRegionCache {
         for (var bucket : views.values()) {
             entries += bucket.entries.size(); distinct += bucket.tiles.size(); builders += bucket.builders;
         }
+        var compilation = new LinkedHashMap<>(topologies.diagnostic());
+        compilation.put("localGraphEdges", localGraphEdges.sum()); compilation.put("localGeometryEdges", localGeometryEdges.sum());
+        compilation.put("localDepartureEdges", localDepartureEdges.sum()); compilation.put("compiledRefinements", compiledRefinements.sum());
+        compilation.put("departureBuilds", departureBuilds.sum());
         return new PedestrianRegionCacheDiagnostic(lookups, buildsStarted, evictions, certifiedPlanes, layeredGraphs,
                 scoped.size() + views.size(), entries, distinct, builders,
-                completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits, boundaries.diagnostic(), topologies.diagnostic());
+                completedHits, layeredCacheMisses, newVersionMisses, recentEvictedRebuilds, weakGraphHits, boundaries.diagnostic(), Map.copyOf(compilation));
     }
     /** Bounded scope counters; neither ordinary diagnostics nor inspection scan regional graphs. */
     synchronized Map<String, Long> retentionDiagnostic() {
@@ -376,5 +435,6 @@ final class PedestrianRegionCache {
         boundaries.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();
+        localGraphEdges.reset(); localGeometryEdges.reset(); localDepartureEdges.reset(); compiledRefinements.reset(); departureBuilds.reset();
     }
 }

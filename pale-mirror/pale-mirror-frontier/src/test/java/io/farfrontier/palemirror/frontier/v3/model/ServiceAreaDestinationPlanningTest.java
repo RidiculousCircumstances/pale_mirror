@@ -10,6 +10,34 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServiceAreaDestinationPlanningTest {
+    @Test void aSharedDepartureGraphCannotDropTheOuterServicePermission() {
+        var origin = SurfaceAnchor.at(1, 63, 1); var forbidden = origin.offset(1, 0, 0);
+        var revision = PedestrianGeometryRevision.initial();
+        var raw = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public java.util.Optional<PedestrianGeometryRevision> regionalRevision() { return java.util.Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+            public java.util.Optional<NavigationCollisionView> collisions() {
+                return java.util.Optional.of(at -> java.util.Optional.of(at.y() == 63 ? NavigationCell.SOLID : NavigationCell.AIR));
+            }
+        };
+        var profile = new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
+        var observed = new ObservedDepartureGeometry(profile, UnitNavigationProfile.VILLAGER,
+                new NavigationContact(origin, 1.5, 64, 1.5));
+        assertTrue(observed.canTraverse(origin, forbidden));
+        var outward = OutwardServiceGeometry.constrain(observed, Set.of(new ServiceAccessBoundary(Set.of(forbidden))));
+        assertFalse(outward.canTraverse(origin, forbidden));
+        assertFalse(outward.sharedGeometry().canTraverse(origin, forbidden));
+        var search = new HierarchicalPedestrianSearch(outward, origin, forbidden);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 1024; n++) {
+            result = search.advance(256);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status());
+    }
     @Test void longerLegalExitIsNotHiddenByAShorterRouteThatReentersTheThroat() {
         var start=SurfaceAnchor.at(0,63,0);var target=SurfaceAnchor.at(4,63,1);
         var inside=Set.of(start,SurfaceAnchor.at(0,63,-1),SurfaceAnchor.at(1,63,-1),

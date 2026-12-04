@@ -5,8 +5,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 
-/** Shared versioned cold topology. Cell graph eviction does not erase the
- * component/portal facts already built for regional estimates. */
+/** Shared versioned connectivity and travel witnesses. Evicting a temporary
+ * terrain build never discards the compiled paths used by COLD/HOT or estimates. */
 final class PedestrianRegionTopologyCache {
     private static final int MAX_ENTRIES = 16_384, MAX_BUILDERS = 64;
     private static final long MAX_BYTES = 64L << 20;
@@ -14,6 +14,7 @@ final class PedestrianRegionTopologyCache {
     private final LinkedHashMap<Key, PedestrianRegion> completed = new LinkedHashMap<>(16, .75f, true);
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>(16, .75f, true);
     private long retainedBytes, hits, builds, evictions, helpSlices;
+    synchronized PedestrianRegion completed(Key key) { return completed.get(key); }
     private static final class Entry {
         final ReentrantLock lock = new ReentrantLock();
         final PedestrianRegionTopology.Build build;
@@ -43,6 +44,17 @@ final class PedestrianRegionTopologyCache {
             var graph = detailed.apply(budget); spent = graph.work();
             if (graph.region() == null || graph.limited()) return graph;
             if (graph.region().certifiedPlane()) return graph; // Already analytical; no cell graph to pin.
+            if (graph.region().compiled()) {
+                // Individual first-edge policy is a bounded overlay on a shared
+                // compiled image, not another geometry/adjacency projection.
+                synchronized (this) {
+                    var prior = completed.get(key);
+                    if (prior == null) {
+                        completed.put(key, graph.region()); retainedBytes += weight(graph.region()); builds++; trim();
+                    }
+                    return new PedestrianRegionCache.Lookup(prior == null ? graph.region() : prior, spent, false);
+                }
+            }
             if (spent == budget || !mayContinue.getAsBoolean()) return new PedestrianRegionCache.Lookup(null, spent, false);
             synchronized (this) {
                 var summary = completed.get(key);

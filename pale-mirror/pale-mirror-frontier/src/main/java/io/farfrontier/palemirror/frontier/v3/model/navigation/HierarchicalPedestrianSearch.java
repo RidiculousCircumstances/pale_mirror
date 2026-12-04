@@ -145,15 +145,29 @@ public final class HierarchicalPedestrianSearch {
         this.extent = request.extent();
         compactTopology = request.usesCompactTopology();
         this.itineraries = itineraries;
-        if (request.canProbeLocally()) {
+        // A compiled connection is already stronger than repeating the same
+        // collision probes. Cold starts can still take the bounded cheap walk.
+        boolean compiledEndpoints = compactTopology && regionCache.compiled(geometry, PedestrianRegion.Tile.at(start))
+                && targets.stream().allMatch(goal -> regionCache.compiled(geometry, PedestrianRegion.Tile.at(goal)));
+        if (compiledEndpoints) {
+            sharedLocal = regionCache.compiledLocal(geometry, start, targets);
+            if (sharedLocal != null) {
+                var tile = PedestrianRegion.Tile.at(start);
+                retainedTopologyBytes = regionCache.completed(geometry, tile).routingSummaryBytes();
+                dependencies.put(tile, geometry.regionalRevision().orElseThrow().at(tile.x(), tile.z()));
+                localReuseChecked = true;
+            }
+        }
+        if (request.canProbeLocally() && !compiledEndpoints) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
                     dependencies.put(tile, this.geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))
                             .orElse(this.geometry.version()));
                 };
-            localSearch = new PedestrianLocalSearch(geometry, start, targets, observe, false, OPTIMISTIC_LOCAL_WORK);
+            var localGeometry = new PedestrianCompiledGeometry(geometry, regionCache);
+            localSearch = new PedestrianLocalSearch(localGeometry, start, targets, observe, false, OPTIMISTIC_LOCAL_WORK);
             if (!multipleTargets())
-                reverseLocalSearch = new PedestrianLocalSearch(geometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
+                reverseLocalSearch = new PedestrianLocalSearch(localGeometry, target, start, observe, true, OPTIMISTIC_LOCAL_WORK);
         }
     }
 
@@ -231,7 +245,22 @@ public final class HierarchicalPedestrianSearch {
      */
     synchronized void preparePublication() {
         if (itinerary != null && itineraries != null && !itineraryPrepared) {
-            preparedItinerary = PedestrianItineraryCache.prepare(geometry, target, itinerary, itineraryDependencies());
+            var common = geometry.sharedGeometry();
+            var portals = itinerary;
+            var proof = itineraryDependencies();
+            if (common != geometry && geometry.departureSupport().isPresent()) {
+                var originTile = PedestrianRegion.Tile.at(geometry.departureSupport().orElseThrow());
+                int skip = 0;
+                for (int i = 0; i < portals.size(); i++) {
+                    var edge = portals.get(i);
+                    if (PedestrianRegion.Tile.at(edge.exit()).equals(originTile) || PedestrianRegion.Tile.at(edge.entrance()).equals(originTile)) skip = i + 1;
+                }
+                if (skip < portals.size()) {
+                    portals = portals.subList(skip, portals.size());
+                    var sharedProof = new HashMap<>(proof); sharedProof.remove(originTile); proof = Map.copyOf(sharedProof);
+                } else common = geometry;
+            }
+            preparedItinerary = PedestrianItineraryCache.prepare(common, target, portals, proof);
             itineraryPrepared = true;
         }
         if (terminal != null) {
@@ -257,9 +286,10 @@ public final class HierarchicalPedestrianSearch {
     synchronized boolean rebase(PedestrianRouteGeometry current) {
         if (!compatible(current)) return false;
         geometry = current;
-        if (localSearch != null) localSearch.rebase(current);
-        if (reverseLocalSearch != null) reverseLocalSearch.rebase(current);
-        if (destinationProbe != null) destinationProbe.rebase(current);
+        var localGeometry = new PedestrianCompiledGeometry(current, regionCache);
+        if (localSearch != null) localSearch.rebase(localGeometry);
+        if (reverseLocalSearch != null) reverseLocalSearch.rebase(localGeometry);
+        if (destinationProbe != null) destinationProbe.rebase(localGeometry);
         if (corridorJoin != null) corridorJoin.rebase(current);
         if (itineraryJoin != null) itineraryJoin.rebase(current);
         return true;
@@ -344,10 +374,8 @@ public final class HierarchicalPedestrianSearch {
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_REMOVED_OR_FORBIDDEN");
                 // A complete graph under this revision already proved the
                 // endpoint. Keep the ordinary checks for partially known tiles.
-                if (itineraryJoin != null && warmItinerary) {
-                    var cached = regionCache.completed(geometry, tile);
-                    if (cached != null && !cached.unknown() && cached.component(endpoint) >= 0) continue;
-                }
+                var cached = regionCache.completed(geometry, tile);
+                if (cached != null && cached.compiled() && !cached.unknown() && cached.component(endpoint) >= 0) continue;
                 if (!geometry.knowsSupport(endpoint) || !geometry.clearanceKnown(endpoint)) {
                     return endpointKnowledgeWait();
                 }
@@ -441,6 +469,10 @@ public final class HierarchicalPedestrianSearch {
             Node source = new Node(first.tile, sourceComponent); destination = new Node(last.tile, targetComponent);
             distance.put(source, 0); queue.add(candidate(source, 0)); initialized = true;
         }
+        if (compactTopology && multipleTargets() && targets.stream().allMatch(goal -> PedestrianRegion.Tile.at(goal).equals(PedestrianRegion.Tile.at(start)))) {
+            sharedLocal = regionCache.compiledLocal(geometry, start, targets);
+            if (sharedLocal != null) return result(PedestrianRouteResult.Status.PLANNING, "SHARED_LOCAL_FIELD_IN_PROGRESS");
+        }
         // Prove a fully known isolated goal from its incoming edges, instead of
         // flooding the entire reachable world from the source to rediscover it.
         while (!destinationChecked && work < limit && mayContinue.getAsBoolean()) {
@@ -487,10 +519,20 @@ public final class HierarchicalPedestrianSearch {
         }
         while (itinerary != null && work < limit && mayContinue.getAsBoolean()) {
             SurfaceAnchor end = refinement < itinerary.size() ? forwardEdge(refinement).exit() : target;
+            if (segmentRefinement == null) {
+                var graph = extent.estimateOnly() ? region(PedestrianRegion.Tile.at(refinementStart))
+                        : detailedRegion(PedestrianRegion.Tile.at(refinementStart));
+                if (terminal != null) return terminal;
+                if (graph == null || work >= limit) break;
+                segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
+            }
+            // A local refinement is itself resumable; keep each admitted piece small.
+            work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)), mayContinue);
+            var segment = segmentRefinement.result();
+            if (segment == null) continue;
+            segmentRefinement = null;
             if (extent.estimateOnly()) {
-                work++;
-                estimatedEdges += Math.max(Math.abs((long) refinementStart.x() - end.x())
-                        + Math.abs((long) refinementStart.z() - end.z()), Math.abs((long) refinementStart.y() - end.y()));
+                estimatedEdges += segment.size() - 1L;
                 if (refinement == itinerary.size()) {
                     terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work,
                             regions.size(), "CONNECTED_REGIONAL_ESTIMATE", java.util.Optional.of(
@@ -501,17 +543,6 @@ public final class HierarchicalPedestrianSearch {
                 refinementStart = forwardEdge(refinement++).entrance();
                 continue;
             }
-            if (segmentRefinement == null) {
-                var graph = detailedRegion(PedestrianRegion.Tile.at(refinementStart));
-                if (terminal != null) return terminal;
-                if (graph == null || work >= limit) break;
-                segmentRefinement = regionCache.refine(geometry, graph, refinementStart, end);
-            }
-            // A local refinement is itself resumable; keep each admitted piece small.
-            work += segmentRefinement.advance(Math.min(256, Math.toIntExact(limit - work)), mayContinue);
-            var segment = segmentRefinement.result();
-            if (segment == null) continue;
-            segmentRefinement = null;
             int offset = route.isEmpty() ? 0 : 1;
             int remaining = extent.maximumSurfaces() - route.size();
             if (!extent.equals(PedestrianRouteExtent.COMPLETE) && segment.size() - offset >= remaining) {
@@ -671,22 +702,15 @@ public final class HierarchicalPedestrianSearch {
         return built;
     }
 
-    /** Regional exploration retains summaries. Only the selected route's
-     * current refinement holds a full cell graph; it never replaces the shared
-     * summary in regions or pins every explored alternative's adjacency. */
+    /** Refine on the same compiled connectivity used by regional decisions.
+     * Its primitive travel witnesses outlive temporary detailed graph eviction. */
     private PedestrianRegion detailedRegion(PedestrianRegion.Tile tile) {
         if (!compactTopology) return region(tile);
-        var summary = regions.get(tile);
-        if (summary != null && summary.certifiedPlane()) return summary;
+        var summary = region(tile);
+        if (summary == null || summary.certifiedPlane()) return summary;
         if (!currentHeavyPermit) { topologyPermitNeeded = true; return null; }
-        detailedRetention = true;
-        if (work >= turnLimit) return null;
-        var lookup = regionCache.region(geometry, tile, Math.toIntExact(turnLimit - work), mayContinue);
-        work += lookup.work();
-        dependencies.put(tile, geometry.regionalRevision().orElseThrow().at(tile.x(), tile.z()));
-        if (lookup.limited()) { finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "LAYERED_REGION_SAFETY_LIMIT"); return null; }
         topologyPermitNeeded = false;
-        return lookup.region();
+        return summary;
     }
     /** Called by the planning owner between slices, never against a running worker.
      * Workers receive a fixed candidate, not a race against other workers' publications. */
@@ -781,7 +805,7 @@ public final class HierarchicalPedestrianSearch {
         // A finite island can have incoming portals from another tile. A
         // bounded reverse search tests that case without suppressing the
         // exact no-ingress proof above when nearby cell coverage is incomplete.
-        if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(geometry, station, start,
+        if (destinationProbe == null) destinationProbe = new PedestrianLocalSearch(new PedestrianCompiledGeometry(geometry, regionCache), station, start,
                 surface -> observeTile(PedestrianRegion.Tile.at(surface)), true,
                 local.unknown() ? Long.MAX_VALUE : OPTIMISTIC_LOCAL_WORK);
         work += destinationProbe.advance(Math.toIntExact(turnLimit - work), mayContinue);
@@ -856,6 +880,13 @@ public final class HierarchicalPedestrianSearch {
         }
         if (expansionDirection < 0) {
             work++;
+            var transitions = local.transitions(candidate.node().component());
+            if (transitions != null) {
+                if (expansionNode == transitions.size()) { expansionDirection = 0; return; }
+                var edge = transitions.get(expansionNode++);
+                recordPortal(candidate, local, local.surface(edge.from()), local.surface(edge.to()));
+                return;
+            }
             if (local.componentCount() == 1 || expansionNode == local.size()) { expansionDirection = 0; return; }
             var outgoing = local.outgoing(expansionNode);
             if (local.component(local.surface(expansionNode)) != candidate.node().component() || expansionEdge == outgoing.size()) {

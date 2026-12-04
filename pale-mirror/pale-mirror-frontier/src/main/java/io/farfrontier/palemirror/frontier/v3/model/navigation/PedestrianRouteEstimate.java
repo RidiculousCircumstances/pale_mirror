@@ -3,8 +3,8 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.Objects;
 
-/** Connected regional itinerary and approximate distance, never a movement or provisioning proof.
- * Obstacles inside a region can lengthen its eventual detailed route. */
+/** Length of a connected graph itinerary, never a movement or provisioning
+ * permission. The selected itinerary need not be the globally shortest one. */
 public record PedestrianRouteEstimate(SurfaceAnchor origin, SurfaceAnchor destination, long estimatedEdges) {
     public PedestrianRouteEstimate {
         Objects.requireNonNull(origin); Objects.requireNonNull(destination);

@@ -58,6 +58,12 @@ final class PedestrianBoundaryCache {
             } finally { lock.unlock(); }
         }
     }
+    synchronized List<PedestrianItineraryCache.Portal> completed(Key key) {
+        var entry = entries.get(key);
+        if (entry == null || entry.portals == null) return null;
+        lookups++; hits++; if (entry.accounted) touch(entry);
+        return entry.portals;
+    }
     Lookup lookup(Key key, PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to,
                   int budget, BooleanSupplier mayContinue, BooleanSupplier liveScope) {
         if (budget <= 0) return new Lookup(null, 0);

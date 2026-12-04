@@ -7,13 +7,76 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianRegionTopologyTest {
+    @Test void compiledTravelAndEconomicEstimateUseTheSameDetourWithoutReadingTerrainAgain() {
+        var reads = new AtomicInteger(); var revision = PedestrianGeometryRevision.initial();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { reads.incrementAndGet(); return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor at) { return at.x() == 8 && at.z() < 11; }
+            public int traversalPenalty(SurfaceAnchor at) { return at.z() == 11 ? 3 : 0; }
+        };
+        var cache = new PedestrianRegionCache();
+        var summary = cache.topology(geometry, new PedestrianRegion.Tile(0, 0), 100_000, () -> true).region();
+        assertNotNull(summary);
+        int before = reads.get();
+        var from = SurfaceAnchor.at(2, 63, 2); var to = SurfaceAnchor.at(10, 63, 2);
+        var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(geometry, from, to), cache, null, null);
+        PedestrianRouteResult travel = null;
+        for (int n = 0; n < 128; n++) {
+            travel = search.advance(256);
+            if (travel.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.FOUND, travel.status());
+        assertEquals(from, travel.route().getFirst()); assertEquals(to, travel.route().getLast());
+        assertTrue(travel.route().size() > from.manhattanDistance(to) + 1);
+        for (int n = 1; n < travel.route().size(); n++) {
+            var a = travel.route().get(n - 1); var b = travel.route().get(n);
+            assertTrue(PedestrianEdge.adjacent(a, b)); assertFalse(geometry.blocked(b));
+        }
+        var estimate = estimate(geometry, from, to, cache);
+        assertEquals(PedestrianRouteResult.Status.ESTIMATED, estimate.status());
+        assertEquals(travel.route().size() - 1L, estimate.estimate().orElseThrow().estimatedEdges());
+        assertEquals(before, reads.get(), "warm execution and planning must read their compiled connection, not terrain");
+        assertSame(summary, cache.completed(geometry, new PedestrianRegion.Tile(0, 0)));
+        assertEquals(4, summary.cost(summary.topologyIndex(SurfaceAnchor.at(7, 63, 11)),
+                summary.topologyIndex(SurfaceAnchor.at(8, 63, 11))), "compiled traversal preferences remain intact");
+    }
+    @Test void aDistantOverfullColumnCannotEraseAShortProvenLocalRoute() {
+        var revision = PedestrianGeometryRevision.initial(); var overfullReads = new AtomicInteger();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                if (x != 15 || z != 15) return List.of(supportAt(x, z));
+                overfullReads.incrementAndGet();
+                return java.util.stream.IntStream.rangeClosed(0, PedestrianRegionBuild.MAX_LEVELS)
+                        .mapToObj(y -> SurfaceAnchor.at(x, 63 + y, z)).toList();
+            }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var from = SurfaceAnchor.at(1, 63, 1); var to = SurfaceAnchor.at(2, 63, 1);
+        var query = new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(geometry, from, to), new PedestrianRegionCache(), null, null);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 1024; n++) {
+            result = query.advance(64);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(List.of(from, to), result.route());
+        assertEquals(0, overfullReads.get(), "a short proof must not wait for an unrelated crowded column");
+    }
     @Test void moreLiveProjectionsThanBuilderSlotsAllCompleteWithoutRestartingEachOther() {
         var cache = new PedestrianRegionCache();
         var revision = PedestrianGeometryRevision.initial();
         var geometry = wideGround(revision);
         for (int n = 0; n < 128; n++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(n, 0), 100_000).region());
         var finished = new BitSet(128);
-        for (int round = 0; round < 128 && finished.cardinality() < 128; round++) {
+        // Forward/reverse travel witnesses now join the cooperative projection.
+        for (int round = 0; round < 256 && finished.cardinality() < 128; round++) {
             for (int n = 0; n < 128; n++) if (!finished.get(n)) {
                 var lookup = cache.topology(geometry, new PedestrianRegion.Tile(n, 0), 64, () -> true);
                 assertTrue(lookup.work() <= 64);

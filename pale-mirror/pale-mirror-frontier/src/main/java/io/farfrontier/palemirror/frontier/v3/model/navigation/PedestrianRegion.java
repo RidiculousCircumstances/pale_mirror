@@ -24,13 +24,15 @@ final class PedestrianRegion {
         @Override public int compareTo(Tile other) { int order = Integer.compare(x, other.x); return order != 0 ? order : Integer.compare(z, other.z); }
     }
     final Tile tile;
-    sealed interface Topology permits Plane, Layered, PedestrianRegionTopology {
+    sealed interface Topology permits Plane, Layered, PedestrianRegionTopology, PedestrianDepartureTopology {
         int size();
         SurfaceAnchor surface(int index);
         int index(SurfaceAnchor surface);
         int component(int index);
         int componentCount();
         List<Integer> outgoing(int index);
+        default List<Integer> incoming(int index) { return null; }
+        default List<Transition> transitions(int component) { return null; }
         List<SurfaceAnchor> surfaces(int x, int z);
     }
     /** Constructed only from the provider's positive clear-plane certificate. */
@@ -47,6 +49,8 @@ final class PedestrianRegion {
         public int component(int index) { return 0; }
         public int componentCount() { return 1; }
         public List<Integer> outgoing(int index) { return flatOutgoing(index); }
+        public List<Integer> incoming(int index) { return flatOutgoing(index); }
+        public List<Transition> transitions(int component) { return List.of(); }
         public List<SurfaceAnchor> surfaces(int x, int z) { return List.of(surface(z * SIDE + x)); }
     }
     private static final class Layered implements Topology {
@@ -108,19 +112,31 @@ final class PedestrianRegion {
         return java.util.Set.copyOf(result);
     }
     int size() { return topology.size(); }
+    int componentAt(int index) { return topology.component(index); }
     int componentCount() { return topology.componentCount(); }
     boolean certifiedPlane() { return topology instanceof Plane; }
+    boolean compiled() { return topology instanceof Plane || topology instanceof PedestrianRegionTopology || topology instanceof PedestrianDepartureTopology; }
+    static PedestrianRegion departure(PedestrianRegion source, PedestrianDepartureTopology topology, int[] penalties,
+            Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missing) {
+        var combined = new HashSet<>(source.missingClearance); combined.addAll(missing);
+        return new PedestrianRegion(source.tile, topology, penalties, source.unknown || !missing.isEmpty(), source.missingColumns, combined);
+    }
     PedestrianRegion routingSummary(PedestrianRegionTopology summary) {
-        return new PedestrianRegion(tile, summary, new int[0], unknown, missingColumns, missingClearance);
+        return new PedestrianRegion(tile, summary, unitCosts ? new int[0] : penalties, unknown, missingColumns, missingClearance);
     }
     long routingSummaryBytes() {
         if (certifiedPlane()) return 128;
+        if (topology instanceof PedestrianDepartureTopology departure)
+            return departure.retainedBytes() + 4L * penalties.length + 512L + 80L * (missingColumns.size() + missingClearance.size());
         if (!(topology instanceof PedestrianRegionTopology summary)) throw new IllegalStateException("cell graph is not a routing summary");
-        return summary.retainedBytes() + 512L + 80L * (missingColumns.size() + missingClearance.size());
+        return summary.retainedBytes() + 4L * penalties.length + 512L + 80L * (missingColumns.size() + missingClearance.size());
     }
     SurfaceAnchor surface(int index) { return topology.surface(index); }
     int topologyIndex(SurfaceAnchor surface) { return topology.index(surface); }
     List<Integer> outgoing(int index) { return topology.outgoing(index); }
+    List<Integer> incoming(int index) { return topology.incoming(index); }
+    record Transition(int from, int to) { }
+    List<Transition> transitions(int component) { return topology.transitions(component); }
     int cost(int from, int to) { return 1 + (penalties.length == 0 ? 0 : penalties[to]); }
     boolean unitCosts() { return unitCosts; }
     int component(SurfaceAnchor surface) { int index = topology.index(surface); return index < 0 ? -1 : topology.component(index); }
@@ -137,7 +153,6 @@ final class PedestrianRegion {
         private List<SurfaceAnchor> result;
         private final PedestrianGoalFields.Cursor field;
         Refinement(SurfaceAnchor from, SurfaceAnchor to, PedestrianGoalFields.Entry field) {
-            if (topology instanceof PedestrianRegionTopology) throw new IllegalArgumentException("cell refinement requires the detailed regional graph");
             this.field = field == null ? null : field.cursor(from);
             queue = unitCosts ? new ArrayDeque<>() : new PriorityQueue<>(Comparator.comparingInt(Candidate::distance).thenComparingInt(Candidate::index));
             component = component(from);

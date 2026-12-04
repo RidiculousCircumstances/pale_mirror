@@ -268,7 +268,9 @@ class PedestrianWorkerPlanningTest {
         var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
-            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            // This case exercises full-graph reservation overflow. Versioned
+            // compiled witnesses no longer need those heavy graph slots.
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.empty(); }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 8192, 4); }
             public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
             public boolean blocked(SurfaceAnchor surface) { return false; }
