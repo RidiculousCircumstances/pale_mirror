@@ -79,6 +79,7 @@ class RegionalFactVersionTest {
         }).join();
         int publicationReads = reads.get();
         assertEquals(retained, reconstructed);
+        assertSame(retained.cacheIdentity(), reconstructed.cacheIdentity(), "equal proofs share a payload-free cache address");
         assertEquals(retained.hashCode(), reconstructed.hashCode());
         for (int i = 0; i < 10_000; i++) {
             assertEquals(retained, reconstructed);

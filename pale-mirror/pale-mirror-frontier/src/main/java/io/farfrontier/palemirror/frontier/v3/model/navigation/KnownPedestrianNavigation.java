@@ -63,7 +63,8 @@ public final class KnownPedestrianNavigation {
             // This geometry captures immutable survey/obstacle inputs. Repeated
             // body/edge queries share facts only within that captured revision;
             // a new view cannot inherit a known cell or a missing-fact verdict.
-            private final SectionNavigationCells cells = regionalRevision.isPresent() ? new SectionNavigationCells(this::read) : null;
+            private final SectionNavigationCells cells = regionalRevision.isPresent()
+                    ? new SectionNavigationCells(this::read, regionalRevision.orElseThrow(), bootstrap.bounds()) : null;
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
                 return cells == null ? read(position) : cells.cell(position);
             }

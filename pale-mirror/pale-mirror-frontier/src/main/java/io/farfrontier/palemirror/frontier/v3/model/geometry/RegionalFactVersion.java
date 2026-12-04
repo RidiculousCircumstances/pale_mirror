@@ -12,6 +12,7 @@ public final class RegionalFactVersion {
     private static final class Key {
         private final Object facts;
         private final int hash;
+        private volatile Object cacheIdentity;
         Key(Object facts) {
             this.facts = Objects.requireNonNull(facts);
             hash = facts.hashCode();
@@ -28,6 +29,17 @@ public final class RegionalFactVersion {
     /** The complete supplied fact graph must be immutable, including its values. */
     public static RegionalFactVersion of(Object immutableFacts) {
         return new RegionalFactVersion(INTERNER.intern(new Key(immutableFacts)));
+    }
+    /** Disposable cache address with no backlink to the retained facts. The
+     * exact canonical proof owns it; after that proof is collected an equal
+     * reconstruction may safely miss a cache. Never persisted or an authority. */
+    public Object cacheIdentity() {
+        var identity = representative.cacheIdentity;
+        if (identity != null) return identity;
+        synchronized (representative) {
+            if (representative.cacheIdentity == null) representative.cacheIdentity = new Object();
+            return representative.cacheIdentity;
+        }
     }
     @Override public boolean equals(Object other) {
         return this == other || other instanceof RegionalFactVersion version
