@@ -416,3 +416,21 @@ The separate pre-fix accelerated2cycle check1979026→2027138 has no observer ga
 does not scale with ticks, so it is not a normal-speed capacity measurement.
 The previous ordinary gap-free24kwindow had301bread/379mealunits/1880wheat harvested.
 New resource-witness code is not responsible for these pre-deployment observations.
+
+
+### Zero-volume publication failure, 2026-12-04
+
+The first current-witness deployment stopped at 00:36:33 UTC. SupplyPlanner can
+visit a selected alternative after its feasible quantity becomes zero;
+SupplyResources.commit retained that zero-volume entry in the published witness.
+Its global recipe still had positive work at another station, so physical
+preparation reached executableBatches with this station's zero amount and threw
+`invalid planned station batches`. This was a product failure, not an OOM.
+
+The shared publication boundary now exports only positive process commitments.
+It preserves earlier positive work after a later zero-volume visit; shortages
+remain in the supply plan. Positive-batch validation in physical preparation
+is unchanged. The focused regression failed before the correction. Earlier
+broader fixtures did not reach this edge and are not additional retained tests.
+Crash evidence and joint restore receipt: build/cp-sat/forecast-admission/zero-witness-deploy/.
+The previous food/export acceptance remains failed; restarting does not prove it.

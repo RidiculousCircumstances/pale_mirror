@@ -221,7 +221,11 @@ final class SupplyResources {
                 - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
         localHeat.put(scope.scope(), Math.max(0, Math.addExact(localHeat.get(scope.scope()), generated) - requiredHeat));
     }
-    List<ProductionChainAllocation.PlannedProcess> plannedProcesses() { return List.copyOf(planned.values()); }
+    List<ProductionChainAllocation.PlannedProcess> plannedProcesses() {
+        // Reconciliation may visit an exhausted alternative with zero batches.
+        // It remains a shortage, not an executable station commitment.
+        return planned.values().stream().filter(process -> process.batches() > 0).toList();
+    }
     private void consume(String item, long quantity) {
         for (var entry : available.get(item).entrySet()) {
             long used = Math.min(quantity, entry.getValue());
