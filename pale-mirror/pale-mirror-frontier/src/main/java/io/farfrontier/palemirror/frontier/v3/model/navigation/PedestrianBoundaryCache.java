@@ -9,10 +9,14 @@ import java.util.function.BooleanSupplier;
 /** Shared directed connectivity between exact regional images. No goal-dependent
  * winner, actor occupancy, geometry mutation or domain execution authority. */
 final class PedestrianBoundaryCache {
-    // Four directed neighbours per retained regional graph. These are derived
-    // retention ceilings, never a limit on the completeness of one boundary.
-    private static final int MAX_ENTRIES = 2_048 * 4, MAX_BUILDERS = 64;
+    // Compact topology retains more than 6,000 tiles in the geographic workload.
+    // Seams must cover that working set, rather than the smaller full-cell graph
+    // cache (2,048 single-level tiles). Both ceilings remain finite; neither
+    // truncates the completeness of an individual directed boundary.
+    private static final int MAX_ENTRIES = 8_192 * 4, MAX_BUILDERS = 64;
     private static final int MAX_PORTALS = MAX_ENTRIES * PedestrianRegion.SIDE;
+    private enum Eviction { ENTRIES, PORTALS, BUILDERS, RETIRED_SCOPE }
+    private final EnumMap<Eviction, Long> evictionReasons = new EnumMap<>(Eviction.class);
     record Key(Object scope, WorldBounds bounds, PedestrianRegion.Tile from, PedestrianRegion.Tile to,
                Object baseline, Object originVersion, Object targetVersion) {
         @Override public boolean equals(Object other) {
@@ -111,30 +115,37 @@ final class PedestrianBoundaryCache {
         }
     }
     private void trim() {
-        while (entries.size() > MAX_ENTRIES || retainedPortals > MAX_PORTALS || building.size() > MAX_BUILDERS)
+        while (entries.size() > MAX_ENTRIES || retainedPortals > MAX_PORTALS || building.size() > MAX_BUILDERS) {
+            var reason = building.size() > MAX_BUILDERS ? Eviction.BUILDERS
+                    : entries.size() > MAX_ENTRIES ? Eviction.ENTRIES : Eviction.PORTALS;
             remove(building.size() > MAX_BUILDERS ? building.getFirst()
-                    : !probation.isEmpty() ? probation.getFirst() : reused.getFirst());
+                    : !probation.isEmpty() ? probation.getFirst() : reused.getFirst(), reason);
+        }
     }
-    private void remove(Entry entry) {
+    private void remove(Entry entry, Eviction reason) {
         if (!entries.remove(entry.key, entry)) throw new IllegalStateException("boundary cache lost its exact entry");
         building.remove(entry); probation.remove(entry);
         if (reused.remove(entry)) reusedPortals -= entry.portals.size();
         if (entry.accounted) retainedPortals -= entry.portals.size();
         var keys = scopes.get(entry.key.scope()); keys.remove(entry.key);
         if (keys.isEmpty()) scopes.remove(entry.key.scope());
+        evictionReasons.merge(reason, 1L, Long::sum);
         evictions++;
     }
     synchronized void forget(Object scope) {
         var keys = scopes.get(scope);
-        if (keys != null) for (var key : List.copyOf(keys)) remove(entries.get(key));
+        if (keys != null) for (var key : List.copyOf(keys)) remove(entries.get(key), Eviction.RETIRED_SCOPE);
     }
     synchronized void clear() {
         generation++; entries.clear(); scopes.clear(); probation.clear(); reused.clear(); building.clear(); retainedPortals = reusedPortals = 0;
         lookups = hits = buildsStarted = buildsCompleted = traversalChecks = certifiedPlanes = evictions = 0;
+        evictionReasons.clear();
     }
     synchronized PedestrianBoundaryCacheDiagnostic diagnostic() {
+        var reasons = new LinkedHashMap<String, Long>();
+        for (var reason : Eviction.values()) reasons.put(reason.name(), evictionReasons.getOrDefault(reason, 0L));
         return new PedestrianBoundaryCacheDiagnostic(lookups, hits, buildsStarted, buildsCompleted, traversalChecks,
-                certifiedPlanes, evictions, entries.size(), building.size(), retainedPortals);
+                certifiedPlanes, evictions, entries.size(), building.size(), retainedPortals, MAX_ENTRIES, MAX_PORTALS, Map.copyOf(reasons));
     }
     /** A positive certificate covers the whole union and therefore its seam,
      * including the profile's body halo. Two separate plane flags alone do not. */

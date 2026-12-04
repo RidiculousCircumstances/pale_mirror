@@ -60,7 +60,7 @@ class PedestrianBoundaryCacheTest {
         var links = boundaries.lookup(local, geometry, from, to, 128, () -> true, () -> true).portals();
         assertNotNull(links);
         assertSame(links, boundaries.lookup(local, geometry, from, to, 1, () -> true, () -> true).portals());
-        for (int i = 0; i < 8_200; i++) {
+        for (int i = 0; i < boundaries.diagnostic().maximumEntries() + 8; i++) {
             var remote = new PedestrianRegion.Tile(i + 2, 0);
             var next = new PedestrianRegion.Tile(i + 3, 0);
             var key = new PedestrianBoundaryCache.Key(scope, geometry.bounds(), remote, next, baseline, baseline, baseline);
@@ -68,7 +68,11 @@ class PedestrianBoundaryCacheTest {
                     PedestrianRegion.certifiedPlane(next, 63), 128, () -> true, () -> true).portals());
         }
         assertSame(links, boundaries.lookup(local, geometry, from, to, 1, () -> true, () -> true).portals());
-        assertTrue(boundaries.diagnostic().retainedPortals() <= 131_072);
+        var diagnostic = boundaries.diagnostic();
+        assertTrue(diagnostic.retainedPortals() <= diagnostic.maximumPortals());
+        assertTrue(diagnostic.retainedEntries() <= diagnostic.maximumEntries());
+        assertTrue(diagnostic.evictions() > 0, "the cold scan must really exceed bounded retention");
+        assertEquals(diagnostic.evictions(), diagnostic.evictionReasons().values().stream().mapToLong(Long::longValue).sum());
     }
     @Test void layeredIncomingConnectionsRemainDirectedAndRetainBothFloors() {
         var revision = PedestrianGeometryRevision.initial();
