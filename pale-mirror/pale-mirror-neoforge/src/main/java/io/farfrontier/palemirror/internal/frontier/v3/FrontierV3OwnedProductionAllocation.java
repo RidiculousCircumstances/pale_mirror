@@ -31,6 +31,34 @@ final class FrontierV3OwnedProductionAllocation {
                     && bandages == other.bandages && arrows == other.arrows && availableStores.equals(other.availableStores)
                     && semanticGate(other).equals("READY") && deliveries.equals(other.deliveries);
         }
+        /** Diagnostic differences match the identity/value comparisons used
+         * by admission. They are not independently sufficient to permit work. */
+        Set<String> changesFrom(Basis before) {
+            if (before == null) return Set.of("NO_ACCEPTED_BASIS");
+            var changes = new TreeSet<String>();
+            if (resources != before.resources) changes.add("RESOURCE_LEDGER_IMAGE");
+            if (stockBorrows != before.stockBorrows) changes.add("STOCK_BORROWS_IMAGE");
+            if (stockPending != before.stockPending) changes.add("STOCK_PENDING_IMAGE");
+            if (field != before.field) changes.add("FIELD_OWNER_IMAGE");
+            if (forest != before.forest) changes.add("FOREST_OWNER_IMAGE");
+            if (mine != before.mine) changes.add("MINING_OWNER_IMAGE");
+            if (!mineralOpportunities.equals(before.mineralOpportunities)) changes.add("MINERAL_OPPORTUNITIES");
+            if (!permissions.equals(before.permissions)) changes.add("PERMISSIONS");
+            if (!equipment.equals(before.equipment)) changes.add("EQUIPMENT");
+            if (!living.equals(before.living)) changes.add("RESIDENT_PROFILES");
+            if (!stations.equals(before.stations)) changes.add("STATION_STATE");
+            if (!stationDeclarations.equals(before.stationDeclarations)) changes.add("STATION_DECLARATIONS");
+            if (!incoming.equals(before.incoming)) changes.add("INCOMING");
+            if (!foodDemand.equals(before.foodDemand)) changes.add("FOOD_DEMAND");
+            if (bandages != before.bandages || arrows != before.arrows) changes.add("SUPPLY_TARGETS");
+            if (!availableStores.equals(before.availableStores)) changes.add("AVAILABLE_STORES");
+            if (!deliveries.equals(before.deliveries)) changes.add("DELIVERY_COMMITMENTS");
+            if (!market.equals(before.market)) changes.add("MARKET");
+            if (!weapons.equals(before.weapons)) changes.add("GUARD_POLICY");
+            if (!consumptions.equals(before.consumptions)) changes.add("CONSUMPTION_INTENT");
+            if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
+            return Set.copyOf(changes);
+        }
         String semanticGate(Basis other) { return semanticGate(other, Set.of(), true); }
         String semanticGate(Basis other, Set<String> selected, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
@@ -65,6 +93,7 @@ final class FrontierV3OwnedProductionAllocation {
         List<SourcingMarket.Selection> acceptedSources = List.of();
         final Map<String, Long> rejectionReasons = new TreeMap<>();
         final Map<String, Long> startReasons = new TreeMap<>();
+        final Map<String, Long> basisChanges = new TreeMap<>();
         Home(SubjectId id) { this.id = id; }
     }
     private final FrontierBootstrap bootstrap;
@@ -239,6 +268,8 @@ final class FrontierV3OwnedProductionAllocation {
                     home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future));
                     home.invocation++; home.outcome = "PREPARING";
                     home.startReasons.merge(purpose.name() + "/" + reason, 1L, Math::addExact);
+                    if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && reason.equals("BASIS_CHANGED"))
+                        snapshot.basis().changesFrom(home.acceptedBasis).forEach(change -> home.basisChanges.merge(change, 1L, Math::addExact));
                     future.whenComplete((ignored, failure) -> {
                         bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                     });
@@ -280,6 +311,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         facts.put("startReasons", Map.copyOf(home.startReasons));
+        facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
         var active = new TreeMap<String, Object>();
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
