@@ -287,9 +287,14 @@ public final class SupplyPlanner {
         }
         public Assessment { Objects.requireNonNull(plan); restarts = List.copyOf(restarts); sourcingSelections = List.copyOf(sourcingSelections); processes = List.copyOf(processes); }
     }
-    /** Scoped variants share the selected recipe's total ceiling during reconciliation. */
-    public record ProcessLimit(String group, long batches) {
-        public ProcessLimit { if (Objects.requireNonNull(group).isBlank() || batches < 0) throw new IllegalArgumentException("invalid selected process ceiling"); }
+    /** Scoped variants share the selected recipe's total ceiling. Nonempty fuel
+     * choices also bound unbacked recovery to that selected dependency branch. */
+    public record ProcessLimit(String group, long batches, Set<String> recoveryFuels) {
+        public ProcessLimit(String group, long batches) { this(group, batches, Set.of()); }
+        public ProcessLimit {
+            recoveryFuels = Set.copyOf(recoveryFuels);
+            if (Objects.requireNonNull(group).isBlank() || batches < 0) throw new IllegalArgumentException("invalid selected process ceiling");
+        }
     }
     public Plan plan(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments, SourcingMarket market) {
         return assess(facts, capacities, commitments, market).plan();

@@ -451,3 +451,46 @@ real material/heat checks and stock admission remain intact. The regression
 moves existing grain/fuel from warehouse to oven ports, reprojects with zero CP
 queries, observes positive scoped work and requires a real preparation step
 without creating bread. It failed at that missing step before correction.
+
+
+### Preserve the selected future fuel closure, 2026-12-04
+
+Native Clearwater trace clear-fuel-gate confirms two different states: at2136114
+an otherwise valid logger returned its axe because allocation rawRequirements
+became coal44/NO_TIMBER_DEMAND; at2137089 spruce1 was requested and the same
+continuation correctly remained WAITING_NEXT_SOURCE on real route preparation.
+All five retained trees are spruce, Cold-capable,32logs total (ForestryOwnerCodec
+snapshotREV10048); wrong-species selection did not explain that cycle.
+
+The compiled definition contained fuel alternatives backed by every original
+source candidate. Fast projection retained only selected process IDs, while the
+fuel alternatives still included products of unselected sources. With no fuel
+stock, lexical selection could introduce coal even though its mine was no longer
+in the selected chain, dropping the timber dependency without a supply replacing
+it. The new regression reproduces that exact mismatch; its first fixture had an
+inconsistent shared labour horizon, corrected before the decisive red assertion.
+
+Selected process limits now retain the original future-fuel kinds. A different
+fuel is eligible only when actual stock/datetimed arrivals cover the remaining
+shared recipe budget, after same-item ingredient use and station-local heat/fuel.
+The check uses the shared remaining budget, not a one-batch feasibility probe;
+choices are revalidated after commits. Undated speculative promises cannot fund
+replacement. Source recovery cannot reopen an excluded fuel alternative. This
+conservative admission need not optimize a partial alternative: the full planner
+may select that prefix later while the selected timber path continues.
+
+Completion dependencies no longer turn a former preferredFuel hint into a forced
+whole-volume obligation. Port fuel/running heat remain accounted; existing stock
+admission and delivery continuations still retain concrete cargo destinations.
+The connected checks cover zero supply, one insufficient coal, sufficient coal8,
+local delivered station input, shared recipe ceilings and resource allocations.
+Native food/forestry follow-through on this new change remains to be measured.
+
+Post199cb historical shipment proof: Northwatch received7string into storage
+(2stored/7carried→9stored/0carried), sale trade:group-settlement-1-2 at2097029;
+buyerpaid/sellerreceived34255662,delivery0. That completes an old shipment, not a
+proof of new profitable market selection. Two accelerated cycles improved output
+to1152bread/1082meals near2102551, but full nutrition/renewal still failed. E=
+build/cp-sat/forecast-admission/zero-witness-deploy; exact complete flow window
+2054838→2103003 fetched afterward. Two snapshot_skipped markers limit continuity
+claims. Latest stock cut may be later than flowend; keep those ticks distinct.

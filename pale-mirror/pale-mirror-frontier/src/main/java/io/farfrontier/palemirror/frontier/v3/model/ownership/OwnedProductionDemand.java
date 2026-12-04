@@ -595,7 +595,7 @@ public final class OwnedProductionDemand {
         var obligations = completionDependencies(proposal, continuing);
         var facts = stockFacts(targets);
         var limits = new TreeMap<String, SupplyPlanner.ProcessLimit>();
-        scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original, selected.get(original).batches())));
+        scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original, selected.get(original).batches(), selected.get(original).fuels().keySet())));
         var assessment = new SupplyPlanner().reconcileScoped(facts, scoped.processes(), obligations,
                 proposal.supply(), scoped.market(SourcingMarket.none()).processUnitCosts(), scoped.local(), targets, unsecured, limits);
         var plan = scoped.publicPlan(assessment.plan());
@@ -660,12 +660,12 @@ public final class OwnedProductionDemand {
                 String output = product;
                 input.rules().production().fuels().stream().filter(value -> !value.itemKind().equals(output))
                         .forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
-                var prior = input.stock().allocations().plan().flatMap(value -> value.step(station.owner()))
-                        .flatMap(SettlementProductionPlan.Step::preferredFuel).filter(fuels::containsKey);
                 var selectedFuels = new TreeMap<String, Long>();
                 proposal.chain().stream().filter(value -> value.product().equals(output)).flatMap(value -> value.fuels().keySet().stream())
                         .filter(fuels::containsKey).forEach(item -> selectedFuels.put(item, fuels.get(item)));
-                if (prior.isPresent()) { selectedFuels.clear(); selectedFuels.put(prior.orElseThrow(), fuels.get(prior.orElseThrow())); }
+                // A prior preference is not a supply obligation. Dedicated fuel
+                // and running heat were accounted above; accepted courier loads
+                // retain their real destination in production delivery planning.
                 var selected = FuelRequirement.select(heat, selectedFuels.isEmpty() ? fuels : selectedFuels,
                         item -> Math.addExact(available.getOrDefault(item, 0), incoming.getOrDefault(item, 0L)));
                 result.add(new SupplyPlanner.Dependency(product, selected.item(), selected.quantity(), SupplyPlanner.Reason.PRODUCTION_FUEL));

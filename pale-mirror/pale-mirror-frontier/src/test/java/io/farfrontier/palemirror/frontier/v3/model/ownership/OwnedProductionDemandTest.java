@@ -1231,6 +1231,36 @@ class OwnedProductionDemandTest {
                 .allMatch(step -> step.preferredFuel().equals(Optional.of("minecraft:coal"))));
     }
 
+    @Test void projectionKeepsSelectedLocalFuelWhenTheUnusedAlternativeHasNoSupply() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("prefix_local_fuel", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var mill = station("prefix_local_mill", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING);
+        var held = batchStock(Map.of("minecraft:wheat", 60));
+        var timber = new SupplyPlanner.Process("forest:local", "minecraft:oak_log", 1, Map.of(), 0, Map.of(), 0,
+                8, 8, 32, 8, Map.of(worker.id().value(), new SupplyPlanningWindow(24000).workTicks(SettlementDailySchedule.from(RULES.residentLife()))));
+        var coal = new SupplyPlanner.Process("mine:unused", "minecraft:coal", 1, Map.of(), 0, Map.of(), 0,
+                10000, 10000, 1, 10000, Map.of(worker.id().value(), new SupplyPlanningWindow(24000).workTicks(SettlementDailySchedule.from(RULES.residentLife()))));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(), household,
+                List.of(oven, mill), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(timber, coal), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var selected = proposal.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+        assertFalse(selected.fuels().containsKey("minecraft:coal"));
+        assertTrue(proposal.chain().stream().anyMatch(value -> value.process().equals(timber.id())));
+        assertTrue(proposal.chain().stream().noneMatch(value -> value.process().equals(coal.id())));
+        for (int availableCoal : List.of(0, 1)) {
+            var actual = availableCoal == 0 ? held : batchStock(Map.of("minecraft:wheat", 60, "minecraft:coal", availableCoal));
+            var current = new OwnedProductionDemand.Input(RULES, HOME, actual.stock(), actual.stores(), List.of(), List.of(), household,
+                    List.of(oven, mill), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(timber, coal), 1, new SupplyPlanningWindow(24000));
+            var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+            var projected = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow().demand();
+            assertEquals(0, scope.progress().uniqueQueries());
+            var bread = projected.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
+            assertFalse(bread.fuels().containsKey("minecraft:coal"), "no supply or one partial coal cannot replace the selected timber supply for the remaining batch budget");
+            assertTrue(projected.chain().stream().anyMatch(value -> value.process().equals(timber.id())));
+        }
+    }
+
     @Test void aProjectedStationCanUseItsDeliveredInputsWithoutWarehouseStock() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
