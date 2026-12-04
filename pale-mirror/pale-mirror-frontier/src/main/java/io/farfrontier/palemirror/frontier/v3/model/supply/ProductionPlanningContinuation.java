@@ -14,12 +14,40 @@ public final class ProductionPlanningContinuation {
     }
     private static final Yield YIELD = new Yield();
     private final Map<CpSatProductionPlanning.Query, CpSatProductionPlanning.Calculation> assessments = new HashMap<>();
+    /** One fully prepared immutable prefix for an exact captured invocation.
+     * Factories must not read changing route readiness or market suppliers. */
+    public interface Preparation<T> { T prepare(); }
+    private final Map<Preparation<?>, Object> preparations = new IdentityHashMap<>();
     private boolean visited, complete;
     private volatile int visits, unique, finished;
     private volatile long reused;
+    private volatile int preparationBuilds;
+    private volatile long preparationHits;
     private volatile String phase = "QUEUED";
-    public record Progress(int visits, int uniqueQueries, int completedQueries, long cacheHits, String phase) { }
-    public Progress progress() { return new Progress(visits, unique, finished, reused, phase); }
+    public record Progress(int visits, int uniqueQueries, int completedQueries, long cacheHits, String phase,
+                           int preparationBuilds, long preparationHits) { }
+    public Progress progress() { return new Progress(visits, unique, finished, reused, phase, preparationBuilds, preparationHits); }
+
+    /** Identity is deliberate: equal-looking inputs from another capture do
+     * not inherit dates, obligations or source estimates from this one. */
+    public static <T> T prepared(Preparation<T> captured) {
+        Objects.requireNonNull(captured);
+        var scope = ACTIVE.get();
+        if (scope == null) return Objects.requireNonNull(captured.prepare());
+        var retained = scope.preparations.get(captured);
+        if (retained != null) {
+            scope.preparationHits++;
+            @SuppressWarnings("unchecked") T result = (T) retained;
+            return result;
+        }
+        if (scope.preparations.size() == MAX_ASSESSMENTS)
+            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+        // Only a complete prefix is published. A thrown yield/failure cannot
+        // make a partial preparation look ready on the next visit.
+        var result = Objects.requireNonNull(captured.prepare());
+        scope.preparations.put(captured, result); scope.preparationBuilds++;
+        return result;
+    }
 
     /** The supplier must be pure and keep the same captured inputs across visits.
      * At most one previously unfinished CP-SAT phase runs in a visit. */
@@ -29,12 +57,12 @@ public final class ProductionPlanningContinuation {
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());
-            complete = true; phase = "COMPLETE"; assessments.clear();
+            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear();
             return Optional.of(result);
         } catch (Yield ignored) {
             return Optional.empty();
         } catch (RuntimeException | Error failure) {
-            complete = true; assessments.clear();
+            complete = true; assessments.clear(); preparations.clear();
             throw failure;
         } finally { ACTIVE.remove(); }
     }
