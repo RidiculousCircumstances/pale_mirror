@@ -159,6 +159,57 @@ class OwnedMiningSourceSelectionTest {
         assertTrue(firstQueries.values().stream().allMatch(count -> count <= 4), "a source opening only probes its bounded window; equivalent new origins need no new search: " + firstQueries);
         assertTrue((int) selection.progress().get("equivalentOriginsSkipped") > 0);
     }
+    @Test void pendingEquivalentOriginsShareOneSearchAndRemainFallbacksAfterACalculationLimit() {
+        var selection = selection(); var calls = new AtomicInteger(); var representative = new AtomicReference<SurfaceAnchor>();
+        var failCalculation = new java.util.concurrent.atomic.AtomicBoolean();
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) { return Optional.of("test:exact-component"); }
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                calls.incrementAndGet(); representative.compareAndSet(null, from);
+                if (!failCalculation.get()) return waiting();
+                return from.equals(representative.get())
+                        ? new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), 1, 1, "test:calculation-limit") : found(from, to);
+            }
+        };
+        park(selection, routes);
+        assertEquals(1, calls.get(), "mutually connected origins must not run duplicate pending searches to the same opening");
+        assertTrue((int) selection.progress().get("equivalentOriginsSkipped") > 0);
+        failCalculation.set(true);
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        for (int n = 0; n < 10_000 && result.isEmpty(); n++) result = step(selection, WORLD, routes).result();
+        assertTrue(result.orElseThrow().isPresent(), "a calculation limit must restore equivalent fallback origins");
+        assertEquals(3, calls.get());
+    }
+    @Test void originsCoalesceWhenTheirPreviouslyUnknownComponentBecomesKnown() {
+        var selection = selection(); var known = new java.util.concurrent.atomic.AtomicBoolean(); var calls = new AtomicInteger();
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+                return known.get() ? Optional.of("test:exact-component") : Optional.empty();
+            }
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) { calls.incrementAndGet(); return waiting(); }
+        };
+        park(selection, routes);
+        assertEquals(4, calls.get(), "unknown components cannot justify dropping alternative origins");
+        calls.set(0); known.set(true);
+        var observed = step(selection, WORLD, routes);
+        assertTrue(observed.result().isEmpty()); assertEquals(1, calls.get()); assertEquals(1, observed.requests().size());
+    }
+    @Test void aGeometryRefreshRestoresOriginsWhoseOldEquivalenceIsNoLongerKnown() {
+        var selection = selection();
+        PedestrianRoutePlanner known = new PedestrianRoutePlanner() {
+            public Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) { return Optional.of("test:old-component"); }
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) { return waiting(); }
+        };
+        park(selection, known);
+        var remote = WORLD.bootstrap().settlements().getLast().anchor().offset(0, 16, 0);
+        var changed = WORLD.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
+                Map.of(remote, NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
+        var origins = new HashSet<SurfaceAnchor>();
+        var observed = step(selection, changed, (geometry, from, to) -> { origins.add(from); return waiting(); });
+        assertTrue(observed.result().isEmpty());
+        assertEquals(4, origins.size(), "old equivalence cannot suppress alternatives after geometry refresh");
+        assertEquals(4, observed.requests().size());
+    }
     @Test void aSearchSafetyLimitIsNotANegativeConnectivityProofForOtherOrigins() {
         var selection = selection(); var calls = new AtomicInteger();
         PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {

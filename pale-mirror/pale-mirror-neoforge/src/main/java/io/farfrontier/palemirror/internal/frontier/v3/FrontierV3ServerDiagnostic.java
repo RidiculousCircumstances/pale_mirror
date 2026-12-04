@@ -51,8 +51,13 @@ final class FrontierV3ServerDiagnostic {
         } else if (view.equals("planning")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation\",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + "}";
         } else if (view.equals("planning_queue")) {
-            result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":"
-                    + JSON.toJson(FrontierV3ResidentNavigation.queueDiagnostic()) + "}";
+            var queue = JSON.toJsonTree(FrontierV3ResidentNavigation.queueDiagnostic()).getAsJsonObject();
+            result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":" + queue + "}";
+            if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
+                // Optional graph detail must never suppress the ordinary queue counters.
+                queue.add("connectivity", JSON.toJsonTree(java.util.Map.of("state", "OMITTED_BYTE_LIMIT")));
+                result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":" + queue + "}";
+            }
         } else if (view.equals("trade")) {
             var owners = host.diagnosticOwners().orElse(null);
             if (owners == null) result = head + ",\"status\":\"pending\"}";

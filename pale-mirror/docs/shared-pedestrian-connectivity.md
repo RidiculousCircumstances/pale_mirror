@@ -164,10 +164,20 @@ a new generation.
 
 The image identifies its calculation, work, restarts, endpoints, profile and
 scope/baseline identities; both frontier heads, meeting/intersection and overlapping
-tiles distinguish progress on different components. Up to eight retained regions
+tiles distinguish progress on different components. Up to six retained regions
 include bounded node samples, component height bounds, boundary masks and internal
-arcs. At most 256 already-retained directed seam portals are included. Field
+arcs. At most 64 already-retained directed seam portals are included. Field
 column legends and omitted counts accompany compact arrays. `NOT_RETAINED` and
 `BUILDING` describe cache visibility, never a blocked passage or negative route
 proof. Inspection does not advance builders, change their retention order or
 increment lookup counters. No periodic topology capture is enabled by default.
+
+The native 64 KiB response envelope drops oversized optional graph detail while
+preserving the queue counters (`connectivity.state=OMITTED_BYTE_LIMIT`).
+
+Mining-source advice shares a pending opening search between departure contacts
+only when the current immutable graph proves their exact mutual component. The
+other contacts remain fallback candidates if the representative calculation
+hits a safety limit; geometry refresh removes the old equivalence. Unknown or
+different components still receive independent admission. This coalescing does
+not prove an opening inaccessible or change a previously accepted investment.

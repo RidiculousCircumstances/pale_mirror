@@ -7,7 +7,7 @@ import java.util.*;
 /** Bounded operator evidence from already retained graphs. No geometry reads,
  * scope admission or calculations; built on the calculation lane on request. */
 final class PedestrianSearchInspection {
-    private static final int MAX_REGIONS = 8, MAX_NODES = 256, MAX_ARCS = 128, MAX_PORTALS = 256;
+    private static final int MAX_REGIONS = 6, MAX_NODES = 64, MAX_ARCS = 32, MAX_PORTALS = 64;
     static Map<String, Object> capture(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets,
             Map<PedestrianRegion.Tile, PedestrianRegion> regions, Map<Node, Integer> forward, Map<Node, Integer> reverse,
             Node destination, Node meeting, Map<String, Object> forwardHead, Map<String, Object> reverseHead,
