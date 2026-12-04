@@ -11,6 +11,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void volumeReuseKeepsDoorOperationSeparateFromRawClearanceForBothProfiles() {
+        var from = SurfaceAnchor.at(20, 63, 20); var to = SurfaceAnchor.at(21, 63, 20);
+        var closedDoor = new NavigationCell(NavigationShape.FULL, true, Optional.empty(), Optional.of(NavigationShape.EMPTY));
+        NavigationCollisionView cells = position -> Optional.of(position.equals(to.support().offset(0, 1, 0))
+                ? closedDoor : position.y() <= 63 ? NavigationCell.SOLID : NavigationCell.AIR);
+        for (var profile : List.of(UnitNavigationProfile.VILLAGER, UnitNavigationProfile.DONKEY))
+            for (boolean transitFirst : List.of(false, true)) {
+                PedestrianRouteGeometry raw = new PedestrianRouteGeometry() {
+                    public WorldBounds bounds() { return new WorldBounds(18, 18, 8, 8); }
+                    public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+                    public boolean blocked(SurfaceAnchor at) { return false; }
+                    public Optional<NavigationCollisionView> collisions() { return Optional.of(cells); }
+                };
+                var geometry = new ProfiledPedestrianGeometry(raw, profile, ignored -> false);
+                if (!transitFirst) assertTrue(geometry.clearanceKnown(to));
+                assertEquals(profile == UnitNavigationProfile.VILLAGER, geometry.canTraverse(from, to));
+                assertTrue(geometry.clearanceKnown(to));
+                assertFalse(geometry.clearStation(to), "an operable closed door does not grant a stationary body pose");
+                assertEquals(profile == UnitNavigationProfile.VILLAGER, geometry.canTraverse(from, to));
+            }
+    }
+
     @Test void unprofiledLayeredEdgesRejectImpossibleHeightsBeforeBodySurvey() {
         var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:layer-height-pruning"), 41);
         var low = SurfaceAnchor.at(20, 63, 20); var high = SurfaceAnchor.at(21, 83, 20);

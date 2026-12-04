@@ -125,14 +125,17 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             }
         }
         var source = collisions().orElseThrow();
-        boolean[] passageSensitive = {false};
-        NavigationCollisionView read = new NavigationCollisionView() {
+        // The captured body's passage capability is invariant for this whole
+        // volume. A non-operator reads the raw cells directly; it must not test
+        // that same capability again for every cell in the collision halo.
+        boolean[] passageSensitive = profile.operatesPassages() ? new boolean[1] : null;
+        NavigationCollisionView read = passageSensitive == null ? source : new NavigationCollisionView() {
             @Override public Optional<NavigationCell> cell(BlockPosition position) { return observe(source.cell(position)); }
             @Override public Optional<NavigationCell> cell(int x, int y, int z) { return observe(source.cell(x, y, z)); }
             private Optional<NavigationCell> observe(Optional<NavigationCell> cell) {
-                if (profile.operatesPassages() && cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
+                if (cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
                     passageSensitive[0] = true;
-                return transit && profile.operatesPassages() ? transitCell(cell) : cell;
+                return transit ? transitCell(cell) : cell;
             }
         };
         var answer = NavigationBodyGeometry.clearance(read, profile, x, feetY, z);
@@ -143,7 +146,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             // A blocked result may stop early: its observed non-passage overlap
             // is already decisive under both policies. CLEAR/UNKNOWN inspect the
             // whole halo. A passage-sensitive read must retain separate answers.
-            if (!passageSensitive[0]) plain = operated = answer;
+            if (passageSensitive == null || !passageSensitive[0]) plain = operated = answer;
             else if (transit) operated = answer;
             else plain = answer;
             if (standingClearance.size() >= MAX_VOLUME_RESULTS && prior == null)
