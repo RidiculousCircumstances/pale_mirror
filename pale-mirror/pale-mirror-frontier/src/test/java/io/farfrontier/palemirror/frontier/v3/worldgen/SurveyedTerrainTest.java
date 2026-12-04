@@ -26,6 +26,17 @@ class SurveyedTerrainTest {
         starts[256]=ends.length;return new SurveyedTerrain.Tile(-4,12,starts,ends,cells,ground);
     }
     private static SurveyedTerrain terrain() { return new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(-1,0),tile())); }
+    @Test void negativeAxesKeepDistinctTilesAndMissingNeighboursStayUnknown() {
+        var original=tile(); var wet=original.cells();
+        for(int c=0;c<256;c++)wet[c*4+1]=2;
+        var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(-1,0),original,new Region(0,-1),
+                new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),wet,original.ground())));
+        assertEquals(PALETTE.get(1),source.cellAt(new BlockPosition(-1,2,0)).orElseThrow());
+        assertEquals(PALETTE.get(2),source.cellAt(new BlockPosition(0,2,-1)).orElseThrow());
+        assertTrue(source.cellAt(new BlockPosition(-17,2,0)).isEmpty());
+        assertTrue(source.cellAt(new BlockPosition(-1,-5,0)).isEmpty());
+        assertTrue(source.cellAt(new BlockPosition(0,2,0)).isEmpty());
+    }
     @Test void assemblyRemapsPalettesWithoutLosingCavesUnknownsOrClimateAndRejectsOverlap() {
         var source=terrain();var original=tile();var reverse=List.of(PALETTE.get(1),PALETTE.get(0),PALETTE.get(2));
         var remapped=original.cells();for(int n=0;n<remapped.length;n++)remapped[n]=(short)(1-remapped[n]);

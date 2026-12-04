@@ -476,8 +476,13 @@ public final class OwnedProductionDemand {
         var work = input.rules().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
         long duration = processingTicks(recipe, Math.multiplyExact(work.workUnits(), 1000L)); var labour = new TreeMap<String, Long>();
-        if (!automatic) input.workers().stream().filter(worker -> worker.capability(HumanCapability.INDUSTRY) > 0)
-                .forEach(worker -> labour.put(worker.id().value(), input.window().workTicks(SettlementDailySchedule.from(input.rules().residentLife()))));
+        if (!automatic) {
+            Long workBudget = null;
+            for (var worker : input.workers()) if (worker.capability(HumanCapability.INDUSTRY) > 0) {
+                if (workBudget == null) workBudget = input.window().workTicks(SettlementDailySchedule.from(input.rules().residentLife()));
+                labour.put(worker.id().value(), workBudget);
+            }
+        }
         var fuels = new TreeMap<String, Long>();
         if (recipe.requiresCombustion()) input.rules().production().fuels().forEach(fuel -> fuels.put(fuel.itemKind(), fuel.burnTicks()));
         if (fuels.keySet().stream().anyMatch(reachable::contains)) fuels.keySet().removeIf(kind -> !reachable.contains(kind));

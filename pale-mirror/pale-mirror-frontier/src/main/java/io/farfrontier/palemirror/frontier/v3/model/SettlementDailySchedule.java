@@ -20,8 +20,7 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
         segments = List.copyOf(Objects.requireNonNull(segments, "schedule segments"));
         if (dayTicks < 2 || segments.size() < 2 || segments.size() > 48
                 || segments.getFirst().startInclusive() != 0
-                || segments.getLast().endExclusive() != dayTicks
-                || segments.stream().map(Segment::window).distinct().count() < 2) {
+                || segments.getLast().endExclusive() != dayTicks) {
             throw new IllegalArgumentException("daily schedule needs bounded work and free coverage");
         }
         for (int index = 1; index < segments.size(); index++) {
@@ -60,8 +59,12 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
     }
 
     public long workTicksPerDay() {
-        return segments.stream().filter(segment -> segment.window() == Window.WORK)
-                .mapToLong(segment -> segment.endExclusive() - segment.startInclusive()).sum();
+        long work=0;
+        for(int i=0;i<segments.size();i++) {
+            var segment=segments.get(i);
+            if(segment.window()==Window.WORK)work+=segment.endExclusive()-segment.startInclusive();
+        }
+        return work;
     }
 
     /** Earliest canonical instant after the requested amount of scheduled work. */

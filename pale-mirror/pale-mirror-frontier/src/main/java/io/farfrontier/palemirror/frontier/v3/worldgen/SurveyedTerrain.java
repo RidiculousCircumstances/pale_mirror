@@ -18,8 +18,10 @@ public final class SurveyedTerrain {
     public static final int COLUMNS_PER_TILE = 256;
     private final int minY, maxY;
     private final List<NavigationCell> palette;
+    private final List<Optional<NavigationCell>> knownPalette;
     private final List<SurfaceClimate> climates;
     private final Map<Region, Tile> tiles;
+    private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<Tile> tileIndex;
     private final String sha256;
     private final Set<NavigationBlockState> states;
 
@@ -77,10 +79,14 @@ public final class SurveyedTerrain {
                 || palette.isEmpty() || palette.size()>MAX_PALETTE || tiles.isEmpty() || tiles.size()>MAX_TILES)
             throw new IllegalArgumentException("invalid bounded terrain survey");
         this.minY=minY; this.maxY=maxY; this.palette=List.copyOf(palette);
+        this.knownPalette=this.palette.stream().map(Optional::of).toList();
         // Adjacent region hashes form dense runs. Map.copyOf's open addressing
         // clusters those runs; a copied bucket map keeps exact immutable facts
         // without a long linear probe for every body-clearance cell lookup.
         this.tiles=Collections.unmodifiableMap(new HashMap<>(tiles));
+        var index=new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<Tile>(tiles.size());
+        this.tiles.forEach((region,tile)->index.put(address(region.x(),region.z()),tile));
+        this.tileIndex=it.unimi.dsi.fastutil.longs.Long2ObjectMaps.unmodifiable(index);
         if(new HashSet<>(palette).size()!=palette.size() || palette.stream().anyMatch(c->c.observedState().isEmpty()))
             throw new IllegalArgumentException("terrain palette requires unique complete observed block declarations");
         long runs=0;
@@ -154,28 +160,28 @@ public final class SurveyedTerrain {
     public String sha256() { return sha256; }
     /** Positive full-height knowledge, including a column with no dry support. */
     public boolean supportColumnKnown(int x,int z) {
-        var tile=tiles.get(new Region(x>>4,z>>4));
+        var tile=tileIndex.get(address(x>>4,z>>4));
         return tile!=null && tile.minY==minY && tile.maxY==maxY && tile.knownColumns.get(column(x,z));
     }
     public OptionalInt groundAt(int x,int z) {
-        var tile=tiles.get(new Region(x>>4,z>>4)); if(tile==null)return OptionalInt.empty();
+        var tile=tileIndex.get(address(x>>4,z>>4)); if(tile==null)return OptionalInt.empty();
         int ground=tile.ground[column(x,z)]; return ground==NO_GROUND ? OptionalInt.empty() : OptionalInt.of(ground);
     }
     public Optional<SurfaceClimate> climateAt(SurfaceAnchor surface) {
-        var p=surface.support();var tile=tiles.get(new Region(p.x()>>4,p.z()>>4));
+        var p=surface.support();var tile=tileIndex.get(address(p.x()>>4,p.z()>>4));
         if(tile==null || tile.climate.length==0)return Optional.empty();int c=column(p.x(),p.z());
         if(tile.ground[c]!=p.y() || tile.climate[c]==UNKNOWN_CELL)return Optional.empty();
         return Optional.of(climates.get(Short.toUnsignedInt(tile.climate[c])));
     }
     public Optional<NavigationCell> cellAt(BlockPosition position) {
         if(position.y()<minY || position.y()>=maxY)return Optional.empty();
-        var tile=tiles.get(new Region(position.x()>>4,position.z()>>4));
+        var tile=tileIndex.get(address(position.x()>>4,position.z()>>4));
         return tile==null || position.y()<tile.minY || position.y()>=tile.maxY ? Optional.empty()
-                : Optional.ofNullable(cell(tile,column(position.x(),position.z()),position.y()));
+                : knownCell(tile,column(position.x(),position.z()),position.y());
     }
     /** Candidate tops only; the common 3D body-clearance owner still proves standability. */
     public List<BlockPosition> supportCandidates(int x,int z) {
-        var tile=tiles.get(new Region(x>>4,z>>4)); if(tile==null)return List.of();
+        var tile=tileIndex.get(address(x>>4,z>>4)); if(tile==null)return List.of();
         int c=column(x,z), start=tile.minY; var positions=new ArrayList<BlockPosition>();
         for(int i=tile.starts[c];i<tile.starts[c+1];i++) {
             int id=Short.toUnsignedInt(tile.cells[i]); int end=tile.ends[i];
@@ -190,10 +196,14 @@ public final class SurveyedTerrain {
         return List.copyOf(positions);
     }
     private NavigationCell cell(Tile tile,int column,int y) {
+        return knownCell(tile,column,y).orElse(null);
+    }
+    private Optional<NavigationCell> knownCell(Tile tile,int column,int y) {
         int low=tile.starts[column],high=tile.starts[column+1]-1;
         while(low<high) { int middle=(low+high)>>>1; if(tile.ends[middle]<=y)low=middle+1;else high=middle; }
-        int id=Short.toUnsignedInt(tile.cells[low]);return id==Short.toUnsignedInt(UNKNOWN_CELL) ? null : palette.get(id);
+        int id=Short.toUnsignedInt(tile.cells[low]);return id==Short.toUnsignedInt(UNKNOWN_CELL) ? Optional.empty() : knownPalette.get(id);
     }
+    private static long address(int x,int z) { return ((long)x<<32) | (z & 0xffffffffL); }
     private static int column(int x,int z) { return (x&15)*16+(z&15); }
     private String digest() {
         try {

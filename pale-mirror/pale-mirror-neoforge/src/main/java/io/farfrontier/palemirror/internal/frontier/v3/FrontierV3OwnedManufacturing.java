@@ -328,8 +328,11 @@ final class FrontierV3OwnedManufacturing {
             var labour = new TreeMap<String, Long>();
             // Mining demand itself can create the staffing mandate. Current
             // authorizations apply only to worker admission.
-            living.stream().filter(worker -> worker.capability(HumanCapability.EXTRACTION) > 0)
-                    .forEach(worker -> labour.put(worker.id().value(), workTicks()));
+            Long workBudget = null;
+            for (var worker : living) if (worker.capability(HumanCapability.EXTRACTION) > 0) {
+                if (workBudget == null) workBudget = workTicks();
+                labour.put(worker.id().value(), workBudget);
+            }
             var workers = living.stream().filter(worker -> labour.containsKey(worker.id().value())).map(ResidentProfile::id)
                     .collect(java.util.stream.Collectors.toSet());
             var tools = equipment.stream().filter(value -> !value.nativePending())

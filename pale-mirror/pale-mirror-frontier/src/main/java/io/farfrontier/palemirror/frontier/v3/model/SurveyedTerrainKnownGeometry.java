@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey;
 import java.util.*;
@@ -28,14 +29,33 @@ final class SurveyedTerrainKnownGeometry implements KnownSpatialGeometry.Provide
     @Override public KnownSpatialGeometry.Snapshot snapshot(FrontierWorldState state) {
         return snapshot(state.bootstrap());
     }
-    private record Snapshot(Optional<WorldTerrainSurvey> terrain,Set<BlockPosition> cleared) implements KnownSpatialGeometry.Snapshot {
+    private static final class Snapshot implements KnownSpatialGeometry.Snapshot {
+        private static final Optional<KnownBlockSurfaceOverlay.Cell> CLEARED = Optional.of(new KnownBlockSurfaceOverlay.Cell(
+                NavigationCell.AIR,KnownBlockSurfaceOverlay.Precedence.OBSERVATION_FIRST));
+        private final Optional<WorldTerrainSurvey> terrain;
+        private final Set<BlockPosition> cleared;
+        private final Map<NavigationCell,Optional<KnownBlockSurfaceOverlay.Cell>> declarations;
+        Snapshot(Optional<WorldTerrainSurvey> terrain,Set<BlockPosition> cleared) {
+            this.terrain=terrain; this.cleared=cleared;
+            var cells=new IdentityHashMap<NavigationCell,Optional<KnownBlockSurfaceOverlay.Cell>>();
+            terrain.ifPresent(value->value.data().palette().forEach(cell->cells.put(cell,Optional.of(
+                    new KnownBlockSurfaceOverlay.Cell(cell,KnownBlockSurfaceOverlay.Precedence.OBSERVATION_FIRST)))));
+            declarations=Collections.unmodifiableMap(cells);
+        }
+        @Override public boolean equals(Object other) {
+            return this==other || other instanceof Snapshot value && terrain.equals(value.terrain) && cleared.equals(value.cleared);
+        }
+        @Override public int hashCode() { return 31*terrain.hashCode()+cleared.hashCode(); }
         @Override public Set<Region> potentialSupportRegions() { return terrain.map(value -> value.tiles().keySet()).orElse(Set.of()); }
         @Override public BoundedPedestrianApproach.SurveyedSurface overlay(BoundedPedestrianApproach.SurveyedSurface base) {
             if(terrain.isEmpty())return base;
             var facts=terrain.orElseThrow();
             return KnownBlockSurfaceOverlay.apply(base,
-                    p->InitialPavingPreparation.clearedCell(cleared,p).or(()->facts.cellAt(p))
-                            .map(c->new KnownBlockSurfaceOverlay.Cell(c,KnownBlockSurfaceOverlay.Precedence.OBSERVATION_FIRST)),
+                    p->{
+                        if(cleared.contains(p))return CLEARED;
+                        var cell=facts.cellAt(p);
+                        return cell.isPresent()?declarations.get(cell.orElseThrow()):Optional.empty();
+                    },
                     c->facts.supportCandidates(c.x(),c.z()),
                     area->io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationRegionCoverage.intersects(facts.tiles().keySet(),area),
                     base::blockKnown,base::clearanceKnown,(x,z)-> {
