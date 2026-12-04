@@ -5,7 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantLock;
+import io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease;
 import java.util.function.BooleanSupplier;
 
 /** Planner-owned bounded goal fields. Current graphs share work; changed images only borrow settled labels. */
@@ -27,7 +27,7 @@ final class PedestrianGoalFields {
         private final List<SurfaceAnchor> goals;
         private final Set<SurfaceAnchor> goalSet;
         private final WeakReference<Entry> seed;
-        private final ReentrantLock lock = new ReentrantLock();
+        private final SharedPreparationLease lock = new SharedPreparationLease();
         private IncrementalGoalField<SurfaceAnchor> field;
         private volatile IncrementalGoalField.Image<SurfaceAnchor> image;
         private int snapshotMark;
@@ -53,9 +53,9 @@ final class PedestrianGoalFields {
             }
         }
         boolean ready(SurfaceAnchor from) {
-            if (!lock.tryLock()) return false;
+            if (!lock.tryAcquire()) return false;
             try { return field != null && field.settled(from) && field.distance(from) <= PedestrianReuseBudget.cells(from, goals.getFirst()); }
-            finally { lock.unlock(); }
+            finally { lock.release(); }
         }
         Cursor cursor(SurfaceAnchor from) { return new Cursor(this, from); }
     }
@@ -68,7 +68,7 @@ final class PedestrianGoalFields {
         Cursor(Entry entry, SurfaceAnchor from) { this.entry = entry; origin = at = from; }
         int advance(int budget, BooleanSupplier mayContinue) {
             if (budget <= 0 || result != null || !mayContinue.getAsBoolean()) return 0;
-            if (!entry.lock.tryLock()) { busy.incrementAndGet(); return 1; }
+            if (!entry.lock.tryAcquire()) { busy.incrementAndGet(); throw entry.lock.pending(); }
             try {
                 entry.initialize();
                 int spent = entry.field.advanceUntil(origin, budget, mayContinue); work.addAndGet(spent);
@@ -79,7 +79,7 @@ final class PedestrianGoalFields {
                     else at = Objects.requireNonNull(entry.field.next(at), "regional goal field lost its connected path");
                 }
                 return spent;
-            } finally { entry.lock.unlock(); }
+            } finally { entry.lock.release(); }
         }
         List<SurfaceAnchor> result() { return result; }
     }

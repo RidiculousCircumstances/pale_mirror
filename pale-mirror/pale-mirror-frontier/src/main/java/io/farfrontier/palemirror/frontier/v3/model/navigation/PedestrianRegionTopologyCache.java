@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import java.util.*;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
-import java.util.concurrent.locks.ReentrantLock;
+import io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 
@@ -39,15 +39,15 @@ final class PedestrianRegionTopologyCache {
         return image;
     }
     private final class Entry {
-        final ReentrantLock lock = new ReentrantLock();
+        final SharedPreparationLease lock = new SharedPreparationLease();
         final PedestrianRegionTopology.Build build;
         Entry(PedestrianRegion graph) { build = new PedestrianRegionTopology.Build(graph); }
         PedestrianRegionCache.Lookup advance(int budget, BooleanSupplier mayContinue) {
-            if (!lock.tryLock()) { busyLookups.increment(); return new PedestrianRegionCache.Lookup(null, 1, false); }
+            if (!lock.tryAcquire()) { busyLookups.increment(); throw lock.pending(); }
             try {
                 int spent = build.advance(budget, mayContinue);
                 return new PedestrianRegionCache.Lookup(build.result(), spent, false);
-            } finally { lock.unlock(); }
+            } finally { lock.release(); }
         }
     }
     PedestrianRegionCache.Lookup lookup(Key key, int budget, BooleanSupplier mayContinue,

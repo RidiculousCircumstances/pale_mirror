@@ -23,6 +23,24 @@ Warm interchangeable local contacts use one reverse goal field. Economic
 estimates count the path chosen on this same graph, including internal detours;
 they are not promises of optimality, inventory capacity or arrival.
 
+## Shared preparation waits
+
+Regions, topology projection, seams and goal fields use `SharedPreparationLease`
+for their short exclusive producer slices. A contender retains its cursor and
+awaits a JDK `CompletableFuture` for release of that slice. It leaves the worker
+and uses the planner's existing suspended admission; a busy builder is never a
+one-unit retry loop, an unknown geometry result or a completed route.
+
+Release detaches the current signal under the short lease monitor and completes
+it outside the monitor. Registration after release observes an already-ready
+signal. Waiting for a slice rather than the entire build lets another consumer
+help if the original requester withdraws. Nested departure/base preparation keeps
+the base signal and releases outer leases while unwinding. Owner callbacks only
+schedule readiness; ordinary admission and dependency/cancellation checks resume
+the saved calculation. A waiting request retains its existing memory/fairness
+accounting and consumes no execution slot. Reset removes its obsolete wait;
+a cancelled request cannot be recreated by late readiness.
+
 ## Individual departure
 
 An observed body may stand off-centre or on a changed partial support. Its real

@@ -272,11 +272,29 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             workUnits += spent; remaining -= spent;
             if (spent > 0) progressRevision++;
             if (result.status() == PedestrianRouteResult.Status.PLANNING) {
-                retainEarlySurvey(request, search, step);
-                fairness.sliceReturned(request, spent, step.cpuYielded()); ready.add(request); admitDeferred(); continue;
+                returnedPlanning(request, search, step); admitDeferred(); continue;
             }
             complete(request, search, result);
         }
+    }
+    private void returnedPlanning(PedestrianRouteRequest request, PedestrianSearchTask task, PedestrianSearchTask.Step step) {
+        retainEarlySurvey(request, task, step);
+        fairness.sliceReturned(request, step.spent(), step.cpuYielded());
+        if (!task.preparationBlocked()) { ready.add(request); return; }
+        // This cursor owns retained algorithm progress, not a CPU/executor slot.
+        // Existing suspended admission keeps its fairness and memory accounting.
+        pending.remove(request); suspended.put(request, task);
+        deferred.put(request, waiting("SHARED_PREPARATION_WAIT")); fairness.defer(request);
+        trace(request, "PREPARATION_WAIT", "SHARED_BUILDER_SLICE", step.spent());
+        task.onPreparationReady(this::signalReady);
+    }
+    private boolean hasRunnableDeferred() {
+        // At most MAX_SAVED_CURSORS entries have a retained wait. A larger
+        // deferred set necessarily includes a fresh, unblocked calculation.
+        if (deferred.size() > suspended.size()) return true;
+        return deferred.keySet().stream().anyMatch(request -> {
+            var task = suspended.get(request); return task == null || !task.preparationBlocked();
+        });
     }
     private void advanceWorkers(java.util.function.BooleanSupplier mayContinue) {
         try {
@@ -303,9 +321,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 retainRetrySurveys(request, step);
                 if (step.spent() > 0) progressRevision++;
                 if (step.result().status() == PedestrianRouteResult.Status.PLANNING) {
-                    retainEarlySurvey(request, task, step);
-                    fairness.sliceReturned(request, step.spent(), step.cpuYielded());
-                    ready.add(request);
+                    returnedPlanning(request, task, step);
                 } else complete(request, task, step.result(), false);
             }
             int slice = HierarchicalPedestrianSearch.MIN_SLICE_WORK;
@@ -326,7 +342,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 inFlight.addLast(task);
             }
         } finally {
-            admissionContended = !ready.isEmpty() || !deferred.isEmpty();
+            admissionContended = !ready.isEmpty() || hasRunnableDeferred();
             movementBacklogged = fairness.movementBacklogged();
         }
     }
@@ -334,7 +350,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
      * heavy retention or consumer publication may have to free capacity first. */
     public synchronized boolean hasReadyCalculation() {
         return inFlight.stream().anyMatch(PedestrianSearchTask::readyToAdopt)
-                || inFlight.size() < MAX_PENDING && (!ready.isEmpty() || !deferred.isEmpty())
+                || inFlight.size() < MAX_PENDING && (!ready.isEmpty() || hasRunnableDeferred())
                 || !awaitingPublication.isEmpty() && (completed.values().stream().anyMatch(value -> value.result().awaitable())
                     || completed.keySet().stream().anyMatch(request -> !retainedDemands.contains(PedestrianDemandKey.of(request)))
                     || awaitingPublication.entrySet().stream().anyMatch(entry -> completed.size() < MAX_RESULTS
@@ -402,7 +418,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (pending.size() == MAX_PENDING && ready.isEmpty()) break;
             var candidates = new java.util.ArrayList<PedestrianRouteRequest>();
             suspended.forEach((request, task) -> {
-                if (!task.awaitingHeavyPermit() || inventory.heavyAvailable(fairness.lane(request))) candidates.add(request);
+                if (!task.preparationBlocked() && (!task.awaitingHeavyPermit() || inventory.heavyAvailable(fairness.lane(request)))) candidates.add(request);
             });
             // Retained candidates are bounded. In a lane that can allocate,
             // finding its first unallocated head skips only retained cursors.
@@ -545,7 +561,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         boolean runnable(PedestrianRouteRequest request) {
             // Admission can make several probes ready while a lane has one
             // permit left. Recheck after each grant before spending CPU.
-            return !pending.get(request).awaitingHeavyPermit() || heavyAvailable(fairness.lane(request));
+            return !pending.get(request).preparationBlocked()
+                    && (!pending.get(request).awaitingHeavyPermit() || heavyAvailable(fairness.lane(request)));
         }
         boolean reserveHeavy(PedestrianSearchTask task) {
             if (task.holdsHeavyPermit()) return true;

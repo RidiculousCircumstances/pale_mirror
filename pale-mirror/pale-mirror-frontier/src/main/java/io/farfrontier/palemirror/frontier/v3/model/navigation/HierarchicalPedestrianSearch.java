@@ -328,7 +328,20 @@ public final class HierarchicalPedestrianSearch {
         return advance(budget, mayContinue, true);
     }
     /** CPU admission does not grant memory for regional/corridor graphs. */
+    private java.util.concurrent.CompletableFuture<Void> preparationReadiness;
+    synchronized java.util.concurrent.CompletableFuture<Void> preparationReadiness() { return preparationReadiness; }
     synchronized PedestrianRouteResult advance(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
+        if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
+        if (preparationReadiness != null && !preparationReadiness.isDone())
+            return result(PedestrianRouteResult.Status.PLANNING, "SHARED_PREPARATION_WAIT");
+        preparationReadiness = null;
+        try { return advanceAvailable(budget, mayContinue, allowHeavy); }
+        catch (io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease.Pending pending) {
+            preparationReadiness = pending.readiness();
+            return result(PedestrianRouteResult.Status.PLANNING, "SHARED_PREPARATION_WAIT");
+        }
+    }
+    private PedestrianRouteResult advanceAvailable(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         currentHeavyPermit = allowHeavy;
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");

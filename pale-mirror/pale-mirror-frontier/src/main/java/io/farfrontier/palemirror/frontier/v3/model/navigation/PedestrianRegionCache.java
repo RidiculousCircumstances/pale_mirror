@@ -97,7 +97,7 @@ final class PedestrianRegionCache {
     private int slots, reusedSlots;
     private final Set<Bucket<PedestrianRegion.Tile>> unversionedBuckets = new HashSet<>();
     private final class Entry {
-        private final java.util.concurrent.locks.ReentrantLock builderLock = new java.util.concurrent.locks.ReentrantLock();
+        private final io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease builderLock = new io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease();
         private PedestrianRouteGeometry initialGeometry;
         private final PedestrianRegion.Tile tile;
         private final Bucket<?> bucket;
@@ -117,7 +117,7 @@ final class PedestrianRegionCache {
         }
         Lookup advance(int budget, java.util.function.BooleanSupplier mayContinue) {
             if (region != null || limited) return new Lookup(region, 1, limited);
-            if (!builderLock.tryLock()) { busyLookups.increment(); return new Lookup(null, 1, false); }
+            if (!builderLock.tryAcquire()) { busyLookups.increment(); throw builderLock.pending(); }
             try {
                 if (region != null || limited) return new Lookup(region, 1, limited);
                 if (build == null && departureBuild == null) {
@@ -137,7 +137,7 @@ final class PedestrianRegionCache {
                 }
                 if (region != null || limited) { build = null; departureBuild = null; }
                 return new Lookup(region, work, limited);
-            } finally { builderLock.unlock(); }
+            } finally { builderLock.release(); }
         }
     }
     /** Key lookup and tile counts share the entry's lifetime with the bounded retention queues. */

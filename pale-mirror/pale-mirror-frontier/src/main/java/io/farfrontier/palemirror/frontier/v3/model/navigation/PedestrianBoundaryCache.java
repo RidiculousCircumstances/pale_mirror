@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import java.util.*;
-import java.util.concurrent.locks.ReentrantLock;
+import io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease;
 import java.util.function.BooleanSupplier;
 
 /** Shared directed connectivity between exact regional images. No goal-dependent
@@ -42,7 +42,7 @@ final class PedestrianBoundaryCache {
     private final class Entry {
         final Key key;
         final long generation;
-        final ReentrantLock lock = new ReentrantLock();
+        final SharedPreparationLease lock = new SharedPreparationLease();
         volatile List<PedestrianItineraryCache.Portal> portals;
         Build build;
         boolean accounted;
@@ -51,13 +51,13 @@ final class PedestrianBoundaryCache {
         }
         Advance advance(int budget, BooleanSupplier mayContinue) {
             if (portals != null) return new Advance(portals, 1, 0);
-            if (!lock.tryLock()) { busy.increment(); return new Advance(null, 1, 0); }
+            if (!lock.tryAcquire()) { busy.increment(); throw lock.pending(); }
             try {
                 if (portals != null) return new Advance(portals, 1, 0);
                 var next = build.advance(budget, mayContinue);
                 if (next.portals() != null) { portals = next.portals(); build = null; }
                 return next;
-            } finally { lock.unlock(); }
+            } finally { lock.release(); }
         }
     }
     synchronized List<PedestrianItineraryCache.Portal> completed(Key key) {

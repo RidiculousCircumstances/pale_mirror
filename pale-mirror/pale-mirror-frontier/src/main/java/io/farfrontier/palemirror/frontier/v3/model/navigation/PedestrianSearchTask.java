@@ -15,7 +15,12 @@ final class PedestrianSearchTask {
     // search cannot retain a scheduling slot until it accumulates MIN work.
     private static final int CONTESTED_CPU_QUANTA = 4, MAX_CPU_QUANTA_PER_FLIGHT = 32;
     record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
-                boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
+                boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier,
+                CompletableFuture<Void> preparationReadiness) {
+        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+             boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
+            this(result, spent, progress, lightweight, cpuYielded, surveyRequests, frontier, null);
+        }
         Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
              boolean lightweight, boolean cpuYielded) {
             this(result, spent, progress, lightweight, cpuYielded, Set.of(), Optional.empty());
@@ -27,6 +32,11 @@ final class PedestrianSearchTask {
     private HierarchicalPedestrianSearch search;
     private PedestrianRouteGeometry searchGeometry;
     private CompletableFuture<Step> flight;
+    private CompletableFuture<Void> preparationReadiness;
+    boolean preparationBlocked() { return preparationReadiness != null && !preparationReadiness.isDone(); }
+    void onPreparationReady(Runnable ready) {
+        if (preparationReadiness != null) preparationReadiness.whenComplete((ignored, failure) -> ready.run());
+    }
     private long work;
     private long restarts;
     private java.util.Map<String, Object> lastDependencyChange = java.util.Map.of();
@@ -111,6 +121,7 @@ final class PedestrianSearchTask {
         return advance(budget, mayContinue, true);
     }
     Step advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
+        preparationReadiness = null;
         heavyPermit |= allowHeavy;
         search.prepareReuse(heavyPermit);
         return adopt(calculate(search, budget, mayContinue, heavyPermit));
@@ -127,6 +138,7 @@ final class PedestrianSearchTask {
     void submit(Executor executor, int budget, Runnable ready, boolean allowHeavy,
                 BooleanSupplier mayExtendFlight) {
         if (flight != null || cancelled) throw new IllegalStateException("pedestrian slice already running or retired");
+        preparationReadiness = null;
         heavyPermit |= allowHeavy;
         search.prepareReuse(heavyPermit);
         var result = new CompletableFuture<Step>(); flight = result;
@@ -145,14 +157,14 @@ final class PedestrianSearchTask {
                         quanta++;
                         if (!cancelled && quanta < MAX_CPU_QUANTA_PER_FLIGHT
                                 && (quanta < CONTESTED_CPU_QUANTA || mayExtendFlight.getAsBoolean())
-                                && step.spent() > 0 && remaining > 0
+                                && step.preparationReadiness() == null && step.spent() > 0 && remaining > 0
                                 && step.cpuYielded() && step.result().status() == PedestrianRouteResult.Status.PLANNING
                                 && !step.result().reason().equals("PLANNING_HEAVY_CAPACITY")) {
                             executor.execute(this); // A fresh host grant; peers already queued run first.
                             return;
                         }
                         completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded,
-                                step.surveyRequests(), step.frontier());
+                                step.surveyRequests(), step.frontier(), step.preparationReadiness());
                     } catch (Throwable problem) { failure = problem; }
                     lastFlightQuanta = quanta;
                     boolean published = failure == null ? result.complete(completed) : result.completeExceptionally(failure);
@@ -171,6 +183,7 @@ final class PedestrianSearchTask {
     }
     /** Same publication boundary for synchronous and asynchronous calculations. */
     private Step adopt(Step step) {
+        preparationReadiness = step.preparationReadiness();
         work += step.spent(); stage = step.result().reason(); progress = step.progress(); lightweight = step.lightweight();
         if (lightweight) heavyPermit = false;
         if (cancelled) return step;
@@ -217,6 +230,7 @@ final class PedestrianSearchTask {
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }
     private void reset() {
+        preparationReadiness = null;
         // One outstanding observation, not one for the lifetime of a journey.
         // Unrelated resets cannot renew the allowance before its actual receipt.
         if (surveyAdopted) { surveyAhead = null; surveyAdopted = false; }
@@ -237,6 +251,6 @@ final class PedestrianSearchTask {
         // very few coarse algorithm units (e.g. a certified-plane proof).
         // The host lease, not that counter, determines a legitimate CPU yield.
         boolean yielded = !mayContinue.getAsBoolean() || !grant.tryAcquire();
-        return new Step(result, spent, search.progress(), search.lightweightRetention(), yielded, Set.of(), search.surveyAhead());
+        return new Step(result, spent, search.progress(), search.lightweightRetention(), yielded, Set.of(), search.surveyAhead(), search.preparationReadiness());
     }
 }
