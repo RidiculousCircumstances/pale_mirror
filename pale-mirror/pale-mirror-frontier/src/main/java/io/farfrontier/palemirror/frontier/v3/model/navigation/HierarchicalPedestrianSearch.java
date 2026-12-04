@@ -158,7 +158,7 @@ public final class HierarchicalPedestrianSearch {
                 localReuseChecked = true;
             }
         }
-        if (request.canProbeLocally() && !compiledEndpoints) {
+        if (request.canProbeLocally() && sharedLocal == null) {
             java.util.function.Consumer<SurfaceAnchor> observe = surface -> {
                     var tile = PedestrianRegion.Tile.at(surface);
                     dependencies.put(tile, this.geometry.regionalRevision().map(revision -> revision.at(tile.x(), tile.z()))

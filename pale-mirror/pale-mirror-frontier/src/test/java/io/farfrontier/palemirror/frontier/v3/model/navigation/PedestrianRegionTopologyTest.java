@@ -43,6 +43,36 @@ class PedestrianRegionTopologyTest {
         assertEquals(4, summary.cost(summary.topologyIndex(SurfaceAnchor.at(7, 63, 11)),
                 summary.topologyIndex(SurfaceAnchor.at(8, 63, 11))), "compiled traversal preferences remain intact");
     }
+    @Test void warmingOnlyEndpointsCannotLoseALegalCorridorThroughAComplexMiddleTile() {
+        var revision = PedestrianGeometryRevision.initial(); var crowded = new AtomicInteger();
+        var geometry = new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 48, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                if (x != 31 || z != 15) return List.of(supportAt(x, z));
+                crowded.incrementAndGet();
+                return java.util.stream.IntStream.rangeClosed(0, PedestrianRegionBuild.MAX_LEVELS)
+                        .mapToObj(y -> SurfaceAnchor.at(x, 63 + y, z)).toList();
+            }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var cache = new PedestrianRegionCache();
+        assertNotNull(cache.topology(geometry, new PedestrianRegion.Tile(0, 0), 100_000, () -> true).region());
+        assertNotNull(cache.topology(geometry, new PedestrianRegion.Tile(2, 0), 100_000, () -> true).region());
+        var from = SurfaceAnchor.at(1, 63, 1); var to = SurfaceAnchor.at(34, 63, 1);
+        var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(geometry, from, to), cache, null, null);
+        PedestrianRouteResult result = null;
+        for (int n = 0; n < 512; n++) {
+            result = search.advance(128);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        KnownPedestrianNavigation.requireRoute(geometry, result.route());
+        assertEquals(to, result.route().getLast());
+        assertEquals(0, crowded.get(), "an endpoint cache hit cannot force unrelated middle-tile geometry");
+    }
     @Test void aDistantOverfullColumnCannotEraseAShortProvenLocalRoute() {
         var revision = PedestrianGeometryRevision.initial(); var overfullReads = new AtomicInteger();
         var geometry = new PedestrianRouteGeometry() {
