@@ -316,7 +316,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                     trace(request, "WORKER_BATCH_RETURNED", "phase=" + progress.phase()
                             + " quanta=" + task.lastFlightQuanta() + " regions=" + progress.regions()
                             + " nodes=" + progress.nodes() + " localWork=" + progress.optimisticWork()
-                            + " goalProbeWork=" + progress.destinationProbeWork(), step.spent());
+                            + " unknownFrontiers=" + progress.unknownFrontiers(), step.spent());
                 }
                 retainRetrySurveys(request, step);
                 if (step.spent() > 0) progressRevision++;

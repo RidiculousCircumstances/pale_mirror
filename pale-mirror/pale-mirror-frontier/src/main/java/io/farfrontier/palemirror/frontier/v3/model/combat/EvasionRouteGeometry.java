@@ -50,6 +50,10 @@ public final class EvasionRouteGeometry implements PedestrianRouteGeometry {
     @Override public boolean clearBody(SurfaceAnchor surface) { return terrain.clearBody(surface); }
     @Override public boolean supportAvailable(SurfaceAnchor surface) { return !exposed(surface) && terrain.supportAvailable(surface); }
     @Override public boolean clearStation(SurfaceAnchor surface) { return !exposed(surface) && terrain.clearStation(surface); }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) { return terrain.missingColumnGeometry(reached, x, z, reverse); }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) { return terrain.potentialSupportRange(reached, reverse); }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) { return !exposed(from) && !exposed(to) && terrain.potentialTransition(from, to); }
+    @Override public Set<BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) { return terrain.missingTransitionGeometry(from, to); }
     @Override public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
         return !exposed(from) && !exposed(to) && terrain.canTraverse(from, to);
     }

@@ -185,10 +185,7 @@ final class PedestrianDepartureTopology implements PedestrianRegion.Topology {
                     if (edge < links.size()) topology.incomingTransitions[cursor][edge] = links.get(edge++);
                     else { cursor++; edge = 0; }
                 } else {
-                    var missing = geometry.clearanceKnown(origin) && geometry.knowsSupport(origin) ? Set.<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>of()
-                            : geometry.missingGeometry(origin);
-                    if (missing.isEmpty() && (!geometry.clearanceKnown(origin) || !geometry.knowsSupport(origin))) missing = Set.of(origin.support());
-                    result = PedestrianRegion.departure(base, topology, penalties, missing);
+                    result = PedestrianRegion.departure(base, topology, penalties, !geometry.clearanceKnown(origin) || !geometry.knowsSupport(origin));
                 }
             }
             return work;

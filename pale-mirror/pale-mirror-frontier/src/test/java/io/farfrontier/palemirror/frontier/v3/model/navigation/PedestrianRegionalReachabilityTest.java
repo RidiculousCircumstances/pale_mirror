@@ -60,6 +60,21 @@ class PedestrianRegionalReachabilityTest {
         var open = ring(openedRevision, 90, true, false, false);
         requireRoute(open, finish(new HierarchicalPedestrianSearch(open, START, GOAL, cache)), START, GOAL);
     }
+    @Test void unknownBuriedSupportsCannotPreventASurfaceClosureOrRequestUndergroundFacts() {
+        var known = ring(PedestrianGeometryRevision.initial(),90,false,false,false); var cache=new PedestrianRegionCache();
+        var buried = new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return known.regionalRevision(); }
+            public WorldBounds bounds() { return known.bounds(); }
+            public SurfaceAnchor supportAt(int x,int z) { return known.supportAt(x,z); }
+            public List<SurfaceAnchor> surfacesAt(int x,int z) { return List.of(SurfaceAnchor.at(x,-20,z),known.supportAt(x,z)); }
+            public boolean blocked(SurfaceAnchor at) { return at.y()<0 || known.blocked(at); }
+            public boolean clearanceKnown(SurfaceAnchor at) { return at.y()>=0; }
+        };
+        var result=finish(new HierarchicalPedestrianSearch(buried,START,GOAL,cache));
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,result.status()); assertTrue(result.missingGeometry().isEmpty());
+        var repeated=finish(new HierarchicalPedestrianSearch(buried,START.offset(1,0,0),GOAL.offset(1,0,0),cache));
+        assertEquals("SHARED_REGIONAL_CLOSURE",repeated.reason());
+    }
     @Test void aFarEntranceRemainsReachableAndDirectedGatesAreNotReversed() {
         for (int west : List.of(90, 95)) {
             var open = ring(PedestrianGeometryRevision.initial(), west, true, false, false);
@@ -81,7 +96,9 @@ class PedestrianRegionalReachabilityTest {
             public SurfaceAnchor supportAt(int x, int z) { return x >= 180 && x < 192 ? null : closed.supportAt(x, z); }
             public boolean blocked(SurfaceAnchor at) { return closed.blocked(at); }
         };
-        var search = new HierarchicalPedestrianSearch(unknownOutside, START, GOAL);
+        var cache = new PedestrianRegionCache();
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(new HierarchicalPedestrianSearch(closed, START, GOAL, cache)).status());
+        var search = new HierarchicalPedestrianSearch(unknownOutside, START, GOAL, cache);
         assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(search).status());
         assertTrue(search.progress().regions() < 100);
     }

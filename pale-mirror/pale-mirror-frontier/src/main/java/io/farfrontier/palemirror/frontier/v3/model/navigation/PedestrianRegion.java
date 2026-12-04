@@ -78,9 +78,6 @@ final class PedestrianRegion {
     }
     private final Topology topology;
     private final boolean unknown;
-    record MissingColumn(int x, int z) { }
-    private final java.util.Set<MissingColumn> missingColumns;
-    private final java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance;
     private final int[] penalties;
     private final boolean unitCosts;
     private volatile PedestrianRegionGraph goalGraph;
@@ -91,48 +88,36 @@ final class PedestrianRegion {
     }
 
     PedestrianRegion(Tile tile, List<SurfaceAnchor> surfaces, List<Integer>[] columns,
-                     List<Integer>[] edges, int[] components, int[] penalties, boolean unknown,
-                     java.util.Set<MissingColumn> missingColumns, java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance) {
-        this(tile, new Layered(surfaces, columns, edges, components), penalties, unknown, missingColumns, missingClearance);
+                     List<Integer>[] edges, int[] components, int[] penalties, boolean unknown) {
+        this(tile, new Layered(surfaces, columns, edges, components), penalties, unknown);
     }
-    private PedestrianRegion(Tile tile, Topology topology, int[] penalties, boolean unknown,
-                     java.util.Set<MissingColumn> missingColumns, java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance) {
+    private PedestrianRegion(Tile tile, Topology topology, int[] penalties, boolean unknown) {
         this.tile = tile; this.topology = topology; this.unknown = unknown; this.penalties = penalties.clone();
-        this.missingColumns = java.util.Set.copyOf(missingColumns); this.missingClearance = java.util.Set.copyOf(missingClearance);
         this.unitCosts = Arrays.stream(penalties).allMatch(value -> value == 0);
     }
     static PedestrianRegion certifiedPlane(Tile tile, int y) {
-        return new PedestrianRegion(tile, new Plane(tile, y), new int[0], false, java.util.Set.of(), java.util.Set.of());
+        return new PedestrianRegion(tile, new Plane(tile, y), new int[0], false);
     }
+    /** Incomplete raw catalogue, never a negative connectivity condition. */
     boolean unknown() { return unknown; }
-    java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry(int referenceY) {
-        var result = new java.util.LinkedHashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
-        missingColumns.stream().sorted(java.util.Comparator.comparingInt(MissingColumn::x).thenComparingInt(MissingColumn::z))
-                .forEach(column -> result.add(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(column.x(), referenceY, column.z())));
-        missingClearance.stream().sorted(java.util.Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::x)
-                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::y)
-                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::z)).limit(512 - result.size()).forEach(result::add);
-        return java.util.Set.copyOf(result);
-    }
     int size() { return topology.size(); }
     int componentAt(int index) { return topology.component(index); }
     int componentCount() { return topology.componentCount(); }
     boolean certifiedPlane() { return topology instanceof Plane; }
     boolean compiled() { return topology instanceof Plane || topology instanceof PedestrianRegionTopology || topology instanceof PedestrianDepartureTopology; }
     static PedestrianRegion departure(PedestrianRegion source, PedestrianDepartureTopology topology, int[] penalties,
-            Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missing) {
-        var combined = new HashSet<>(source.missingClearance); combined.addAll(missing);
-        return new PedestrianRegion(source.tile, topology, penalties, source.unknown || !missing.isEmpty(), source.missingColumns, combined);
+            boolean unknownDeparture) {
+        return new PedestrianRegion(source.tile, topology, penalties, source.unknown || unknownDeparture);
     }
     PedestrianRegion routingSummary(PedestrianRegionTopology summary) {
-        return new PedestrianRegion(tile, summary, unitCosts ? new int[0] : penalties, unknown, missingColumns, missingClearance);
+        return new PedestrianRegion(tile, summary, unitCosts ? new int[0] : penalties, unknown);
     }
     long routingSummaryBytes() {
         if (certifiedPlane()) return 128;
         if (topology instanceof PedestrianDepartureTopology departure)
-            return departure.retainedBytes() + 4L * penalties.length + 512L + 80L * (missingColumns.size() + missingClearance.size());
+            return departure.retainedBytes() + 4L * penalties.length + 512L;
         if (!(topology instanceof PedestrianRegionTopology summary)) throw new IllegalStateException("cell graph is not a routing summary");
-        return summary.retainedBytes() + 4L * penalties.length + 512L + 80L * (missingColumns.size() + missingClearance.size());
+        return summary.retainedBytes() + 4L * penalties.length + 512L;
     }
     SurfaceAnchor surface(int index) { return topology.surface(index); }
     int topologyIndex(SurfaceAnchor surface) { return topology.index(surface); }

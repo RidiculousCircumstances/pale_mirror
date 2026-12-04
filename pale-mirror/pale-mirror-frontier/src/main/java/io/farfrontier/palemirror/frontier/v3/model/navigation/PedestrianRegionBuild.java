@@ -16,8 +16,6 @@ final class PedestrianRegionBuild {
     private PedestrianColumnScan pending;
     private int column, node, direction, neighbour, edgeCount, componentNode;
     private boolean unknown, limited;
-    private final Set<PedestrianRegion.MissingColumn> missingColumns = new LinkedHashSet<>();
-    private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingClearance = new LinkedHashSet<>();
     private PedestrianRegion result;
     private final Map<Integer, Integer> componentIds = new LinkedHashMap<>();
     @SuppressWarnings("unchecked")
@@ -60,7 +58,7 @@ final class PedestrianRegionBuild {
             for (int i = 0; i < columns.length; i++) columns[i] = List.copyOf(columns[i]);
             for (int i = 0; i < surfaces.size(); i++) edges[i] = List.copyOf(edges[i]);
             result = new PedestrianRegion(tile, surfaces, columns, Arrays.copyOf(edges, surfaces.size()),
-                    Arrays.copyOf(components, surfaces.size()), Arrays.copyOf(penalties, surfaces.size()), unknown, missingColumns, missingClearance);
+                    Arrays.copyOf(components, surfaces.size()), Arrays.copyOf(penalties, surfaces.size()), unknown);
         }
         return work;
     }
@@ -73,7 +71,7 @@ final class PedestrianRegionBuild {
         }
         if (pending == null) {
             pending = new PedestrianColumnScan(geometry, x, z);
-            if (pending.empty() && !geometry.supportColumnKnown(x,z)) { unknown = true; missingColumns.add(new PedestrianRegion.MissingColumn(x, z)); }
+            if (pending.empty() && !geometry.supportColumnKnown(x,z)) unknown = true;
             if (pending.limited()) limited = true;
             return;
         }
@@ -91,12 +89,9 @@ final class PedestrianRegionBuild {
         penalties[index] = geometry.traversalPenalty(surface);
     }
     private void observeClearance(SurfaceAnchor surface) {
-        if (!geometry.clearanceKnown(surface)) {
-            unknown = true;
-            var missing = geometry.missingGeometry(surface);
-            if (missing.isEmpty()) missing = Set.of(surface.support());
-            for (var point : missing) { if (missingClearance.size() == 512) break; missingClearance.add(point); }
-        }
+        // Incomplete raw catalogue is only a reuse hint. Exact missing reads are
+        // collected lazily on transitions incident to a reached component.
+        if (!geometry.clearanceKnown(surface)) unknown = true;
     }
     private void connect() {
         if (direction == 2) { node++; direction = 0; neighbour = 0; return; }
@@ -109,8 +104,8 @@ final class PedestrianRegionBuild {
             direction++; neighbour = 0; return;
         }
         int next = columns[nextZ * PedestrianRegion.SIDE + nextX].get(neighbour++);
-        boolean forward = geometry.canTraverse(from, surfaces.get(next));
-        boolean backward = geometry.canTraverse(surfaces.get(next), from);
+        boolean forward = geometry.transitionKnowledge(from, surfaces.get(next)).state() == PedestrianTransitionKnowledge.State.OPEN;
+        boolean backward = geometry.transitionKnowledge(surfaces.get(next), from).state() == PedestrianTransitionKnowledge.State.OPEN;
         edgeCount += (forward ? 1 : 0) + (backward ? 1 : 0);
         if (edgeCount > MAX_EDGES) { limited = true; return; }
         if (forward) edges[node].add(next);

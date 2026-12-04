@@ -25,6 +25,7 @@ final class PedestrianLocalSearch {
     private int direction, level;
     private List<SurfaceAnchor> neighbours;
     private PedestrianColumnScan columnScan;
+    private PedestrianRouteGeometry.SupportRange expansionRange;
     private List<SurfaceAnchor> result;
     private boolean finished, unknown, exhausted;
     private final Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missing = new LinkedHashSet<>();
@@ -66,7 +67,7 @@ final class PedestrianLocalSearch {
                 observed.accept(candidate.surface());
                 var levels = geometry.surfacesAt(candidate.surface().x(), candidate.surface().z());
                 if (!levels.contains(candidate.surface()) && !geometry.supportExcluded(candidate.surface())) unknown = true;
-                if (!geometry.clearanceKnown(candidate.surface())) recordUnknown(candidate.surface());
+                if (!geometry.clearanceKnown(candidate.surface())) { recordUnknown(candidate.surface()); continue; }
                 if (levels.size() > PedestrianRegionBuild.MAX_SURFACES) { finished = true; break; }
                 if (levels.stream().distinct().count() != levels.size())
                     throw new IllegalArgumentException("local navigation column contains duplicate levels");
@@ -78,7 +79,7 @@ final class PedestrianLocalSearch {
                     if (!reverseEdges) Collections.reverse(reverse);
                     result = List.copyOf(reverse); finished = true; break;
                 }
-                expanding = candidate.surface(); direction = level = 0; neighbours = null;
+                expanding = candidate.surface(); expansionRange = geometry.potentialSupportRange(expanding, reverseEdges); direction = level = 0; neighbours = null;
                 columnScan = null;
                 continue;
             }
@@ -92,7 +93,7 @@ final class PedestrianLocalSearch {
             if (neighbours == null) {
                 observed.accept(SurfaceAnchor.at(x, expanding.y(), z));
                 columnScan = new PedestrianColumnScan(geometry, x, z);
-                if (columnScan.empty() && !geometry.supportColumnKnown(x,z)) recordUnknown(SurfaceAnchor.at(x, expanding.y(), z));
+                recordMissing(PedestrianTransitionKnowledge.missingColumn(geometry, expanding, x, z, reverseEdges));
                 neighbours = new ArrayList<>(); level = 0;
                 if (columnScan.limited()) { finished = true; break; }
                 continue;
@@ -100,8 +101,11 @@ final class PedestrianLocalSearch {
             if (columnScan != null) {
                 if (!columnScan.finished()) {
                     var surface = columnScan.step(geometry, candidate -> {
-                        if (!geometry.clearanceKnown(candidate)) recordUnknown(candidate);
-                    });
+                        if (!geometry.clearanceKnown(candidate)) {
+                            var edge = reverseEdges ? geometry.transitionKnowledge(candidate, expanding) : geometry.transitionKnowledge(expanding, candidate);
+                            if (edge.state() == PedestrianTransitionKnowledge.State.UNKNOWN) recordMissing(edge.missing());
+                        }
+                    }, candidate -> expansionRange.contains(candidate.y()));
                     if (surface != null) neighbours.add(surface);
                     if (columnScan.limited()) { finished = true; break; }
                     continue;
@@ -111,8 +115,10 @@ final class PedestrianLocalSearch {
             if (level == neighbours.size()) { direction++; neighbours = null; continue; }
             var next = neighbours.get(level++);
             if (next.x() != x || next.z() != z) throw new IllegalArgumentException("local navigation returned a foreign column");
-            if (!bounds.contains(next.support()) || !(reverseEdges
-                    ? geometry.canTraverse(next, expanding) : geometry.canTraverse(expanding, next))) continue;
+            if (!bounds.contains(next.support())) continue;
+            var edge = reverseEdges ? geometry.transitionKnowledge(next, expanding) : geometry.transitionKnowledge(expanding, next);
+            if (edge.state() == PedestrianTransitionKnowledge.State.UNKNOWN) { recordMissing(edge.missing()); continue; }
+            if (edge.state() != PedestrianTransitionKnowledge.State.OPEN) continue;
             int cost = distances.get(expanding) + (reverseEdges
                     ? geometry.traversalCost(next, expanding) : geometry.traversalCost(expanding, next));
             if (cost >= distances.getOrDefault(next, Integer.MAX_VALUE)) continue;
@@ -160,9 +166,13 @@ final class PedestrianLocalSearch {
     boolean knowledgeBlocked() { return exhausted && unknown; }
     Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry() { return Set.copyOf(missing); }
     private void recordUnknown(SurfaceAnchor surface) {
-        unknown = true;
         var facts = geometry.missingGeometry(surface);
         if (facts.isEmpty()) facts = Set.of(surface.support());
+        recordMissing(facts);
+    }
+    private void recordMissing(Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> facts) {
+        if (facts.isEmpty()) return;
+        unknown = true;
         // A bounded observation window can be filled in successive publications.
         // A partial demand never becomes a claim that the remainder is known.
         for (var fact : facts.stream().sorted(Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::x)

@@ -170,37 +170,50 @@ class PedestrianPlanningDemandTest {
         }
     }
 
-    @Test void discardedFullSearchMustReacquireRegionalMemoryAfterNewKnowledge() {
+    @Test void discardedFullSearchReleasesRegionalMemoryAfterKnownTopologyChanges() {
         var epoch = PedestrianGeometryRevision.initial();
         var gate = new BlockPosition(32, 63, 65);
         var start = SurfaceAnchor.at(4, 63, 65); var target = SurfaceAnchor.at(720, 63, 65);
-        var request = PedestrianRouteRequest.of(surveyBasin(epoch, gate, false), start, target, PedestrianRouteExtent.COMPLETE);
+        var request = PedestrianRouteRequest.of(knownBarrier(epoch, gate, false), start, target, PedestrianRouteExtent.COMPLETE);
         var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, new PedestrianRegionCache(), null, null));
         int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
-        for (int turn = 0; turn < 10 && !task.holdsHeavyPermit(); turn++) task.advance(budget, () -> true);
+        for (int turn = 0; turn < 4096 && !task.holdsHeavyPermit(); turn++) task.advance(budget, () -> true);
         assertTrue(task.holdsHeavyPermit());
         var unrelated = epoch.changed(Set.of(new PedestrianGeometryRevision.Region(60, 60)));
-        assertTrue(task.rebase(request.readdress(surveyBasin(unrelated, gate, false))));
+        assertTrue(task.rebase(request.readdress(knownBarrier(unrelated, gate, false))));
         assertTrue(task.holdsHeavyPermit(), "an intact full search retains its graph and reservation");
         var learned = unrelated.changed(Set.of(PedestrianGeometryRevision.Region.at(gate)));
-        assertTrue(task.rebase(request.readdress(surveyBasin(learned, gate, true))));
+        assertTrue(task.rebase(request.readdress(knownBarrier(learned, gate, true))));
         long spent = task.workUnits();
         for (int turn = 0; turn < 1000 && task.restarts() == 0; turn++) task.advance(budget, () -> true);
-        assertEquals(1, task.restarts(), "the old unknown result must adopt the newly observed bridge");
+        assertEquals(1, task.restarts(), "the old failed topology must adopt the newly observed bridge");
         assertTrue(task.workUnits() >= spent, "releasing discarded memory does not erase CPU history");
         assertFalse(task.holdsHeavyPermit(), "a discarded graph cannot keep scarce regional memory ahead of waiting peers");
         PedestrianRouteResult result = null;
-        for (int turn = 0; turn < 10; turn++) {
+        for (int turn = 0; turn < 1000; turn++) {
             result = task.advance(budget, () -> true, false).result();
-            if (result.reason().equals("PLANNING_HEAVY_CAPACITY")) break;
+            assertFalse(task.holdsHeavyPermit(), "lightweight work cannot silently reacquire a heavy reservation");
+            if (result.reason().equals("PLANNING_HEAVY_CAPACITY") || result.status() == PedestrianRouteResult.Status.FOUND) break;
         }
-        assertEquals("PLANNING_HEAVY_CAPACITY", result.reason());
+        assertTrue(result.reason().equals("PLANNING_HEAVY_CAPACITY") || result.status() == PedestrianRouteResult.Status.FOUND);
         for (int turn = 0; turn < 1000; turn++) {
             result = task.advance(budget, () -> true, true).result();
             if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
         }
         assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
         assertEquals(target, result.route().getLast());
+    }
+
+    private static PedestrianRouteGeometry knownBarrier(PedestrianGeometryRevision epoch, BlockPosition gate, boolean opened) {
+        var source = surveyBasin(epoch, gate, opened);
+        return new PedestrianRouteGeometry() {
+            public Object version() { return epoch; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(epoch); }
+            public WorldBounds bounds() { return source.bounds(); }
+            public SurfaceAnchor supportAt(int x,int z) { return source.supportAt(x,z); }
+            public boolean blocked(SurfaceAnchor at) { return source.blocked(at); }
+            public boolean clearanceKnown(SurfaceAnchor at) { return true; }
+        };
     }
 
     private static PedestrianRouteGeometry surveyBasin(PedestrianGeometryRevision epoch, BlockPosition gate, boolean observed) {

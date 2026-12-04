@@ -351,7 +351,9 @@ class PedestrianWorkerPlanningTest {
                 planner.query(distant, start, SurfaceAnchor.at(60000, 63, 1), PedestrianRouteExtent.COMPLETE,
                         PedestrianPlanningService.LOCAL_ACTIVITY_PREPARATION);
             }
-            for (int turn = 0; turn < 256 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) {
+            // Wait for the actual capacity prerequisite, including the shared
+            // transition-knowledge preparation, under a finite hang guard.
+            for (int turn = 0; turn < 4096 && planner.searchRetentionDiagnostic().get("heavy") < 9; turn++) {
                 planner.advance(BUDGET * 4); workers.drain();
             }
             assertEquals(9L, planner.searchRetentionDiagnostic().get("heavy"));

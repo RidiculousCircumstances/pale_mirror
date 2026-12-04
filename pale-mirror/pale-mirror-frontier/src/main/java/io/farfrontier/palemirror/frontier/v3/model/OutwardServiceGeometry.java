@@ -66,6 +66,10 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     @Override public boolean canProjectPlacement(SurfaceAnchor from,SurfaceAnchor to) {
         return permits(from,to) && source.canProjectPlacement(from,to);
     }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) { return source.missingColumnGeometry(reached, x, z, reverse); }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) { return source.potentialSupportRange(reached, reverse); }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) { return permits(from, to) && source.potentialTransition(from, to); }
+    @Override public Set<BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) { return source.missingTransitionGeometry(from, to); }
     @Override public boolean canTraverse(SurfaceAnchor from,SurfaceAnchor to) {
         return permits(from,to) && source.canTraverse(from,to);
     }

@@ -57,6 +57,30 @@ public interface PedestrianRouteGeometry {
                 && bounds().contains(target.support()) && knowsSupport(target) && !blocked(target);
     }
 
+    record SupportRange(int minY, int maxY) { public boolean contains(int y) { return y >= minY && y <= maxY; } }
+    default SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) {
+        return new SupportRange(Math.subtractExact(reached.y(), 1), Math.addExact(reached.y(), 1));
+    }
+    /** A cheap conservative bound, not a positive edge or a terrain observation. */
+    default boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) {
+        return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z()) == 1
+                && potentialSupportRange(from, false).contains(to.y());
+    }
+    /** Missing catalogue facts in the finite one-hop envelope. Legacy providers
+     * declare a nonempty surface catalogue complete; collision providers refine it. */
+    default java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(
+            SurfaceAnchor reached, int x, int z, boolean reverse) {
+        return surfacesAt(x, z).isEmpty() && !supportColumnKnown(x, z)
+                ? java.util.Set.of(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(x, reached.y(), z)) : java.util.Set.of();
+    }
+    /** Exact unknown reads for a refused hop whose endpoints are already known. */
+    default java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) {
+        return java.util.Set.of();
+    }
+    default PedestrianTransitionKnowledge transitionKnowledge(SurfaceAnchor from, SurfaceAnchor to) {
+        return PedestrianTransitionKnowledge.evaluate(this, from, to);
+    }
+
     /** Shared adult-pedestrian edge policy; both endpoints must independently be clear supports.
      * A one-block step also needs the upper body clearance over its lower support.
      * This derived query grants no route, arrival, unknown terrain or execution authority. */

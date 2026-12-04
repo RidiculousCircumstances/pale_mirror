@@ -11,6 +11,7 @@ final class PedestrianRegionCache {
     private final java.util.concurrent.atomic.LongAdder busyLookups = new java.util.concurrent.atomic.LongAdder();
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
     final PedestrianReachability reachability = new PedestrianReachability();
+    final PedestrianRegionFrontiers frontiers = new PedestrianRegionFrontiers();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
     private final java.util.concurrent.atomic.LongAdder localGraphEdges = new java.util.concurrent.atomic.LongAdder();
@@ -27,18 +28,6 @@ final class PedestrianRegionCache {
     record ClosedComponent(Set<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> vertices,
                            boolean reverse, PedestrianRegionDependencies dependencies) { }
     private final ArrayDeque<ClosedComponent> closedComponents = new ArrayDeque<>();
-    private record ProbedComponent(PedestrianRegion.Tile tile, int component, PedestrianRegionDependencies dependencies) { }
-    private final ArrayDeque<ProbedComponent> probedComponents = new ArrayDeque<>();
-    synchronized boolean alreadyProbed(PedestrianRouteGeometry geometry, PedestrianRegion region, int component) {
-        return probedComponents.stream().anyMatch(proof -> proof.tile().equals(region.tile) && proof.component() == component
-                && proof.dependencies().matches(geometry));
-    }
-    synchronized void rememberProbe(PedestrianRegion region, int component, PedestrianRegionDependencies dependencies) {
-        if (probedComponents.size() == 64) probedComponents.removeFirst();
-        // This is only a receipt for an optional optimization. It grants no
-        // connectivity or negative answer; the regional search still runs.
-        probedComponents.addLast(new ProbedComponent(region.tile, component, dependencies));
-    }
     synchronized void rememberClosedComponent(PedestrianLocalSearch probe, PedestrianRegionDependencies dependencies) {
         if (!probe.disconnected()) return;
         var proof = new ClosedComponent(probe.reached(), probe.reverseEdges(), dependencies);
@@ -264,7 +253,7 @@ final class PedestrianRegionCache {
     private synchronized Bucket<RegionalKey> regionalScope(PedestrianGeometryRevision revision) {
         if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope())) {
             var retired = scoped.keySet().iterator().next();
-            forget(scoped.remove(retired)); topologies.forget(retired); reachability.forget(retired);
+            forget(scoped.remove(retired)); topologies.forget(retired); reachability.forget(retired); frontiers.forget(retired);
         }
         return scoped.computeIfAbsent(revision.geometryScope(), ignored -> new Bucket<>());
     }
@@ -413,7 +402,7 @@ final class PedestrianRegionCache {
             entries += bucket.entries.size(); distinct += bucket.tiles.size(); builders += bucket.builders;
         }
         var compilation = new LinkedHashMap<>(topologies.diagnostic());
-        compilation.putAll(reachability.diagnostic());
+        compilation.putAll(reachability.diagnostic()); compilation.putAll(frontiers.diagnostic());
         compilation.put("regionBusyLookups", busyLookups.sum());
         compilation.put("boundaryBusyLookups", boundaries.busyLookups());
         compilation.put("localGraphEdges", localGraphEdges.sum()); compilation.put("localGeometryEdges", localGeometryEdges.sum());
@@ -437,7 +426,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
-        boundaries.clear(); reachability.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear(); probedComponents.clear();
+        boundaries.clear(); reachability.clear(); frontiers.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();
         busyLookups.reset();

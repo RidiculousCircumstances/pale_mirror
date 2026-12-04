@@ -60,6 +60,68 @@ public final class NavigationBodyGeometry {
                 }
         return !unknown;
     }
+    /** Identical connected strategic contact selection for cached planners and
+     * uncached knowledge evaluation. Missing alternatives cannot create contacts. */
+    public static List<NavigationContact> travelContacts(NavigationCollisionView view, SurfaceAnchor support,
+            UnitNavigationProfile profile, ClearanceQuery clearances) {
+        var result = new ArrayList<NavigationContact>();
+        for (double x : poseOffsets(profile)) for (double z : poseOffsets(profile))
+            result.addAll(contacts(view, support, profile, x, z, clearances));
+        if (result.isEmpty()) result.addAll(edgeContacts(view, support, profile, clearances));
+        if (!result.isEmpty()) {
+            var reference = result.getFirst();
+            result.removeIf(contact -> !contact.equals(reference) && !mutuallyTraversable(view, profile, reference, contact));
+        }
+        return List.copyOf(result);
+    }
+    public static List<NavigationContact> transitionContacts(NavigationCollisionView view, SurfaceAnchor support,
+            UnitNavigationProfile profile, List<NavigationContact> regular, ClearanceQuery clearances) {
+        if (regular.isEmpty()) return regular;
+        var reference = regular.getFirst(); var expanded = new ArrayList<>(regular);
+        for (var contact : edgeContacts(view, support, profile, clearances))
+            if (!expanded.contains(contact) && mutuallyTraversable(view, profile, reference, contact)) expanded.add(contact);
+        return List.copyOf(expanded);
+    }
+    public static Set<BlockPosition> missingDeparture(NavigationCollisionView source, UnitNavigationProfile profile,
+            NavigationContact actual, SurfaceAnchor target) {
+        var missing = new LinkedHashSet<BlockPosition>();
+        NavigationCollisionView view = position -> {
+            var cell = source.cell(position); if (cell.isEmpty() && missing.size() < 512) missing.add(position); return cell;
+        };
+        ClearanceQuery clearances = (x, y, z) -> clearance(view, profile, x, y, z);
+        var contacts = travelContacts(view, target, profile, clearances);
+        for (var next : contacts) if (traversable(view, profile, actual, next)) return Set.of();
+        return Set.copyOf(missing);
+    }
+
+    public static boolean regularHeightsMayJoin(UnitNavigationProfile profile, List<NavigationContact> first, List<NavigationContact> second) {
+        for (var a : first) for (var b : second) {
+            double rise = b.feetY() - a.feetY();
+            if (rise <= profile.maximumAscent() + 1e-7 && -rise <= profile.dropBlocks() + 1e-7) return true;
+        }
+        return false;
+    }
+
+    /** Replays refused geometry against an uncached recording view. Cached
+     * negative contacts/volumes cannot hide missing swept-volume reads. */
+    public static Set<BlockPosition> missingTransition(NavigationCollisionView source, UnitNavigationProfile profile,
+            SurfaceAnchor from, SurfaceAnchor to) {
+        var missing = new LinkedHashSet<BlockPosition>();
+        NavigationCollisionView view = position -> {
+            var cell = source.cell(position);
+            if (cell.isEmpty() && missing.size() < 512) missing.add(position);
+            return cell;
+        };
+        ClearanceQuery clearances = (x, y, z) -> clearance(view, profile, x, y, z);
+        var first = travelContacts(view, from, profile, clearances); var second = travelContacts(view, to, profile, clearances);
+        for (var a : first) for (var b : second) if (traversable(view, profile, a, b)) return Set.of();
+        if (regularHeightsMayJoin(profile, first, second)) return Set.copyOf(missing);
+        var expandedFirst = transitionContacts(view, from, profile, first, clearances);
+        var expandedSecond = transitionContacts(view, to, profile, second, clearances);
+        for (var a : expandedFirst) for (var b : expandedSecond) if (traversable(view, profile, a, b)) return Set.of();
+        return Set.copyOf(missing);
+    }
+
     public static double[] poseOffsets(UnitNavigationProfile profile) {
         double overhang = Math.max(0, (profile.width() - 1) / 2);
         double shift = Math.min(.499999, overhang + .000001);

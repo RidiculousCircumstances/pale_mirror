@@ -68,6 +68,10 @@ final class PedestrianCompiledGeometry implements PedestrianRouteGeometry {
         return index >= 0 ? region.cost(index, index) - 1 : source.traversalPenalty(at);
     }
     @Override public int traversalCost(SurfaceAnchor from, SurfaceAnchor to) { return 1 + traversalPenalty(to); }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) { return source.missingColumnGeometry(reached, x, z, reverse); }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) { return source.potentialSupportRange(reached, reverse); }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) { return source.potentialTransition(from, to); }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) { return source.missingTransitionGeometry(from, to); }
     @Override public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
         if (to.equals(departure)) { cache.localGraphEdge(); return false; }
         if (from.equals(departure)) { cache.localDepartureEdge(); return source.canTraverse(from, to); }

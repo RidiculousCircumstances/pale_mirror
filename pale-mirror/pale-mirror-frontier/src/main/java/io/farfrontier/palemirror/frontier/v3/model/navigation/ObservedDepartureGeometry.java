@@ -95,6 +95,15 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
     @Override public int traversalPenalty(SurfaceAnchor p){return delegate.traversalPenalty(p);}
     @Override public int traversalCost(SurfaceAnchor from,SurfaceAnchor to){return delegate.traversalCost(from,to);}
     @Override public boolean canProjectPlacement(SurfaceAnchor retained,SurfaceAnchor target){return delegate.canProjectPlacement(retained,target);}
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) { return reached.equals(origin()) ? reverse || !valid() ? Set.of() : delegate.missingDepartureColumnGeometry(departure().contact().orElseThrow(), x, z) : delegate.missingColumnGeometry(reached, x, z, reverse); }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) {
+        return reached.equals(origin()) && valid() ? delegate.departureSupportRange(departure().contact().orElseThrow(), reverse) : delegate.potentialSupportRange(reached, reverse);
+    }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) {
+        return !to.equals(origin()) && Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z()) == 1
+                && potentialSupportRange(from, false).contains(to.y());
+    }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) { return from.equals(origin()) && valid() ? delegate.missingDepartureGeometry(departure().contact().orElseThrow(), to) : delegate.missingTransitionGeometry(from, to); }
     @Override public boolean canTraverse(SurfaceAnchor from,SurfaceAnchor to){
         if(to.equals(origin()))return false;
         if(!from.equals(origin()))return delegate.canTraverse(from,to);

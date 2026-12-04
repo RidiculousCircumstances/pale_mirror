@@ -26,12 +26,16 @@ final class PedestrianColumnScan {
 
     /** The caller accounts one work unit and records missing clearance before filtering. */
     SurfaceAnchor step(PedestrianRouteGeometry geometry, Consumer<SurfaceAnchor> observed) {
+        return step(geometry, observed, ignored -> true);
+    }
+    SurfaceAnchor step(PedestrianRouteGeometry geometry, Consumer<SurfaceAnchor> observed, java.util.function.Predicate<SurfaceAnchor> relevant) {
         if (finished()) return null;
         var surface = raw.get(next++);
         if (surface.x() != x || surface.z() != z)
             throw new IllegalArgumentException("navigation survey returned a foreign column");
+        if (!relevant.test(surface)) return null;
         observed.accept(surface);
-        if (!geometry.bounds().contains(surface.support()) || geometry.blocked(surface)) return null;
+        if (!geometry.bounds().contains(surface.support()) || !geometry.clearanceKnown(surface) || geometry.blocked(surface)) return null;
         if (admitted == PedestrianRegionBuild.MAX_LEVELS) { limited = true; return null; }
         admitted++;
         return surface;

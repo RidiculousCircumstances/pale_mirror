@@ -32,14 +32,15 @@ reverses a drop or an individual's first-edge restriction. Both frontiers share
 one slice, retention limits, compiled images and preparation leases. The frontier
 with the smaller complete-path lower bound is served first, with alternating ties. Queue cardinality cannot
 keep a narrow expensive frontier ahead of cheaper opposite work. A meeting
-provides a witness;
-the search retains its best cost until a frontier's A* lower bound rules out a
-cheaper regional witness. Refinement still uses the original directed portals.
-This is regional cost selection, not a promise of shortest physical travel.
+provides a usable witness; at the end of that expansion it proceeds to
+refinement through the original directed portals. It does not wait for an
+optimality proof or observation of unrelated alternatives. This is regional
+cost selection, not a promise of shortest physical travel.
 
 Compiled components retain a four-bit border-contact mask. A component that
 never reaches a given border cannot cross it in either direction, so its neighbor
-interior is not prepared. Unknown cells still prohibit a closed proof. An
+interior is not prepared. Only uncertainty incident to the reached component
+prohibits its closed proof. An
 uncertified/uncompiled image conservatively checks the ordinary neighboring graph.
 
 An exhausted, fully known forward set cannot be left; an exhausted, fully known
@@ -58,6 +59,41 @@ side cannot invalidate a proven closure. Unknown geometry on the exhausted side,
 or an unobserved alternative goal, returns an addressed knowledge dependency,
 not a cached refusal. Cancellation discards the same search cursor; a temporary
 builder wait or a partially published expansion cannot masquerade as exhaustion.
+
+## Reachable knowledge frontiers
+
+`PedestrianTransitionKnowledge` distinguishes an open directed hop, a known
+refusal and an uncertain hop with bounded concrete missing block facts. Endpoint
+clearance alone is insufficient: the swept volume can be unknown between two
+known supports. `NavigationBodyGeometry` records these reads through the same
+contact-selection rules as normal traversal, without reusing cached refusals.
+Actual departures use the actual contact; service/access and no-reentry rules
+also apply to unknown candidate columns.
+
+`PedestrianRegionFrontiers` derives incoming or outgoing uncertain transitions
+for one confirmed regional component. It scans adjacent columns only over the
+physical support-height envelope, including partial and protruding block shapes.
+Unknown buried layers outside that envelope cannot turn a closed surface graph
+into a knowledge wait. A partial nonempty support catalogue is not assumed
+complete: missing possible support blocks are requested at their actual heights.
+The region-wide catalogue hint is retained only for safe image reuse, never as
+a negative connectivity proof.
+
+This sidecar shares existing cooperative preparation leases. Ready metadata keeps
+bounded endpoint pairs, not a geometry view. Keys include profile/access scope,
+component/direction, bounds and the central plus eight neighboring regional facts.
+The cache allows at most 16 MiB / 4096 entries, 64 builders and 4096 gaps per
+entry. Preparation and scanning consume the existing search slice. A limit or
+unfinished build cannot certify closure.
+
+Regional search keeps reachable uncertain edges separate from its known graph.
+A competitive gap requests its concrete facts before flooding a large known
+basin. The existing planner registers the same demand's knowledge wait; native
+observations and addressed readiness resume it through normal dependency checks.
+Changed topology invalidates the affected preparation; compatible compiled
+regions remain reusable. No new business job, scheduler or persistence owner is
+introduced. Existing routes and one bounded nonblocking survey-ahead request can
+progress independently; all planning services use this protocol.
 
 ## Shared preparation waits
 
@@ -108,8 +144,10 @@ work or acknowledge activity arrival.
 Planning diagnostics retain topology bytes/builds/hits plus compiled refinement,
 local graph/geometry edge reads, actual departure edge reads and connector builds.
 Weak-image hits distinguish surviving-image reuse from a rebuild; separate
-region/topology/boundary/goal-field busy counters expose unsuccessful builder-lock
+region/topology/boundary/goal-field/frontier busy counters expose unsuccessful builder-lock
 acquisitions without treating them as evidence of useful search progress.
-Directional expansion/queue counts and shared closure hits/member/fact counts distinguish graph search from reused connectivity. These counters do not drive the simulation. Compare ordinary COLD CPU together
+Directional expansion/queue counts, reachable unknown-frontier counts, sidecar
+cache hits/builds/entries and shared closure hits/member/fact counts distinguish
+graph search, knowledge waits and reused connectivity. These counters do not drive the simulation. Compare ordinary COLD CPU together
 with completed outcomes and work progress; lower CPU from stopped work is not
 an improvement. HOT handoff and obstruction checks are separate from COLD load.

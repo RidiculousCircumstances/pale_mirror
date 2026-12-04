@@ -50,6 +50,10 @@ public final class BoundedPedestrianGeometry implements PedestrianRouteGeometry 
     @Override public Optional<NavigationCollisionView> collisions() { return source.collisions(); }
     @Override public int traversalPenalty(SurfaceAnchor at) { return source.traversalPenalty(at); }
     @Override public int traversalCost(SurfaceAnchor from, SurfaceAnchor to) { return source.traversalCost(from, to); }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) { return source.missingColumnGeometry(reached, x, z, reverse); }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) { return source.potentialSupportRange(reached, reverse); }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) { return source.potentialTransition(from, to); }
+    @Override public java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) { return source.missingTransitionGeometry(from, to); }
     @Override public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
         return bounds.contains(from.support()) && bounds.contains(to.support()) && source.canTraverse(from, to);
     }

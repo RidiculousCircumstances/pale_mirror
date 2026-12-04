@@ -158,22 +158,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
     private java.util.List<NavigationContact> contacts(SurfaceAnchor surface) {
         synchronized (contacts) { var prior = contacts.get(surface); if (prior != null) return prior; }
         var view = transitCollisions.orElseThrow();
-        var result = new java.util.ArrayList<NavigationContact>();
-        for (double x : poseOffsets) for (double z : poseOffsets)
-            result.addAll(NavigationBodyGeometry.contacts(view, surface, profile, x, z, this::transitClearance));
-        // A physically supported pedestrian need not be able to centre on its support.
-        // Only partial shapes with a blocked centre need this bounded footprint search.
-        // Native movement still starts at the real pose and independently validates its path.
-        if (result.isEmpty()) result.addAll(NavigationBodyGeometry.edgeContacts(view, surface, profile, this::transitClearance));
-        if (!result.isEmpty()) {
-            var reference = result.getFirst();
-            // The strategic node is one support, not a sub-cell graph. Retain a
-            // single connected component so successive edges cannot teleport
-            // between disconnected ledges inside the same voxel.
-            result.removeIf(contact -> !contact.equals(reference)
-                    && !NavigationBodyGeometry.mutuallyTraversable(view, profile, reference, contact));
-        }
-        var immutable = java.util.List.copyOf(result);
+        var immutable = NavigationBodyGeometry.travelContacts(view, surface, profile, this::transitClearance);
         synchronized (contacts) {
             if (contacts.size() >= MAX_VOLUME_RESULTS) contacts.remove(contacts.keySet().iterator().next());
             contacts.put(surface, immutable);
@@ -190,11 +175,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         synchronized (transitionContacts) { var prior=transitionContacts.get(surface);if(prior!=null)return prior; }
         var regular=contacts(surface);
         if(regular.isEmpty()) return regular;
-        var view=transitCollisions.orElseThrow();var reference=regular.getFirst();
-        var expanded=new java.util.ArrayList<>(regular);
-        for(var contact:NavigationBodyGeometry.edgeContacts(view,surface,profile,this::transitClearance))
-            if(!expanded.contains(contact) && NavigationBodyGeometry.mutuallyTraversable(view,profile,reference,contact)) expanded.add(contact);
-        var result=java.util.List.copyOf(expanded);
+        var result=NavigationBodyGeometry.transitionContacts(transitCollisions.orElseThrow(),surface,profile,regular,this::transitClearance);
         synchronized (transitionContacts) {
             if(transitionContacts.size()>=MAX_VOLUME_RESULTS)transitionContacts.remove(transitionContacts.keySet().iterator().next());
             transitionContacts.put(surface,result);
@@ -300,6 +281,60 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         }
         return true;
     }
+    @Override public java.util.Set<BlockPosition> missingColumnGeometry(SurfaceAnchor reached, int x, int z, boolean reverse) {
+        if (collisions().isEmpty()) return PedestrianRouteGeometry.super.missingColumnGeometry(reached, x, z, reverse);
+        return missingSupportRange(potentialSupportRange(reached, reverse), x, z);
+    }
+    public java.util.Set<BlockPosition> missingDepartureColumnGeometry(NavigationContact actual, int x, int z) {
+        return missingSupportRange(departureSupportRange(actual, false), x, z);
+    }
+    private java.util.Set<BlockPosition> missingSupportRange(SupportRange range, int x, int z) {
+        // Test the finite physical interval directly. Computing whole-column
+        // completeness can scan every retained observation in a chunk.
+        var missing = new java.util.LinkedHashSet<BlockPosition>();
+        for (long y = range.minY(); y <= range.maxY(); y++) {
+            var point = new BlockPosition(x, (int) y, z);
+            if (!blockKnown(point)) missing.add(point);
+        }
+        return java.util.Set.copyOf(missing);
+    }
+    @Override public SupportRange potentialSupportRange(SurfaceAnchor reached, boolean reverse) {
+        double low = reached.y() - 1.0, high = reached.y() + 2.0;
+        if (detailed(reached)) {
+            var known = contacts(reached);
+            if (!known.isEmpty()) {
+                low = known.stream().mapToDouble(NavigationContact::feetY).min().orElseThrow();
+                high = known.stream().mapToDouble(NavigationContact::feetY).max().orElseThrow();
+            }
+        } else if (terrain.knowsSupport(reached)) low = high = reached.y() + 1.0;
+        return supportRange(low, high, reverse);
+    }
+    public SupportRange departureSupportRange(NavigationContact actual, boolean reverse) {
+        return supportRange(actual.feetY(), actual.feetY(), reverse);
+    }
+    private SupportRange supportRange(double lowFeet, double highFeet, boolean reverse) {
+        // NavigationShape permits box tops in [-1,2], including protrusions.
+        // Unknown supports must retain every top that can physically join.
+        double below = reverse ? profile.maximumAscent() : profile.dropBlocks();
+        double above = reverse ? profile.dropBlocks() : profile.maximumAscent();
+        return new SupportRange((int) Math.ceil(lowFeet - below - 2), (int) Math.floor(highFeet + above + 1));
+    }
+    @Override public boolean potentialTransition(SurfaceAnchor from, SurfaceAnchor to) {
+        if (Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z()) != 1
+                || !potentialSupportRange(from, false).contains(to.y())) return false;
+        if (transitCollisions.isPresent()) {
+            var view = transitCollisions.orElseThrow();
+            if (view.cell(from.support()).isPresent() && view.cell(to.support()).isPresent()
+                    && !NavigationBodyGeometry.contactHeightsMayJoin(view, profile, from, to)) return false;
+        }
+        return true;
+    }
+    public java.util.Set<BlockPosition> missingDepartureGeometry(NavigationContact actual, SurfaceAnchor target) {
+        return transitCollisions.map(view -> NavigationBodyGeometry.missingDeparture(view, profile, actual, target)).orElseGet(java.util.Set::of);
+    }
+    @Override public java.util.Set<BlockPosition> missingTransitionGeometry(SurfaceAnchor from, SurfaceAnchor to) {
+        return transitCollisions.map(view -> NavigationBodyGeometry.missingTransition(view, profile, from, to)).orElseGet(java.util.Set::of);
+    }
     @Override public boolean canTraverse(SurfaceAnchor from, SurfaceAnchor to) {
         // Regional/boundary graphs retain complete edge connectivity. The local
         // edge LRU also mostly read each edge once (1.59% hits in the scale cut),
@@ -321,10 +356,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             if (!NavigationBodyGeometry.contactHeightsMayJoin(view, profile, from, to)) return false;
             for (var origin : contacts(from)) for (var target : contacts(to))
                 if (NavigationBodyGeometry.traversable(view, profile, origin, target)) return true;
-            for (var origin : contacts(from)) for (var target : contacts(to)) {
-                double rise=target.feetY()-origin.feetY();
-                if(rise<=profile.maximumAscent()+1e-7 && -rise<=profile.dropBlocks()+1e-7) return false;
-            }
+            if (NavigationBodyGeometry.regularHeightsMayJoin(profile, contacts(from), contacts(to))) return false;
             // A clear stair centre can still be too high to enter from a recessed
             // path. Try connected edge contacts only after the cheap centre edge fails.
             // The connected-component check preserves one coherent strategic support.
