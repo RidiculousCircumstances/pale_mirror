@@ -18,6 +18,35 @@ public final class KnownPedestrianNavigation {
     private static final java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> SOLID =
             java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID);
 
+    /** Immutable provider columns, below body/profile and task policy. Retention
+     * belongs to this captured view; a successor cannot inherit unknown facts. */
+    private static final class Columns {
+        private static final class Column {
+            volatile List<SurfaceAnchor> surfaces;
+            volatile byte detailed;
+        }
+        private final BoundedPedestrianApproach.SurveyedSurface source;
+        private final io.farfrontier.palemirror.frontier.v3.model.BoundedLongMemo<Column> retained =
+                new io.farfrontier.palemirror.frontier.v3.model.BoundedLongMemo<>(8_192);
+        Columns(BoundedPedestrianApproach.SurveyedSurface source) { this.source = source; }
+        private Column at(int x, int z) {
+            long key = ((long) x << 32) | (z & 0xffffffffL);
+            var column = retained.get(key);
+            if (column == null) { column = new Column(); retained.put(key, column); }
+            return column;
+        }
+        List<SurfaceAnchor> surfacesAt(int x, int z) {
+            var column = at(x, z); var surfaces = column.surfaces;
+            if (surfaces == null) { surfaces = List.copyOf(source.surfacesAt(x, z)); column.surfaces = surfaces; }
+            return surfaces;
+        }
+        boolean detailedAt(int x, int z) {
+            var column = at(x, z); byte detailed = column.detailed;
+            if (detailed == 0) { detailed = (byte) (source.detailedCollisionAt(x, z) ? 2 : 1); column.detailed = detailed; }
+            return detailed == 2;
+        }
+    }
+
     public static final class RouteUnavailable extends IllegalArgumentException {
         private final PedestrianRouteResult.Status status;
         private final boolean awaitable;
@@ -59,10 +88,11 @@ public final class KnownPedestrianNavigation {
         var hard = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet.copyOf(occupied);
         var preferences = io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianPreferences.of(bootstrap);
         Objects.requireNonNull(regionalRevision);
+        var columns = new Columns(surveyed);
         var collisions = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView() {
-            // This geometry captures immutable survey/obstacle inputs. Repeated
-            // body/edge queries share facts only within that captured revision;
-            // a new view cannot inherit a known cell or a missing-fact verdict.
+            // Immutable survey/obstacle inputs. Cross-view cell reuse requires
+            // the same exact local proof; changed known or missing facts cannot
+            // inherit the previous region's verdict.
             private final SectionNavigationCells cells = regionalRevision.isPresent()
                     ? new SectionNavigationCells(this::read, regionalRevision.orElseThrow(), bootstrap.bounds()) : null;
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
@@ -75,11 +105,11 @@ public final class KnownPedestrianNavigation {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();
                 var observed = surveyed.collisionAt(position);
                 if (observed.isPresent()) return observed;
-                boolean solid = hard.contains(position) || surveyed.surfacesAt(position.x(), position.z()).stream()
+                boolean solid = hard.contains(position) || columns.surfacesAt(position.x(), position.z()).stream()
                         .anyMatch(surface -> surface.support().equals(position));
                 return solid ? SOLID : AIR;
             }
-            @Override public boolean detailedAt(int x, int z) { return surveyed.detailedCollisionAt(x, z); }
+            @Override public boolean detailedAt(int x, int z) { return columns.detailedAt(x, z); }
         };
         return new PedestrianRouteGeometry() {
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
@@ -95,7 +125,7 @@ public final class KnownPedestrianNavigation {
             @Override public int traversalPenalty(SurfaceAnchor surface) {
                 return preferences.penalty(surface.support());
             }
-            @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return surveyed.surfacesAt(x, z); }
+            @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return columns.surfacesAt(x, z); }
             @Override public boolean supportColumnKnown(int x,int z) { return surveyed.supportColumnKnown(x,z); }
             @Override public boolean blocked(SurfaceAnchor surface) {
                 return supportExcluded(surface) || !clearBody(surface);
@@ -131,6 +161,8 @@ public final class KnownPedestrianNavigation {
                     return PedestrianRouteGeometry.super.canTraverse(from, to);
                 if (Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z()) != 1
                         || !supportAvailable(from) || !supportAvailable(to)) return false;
+                if (!io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contactHeightsMayJoin(
+                        collisions, UnitNavigationProfile.VILLAGER, from, to)) return false;
                 for (var origin : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contacts(collisions, from, UnitNavigationProfile.VILLAGER, .5, .5))
                     for (var target : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contacts(collisions, to, UnitNavigationProfile.VILLAGER, .5, .5))
                         if (io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.traversable(collisions, UnitNavigationProfile.VILLAGER, origin, target)) return true;

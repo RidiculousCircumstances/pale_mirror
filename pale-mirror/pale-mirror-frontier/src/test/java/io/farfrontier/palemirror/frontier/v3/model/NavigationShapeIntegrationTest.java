@@ -11,6 +11,50 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void unprofiledLayeredEdgesRejectImpossibleHeightsBeforeBodySurvey() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:layer-height-pruning"), 41);
+        var low = SurfaceAnchor.at(20, 63, 20); var high = SurfaceAnchor.at(21, 83, 20);
+        var surveyed = new BoundedPedestrianApproach.SurveyedSurface() {
+            public SurfaceAnchor at(int x, int z) { return low; }
+            public boolean detailedCollisionAt(int x, int z) { return true; }
+            public Optional<NavigationCell> collisionAt(BlockPosition position) {
+                assertTrue(position.equals(low.support()) || position.equals(high.support()),
+                        "impossible layers must not survey body volumes or their neighbours");
+                return Optional.of(NavigationCell.SOLID);
+            }
+        };
+        var geometry = KnownPedestrianNavigation.geometry(bootstrap, Set.of(), surveyed);
+        assertFalse(geometry.canTraverse(low, high));
+        assertFalse(geometry.canTraverse(high, low));
+    }
+
+    @Test void columnFactsAreReusedWithinOneImmutableViewAndRefreshedInItsSuccessor() {
+        var bootstrap = FrontierBootstrapper.create(new WorldId("frontier:column-reuse"), 41);
+        var low = SurfaceAnchor.at(-17, 63, -1); var high = SurfaceAnchor.at(-17, 70, -1);
+        var surfacesRead = new java.util.concurrent.atomic.AtomicInteger();
+        var detailRead = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.Function<Boolean, BoundedPedestrianApproach.SurveyedSurface> source = detailed ->
+                new BoundedPedestrianApproach.SurveyedSurface() {
+                    public SurfaceAnchor at(int x, int z) { return low; }
+                    public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                        surfacesRead.incrementAndGet(); return detailed ? List.of(low, high) : List.of(low);
+                    }
+                    public boolean detailedCollisionAt(int x, int z) { detailRead.incrementAndGet(); return detailed; }
+                };
+        var original = KnownPedestrianNavigation.geometry(bootstrap, Set.of(), source.apply(false));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(List.of(low), original.surfacesAt(-17, -1));
+            assertFalse(original.collisions().orElseThrow().detailedAt(-17, -1));
+        }
+        assertEquals(1, surfacesRead.get()); assertEquals(1, detailRead.get());
+        var successor = KnownPedestrianNavigation.geometry(bootstrap, Set.of(), source.apply(true));
+        assertEquals(List.of(low, high), successor.surfacesAt(-17, -1));
+        assertTrue(successor.collisions().orElseThrow().detailedAt(-17, -1));
+        assertEquals(List.of(low), original.surfacesAt(-17, -1));
+        assertFalse(original.collisions().orElseThrow().detailedAt(-17, -1));
+        assertEquals(2, surfacesRead.get()); assertEquals(2, detailRead.get());
+    }
+
     @Test void mutualContactConnectivityKeepsAsymmetricAscentAndDescent() {
         var low = SurfaceAnchor.at(0, 63, 0); var high = SurfaceAnchor.at(1, 64, 0);
         NavigationCollisionView view = position -> Optional.of(position.y() <= 63 || position.equals(high.support())

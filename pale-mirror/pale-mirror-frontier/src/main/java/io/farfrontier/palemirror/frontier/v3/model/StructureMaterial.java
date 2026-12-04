@@ -17,17 +17,20 @@ public sealed interface StructureMaterial permits GrayboxMaterial, StructureMate
 
     record Authored(NavigationBlockState block, String repairItemKind, Optional<AuthoredBlockData> data)
             implements StructureMaterial {
+        private static final java.util.regex.Pattern ITEM_KIND = java.util.regex.Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
+        private static final java.util.regex.Pattern PROPERTY_KEY = java.util.regex.Pattern.compile("[a-z0-9_]+");
+        private static final java.util.regex.Pattern PROPERTY_VALUE = java.util.regex.Pattern.compile("[a-z0-9_-]+");
         public Authored {
             Objects.requireNonNull(block);
             data = Objects.requireNonNull(data);
-            if (!block.kind().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+            if (!ITEM_KIND.matcher(block.kind()).matches()
                     || repairItemKind == null
-                    || !repairItemKind.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                    || !ITEM_KIND.matcher(repairItemKind).matches()
                     || block.properties().entrySet().stream()
                             .anyMatch(
                                     e ->
-                                            !e.getKey().matches("[a-z0-9_]+")
-                                                    || !e.getValue().matches("[a-z0-9_-]+")))
+                                            !PROPERTY_KEY.matcher(e.getKey()).matches()
+                                                    || !PROPERTY_VALUE.matcher(e.getValue()).matches()))
                 throw new IllegalArgumentException("invalid authored structural material");
         }
 

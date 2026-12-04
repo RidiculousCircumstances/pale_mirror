@@ -14,6 +14,19 @@ public final class NavigationBodyGeometry {
     }
     private NavigationBodyGeometry() { }
 
+    /** Necessary height condition only. It does not grant a contact, clearance
+     * or a traversable edge; those checks still follow for a possible pair. */
+    public static boolean contactHeightsMayJoin(NavigationCollisionView view, UnitNavigationProfile profile,
+                                                SurfaceAnchor from, SurfaceAnchor to) {
+        var origin = view.cell(from.support()); var target = view.cell(to.support());
+        if (origin.isEmpty() || target.isEmpty() || !origin.orElseThrow().supportSafe() || !target.orElseThrow().supportSafe()) return false;
+        for (var first : origin.orElseThrow().shape().boxes()) for (var second : target.orElseThrow().shape().boxes()) {
+            double rise = (to.y() + second.maxY()) - (from.y() + first.maxY());
+            if (rise <= profile.maximumAscent() + 1e-7 && -rise <= profile.dropBlocks() + 1e-7) return true;
+        }
+        return false;
+    }
+
     /** Exact missing reads from the same clearance calculation, not an invented survey radius. */
     public static Set<BlockPosition> missing(NavigationCollisionView view, SurfaceAnchor support, UnitNavigationProfile profile) {
         var missing = new LinkedHashSet<BlockPosition>();
