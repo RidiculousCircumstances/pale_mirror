@@ -45,6 +45,8 @@ public final class KnownPedestrianGround {
             UNKNOWN = new ImmutableInputView<>();
 
     private KnownPedestrianGround() {}
+    /** Read-only completed projection accounting; reading it starts no work. */
+    public static Map<String, Object> projectionCacheDiagnostic() { return RetainedNavigationGeometry.diagnostic(); }
 
     public static BoundedPedestrianApproach.SurveyedSurface forSettlement(
             FrontierWorldState state, SubjectId settlementId) {

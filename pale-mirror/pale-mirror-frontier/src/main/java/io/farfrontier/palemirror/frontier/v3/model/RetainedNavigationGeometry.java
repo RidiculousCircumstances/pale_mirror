@@ -8,6 +8,29 @@ import java.util.*;
 final class RetainedNavigationGeometry {
     private record Index(Map<TerrainColumn, List<BlockPosition>> columns, Set<TerrainColumn> detailed) { }
     private record Projection(RegionalBlockMap<Optional<NavigationCell>> cells, ImmutableRegionMap<Index> index) { }
+    /** Keys retain local immutable parts only, never a world image or reader.
+     * Dependency reads distinguish an absent source from explicit block facts. */
+    private record RegionBasis(Region region, Object observed, Object sources,
+            Map<NavigationBlockState, Optional<NavigationObservation>> definitions,
+            Map<BlockPosition, Optional<NavigationBlockState>> dependencies, long inputBytes) { }
+    private record RegionProjection(Map<BlockPosition, Optional<NavigationCell>> cells, Index index) { }
+    private static final long REGION_CACHE_BYTES = 64L * 1024 * 1024;
+    private static final java.util.concurrent.atomic.LongAdder BUILDS = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder BUILD_NANOS = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder DUPLICATE_BUILDS = new java.util.concurrent.atomic.LongAdder();
+    private static final com.google.common.cache.Cache<RegionBasis, RegionProjection> REGIONS =
+            com.google.common.cache.CacheBuilder.newBuilder().maximumWeight(REGION_CACHE_BYTES)
+                    .weigher((RegionBasis key, RegionProjection value) -> (int) Math.min(Integer.MAX_VALUE,
+                            512L + key.inputBytes() + key.definitions().size() * 160L + key.dependencies().size() * 96L
+                                    + value.cells().size() * 96L + (value.index() == null ? 0L
+                                    : value.index().columns().size() * 128L + value.index().detailed().size() * 64L)))
+                    .recordStats().build();
+    static Map<String, Object> diagnostic() {
+        var stats = REGIONS.stats();
+        return Map.of("retainedRegions", REGIONS.size(), "estimatedByteLimit", REGION_CACHE_BYTES,
+                "hits", stats.hitCount(), "misses", stats.missCount(), "builds", BUILDS.sum(),
+                "evictions", stats.evictionCount(), "buildElapsedNanos", BUILD_NANOS.sum(), "duplicateBuilds", DUPLICATE_BUILDS.sum());
+    }
     private static final class Working {
         RegionalBlockMap<NavigationObservation> priorObserved = RegionalBlockMap.copyOf(Map.of());
         RegionalBlockMap<NavigationBlockState> priorSources = RegionalBlockMap.copyOf(Map.of());
@@ -148,33 +171,39 @@ final class RetainedNavigationGeometry {
             return projected;
         }
         var updates = new HashMap<Region, Map<BlockPosition, Optional<NavigationCell>>>();
+        var preparedIndices = new HashMap<Region, Index>();
         for (var region : changed) {
-            var result = new HashMap<BlockPosition, Optional<NavigationCell>>();
-            sources.in(region).forEach((position, block) -> {
-                var evidence = observations.definitions().get(block);
-                var definition = evidence == null ? null : evidence.cell();
-                if (definition != null && (definition.isEmpty() || !definition.orElseThrow().dry()
-                        || !definition.orElseThrow().shape().equals(NavigationShape.FULL)
-                            && !definition.orElseThrow().shape().equals(NavigationShape.EMPTY))) result.put(position, definition);
-            });
-            observed.in(region).forEach((position, evidence) -> {
-                var cell = evidence.cell();
-                var current = sources.get(position);
-                // Validate the sampled block itself before its neighbours: a
-                // stale contextual shape must not fence a newer COLD source.
-                if (current != null && cell.isPresent()
-                        && !cell.orElseThrow().observedState().filter(current::equals).isPresent()) return;
-                for (var dependency : evidence.dependencies().entrySet()) {
-                    var currentDependency = sources.get(dependency.getKey());
-                    if (currentDependency != null && !dependency.getValue().filter(currentDependency::equals).isPresent()) {
-                        cell = Optional.empty(); break;
-                    }
-                }
-                // A retained native sample cannot resurrect a source block already mined in COLD.
-                if (current == null || cell.isEmpty() || cell.orElseThrow().observedState().filter(current::equals).isPresent())
-                    result.put(position, cell);
-            });
-            updates.put(region, result);
+            var definitions = new HashMap<NavigationBlockState, Optional<NavigationObservation>>();
+            for (var type : working.sourceTypes.getOrDefault(region, Set.of()))
+                definitions.put(type, Optional.ofNullable(observations.definitions().get(type)));
+            var dependencies = new HashMap<BlockPosition, Optional<NavigationBlockState>>();
+            long inputBytes = (observed.in(region).size() + (long) sources.in(region).size()) * 128L;
+            for (var definition : definitions.values()) if (definition.isPresent() && definition.orElseThrow().cell().isPresent())
+                inputBytes += shapeBytes(definition.orElseThrow().cell().orElseThrow());
+            for (var evidence : observed.in(region).values()) {
+                // Each observation owns its dependency entries even when many
+                // observations share the same few neighboring coordinates.
+                inputBytes += evidence.dependencies().size() * 64L;
+                if (evidence.cell().isPresent()) inputBytes += shapeBytes(evidence.cell().orElseThrow());
+                evidence.dependencies().keySet().forEach(point -> dependencies.put(point, Optional.ofNullable(sources.get(point))));
+            }
+            var key = new RegionBasis(region, observed.token(region), sources.token(region), Map.copyOf(definitions),
+                    Map.copyOf(dependencies), inputBytes);
+            var result = REGIONS.getIfPresent(key);
+            if (result == null) {
+                // Native callers must never await a worker's in-flight build.
+                // Race only on completed immutable values; concurrent misses
+                // may compute independently, without retaining futures/loaders.
+                long began = System.nanoTime();
+                var built = projectRegion(key, observed.in(region), sources.in(region),
+                        projected.cells().in(region), projected.index().get(region));
+                BUILDS.increment(); BUILD_NANOS.add(System.nanoTime() - began);
+                var winner = REGIONS.asMap().putIfAbsent(key, built);
+                if (winner != null) DUPLICATE_BUILDS.increment();
+                result = winner == null ? built : winner;
+            }
+            updates.put(region, result.cells());
+            if (result.index() != null) preparedIndices.put(region, result.index());
         }
         var cells = projected.cells().replace(updates);
         var index = new HashMap<Region, Optional<Index>>();
@@ -184,20 +213,46 @@ final class RetainedNavigationGeometry {
             // cells above still own the exact current collision observations.
             if (cells.in(region).keySet().equals(projected.cells().in(region).keySet())) continue;
             if (cells.in(region).isEmpty()) { index.put(region, Optional.empty()); continue; }
-            var columns = new HashMap<TerrainColumn, List<BlockPosition>>(); var detailed = new HashSet<TerrainColumn>();
-            for (var position : cells.in(region).keySet()) {
-                columns.computeIfAbsent(new TerrainColumn(position.x(), position.z()), ignored -> new ArrayList<>()).add(position);
-            }
-            // Contextual collision is indexed horizontally. Multiple observed
-            // heights in one column share this same halo; expand it only once.
-            for (var column : columns.keySet())
-                for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++)
-                    detailed.add(new TerrainColumn(column.x() + dx, column.z() + dz));
-            columns.replaceAll((key, values) -> List.copyOf(values));
-            index.put(region, Optional.of(new Index(Map.copyOf(columns), Set.copyOf(detailed))));
+            index.put(region, Optional.of(Objects.requireNonNull(preparedIndices.get(region))));
         }
         working.priorObserved = observed; working.priorSources = sources; working.priorDefinitions = observations.definitions();
         working.projected = new Projection(cells, projected.index().with(index));
         return working.projected;
+    }
+    private static long shapeBytes(NavigationCell cell) {
+        return 64L * (cell.shape().boxes().size() + cell.passageShape().map(shape -> shape.boxes().size()).orElse(0));
+    }
+    private static RegionProjection projectRegion(RegionBasis basis, Map<BlockPosition, NavigationObservation> observed,
+            Map<BlockPosition, NavigationBlockState> sources, Map<BlockPosition, Optional<NavigationCell>> priorCells, Index priorIndex) {
+        var result = new HashMap<BlockPosition, Optional<NavigationCell>>();
+        sources.forEach((position, block) -> {
+            var evidence = basis.definitions().get(block).orElse(null);
+            var definition = evidence == null ? null : evidence.cell();
+            if (definition != null && (definition.isEmpty() || !definition.orElseThrow().dry()
+                    || !definition.orElseThrow().shape().equals(NavigationShape.FULL)
+                        && !definition.orElseThrow().shape().equals(NavigationShape.EMPTY))) result.put(position, definition);
+        });
+        observed.forEach((position, evidence) -> {
+            var cell = evidence.cell(); var current = sources.get(position);
+            if (current != null && cell.isPresent() && !cell.orElseThrow().observedState().filter(current::equals).isPresent()) return;
+            for (var dependency : evidence.dependencies().entrySet()) {
+                var currentDependency = basis.dependencies().get(dependency.getKey()).orElse(null);
+                if (currentDependency != null && !dependency.getValue().filter(currentDependency::equals).isPresent()) {
+                    cell = Optional.empty(); break;
+                }
+            }
+            if (current == null || cell.isEmpty() || cell.orElseThrow().observedState().filter(current::equals).isPresent()) result.put(position, cell);
+        });
+        // The regional payload is already columnar/immutable: assembly must not
+        // copy it into fresh columns when another worker reuses this result.
+        var cells = RegionalBlockMap.copyOf(result).in(basis.region());
+        if (cells.isEmpty()) return new RegionProjection(cells, null);
+        if (priorIndex != null && cells.keySet().equals(priorCells.keySet())) return new RegionProjection(cells, priorIndex);
+        var columns = new HashMap<TerrainColumn, List<BlockPosition>>(); var detailed = new HashSet<TerrainColumn>();
+        for (var position : cells.keySet()) columns.computeIfAbsent(new TerrainColumn(position.x(), position.z()), ignored -> new ArrayList<>()).add(position);
+        for (var column : columns.keySet())
+            for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) detailed.add(new TerrainColumn(column.x() + dx, column.z() + dz));
+        columns.replaceAll((key, values) -> List.copyOf(values));
+        return new RegionProjection(cells, new Index(Map.copyOf(columns), Set.copyOf(detailed)));
     }
 }

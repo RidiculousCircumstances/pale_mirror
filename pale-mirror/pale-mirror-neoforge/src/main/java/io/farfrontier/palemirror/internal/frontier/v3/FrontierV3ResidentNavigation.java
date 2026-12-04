@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianGround;
+
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
@@ -267,6 +269,7 @@ final class FrontierV3ResidentNavigation {
                 Map.entry("subscribedDemands", waits.retainedKeys().size()), Map.entry("unobservedCalculations", planner.unobservedCalculationCount(waits.retainedKeys())),
                 Map.entry("awaitingPublication", planner.awaitingPublicationCount()), Map.entry("retainedResults", planner.retainedResultCount()),
                 Map.entry("regionCache", planner.regionCacheDiagnostic()), Map.entry("searchRetention", planner.searchRetentionDiagnostic()),
+                Map.entry("geometryProjections", KnownPedestrianGround.projectionCacheDiagnostic()),
                 Map.entry("goalFields", planner.goalFieldDiagnostic()),
                 Map.entry("earlySurveys", planner.earlySurveyDiagnostic()),
                 Map.entry("shortcuts", Map.of("surveysRequested", shortcutSurveysRequested,
