@@ -111,6 +111,25 @@ class RegionalNavigationProjectionTest {
             return other instanceof CountedValue value && text.equals(value.text);
         }
     }
+    @Test void independentlyPublishedEqualRegionsShareFactsAndDoNotRepeatDeepComparisons() {
+        var comparisons = new java.util.concurrent.atomic.AtomicInteger();
+        var position = new BlockPosition(-1, 64, -1);
+        var region = Region.at(position);
+        var first = RegionalBlockMap.copyOf(Map.of(position, new CountedValue("retained", comparisons)));
+        var second = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                RegionalBlockMap.copyOf(Map.of(position, new CountedValue("retained", comparisons)))).join();
+        var third = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                RegionalBlockMap.copyOf(Map.of(position, new CountedValue("retained", comparisons)))).join();
+        comparisons.set(0);
+        for (int i = 0; i < 100; i++) {
+            assertEquals(first.token(region), second.token(region));
+            assertEquals(first.token(region), third.token(region));
+            assertEquals(second.token(region), third.token(region));
+        }
+        assertEquals(0, comparisons.get(), "published equal geometry must not rewalk block facts between readers");
+        assertSame(first.in(region), second.in(region), "equal regional payloads must share storage across threads");
+        assertSame(first.in(region), third.in(region));
+    }
     @Test void catalogInvalidationTouchesOnlyRegionsUsingAChangedClassification() {
         var stone = new NavigationBlockState("minecraft:stone", Map.of());
         var dirt = new NavigationBlockState("minecraft:dirt", Map.of());
