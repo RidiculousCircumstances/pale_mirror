@@ -234,8 +234,10 @@ public final class StationSupplyPlanning {
             if (request.maintenance().isEmpty() && !demand.workplaces().isEmpty() && workplace.isEmpty()) continue;
             long selectedBatches = workplace.map(OwnedProductionDemand.Workplace::batches).orElse(request.batches());
             boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
-            if ((!request.inputsReady() && !restore && !(forecastHeat > 0 && recipe.requiresCombustion()))
-                    || !OwnedProductionDemand.supports(rules.production(), station.station(), recipe)) continue;
+            // Aggregate warehouse readiness is only a hint: this station may
+            // already hold all ingredients in its INPUT port. executableBatches
+            // below checks its current materials and heat before admission.
+            if (!OwnedProductionDemand.supports(rules.production(), station.station(), recipe)) continue;
             if (station.machine().operation().isPresent() && !(request.recipe().outcome() instanceof ProductionRecipeOutcome.Fungible)) continue;
             if (request.maintenance().filter(item -> !OwnedProductionDemand.maintenanceStationAvailable(equipment, station.station(), item)).isPresent()) continue;
             int speed = provisioningSpeed(rules, request.recipe(), workers); if (speed == 0) continue;

@@ -1231,6 +1231,39 @@ class OwnedProductionDemandTest {
                 .allMatch(step -> step.preferredFuel().equals(Optional.of("minecraft:coal"))));
     }
 
+    @Test void aProjectedStationCanUseItsDeliveredInputsWithoutWarehouseStock() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("prefix_local_only", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var before = batchStock(Map.of("minecraft:wheat", 6, "minecraft:coal", 4));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, before.stock(), before.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var ledger = before.stock().resources();
+        var source = new SubjectId("custody:batch-0");
+        for (var entry : List.copyOf(ledger.accounts().get(source).lotQuantities().entrySet())) {
+            var port = oven.station().custody(ledger.lots().get(entry.getKey()).itemKind().equals("minecraft:wheat")
+                    ? ActorContainerItemOrder.StationPort.INPUT : ActorContainerItemOrder.StationPort.FUEL);
+            ledger = ledger.transferToNewAccount(source, new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(entry.getKey(), entry.getValue()), Map.of()));
+        }
+        var presentations = new ArrayList<>(before.stock().sources().containers().values());
+        presentations.add(ResourceStockSource.fresh(STOCK, oven.station().containerId()));
+        var delivered = ResourceStockState.fresh(STOCK, ledger, before.stock().controllers(), ResourceStockSources.fresh(presentations));
+        var current = new OwnedProductionDemand.Input(RULES, HOME, delivered, before.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), 1, new SupplyPlanningWindow(24000));
+        var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
+        assertEquals(0, scope.progress().uniqueQueries());
+        assertTrue(execution.demand().workplaces().stream().anyMatch(value -> value.station().equals(oven.station().id()) && value.batches() > 0));
+        assertFalse(execution.demand().requests().getFirst().inputsReady(), "warehouse readiness is only a hint after ingredients have been delivered");
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), delivered, before.stores(), List.of(), List.of(worker), household,
+                List.of(oven), List.of(), execution, 1);
+        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertTrue(order.batches() > 0);
+        assertTrue(order.readyBatch(RULES.production().require(order.recipe()), delivered, oven.station(), HOME).isPresent());
+        assertEquals(0, delivered.resources().totalQuantity(HOME, FoodCatalog.BREAD), "admitting work cannot fabricate its output");
+    }
+
     @Test void currentStockNetsTheSelectedBranchWithoutReenteringTheOptimizer() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

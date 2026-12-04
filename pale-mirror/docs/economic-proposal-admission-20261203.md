@@ -434,3 +434,20 @@ is unchanged. The focused regression failed before the correction. Earlier
 broader fixtures did not reach this edge and are not additional retained tests.
 Crash evidence and joint restore receipt: build/cp-sat/forecast-admission/zero-witness-deploy/.
 The previous food/export acceptance remains failed; restarting does not prove it.
+
+
+### Local station input must survive current projection
+
+A further source contradiction was found in the same adoption path. Projection
+computes Request.inputsReady from warehouse stock; delivered station INPUT is
+excluded. Reconciliation correctly includes that scoped stock, but prepare
+formerly rejected inputsReady=false before checking the actual station. Thus a
+positive accepted recipe with all grain and fuel already at an idle oven could
+be silently dropped. Noncombustion stations had the same gate.
+
+Preparation now uses the existing per-station executableBatches check rather
+than treating an aggregate warehouse hint as a veto. Selected-workplace limits,
+real material/heat checks and stock admission remain intact. The regression
+moves existing grain/fuel from warehouse to oven ports, reprojects with zero CP
+queries, observes positive scoped work and requires a real preparation step
+without creating bread. It failed at that missing step before correction.
