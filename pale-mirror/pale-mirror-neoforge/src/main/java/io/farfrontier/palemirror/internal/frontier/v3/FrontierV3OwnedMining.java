@@ -163,7 +163,7 @@ final class FrontierV3OwnedMining {
                 var opportunity = selected.map(proposal -> new MiningSourceOpportunity(product, task.cursor.selection.selectedTarget(),
                         task.cursor.selection.selectedOpening(), proposal, state.sourceDeclarations(), expires));
                 home.opportunities.publish(product, state, task.cursor.input.rights(), task.cursor.input.fields(),
-                        task.cursor.input.manufacturing().surveys(), expires, opportunity);
+                        task.cursor.input.manufacturing().surveys(), opportunity.isPresent() ? task.cursor.selection.selectedSurveyReads() : Set.of(), expires, opportunity);
                 ActivityTrace.record(task.cursor.traceScope, null, "mining-opportunity", ActivityTrace.Kind.DECISION,
                         opportunity.isPresent() ? "PUBLISHED" : "UNAVAILABLE", task.cursor.selection.gate(), "source-forecast",
                         tick, state.revision(), "", Map.of("product", product, "process", opportunity.map(MiningSourceOpportunity::processId).orElse("")));

@@ -1,0 +1,91 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.worldgen.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Nonbinding source advice must survive unrelated development but lose its
+ * validity when its own selected inputs change. No native excavation is asserted. */
+class FrontierV3MiningOpportunitiesTest {
+    private static final WorldId WORLD = new WorldId("test:mineral-review");
+    private static final SubjectId HOME = new SubjectId("settlement:1"), PEER = new SubjectId("settlement:2"), AREA = new SubjectId("area:coal");
+    private static final Region LOCAL = new Region(0, 0), NEIGHBOR = new Region(-1, 0), REMOTE = new Region(99, 99);
+    private static final ExtractionOwnerState STATE = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.EXTRACTION, HOME));
+    private static final SiteUseState.Area PARCEL = new SiteUseState.Area(AREA, SiteUseState.Kind.EXTRACTION,
+            new BlockVolume(new BlockPosition(-8, 60, -8), new BlockPosition(24, 70, 8)), Set.of(HOME, PEER));
+    private static final SiteUseState RIGHTS = new SiteUseState(0, Map.of(AREA, PARCEL), Map.of());
+    private static final Map<SubjectId, ResourceFieldLayout> NO_FIELDS = Map.of();
+    private static final MiningSourceOpportunity OPPORTUNITY = opportunity();
+    private static MiningSourceOpportunity opportunity() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+        var coal = rules.extraction().definitions().stream().filter(d -> d.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
+        var standing = SurfaceAnchor.at(0, 64, 0); var point = new BlockPosition(1, 65, 0);
+        var layout = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, point, standing, coal, Set.of())),
+                List.of(standing), standing, Map.of(standing.support(), rules.extraction().source().before()));
+        var target = new NativeMineralTarget(AREA, coal.id(), point, FacilityFacing.WEST, standing);
+        var site = new ExtractionSite(new SubjectId("mine:coal"), HOME, layout, Set.of(),
+                new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR, WORLD, "a".repeat(64), target));
+        var proposal = new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, site.id()), Map.of(AREA, PARCEL));
+        return new MiningSourceOpportunity("minecraft:coal", target, new NativeMiningBlueprint.Plan(layout, Set.of(AREA)), proposal, Map.of(), 1000);
+    }
+    private static SurveyedTerrain terrain(Region region, String block) {
+        int[] starts = new int[257]; short[] ends = new short[256], cells = new short[256], ground = new short[256];
+        for (int c = 0; c < 256; c++) { starts[c + 1] = c + 1; ends[c] = 65; ground[c] = 64; }
+        var cell = new NavigationCell(NavigationShape.FULL, true, Optional.of(new NavigationBlockState(block, Map.of())));
+        return new SurveyedTerrain(64, 65, List.of(cell), Map.of(region, new SurveyedTerrain.Tile(64, 65, starts, ends, cells, ground)));
+    }
+    private static FrontierV3MiningOpportunities published(Map<Region, SurveyedTerrain> surveys) {
+        var reviews = new FrontierV3MiningOpportunities();
+        reviews.publish(OPPORTUNITY.product(), STATE, RIGHTS, NO_FIELDS, surveys, Set.of(LOCAL, NEIGHBOR), 1000, Optional.of(OPPORTUNITY));
+        return reviews;
+    }
+    private static Map<SubjectId, ResourceFieldLayout> fieldAt(int x) {
+        var soil = SurfaceAnchor.at(x, 64, 0);
+        return Map.of(new SubjectId("field:test"), new ResourceFieldLayout(1, 2, List.of(new ResourceFieldLayout.Cell(
+                new ResourceFieldLayout.CellId(1), soil.support().offset(0, 1, 0), soil, soil)), List.of()));
+    }
+    @Test void unrelatedLandFieldsAndSurveysRetainTheSameProjectWithoutExtendingItsLifetime() {
+        var local = terrain(LOCAL, "minecraft:stone"); var surveys = Map.of(LOCAL, local); var reviews = published(surveys);
+        var remoteParcel = new SiteUseState.Area(new SubjectId("area:remote"), SiteUseState.Kind.EXTRACTION,
+                new BlockVolume(new BlockPosition(100, 60, 100), new BlockPosition(120, 70, 120)), Set.of(PEER));
+        var changedRights = RIGHTS.discover(remoteParcel, PEER).acquire(remoteParcel.id(), remoteParcel.kind(), PEER, 1);
+        var changedSurveys = Map.of(LOCAL, terrain(LOCAL, "minecraft:stone"), REMOTE, terrain(REMOTE, "minecraft:dirt"));
+        var result = reviews.read(STATE, changedRights, fieldAt(200), changedSurveys, 999);
+        assertEquals(1, result.size()); assertSame(OPPORTUNITY, result.getFirst());
+        assertFalse(reviews.expire(STATE, changedRights, fieldAt(200), changedSurveys, 999));
+        assertTrue(reviews.read(STATE, changedRights, NO_FIELDS, changedSurveys, 1000).isEmpty(), "retention must not renew a quotation");
+    }
+    @Test void changedKnownRegionOrNewlyKnownCollisionNeighborRevokesTheForecast() {
+        var surveys = Map.of(LOCAL, terrain(LOCAL, "minecraft:stone"));
+        for (var changed : List.of(Map.of(LOCAL, terrain(LOCAL, "minecraft:dirt")), Map.<Region, SurveyedTerrain>of(),
+                Map.of(LOCAL, surveys.get(LOCAL), NEIGHBOR, terrain(NEIGHBOR, "minecraft:stone")))) {
+            var reviews = published(surveys);
+            assertTrue(reviews.read(STATE, RIGHTS, NO_FIELDS, changed, 1).isEmpty());
+            assertTrue(reviews.expire(STATE, RIGHTS, NO_FIELDS, changed, 1));
+        }
+    }
+    @Test void competingRightsOrAFieldOnTheOpeningStillRevokeTheForecast() {
+        var surveys = Map.of(LOCAL, terrain(LOCAL, "minecraft:stone")); var reviews = published(surveys);
+        assertTrue(reviews.read(STATE, RIGHTS.acquire(AREA, SiteUseState.Kind.EXTRACTION, PEER, 0), NO_FIELDS, surveys, 1).isEmpty());
+        assertTrue(reviews.read(STATE, RIGHTS, fieldAt(0), surveys, 1).isEmpty());
+    }
+    @Test void aNegativeSearchStillReopensWhenItsBroaderInputsChange() {
+        var reviews = new FrontierV3MiningOpportunities(); Map<Region, SurveyedTerrain> surveys = Map.of();
+        reviews.publish("minecraft:coal", STATE, RIGHTS, NO_FIELDS, surveys, Set.of(), 1000, Optional.empty());
+        assertFalse(reviews.expire(STATE, RIGHTS, NO_FIELDS, surveys, 1));
+        assertTrue(reviews.expire(STATE, RIGHTS.reviseSurvey(), NO_FIELDS, surveys, 1));
+        reviews.publish("minecraft:coal", STATE, RIGHTS, NO_FIELDS, surveys, Set.of(), 1000, Optional.empty());
+        assertTrue(reviews.expire(STATE, RIGHTS, NO_FIELDS, Map.of(REMOTE, terrain(REMOTE, "minecraft:stone")), 1));
+    }
+}

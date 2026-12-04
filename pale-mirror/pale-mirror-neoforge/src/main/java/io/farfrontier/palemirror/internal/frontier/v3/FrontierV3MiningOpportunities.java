@@ -11,10 +11,22 @@ import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 
 /** Volatile mining advice; source owners retain all admission and stock authority. */
 final class FrontierV3MiningOpportunities {
+    private record SurveyRead(Region region, SurveyedTerrain value) {
+        boolean current(Map<Region, SurveyedTerrain> surveys) { return Objects.equals(value, surveys.get(region)); }
+    }
     private record Review(Map<SubjectId, ExtractionSite> declarations, SiteUseState rights,
-            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, Set<SubjectId> busySources, long expires, Optional<MiningSourceOpportunity> opportunity) {
+            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, Set<SubjectId> busySources,
+            List<SurveyRead> surveyReads, long expires, Optional<MiningSourceOpportunity> opportunity) {
         boolean current(ExtractionOwnerState state, SiteUseState land, Map<SubjectId, ResourceFieldLayout> protectedFields, Map<Region, SurveyedTerrain> knownSurveys, long tick) {
-            return tick < expires && rights == land && fields == protectedFields && surveys == knownSurveys
+            if (tick >= expires) return false;
+            // A selected project depends on its own parcel, protected columns,
+            // predecessor and actual survey reads. Unrelated development must
+            // not revoke it and restart every settlement's economic forecast.
+            if (opportunity.isPresent()) return surveyReads.stream().allMatch(read -> read.current(knownSurveys))
+                    && opportunity.orElseThrow().current(state, land, protectedFields.values(), tick);
+            // A negative search has no selected footprint: new knowledge or
+            // released land anywhere in its search input may reveal a project.
+            return rights == land && fields == protectedFields && surveys == knownSurveys
                     && declarations.equals(state.sourceDeclarations())
                     && busySources.equals(FrontierV3MiningOpportunities.busySources(state));
         }
@@ -42,10 +54,12 @@ final class FrontierV3MiningOpportunities {
         reviews = Map.copyOf(copy); return true;
     }
     void publish(String product, ExtractionOwnerState state, SiteUseState rights, Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys,
-            long expires, Optional<MiningSourceOpportunity> opportunity) {
+            Set<Region> selectedSurveyReads, long expires, Optional<MiningSourceOpportunity> opportunity) {
         opportunity = opportunity.filter(o -> o.current(state, rights, fields.values(), expires - 1));
+        if (opportunity.isPresent() && selectedSurveyReads.isEmpty()) throw new IllegalArgumentException("selected mineral project has no survey reads");
+        var reads = opportunity.isEmpty() ? List.<SurveyRead>of() : selectedSurveyReads.stream().map(region -> new SurveyRead(region, surveys.get(region))).toList();
         var copy = new HashMap<>(reviews);
-        copy.put(product, new Review(state.sourceDeclarations(), rights, Map.copyOf(fields), Map.copyOf(surveys), busySources(state), expires, opportunity));
+        copy.put(product, new Review(state.sourceDeclarations(), rights, Map.copyOf(fields), Map.copyOf(surveys), busySources(state), reads, expires, opportunity));
         reviews = Map.copyOf(copy);
     }
     void discard(String product) {

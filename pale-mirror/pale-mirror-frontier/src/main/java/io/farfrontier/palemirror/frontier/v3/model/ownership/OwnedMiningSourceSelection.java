@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockGeometry;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
@@ -38,6 +40,7 @@ public final class OwnedMiningSourceSelection {
     private DevelopmentGroundKnowledge ground;
     private List<SurfaceAnchor> departures;
     private NativeMiningBlueprint.Plan plan;
+    private Set<Region> surveyReads = Set.of();
     private NativeMineralTarget target;
     private int candidate, direction, distance = 1, departure;
     private int rejectedBlueprints, rejectedRoutes, rejectedTargets;
@@ -50,6 +53,10 @@ public final class OwnedMiningSourceSelection {
     }
     public NativeMineralTarget selectedTarget() { return Objects.requireNonNull(target); }
     public NativeMiningBlueprint.Plan selectedOpening() { return Objects.requireNonNull(plan); }
+    /** Exact survey regions consulted by the selected opening, including absent
+     * neighbors probed for clearance and optional vein extensions. This is not
+     * a route proof; ordinary admission still checks the current approach. */
+    public Set<Region> selectedSurveyReads() { Objects.requireNonNull(plan); return surveyReads; }
     public String gate() { return traceGate; }
     public Set<String> wanted() { return wanted == null ? Set.of() : wanted; }
     public Map<String, Object> progress() {
@@ -77,7 +84,7 @@ public final class OwnedMiningSourceSelection {
         if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
             var currentGround = new DevelopmentGroundKnowledge(latestGeometry, LandUseExclusions.columns(latestGeometry, input.fields()), input.surveys());
             var currentPlan = target == null ? Optional.<NativeMiningBlueprint.Plan>empty()
-                    : NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(latestGeometry, input.rights(), currentGround, input.surveys()), input.mines().owner().subject(), target);
+                    : compile(latestGeometry, currentGround, target, ignored -> { });
             geometry = latestGeometry; ground = currentGround; rejectedComponents.clear();
             if (target != null && (currentPlan.isEmpty() || !currentPlan.orElseThrow().equals(plan))) {
                 rejectedBlueprints++; traceGate = "SELECTED_BLUEPRINT_CHANGED";
@@ -142,7 +149,7 @@ public final class OwnedMiningSourceSelection {
                 var height = additional == null ? bootstrap.terrain().surveyedTerrain().orElseThrow().data().groundAt(x, z) : additional.groundAt(x, z);
                 if (height.isEmpty() || height.getAsInt() != source.y() + distance - 2) { next(policy); continue; }
                 var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
-                var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground, input.surveys()), home, selection,
+                var compiled = compile(geometry, ground, selection,
                         reason -> blueprintReason = reason + " source=" + selection.source() + " entrance=" + selection.entrance());
                 if (compiled.isPresent() && !input.mines().permitsOpening(compiled.orElseThrow().layout())) {
                     blueprintReason = "DECLARED_MINE_GEOMETRY_CONFLICT"; rejectedBlueprints++; next(policy); continue;
@@ -240,6 +247,22 @@ public final class OwnedMiningSourceSelection {
             return Optional.of(Optional.of(new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, site.id()), areas, predecessor)));
         }
         return Optional.empty();
+    }
+    private Optional<NativeMiningBlueprint.Plan> compile(FrontierWorldState current, DevelopmentGroundKnowledge knowledge,
+            NativeMineralTarget selection, java.util.function.Consumer<String> refusal) {
+        var reads = new HashSet<Region>();
+        // Blueprint radius/provenance and entrance-height selection also read
+        // these regions directly, outside the ground provider.
+        reads.add(new Region(selection.source().x() >> 4, selection.source().z() >> 4));
+        reads.add(new Region(selection.entrance().x() >> 4, selection.entrance().z() >> 4));
+        KnownBlockGeometry<NavigationBlockState> recorded = point -> {
+            reads.add(new Region(point.x() >> 4, point.z() >> 4));
+            return knowledge.at(point);
+        };
+        var result = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(current, input.rights(), recorded, input.surveys()),
+                input.mines().owner().subject(), selection, refusal);
+        if (result.isPresent()) surveyReads = Set.copyOf(reads);
+        return result;
     }
     static Set<String> wantedProducts(Set<String> minerals, Map<String, Long> demand, Map<String, Long> remaining,
             OwnedProductionDemand.FuelProspect fuel) {
