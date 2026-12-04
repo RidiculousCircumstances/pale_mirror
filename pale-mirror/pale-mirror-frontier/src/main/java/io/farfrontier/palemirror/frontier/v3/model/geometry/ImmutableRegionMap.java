@@ -37,7 +37,16 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
         @SuppressWarnings("unchecked") private V value(int at) { return (V) values[at]; }
         V get(int x, int z) {
             if ((x & ~15) != baseX || (z & ~15) != baseZ) return null;
-            int at = Arrays.binarySearch(offsets, offset(x, z)); return at < 0 ? null : value(at);
+            int local = offset(x, z), word = local >>> 6;
+            long bit = 1L << (local & 63);
+            if ((occupied[word] & bit) == 0) return null;
+            // Values are stored in increasing offset order. Rank in the exact
+            // membership bitmap locates a value without another binary search.
+            int rank = Long.bitCount(occupied[word] & (bit - 1));
+            if (word > 0) rank += Long.bitCount(occupied[0]);
+            if (word > 1) rank += Long.bitCount(occupied[1]);
+            if (word > 2) rank += Long.bitCount(occupied[2]);
+            return value(rank);
         }
         boolean intersects(int minX, int minZ, int maxX, int maxZ) {
             int left = Math.max(0, minX - baseX), right = Math.min(15, maxX - baseX);

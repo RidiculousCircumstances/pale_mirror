@@ -14,7 +14,10 @@ public record ResidentWorkModifiers(Map<SubjectId, Modifier> modifiers) {
         }
     }
     public ResidentWorkModifiers {
-        modifiers = Map.copyOf(modifiers);
+        // Source order affects integer rounding. Normalize once when immutable
+        // modifiers change rather than sorting on every production forecast.
+        modifiers = modifiers.isEmpty() ? Map.of()
+                : java.util.Collections.unmodifiableMap(new java.util.TreeMap<>(modifiers));
         if (modifiers.size() > 16 || modifiers.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(entry.getValue().sourceId())))
             throw new IllegalArgumentException("invalid bounded work modifiers");
     }

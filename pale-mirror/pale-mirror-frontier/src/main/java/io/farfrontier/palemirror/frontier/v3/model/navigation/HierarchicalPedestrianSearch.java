@@ -183,6 +183,18 @@ public final class HierarchicalPedestrianSearch {
         }
     }
 
+    /** Called only in a calculation grant, never by the Minecraft diagnostic reader. */
+    Map<String, Object> inspectConnectivity() {
+        var image = new LinkedHashMap<>(PedestrianSearchInspection.capture(geometry, start, targets, regions, distance, reverseDistance,
+                destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
+                expanding == null ? null : expanding.node(), regionCache, work));
+        image.put("calculationIdentity",System.identityHashCode(this)); image.put("phase",progress().phase());
+        return Map.copyOf(image);
+    }
+    private static Map<String, Object> head(Candidate value) {
+        return value == null ? Map.of() : Map.of("node", value.node(), "g", value.distance(), "h", value.estimate() - value.distance());
+    }
+
     public synchronized long workUnits() { return work; }
     /** Captured on the calculation lane, never by taking a live worker lock
      * from Minecraft. Work here excludes prior discarded search generations. */

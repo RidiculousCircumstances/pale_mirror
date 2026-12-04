@@ -5,8 +5,7 @@ public final class ResidentWorkStatistics {
     private ResidentWorkStatistics() { }
     public static int speedPermille(ResidentProfile resident, WorkCatalog.Definition operation, WorkCatalog catalog) {
         long speed = catalog.baseSpeedPermille() + (long) resident.capability(operation.capability()) * catalog.skillGainPermille();
-        for (var modifier : resident.characteristics().workModifiers().modifiers().values().stream()
-                .sorted(java.util.Comparator.comparing(ResidentWorkModifiers.Modifier::sourceId)).toList()) {
+        for (var modifier : resident.characteristics().workModifiers().modifiers().values()) {
             if (modifier.capability() == operation.capability())
                 speed = Math.multiplyExact(speed, modifier.factorPermille()) / 1_000L;
         }

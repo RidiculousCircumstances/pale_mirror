@@ -303,8 +303,10 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         if (detailed(reached)) {
             var known = contacts(reached);
             if (!known.isEmpty()) {
-                low = known.stream().mapToDouble(NavigationContact::feetY).min().orElseThrow();
-                high = known.stream().mapToDouble(NavigationContact::feetY).max().orElseThrow();
+                low = high = known.getFirst().feetY();
+                for (int index = 1; index < known.size(); index++) {
+                    double feet = known.get(index).feetY(); low = Math.min(low, feet); high = Math.max(high, feet);
+                }
             }
         } else if (terrain.knowsSupport(reached)) low = high = reached.y() + 1.0;
         return supportRange(low, high, reverse);

@@ -274,6 +274,16 @@ final class PedestrianRegionCache {
     List<PedestrianItineraryCache.Portal> completedBoundary(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to) {
         return boundaries.completed(boundaryKey(geometry, from, to));
     }
+    /** Observational lookup: no scope admission, builder, LRU touch or counters. */
+    synchronized PedestrianBoundaryCache.Inspection inspectBoundary(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to) {
+        var revision = geometry.regionalRevision();
+        Bucket<?> scope = revision.isPresent() ? scoped.get(revision.orElseThrow().geometryScope()) : views.get(geometry);
+        if (scope == null) return new PedestrianBoundaryCache.Inspection("NOT_RETAINED", List.of());
+        Object origin = revision.map(value -> value.at(from.tile.x(), from.tile.z())).orElse(geometry.version());
+        Object target = revision.map(value -> value.at(to.tile.x(), to.tile.z())).orElse(geometry.version());
+        Object baseline = revision.map(PedestrianGeometryRevision::baseline).orElse(geometry.version());
+        return boundaries.inspect(new PedestrianBoundaryCache.Key(scope, geometry.bounds(), from.tile, to.tile, baseline, origin, target));
+    }
     private PedestrianBoundaryCache.Key boundaryKey(PedestrianRouteGeometry geometry, PedestrianRegion from, PedestrianRegion to) {
         var revision = geometry.regionalRevision();
         Bucket<?> scope = revision.isPresent() ? regionalScope(revision.orElseThrow()) : viewScope(geometry);

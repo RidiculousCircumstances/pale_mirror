@@ -60,6 +60,13 @@ final class PedestrianBoundaryCache {
             } finally { lock.release(); }
         }
     }
+    record Inspection(String state, List<PedestrianItineraryCache.Portal> portals) { }
+    synchronized Inspection inspect(Key key) {
+        var entry = entries.get(key);
+        return entry == null ? new Inspection("NOT_RETAINED", List.of())
+                : entry.portals == null ? new Inspection("BUILDING", List.of())
+                : new Inspection("COMPLETE", entry.portals);
+    }
     synchronized List<PedestrianItineraryCache.Portal> completed(Key key) {
         var entry = entries.get(key);
         if (entry == null || entry.portals == null) return null;

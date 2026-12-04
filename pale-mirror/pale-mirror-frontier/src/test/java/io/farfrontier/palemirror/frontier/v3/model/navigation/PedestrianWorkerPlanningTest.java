@@ -27,6 +27,31 @@ class PedestrianWorkerPlanningTest {
         void drain() { while (!queue.isEmpty()) run(0); }
     }
 
+    @Test void operatorConnectivityInspectionUsesTheCalculationLane() {
+        var workers=new ManualWorkers();workers.grantChecks=512;
+        var revision=PedestrianGeometryRevision.initial();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision(){return Optional.of(revision);}
+            public WorldBounds bounds(){return new WorldBounds(0,0,400,400);}
+            public SurfaceAnchor supportAt(int x,int z){assertTrue(workers.calculating);return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor p){return p.x()==100&&p.z()<350;}
+        };
+        try(var planner=new CooperativePedestrianPlanner(workers)) {
+            planner.query(geometry,SurfaceAnchor.at(1,63,1),SurfaceAnchor.at(180,63,1));
+            Map<String,Object> image=Map.of();
+            for(int turn=0;turn<4096;turn++) {
+                var snapshot=planner.queueSnapshot();image=snapshot.connectivity();
+                if(!image.isEmpty()&&((Number)image.get("work")).longValue()>0)break;
+                planner.advance(BUDGET);workers.drain();
+            }
+            assertEquals("CAPTURED",image.get("state"));
+            assertTrue(((List<?>)image.get("regions")).size()<=8);
+            assertEquals(0L,((Number)image.get("exactNodeIntersection")).longValue());
+            assertEquals(SurfaceAnchor.at(1,63,1),image.get("start"));
+        }
+        workers.drain();
+    }
+
     @Test void readyCalculationsContinueWithoutNativeTickCreditsAndRespectCpuDenial() {
         var workers = new ManualWorkers();
         var geometry = geometry(workers, PedestrianGeometryRevision.initial(), -1);

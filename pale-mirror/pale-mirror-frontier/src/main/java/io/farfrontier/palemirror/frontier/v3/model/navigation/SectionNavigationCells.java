@@ -39,22 +39,29 @@ final class SectionNavigationCells {
                 return view == input && section.matches(x, y, z);
             }
         }
-        private final Read[] sections = new Read[8];
+        // Two ways per indexed set bound a miss to two exact comparisons.
+        // A body halo can span more than eight sections across active views.
+        private final Read[] sections = new Read[32];
         private Read last;
-        private int next;
-
+        private static int slot(Object view, int x, int y, int z) {
+            int hash = System.identityHashCode(view) ^ x * 0x9e3779b9 ^ y * 0x85ebca6b ^ z * 0xc2b2ae35;
+            return ((hash ^ (hash >>> 16)) & 15) << 1;
+        }
         Section find(Object view, int x, int y, int z) {
             if (last != null && last.matches(view, x, y, z)) return last.section();
-            for (var section : sections)
-                if (section != null && section.matches(view, x, y, z)) { last = section; return section.section(); }
+            int at = slot(view, x, y, z);
+            var first = sections[at]; var second = sections[at + 1];
+            if (first != null && first.matches(view, x, y, z)) { last = first; return first.section(); }
+            if (second != null && second.matches(view, x, y, z)) {
+                sections[at + 1] = first; sections[at] = second; last = second; return second.section();
+            }
             return null;
         }
-
         void remember(Object view, Section section) {
+            var address = section.address;
+            int at = slot(view, address.x(), address.y(), address.z());
             var read = new Read(view, section);
-            sections[next] = read;
-            next = (next + 1) & (sections.length - 1);
-            last = read;
+            sections[at + 1] = sections[at]; sections[at] = read; last = read;
         }
     }
 

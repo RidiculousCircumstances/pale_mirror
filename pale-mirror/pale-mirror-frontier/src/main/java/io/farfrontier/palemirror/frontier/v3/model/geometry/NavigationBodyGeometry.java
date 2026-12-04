@@ -65,7 +65,8 @@ public final class NavigationBodyGeometry {
     public static List<NavigationContact> travelContacts(NavigationCollisionView view, SurfaceAnchor support,
             UnitNavigationProfile profile, ClearanceQuery clearances) {
         var result = new ArrayList<NavigationContact>();
-        for (double x : poseOffsets(profile)) for (double z : poseOffsets(profile))
+        var offsets = poseOffsets(profile);
+        for (double x : offsets) for (double z : offsets)
             result.addAll(contacts(view, support, profile, x, z, clearances));
         if (result.isEmpty()) result.addAll(edgeContacts(view, support, profile, clearances));
         if (!result.isEmpty()) {
@@ -136,11 +137,25 @@ public final class NavigationBodyGeometry {
             UnitNavigationProfile profile, double offsetX, double offsetZ, ClearanceQuery clearances) {
         var cell = view.cell(support.support());
         if (cell.isEmpty() || !cell.orElseThrow().supportSafe()) return List.of();
-        var levels = new TreeSet<Double>(Comparator.reverseOrder());
-        for (var box : cell.orElseThrow().shape().boxes())
-            if (footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2)) levels.add(support.y() + box.maxY());
+        var boxes = cell.orElseThrow().shape().boxes();
+        if (boxes.size() == 1) {
+            var box = boxes.getFirst();
+            if (!footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2)) return List.of();
+            double top = support.y() + box.maxY();
+            var contact = new NavigationContact(support, support.x() + offsetX, top, support.z() + offsetZ);
+            return clearances.at(contact.x(), top, contact.z()) == Clearance.CLEAR ? List.of(contact) : List.of();
+        }
+        if (boxes.isEmpty()) return List.of();
+        // The bounded shape catalogue needs sorted distinct heights, not a
+        // boxed tree and an entry allocation for every overlapping box.
+        double[] levels = new double[boxes.size()]; int count = 0;
+        for (var box : boxes)
+            if (footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2)) levels[count++] = support.y() + box.maxY();
+        Arrays.sort(levels, 0, count);
         var result = new ArrayList<NavigationContact>();
-        for (double top : levels) {
+        for (int index = count - 1; index >= 0; index--) {
+            double top = levels[index];
+            if (index + 1 < count && Double.compare(top, levels[index + 1]) == 0) continue;
             var contact = new NavigationContact(support, support.x() + offsetX, top, support.z() + offsetZ);
             if (clearances.at(contact.x(), top, contact.z()) == Clearance.CLEAR) result.add(contact);
         }

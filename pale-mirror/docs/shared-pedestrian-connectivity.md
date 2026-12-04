@@ -151,3 +151,23 @@ cache hits/builds/entries and shared closure hits/member/fact counts distinguish
 graph search, knowledge waits and reused connectivity. These counters do not drive the simulation. Compare ordinary COLD CPU together
 with completed outcomes and work progress; lower CPU from stopped work is not
 an improvement. HOT handoff and obstruction checks are separate from COLD load.
+
+### On-demand connectivity inspection
+
+`pale_mirror v3 inspect planning_queue` also requests one bounded inspection of
+the widest retained calculation. A later read returns `queue.connectivity` from
+the worker's ordinary grant/publication boundary. The operator reader never
+locks a running search, starts a route or reads Minecraft geometry. Only one
+request is outstanding; the selector is weak and the last image contains no
+reader, search or world reference. Reset/discard cannot publish the old graph as
+a new generation.
+
+The image identifies its calculation, work, restarts, endpoints, profile and
+scope/baseline identities; both frontier heads, meeting/intersection and overlapping
+tiles distinguish progress on different components. Up to eight retained regions
+include bounded node samples, component height bounds, boundary masks and internal
+arcs. At most 256 already-retained directed seam portals are included. Field
+column legends and omitted counts accompany compact arrays. `NOT_RETAINED` and
+`BUILDING` describe cache visibility, never a blocked passage or negative route
+proof. Inspection does not advance builders, change their retention order or
+increment lookup counters. No periodic topology capture is enabled by default.

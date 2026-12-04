@@ -8,6 +8,20 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UnitNavigationProfileTest {
+    @Test void overlappingSupportBoxesKeepDistinctDescendingClearContacts() {
+        var support = SurfaceAnchor.at(0,63,0);
+        var shape = new NavigationShape(java.util.List.of(
+                new NavigationShape.Box(0,0,0,1,.5,1), new NavigationShape.Box(0,0,0,1,1.5,1),
+                new NavigationShape.Box(0,0,0,.75,1.5,1), new NavigationShape.Box(0,0,0,1,1,1)));
+        NavigationCollisionView view = point -> Optional.of(new NavigationCell(shape,true));
+        var contacts = NavigationBodyGeometry.contacts(view,support,UnitNavigationProfile.VILLAGER,.5,.5,
+                (x,y,z) -> y==64 ? NavigationBodyGeometry.Clearance.BLOCKED : NavigationBodyGeometry.Clearance.CLEAR);
+        assertEquals(java.util.List.of(64.5,63.5),contacts.stream().map(NavigationContact::feetY).toList());
+        var cube = NavigationBodyGeometry.contacts(point -> Optional.of(NavigationCell.SOLID),support,
+                UnitNavigationProfile.VILLAGER,.5,.5,(x,y,z)->NavigationBodyGeometry.Clearance.CLEAR);
+        assertEquals(java.util.List.of(64.0),cube.stream().map(NavigationContact::feetY).toList());
+    }
+
     @Test void overhangingDepartureNeedsActualFootprintAndSurvivesCheckpointWithoutRecentering() {
         var support = SurfaceAnchor.at(0, 67, 2447);
         var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support, .5, 68, 2448.0814755005763);

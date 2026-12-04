@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -16,7 +17,12 @@ final class PedestrianSearchTask {
     private static final int CONTESTED_CPU_QUANTA = 4, MAX_CPU_QUANTA_PER_FLIGHT = 32;
     record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
                 boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier,
-                CompletableFuture<Void> preparationReadiness) {
+                CompletableFuture<Void> preparationReadiness, Map<String,Object> inspection) {
+        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+             boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier,
+             CompletableFuture<Void> preparationReadiness) {
+            this(result, spent, progress, lightweight, cpuYielded, surveyRequests, frontier, preparationReadiness, Map.of());
+        }
         Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
              boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
             this(result, spent, progress, lightweight, cpuYielded, surveyRequests, frontier, null);
@@ -43,6 +49,16 @@ final class PedestrianSearchTask {
     private String stage = "QUEUED";
     private HierarchicalPedestrianSearch.Progress progress;
     private volatile boolean cancelled;
+    private volatile boolean inspectionRequested;
+    private Map<String,Object> inspection = Map.of();
+    void requestInspection() { inspectionRequested = true; }
+    Map<String,Object> takeInspection() { var value = inspection; inspection = Map.of(); return value; }
+    private Step inspect(HierarchicalPedestrianSearch captured, Step step) {
+        if (cancelled || !inspectionRequested) return step;
+        inspectionRequested = false;
+        return new Step(step.result(), step.spent(), step.progress(), step.lightweight(), step.cpuYielded(),
+                step.surveyRequests(), step.frontier(), step.preparationReadiness(), captured.inspectConnectivity());
+    }
     private boolean lightweight;
     private boolean heavyPermit;
     private BlockPosition surveyAhead;
@@ -124,7 +140,7 @@ final class PedestrianSearchTask {
         preparationReadiness = null;
         heavyPermit |= allowHeavy;
         search.prepareReuse(heavyPermit);
-        return adopt(calculate(search, budget, mayContinue, heavyPermit));
+        return adopt(inspect(search, calculate(search, budget, mayContinue, heavyPermit)));
     }
     void submit(Executor executor, int budget, Runnable ready) {
         submit(executor, budget, ready, true);
@@ -163,8 +179,8 @@ final class PedestrianSearchTask {
                             executor.execute(this); // A fresh host grant; peers already queued run first.
                             return;
                         }
-                        completed = new Step(step.result(), spent, step.progress(), step.lightweight(), yielded,
-                                step.surveyRequests(), step.frontier(), step.preparationReadiness());
+                        completed = inspect(captured, new Step(step.result(), spent, step.progress(), step.lightweight(), yielded,
+                                step.surveyRequests(), step.frontier(), step.preparationReadiness()));
                     } catch (Throwable problem) { failure = problem; }
                     lastFlightQuanta = quanta;
                     boolean published = failure == null ? result.complete(completed) : result.completeExceptionally(failure);
@@ -213,6 +229,7 @@ final class PedestrianSearchTask {
             }
             searchGeometry = request.geometry();
         }
+        if (!step.inspection().isEmpty()) inspection = step.inspection();
         search.publishReuse(); return step;
     }
     /** A changed explored region invalidates the answer. An unchanged region
@@ -230,6 +247,7 @@ final class PedestrianSearchTask {
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
     void cancel() { cancelled = true; }
     private void reset() {
+        inspection = Map.of();
         preparationReadiness = null;
         // One outstanding observation, not one for the lifetime of a journey.
         // Unrelated resets cannot renew the allowance before its actual receipt.
