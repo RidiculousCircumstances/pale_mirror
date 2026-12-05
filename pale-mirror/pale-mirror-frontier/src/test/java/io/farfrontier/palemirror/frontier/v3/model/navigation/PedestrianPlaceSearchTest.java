@@ -77,4 +77,45 @@ class PedestrianPlaceSearchTest {
         var result = finish(search(ground(Set.of(point), Set.of()), List.of(point), point, List.of(point), PedestrianRouteExtent.COMPLETE));
         assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status());
     }
+    @Test void missingStreetAndAnInsufficientLocalEnvelopeContinueTheSameQuery() {
+        var revision = PedestrianGeometryRevision.initial();
+        var terrain = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 128, 48); }
+            public SurfaceAnchor supportAt(int x, int z) { return at(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return point.x() == 40 && point.z() <= 32; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+        };
+        var from = at(1, 1); var to = at(80, 1);
+        var geometry = new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(List.of(from, to)));
+        var query = PedestrianRouteRequest.of(geometry, from, to);
+        var search = new HierarchicalPedestrianSearch(query, new PedestrianRegionCache(), null, null);
+        boolean refined = false;
+        PedestrianRouteResult result = null;
+        for (int i = 0; i < 10000; i++) {
+            result = search.advance(1024);
+            if (search.progress().phase().contains("PLACE_REFINED")) {
+                refined = true;
+                assertTrue(search.rebase(new PedestrianPlaceGeometry(terrain, geometry.places)));
+            }
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+        }
+        assertTrue(refined, "insufficient metadata must have an actual continuation, not pin the job");
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(from, result.route().getFirst()); assertEquals(to, result.route().getLast());
+        assertTrue(result.route().stream().anyMatch(point -> point.z() > 32));
+        KnownPedestrianNavigation.requireRoute(terrain, result.route());
+        search.preparePublication();
+        assertTrue(search.preparedRead().orElseThrow().matches(query), "precision refinement retains the caller's original query identity");
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(Set.of(PedestrianDemandKey.of(query)));
+            PedestrianRouteResult scheduled = null;
+            for (int i = 0; i < 256; i++) {
+                scheduled = planner.query(query, PedestrianPlanningService.ORDINARY);
+                if (scheduled.status() != PedestrianRouteResult.Status.PLANNING) break;
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, scheduled.status(), "refinement must still acquire the shared scheduler's heavy slot");
+            KnownPedestrianNavigation.requireRoute(terrain, scheduled.route());
+        }
+    }
 }

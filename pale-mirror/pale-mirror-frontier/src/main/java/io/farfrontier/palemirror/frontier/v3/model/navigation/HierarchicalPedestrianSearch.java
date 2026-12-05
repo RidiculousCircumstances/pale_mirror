@@ -196,6 +196,11 @@ public final class HierarchicalPedestrianSearch {
 
     /** Called only in a calculation grant, never by the Minecraft diagnostic reader. */
     Map<String, Object> inspectConnectivity() {
+        if (exactPlaceFallback != null) {
+            var refined = new LinkedHashMap<>(exactPlaceFallback.inspectConnectivity());
+            refined.put("localPlaceStage", "EXACT_REFINEMENT"); refined.put("placePreparationWork", placePreparationWork);
+            return Map.copyOf(refined);
+        }
         var image = new LinkedHashMap<>(PedestrianSearchInspection.capture(geometry, start, targets, regions, distance, reverseDistance,
                 destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
                 expanding == null ? null : expanding.node(), regionCache, work));
@@ -408,6 +413,7 @@ public final class HierarchicalPedestrianSearch {
                 if (answer.status() == PedestrianRouteResult.Status.FORECAST_EXHAUSTED) {
                     // Missing semantic coverage is a precision change, never a
                     // failed business operation or a physical no-path receipt.
+                    PedestrianPlaceSearch.exactRefinement();
                     placePreparationWork = work;
                     var source = ((PedestrianPlaceGeometry) geometry).source();
                     exactPlaceFallback = new HierarchicalPedestrianSearch(
@@ -421,7 +427,7 @@ public final class HierarchicalPedestrianSearch {
                 retainedTopologyBytes = exactPlaceFallback.retainedTopologyBytes;
                 preparationReadiness = exactPlaceFallback.preparationReadiness();
                 answer = new PedestrianRouteResult(answer.status(), answer.route(), work, answer.regions(),
-                        "LOCAL_PLACE_REFINED/" + answer.reason(), answer.estimate(), answer.missingGeometry(), answer.destination());
+                        (answer.status() == PedestrianRouteResult.Status.PLANNING ? answer.reason() : "LOCAL_PLACE_REFINED/" + answer.reason()), answer.estimate(), answer.missingGeometry(), answer.destination());
             }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
                 terminal = answer;
@@ -894,6 +900,7 @@ public final class HierarchicalPedestrianSearch {
     }
     /** Warm promotion is owner-side and reads only completed cache entries. */
     synchronized boolean prepareSharedReuse() {
+        if (exactPlaceFallback != null) return exactPlaceFallback.prepareSharedReuse();
         // Caller has checked a heavy reservation before this owner-side
         // preparation. All reuse paths that can retain full regions are fenced.
         prepareReuse(true);
@@ -1164,6 +1171,7 @@ public final class HierarchicalPedestrianSearch {
     /** A noncompetitive gap can be observed in the background while confirmed
      * alternatives continue. The existing bounded subscriber owns that request. */
     synchronized Optional<BlockPosition> surveyAhead() {
+        if (exactPlaceFallback != null) return exactPlaceFallback.surveyAhead();
         if (terminal != null || itinerary != null || rewind != null) return Optional.empty();
         if (sectorSearch != null) {
             var candidate = sectorSearch.surveyAhead(); if (candidate.isPresent()) return candidate;

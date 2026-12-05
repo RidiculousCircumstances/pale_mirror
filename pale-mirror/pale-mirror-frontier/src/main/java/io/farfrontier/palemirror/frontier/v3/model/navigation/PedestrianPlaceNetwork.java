@@ -21,7 +21,10 @@ final class PedestrianPlaceNetwork {
     static PedestrianPlaceNetwork of(Settlement settlement) {
         var ready = READY.getIfPresent(settlement);
         if (ready != null) return ready;
-        try { return BUILDING.get(settlement, () -> new PedestrianPlaceNetwork(settlement)); }
+        try { return BUILDING.get(settlement, () -> {
+            var published = READY.getIfPresent(settlement);
+            return published != null ? published : new PedestrianPlaceNetwork(settlement);
+        }); }
         catch (java.util.concurrent.ExecutionException failure) { throw new IllegalStateException(failure.getCause()); }
     }
     private final SharedPreparationLease lease = new SharedPreparationLease();

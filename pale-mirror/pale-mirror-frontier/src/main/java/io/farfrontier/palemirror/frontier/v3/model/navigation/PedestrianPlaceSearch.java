@@ -11,6 +11,16 @@ import org.jgrapht.traverse.ClosestFirstIterator;
 /** Resumable candidate-corridor search. Only the selected witness reads actual
  * collision geometry. Failure of this scoped graph is never global NO_PATH. */
 final class PedestrianPlaceSearch {
+    private static final java.util.concurrent.atomic.LongAdder REQUESTS = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder BOUNDED = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder EXACT = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder CORRIDORS = new java.util.concurrent.atomic.LongAdder();
+    private static final java.util.concurrent.atomic.LongAdder REPAIRED = new java.util.concurrent.atomic.LongAdder();
+    static Map<String, Long> diagnostic() {
+        return Map.of("placeRequests", REQUESTS.sum(), "placeBoundedRefinements", BOUNDED.sum(),
+                "placeExactRefinements", EXACT.sum(), "placeCorridorsReady", CORRIDORS.sum(), "placeRepairsReady", REPAIRED.sum());
+    }
+    static void exactRefinement() { EXACT.increment(); }
     private static final int ATTACH_RADIUS = 16, REPAIR_RADIUS = 8;
     private static final long MAX_WORK = 2_000_000;
     private PedestrianPlaceGeometry geometry;
@@ -37,6 +47,7 @@ final class PedestrianPlaceSearch {
     private PedestrianRouteResult terminal;
     PedestrianPlaceSearch(PedestrianPlaceGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets,
             PedestrianRouteExtent extent, Consumer<SurfaceAnchor> observed) {
+        REQUESTS.increment();
         this.geometry = geometry; places = geometry.places; this.start = start; this.targets = targets;
         this.extent = extent; this.observed = observed;
     }
@@ -154,7 +165,7 @@ final class PedestrianPlaceSearch {
             var node = search.next();
             if (goals.contains(node)) { selectedTarget = node; rewind = node; reconstructing = true; reversed.clear(); }
         }
-        return terminal != null ? terminal : new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, phase());
+        return terminal != null ? terminal : new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, needsHeavy() && !allowHeavy ? "PLANNING_HEAVY_CAPACITY" : phase());
     }
     private boolean graphContainsStart() { return places.graph.containsVertex(start) || attachments.containsVertex(start); }
     private boolean advanceAttachment(int budget, BooleanSupplier mayContinue) {
@@ -192,7 +203,7 @@ final class PedestrianPlaceSearch {
     private WorldBounds fallbackBounds;
     private void beginFallback() {
         if (fallbackTried) { unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED"); return; }
-        fallbackTried = fallback = true;
+        BOUNDED.increment(); fallbackTried = fallback = true;
         int minX = start.x(), minZ = start.z(), maxX = start.x(), maxZ = start.z();
         for (var target : targets) {
             minX = Math.min(minX, target.x()); minZ = Math.min(minZ, target.z());
@@ -225,11 +236,12 @@ final class PedestrianPlaceSearch {
             if (!geometry.knowsSupport(point) || geometry.blocked(point))
                 return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_ENDPOINT_BLOCKED");
         }
+        if (fallback) REPAIRED.increment(); else CORRIDORS.increment();
         if (extent.estimateOnly()) return terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, 0,
                 "VERIFIED_LOCAL_PLACE_ESTIMATE", Optional.of(new PedestrianRouteEstimate(start, selectedTarget, witness.size() - 1L)));
         if (witness.size() > extent.maximumSurfaces()) witness.subList(extent.maximumSurfaces(), witness.size()).clear();
         boolean arrived = targets.contains(witness.getLast());
         return terminal = new PedestrianRouteResult(arrived ? PedestrianRouteResult.Status.FOUND : PedestrianRouteResult.Status.SEGMENT_READY,
-                List.copyOf(witness), work, 0, "VERIFIED_LOCAL_PLACE_CORRIDOR", Optional.empty(), Set.of(), Optional.of(selectedTarget));
+                List.copyOf(witness), work, 0, (fallback ? "VERIFIED_LOCAL_PLACE_REPAIR" : "VERIFIED_LOCAL_PLACE_CORRIDOR"), Optional.empty(), Set.of(), Optional.of(selectedTarget));
     }
 }
