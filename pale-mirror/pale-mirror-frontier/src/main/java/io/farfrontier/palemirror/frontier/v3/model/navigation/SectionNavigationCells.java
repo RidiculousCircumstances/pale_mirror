@@ -81,6 +81,7 @@ final class SectionNavigationCells {
     }
 
     private final Object view = new Object();
+    private final io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.Reader bodyFacts;
     private final Function<BlockPosition, Optional<NavigationCell>> load;
     // Keep the weak canonical key alive only while this actual reader exists.
     // Epoch and local-fact keys in static sections have no backlink to it.
@@ -89,7 +90,7 @@ final class SectionNavigationCells {
     private final PedestrianGeometryRevision revision;
 
     SectionNavigationCells(Function<BlockPosition, Optional<NavigationCell>> load) {
-        this.load = load; scope = null; epoch = view; revision = null;
+        this.load = load; scope = null; epoch = view; revision = null; bodyFacts = null;
     }
 
     SectionNavigationCells(Function<BlockPosition, Optional<NavigationCell>> load,
@@ -98,7 +99,10 @@ final class SectionNavigationCells {
         scope = SCOPES.intern(new Scope(revision.geometryScope(), revision.baseline(), bounds));
         try { epoch = EPOCHS.get(scope, Object::new); }
         catch (java.util.concurrent.ExecutionException failure) { throw new IllegalStateException(failure.getCause()); }
+        bodyFacts = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.Reader(revision, epoch);
     }
+
+    io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.Reader bodyFacts() { return bodyFacts; }
 
     Optional<NavigationCell> cell(BlockPosition position) {
         return cell(position.x(), position.y(), position.z());

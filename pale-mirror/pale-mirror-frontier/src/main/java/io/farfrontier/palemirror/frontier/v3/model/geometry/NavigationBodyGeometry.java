@@ -37,7 +37,9 @@ public final class NavigationBodyGeometry {
     }
 
     public static boolean known(NavigationCollisionView view, SurfaceAnchor support, UnitNavigationProfile profile) {
-        return known(view, support, profile, (x, y, z) -> clearance(view, profile, x, y, z));
+        var facts = view.bodyFacts();
+        return facts == null ? known(view, support, profile, (x, y, z) -> clearance(view, profile, x, y, z))
+                : facts.known(profile, support, () -> known(view, support, profile, (x, y, z) -> clearance(view, profile, x, y, z)));
     }
     /** A captured immutable planner view may share exact standing-volume facts
      * between knowledge and contact checks. Physical readers use the direct overload. */
@@ -138,7 +140,10 @@ public final class NavigationBodyGeometry {
 
     public static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
                                                     UnitNavigationProfile profile, double offsetX, double offsetZ) {
-        return contacts(view, support, profile, offsetX, offsetZ, (x, y, z) -> clearance(view, profile, x, y, z));
+        var facts = view.bodyFacts();
+        return facts == null ? contacts(view, support, profile, offsetX, offsetZ, (x, y, z) -> clearance(view, profile, x, y, z))
+                : facts.offsets(profile, support, offsetX, offsetZ, () -> contacts(view, support, profile, offsetX, offsetZ,
+                        (x, y, z) -> clearance(view, profile, x, y, z)));
     }
     public static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
             UnitNavigationProfile profile, double offsetX, double offsetZ, ClearanceQuery clearances) {
@@ -238,6 +243,13 @@ public final class NavigationBodyGeometry {
 
     public static Clearance clearance(NavigationCollisionView view, UnitNavigationProfile profile,
                                       double x, double feetY, double z) {
+        var facts = view.bodyFacts();
+        if (facts != null && Double.isFinite(x) && Double.isFinite(feetY) && Double.isFinite(z))
+            return facts.clearance(profile, x, feetY, z, () -> readClearance(view, profile, x, feetY, z));
+        return readClearance(view, profile, x, feetY, z);
+    }
+    private static Clearance readClearance(NavigationCollisionView view, UnitNavigationProfile profile,
+                                           double x, double feetY, double z) {
         double half = profile.width() / 2, top = feetY + profile.height();
         // A known overlap is decisive even if another halo cell is unknown.
         // Buried supports normally fail in this first body cell; do not scan

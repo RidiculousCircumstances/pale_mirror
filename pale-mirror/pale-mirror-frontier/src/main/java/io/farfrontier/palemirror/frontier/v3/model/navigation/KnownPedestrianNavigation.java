@@ -95,6 +95,9 @@ public final class KnownPedestrianNavigation {
             // inherit the previous region's verdict.
             private final SectionNavigationCells cells = regionalRevision.isPresent()
                     ? new SectionNavigationCells(this::read, regionalRevision.orElseThrow(), bootstrap.bounds()) : null;
+            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.Reader bodyFacts() {
+                return cells == null ? null : cells.bodyFacts();
+            }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
                 return cells == null ? read(position) : cells.cell(position);
             }
