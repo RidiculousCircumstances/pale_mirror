@@ -40,6 +40,10 @@ class RegionalNavigationProjectionTest {
         var removed = new Region(15, 15);
         var after = before.with(Map.of(removed, Optional.empty(), new Region(31, -16), Optional.of(3)));
         for (var indexed : List.of(before, after)) {
+            var expected = new HashMap<>(values);
+            if (indexed == after) { expected.remove(removed); expected.put(new Region(31, -16), 3); }
+            for (int x = -34; x <= 34; x++) for (int z = -34; z <= 34; z++)
+                assertEquals(expected.get(new Region(x, z)), indexed.get(x, z), "point directory must preserve signed coordinates and snapshot isolation");
             var ordinary = new HashSet<>(indexed.keySet());
             for (int x : new int[]{-289, -273, -257, -17, -1, 0, 239, 255, 256, 479})
                 for (int z : new int[]{-289, -257, -1, 0, 239, 255, 256})

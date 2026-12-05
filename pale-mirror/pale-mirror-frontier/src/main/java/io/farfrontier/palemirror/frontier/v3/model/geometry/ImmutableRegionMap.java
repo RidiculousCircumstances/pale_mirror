@@ -1,6 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model.geometry;
 
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.*;
 
 /** Immutable regional facts with shared spatial pages and exact cached value hashes.
@@ -95,19 +98,9 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
         }
     }
     private final Map<Page, Part<V>> pages;
+    private final Long2ObjectMap<PageValues<V>> spatialPages;
     private final int size, hash, keyHash;
-    private record ReadPage<V>(int x, int z, PageValues<V> values) { }
-    /** Small shared read window; neighbouring probes and independent workers
-     * cannot repeatedly replace one global last-page slot. No ThreadLocal keys. */
-    private volatile java.util.concurrent.atomic.AtomicReferenceArray<ReadPage<V>> recentReads;
-    private java.util.concurrent.atomic.AtomicReferenceArray<ReadPage<V>> readWindow() {
-        var ready = recentReads;
-        if (ready != null) return ready;
-        synchronized (this) {
-            if (recentReads == null) recentReads = new java.util.concurrent.atomic.AtomicReferenceArray<>(8);
-            return recentReads;
-        }
-    }
+    private static long pageKey(int x, int z) { return ((long) x << 32) | (z & 0xffffffffL); }
     /** Read-only membership capability; never a route or permission certificate. */
     public interface RegionKeys extends Set<Region> {
         boolean containsRegion(int x, int z);
@@ -138,6 +131,11 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
     }
     private ImmutableRegionMap(Map<Page, Part<V>> pages) {
         this.pages = Collections.unmodifiableMap(new HashMap<>(pages));
+        // A read-only primitive directory references the same immutable pages.
+        // Independent readers no longer replace/allocate an eight-slot window.
+        var spatial = new Long2ObjectOpenHashMap<PageValues<V>>(pages.size());
+        pages.forEach((page, part) -> spatial.put(pageKey(page.x(), page.z()), part.values));
+        spatialPages = Long2ObjectMaps.unmodifiable(spatial);
         int count = 0, fingerprint = 0, keysFingerprint = 0;
         for (var part : pages.values()) {
             count = Math.addExact(count, part.values.size()); fingerprint += part.hash; keysFingerprint += part.values.keyHash;
@@ -206,16 +204,8 @@ public final class ImmutableRegionMap<V> extends AbstractMap<Region, V> {
     }
     /** Exact point lookup without allocating a coordinate key. */
     public V get(int regionX, int regionZ) {
-        int x = regionX >> 4, z = regionZ >> 4;
-        var window = readWindow();
-        int slot = (x ^ Integer.rotateLeft(z, 1)) & 7;
-        var read = window.get(slot);
-        if (read == null || read.x() != x || read.z() != z) {
-            var part = pages.get(new Page(x, z));
-            read = new ReadPage<>(x, z, part == null ? null : part.values);
-            window.set(slot, read);
-        }
-        return read.values() == null ? null : read.values().get(regionX, regionZ);
+        var page = spatialPages.get(pageKey(regionX >> 4, regionZ >> 4));
+        return page == null ? null : page.get(regionX, regionZ);
     }
     @Override public RegionKeys keySet() { return keys; }
     @Override public boolean containsKey(Object key) { return get(key) != null; }

@@ -18,6 +18,11 @@ public final class ProductionPlanningContinuation {
      * Factories must not read changing route readiness or market suppliers. */
     public interface Preparation<T> { T prepare(); }
     private final Map<Preparation<?>, Object> preparations = new IdentityHashMap<>();
+    /** A producer-specific immutable value key containing every pure input,
+     * including dates. It identifies a completed prefix within this invocation,
+     * never a live route/market supplier or permission to publish a decision. */
+    public interface ValueKey<T> { }
+    private final Map<ValueKey<?>, Object> values = new HashMap<>();
     private boolean visited, complete;
     private volatile int visits, unique, finished;
     private volatile long reused;
@@ -40,12 +45,29 @@ public final class ProductionPlanningContinuation {
             @SuppressWarnings("unchecked") T result = (T) retained;
             return result;
         }
-        if (scope.preparations.size() == MAX_ASSESSMENTS)
+        if (scope.preparations.size() + scope.values.size() >= MAX_ASSESSMENTS)
             throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
         // Only a complete prefix is published. A thrown yield/failure cannot
         // make a partial preparation look ready on the next visit.
         var result = Objects.requireNonNull(captured.prepare());
         scope.preparations.put(captured, result); scope.preparationBuilds++;
+        return result;
+    }
+
+    public static <T> T prepared(ValueKey<T> key, Supplier<T> compute) {
+        Objects.requireNonNull(key); Objects.requireNonNull(compute);
+        var scope = ACTIVE.get();
+        if (scope == null) return Objects.requireNonNull(compute.get());
+        var retained = scope.values.get(key);
+        if (retained != null) {
+            scope.preparationHits++;
+            @SuppressWarnings("unchecked") T value = (T) retained;
+            return value;
+        }
+        if (scope.values.size() + scope.preparations.size() >= MAX_ASSESSMENTS)
+            throw new ProductionPlanningIncomplete("economic invocation exceeded its preparation capacity");
+        var result = Objects.requireNonNull(compute.get());
+        scope.values.put(key, result); scope.preparationBuilds++;
         return result;
     }
 
@@ -57,12 +79,12 @@ public final class ProductionPlanningContinuation {
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());
-            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear();
+            complete = true; phase = "COMPLETE"; assessments.clear(); preparations.clear(); values.clear();
             return Optional.of(result);
         } catch (Yield ignored) {
             return Optional.empty();
         } catch (RuntimeException | Error failure) {
-            complete = true; assessments.clear(); preparations.clear();
+            complete = true; assessments.clear(); preparations.clear(); values.clear();
             throw failure;
         } finally { ACTIVE.remove(); }
     }

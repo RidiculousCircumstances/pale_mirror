@@ -45,7 +45,8 @@ public final class NavigationBodyGeometry {
                                 ClearanceQuery clearances) {
         var source = view.cell(support.support()); if (source.isEmpty()) return false;
         boolean unknown = false;
-        for (double x : poseOffsets(profile)) for (double z : poseOffsets(profile))
+        var offsets = internalPoseOffsets(profile);
+        for (double x : offsets) for (double z : offsets)
             for (var box : source.orElseThrow().shape().boxes()) if (box.covers(x, z)) {
                 var result = clearances.at(support.x() + x, support.y() + box.maxY(), support.z() + z);
                 if (result == Clearance.CLEAR) return true;
@@ -65,7 +66,7 @@ public final class NavigationBodyGeometry {
     public static List<NavigationContact> travelContacts(NavigationCollisionView view, SurfaceAnchor support,
             UnitNavigationProfile profile, ClearanceQuery clearances) {
         var result = new ArrayList<NavigationContact>();
-        var offsets = poseOffsets(profile);
+        var offsets = internalPoseOffsets(profile);
         for (double x : offsets) for (double z : offsets)
             result.addAll(contacts(view, support, profile, x, z, clearances));
         if (result.isEmpty()) result.addAll(edgeContacts(view, support, profile, clearances));
@@ -123,6 +124,12 @@ public final class NavigationBodyGeometry {
         return Set.copyOf(missing);
     }
 
+    // Internal callers cannot mutate this single ordinary-body pose. The public
+    // array-producing API continues to return a fresh array to its callers.
+    private static final double[] CENTRE_POSE = {.5};
+    private static double[] internalPoseOffsets(UnitNavigationProfile profile) {
+        return profile.width() <= 1 ? CENTRE_POSE : poseOffsets(profile);
+    }
     public static double[] poseOffsets(UnitNavigationProfile profile) {
         double overhang = Math.max(0, (profile.width() - 1) / 2);
         double shift = Math.min(.499999, overhang + .000001);

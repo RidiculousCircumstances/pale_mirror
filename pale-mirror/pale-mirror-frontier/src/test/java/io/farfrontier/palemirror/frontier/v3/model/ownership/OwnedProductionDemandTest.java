@@ -20,6 +20,32 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedProductionDemandTest {
+    @Test void resumedBakingKeepsTheUninterruptedPlanAndDoesNotSharePreparationWithDepletedStock() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("resumed_baking", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var stocked = batchStock(Map.of("minecraft:wheat", 60, "minecraft:coal", 4));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stocked.stock(), stocked.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var expected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var continuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        Optional<OwnedProductionDemand.Result> resumed = Optional.empty();
+        for (int visit = 0; visit < 64 && resumed.isEmpty(); visit++)
+            resumed = continuation.advance(() -> OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY));
+        assertEquals(expected, resumed.orElseThrow());
+        assertTrue(continuation.progress().visits() > 1, "exercise actual optimizer suspension");
+        assertTrue(continuation.progress().preparationHits() > 0, "completed pure preparation survives suspension");
+
+        var depleted = batchStock(Map.of("minecraft:wheat", 60));
+        var current = new OwnedProductionDemand.Input(RULES, HOME, depleted.stock(), depleted.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 1, new SupplyPlanningWindow(24000));
+        var next = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        Optional<OwnedProductionDemand.Result> changed = Optional.empty();
+        for (int visit = 0; visit < 64 && changed.isEmpty(); visit++)
+            changed = next.advance(() -> OwnedProductionDemand.calculateDomestic(current, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY));
+        assertEquals(OwnedProductionDemand.calculateDomestic(current, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY), changed.orElseThrow());
+        assertTrue(changed.orElseThrow().workplaces().isEmpty(), "the previous invocation cannot lend exhausted fuel to a new order");
+    }
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:tool-demand"), 140);
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id(), STORE = new SubjectId("container:materials");

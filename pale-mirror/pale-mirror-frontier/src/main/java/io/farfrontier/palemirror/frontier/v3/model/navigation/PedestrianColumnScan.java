@@ -15,8 +15,8 @@ final class PedestrianColumnScan {
         this.x = x; this.z = z;
         var supplied = geometry.surfacesAt(x, z);
         limited = supplied.size() > PedestrianRegionBuild.MAX_SURFACES;
-        raw = limited ? supplied : supplied.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList();
-        if (!limited && raw.stream().distinct().count() != raw.size())
+        raw = limited || supplied.size() <= 1 ? supplied : supplied.stream().sorted(Comparator.comparingInt(SurfaceAnchor::y)).toList();
+        if (!limited && raw.size() > 1 && raw.stream().distinct().count() != raw.size())
             throw new IllegalArgumentException("navigation column contains duplicate levels");
     }
 

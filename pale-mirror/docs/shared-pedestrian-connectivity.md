@@ -75,6 +75,15 @@ facts. A remote edit leaves an image reusable; an edit to a passage invalidates
 its image and dependent witnesses. All incoming edges to an individual's original
 origin stay forbidden, including paths that return from another sector.
 
+The strong image cache remains bounded to32MiB. A bounded weak directory lets
+new requests reuse exact images still retained by active searches after strong
+cache eviction; scope retirement clears both directories. Diagnostics distinguish
+strong eviction, live-image reuse and approximate first/repeated/version builds.
+These miss categories are bounded history hints, not validity evidence.
+Shared-field validation memoizes only the same immutable revision identity and
+same published dependency list. A grown footprint or changed revision is checked
+again; the revision reference is weak so validation does not retain the world.
+
 The upper graph is shared under the planner's existing preparation ownership.
 There is no new thread pool, actor, persistence store or movement authority.
 Any compatible reader can advance an unfinished image under an ordinary work

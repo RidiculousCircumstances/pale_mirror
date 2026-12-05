@@ -198,6 +198,24 @@ public final class OwnedProductionDemand {
         try { return Optional.of(calculation.get()); }
         catch (ProductionPlanningIncomplete incomplete) { pendingAssessments.add(purpose); return Optional.empty(); }
     }
+    private record PreparationBasis(Input input,SourcingMarket market,Map<String,Long> incoming,
+            Optional<AcceptedSupply> accepted,TimedSupply timed) {
+        PreparationBasis {incoming=Map.copyOf(incoming);}
+        // Full record equality still checks every fact. A cheap bucket avoids
+        // hashing thousands of finite-capacity points on each continuation visit.
+        @Override public int hashCode() {return Objects.hash(input.home(),input.tick());}
+    }
+    private record CalculatedDefinition(List<SupplyPlanner.Process> processes,List<SupplyPlanner.Process> valued,
+            List<ProductionCost> valuations,Map<String,Long> costs) {
+        CalculatedDefinition {processes=List.copyOf(processes);valued=List.copyOf(valued);valuations=List.copyOf(valuations);costs=Map.copyOf(costs);}
+    }
+    private record DefinitionKey(PreparationBasis basis) implements ProductionPlanningContinuation.ValueKey<CalculatedDefinition> { }
+    private record AllocationKey(PreparationBasis basis,List<SupplyPlanner.Process> candidates)
+            implements ProductionPlanningContinuation.ValueKey<ScopedAllocation> {
+        AllocationKey {candidates=List.copyOf(candidates);}
+        @Override public int hashCode() {return basis.hashCode();}
+    }
+    private final PreparationBasis preparationBasis;
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
             Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
             OptionalLong portfolioReceivables) {
@@ -211,6 +229,7 @@ public final class OwnedProductionDemand {
     private OwnedProductionDemand(Input input, SourcingMarket market, Map<String, Long> externalIncoming,
             Optional<AcceptedSupply> accepted, TimedSupply timed, List<TradeMarketPricing.ProspectiveExport> exports,
             OptionalLong portfolioReceivables, Purpose purpose, Optional<Definition> compiled) {
+        preparationBasis=new PreparationBasis(input,market,externalIncoming,accepted,timed);
         this.purpose = Objects.requireNonNull(purpose);
         this.portfolioReceivables = portfolioReceivables;
         this.exports = List.copyOf(exports);
@@ -240,6 +259,11 @@ public final class OwnedProductionDemand {
             sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
             return;
         }
+        var definition=ProductionPlanningContinuation.prepared(new DefinitionKey(preparationBasis),()->buildDefinition(market));
+        processes=definition.processes();valuationProcesses=definition.valued();valuations=definition.valuations();costs=definition.costs();
+        sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
+    }
+    private CalculatedDefinition buildDefinition(SourcingMarket market) {
         var baseline = recipes.stream().map(value -> process(value, ProductionRecipeInputs.select(value, kind -> references.get(kind)))).toList();
         var candidates = new ArrayList<>(input.sources()); candidates.addAll(baseline);
         var coveredMaterials = present();
@@ -264,7 +288,7 @@ public final class OwnedProductionDemand {
                     kind -> reachable.contains(kind) ? references.get(kind) : Math.addExact(references.values().stream().mapToLong(Long::longValue).max().orElseThrow(), references.get(kind))));
             selected.add(process(recipe, materials, fuelChoices));
         }
-        processes = new ArrayList<>(input.sources());
+        var processes = new ArrayList<>(input.sources());
         // Prune only structurally unreachable alternatives. Shared stock,
         // labour and fuel feasibility belong to the joint solver, not one
         // independent optimization per candidate recipe.
@@ -275,11 +299,11 @@ public final class OwnedProductionDemand {
         }
         var valued = new ArrayList<>(processes);
         repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
-        valuationProcesses = List.copyOf(valued);
-        valuations = valuationProcesses.stream().map(process -> ProductionCost.from(process, input.sourceExpenses().getOrDefault(process.id(), 0L))).toList();
-        costs = SourcingValuation.costs(valuations, references, market.offers(),
+        var valuationProcesses = List.copyOf(valued);
+        var valuations = valuationProcesses.stream().map(process -> ProductionCost.from(process, input.sourceExpenses().getOrDefault(process.id(), 0L))).toList();
+        var costs = SourcingValuation.costs(valuations, references, market.offers(),
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
-        sourcing = new SourcingMarket(market.availableMoney(), market.switchingSavingsPermille(), costs, market.offers());
+        return new CalculatedDefinition(processes,valuationProcesses,valuations,costs);
     }
     /** Only the finite execution calculation expands recipes into workplaces.
      * Public recipe identities and valuation remain stable. Local stock never
@@ -343,6 +367,9 @@ public final class OwnedProductionDemand {
         }
     }
     private ScopedAllocation allocation(List<SupplyPlanner.Process> candidates) {
+        return ProductionPlanningContinuation.prepared(new AllocationKey(preparationBasis,candidates),()->buildAllocation(candidates));
+    }
+    private ScopedAllocation buildAllocation(List<SupplyPlanner.Process> candidates) {
         var expanded = new ArrayList<SupplyPlanner.Process>(); var aliases = new TreeMap<String, String>();
         var locals = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
         var stationStocks = new HashMap<SubjectId, ProductionChainAllocation.ProcessStock>();
