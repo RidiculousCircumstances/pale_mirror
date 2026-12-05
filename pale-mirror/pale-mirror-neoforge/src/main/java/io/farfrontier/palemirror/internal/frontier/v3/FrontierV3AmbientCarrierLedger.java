@@ -120,6 +120,21 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         return receipt.equals(bodyDepartures.get(actor)) && java.util.Objects.equals(savedBodyDepartures.get(actor), receipt.residenceGeneration())
                 && !returnReads.contains(actor) && !hasDepartureConflict(actor);
     }
+    /** Saved inactive custody survives a positively refused successor insertion.
+     * Allocation high-water remains monotone; native callbacks still require the
+     * exact current residence. No UUID absence or older generation alone suffices.
+     */
+    synchronized boolean retainedSavedBodyCustody(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        return retainedInactiveBodyDeparture(receipt) && savedBodyDeparture(receipt)
+                && !bodyOperations.containsKey(actor);
+    }
+    private boolean retainedInactiveBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId(); var carrier = carriers.get(actor);
+        return carrier != null && carrier.identity().equals(receipt.identity())
+                && receipt.equals(bodyDepartures.get(actor)) && knownBodyResidence(actor, receipt.residenceGeneration())
+                && !pendingAdoptions.containsKey(actor);
+    }
     synchronized boolean confirmSavedBodyDeparture(FrontierV3ActorBodyDeparture receipt) {
         var actor = receipt.identity().actorId();
         if (!receipt.equals(bodyDepartures.get(actor)) || returnReads.contains(actor) || hasDepartureConflict(actor)) return false;
@@ -131,7 +146,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
     synchronized boolean confirmFencedReturnDiscarded(FrontierV3ActorBodyDeparture receipt) {
         var actor = receipt.identity().actorId();
         if (!receipt.equals(bodyDepartures.get(actor)) || hasDepartureConflict(actor)
-                || !currentBodyResidence(actor, receipt.residenceGeneration())
+                || !(currentBodyResidence(actor, receipt.residenceGeneration()) || retainedInactiveBodyDeparture(receipt))
                 || !fencesBody(receipt.identity().liveBody(FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, receipt.identity().epoch()))
                 || !returnReads.remove(actor)) return false;
         savedBodyDepartures.put(actor, receipt.residenceGeneration()); markDirty(actor); return true;
@@ -587,10 +602,12 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         var first = firstAdmissions.get(live.actorId());
         if (first != null && (first.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED
                 || !first.identity().matches(live))) return false;
+        if (hasBodyDeparture(live.actorId()) && bodyDeparture(live.actorId()).filter(this::savedBodyDeparture).isEmpty()) return false;
         if (reconciliation(live) != Reconciliation.READY || pendingAdoptions.containsKey(live.actorId())
                ) return false;
         final FrontierV3ActorAdoption pending;
-        try { pending = new FrontierV3ActorAdoption(carriers.get(live.actorId()), binding); }
+        try { pending = new FrontierV3ActorAdoption(carriers.get(live.actorId()), binding,
+                bodyDeparture(live.actorId()), bodyDeparture(live.actorId()).filter(this::savedBodyDeparture).isPresent()); }
         catch (IllegalArgumentException invalid) { return false; }
         // Changing representation is not confirmation of an entity-region save.
         // Retain both exact endpoints until the save observer or a superseding
@@ -605,8 +622,13 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
     synchronized boolean rejectUncreatedAdoption(FrontierV3ActorAdoption expected) {
         var actor = expected.admitted().actorId();
         if (!expected.equals(pendingAdoptions.get(actor)) || carriers.containsKey(actor)
-                || hasDepartureConflict(actor) || departures.containsKey(actor) || ambientDepartures.containsKey(actor)) return false;
-        carriers.put(actor, expected.predecessor()); pendingAdoptions.remove(actor); markDirty(actor); return true;
+                || hasDepartureConflict(actor) || hasBodyDeparture(actor) || returnReads.contains(actor)) return false;
+        carriers.put(actor, expected.predecessor());
+        expected.predecessorDeparture().ifPresent(departure -> {
+            bodyDepartures.put(actor, departure);
+            if (expected.predecessorSaved()) savedBodyDepartures.put(actor, departure.residenceGeneration());
+        });
+        pendingAdoptions.remove(actor); markDirty(actor); return true;
     }
     synchronized List<FrontierV3ActorAdoption> pendingAdoptions() {
         return pendingAdoptions.values().stream().sorted(Comparator.comparing(value -> value.admitted().actorId())).toList();
@@ -657,7 +679,9 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         }
         for (Tag raw : inventory(tag, "bodyDepartures")) {
             var receipt = FrontierV3ActorBodyDeparture.load((CompoundTag) raw);
-            if (ledger.bodyDepartures.containsKey(receipt.identity().actorId()) || !ledger.recordBodyDeparture(receipt))
+            if (!ledger.knownBodyResidence(receipt.identity().actorId(), receipt.residenceGeneration())
+                    || ledger.bodyDepartures.values().stream().anyMatch(value -> value.identity().entityId().equals(receipt.identity().entityId()))
+                    || ledger.bodyDepartures.putIfAbsent(receipt.identity().actorId(), receipt) != null)
                 throw new IllegalStateException("duplicate actor body departure");
         }
         for (Tag raw : inventory(tag, "bodyDepartureConflicts")) {
@@ -788,6 +812,11 @@ final class FrontierV3AmbientCarrierLedger extends SavedData {
         }
         for (var actor : ledger.returnReads) {
             if (!ledger.hasBodyDeparture(actor)) throw new IllegalStateException("orphan body return-read marker");
+        }
+        for (var receipt : ledger.bodyDepartures.values()) {
+            if (!ledger.currentBodyResidence(receipt.identity().actorId(), receipt.residenceGeneration())
+                    && !ledger.retainedInactiveBodyDeparture(receipt))
+                throw new IllegalStateException("older body departure has no retained inactive custody");
         }
         for (var actor : ledger.bodyResidences.keySet()) {
             if (!ledger.firstAdmissions.containsKey(actor)) throw new IllegalStateException("orphan body residence history");

@@ -11,6 +11,45 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3IndependentStoredBodyTest {
+    @Test void refusedReconstructionRestoresSavedColdCustodyWithoutReusingItsResidence() {
+        var actor = new SubjectId("resident:cancelled-reconstruction"); var world = new WorldId("test:reconstruction");
+        var live = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(world, actor),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, 1);
+        var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
+        FrontierV3ActorAdoptionFixture.establishPhysicalHistory(ledger, live);
+        long firstResidence = ledger.beginBodyResidence(live);
+        var position = BodyPosition.above(SurfaceAnchor.at(2, 63, 4));
+        var receipt = new FrontierV3ActorBodyDeparture(live.inactiveCarrier(), firstResidence,
+                new SceneMemberPosition(actor, position, FixedScalar.whole(20)), position,
+                FixedScalar.whole(20), Optional.empty(), Optional.empty(), Optional.empty());
+        assertTrue(ledger.recordBodyDeparture(receipt));
+        assertTrue(ledger.fence(receipt.identity(), 1, 0));
+        var next = FrontierV3ActorOwnerBinding.body(live.liveBody(live.owner(), 0, 2));
+        assertFalse(ledger.adopt(next), "an unsaved predecessor cannot authorize reconstruction");
+        assertTrue(ledger.confirmSavedBodyDeparture(receipt));
+        assertTrue(ledger.adopt(next));
+        long refusedResidence = ledger.beginBodyResidence(next.declaration());
+        var restored = FrontierV3AmbientCarrierLedger.load(ledger.save(new net.minecraft.nbt.CompoundTag(), null), null);
+        var unused = restored.pendingAdoption(actor).orElseThrow();
+        assertFalse(restored.retainedSavedBodyCustody(receipt), "pending insertion owns the handoff");
+        assertTrue(restored.rejectUncreatedAdoption(unused));
+        var cold = FrontierV3AmbientCarrierLedger.load(restored.save(new net.minecraft.nbt.CompoundTag(), null), null);
+        assertTrue(cold.retainedSavedBodyCustody(receipt), "positive refusal must return complete COLD custody");
+        assertFalse(cold.currentBodyResidence(actor, firstResidence), "old native callbacks stay fenced");
+        assertEquals(refusedResidence, cold.bodyResidence(actor), "allocation must never roll back");
+        assertFalse(cold.rejectUncreatedAdoption(unused), "a duplicate refusal cannot regrant custody");
+        assertTrue(cold.markBodyReturnRead(receipt));
+        assertFalse(cold.retainedSavedBodyCustody(receipt), "returning native bytes revoke COLD until actually discarded");
+        cold = FrontierV3AmbientCarrierLedger.load(cold.save(new net.minecraft.nbt.CompoundTag(), null), null);
+        assertTrue(cold.confirmFencedReturnDiscarded(receipt));
+        assertTrue(cold.retainedSavedBodyCustody(receipt));
+        var later = FrontierV3ActorOwnerBinding.body(live.liveBody(live.owner(), 0, 3));
+        assertTrue(cold.adopt(later));
+        assertTrue(cold.beginBodyResidence(later.declaration()) > refusedResidence);
+        assertFalse(cold.retainedSavedBodyCustody(receipt), "a later attempt consumes restored custody once");
+        assertFalse(cold.rejectUncreatedAdoption(unused), "old undo cannot cancel the later attempt");
+    }
     @Test void returningBytesCannotRenewAbsenceUntilTheirExactIncarnationIsFenced() {
         var actor = new SubjectId("resident:return"); var world = new WorldId("test:stored-return");
         var live = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,

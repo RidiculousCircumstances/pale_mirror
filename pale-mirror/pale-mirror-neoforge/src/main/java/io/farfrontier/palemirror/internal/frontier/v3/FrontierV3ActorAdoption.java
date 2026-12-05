@@ -14,12 +14,23 @@ import java.util.Objects;
  * still needs the actual physical evidence. This receipt owns no actor state.
  */
 record FrontierV3ActorAdoption(FrontierV3AmbientCarrierLedger.Carrier predecessor,
-                             FrontierV3ActorOwnerBinding admittedBinding) {
-    private static final int FORMAT = 3;
+                             FrontierV3ActorOwnerBinding admittedBinding,
+                             java.util.Optional<FrontierV3ActorBodyDeparture> predecessorDeparture,
+                             boolean predecessorSaved) {
+    private static final int FORMAT = 4;
+
+    FrontierV3ActorAdoption(FrontierV3AmbientCarrierLedger.Carrier predecessor,
+                           FrontierV3ActorOwnerBinding admittedBinding) {
+        this(predecessor, admittedBinding, java.util.Optional.empty(), false);
+    }
 
     FrontierV3ActorAdoption {
         Objects.requireNonNull(predecessor, "predecessor");
         Objects.requireNonNull(admittedBinding, "admitted binding");
+        Objects.requireNonNull(predecessorDeparture, "predecessor departure");
+        if (predecessorSaved && predecessorDeparture.isEmpty()
+                || predecessorDeparture.filter(value -> !value.identity().equals(predecessor.identity())).isPresent())
+            throw new IllegalArgumentException("adoption undo has foreign saved custody");
         var admitted = admittedBinding.declaration();
         var old = predecessor.identity();
         if (!old.actorId().equals(admitted.actorId()) || !old.entityId().equals(admitted.entityId())
@@ -46,19 +57,28 @@ record FrontierV3ActorAdoption(FrontierV3AmbientCarrierLedger.Carrier predecesso
         tag.putLong("physicalRevision", predecessor.physicalRevision());
         tag.putLong("ambientRevision", predecessor.ambientRevision());
         tag.put("admitted", admittedBinding.save());
+        tag.putBoolean("predecessorDeparturePresent", predecessorDeparture.isPresent());
+        predecessorDeparture.ifPresent(value -> tag.put("predecessorDeparture", value.save()));
+        tag.putBoolean("predecessorSaved", predecessorSaved);
         return tag;
     }
 
     static FrontierV3ActorAdoption load(CompoundTag tag) {
         if (!tag.contains("format", Tag.TAG_INT) || tag.getInt("format") != FORMAT
                 || !tag.contains("predecessor", Tag.TAG_COMPOUND) || !tag.contains("admitted", Tag.TAG_COMPOUND)
+                || !tag.contains("predecessorDeparturePresent", Tag.TAG_BYTE)
+                || !tag.contains("predecessorSaved", Tag.TAG_BYTE)
+                || tag.getBoolean("predecessorDeparturePresent") != tag.contains("predecessorDeparture", Tag.TAG_COMPOUND)
                 || !tag.contains("physicalRevision", Tag.TAG_LONG) || !tag.contains("ambientRevision", Tag.TAG_LONG)) {
             throw new IllegalStateException("incomplete or incompatible actor adoption");
         }
         try {
             return new FrontierV3ActorAdoption(new FrontierV3AmbientCarrierLedger.Carrier(
                     loadDeclaration(tag.getCompound("predecessor")), tag.getLong("physicalRevision"),
-                    tag.getLong("ambientRevision")), FrontierV3ActorOwnerBinding.load(tag.getCompound("admitted")));
+                    tag.getLong("ambientRevision")), FrontierV3ActorOwnerBinding.load(tag.getCompound("admitted")),
+                    tag.getBoolean("predecessorDeparturePresent")
+                        ? java.util.Optional.of(FrontierV3ActorBodyDeparture.load(tag.getCompound("predecessorDeparture")))
+                        : java.util.Optional.empty(), tag.getBoolean("predecessorSaved"));
         } catch (IllegalArgumentException invalid) {
             throw new IllegalStateException("invalid actor adoption", invalid);
         }
