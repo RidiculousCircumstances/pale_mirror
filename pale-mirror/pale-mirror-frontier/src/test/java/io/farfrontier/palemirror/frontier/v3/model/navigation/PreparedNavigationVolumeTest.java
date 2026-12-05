@@ -32,11 +32,12 @@ class PreparedNavigationVolumeTest {
         var prepared = view(cells); NavigationCollisionView exact = source::apply;
         for (var profile : List.of(UnitNavigationProfile.VILLAGER, UnitNavigationProfile.DONKEY))
             for (double x : new double[]{-1.5, -.1, 0, .5, 14.5, 15.3, 15.3000001, 16.5})
-                for (double feet : new double[]{-1e-7, 0, .0000001, 1, 4}) {
-                    assertEquals(NavigationBodyGeometry.clearance(exact, profile, x, feet, .5),
-                            NavigationBodyGeometry.clearance(prepared, profile, x, feet, .5), x+":"+feet);
-                    var a = new NavigationContact(SurfaceAnchor.at((int)Math.floor(x), (int)Math.floor(feet)-1, 0), x, feet, .5);
-                    var b = new NavigationContact(SurfaceAnchor.at((int)Math.floor(x+1), (int)Math.floor(feet)-1, 0), x+1, feet, .5);
+                for (double feet : new double[]{-1e-7, 0, .0000001, 1, 4})
+                    for (double z : new double[]{.5, 3.5}) {
+                    assertEquals(NavigationBodyGeometry.clearance(exact, profile, x, feet, z),
+                            NavigationBodyGeometry.clearance(prepared, profile, x, feet, z), x+":"+feet);
+                    var a = new NavigationContact(SurfaceAnchor.at((int)Math.floor(x), (int)Math.floor(feet)-1, 0), x, feet, z);
+                    var b = new NavigationContact(SurfaceAnchor.at((int)Math.floor(x+1), (int)Math.floor(feet)-1, 0), x+1, feet, z);
                     assertEquals(NavigationBodyGeometry.traversable(exact, profile, a, b),
                             NavigationBodyGeometry.traversable(prepared, profile, a, b));
                 }

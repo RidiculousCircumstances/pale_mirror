@@ -7,7 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalFactVersion;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView.PreparedVolume;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape;
 import java.util.function.Function;
@@ -16,7 +16,8 @@ import java.util.function.Function;
  * neither a geometry reader nor its whole-world scope or revision directory. */
 final class SectionNavigationCells {
     private static final int SECTION_CAPACITY = 2_048;
-    private static final int CELLS_PER_SECTION = 16 * 16 * 16;
+    private static final int CELLS_PER_PAGE = 64;
+    private static final int PAGES_PER_SECTION = 16 * 16 * 16 / CELLS_PER_PAGE;
     private static final BoundedValueMemo<Address, Section> SECTIONS = BoundedValueMemo.readMostly(SECTION_CAPACITY);
     private static final ThreadLocal<RecentSections> RECENT = ThreadLocal.withInitial(RecentSections::new);
     private record Scope(Object geometry, Object baseline, WorldBounds bounds) {
@@ -70,14 +71,16 @@ final class SectionNavigationCells {
 
     private record Address(Object epoch, Object localFacts, int x, int y, int z) { }
 
-    private static final class Section {
-        private final Address address;
-        private final AtomicReferenceArray<Optional<NavigationCell>> cells = new AtomicReferenceArray<>(CELLS_PER_SECTION);
-
-        // Compiled facts share the cell section's exact revision and eviction.
-        // Two bits per cell, not another cache keyed by individual body queries.
-        private final AtomicLongArray regular = new AtomicLongArray(CELLS_PER_SECTION / 64);
-        private final AtomicLongArray blocking = new AtomicLongArray(CELLS_PER_SECTION / 64);
+    /** Lazy fixed-size pages avoid allocating 4096 references for a section
+     * when a narrow body/edge reads only a few of its rows. */
+    private static final class CellPage {
+        private static final AtomicLongFieldUpdater<CellPage> REGULAR =
+                AtomicLongFieldUpdater.newUpdater(CellPage.class, "regular");
+        private static final AtomicLongFieldUpdater<CellPage> BLOCKING =
+                AtomicLongFieldUpdater.newUpdater(CellPage.class, "blocking");
+        private final AtomicReferenceArray<Optional<NavigationCell>> cells = new AtomicReferenceArray<>(CELLS_PER_PAGE);
+        private volatile long regular;
+        private volatile long blocking;
 
         private void prepare(int offset, Optional<NavigationCell> value) {
             if (value.isEmpty()) return;
@@ -87,15 +90,22 @@ final class SectionNavigationCells {
             if (!cube && !cell.shape().equals(NavigationShape.EMPTY)) return;
             // Publish the blocking bit before the regular bit: another worker
             // must never observe a prepared solid cell as empty.
-            if (cube || !cell.dry()) set(blocking, offset);
-            set(regular, offset);
+            if (cube || !cell.dry()) set(BLOCKING, this, offset);
+            set(REGULAR, this, offset);
         }
-        private static void set(AtomicLongArray words, int offset) {
-            int index = offset >>> 6; long bit = 1L << (offset & 63);
+        private static void set(AtomicLongFieldUpdater<CellPage> word, CellPage page, int offset) {
+            long bit = 1L << offset;
             long prior;
-            do { prior = words.get(index); if ((prior & bit) != 0) return; }
-            while (!words.compareAndSet(index, prior, prior | bit));
+            do { prior = word.get(page); if ((prior & bit) != 0) return; }
+            while (!word.compareAndSet(page, prior, prior | bit));
         }
+    }
+
+    private static final class Section {
+        private final Address address;
+        // Compiled bits live in the same lazy pages and share exact revision,
+        // publication and eviction. No extra point-query cache or source owner.
+        private final AtomicReferenceArray<CellPage> pages = new AtomicReferenceArray<>(PAGES_PER_SECTION);
 
         private Section(Address address) {
             this.address = address;
@@ -133,14 +143,21 @@ final class SectionNavigationCells {
     Optional<NavigationCell> cell(int blockX, int blockY, int blockZ) {
         var section = section(blockX >> 4, blockY >> 4, blockZ >> 4, true);
         int offset = ((blockY & 15) << 8) | ((blockZ & 15) << 4) | (blockX & 15);
-        var value = section.cells.get(offset);
+        int index = offset >>> 6;
+        var page = section.pages.get(index);
+        if (page == null) {
+            var created = new CellPage();
+            page = section.pages.compareAndSet(index, null, created) ? created : section.pages.get(index);
+        }
+        int within = offset & 63;
+        var value = page.cells.get(within);
         if (value != null) return value;
 
         // Concurrent misses read the same immutable source. A detached
         // section may finish independently after eviction.
         value = load.apply(new BlockPosition(blockX, blockY, blockZ));
-        section.cells.set(offset, value);
-        section.prepare(offset, value);
+        page.cells.set(within, value);
+        page.prepare(within, value);
         return value;
     }
 
@@ -183,13 +200,14 @@ final class SectionNavigationCells {
                         for (int z = z0; z <= z1; z++) {
                             int offset = ((y & 15) << 8) | ((z & 15) << 4) | (x0 & 15);
                             long mask = row << (offset & 63);
-                            if ((section.regular.get(offset >>> 6) & mask) != mask)
+                            var page = section.pages.get(offset >>> 6);
+                            if (page == null || (page.regular & mask) != mask)
                                 return PreparedVolume.UNPREPARED;
                             // Same epsilon and relative coordinates as Box.overlaps;
                             // avoid rounding a body touching a cube into that cube.
                             if (!(1 > minY - y + 1e-7 && 0 < maxY - y - 1e-7
                                     && 1 > minZ - z + 1e-7 && 0 < maxZ - z - 1e-7)) continue;
-                            long cubes = (section.blocking.get(offset >>> 6) & mask) >>> (offset & 63);
+                            long cubes = (page.blocking & mask) >>> (offset & 63);
                             while (cubes != 0) {
                                 int x = x0 + Long.numberOfTrailingZeros(cubes);
                                 if (1 > minX - x + 1e-7 && 0 < maxX - x - 1e-7)
