@@ -78,7 +78,7 @@ final class FrontierV3OwnedMealPlanning {
                     }
                     var boundary = StorageInteractionStations.boundary(
                             basis.sources().get(order.containerEndpoint().containerId()).surface().position());
-                    var choice = alternatives.advance((start, targets) -> knowledge.routeToAnyRequest(start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT), origin,
+                    var choice = alternatives.advance((start, targets) -> knowledge.localPlaceRequest(basis.controller().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT), origin,
                             point -> !planningOccupancy.contains(point) && !excludedDining.contains(point)
                                     && boundary.cleared(point.standingBody())
                                     && ResidentDiningPlaces.stationEligible(geometry, basis.controller().subject(), destination, point, knowledge),

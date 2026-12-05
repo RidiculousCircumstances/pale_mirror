@@ -538,7 +538,8 @@ public final class HierarchicalPedestrianSearch {
             }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
                 terminal = answer;
-                if (answer.status() == PedestrianRouteResult.Status.ESTIMATED) terminalProof = Map.copyOf(resultDependencies());
+                if (answer.status() == PedestrianRouteResult.Status.ESTIMATED)
+                    terminalProof = Map.copyOf(exactPlaceFallback == null ? dependencies : exactPlaceFallback.dependencies().revisions());
             }
             return answer;
         }

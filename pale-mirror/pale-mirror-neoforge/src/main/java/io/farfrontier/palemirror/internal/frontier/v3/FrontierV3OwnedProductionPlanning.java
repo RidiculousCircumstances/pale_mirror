@@ -116,7 +116,7 @@ final class FrontierV3OwnedProductionPlanning {
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, input.controller().subject(), selected.station().workerStation()));
             knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, input.authority().profile().orElseThrow(), input.body(), passages);
             return Optional.of(new PedestrianRouteCandidates.Choice<>(selected,
-                    knowledge.routeRequest(input.body().location().supportingSurface(), selected.station().workerStation(), PedestrianRouteExtent.ACTIVITY_SEGMENT)));
+                    knowledge.localPlaceRequest(input.controller().subject(), input.body().location().supportingSurface(), List.of(selected.station().workerStation()), PedestrianRouteExtent.ACTIVITY_SEGMENT)));
         }
 
     }

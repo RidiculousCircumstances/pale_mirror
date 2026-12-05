@@ -199,7 +199,7 @@ final class FrontierV3OwnedSupplyPlanning {
                             var point = contacts.get(contact);
                             if (!eligible(point)) return Optional.empty();
                             return Optional.of(new PedestrianRouteCandidates.Choice<>(point,
-                                    knowledge.routeRequest(input.body().location().supportingSurface(), point, PedestrianRouteExtent.ACTIVITY_SEGMENT)));
+                                    knowledge.localPlaceRequest(input.home(), input.body().location().supportingSurface(), List.of(point), PedestrianRouteExtent.ACTIVITY_SEGMENT)));
                         }, budget).map(value -> value.map(PedestrianRouteCandidates.Selected::value));
                         if (choice.isEmpty()) return Optional.empty();
                         if (choice.orElseThrow().isEmpty()) break;
@@ -248,7 +248,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (eligible(point)) eligibleContacts.add(point);
                 }
                 if (eligibleContacts.isEmpty()) return Optional.of(Optional.empty());
-                contactSetRequest = knowledge.routeToAnyRequest(input.body().location().supportingSurface(), eligibleContacts,
+                contactSetRequest = knowledge.localPlaceRequest(input.home(), input.body().location().supportingSurface(), eligibleContacts,
                         PedestrianRouteExtent.ACTIVITY_SEGMENT);
             }
             var route = PedestrianRoutePlanning.query(contactSetRequest);

@@ -8,12 +8,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class PedestrianPlaceSearchTest {
     private static SurfaceAnchor at(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
     private static PedestrianRouteGeometry ground(Set<SurfaceAnchor> blocked, Set<SurfaceAnchor> unknown) {
+        var revision = PedestrianGeometryRevision.initial();
         return new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(-10000, -10000, 20000, 20000); }
             public SurfaceAnchor supportAt(int x, int z) { return at(x, z); }
             public boolean blocked(SurfaceAnchor point) { return blocked.contains(point); }
             public boolean clearanceKnown(SurfaceAnchor point) { return !unknown.contains(point); }
-            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(PedestrianGeometryRevision.initial()); }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
         };
     }
     private static PedestrianRouteResult finish(HierarchicalPedestrianSearch search) {
@@ -80,6 +81,26 @@ class PedestrianPlaceSearchTest {
         var result = finish(search(ground(Set.of(point), Set.of()), List.of(point), point, List.of(point), PedestrianRouteExtent.COMPLETE));
         assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status());
     }
+    @Test void anEstimatePublishesItsOwnWitnessWithoutARegionalItinerary() {
+        var terrain = ground(Set.of(), Set.of()); var declared = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 1600; x++) declared.add(at(x, 0));
+        var geometry = new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(declared));
+        var request = PedestrianRouteRequest.toAny(geometry, at(0, 0), List.of(at(1500, 0), at(1600, 0)), PedestrianRouteExtent.ESTIMATE);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(Set.of(PedestrianDemandKey.of(request))); PedestrianRouteResult result = null;
+            for (int i = 0; i < 256; i++) {
+                result = planner.query(request, PedestrianPlanningService.ORDINARY);
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK);
+            }
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+            assertEquals(at(1500, 0), result.estimate().orElseThrow().destination());
+            assertEquals(1500, result.estimate().orElseThrow().estimatedEdges());
+            assertTrue(result.route().isEmpty(), "an estimate is not a movement receipt");
+            assertEquals(0, result.regions());
+        }
+    }
+
     @Test void missingStreetAndAnInsufficientLocalEnvelopeContinueTheSameQuery() {
         var revision = PedestrianGeometryRevision.initial();
         var terrain = new PedestrianRouteGeometry() {
