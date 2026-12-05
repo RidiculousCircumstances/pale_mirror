@@ -32,9 +32,18 @@ public final class SharedPreparationLease {
      * the calculation boundary retains the cursor and readiness signal. */
     public static final class Pending extends RuntimeException {
         private final CompletableFuture<Void> readiness;
+        private int work;
         private Pending(CompletableFuture<Void> readiness) {
             super(null, null, false, false); this.readiness = readiness;
         }
         public CompletableFuture<Void> readiness() { return readiness; }
+        /** Thread-confined receipt travelling with this one stackless yield.
+         * Each unwinding producer adds only its unreturned local work. */
+        public Pending addWork(int spent) {
+            if (spent < 0) throw new IllegalArgumentException("negative preparation work");
+            work = Math.addExact(work, spent); return this;
+        }
+        public int takeWork() { int spent = work; work = 0; return spent; }
+        public int reportedWork() { return work; }
     }
 }

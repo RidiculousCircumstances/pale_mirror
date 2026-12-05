@@ -1,0 +1,117 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianSectorSearch.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianItineraryCache.Portal;
+import java.util.*;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.BooleanSupplier;
+
+/** Shared goal-side calculation, not a second route/actor owner. Any compatible
+ * reader can continue its saved expansion under the ordinary CPU grant. Entries
+ * retain compact images only; the current reader supplies immutable geometry. */
+final class PedestrianSectorGoals {
+    private static final int MAX_FIELDS=16, MAX_VARIANTS=4, MAX_VERTICES=8192;
+    record Witness(Vertex vertex,Portal portal,Witness tail) { }
+    private record Key(Set<Vertex> roots) { }
+    @FunctionalInterface interface Images {
+        PedestrianSectorCache.Image load(PedestrianSectorCache.Sector sector,int budget,BooleanSupplier mayContinue,int[] spent);
+    }
+    private final LinkedHashMap<Entry,Key> entries=new LinkedHashMap<>(16,.75f,true);
+    private final LongAdder hits=new LongAdder(),builds=new LongAdder(),work=new LongAdder();
+    Entry acquire(PedestrianRouteGeometry geometry,Set<Vertex> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images) {
+        var key=new Key(Set.copyOf(roots));List<Entry> candidates;
+        synchronized(this) {candidates=entries.entrySet().stream().filter(row->row.getValue().equals(key)).map(Map.Entry::getKey).toList();}
+        for(var candidate:candidates)if(candidate.matches(geometry)) {
+            synchronized(this) {if(entries.containsKey(candidate)) {entries.get(candidate);hits.increment();return candidate;}}
+        }
+        Entry entry;
+        synchronized(this) {
+            // A simultaneous first reader may have published while the exact
+            // compatible variants were inspected outside the admission lock.
+            for(var row:entries.entrySet())if(row.getValue().equals(key)&&row.getKey().matches(geometry)) {
+                hits.increment();return row.getKey();
+            }
+            entry=new Entry(key.roots(),images);builds.increment();
+            if(candidates.size()>=MAX_VARIANTS)entries.remove(candidates.getFirst());
+            while(entries.size()>=MAX_FIELDS)entries.pollFirstEntry();
+            entries.put(entry,key);
+        }
+        return entry;
+    }
+    final class Entry {
+        final SharedPreparationLease lease=new SharedPreparationLease();
+        final Map<Vertex,Integer> distances=new HashMap<>();
+        final Map<Vertex,Witness> witnesses=new HashMap<>();
+        final PriorityQueue<Open> queue=new PriorityQueue<>(PedestrianSectorSearch.ORDER);
+        final List<Unknown> unknown=new ArrayList<>();
+        final Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images=new LinkedHashMap<>();
+        private volatile List<PedestrianSectorCache.Key> proof=List.of();
+        Open expanding;List<Portal> exits;int exit;
+        PedestrianSectorCache.Sector focus;
+        long generation;boolean capacityLimited;
+        Entry(Set<Vertex> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> available) {
+            for(var root:roots) {distances.put(root,0);witnesses.put(root,new Witness(root,null,null));queue.add(new Open(root,0,0));images.put(root.key().sector(),available.get(root.key().sector()));}
+            publish();
+        }
+        void publish() {proof=images.values().stream().map(image->image.key).toList();}
+        boolean matches(PedestrianRouteGeometry geometry) {
+            for(var key:proof)if(!PedestrianSectorCache.matches(key,geometry))return false;
+            return true;
+        }
+        boolean complete() {return expanding==null && queue.isEmpty() && !capacityLimited;}
+        long lowerBound() {return expanding!=null?expanding.estimate():queue.isEmpty()?Long.MAX_VALUE:queue.peek().estimate();}
+        private Open guided(Vertex vertex,int distance) {
+            var at=vertex.key().sector();long h=focus==null?0:Math.abs((long)at.x()-focus.x())+Math.abs((long)at.z()-focus.z());
+            return new Open(vertex,distance,distance+h);
+        }
+        int focus(PedestrianSectorCache.Sector origin,int budget) {
+            if(origin.equals(focus)||queue.size()+1>budget)return 0;
+            int spent=queue.size()+1;focus=origin;
+            var pending=new ArrayList<>(queue);queue.clear();
+            for(var open:pending)queue.add(guided(open.vertex(),open.distance()));
+            if(expanding!=null)expanding=guided(expanding.vertex(),expanding.distance());
+            return spent;
+        }
+        int advance(int budget,BooleanSupplier mayContinue,Images loader) {
+            int spent=0;
+            try {
+                while(spent<budget && mayContinue.getAsBoolean()) {
+                    if(expanding==null) {
+                        spent++;
+                        while(!queue.isEmpty() && distances.getOrDefault(queue.peek().vertex(),-1)!=queue.peek().distance())queue.remove();
+                        if(queue.isEmpty())break;
+                        expanding=queue.remove();var image=images.get(expanding.vertex().key().sector());
+                        exits=image.entrances.getOrDefault(expanding.vertex().area(),List.of());exit=0;
+                        for(var gap:image.gaps(expanding.vertex().area(),true))unknown.add(new Unknown(gap,true,expanding.distance()));
+                    }
+                    if(spent>=budget || !mayContinue.getAsBoolean())break;
+                    if(exit==exits.size()) {spent++;expanding=null;exits=null;generation++;break;}
+                    var portal=exits.get(exit);var node=portal.from();var sector=PedestrianSectorCache.Sector.at(node.tile());
+                    var image=images.get(sector);
+                    if(image==null) {
+                        int[] used={0};image=loader.load(sector,budget-spent,mayContinue,used);spent+=used[0];
+                        if(image==null)break;images.put(sector,image);publish();
+                    }
+                    if(spent>=budget)break;
+                    spent++;exit++;var area=image.area(node);
+                    if(area==null)throw new IllegalStateException("shared upper search lost a prepared component");
+                    var vertex=new Vertex(image.key,area);int distance=expanding.distance()+1;
+                    if(distances.getOrDefault(vertex,Integer.MAX_VALUE)>distance) {
+                        if(!distances.containsKey(vertex)&&distances.size()>=MAX_VERTICES) {capacityLimited=true;continue;}
+                        distances.put(vertex,distance);witnesses.put(vertex,new Witness(vertex,portal,witnesses.get(expanding.vertex())));
+                        queue.add(guided(vertex,distance));generation++;
+                    }
+                }
+                return spent;
+            } catch(SharedPreparationLease.Pending pending) {
+                work.add(pending.reportedWork()); throw pending.addWork(spent);
+            } finally {work.add(spent);}
+        }
+    }
+    synchronized void clear() {entries.clear();hits.reset();builds.reset();work.reset();}
+    synchronized void forget(Object scope) {entries.keySet().removeIf(entry->entry.proof.stream().anyMatch(key->key.scope().equals(scope)));}
+    synchronized Map<String,Long> diagnostic() {
+        return Map.of("sectorGoalFields",(long)entries.size(),"sectorGoalHits",hits.sum(),"sectorGoalBuilds",builds.sum(),"sectorGoalWork",work.sum());
+    }
+}

@@ -112,6 +112,10 @@ public final class HierarchicalPedestrianSearch {
     private boolean warmItinerary;
     private boolean reusePrepared;
     private boolean corridorPrepared;
+    private PedestrianSectorSearch sectorSearch;
+    private Boolean upperGraphsReady;
+    private long retentionBeforeSectors;
+    private boolean sectorWitnessReady;
     private boolean itineraryPublished, itineraryPrepared;
     private java.util.Optional<PedestrianItineraryCache.Prepared> preparedItinerary = java.util.Optional.empty();
     private Map<PedestrianRegion.Tile, Object> terminalProof, itineraryProof;
@@ -203,22 +207,26 @@ public final class HierarchicalPedestrianSearch {
             long optimisticWork, int unknownFrontiers, boolean itineraryReusePending,
             long retainedTopologyBytes, int frontierTileX, int frontierTileZ,
             long frontierCost, long frontierHeuristic, int maximumPortalPenalty, long penalizedPortals, int reverseNodes, int reverseQueued,
-            int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound) { }
+            int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound,
+            int sectors, int sectorAreas, int sectorQueued, long sectorWork) { }
     synchronized Progress progress() {
         String phase = terminal != null ? "TERMINAL:" + terminal.status()
                 : sharedLocal != null ? "LOCAL"
                 : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
                 : localSearch != null || reverseLocalSearch != null ? "LOCAL"
                 : itineraryJoin != null ? "ITINERARY_JOIN" : !initialized ? "ENDPOINT_REGIONS"
+                : sectorSearch != null && !sectorWitnessReady ? "SECTOR_CONNECTIVITY"
                 : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND" : "REGIONAL_EXPANSION";
         var frontier = expanding != null ? expanding : queue.peek();
-        return new Progress(phase, work, regions.size(), distance.size() + reverseDistance.size(), queue.size() + reverseQueue.size(), refinement,
+        return new Progress(phase, work, regionCount(), distance.size() + reverseDistance.size(), queue.size() + reverseQueue.size(), refinement,
                 itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal,
                 optimisticWork, uncertainty.size(), itineraryJoin != null, retainedTopologyBytes,
                 frontier == null ? 0 : frontier.node().tile().x(), frontier == null ? 0 : frontier.node().tile().z(),
                 frontier == null ? -1 : frontier.distance(), frontier == null ? -1 : frontier.estimate() - frontier.distance(),
                 maximumPortalPenalty, penalizedPortals, reverseDistance.size(), reverseQueue.size(), forwardExpanded, reverseExpanded, expanding != null && expandingReverse,
-                queue.isEmpty() ? -1 : queue.peek().estimate(), reverseQueue.isEmpty() ? -1 : reverseQueue.peek().estimate());
+                queue.isEmpty() ? -1 : queue.peek().estimate(), reverseQueue.isEmpty() ? -1 : reverseQueue.peek().estimate(),
+                sectorSearch == null ? 0 : sectorSearch.sectors(), sectorSearch == null ? 0 : sectorSearch.areas(),
+                sectorSearch == null ? 0 : sectorSearch.queued(), sectorSearch == null ? 0 : sectorSearch.work());
     }
     /** Only an initial pair of bounded local searches may use lightweight retention.
      * Once shared/regional state has been touched, keep the conservative full
@@ -311,6 +319,7 @@ public final class HierarchicalPedestrianSearch {
     synchronized boolean rebase(PedestrianRouteGeometry current) {
         if (!compatible(current)) return false;
         geometry = current;
+        if (sectorSearch != null) sectorSearch.rebase(current);
         var localGeometry = new PedestrianCompiledGeometry(current, regionCache);
         if (localSearch != null) localSearch.rebase(localGeometry);
         if (reverseLocalSearch != null) reverseLocalSearch.rebase(localGeometry);
@@ -361,6 +370,7 @@ public final class HierarchicalPedestrianSearch {
         preparationReadiness = null;
         try { return advanceAvailable(budget, mayContinue, allowHeavy); }
         catch (io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease.Pending pending) {
+            work += pending.takeWork();
             preparationReadiness = pending.readiness();
             return result(PedestrianRouteResult.Status.PLANNING, "SHARED_PREPARATION_WAIT");
         }
@@ -478,6 +488,39 @@ public final class HierarchicalPedestrianSearch {
             return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         if (itineraryJoin != null && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
+        // Cheap first-level searches need not pay to prepare a whole cold sector.
+        // Promote genuinely broad two-sided exploration, or reuse ready upper images.
+        if (upperGraphsReady == null) upperGraphsReady = compactTopology
+                && regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(start))
+                && targets.stream().anyMatch(goal -> regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(goal)));
+        if (compactTopology && !sectorWitnessReady && itinerary == null && rewind == null
+                && (sectorSearch != null || upperGraphsReady || forwardExpanded >= 16 && reverseExpanded >= 16 && queue.size() >= 16 && reverseQueue.size() >= 16)) {
+            if (sharedReachability()) return terminal;
+            if (sectorSearch == null) {
+                sectorSearch = new PedestrianSectorSearch(geometry, start, targets, regionCache);
+                sectorSearch.notePreparedRegions(regions.keySet()); retentionBeforeSectors = retainedTopologyBytes;
+            }
+            long priorWork = sectorSearch.work();
+            try { sectorSearch.advance(Math.toIntExact(limit - work), mayContinue); }
+            finally {
+                work += sectorSearch.work() - priorWork;
+                dependencies.putAll(sectorSearch.dependencies());
+                retainedTopologyBytes = retentionBeforeSectors + sectorSearch.retainedBytes();
+            }
+            if (retainedTopologyBytes > LIGHT_TOPOLOGY_BYTES && !allowHeavy) {
+                topologyPermitNeeded = true;
+                return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
+            }
+            topologyPermitNeeded = false;
+            var prepared = sectorSearch.result();
+            if (prepared == null) return result(PedestrianRouteResult.Status.PLANNING, "SECTOR_CONNECTIVITY_IN_PROGRESS");
+            if (prepared.status() != PedestrianRouteResult.Status.FOUND) {
+                missingGeometry = prepared.missing();
+                return finish(prepared.status(), prepared.reason());
+            }
+            itinerary = prepared.itinerary(); target = prepared.target(); refinementStart = start;
+            sectorWitnessReady = initialized = reverseStarted = true;
+        }
         if (multipleTargets() && !initialized) {
             heavyRetention = true;
             if (!initializeTargets(limit)) return terminal != null ? terminal
@@ -610,7 +653,7 @@ public final class HierarchicalPedestrianSearch {
                 estimatedEdges += segment.size() - 1L;
                 if (refinement == itinerary.size()) {
                     terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work,
-                            regions.size(), "CONNECTED_REGIONAL_ESTIMATE", java.util.Optional.of(
+                            regionCount(), "CONNECTED_REGIONAL_ESTIMATE", java.util.Optional.of(
                             new PedestrianRouteEstimate(start, target, estimatedEdges)));
                     return terminal;
                 }
@@ -639,6 +682,7 @@ public final class HierarchicalPedestrianSearch {
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
     }
 
+    private int regionCount() {return sectorSearch == null ? regions.size() : sectorSearch.preparedRegions();}
     private boolean multipleTargets() { return targets.size() > 1; }
 
     /** A goal on a region's mutually traversable component is reachable from
@@ -1058,7 +1102,11 @@ public final class HierarchicalPedestrianSearch {
     /** A noncompetitive gap can be observed in the background while confirmed
      * alternatives continue. The existing bounded subscriber owns that request. */
     synchronized Optional<BlockPosition> surveyAhead() {
-        if (terminal != null || uncertainty.isEmpty() || itinerary != null || rewind != null) return Optional.empty();
+        if (terminal != null || itinerary != null || rewind != null) return Optional.empty();
+        if (sectorSearch != null) {
+            var candidate = sectorSearch.surveyAhead(); if (candidate.isPresent()) return candidate;
+        }
+        if (uncertainty.isEmpty()) return Optional.empty();
         if (frontierSuggestion.isPresent()) return frontierSuggestion;
         var next = uncertainty.peek();
         frontierSuggestion = next.gap().missing(geometry, next.reverse()).stream().min(Comparator
@@ -1095,7 +1143,7 @@ public final class HierarchicalPedestrianSearch {
             return finish(PedestrianRouteResult.Status.FOUND, reason);
         }
         terminalProof = Map.copyOf(proofDependencies(path));
-        terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, regions.size(),
+        terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, regionCount(),
                 reason, java.util.Optional.of(new PedestrianRouteEstimate(start, target, path.size() - 1L)));
         return terminal;
     }
@@ -1104,7 +1152,7 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         if (status == PedestrianRouteResult.Status.PLANNING && topologyPermitNeeded && !currentHeavyPermit) reason = "PLANNING_HEAVY_CAPACITY";
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
-                ? route : List.of(), work, regions.size(), reason, java.util.Optional.empty(),
+                ? route : List.of(), work, regionCount(), reason, java.util.Optional.empty(),
                 status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? missingGeometry : java.util.Set.of(),
                 status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty());
     }

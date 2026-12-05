@@ -1,0 +1,190 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+@Timeout(30)
+class PedestrianSectorConnectivityTest {
+    private static PedestrianRouteGeometry floor(PedestrianGeometryRevision revision, boolean wall) {
+        return new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,256,128);}
+            public SurfaceAnchor supportAt(int x,int z) {return SurfaceAnchor.at(x,63,z);}
+            public OptionalInt uniformSupport(WorldBounds area) {return wall && area.minX()<=64 && area.maxXExclusive()>64 ? OptionalInt.empty():OptionalInt.of(63);}
+            public boolean blocked(SurfaceAnchor at) {return wall && at.x()==64;}
+        };
+    }
+    private static PedestrianSectorSearch.Result finish(PedestrianSectorSearch search) throws Exception {
+        for(int n=0;n<200_000;n++) {
+            try {assertTrue(search.advance(257,()->true)<=257,"shared preparation and witness work must fit the same grant");}
+            catch(io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease.Pending pending) {pending.readiness().get(5,TimeUnit.SECONDS);}
+            if(search.result()!=null)return search.result();
+        }
+        fail("eligible upper search must finish");return null;
+    }
+    private static void validate(PedestrianRouteGeometry geometry,SurfaceAnchor from,SurfaceAnchor to,PedestrianRegionCache cache) {
+        var search=new HierarchicalPedestrianSearch(geometry,from,to,cache);
+        PedestrianRouteResult result=null;
+        for(int n=0;n<100_000;n++) {result=search.advance(1024);if(result.status()!=PedestrianRouteResult.Status.PLANNING)break;}
+        assertEquals(PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
+        assertEquals(from,result.route().getFirst());assertEquals(to,result.route().getLast());
+        for(int n=1;n<result.route().size();n++)assertTrue(geometry.canTraverse(result.route().get(n-1),result.route().get(n)));
+    }
+    @Test void concurrentOriginsShareGoalWorkAndAChangedPassageCannotBorrowItsOldWitness() throws Exception {
+        var revision=PedestrianGeometryRevision.initial();var geometry=floor(revision,false);var cache=new PedestrianRegionCache();
+        var goal=SurfaceAnchor.at(190,63,90);var first=SurfaceAnchor.at(3,63,3);var second=SurfaceAnchor.at(4,63,4);
+        var start=new CountDownLatch(1);
+        try(var workers=Executors.newFixedThreadPool(2)) {
+            var a=workers.submit(()-> {start.await();return finish(new PedestrianSectorSearch(geometry,first,List.of(goal),cache));});
+            var b=workers.submit(()-> {start.await();return finish(new PedestrianSectorSearch(geometry,second,List.of(goal),cache));});
+            start.countDown();assertEquals(PedestrianRouteResult.Status.FOUND,a.get(20,TimeUnit.SECONDS).status());
+            assertEquals(PedestrianRouteResult.Status.FOUND,b.get(20,TimeUnit.SECONDS).status());
+        }
+        assertEquals(1L,cache.sectors.goals.diagnostic().get("sectorGoalBuilds"));
+        assertTrue(cache.sectors.goals.diagnostic().get("sectorGoalHits")>0);
+        validate(geometry,first,goal,cache);validate(geometry,second,goal,cache);
+        var changed=new HashSet<PedestrianGeometryRevision.Region>();for(int z=0;z<8;z++)changed.add(new PedestrianGeometryRevision.Region(4,z));
+        var closed=floor(revision.changed(changed),true);
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,finish(new PedestrianSectorSearch(closed,first,List.of(goal),cache)).status(),
+                "a shared goal suffix cannot cross the passage after its local facts changed");
+    }
+    @Test void anIndividualOriginCannotReconnectTheTwoSidesOfItsBaseComponent() throws Exception {
+        var origin=SurfaceAnchor.at(8,63,8);var east=origin.offset(1,0,0);var west=origin.offset(-1,0,0);
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var base=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,32,16);}
+            public SurfaceAnchor supportAt(int x,int z) {var at=SurfaceAnchor.at(x,63,z);return Set.of(origin,east,west).contains(at)?at:null;}
+            public boolean supportColumnKnown(int x,int z) {return true;}
+            public boolean blocked(SurfaceAnchor at) {return false;}
+        };
+        assertEquals(PedestrianRouteResult.Status.FOUND,finish(new PedestrianSectorSearch(base,east,List.of(west),cache)).status());
+        var personal=revision.changed(Set.of(PedestrianGeometryRevision.Region.at(origin.support())));
+        var departure=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(personal);}
+            public PedestrianRouteGeometry sharedGeometry() {return base;}
+            public Optional<SurfaceAnchor> departureSupport() {return Optional.of(origin);}
+            public WorldBounds bounds() {return base.bounds();}
+            public SurfaceAnchor supportAt(int x,int z) {return base.supportAt(x,z);}
+            public boolean supportColumnKnown(int x,int z) {return true;}
+            public boolean blocked(SurfaceAnchor at) {return false;}
+            public boolean canTraverse(SurfaceAnchor from,SurfaceAnchor to) {return !to.equals(origin) && (from.equals(origin)?to.equals(east):base.canTraverse(from,to));}
+        };
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,finish(new PedestrianSectorSearch(departure,origin,List.of(west),cache)).status());
+        assertEquals(PedestrianRouteResult.Status.FOUND,finish(new PedestrianSectorSearch(departure,origin,List.of(east),cache)).status());
+    }
+    @Test void aReadyAlternativeDoesNotObserveOrPrepareTheEarlierRemoteTarget() throws Exception {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,256,128);}
+            public OptionalInt uniformSupport(WorldBounds area) {if(area.minX()>=128)throw new AssertionError("unused target was prepared");return OptionalInt.of(63);}
+            public SurfaceAnchor supportAt(int x,int z) {if(x>=128)throw new AssertionError("unused target was observed");return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor point) {return false;}
+        };
+        var near=SurfaceAnchor.at(4,63,4);
+        var result=finish(new PedestrianSectorSearch(geometry,SurfaceAnchor.at(3,63,3),List.of(SurfaceAnchor.at(190,63,90),near),cache));
+        assertEquals(PedestrianRouteResult.Status.FOUND,result.status());assertEquals(near,result.target());
+    }
+    @Test void aDirectedCrossSectorGateCanBeUsedOnlyInItsOriginalDirection() throws Exception {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,128,64);}
+            public SurfaceAnchor supportAt(int x,int z) {return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor point) {return false;}
+            public boolean canTraverse(SurfaceAnchor from,SurfaceAnchor to) {
+                return !(from.x()<64&&to.x()>=64)&&PedestrianRouteGeometry.super.canTraverse(from,to);
+            }
+        };
+        var left=SurfaceAnchor.at(3,63,32);var right=SurfaceAnchor.at(100,63,32);
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,finish(new PedestrianSectorSearch(geometry,left,List.of(right),cache)).status());
+        assertEquals(PedestrianRouteResult.Status.FOUND,finish(new PedestrianSectorSearch(geometry,right,List.of(left),cache)).status());
+        validate(geometry,right,left,cache);
+    }
+    private static PedestrianSectorCache.Image image(PedestrianRouteGeometry geometry,PedestrianRegionCache cache,int x,int z) {
+        for(int n=0;n<100_000;n++) {
+            var next=cache.sectors.lookup(geometry,new PedestrianSectorCache.Sector(x,z),257,()->true);
+            assertTrue(next.work()<=257);if(next.image()!=null)return next.image();
+        }
+        throw new AssertionError("sector preparation stalled");
+    }
+    @Test void theLastUnitOfAGrantCanFinishAnEmptyReverseExpansionWithoutOverflow() {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,64,64);}
+            public OptionalInt uniformSupport(WorldBounds area) {return OptionalInt.of(63);}
+            public SurfaceAnchor supportAt(int x,int z) {return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor point) {return false;}
+        };
+        var prepared=image(geometry,cache,0,0);
+        var root=new PedestrianSectorSearch.Vertex(prepared.key,prepared.area(new PedestrianItineraryCache.Node(new PedestrianRegion.Tile(0,0),0)));
+        var field=cache.sectors.goals.acquire(geometry,Set.of(root),Map.of(prepared.key.sector(),prepared));
+        assertTrue(field.lease.tryAcquire());
+        try {
+            assertEquals(1,field.advance(1,()->true,(sector,budget,go,spent)->{throw new AssertionError("closed area has no incoming sector");}));
+            assertFalse(field.complete());
+            assertEquals(1,field.advance(1,()->true,(sector,budget,go,spent)->{throw new AssertionError("closed area has no incoming sector");}));
+            assertTrue(field.complete());
+        } finally {field.lease.release();}
+    }
+    @Test void nestedContentionReportsTheWorkOfBothProducersAndTheirSavedProgressResumes() throws Exception {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var block=new java.util.concurrent.atomic.AtomicBoolean();var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,128,64);}
+            public OptionalInt uniformSupport(WorldBounds area) {return area.minX()==0&&area.minZ()==16?OptionalInt.empty():OptionalInt.of(63);}
+            public SurfaceAnchor supportAt(int x,int z) {
+                if(block.get()&&x==0&&z==16) {entered.countDown();try {assertTrue(release.await(5,TimeUnit.SECONDS));}catch(InterruptedException e) {Thread.currentThread().interrupt();throw new AssertionError(e);}}
+                return SurfaceAnchor.at(x,63,z);
+            }
+            public boolean blocked(SurfaceAnchor point) {return false;}
+        };
+        var prepared=image(geometry,cache,1,0);
+        var root=new PedestrianSectorSearch.Vertex(prepared.key,prepared.area(new PedestrianItineraryCache.Node(new PedestrianRegion.Tile(4,0),0)));
+        var field=cache.sectors.goals.acquire(geometry,Set.of(root),Map.of(prepared.key.sector(),prepared));
+        try(var producer=Executors.newSingleThreadExecutor()) {
+            block.set(true);
+            var pendingBuild=producer.submit(()->cache.topology(geometry,new PedestrianRegion.Tile(0,1),257,()->true));
+            assertTrue(entered.await(5,TimeUnit.SECONDS));
+            long beforeSector=cache.sectors.diagnostic().get("sectorPreparationWork");
+            long beforeGoal=cache.sectors.goals.diagnostic().get("sectorGoalWork");
+            assertTrue(field.lease.tryAcquire());
+            try {
+                var pending=assertThrows(io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease.Pending.class,
+                    ()->field.advance(257,()->true,(sector,budget,go,spent)-> {
+                        var next=cache.sectors.lookup(geometry,sector,budget,go);spent[0]+=next.work();return next.image();
+                    }));
+                long sectorWork=cache.sectors.diagnostic().get("sectorPreparationWork")-beforeSector;
+                long goalWork=cache.sectors.goals.diagnostic().get("sectorGoalWork")-beforeGoal;
+                assertTrue(sectorWork>0);assertTrue(pending.reportedWork()>sectorWork,"both the sector and goal-side prefix belong to this grant");
+                assertEquals(goalWork,pending.reportedWork());assertFalse(pending.readiness().isDone());
+                assertTrue(pending.takeWork()>0);assertEquals(0,pending.takeWork(),"a receipt is charged once while unwinding");
+            } finally {field.lease.release();release.countDown();}
+            pendingBuild.get(5,TimeUnit.SECONDS);
+        } finally {release.countDown();}
+        var result=finish(new PedestrianSectorSearch(geometry,SurfaceAnchor.at(3,63,3),List.of(SurfaceAnchor.at(100,63,32)),cache));
+        assertEquals(PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
+    }
+    @Test void buriedUncertaintyCannotInvalidateAClosedUpperGoal() throws Exception {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,400,400);}
+            public SurfaceAnchor supportAt(int x,int z) {return SurfaceAnchor.at(x,63,z);}
+            public List<SurfaceAnchor> surfacesAt(int x,int z) {return List.of(SurfaceAnchor.at(x,-20,z),supportAt(x,z));}
+            public boolean clearanceKnown(SurfaceAnchor point) {return point.y()>=0;}
+            public boolean blocked(SurfaceAnchor at) {return at.y()<0 || ((at.x()==90||at.x()==140)&&at.z()>=170&&at.z()<=230)
+                    ||((at.z()==170||at.z()==230)&&at.x()>=90&&at.x()<=140);}
+        };
+        var result=finish(new PedestrianSectorSearch(geometry,SurfaceAnchor.at(193,63,200),List.of(SurfaceAnchor.at(114,63,200)),cache));
+        assertEquals(PedestrianRouteResult.Status.NO_PATH,result.status(),result::reason);
+        assertTrue(result.missing().isEmpty());
+    }
+}

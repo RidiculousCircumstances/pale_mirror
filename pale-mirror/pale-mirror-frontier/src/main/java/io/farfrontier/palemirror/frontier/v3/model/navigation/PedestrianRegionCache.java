@@ -10,6 +10,7 @@ final class PedestrianRegionCache {
     private static final int MAX_BUILDERS = 64;
     private final java.util.concurrent.atomic.LongAdder busyLookups = new java.util.concurrent.atomic.LongAdder();
     private final PedestrianBoundaryCache boundaries = new PedestrianBoundaryCache();
+    final PedestrianSectorCache sectors = new PedestrianSectorCache(this);
     final PedestrianReachability reachability = new PedestrianReachability();
     final PedestrianRegionFrontiers frontiers = new PedestrianRegionFrontiers();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
@@ -249,11 +250,11 @@ final class PedestrianRegionCache {
         int component = region == null ? -1 : region.component(at);
         return component < 0 ? Optional.empty() : Optional.of(new Component(revision.scope(), revision.geometryScope(), region, component));
     }
-    Map<String, Long> goalFieldDiagnostic() { return goalFields.diagnostic(); }
+    Map<String, Long> goalFieldDiagnostic() { var result = new LinkedHashMap<>(goalFields.diagnostic()); result.putAll(sectors.diagnostic()); return Map.copyOf(result); }
     private synchronized Bucket<RegionalKey> regionalScope(PedestrianGeometryRevision revision) {
         if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope())) {
             var retired = scoped.keySet().iterator().next();
-            forget(scoped.remove(retired)); topologies.forget(retired); reachability.forget(retired); frontiers.forget(retired);
+            forget(scoped.remove(retired)); topologies.forget(retired); sectors.forget(retired); reachability.forget(retired); frontiers.forget(retired);
         }
         return scoped.computeIfAbsent(revision.geometryScope(), ignored -> new Bucket<>());
     }
@@ -433,6 +434,7 @@ final class PedestrianRegionCache {
                 "weakEntries", recentEvictions.size(), "reuseHints", recentDemand.size());
     }
     synchronized void clear() {
+        sectors.clear();
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;

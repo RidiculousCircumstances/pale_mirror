@@ -138,6 +138,11 @@ class PedestrianWorkerPlanningTest {
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 128); }
             public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            // Four independent levels keep this a real heavy-retention fixture
+            // after sector compression; a single floor can now remain lightweight.
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                var top = supportAt(x, z); return List.of(top, top.offset(0, -3, 0), top.offset(0, -6, 0), top.offset(0, -9, 0));
+            }
             public boolean blocked(SurfaceAnchor surface) { return surface.x() == 512 && surface.z() < 96; }
         };
         var start = SurfaceAnchor.at(1, 63, 1); var goals = new ArrayList<SurfaceAnchor>();
@@ -190,6 +195,11 @@ class PedestrianWorkerPlanningTest {
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 4096, 128); }
             public SurfaceAnchor supportAt(int x, int z) { assertTrue(workers.calculating); return SurfaceAnchor.at(x, 63 + x / 8 % 2, z); }
+            // Four independent levels keep this a real heavy-retention fixture
+            // after sector compression; a single floor can now remain lightweight.
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                var top = supportAt(x, z); return List.of(top, top.offset(0, -3, 0), top.offset(0, -6, 0), top.offset(0, -9, 0));
+            }
             public boolean blocked(SurfaceAnchor surface) { return surface.x() == 512 && surface.z() < 96; }
         };
         var islands = new PedestrianKnownRegionCoverage(Set.of(new PedestrianGeometryRevision.Region(0, 0),
