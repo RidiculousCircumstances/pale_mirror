@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.BoundedPedestrianApproach;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.TraversalCapability;
+import io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 
 import java.util.List;
 import java.util.Objects;
@@ -17,6 +19,39 @@ public final class KnownPedestrianNavigation {
             java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
     private static final java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> SOLID =
             java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID);
+
+    /** Knowledge, body admission and adjacent edges consume the same captured
+     * support. Keep their derived result together, local to this immutable view;
+     * no neighbourhood/version hashing or authority crosses to another reader. */
+    private record BodyObservation(boolean known, List<NavigationContact> contacts) { }
+    private static final class Bodies {
+        private final NavigationCollisionView source;
+        private final BoundedValueMemo<SurfaceAnchor, BodyObservation> observations = BoundedValueMemo.readMostly(8_192);
+        Bodies(NavigationCollisionView source) { this.source = source; }
+        BodyObservation at(SurfaceAnchor support) {
+            var retained = observations.getIfPresent(support);
+            return retained != null ? retained : observations.get(support, () -> observe(support));
+        }
+        private BodyObservation observe(SurfaceAnchor support) {
+            var cell = source.cell(support.support());
+            if (cell.isEmpty()) return new BodyObservation(false, List.of());
+            var value = cell.orElseThrow();
+            // The raw provider uses the ordinary centred body, with no passage
+            // operation. For a full cube, known() and contacts() ask exactly
+            // the same standing volume; evaluate it once, including UNKNOWN.
+            if (value.shape().equals(NavigationShape.FULL)) {
+                double x = support.x() + .5, y = support.y() + 1.0, z = support.z() + .5;
+                var clear = NavigationBodyGeometry.clearance(source, UnitNavigationProfile.VILLAGER, x, y, z);
+                return new BodyObservation(clear != NavigationBodyGeometry.Clearance.UNKNOWN,
+                        clear == NavigationBodyGeometry.Clearance.CLEAR && value.supportSafe()
+                                ? List.of(new NavigationContact(support, x, y, z)) : List.of());
+            }
+            // Partial/protruding/multi-height supports retain the full existing
+            // rules. In particular, known clearance does not grant a contact.
+            return new BodyObservation(NavigationBodyGeometry.known(source, support, UnitNavigationProfile.VILLAGER),
+                    NavigationBodyGeometry.contacts(source, support, UnitNavigationProfile.VILLAGER, .5, .5));
+        }
+    }
 
     /** Immutable provider columns, below body/profile and task policy. Retention
      * belongs to this captured view; a successor cannot inherit unknown facts. */
@@ -101,10 +136,6 @@ public final class KnownPedestrianNavigation {
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(int x, int y, int z) {
                 return cells == null ? read(new BlockPosition(x, y, z)) : cells.cell(x, y, z);
             }
-            @Override public PreparedVolume preparedVolume(double x0, double y0, double z0,
-                    double x1, double y1, double z1) {
-                return cells == null ? PreparedVolume.UNPREPARED : cells.preparedVolume(x0, y0, z0, x1, y1, z1);
-            }
             private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();
                 var observed = surveyed.collisionAt(position);
@@ -116,6 +147,7 @@ public final class KnownPedestrianNavigation {
             @Override public boolean detailedAt(int x, int z) { return columns.detailedAt(x, z); }
         };
         return new PedestrianRouteGeometry() {
+            private final Bodies bodies = new Bodies(collisions);
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return java.util.Optional.of(collisions); }
             @Override public Object version() { return version; }
@@ -138,8 +170,7 @@ public final class KnownPedestrianNavigation {
                 return surveyed.excluded(surface);
             }
             @Override public boolean clearBody(SurfaceAnchor surface) {
-                if (collisions.detailedAt(surface.x(), surface.z())) return !io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry
-                        .contacts(collisions, surface, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty();
+                if (collisions.detailedAt(surface.x(), surface.z())) return !bodies.at(surface).contacts().isEmpty();
                 return clearanceKnown(surface) && !hard.contains(surface.support().offset(0, 1, 0))
                         && !hard.contains(surface.support().offset(0, 2, 0)) && surfacesAt(surface.x(), surface.z()).stream()
                         .noneMatch(other -> other.y() > surface.y() && other.y() <= surface.y() + 2);
@@ -147,7 +178,7 @@ public final class KnownPedestrianNavigation {
             @Override public boolean supportAvailable(SurfaceAnchor surface) { return !surveyed.excluded(surface); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) {
                 return collisions.detailedAt(surface.x(), surface.z())
-                        ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.known(collisions, surface, UnitNavigationProfile.VILLAGER)
+                        ? bodies.at(surface).known()
                         : surveyed.clearanceKnown(surface);
             }
             @Override public java.util.Set<BlockPosition> missingGeometry(SurfaceAnchor surface) {
@@ -167,8 +198,8 @@ public final class KnownPedestrianNavigation {
                         || !supportAvailable(from) || !supportAvailable(to)) return false;
                 if (!io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contactHeightsMayJoin(
                         collisions, UnitNavigationProfile.VILLAGER, from, to)) return false;
-                for (var origin : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contacts(collisions, from, UnitNavigationProfile.VILLAGER, .5, .5))
-                    for (var target : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contacts(collisions, to, UnitNavigationProfile.VILLAGER, .5, .5))
+                for (var origin : bodies.at(from).contacts())
+                    for (var target : bodies.at(to).contacts())
                         if (io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.traversable(collisions, UnitNavigationProfile.VILLAGER, origin, target)) return true;
                 return false;
             }

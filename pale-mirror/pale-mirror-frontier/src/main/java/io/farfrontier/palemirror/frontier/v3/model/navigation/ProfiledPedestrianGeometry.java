@@ -49,9 +49,6 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         this.transitCollisions = terrain.collisions().map(source -> profile.operatesPassages() ? new NavigationCollisionView() {
             public Optional<NavigationCell> cell(BlockPosition position) { return transitCell(source.cell(position)); }
             public Optional<NavigationCell> cell(int x, int y, int z) { return transitCell(source.cell(x, y, z)); }
-            public PreparedVolume preparedVolume(double x0, double y0, double z0, double x1, double y1, double z1) {
-                return source.preparedVolume(x0, y0, z0, x1, y1, z1);
-            }
             public boolean detailedAt(int x, int z) { return source.detailedAt(x, z); }
         } : source);
         this.occupied = Objects.requireNonNull(occupied); this.version = new Version(terrain.version(), profile);
@@ -135,12 +132,6 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         NavigationCollisionView read = passageSensitive == null ? source : new NavigationCollisionView() {
             @Override public Optional<NavigationCell> cell(BlockPosition position) { return observe(source.cell(position)); }
             @Override public Optional<NavigationCell> cell(int x, int y, int z) { return observe(source.cell(x, y, z)); }
-            @Override public PreparedVolume preparedVolume(double x0, double y0, double z0,
-                    double x1, double y1, double z1) {
-                // The capability excludes passage cells. A decisive non-passage
-                // cube or an entirely ordinary clear halo is policy-invariant.
-                return source.preparedVolume(x0, y0, z0, x1, y1, z1);
-            }
             private Optional<NavigationCell> observe(Optional<NavigationCell> cell) {
                 if (cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
                     passageSensitive[0] = true;

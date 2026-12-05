@@ -247,9 +247,6 @@ public final class NavigationBodyGeometry {
         if (first.isPresent() && overlaps(first.orElseThrow(), x - half - firstX, feetY - firstY,
                 z - half - firstZ, x + half - firstX, top - firstY, z + half - firstZ))
             return Clearance.BLOCKED;
-        var prepared = view.preparedVolume(x - half, feetY, z - half, x + half, top, z + half);
-        if (prepared == NavigationCollisionView.PreparedVolume.CLEAR) return Clearance.CLEAR;
-        if (prepared == NavigationCollisionView.PreparedVolume.BLOCKED) return Clearance.BLOCKED;
         boolean unknown = false;
         // One-cell halo includes protruding collision boxes; provider bounds are explicit.
         for (int bx = floor(x - half) - 1; bx <= floor(x + half - 1e-7) + 1; bx++)
@@ -309,9 +306,6 @@ public final class NavigationBodyGeometry {
         double minX = Math.min(x0, x1) - half, maxX = Math.max(x0, x1) + half;
         double minY = Math.min(y0, y1), maxY = Math.max(y0, y1) + profile.height();
         double minZ = Math.min(z0, z1) - half, maxZ = Math.max(z0, z1) + half;
-        var prepared = view.preparedVolume(minX, minY, minZ, maxX, maxY, maxZ);
-        if (prepared != NavigationCollisionView.PreparedVolume.UNPREPARED)
-            return prepared == NavigationCollisionView.PreparedVolume.CLEAR;
         for (int x = floor(minX) - 1; x <= floor(maxX - 1e-7) + 1; x++)
             for (int z = floor(minZ) - 1; z <= floor(maxZ - 1e-7) + 1; z++)
                 for (int y = floor(minY) - 1; y <= floor(maxY - 1e-7) + 1; y++) {
