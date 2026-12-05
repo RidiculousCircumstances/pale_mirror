@@ -60,6 +60,56 @@ or an unobserved alternative goal, returns an addressed knowledge dependency,
 not a cached refusal. Cancellation discards the same search cursor; a temporary
 builder wait or a partially published expansion cannot masquerade as exhaustion.
 
+## Shared upper connectivity
+
+`PedestrianSectorCache` groups 4×4 chunks (64×64 blocks) into a reconstructible
+upper image. Existing compiled component transitions and directed seam portals
+are its input. JGraphT's existing `UnionFind` merges only mutually connected
+members; one-way connections remain directed edges. An area stores component
+and portal witnesses, not a second cell geometry. Local refinement and physical
+execution still use the ordinary component/cell path.
+
+Images use geometry scope, baseline identity, bounds and the exact 6×6 chunk halo
+facts. Individual origin restrictions and task exclusions remain part of those
+facts. A remote edit leaves an image reusable; an edit to a passage invalidates
+its image and dependent witnesses. All incoming edges to an individual's original
+origin stay forbidden, including paths that return from another sector.
+
+The upper graph is shared under the planner's existing preparation ownership.
+There is no new thread pool, actor, persistence store or movement authority.
+Any compatible reader can advance an unfinished image under an ordinary work
+grant. Both nested preparation work and witness reconstruction consume that same
+grant; contention preserves the cursor and reports already-spent work before
+suspending on the existing readiness signal.
+
+A short direct search need not construct whole cold sectors. Ready endpoint
+images are usable immediately; cold promotion requires broad frontiers on both
+sides and a proven lower-bound diversion exceeding two sector widths. This
+keeps ordinary direct-corridor and early-observation progress on the first level.
+The threshold chooses preparation strategy, never rejects a route or limits
+its legal length. Interchangeable goals inspect ready alternatives first and
+rotate bounded cold preparation; one expensive contact cannot monopolize them.
+
+`PedestrianSectorGoals` shares resumable goal-side search across compatible
+origins. Each reader validates its exact fact footprint and supplies its current
+immutable geometry; the field retains images and immutable portal witness chains,
+not the provider/world. Different local policies use compatible variants or
+independent fields. A ready goal suffix joins the origin's own search and is
+refined through original directed portals. Different area identifiers alone do
+not prove disconnection. Only exhaustion without reachable unknown transitions
+publishes a closure into the existing reachability index. Unknown edges retain
+concrete observation dependencies and the existing optional survey-ahead wakeup.
+
+Bounds: 32 MiB ready images, eight resumable image builders; sixteen goal fields,
+at most four variants of one goal set, 8192 labels and 4 MiB image payload per
+field. The image allowance also accounts for images surviving cache eviction.
+Capacity exhaustion cannot become `NO_PATH`; the private forward search may
+continue. Exact dependency and ordinary per-search retention limits still apply.
+Diagnostics add sector images/builders/hits/work, shared goal fields/hits/work,
+and per-query sector/area/queue/work counts. Work units are scheduling accounting,
+not CPU time; cold preparation and reuse must be measured separately through the
+complete planner, including its existing itinerary/corridor caches.
+
 ## Reachable knowledge frontiers
 
 `PedestrianTransitionKnowledge` distinguishes an open directed hop, a known

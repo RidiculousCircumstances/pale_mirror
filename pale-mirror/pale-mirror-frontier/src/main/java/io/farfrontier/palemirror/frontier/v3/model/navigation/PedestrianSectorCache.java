@@ -140,7 +140,7 @@ final class PedestrianSectorCache {
         final Map<Node,List<Portal>> outgoing = new HashMap<>(), incoming = new HashMap<>();
         final Map<Node,List<PedestrianRegionFrontiers.Gap>> unknownOut = new HashMap<>(), unknownIn = new HashMap<>();
         final Map<Pair,Portal> representatives = new LinkedHashMap<>();
-        
+
         int phase,tileIndex,component,direction,edge,frontierDirection,portals;
         UnionFind<Node> groups; Iterator<Node> membership; Iterator<Portal> joining;
         final Map<Node,Node> leaders=new HashMap<>();

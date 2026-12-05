@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
  * reader can continue its saved expansion under the ordinary CPU grant. Entries
  * retain compact images only; the current reader supplies immutable geometry. */
 final class PedestrianSectorGoals {
-    private static final int MAX_FIELDS=16, MAX_VARIANTS=4, MAX_VERTICES=8192;
+    private static final int MAX_FIELDS=16, MAX_VARIANTS=4, MAX_VERTICES=8192, MAX_IMAGE_BYTES=4 << 20;
     record Witness(Vertex vertex,Portal portal,Witness tail) { }
     private record Key(Set<Vertex> roots) { }
     @FunctionalInterface interface Images {
@@ -49,10 +49,11 @@ final class PedestrianSectorGoals {
         private volatile List<PedestrianSectorCache.Key> proof=List.of();
         Open expanding;List<Portal> exits;int exit;
         PedestrianSectorCache.Sector focus;
-        long generation;boolean capacityLimited;
+        long generation;int imageBytes;boolean capacityLimited;
         Entry(Set<Vertex> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> available) {
             for(var root:roots) {distances.put(root,0);witnesses.put(root,new Witness(root,null,null));queue.add(new Open(root,0,0));images.put(root.key().sector(),available.get(root.key().sector()));}
-            publish();
+            imageBytes=images.values().stream().mapToInt(PedestrianSectorCache.Image::weight).sum();
+            capacityLimited=imageBytes>MAX_IMAGE_BYTES;publish();
         }
         void publish() {proof=images.values().stream().map(image->image.key).toList();}
         boolean matches(PedestrianRouteGeometry geometry) {
@@ -91,7 +92,12 @@ final class PedestrianSectorGoals {
                     var image=images.get(sector);
                     if(image==null) {
                         int[] used={0};image=loader.load(sector,budget-spent,mayContinue,used);spent+=used[0];
-                        if(image==null)break;images.put(sector,image);publish();
+                        if(image==null)break;
+                        // A live field also retains images evicted from the image
+                        // cache. Bound that independent ownership; reaching it is
+                        // no closure proof, and the private forward search proceeds.
+                        if(image.weight()>MAX_IMAGE_BYTES-imageBytes) {capacityLimited=true;break;}
+                        images.put(sector,image);imageBytes+=image.weight();publish();
                     }
                     if(spent>=budget)break;
                     spent++;exit++;var area=image.area(node);

@@ -494,7 +494,7 @@ public final class HierarchicalPedestrianSearch {
                 && regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(start))
                 && targets.stream().anyMatch(goal -> regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(goal)));
         if (compactTopology && !sectorWitnessReady && itinerary == null && rewind == null
-                && (sectorSearch != null || upperGraphsReady || forwardExpanded >= 16 && reverseExpanded >= 16 && queue.size() >= 16 && reverseQueue.size() >= 16)) {
+                && (sectorSearch != null || upperGraphsReady || broadDetour())) {
             if (sharedReachability()) return terminal;
             if (sectorSearch == null) {
                 sectorSearch = new PedestrianSectorSearch(geometry, start, targets, regionCache);
@@ -680,6 +680,17 @@ public final class HierarchicalPedestrianSearch {
         }
         if (topologyPermitNeeded && !allowHeavy) return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
+    }
+
+    /** Preparing complete sectors pays off when the first level is exploring
+     * a broad detour, not merely walking a long direct corridor. Keep ordinary
+     * frontier/observation progress until at least one sector-width diversion is
+     * unavoidable on both sides. Ready shared images need no such investment. */
+    private boolean broadDetour() {
+        if (forwardExpanded < 16 || reverseExpanded < 16 || queue.size() < 16 || reverseQueue.size() < 16) return false;
+        long direct = goalBounds.distance(start.x(), start.z());
+        long diversion = 2L * PedestrianSectorCache.SIDE * PedestrianRegion.SIDE;
+        return Math.min(queue.peek().estimate(), reverseQueue.peek().estimate()) > direct + diversion;
     }
 
     private int regionCount() {return sectorSearch == null ? regions.size() : sectorSearch.preparedRegions();}
