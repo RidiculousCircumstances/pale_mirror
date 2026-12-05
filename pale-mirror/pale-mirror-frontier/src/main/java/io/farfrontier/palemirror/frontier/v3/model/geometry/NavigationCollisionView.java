@@ -12,9 +12,15 @@ public interface NavigationCollisionView {
     default Optional<NavigationCell> cell(int x, int y, int z) {
         return cell(new BlockPosition(x, y, z));
     }
-    /** Explicit immutable derived-fact capability. Physical observations and
-     * recording/changing wrappers intentionally keep the default absence. */
-    default NavigationBodyFacts.Reader bodyFacts() { return null; }
+    /** Prepared ordinary-cell proof only; never reads missing source facts. CLEAR
+     * covers the complete one-cell shape halo, BLOCKED requires an overlapping
+     * non-passage cube. Both answers are invariant under passage operation.
+     * Physical observations and wrappers with side effects keep the fallback. */
+    enum PreparedVolume { CLEAR, BLOCKED, UNPREPARED }
+    default PreparedVolume preparedVolume(double minX, double minY, double minZ,
+                                          double maxX, double maxY, double maxZ) {
+        return PreparedVolume.UNPREPARED;
+    }
     /** Full-cube-only providers may retain their cheaper existing clearance path. */
     default boolean detailedAt(int x, int z) { return true; }
 }

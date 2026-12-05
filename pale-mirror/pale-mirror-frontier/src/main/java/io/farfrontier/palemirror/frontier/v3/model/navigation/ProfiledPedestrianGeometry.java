@@ -49,10 +49,10 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         this.transitCollisions = terrain.collisions().map(source -> profile.operatesPassages() ? new NavigationCollisionView() {
             public Optional<NavigationCell> cell(BlockPosition position) { return transitCell(source.cell(position)); }
             public Optional<NavigationCell> cell(int x, int y, int z) { return transitCell(source.cell(x, y, z)); }
-            public boolean detailedAt(int x, int z) { return source.detailedAt(x, z); }
-            public NavigationBodyFacts.Reader bodyFacts() {
-                var facts = source.bodyFacts(); return facts == null ? null : facts.operated();
+            public PreparedVolume preparedVolume(double x0, double y0, double z0, double x1, double y1, double z1) {
+                return source.preparedVolume(x0, y0, z0, x1, y1, z1);
             }
+            public boolean detailedAt(int x, int z) { return source.detailedAt(x, z); }
         } : source);
         this.occupied = Objects.requireNonNull(occupied); this.version = new Version(terrain.version(), profile);
         // Regional expansion/hash depends only on immutable terrain + explicit body
@@ -128,20 +128,6 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             }
         }
         var source = collisions().orElseThrow();
-        var facts = source.bodyFacts();
-        var shared = facts == null ? null : (transit && profile.operatesPassages() ? facts.operated() : facts).findClearance(profile, x, feetY, z);
-        if (shared != null) {
-            // No recording read ran on this hit. In particular, do not infer
-            // that the other passage policy has the same clearance.
-            synchronized (standingClearance) {
-                var prior = standingClearance.get(key);
-                if (standingClearance.size() >= MAX_VOLUME_RESULTS && prior == null)
-                    standingClearance.remove(standingClearance.keySet().iterator().next());
-                standingClearance.put(key, new StandingClearance(transit ? prior == null ? null : prior.plain() : shared,
-                        transit ? shared : prior == null ? null : prior.transit()));
-            }
-            return shared;
-        }
         // The captured body's passage capability is invariant for this whole
         // volume. A non-operator reads the raw cells directly; it must not test
         // that same capability again for every cell in the collision halo.
@@ -149,6 +135,12 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         NavigationCollisionView read = passageSensitive == null ? source : new NavigationCollisionView() {
             @Override public Optional<NavigationCell> cell(BlockPosition position) { return observe(source.cell(position)); }
             @Override public Optional<NavigationCell> cell(int x, int y, int z) { return observe(source.cell(x, y, z)); }
+            @Override public PreparedVolume preparedVolume(double x0, double y0, double z0,
+                    double x1, double y1, double z1) {
+                // The capability excludes passage cells. A decisive non-passage
+                // cube or an entirely ordinary clear halo is policy-invariant.
+                return source.preparedVolume(x0, y0, z0, x1, y1, z1);
+            }
             private Optional<NavigationCell> observe(Optional<NavigationCell> cell) {
                 if (cell.isPresent() && cell.orElseThrow().passageShape().isPresent())
                     passageSensitive[0] = true;
@@ -170,15 +162,12 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
                 standingClearance.remove(standingClearance.keySet().iterator().next());
             standingClearance.put(key, new StandingClearance(plain, operated));
         }
-        if (facts != null) (transit && profile.operatesPassages() ? facts.operated() : facts).rememberClearance(profile, x, feetY, z, answer);
         return answer;
     }
     private java.util.List<NavigationContact> contacts(SurfaceAnchor surface) {
         synchronized (contacts) { var prior = contacts.get(surface); if (prior != null) return prior; }
         var view = transitCollisions.orElseThrow();
-        var facts = view.bodyFacts();
-        var immutable = facts == null ? NavigationBodyGeometry.travelContacts(view, surface, profile, this::transitClearance)
-                : facts.travel(profile, surface, () -> NavigationBodyGeometry.travelContacts(view, surface, profile, this::transitClearance));
+        var immutable = NavigationBodyGeometry.travelContacts(view, surface, profile, this::transitClearance);
         synchronized (contacts) {
             if (contacts.size() >= MAX_VOLUME_RESULTS) contacts.remove(contacts.keySet().iterator().next());
             contacts.put(surface, immutable);
@@ -206,11 +195,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         return remembered(knownClearance, surface, () -> readClearanceKnown(surface));
     }
     private boolean readClearanceKnown(SurfaceAnchor surface) {
-        if (detailed(surface)) {
-            var view = collisions().orElseThrow(); var facts = view.bodyFacts();
-            return facts == null ? NavigationBodyGeometry.known(view, surface, profile, this::plainClearance)
-                    : facts.known(profile, surface, () -> NavigationBodyGeometry.known(view, surface, profile, this::plainClearance));
-        }
+        if (detailed(surface)) return NavigationBodyGeometry.known(collisions().orElseThrow(), surface, profile, this::plainClearance);
         int radius = profile.footprintRadius();
         for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
             var contact = SurfaceAnchor.at(surface.x() + dx, surface.y(), surface.z() + dz);

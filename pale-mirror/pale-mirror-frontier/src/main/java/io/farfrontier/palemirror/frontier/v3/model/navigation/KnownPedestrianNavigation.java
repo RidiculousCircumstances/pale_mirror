@@ -95,14 +95,15 @@ public final class KnownPedestrianNavigation {
             // inherit the previous region's verdict.
             private final SectionNavigationCells cells = regionalRevision.isPresent()
                     ? new SectionNavigationCells(this::read, regionalRevision.orElseThrow(), bootstrap.bounds()) : null;
-            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.Reader bodyFacts() {
-                return cells == null ? null : cells.bodyFacts();
-            }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
                 return cells == null ? read(position) : cells.cell(position);
             }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(int x, int y, int z) {
                 return cells == null ? read(new BlockPosition(x, y, z)) : cells.cell(x, y, z);
+            }
+            @Override public PreparedVolume preparedVolume(double x0, double y0, double z0,
+                    double x1, double y1, double z1) {
+                return cells == null ? PreparedVolume.UNPREPARED : cells.preparedVolume(x0, y0, z0, x1, y1, z1);
             }
             private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
                 if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();

@@ -1161,14 +1161,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized long workUnits() { return workUnits; }
     public synchronized long corridorCandidates() { return corridors.hits(); }
     public synchronized Map<String, Long> estimateAtlasDiagnostic() { return estimates.diagnostic(); }
-    public synchronized Map<String, Long> goalFieldDiagnostic() {
-        var result = new java.util.LinkedHashMap<>(regions.goalFieldDiagnostic());
-        var body = io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyFacts.diagnostic();
-        // Process-wide derived-fact counters, not this world's canonical work.
-        result.put("bodyFactReads", body.reads()); result.put("bodyFactHits", body.hits());
-        result.put("bodyClearanceEntries", body.clearanceEntries()); result.put("bodyKnownEntries", body.knownEntries());
-        result.put("bodyContactEntries", body.contactEntries()); return Map.copyOf(result);
-    }
+    public synchronized Map<String, Long> goalFieldDiagnostic() { return regions.goalFieldDiagnostic(); }
     public synchronized PedestrianRegionCacheDiagnostic regionCacheDiagnostic() { return regions.diagnostic(); }
     /** Observational counters include real query calls, not read-fact validation. */
     public Map<String, Long> immediateDiagnostics() {
