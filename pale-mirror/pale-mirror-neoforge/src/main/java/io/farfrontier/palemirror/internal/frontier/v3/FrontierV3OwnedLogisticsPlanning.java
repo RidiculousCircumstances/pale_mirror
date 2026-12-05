@@ -502,7 +502,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (!supported(knowledge, from)) return Optional.empty();
             var targets = pair.receiving().contacts().stream().filter(point -> supported(knowledge, point)).toList();
             if (targets.isEmpty()) return Optional.empty();
-            var route = knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ESTIMATE);
+            var route = knowledge.localPlaceRequest(input.owner().owner().subject(), from, targets, PedestrianRouteExtent.ESTIMATE);
             if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material
                     && (pickup instanceof ShipmentEndpoint.ProductionPort || receiver instanceof ShipmentEndpoint.ProductionPort)
                     && coldReceivingRoom(receiver, material.kind()).orElse(0) >= portion.orElseThrow().quantity()) {
@@ -535,7 +535,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         private Optional<PedestrianRouteRequest> approach(Worker worker, Transfer transfer) {
             var passages = ShipmentEndpointComposition.passages(geometry, transfer.pickup());
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
-            return Optional.of(knowledge.routeToAnyRequest(worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
+            return Optional.of(knowledge.localPlaceRequest(input.owner().owner().subject(), worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
         private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute) {
             if (currentNeed.unblocksWork()

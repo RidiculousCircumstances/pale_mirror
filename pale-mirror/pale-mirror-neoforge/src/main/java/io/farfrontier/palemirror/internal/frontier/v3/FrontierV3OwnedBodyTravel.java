@@ -16,7 +16,7 @@ final class FrontierV3OwnedBodyTravel {
     record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
         FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace,
         Optional<java.util.function.Predicate<SurfaceAnchor>> checkpoint, Optional<LocalNavigationEnvelope> localEnvelope,
-        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor, Optional<FrontierV3PreparedDeparture> departure) {
+        Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor, Optional<FrontierV3PreparedDeparture> departure, boolean localPlaces) {
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
             this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, List.of(), Optional.empty());
@@ -27,19 +27,22 @@ final class FrontierV3OwnedBodyTravel {
         }
         Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, LocomotionMode locomotion, ScheduledExecutionUrgency urgency,
                 FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge, List<SurfaceAnchor> routeHint, Optional<TravelPace> pace) {
-            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            this(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
         }
         Goal withCheckpoint(java.util.function.Predicate<SurfaceAnchor> policy) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope, corridor, departure);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, Optional.of(policy), localEnvelope, corridor, departure, localPlaces);
         }
         Goal within(LocalNavigationEnvelope envelope) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope), corridor, departure);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, Optional.of(envelope), corridor, departure, localPlaces);
         }
         Goal along(io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, Optional.of(path), departure);
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, Optional.of(path), departure, localPlaces);
         }
         Goal withDeparture(FrontierV3PreparedDeparture prepared) {
-            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, corridor, Optional.of(prepared));
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, corridor, Optional.of(prepared), localPlaces);
+        }
+        Goal throughLocalPlaces() {
+            return new Goal(grant, order, ticksPerEdge, locomotion, urgency, geometry, knowledge, routeHint, pace, checkpoint, localEnvelope, corridor, departure, true);
         }
         Goal {
             Objects.requireNonNull(corridor);
@@ -524,7 +527,9 @@ final class FrontierV3OwnedBodyTravel {
                         return Optional.of(new Route(selected, departure.orElseThrow(), location.navigationProfile(), "PREPARED_DEPARTURE"));
                     }
                     preparationStage = selected.routeHint().isEmpty() ? "ROUTE" : "JOIN_ROUTE_HINT";
-                    var path = selected.routeHint().isEmpty() ? knowledge.searchSegment(origin, selected.order())
+                    var path = selected.localPlaces() && vacancy.isPresent()
+                            ? knowledge.localPlaceSegment(resident.declaration().settlementId(), origin, selected.order())
+                            : selected.routeHint().isEmpty() ? knowledge.searchSegment(origin, selected.order())
                             : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
                     preparationStage = "RESULT";
                     return Optional.of(new Route(selected, path, location.navigationProfile()));

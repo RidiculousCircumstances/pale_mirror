@@ -235,7 +235,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 });
         if (job.stage() == SettlementActivityState.Stage.CLEARING || waitingAfterPickup)
             goal = goal.withCheckpoint(point -> FrontierV3MealContact.safeParking(geometry, body.location().navigationProfile(), pickup, point));
-        return Optional.of(goal);
+        return Optional.of(goal.throughLocalPlaces());
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> production(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
@@ -267,7 +267,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(grant.execution().actorId()))), authority), passages);
-        }));
+        }).throughLocalPlaces());
     }
     private static TradeJob tradeJob(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.TRADE) return null;
@@ -340,7 +340,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         }
         if (job.phase() == LogisticsJob.Phase.CLEARING)
             goal = goal.withCheckpoint(point -> ServiceClearanceRoutes.publicParkingPosition(geometry, body.location().navigationProfile(), point));
-        return Optional.of(goal);
+        return Optional.of(goal.throughLocalPlaces());
     }
     static List<KnownPedestrianRouteKnowledge.SettlementPassage> courierPassages(FrontierV3SecurityOwners.Bindings addresses,
             FrontierWorldState geometry, LogisticsJob job) {

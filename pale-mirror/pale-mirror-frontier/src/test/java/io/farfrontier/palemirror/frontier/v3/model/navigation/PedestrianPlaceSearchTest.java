@@ -1,0 +1,78 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianPlaceSearchTest {
+    private static SurfaceAnchor at(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+    private static PedestrianRouteGeometry ground(Set<SurfaceAnchor> blocked, Set<SurfaceAnchor> unknown) {
+        return new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-1000, -1000, 2000, 2000); }
+            public SurfaceAnchor supportAt(int x, int z) { return at(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return blocked.contains(point); }
+            public boolean clearanceKnown(SurfaceAnchor point) { return !unknown.contains(point); }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(PedestrianGeometryRevision.initial()); }
+        };
+    }
+    private static PedestrianRouteResult finish(HierarchicalPedestrianSearch search) {
+        for (int i = 0; i < 200_000; i++) {
+            var result = search.advance(17);
+            if (result.status() != PedestrianRouteResult.Status.PLANNING) return result;
+        }
+        throw new AssertionError("local query failed to finish within its intrinsic work bound");
+    }
+    private static HierarchicalPedestrianSearch search(PedestrianRouteGeometry terrain, Collection<SurfaceAnchor> supports,
+            SurfaceAnchor from, List<SurfaceAnchor> targets, PedestrianRouteExtent extent) {
+        var geometry = new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(supports));
+        return new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(geometry, from, targets, extent), new PedestrianRegionCache(), null, null);
+    }
+    @Test void longDeclaredStreetDoesNotCompileSurroundingWorldRegions() {
+        var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 300; x++) supports.add(at(x, 0));
+        var terrain = ground(Set.of(), Set.of());
+        var result = finish(search(terrain, supports, at(0, 0), List.of(at(300, 0)), PedestrianRouteExtent.ACTIVITY_SEGMENT));
+        assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
+        assertEquals(64, result.route().size()); assertEquals(Optional.of(at(300, 0)), result.destination());
+        assertEquals(0, result.regions());
+        KnownPedestrianNavigation.requireRoute(terrain, result.route());
+    }
+    @Test void blockedStreetRepairsLocallyAndRespectsTheMovementHorizon() {
+        var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 12; x++) supports.add(at(x, 0));
+        var terrain = ground(Set.of(at(2, 0)), Set.of());
+        var result = finish(search(terrain, supports, at(0, 0), List.of(at(12, 0)), new PedestrianRouteExtent(5)));
+        assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
+        assertEquals(5, result.route().size()); assertFalse(result.route().contains(at(2, 0)));
+        KnownPedestrianNavigation.requireRoute(terrain, result.route());
+    }
+    @Test void missingGeometryNeverBecomesAGlobalNoPathOrAnInventedStreet() {
+        var declared = List.of(at(0, 0), at(1, 0), at(2, 0));
+        var unknown = new HashSet<SurfaceAnchor>();
+        for (int x = -8; x <= 8; x++) for (int z = -8; z <= 8; z++) if (x != 0 || z != 0) unknown.add(at(x, z));
+        var result = finish(search(ground(Set.of(), unknown), declared, at(0, 0), List.of(at(2, 0)), PedestrianRouteExtent.COMPLETE));
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
+        assertFalse(result.missingGeometry().isEmpty()); assertTrue(result.route().isEmpty());
+    }
+    @Test void undeclaredConnectionExhaustsOnlyTheLocalScope() {
+        var terrain = ground(Set.of(), Set.of());
+        var result = finish(search(terrain, List.of(at(0, 0), at(100, 0)), at(0, 0), List.of(at(100, 0)), PedestrianRouteExtent.COMPLETE));
+        assertEquals(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, result.status());
+        assertEquals(0, result.regions()); assertTrue(result.route().isEmpty());
+    }
+    @Test void offStreetEndpointsAttachUsingActualDirectedGeometry() {
+        var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 40; x++) supports.add(at(x, 0));
+        var terrain = ground(Set.of(at(0, 1)), Set.of());
+        var result = finish(search(terrain, supports, at(0, 2), List.of(at(40, 2)), PedestrianRouteExtent.COMPLETE));
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(at(0, 2), result.route().getFirst()); assertEquals(at(40, 2), result.route().getLast());
+        KnownPedestrianNavigation.requireRoute(terrain, result.route());
+    }
+    @Test void zeroLengthCandidateStillRequiresAnActualSupport() {
+        var point = at(0, 0);
+        var result = finish(search(ground(Set.of(point), Set.of()), List.of(point), point, List.of(point), PedestrianRouteExtent.COMPLETE));
+        assertEquals(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, result.status());
+    }
+}

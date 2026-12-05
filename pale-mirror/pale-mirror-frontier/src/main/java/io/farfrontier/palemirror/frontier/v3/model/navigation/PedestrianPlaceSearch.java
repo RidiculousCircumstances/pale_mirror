@@ -1,0 +1,206 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import org.jgrapht.Graph;
+import org.jgrapht.graph.*;
+import org.jgrapht.traverse.ClosestFirstIterator;
+
+/** Resumable candidate-corridor search. Only the selected witness reads actual
+ * collision geometry. Failure of this scoped graph is never global NO_PATH. */
+final class PedestrianPlaceSearch {
+    private static final int ATTACH_RADIUS = 16, REPAIR_RADIUS = 8;
+    private static final long MAX_WORK = 2_000_000;
+    private PedestrianPlaceGeometry geometry;
+    private final PedestrianPlaceNetwork places;
+    private final SurfaceAnchor start;
+    private final List<SurfaceAnchor> targets;
+    private final PedestrianRouteExtent extent;
+    private final Consumer<SurfaceAnchor> observed;
+    private final DefaultDirectedWeightedGraph<SurfaceAnchor, DefaultWeightedEdge> attachments = new DefaultDirectedWeightedGraph<>(DefaultWeightedEdge.class);
+    private final Map<DefaultWeightedEdge, List<SurfaceAnchor>> attachmentPaths = new HashMap<>();
+    private final Set<SurfaceAnchor> goals = new HashSet<>(), refused = new HashSet<>();
+    private final Set<DefaultWeightedEdge> excluded = new HashSet<>();
+    private final Set<BlockPosition> missing = new LinkedHashSet<>();
+    private ClosestFirstIterator<SurfaceAnchor, DefaultWeightedEdge> search;
+    private Graph<SurfaceAnchor, DefaultWeightedEdge> graph;
+    private final ArrayList<DefaultWeightedEdge> reversed = new ArrayList<>();
+    private final ArrayList<SurfaceAnchor> witness = new ArrayList<>();
+    private SurfaceAnchor rewind, selectedTarget;
+    private int endpoint = -1, scanX, scanZ, candidateEdge, edgePoint;
+    private final ArrayList<SurfaceAnchor> nearby = new ArrayList<>();
+    private PedestrianLocalSearch probe;
+    private boolean attachmentScan, repair, reconstructing, validating;
+    private long work;
+    private PedestrianRouteResult terminal;
+    PedestrianPlaceSearch(PedestrianPlaceGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets,
+            PedestrianRouteExtent extent, Consumer<SurfaceAnchor> observed) {
+        this.geometry = geometry; places = geometry.places; this.start = start; this.targets = targets;
+        this.extent = extent; this.observed = observed;
+    }
+    void rebase(PedestrianPlaceGeometry current) {
+        geometry = current;
+        if (probe != null) probe.rebase(localGeometry(repair ? witness.getLast() : endpointSurface(), repair ? REPAIR_RADIUS : ATTACH_RADIUS));
+    }
+    int nodes() { return places.size(); }
+    String phase() { return !places.ready() ? "PLACE_DECLARATIONS" : probe != null ? "PLACE_LOCAL_PROBE"
+            : attachmentScan ? "PLACE_ATTACHMENT" : validating ? "PLACE_WITNESS" : "PLACE_GRAPH"; }
+    long work() { return work; }
+    boolean needsHeavy() { return places.ready() && places.size() > 4_096; }
+    long retainedBytes() { return 192L * (places.ready() ? places.size() : 0) + 128L * attachments.edgeSet().size(); }
+    private SurfaceAnchor endpointSurface() { return endpoint < 0 ? start : targets.get(endpoint); }
+    private PedestrianRouteGeometry localGeometry(SurfaceAnchor centre, int radius) {
+        var bounds = geometry.bounds();
+        int x = Math.max(bounds.minX(), centre.x() - radius), z = Math.max(bounds.minZ(), centre.z() - radius);
+        int maxX = Math.min(bounds.maxXExclusive(), centre.x() + radius + 1), maxZ = Math.min(bounds.maxZExclusive(), centre.z() + radius + 1);
+        return new BoundedPedestrianGeometry(geometry, new WorldBounds(x, z, maxX - x, maxZ - z));
+    }
+    PedestrianRouteResult advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
+        long limit = work + budget;
+        while (terminal == null && work < limit && mayContinue.getAsBoolean()) {
+            if (work >= MAX_WORK) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_WORK_LIMIT");
+            if (!places.ready()) {
+                work += places.advance(Math.toIntExact(limit - work), mayContinue);
+                if (places.limited()) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_DECLARATION_LIMIT");
+                if (!places.ready()) break;
+            }
+            if (needsHeavy() && !allowHeavy)
+                return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, "PLANNING_HEAVY_CAPACITY");
+            work++;
+            if (endpoint < targets.size()) {
+                if (!advanceAttachment(Math.toIntExact(limit - work), mayContinue)) break;
+                continue;
+            }
+            if (goals.isEmpty() || !graphContainsStart()) return unavailable("LOCAL_PLACE_ATTACHMENT_UNAVAILABLE");
+            if (probe != null) {
+                work += probe.advance(Math.toIntExact(limit - work), mayContinue);
+                if (!probe.finished()) break;
+                if (probe.result() != null) {
+                    var path = probe.result(); witness.addAll(path.subList(1, path.size()));
+                    // Rejoin the selected corridor after the repaired span.
+                    candidateEdge += Math.min(REPAIR_RADIUS, reversed.size() - candidateEdge);
+                    edgePoint = 0;
+                    if (!extent.estimateOnly() && witness.size() >= extent.maximumSurfaces()) return found();
+                } else {
+                    rememberMissing(probe.missingGeometry());
+                    var edge = reversed.get(reversed.size() - 1 - candidateEdge);
+                    excluded.add(edge); restart();
+                }
+                probe = null; repair = false;
+                continue;
+            }
+            if (search == null) {
+                graph = new AsGraphUnion<>(places.graph, attachments);
+                var allowed = new MaskSubgraph<>(graph, refused::contains, excluded::contains);
+                search = new ClosestFirstIterator<>(allowed, start); search.setCrossComponentTraversal(false);
+            }
+            if (reconstructing) {
+                if (rewind.equals(start)) {
+                    reconstructing = false; validating = true; witness.clear(); witness.add(start); candidateEdge = edgePoint = 0;
+                    observed.accept(start); continue;
+                }
+                var edge = search.getSpanningTreeEdge(rewind);
+                if (edge == null) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_INCOMPLETE_CANDIDATE");
+                reversed.add(edge); rewind = graph.getEdgeSource(edge);
+                if (reversed.size() >= TimedKnownRoute.MAX_SURFACES) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_CORRIDOR_LIMIT");
+                continue;
+            }
+            if (validating) {
+                if (candidateEdge == reversed.size()) return found();
+                var edge = reversed.get(reversed.size() - 1 - candidateEdge);
+                var path = attachmentPaths.get(edge);
+                var to = path == null ? graph.getEdgeTarget(edge) : path.get(edgePoint + 1);
+                var from = witness.getLast(); observed.accept(from); observed.accept(to);
+                var fact = geometry.transitionKnowledge(from, to);
+                if (fact.state() == PedestrianTransitionKnowledge.State.OPEN) {
+                    witness.add(to);
+                    if (path == null || ++edgePoint == path.size() - 1) { candidateEdge++; edgePoint = 0; }
+                    if (!extent.estimateOnly() && witness.size() == extent.maximumSurfaces()) return found();
+                } else {
+                    rememberMissing(fact.missing());
+                    // A bounded local repair can leave the authored centreline,
+                    // but still has to prove each actual directed/body edge.
+                    int ahead = Math.min(REPAIR_RADIUS, reversed.size() - candidateEdge);
+                    var rejoinEdge = reversed.get(reversed.size() - candidateEdge - ahead);
+                    var rejoin = graph.getEdgeTarget(rejoinEdge);
+                    if (edgePoint == 0 && from.manhattanDistance(rejoin) <= REPAIR_RADIUS) {
+                        repair = true;
+                        probe = new PedestrianLocalSearch(localGeometry(from, REPAIR_RADIUS), from, rejoin, observed, false, 16_384);
+                    } else {
+                        excluded.add(edge);
+                        if (geometry.clearanceKnown(to) && geometry.blocked(to)) refused.add(to);
+                        restart();
+                    }
+                }
+                continue;
+            }
+            if (!search.hasNext()) return unavailable("LOCAL_PLACE_CORRIDORS_EXHAUSTED");
+            var node = search.next();
+            if (goals.contains(node)) { selectedTarget = node; rewind = node; reconstructing = true; reversed.clear(); }
+        }
+        return terminal != null ? terminal : new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, phase());
+    }
+    private boolean graphContainsStart() { return places.graph.containsVertex(start) || attachments.containsVertex(start); }
+    private boolean advanceAttachment(int budget, BooleanSupplier mayContinue) {
+        var point = endpointSurface();
+        if (!attachmentScan && probe == null) {
+            if (places.graph.containsVertex(point)) {
+                if (endpoint >= 0) goals.add(point);
+                endpoint++; return true;
+            }
+            scanX = scanZ = -ATTACH_RADIUS; nearby.clear(); attachmentScan = true;
+        }
+        if (attachmentScan) {
+            for (var candidate : places.at(point.x() + scanX, point.z() + scanZ))
+                if (Math.abs((long) candidate.y() - point.y()) <= ATTACH_RADIUS) nearby.add(candidate);
+            if (++scanX > ATTACH_RADIUS) { scanX = -ATTACH_RADIUS; scanZ++; }
+            if (scanZ <= ATTACH_RADIUS) return true;
+            attachmentScan = false;
+            if (nearby.isEmpty()) { endpoint++; return true; }
+            probe = new PedestrianLocalSearch(localGeometry(point, ATTACH_RADIUS), point, nearby, observed, endpoint >= 0, 65_536);
+        }
+        work += probe.advance(budget, mayContinue);
+        if (!probe.finished()) return false;
+        if (probe.result() != null) {
+            var path = probe.result();
+            if (path.size() == 1) { if (endpoint >= 0) goals.add(point); }
+            else {
+                var from = path.getFirst(); var to = path.getLast(); attachments.addVertex(from); attachments.addVertex(to);
+                var edge = attachments.addEdge(from, to);
+                if (edge != null) { attachments.setEdgeWeight(edge, path.size() - 1); attachmentPaths.put(edge, path); }
+                if (endpoint >= 0) goals.add(point);
+            }
+        } else rememberMissing(probe.missingGeometry());
+        probe = null; endpoint++; return true;
+    }
+    private void restart() { search = null; reconstructing = validating = false; reversed.clear(); witness.clear(); }
+    private void rememberMissing(Set<BlockPosition> facts) {
+        for (var fact : facts) { if (missing.size() == 512) break; missing.add(fact); observed.accept(new SurfaceAnchor(fact)); }
+    }
+    private PedestrianRouteResult unavailable(String reason) {
+        return finish(missing.isEmpty() ? PedestrianRouteResult.Status.FORECAST_EXHAUSTED : PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, reason);
+    }
+    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) {
+        return terminal = new PedestrianRouteResult(status, List.of(), work, 0, reason, Optional.empty(),
+                status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? Set.copyOf(missing) : Set.of(), Optional.empty());
+    }
+    private PedestrianRouteResult found() {
+        if (witness.size() == 1) {
+            var point = witness.getFirst(); observed.accept(point);
+            if (!geometry.clearanceKnown(point)) {
+                rememberMissing(geometry.missingGeometry(point));
+                return unavailable("LOCAL_PLACE_ENDPOINT_UNKNOWN");
+            }
+            if (!geometry.knowsSupport(point) || geometry.blocked(point))
+                return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_ENDPOINT_BLOCKED");
+        }
+        if (extent.estimateOnly()) return terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, 0,
+                "VERIFIED_LOCAL_PLACE_ESTIMATE", Optional.of(new PedestrianRouteEstimate(start, selectedTarget, witness.size() - 1L)));
+        if (witness.size() > extent.maximumSurfaces()) witness.subList(extent.maximumSurfaces(), witness.size()).clear();
+        boolean arrived = targets.contains(witness.getLast());
+        return terminal = new PedestrianRouteResult(arrived ? PedestrianRouteResult.Status.FOUND : PedestrianRouteResult.Status.SEGMENT_READY,
+                List.copyOf(witness), work, 0, "VERIFIED_LOCAL_PLACE_CORRIDOR", Optional.empty(), Set.of(), Optional.of(selectedTarget));
+    }
+}

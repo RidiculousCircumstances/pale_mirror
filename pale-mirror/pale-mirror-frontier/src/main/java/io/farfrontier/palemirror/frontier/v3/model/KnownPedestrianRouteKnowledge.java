@@ -450,6 +450,23 @@ public final class KnownPedestrianRouteKnowledge {
         return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(queryGeometry(start), start, targets, extent);
     }
 
+    /** Local COLD/admission precision is explicit; physical/native callers keep
+     * using their ordinary exact geometry and confirmed handoff. */
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest localPlaceRequest(
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId settlement, SurfaceAnchor start,
+            java.util.Collection<SurfaceAnchor> targets,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent extent) {
+        var places = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlaceGeometry.in(
+                FrontierWorldStateSupport.settlement(bootstrap, settlement), queryGeometry(start));
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.toAny(places, start, targets, extent);
+    }
+    public List<SurfaceAnchor> localPlaceSegment(io.farfrontier.palemirror.frontier.v3.api.SubjectId settlement,
+            SurfaceAnchor start, MovementOrder order) {
+        var places = localPlaceRequest(settlement, start, order.legalStations(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.ACTIVITY_SEGMENT).geometry();
+        return KnownPedestrianNavigation.plannedSegment(places, start, order);
+    }
+
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory.Query query) {
         var geometry = queryGeometry(query.start());
