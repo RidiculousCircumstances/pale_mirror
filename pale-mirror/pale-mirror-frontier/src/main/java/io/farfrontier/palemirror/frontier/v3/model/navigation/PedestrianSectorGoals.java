@@ -19,7 +19,7 @@ final class PedestrianSectorGoals {
         PedestrianSectorCache.Image load(PedestrianSectorCache.Sector sector,int budget,BooleanSupplier mayContinue,int[] spent);
     }
     private final LinkedHashMap<Entry,Key> entries=new LinkedHashMap<>(16,.75f,true);
-    private final LongAdder hits=new LongAdder(),builds=new LongAdder(),work=new LongAdder();
+    private final LongAdder hits=new LongAdder(),builds=new LongAdder(),work=new LongAdder(),checks=new LongAdder(),memoHits=new LongAdder(),checkedKeys=new LongAdder();
     Entry acquire(PedestrianRouteGeometry geometry,Map<Vertex,List<SurfaceAnchor>> goals,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images) {
         var roots=new LinkedHashMap<Vertex,SurfaceAnchor>();
         goals.forEach((vertex,points)->roots.put(vertex,points.stream().min(Comparator.comparingInt(SurfaceAnchor::x)
@@ -60,9 +60,21 @@ final class PedestrianSectorGoals {
             capacityLimited=imageBytes>MAX_IMAGE_BYTES;publish();
         }
         void publish() {proof=images.values().stream().map(image->image.key).toList();}
+        private record Compatibility(java.lang.ref.WeakReference<PedestrianGeometryRevision> revision,
+                io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds,List<PedestrianSectorCache.Key> proof,boolean matches) { }
+        private volatile Compatibility compatibility;
         boolean matches(PedestrianRouteGeometry geometry) {
-            for(var key:proof)if(!PedestrianSectorCache.matches(key,geometry))return false;
-            return true;
+            checks.increment();var revision=geometry.regionalRevision().orElseThrow();var snapshot=proof;
+            var prior=compatibility;
+            if(prior!=null&&prior.revision().get()==revision&&prior.proof()==snapshot&&prior.bounds().equals(geometry.bounds())) {
+                memoHits.increment();return prior.matches();
+            }
+            boolean matches=true;
+            for(var key:snapshot) {checkedKeys.increment();if(!PedestrianSectorCache.matches(key,geometry)) {matches=false;break;}}
+            // The exact immutable revision and footprint authorize this result.
+            // Keep the revision weak: validation must not pin a world snapshot.
+            compatibility=new Compatibility(new java.lang.ref.WeakReference<>(revision),geometry.bounds(),snapshot,matches);
+            return matches;
         }
         boolean complete() {return expanding==null && queue.isEmpty() && !capacityLimited;}
         long lowerBound() {return expanding!=null?expanding.estimate():queue.isEmpty()?Long.MAX_VALUE:queue.peek().estimate();}
@@ -122,9 +134,9 @@ final class PedestrianSectorGoals {
             } finally {work.add(spent);}
         }
     }
-    synchronized void clear() {entries.clear();hits.reset();builds.reset();work.reset();}
+    synchronized void clear() {entries.clear();hits.reset();builds.reset();work.reset();checks.reset();memoHits.reset();checkedKeys.reset();}
     synchronized void forget(Object scope) {entries.keySet().removeIf(entry->entry.proof.stream().anyMatch(key->key.scope().equals(scope)));}
     synchronized Map<String,Long> diagnostic() {
-        return Map.of("sectorGoalFields",(long)entries.size(),"sectorGoalHits",hits.sum(),"sectorGoalBuilds",builds.sum(),"sectorGoalWork",work.sum());
+        return Map.of("sectorGoalFields",(long)entries.size(),"sectorGoalHits",hits.sum(),"sectorGoalBuilds",builds.sum(),"sectorGoalWork",work.sum(),"sectorValidationChecks",checks.sum(),"sectorValidationMemoHits",memoHits.sum(),"sectorValidatedKeys",checkedKeys.sum());
     }
 }

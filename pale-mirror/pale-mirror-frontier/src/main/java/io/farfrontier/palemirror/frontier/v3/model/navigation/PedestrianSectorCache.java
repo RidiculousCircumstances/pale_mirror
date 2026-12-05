@@ -15,7 +15,7 @@ import java.util.function.BooleanSupplier;
 final class PedestrianSectorCache {
     static final int SIDE = 4;
     private static final int MAX_BUILDERS = 8, MAX_COMPONENTS = 16_384, MAX_PORTALS = 65_536;
-    private static final int MAX_BYTES = 32 << 20;
+    private static final int MAX_BYTES = 32 << 20, MAX_RECENT_IMAGES = 4096;
     record Sector(int x, int z) implements Comparable<Sector> {
         static Sector at(PedestrianRegion.Tile tile) { return new Sector(Math.floorDiv(tile.x(), SIDE), Math.floorDiv(tile.z(), SIDE)); }
         boolean contains(PedestrianRegion.Tile tile) { return equals(at(tile)); }
@@ -72,11 +72,29 @@ final class PedestrianSectorCache {
     }
     final PedestrianSectorGoals goals=new PedestrianSectorGoals();
     private final PedestrianRegionCache regions;
-    private final Cache<Key,Image> ready = CacheBuilder.newBuilder().maximumWeight(MAX_BYTES)
-            .weigher((Key key,Image image) -> Math.max(8192,image.weight())).build();
+    private record Slot(Object scope,Object baseline,WorldBounds bounds,Sector sector) {
+        Slot(Key key) {this(key.scope(),key.baseline(),key.bounds(),key.sector());}
+    }
+    private final java.util.concurrent.atomic.LongAdder evictions=new java.util.concurrent.atomic.LongAdder();
+    private final Cache<Key,Image> ready;
+    // Exact weak directory reuses images still owned by active searches/fields
+    // after strong-cache pressure, without increasing strong graph retention.
+    private final Cache<Key,Image> liveImages=CacheBuilder.newBuilder().maximumSize(MAX_RECENT_IMAGES).weakValues().build();
+    // Bounded approximate miss classification only; retain no retired fact payload.
+    private final Cache<Slot,Integer> lastKeys=CacheBuilder.newBuilder().maximumSize(MAX_RECENT_IMAGES).build();
     private final LinkedHashMap<Key,Entry> building = new LinkedHashMap<>();
-    private long hits, builds, work, busy, limited;
-    PedestrianSectorCache(PedestrianRegionCache regions) { this.regions = regions; }
+    private final int maximumBytes;
+    private long hits, builds, work, busy, limited, weakHits, changedVersions, repeatedBuilds, firstBuilds;
+    PedestrianSectorCache(PedestrianRegionCache regions) {this(regions,MAX_BYTES);}
+    PedestrianSectorCache(PedestrianRegionCache regions,int maximumBytes) {
+        if(maximumBytes<1)throw new IllegalArgumentException("positive sector image allowance required");
+        this.regions=regions;this.maximumBytes=maximumBytes;
+        ready=CacheBuilder.newBuilder().maximumWeight(maximumBytes)
+                .weigher((Key key,Image image)->Math.max(8192,image.weight()))
+                .removalListener((com.google.common.cache.RemovalNotification<Key,Image> removal)-> {
+                    if(removal.getCause()==com.google.common.cache.RemovalCause.SIZE)evictions.increment();
+                }).build();
+    }
     static Key key(PedestrianRouteGeometry geometry, Sector sector) {
         var revision = geometry.regionalRevision().orElseThrow(); var facts = new ArrayList<Object>((SIDE+2)*(SIDE+2));
         for (int x = -1; x <= SIDE; x++) for (int z = -1; z <= SIDE; z++)
@@ -97,10 +115,17 @@ final class PedestrianSectorCache {
         synchronized(this) {
             var image = ready.getIfPresent(key);
             if(image != null) { hits++; return new Lookup(image,1,false); }
+            image=liveImages.getIfPresent(key);
+            if(image!=null) {weakHits++;ready.put(key,image);return new Lookup(image,1,false);}
             entry = building.get(key); producer = key; helping = false;
             if(entry == null) {
                 if(building.size() >= MAX_BUILDERS) { var first = building.firstEntry(); producer = first.getKey(); entry = first.getValue(); helping = true; }
-                else { entry = new Entry(new Build(key,geometry)); building.put(key,entry); builds++; }
+                else {
+                    var previous=lastKeys.getIfPresent(new Slot(key));
+                    if(previous==null)firstBuilds++;else if(previous==key.hashCode())repeatedBuilds++;else changedVersions++;
+                    lastKeys.put(new Slot(key),key.hashCode());
+                    entry = new Entry(new Build(key,geometry)); building.put(key,entry); builds++;
+                }
             }
         }
         Lookup result;
@@ -109,12 +134,14 @@ final class PedestrianSectorCache {
         synchronized(this) {
             work += result.work();
             if((result.image()!=null || result.limited()) && building.remove(producer,entry)) {
-                if(result.image()!=null) ready.put(producer,result.image()); else limited++;
+                if(result.image()!=null) {liveImages.put(producer,result.image());ready.put(producer,result.image());} else limited++;
             }
         }
         return helping ? new Lookup(null,result.work(),false) : result;
     }
-    Image peek(PedestrianRouteGeometry geometry,Sector sector) {return ready.getIfPresent(key(geometry,sector));}
+    Image peek(PedestrianRouteGeometry geometry,Sector sector) {
+        var key=key(geometry,sector);var image=ready.getIfPresent(key);return image!=null?image:liveImages.getIfPresent(key);
+    }
     boolean completed(PedestrianRouteGeometry geometry,PedestrianRegion.Tile tile) {return peek(geometry,Sector.at(tile))!=null;}
     private final class Entry {
         final SharedPreparationLease lease = new SharedPreparationLease();
@@ -249,12 +276,15 @@ final class PedestrianSectorCache {
     synchronized void forget(Object scope) {
         goals.forget(scope);
         ready.asMap().keySet().removeIf(key->key.scope().equals(scope));building.keySet().removeIf(key->key.scope().equals(scope));
+        liveImages.asMap().keySet().removeIf(key->key.scope().equals(scope));lastKeys.asMap().keySet().removeIf(key->key.scope().equals(scope));
     }
-    synchronized void clear() {goals.clear();ready.invalidateAll();building.clear();hits=builds=work=busy=limited=0;}
+    synchronized void clear() {goals.clear();ready.invalidateAll();liveImages.invalidateAll();lastKeys.invalidateAll();building.clear();evictions.reset();hits=builds=work=busy=limited=weakHits=changedVersions=repeatedBuilds=firstBuilds=0;}
     synchronized Map<String,Long> diagnostic() {
         var result=new LinkedHashMap<String,Long>(goals.diagnostic());
         result.putAll(Map.of("sectorEntries",ready.size(),"sectorBuilders",(long)building.size(),"sectorHits",hits,"sectorBuilds",builds,
-                "sectorPreparationWork",work,"sectorBusy",busy,"sectorLimited",limited,"sectorMaximumBytes",(long)MAX_BYTES));
+                "sectorPreparationWork",work,"sectorBusy",busy,"sectorLimited",limited,"sectorMaximumBytes",(long)maximumBytes));
+        result.putAll(Map.of("sectorEvictions",evictions.sum(),"sectorWeakHits",weakHits,"sectorChangedVersionBuilds",changedVersions,
+                "sectorRepeatedBuilds",repeatedBuilds,"sectorFirstBuilds",firstBuilds,"sectorWeakEntries",liveImages.size()));
         return Map.copyOf(result);
     }
 }

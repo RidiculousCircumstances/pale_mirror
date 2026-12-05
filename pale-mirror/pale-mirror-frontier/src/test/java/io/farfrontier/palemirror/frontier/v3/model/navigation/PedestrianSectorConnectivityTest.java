@@ -34,6 +34,43 @@ class PedestrianSectorConnectivityTest {
         assertEquals(from,result.route().getFirst());assertEquals(to,result.route().getLast());
         for(int n=1;n<result.route().size();n++)assertTrue(geometry.canTraverse(result.route().get(n-1),result.route().get(n)));
     }
+    @Test void aLiveImageSurvivesStrongEvictionButCannotSurviveScopeRetirement() {
+        var revision=PedestrianGeometryRevision.initial();var geometry=floor(revision,false);
+        var cache=new PedestrianSectorCache(new PedestrianRegionCache(),8192);
+        PedestrianSectorCache.Image held=null;
+        for(int turn=0;turn<10_000&&held==null;turn++)held=cache.lookup(geometry,new PedestrianSectorCache.Sector(0,0),257,()->true).image();
+        assertNotNull(held);assertTrue(cache.diagnostic().get("sectorEvictions")>0,"fixture must exceed the strong image allowance");
+        long builds=cache.diagnostic().get("sectorBuilds");
+        var reused=cache.lookup(geometry,new PedestrianSectorCache.Sector(0,0),1,()->true);
+        assertSame(held,reused.image(),"an active search's immutable image must not be built again after eviction");
+        assertEquals(builds,cache.diagnostic().get("sectorBuilds"));
+        var changed=floor(revision.changed(Set.of(new PedestrianGeometryRevision.Region(4,0))),true);
+        assertNotSame(held,cache.lookup(changed,new PedestrianSectorCache.Sector(0,0),1,()->true).image(),"changed halo cannot reuse the old live image");
+        cache.forget(revision.geometryScope());
+        assertNull(cache.lookup(geometry,new PedestrianSectorCache.Sector(0,0),1,()->true).image(),"a retired scope cannot resurrect even a still-live image");
+    }
+    @Test void aMemoizedValidationMustObserveBothChangedFactsAndAGrowingSharedProof() {
+        var revision=PedestrianGeometryRevision.initial();var cache=new PedestrianRegionCache();var geometry=floor(revision,false);
+        var original=image(geometry,cache,0,0);var node=original.area(new PedestrianItineraryCache.Node(new PedestrianRegion.Tile(0,0),0));
+        var root=new PedestrianSectorSearch.Vertex(original.key,node);
+        var field=cache.sectors.goals.acquire(geometry,Map.of(root,List.of(SurfaceAnchor.at(3,63,3))),Map.of(original.key.sector(),original));
+        assertTrue(field.matches(geometry));assertTrue(field.matches(geometry));
+        // Far changes are compatible before the shared calculation reads them.
+        var changed=floor(revision.changed(Set.of(new PedestrianGeometryRevision.Region(12,0))),false);
+        assertTrue(field.matches(changed));assertTrue(field.matches(changed));
+        assertTrue(field.lease.tryAcquire());
+        try {
+            for(int turn=0;turn<10_000&&!field.images.containsKey(new PedestrianSectorCache.Sector(3,0));turn++)
+                field.advance(257,()->true,(sector,budget,go,spent)-> {
+                    var next=cache.sectors.lookup(geometry,sector,budget,go);spent[0]+=next.work();return next.image();
+                });
+            assertTrue(field.images.containsKey(new PedestrianSectorCache.Sector(3,0)),"the ordinary shared producer must extend its observed footprint");
+        }finally {field.lease.release();}
+        assertFalse(field.matches(changed),"growing the proof must revoke the cached positive validation of this same revision");
+        assertTrue(field.matches(geometry),"the original exact snapshot still validates");
+        var local=floor(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0,0))),false);
+        assertFalse(field.matches(local),"a new local fact cannot borrow the unchanged-snapshot shortcut");
+    }
     @Test void concurrentOriginsShareGoalWorkAndAChangedPassageCannotBorrowItsOldWitness() throws Exception {
         var revision=PedestrianGeometryRevision.initial();var geometry=floor(revision,false);var cache=new PedestrianRegionCache();
         var goal=SurfaceAnchor.at(190,63,90);var first=SurfaceAnchor.at(3,63,3);var second=SurfaceAnchor.at(4,63,4);
