@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 import io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianSectorSearch.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianItineraryCache.Portal;
 import java.util.*;
@@ -12,15 +13,18 @@ import java.util.function.BooleanSupplier;
  * retain compact images only; the current reader supplies immutable geometry. */
 final class PedestrianSectorGoals {
     private static final int MAX_FIELDS=16, MAX_VARIANTS=4, MAX_VERTICES=8192, MAX_IMAGE_BYTES=4 << 20;
-    record Witness(Vertex vertex,Portal portal,Witness tail) { }
-    private record Key(Set<Vertex> roots) { }
+    record Witness(Vertex vertex,Portal portal,Witness tail,SurfaceAnchor anchor) { }
+    private record Key(Map<Vertex,SurfaceAnchor> roots) { }
     @FunctionalInterface interface Images {
         PedestrianSectorCache.Image load(PedestrianSectorCache.Sector sector,int budget,BooleanSupplier mayContinue,int[] spent);
     }
     private final LinkedHashMap<Entry,Key> entries=new LinkedHashMap<>(16,.75f,true);
     private final LongAdder hits=new LongAdder(),builds=new LongAdder(),work=new LongAdder();
-    Entry acquire(PedestrianRouteGeometry geometry,Set<Vertex> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images) {
-        var key=new Key(Set.copyOf(roots));List<Entry> candidates;
+    Entry acquire(PedestrianRouteGeometry geometry,Map<Vertex,List<SurfaceAnchor>> goals,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images) {
+        var roots=new LinkedHashMap<Vertex,SurfaceAnchor>();
+        goals.forEach((vertex,points)->roots.put(vertex,points.stream().min(Comparator.comparingInt(SurfaceAnchor::x)
+                .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).orElseThrow()));
+        var key=new Key(Map.copyOf(roots));List<Entry> candidates;
         synchronized(this) {candidates=entries.entrySet().stream().filter(row->row.getValue().equals(key)).map(Map.Entry::getKey).toList();}
         for(var candidate:candidates)if(candidate.matches(geometry)) {
             synchronized(this) {if(entries.containsKey(candidate)) {entries.get(candidate);hits.increment();return candidate;}}
@@ -50,8 +54,8 @@ final class PedestrianSectorGoals {
         Open expanding;List<Portal> exits;int exit;
         PedestrianSectorCache.Sector focus;
         long generation;int imageBytes;boolean capacityLimited;
-        Entry(Set<Vertex> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> available) {
-            for(var root:roots) {distances.put(root,0);witnesses.put(root,new Witness(root,null,null));queue.add(new Open(root,0,0));images.put(root.key().sector(),available.get(root.key().sector()));}
+        Entry(Map<Vertex,SurfaceAnchor> roots,Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> available) {
+            roots.forEach((root,anchor)-> {distances.put(root,0);witnesses.put(root,new Witness(root,null,null,anchor));queue.add(new Open(root,0,0));images.put(root.key().sector(),available.get(root.key().sector()));});
             imageBytes=images.values().stream().mapToInt(PedestrianSectorCache.Image::weight).sum();
             capacityLimited=imageBytes>MAX_IMAGE_BYTES;publish();
         }
@@ -63,7 +67,9 @@ final class PedestrianSectorGoals {
         boolean complete() {return expanding==null && queue.isEmpty() && !capacityLimited;}
         long lowerBound() {return expanding!=null?expanding.estimate():queue.isEmpty()?Long.MAX_VALUE:queue.peek().estimate();}
         private Open guided(Vertex vertex,int distance) {
-            var at=vertex.key().sector();long h=focus==null?0:Math.abs((long)at.x()-focus.x())+Math.abs((long)at.z()-focus.z());
+            var anchor=witnesses.get(vertex).anchor();long side=PedestrianSectorCache.SIDE*PedestrianRegion.SIDE;
+            long h=focus==null?0:Math.max(0,Math.max(focus.x()*side-anchor.x(),anchor.x()-(focus.x()+1)*side+1))
+                    +Math.max(0,Math.max(focus.z()*side-anchor.z(),anchor.z()-(focus.z()+1)*side+1));
             return new Open(vertex,distance,distance+h);
         }
         int focus(PedestrianSectorCache.Sector origin,int budget) {
@@ -102,10 +108,11 @@ final class PedestrianSectorGoals {
                     if(spent>=budget)break;
                     spent++;exit++;var area=image.area(node);
                     if(area==null)throw new IllegalStateException("shared upper search lost a prepared component");
-                    var vertex=new Vertex(image.key,area);int distance=expanding.distance()+1;
+                    var vertex=new Vertex(image.key,area);
+                    int distance=Math.toIntExact(expanding.distance()+1L+portal.entrance().manhattanDistance(witnesses.get(expanding.vertex()).anchor()));
                     if(distances.getOrDefault(vertex,Integer.MAX_VALUE)>distance) {
                         if(!distances.containsKey(vertex)&&distances.size()>=MAX_VERTICES) {capacityLimited=true;continue;}
-                        distances.put(vertex,distance);witnesses.put(vertex,new Witness(vertex,portal,witnesses.get(expanding.vertex())));
+                        distances.put(vertex,distance);witnesses.put(vertex,new Witness(vertex,portal,witnesses.get(expanding.vertex()),portal.exit()));
                         queue.add(guided(vertex,distance));generation++;
                     }
                 }

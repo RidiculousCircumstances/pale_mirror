@@ -95,7 +95,11 @@ origins. Each reader validates its exact fact footprint and supplies its current
 immutable geometry; the field retains images and immutable portal witness chains,
 not the provider/world. Different local policies use compatible variants or
 independent fields. A ready goal suffix joins the origin's own search and is
-refined through original directed portals. Different area identifiers alone do
+refined through original directed portals. Upper costs include block distance
+between the actual incoming and outgoing portal anchors; minimizing the number
+of area crossings alone can create a physically longer zigzag. Goal anchors are
+part of the shared field identity and immutable witness. Representative portal
+placement can still add distance; this is not an optimal-path guarantee. Different area identifiers alone do
 not prove disconnection. Only exhaustion without reachable unknown transitions
 publishes a closure into the existing reachability index. Unknown edges retain
 concrete observation dependencies and the existing optional survey-ahead wakeup.

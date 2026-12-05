@@ -51,8 +51,7 @@ final class PedestrianSectorSearch {
     private int unwindPhase,combineIndex;
     PedestrianSectorSearch(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,PedestrianRegionCache regions) {
         this.geometry=geometry;this.start=start;this.targets=List.copyOf(targets);this.regions=regions;
-        for(var target:targets) {var sector=PedestrianSectorCache.Sector.at(PedestrianRegion.Tile.at(target));
-            goalMinX=Math.min(goalMinX,sector.x());goalMaxX=Math.max(goalMaxX,sector.x());goalMinZ=Math.min(goalMinZ,sector.z());goalMaxZ=Math.max(goalMaxZ,sector.z());}
+        for(var target:targets) {goalMinX=Math.min(goalMinX,target.x());goalMaxX=Math.max(goalMaxX,target.x());goalMinZ=Math.min(goalMinZ,target.z());goalMaxZ=Math.max(goalMaxZ,target.z());}
     }
     void rebase(PedestrianRouteGeometry current) {geometry=current;}
     Map<PedestrianRegion.Tile,Object> dependencies() {return dependencies;}
@@ -93,8 +92,9 @@ final class PedestrianSectorSearch {
     }
     private long goalDistance(PedestrianSectorCache.Sector at) {
         if(goalMinX>goalMaxX)return 0;
-        return Math.max(0L,Math.max((long)goalMinX-at.x(),(long)at.x()-goalMaxX))
-                +Math.max(0L,Math.max((long)goalMinZ-at.z(),(long)at.z()-goalMaxZ));
+        long side=PedestrianSectorCache.SIDE*PedestrianRegion.SIDE;
+        return Math.max(0L,Math.max((long)goalMinX-(at.x()+1)*side+1,at.x()*side-goalMaxX))
+                +Math.max(0L,Math.max((long)goalMinZ-(at.z()+1)*side+1,at.z()*side-goalMaxZ));
     }
     private long heuristic(Vertex vertex) {return goalDistance(vertex.key().sector());}
     int advance(int budget,BooleanSupplier mayContinue) {
@@ -168,7 +168,7 @@ final class PedestrianSectorSearch {
             }
             if(shared==null) {
                 if(goals.isEmpty()) {exhausted(true);continue;}
-                shared=regions.sectors.goals.acquire(geometry,goals.keySet(),images);continue;
+                shared=regions.sectors.goals.acquire(geometry,goals,images);continue;
             }
             if(expanding==null) {
                 if(scan>=0 || reverseGeneration!=shared.generation) {
@@ -198,7 +198,9 @@ final class PedestrianSectorSearch {
             if(image==null)break;
             if(spent>=budget)break;
             spent++;exit++;var neighbour=vertex(node,image);if(result!=null)break;
-            var own=forward;int distance=expanding.distance()+1;
+            var own=forward;var entering=previous.get(expanding.vertex());
+            var anchor=entering==null?start:entering.portal().entrance();
+            int distance=Math.toIntExact(expanding.distance()+1L+anchor.manhattanDistance(portal.exit()));
             if(own.getOrDefault(neighbour,Integer.MAX_VALUE)>distance) {
                 if(!own.containsKey(neighbour))forwardOrder.add(neighbour);
                 own.put(neighbour,distance);
@@ -238,7 +240,7 @@ final class PedestrianSectorSearch {
     }
     private long unknownDistance(PedestrianRegionFrontiers.Gap gap,boolean reverse) {
         var sector=PedestrianSectorCache.Sector.at(PedestrianRegion.Tile.at(gap.candidate()));
-        if(reverse) {var at=source.key().sector();return Math.abs((long)sector.x()-at.x())+Math.abs((long)sector.z()-at.z());}
+        if(reverse)return start.manhattanDistance(gap.candidate());
         return goalDistance(sector);
     }
     private static void clean(PriorityQueue<Open> queue,Map<Vertex,Integer> distances) {
@@ -272,7 +274,7 @@ final class PedestrianSectorSearch {
         if(crossings==null) {
             if(before==null) {
                 before=new ArrayList<>();after=new ArrayList<>();combined=new ArrayList<>();rewind=meeting;
-                frozenRight=shared==null?new PedestrianSectorGoals.Witness(meeting,null,null):shared.witnesses.get(meeting);
+                frozenRight=shared==null?new PedestrianSectorGoals.Witness(meeting,null,null,goals.get(meeting).getFirst()):shared.witnesses.get(meeting);
                 // The immutable witness can be joined over many later grants
                 // without holding or copying a live shared calculation.
                 shared=null;
@@ -287,7 +289,7 @@ final class PedestrianSectorSearch {
                     else {
                         var candidates=goals.get(frozenRight.vertex());
                         if(candidates==null)throw new IllegalStateException("sector witness lost its declared goal");
-                        selectedTarget=candidates.stream().min(Comparator.comparingLong(start::manhattanDistance)).orElseThrow();
+                        selectedTarget=frozenRight.anchor();
                         unwindPhase++;combineIndex=before.size()-1;
                     }
                 } else if(unwindPhase==2) {

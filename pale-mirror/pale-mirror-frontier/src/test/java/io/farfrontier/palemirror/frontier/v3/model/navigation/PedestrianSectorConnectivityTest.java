@@ -106,6 +106,36 @@ class PedestrianSectorConnectivityTest {
         assertEquals(PedestrianRouteResult.Status.FOUND,finish(new PedestrianSectorSearch(geometry,right,List.of(left),cache)).status());
         validate(geometry,right,left,cache);
     }
+    @Test void upperConnectivityDoesNotTradePhysicalDistanceForFewerAreaHops() {
+        var revision=PedestrianGeometryRevision.initial();
+        var geometry=new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}
+            public WorldBounds bounds() {return new WorldBounds(0,0,1024,1024);}
+            public SurfaceAnchor supportAt(int x,int z) {return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor point) {return point.x()>=480&&point.x()<512&&point.z()!=900;}
+        };
+        var from=SurfaceAnchor.at(450,63,200);var to=SurfaceAnchor.at(540,63,200);
+        try(var planner=new CooperativePedestrianPlanner()) {
+            PedestrianRouteResult result=null;
+            for(var extent:List.of(PedestrianRouteExtent.ESTIMATE,PedestrianRouteExtent.COMPLETE)) {
+                var request=PedestrianRouteRequest.of(geometry,from,to,extent);
+                planner.retainDemandKeys(Set.of(PedestrianDemandKey.of(request)));
+                for(int turn=0;turn<10_000;turn++) {
+                    result=planner.query(request,PedestrianPlanningService.ORDINARY);
+                    if(result.status()!=PedestrianRouteResult.Status.PLANNING)break;
+                    planner.advance(24576);
+                }
+                assertEquals(extent.estimateOnly()?PedestrianRouteResult.Status.ESTIMATED:PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
+                // The only crossing is at z=900: analytic minimum is 90+2*700.
+                // Allow two chunk widths for representative portal placement,
+                // but not the former 196-edge zigzag caused by unit area hops.
+                long edges=extent.estimateOnly()?result.estimate().orElseThrow().estimatedEdges():result.route().size()-1;
+                assertTrue(edges<=1490+32,"upper graph must account for travel inside areas: "+edges);
+            }
+            assertEquals(from,result.route().getFirst());assertEquals(to,result.route().getLast());
+            for(int n=1;n<result.route().size();n++)assertTrue(geometry.canTraverse(result.route().get(n-1),result.route().get(n)));
+        }
+    }
     private static PedestrianSectorCache.Image image(PedestrianRouteGeometry geometry,PedestrianRegionCache cache,int x,int z) {
         for(int n=0;n<100_000;n++) {
             var next=cache.sectors.lookup(geometry,new PedestrianSectorCache.Sector(x,z),257,()->true);
@@ -124,7 +154,7 @@ class PedestrianSectorConnectivityTest {
         };
         var prepared=image(geometry,cache,0,0);
         var root=new PedestrianSectorSearch.Vertex(prepared.key,prepared.area(new PedestrianItineraryCache.Node(new PedestrianRegion.Tile(0,0),0)));
-        var field=cache.sectors.goals.acquire(geometry,Set.of(root),Map.of(prepared.key.sector(),prepared));
+        var field=cache.sectors.goals.acquire(geometry,Map.of(root,List.of(SurfaceAnchor.at(prepared.key.sector().x()*64+3,63,3))),Map.of(prepared.key.sector(),prepared));
         assertTrue(field.lease.tryAcquire());
         try {
             assertEquals(1,field.advance(1,()->true,(sector,budget,go,spent)->{throw new AssertionError("closed area has no incoming sector");}));
@@ -148,7 +178,7 @@ class PedestrianSectorConnectivityTest {
         };
         var prepared=image(geometry,cache,1,0);
         var root=new PedestrianSectorSearch.Vertex(prepared.key,prepared.area(new PedestrianItineraryCache.Node(new PedestrianRegion.Tile(4,0),0)));
-        var field=cache.sectors.goals.acquire(geometry,Set.of(root),Map.of(prepared.key.sector(),prepared));
+        var field=cache.sectors.goals.acquire(geometry,Map.of(root,List.of(SurfaceAnchor.at(prepared.key.sector().x()*64+3,63,3))),Map.of(prepared.key.sector(),prepared));
         try(var producer=Executors.newSingleThreadExecutor()) {
             block.set(true);
             var pendingBuild=producer.submit(()->cache.topology(geometry,new PedestrianRegion.Tile(0,1),257,()->true));
