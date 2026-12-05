@@ -71,6 +71,11 @@ final class FrontierV3OwnedCargo {
             this.fixedTemplate = fixedTemplate; this.geography = job.geographicTravel() ? geography : Optional.empty();
             geographicRead = new FrontierV3GeographicTravel.Read(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, job.admission().operation().producer().subject()));
         }
+        private PedestrianRouteRequest routeRequest(SurfaceAnchor from, List<SurfaceAnchor> targets) {
+            return cold && !job.geographicTravel()
+                    ? knowledge.localPlaceRequest(job.admission().operation().producer().subject(), from, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT)
+                    : knowledge.routeToAnyRequest(from, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+        }
         private Optional<SurfaceAnchor> propose(SurfaceAnchor start, List<SurfaceAnchor> targets) {
             if (geography.isEmpty() || FrontierV3GeographicTravel.localContacts(start, targets)) return Optional.empty();
             try { return Optional.of(geography.orElseThrow().estimate(FrontierV3GeographicTravel.point(start), targets, geographicRead).destination()); }
@@ -120,7 +125,7 @@ final class FrontierV3OwnedCargo {
             if (pickup == null) {
                 Optional<Optional<PedestrianRouteCandidates.Selected<ResourceStockGenesis.Source>>> selectedContact;
                 try {
-                    selectedContact = approaches.advance((origin, points) -> knowledge.routeToAnyRequest(origin, points, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                    selectedContact = approaches.advance((origin, points) -> routeRequest(origin, points),
                             origin,
                             point -> !excludedContacts.contains(point) && !disconnectedPickups.contains(point)
                                     && knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point),
@@ -136,8 +141,7 @@ final class FrontierV3OwnedCargo {
             var selected = pickup.value();
             var point = pickup.proposedContact().orElseGet(() -> pickup.route().destination().orElseThrow());
             if (job.onward().isPresent()) {
-                try { KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(point, List.of(job.onward().orElseThrow().station()),
-                        PedestrianRouteExtent.ACTIVITY_SEGMENT)); }
+                try { KnownPedestrianNavigation.approach(routeRequest(point, List.of(job.onward().orElseThrow().station()))); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
                     if (!wait.awaitable()) {
                         disconnectedPickups.add(point);

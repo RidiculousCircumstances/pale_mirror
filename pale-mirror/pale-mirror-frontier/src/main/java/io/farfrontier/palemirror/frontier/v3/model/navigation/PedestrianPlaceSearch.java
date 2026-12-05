@@ -32,7 +32,7 @@ final class PedestrianPlaceSearch {
     private int endpoint = -1, scanX, scanZ, candidateEdge, edgePoint;
     private final ArrayList<SurfaceAnchor> nearby = new ArrayList<>();
     private PedestrianLocalSearch probe;
-    private boolean attachmentScan, repair, reconstructing, validating;
+    private boolean attachmentScan, repair, reconstructing, validating, fallback, fallbackTried;
     private long work;
     private PedestrianRouteResult terminal;
     PedestrianPlaceSearch(PedestrianPlaceGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets,
@@ -42,13 +42,14 @@ final class PedestrianPlaceSearch {
     }
     void rebase(PedestrianPlaceGeometry current) {
         geometry = current;
-        if (probe != null) probe.rebase(localGeometry(repair ? witness.getLast() : endpointSurface(), repair ? REPAIR_RADIUS : ATTACH_RADIUS));
+        if (fallback) probe.rebase(new BoundedPedestrianGeometry(current, fallbackBounds));
+        else if (probe != null) probe.rebase(localGeometry(repair ? witness.getLast() : endpointSurface(), repair ? REPAIR_RADIUS : ATTACH_RADIUS));
     }
     int nodes() { return places.size(); }
     String phase() { return !places.ready() ? "PLACE_DECLARATIONS" : probe != null ? "PLACE_LOCAL_PROBE"
             : attachmentScan ? "PLACE_ATTACHMENT" : validating ? "PLACE_WITNESS" : "PLACE_GRAPH"; }
     long work() { return work; }
-    boolean needsHeavy() { return places.ready() && places.size() > 4_096; }
+    boolean needsHeavy() { return places.size() > 4_096 || fallback; }
     long retainedBytes() { return 192L * (places.ready() ? places.size() : 0) + 128L * attachments.edgeSet().size(); }
     private SurfaceAnchor endpointSurface() { return endpoint < 0 ? start : targets.get(endpoint); }
     private PedestrianRouteGeometry localGeometry(SurfaceAnchor centre, int radius) {
@@ -62,18 +63,31 @@ final class PedestrianPlaceSearch {
         while (terminal == null && work < limit && mayContinue.getAsBoolean()) {
             if (work >= MAX_WORK) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_WORK_LIMIT");
             if (!places.ready()) {
-                work += places.advance(Math.toIntExact(limit - work), mayContinue);
+                work += places.advance(Math.toIntExact(limit - work), mayContinue, allowHeavy);
                 if (places.limited()) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_DECLARATION_LIMIT");
-                if (!places.ready()) break;
+                if (!places.ready() || work >= limit || !mayContinue.getAsBoolean()) break;
             }
             if (needsHeavy() && !allowHeavy)
                 return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, "PLANNING_HEAVY_CAPACITY");
             work++;
+            if (fallback) {
+                work += probe.advance(Math.toIntExact(limit - work), mayContinue);
+                if (!probe.finished()) break;
+                if (probe.result() != null) {
+                    witness.clear(); witness.addAll(probe.result()); selectedTarget = witness.getLast(); return found();
+                }
+                rememberMissing(probe.missingGeometry());
+                if (probe.disconnected() && probe.reached().stream().noneMatch(point ->
+                        point.x() == fallbackBounds.minX() || point.z() == fallbackBounds.minZ()
+                        || point.x() == fallbackBounds.maxXExclusive() - 1 || point.z() == fallbackBounds.maxZExclusive() - 1))
+                    return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_CLOSED_LOCAL_PLACE_COMPONENT");
+                return unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED");
+            }
             if (endpoint < targets.size()) {
                 if (!advanceAttachment(Math.toIntExact(limit - work), mayContinue)) break;
                 continue;
             }
-            if (goals.isEmpty() || !graphContainsStart()) return unavailable("LOCAL_PLACE_ATTACHMENT_UNAVAILABLE");
+            if (goals.isEmpty() || !graphContainsStart()) { beginFallback(); continue; }
             if (probe != null) {
                 work += probe.advance(Math.toIntExact(limit - work), mayContinue);
                 if (!probe.finished()) break;
@@ -136,7 +150,7 @@ final class PedestrianPlaceSearch {
                 }
                 continue;
             }
-            if (!search.hasNext()) return unavailable("LOCAL_PLACE_CORRIDORS_EXHAUSTED");
+            if (!search.hasNext()) { beginFallback(); continue; }
             var node = search.next();
             if (goals.contains(node)) { selectedTarget = node; rewind = node; reconstructing = true; reversed.clear(); }
         }
@@ -174,6 +188,21 @@ final class PedestrianPlaceSearch {
             }
         } else rememberMissing(probe.missingGeometry());
         probe = null; endpoint++; return true;
+    }
+    private WorldBounds fallbackBounds;
+    private void beginFallback() {
+        if (fallbackTried) { unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED"); return; }
+        fallbackTried = fallback = true;
+        int minX = start.x(), minZ = start.z(), maxX = start.x(), maxZ = start.z();
+        for (var target : targets) {
+            minX = Math.min(minX, target.x()); minZ = Math.min(minZ, target.z());
+            maxX = Math.max(maxX, target.x()); maxZ = Math.max(maxZ, target.z());
+        }
+        var bounds = geometry.bounds();
+        minX = Math.max(bounds.minX(), minX - 16); minZ = Math.max(bounds.minZ(), minZ - 16);
+        maxX = Math.min(bounds.maxXExclusive() - 1, maxX + 16); maxZ = Math.min(bounds.maxZExclusive() - 1, maxZ + 16);
+        fallbackBounds = new WorldBounds(minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
+        probe = new PedestrianLocalSearch(new BoundedPedestrianGeometry(geometry, fallbackBounds), start, targets, observed, false, 500_000, 8_192);
     }
     private void restart() { search = null; reconstructing = validating = false; reversed.clear(); witness.clear(); }
     private void rememberMissing(Set<BlockPosition> facts) {

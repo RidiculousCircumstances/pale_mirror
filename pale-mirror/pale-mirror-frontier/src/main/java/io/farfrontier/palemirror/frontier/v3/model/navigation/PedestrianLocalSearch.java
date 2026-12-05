@@ -15,6 +15,7 @@ final class PedestrianLocalSearch {
     private final Consumer<SurfaceAnchor> observed;
     private final boolean reverseEdges;
     private final long maximumWork;
+    private final int maximumNodes;
     private long workUnits;
     private final Map<SurfaceAnchor, Integer> distances = new HashMap<>();
     private final Map<SurfaceAnchor, SurfaceAnchor> previous = new HashMap<>();
@@ -42,6 +43,12 @@ final class PedestrianLocalSearch {
     }
     PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
                           Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork) {
+        this(geometry, start, targets, observed, reverseEdges, maximumWork, MAX_NODES);
+    }
+    PedestrianLocalSearch(PedestrianRouteGeometry geometry, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
+                          Consumer<SurfaceAnchor> observed, boolean reverseEdges, long maximumWork, int maximumNodes) {
+        if (maximumNodes < 1 || maximumNodes > 32_768) throw new IllegalArgumentException("local node bound exceeded");
+        this.maximumNodes = maximumNodes;
         if (maximumWork < 1) throw new IllegalArgumentException("positive local probe work required");
         this.geometry = geometry; this.targets = Set.copyOf(targets); this.observed = observed;
         goalBounds = GoalBounds.covering(targets);
@@ -61,7 +68,7 @@ final class PedestrianLocalSearch {
             work++; workUnits++;
             if (expanding == null) {
                 if (queue.isEmpty()) { exhausted = true; finished = true; break; }
-                if (distances.size() >= MAX_NODES) { finished = true; break; }
+                if (distances.size() >= maximumNodes) { finished = true; break; }
                 var candidate = queue.remove();
                 if (candidate.distance() != distances.get(candidate.surface())) continue;
                 observed.accept(candidate.surface());
@@ -122,7 +129,7 @@ final class PedestrianLocalSearch {
             int cost = distances.get(expanding) + (reverseEdges
                     ? geometry.traversalCost(next, expanding) : geometry.traversalCost(expanding, next));
             if (cost >= distances.getOrDefault(next, Integer.MAX_VALUE)) continue;
-            if (!distances.containsKey(next) && distances.size() == MAX_NODES) { finished = true; break; }
+            if (!distances.containsKey(next) && distances.size() == maximumNodes) { finished = true; break; }
             distances.put(next, cost); previous.put(next, expanding);
             queue.add(new Candidate(next, cost, cost + goalBounds.distance(next.x(), next.z())));
         }

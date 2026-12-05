@@ -65,7 +65,7 @@ final class FrontierV3FollowingApproach {
         // Even the look-ahead belongs to an admitted courier. It starts with
         // background urgency and keeps its navigation dependency across yields.
         FrontierV3ResidentNavigation.prepareAssignedRouteRead(key.owner(), key, urgency, () -> {
-            Supplier<Advice> search = () -> inspect(admitted, knowledge.get(), next);
+            Supplier<Advice> search = () -> inspect(admitted, owner.subject(), knowledge.get(), next);
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {
             preparation = future;
@@ -77,8 +77,8 @@ final class FrontierV3FollowingApproach {
         return Result.WAITING;
     }
 
-    static PedestrianRouteRequest request(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
-        return knowledge.routeToAnyRequest(pickup, List.of(receiver), PedestrianRouteExtent.ACTIVITY_SEGMENT);
+    static PedestrianRouteRequest request(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
+        return knowledge.localPlaceRequest(home, pickup, List.of(receiver), PedestrianRouteExtent.ACTIVITY_SEGMENT);
     }
 
     static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState geometry, ShipmentEndpoint endpoint) {
@@ -93,7 +93,7 @@ final class FrontierV3FollowingApproach {
                 : KnownPedestrianRouteKnowledge.forJourney(geometry, passages)).forProfile(profile);
     }
 
-    private static Advice inspect(ActorExecutionId admitted, KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
+    private static Advice inspect(ActorExecutionId admitted, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, Endpoints endpoints) {
         try {
             var targets = endpoints.receivers();
             if (targets.size() > 1) {
@@ -102,7 +102,7 @@ final class FrontierV3FollowingApproach {
                         || knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)).toList();
                 if (targets.isEmpty()) return new Advice(Result.UNAVAILABLE, Set.of());
             }
-            var route = KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(endpoints.source(), targets,
+            var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(home, endpoints.source(), targets,
                     PedestrianRouteExtent.ACTIVITY_SEGMENT));
             var selected = route.destination().orElseThrow();
             int margin = endpoints.profile().footprintRadius() + 3;

@@ -525,7 +525,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             for (var target : targets) {
                 long distance = from.manhattanDistance(target);
                 if (distance >= best) continue;
-                var read = PedestrianRoutePlanning.peek(FrontierV3FollowingApproach.request(knowledge, from, target));
+                var read = PedestrianRoutePlanning.peek(FrontierV3FollowingApproach.request(input.owner().owner().subject(), knowledge, from, target));
                 if (read.filter(result -> !result.awaitable() && result.destination().isEmpty()).isPresent()) continue;
                 nearest = target;
                 best = distance;

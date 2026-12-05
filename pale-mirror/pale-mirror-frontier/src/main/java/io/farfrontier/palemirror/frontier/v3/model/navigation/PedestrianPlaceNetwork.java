@@ -17,7 +17,7 @@ final class PedestrianPlaceNetwork {
     static final int MAX_SUPPORTS = 32_768;
     private static final Cache<Settlement, PedestrianPlaceNetwork> READY = CacheBuilder.newBuilder().weakKeys()
             .maximumWeight(64L << 20).weigher((Settlement key, PedestrianPlaceNetwork value) -> value.weight()).build();
-    private static final Cache<Settlement, PedestrianPlaceNetwork> BUILDING = CacheBuilder.newBuilder().weakKeys().maximumSize(8).build();
+    private static final Cache<Settlement, PedestrianPlaceNetwork> BUILDING = CacheBuilder.newBuilder().weakKeys().weakValues().build();
     static PedestrianPlaceNetwork of(Settlement settlement) {
         var ready = READY.getIfPresent(settlement);
         if (ready != null) return ready;
@@ -56,12 +56,13 @@ final class PedestrianPlaceNetwork {
         graph.addVertex(support); supports.add(support);
         columns.computeIfAbsent(new TerrainColumn(support.x(), support.z()), ignored -> new ArrayList<>()).add(support);
     }
-    int advance(int budget, BooleanSupplier mayContinue) {
+    int advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         if (ready || limited) return 0;
         if (!lease.tryAcquire()) throw lease.pending();
         int spent = 0;
         try {
             while (spent < budget && !ready && !limited && mayContinue.getAsBoolean()) {
+                if (!allowHeavy && size() > 4_096) break;
                 spent++;
                 if (stage == 0) {
                     if (paving.hasNext()) { add(new SurfaceAnchor(paving.next())); continue; }

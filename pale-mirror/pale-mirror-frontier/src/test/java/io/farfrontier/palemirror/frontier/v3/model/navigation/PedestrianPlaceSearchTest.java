@@ -18,7 +18,9 @@ class PedestrianPlaceSearchTest {
     }
     private static PedestrianRouteResult finish(HierarchicalPedestrianSearch search) {
         for (int i = 0; i < 200_000; i++) {
+            long before = search.workUnits();
             var result = search.advance(17);
+            assertTrue(search.workUnits() - before <= 17, "every preparation stage must fit the same granted slice");
             if (result.status() != PedestrianRouteResult.Status.PLANNING) return result;
         }
         throw new AssertionError("local query failed to finish within its intrinsic work bound");
@@ -55,11 +57,11 @@ class PedestrianPlaceSearchTest {
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
         assertFalse(result.missingGeometry().isEmpty()); assertTrue(result.route().isEmpty());
     }
-    @Test void undeclaredConnectionExhaustsOnlyTheLocalScope() {
+    @Test void undeclaredConnectionUsesBoundedExactRepair() {
         var terrain = ground(Set.of(), Set.of());
         var result = finish(search(terrain, List.of(at(0, 0), at(100, 0)), at(0, 0), List.of(at(100, 0)), PedestrianRouteExtent.COMPLETE));
-        assertEquals(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, result.status());
-        assertEquals(0, result.regions()); assertTrue(result.route().isEmpty());
+        assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+        assertEquals(0, result.regions()); KnownPedestrianNavigation.requireRoute(terrain, result.route());
     }
     @Test void offStreetEndpointsAttachUsingActualDirectedGeometry() {
         var supports = new ArrayList<SurfaceAnchor>();
@@ -73,6 +75,6 @@ class PedestrianPlaceSearchTest {
     @Test void zeroLengthCandidateStillRequiresAnActualSupport() {
         var point = at(0, 0);
         var result = finish(search(ground(Set.of(point), Set.of()), List.of(point), point, List.of(point), PedestrianRouteExtent.COMPLETE));
-        assertEquals(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, result.status());
+        assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status());
     }
 }

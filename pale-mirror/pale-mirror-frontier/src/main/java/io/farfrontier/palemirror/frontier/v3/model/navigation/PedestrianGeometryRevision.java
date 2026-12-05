@@ -145,9 +145,16 @@ public final class PedestrianGeometryRevision {
         }
     }
     private PedestrianGeometryRevision(PedestrianGeometryRevision source, long publicationOrder) {
-        scope = source.scope; geometryScope = source.geometryScope; baseline = source.baseline;
+        this(source, source.scope, publicationOrder);
+    }
+    private PedestrianGeometryRevision(PedestrianGeometryRevision source, Object scope, long publicationOrder) {
+        this.scope = Objects.requireNonNull(scope); geometryScope = source.geometryScope; baseline = source.baseline;
         revisions = source.revisions; expansion = source.expansion; profileSeeds = source.profileSeeds;
-        hash = source.hash; this.publicationOrder = publicationOrder;
+        hash = source.scope.equals(scope) ? source.hash : null; this.publicationOrder = publicationOrder;
+    }
+    /** Change query precision without eagerly copying/materializing world facts. */
+    public PedestrianGeometryRevision inScope(Object scope) {
+        return this.scope.equals(scope) ? this : new PedestrianGeometryRevision(this, scope, publicationOrder);
     }
     /** Authoritative snapshot order is independent of the regional facts used as cache identity. */
     public PedestrianGeometryRevision publishedAt(long order) {

@@ -16,9 +16,10 @@ public final class PedestrianPlaceGeometry implements PedestrianRouteGeometry {
     }
     PedestrianPlaceGeometry(PedestrianRouteGeometry source, PedestrianPlaceNetwork places) {
         this.source = Objects.requireNonNull(source); this.places = Objects.requireNonNull(places);
-        revision = source.regionalRevision().map(value -> new PedestrianGeometryRevision(
-                new Scope(value.scope(), places), value.geometryScope(), value.baseline(), value.revisions()).publishedAt(value.publicationOrder()));
+        revision = source.regionalRevision().map(value -> value.inScope(new Scope(value.scope(), places)));
     }
+    PedestrianRouteGeometry source() { return source; }
+    @Override public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
     @Override public Object version() { return revision.<Object>map(value -> value).orElseGet(() -> new Scope(source.version(), places)); }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     @Override public PedestrianRouteGeometry sharedGeometry() { return new PedestrianPlaceGeometry(source.sharedGeometry(), places); }

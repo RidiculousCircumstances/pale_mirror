@@ -96,6 +96,8 @@ public final class HierarchicalPedestrianSearch {
     private java.util.function.BooleanSupplier mayContinue = () -> true;
     private PedestrianRegion.Refinement sharedLocal;
     private PedestrianPlaceSearch placeSearch;
+    private HierarchicalPedestrianSearch exactPlaceFallback;
+    private long placePreparationWork;
     private PedestrianLocalSearch localSearch;
     private PedestrianLocalSearch reverseLocalSearch;
     private PedestrianCorridorJoin corridorJoin;
@@ -215,7 +217,8 @@ public final class HierarchicalPedestrianSearch {
             int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound,
             int sectors, int sectorAreas, int sectorQueued, long sectorWork) { }
     synchronized Progress progress() {
-        String phase = terminal != null ? "TERMINAL:" + terminal.status()
+        String phase = terminal != null ? "TERMINAL:" + terminal.status() + (exactPlaceFallback == null ? "" : ":PLACE_REFINED")
+                : exactPlaceFallback != null ? "PLACE_REFINED:" + exactPlaceFallback.progress().phase()
                 : placeSearch != null ? placeSearch.phase()
                 : sharedLocal != null ? "LOCAL"
                 : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
@@ -238,12 +241,18 @@ public final class HierarchicalPedestrianSearch {
      * Once shared/regional state has been touched, keep the conservative full
      * reservation even if that hint later fails and its field is cleared. */
     synchronized boolean lightweightRetention() {
+        if (exactPlaceFallback != null) return exactPlaceFallback.lightweightRetention();
         if (placeSearch != null) return !placeSearch.needsHeavy();
         return compactTopology ? !detailedRetention && retainedTopologyBytes <= LIGHT_TOPOLOGY_BYTES : !heavyRetention;
     }
     synchronized boolean finished() { return terminal != null; }
     synchronized PedestrianRegionDependencies dependencies() {
         if (preparedDependencies != null) return preparedDependencies;
+        if (exactPlaceFallback != null) {
+            var child = exactPlaceFallback.dependencies(); var revision = geometry.regionalRevision();
+            return new PedestrianRegionDependencies(geometry.bounds(), revision.map(PedestrianGeometryRevision::scope).orElse(geometry),
+                    revision.map(PedestrianGeometryRevision::geometryScope).orElse(geometry), child.revisions(), child.coverage());
+        }
         return new PedestrianRegionDependencies(geometry.bounds(), geometry.regionalRevision()
                 .map(PedestrianGeometryRevision::scope).orElse(geometry), geometry.regionalRevision()
                 .map(PedestrianGeometryRevision::geometryScope).orElse(geometry), resultDependencies(),
@@ -256,6 +265,7 @@ public final class HierarchicalPedestrianSearch {
      * alternative. Pending/negative searches still depend on their full frontier.
      * Profiled regional tokens already include the body's collision halo. */
     private Map<PedestrianRegion.Tile, Object> resultDependencies() {
+        if (exactPlaceFallback != null) return exactPlaceFallback.dependencies().revisions();
         if (terminal == null) return dependencies;
         return switch (terminal.status()) {
             case FOUND, SEGMENT_READY -> {
@@ -284,6 +294,7 @@ public final class HierarchicalPedestrianSearch {
      * changes afterward. Publication need not rescan their surfaces on the owner.
      */
     synchronized void preparePublication() {
+        if (exactPlaceFallback != null) exactPlaceFallback.preparePublication();
         if (itinerary != null && itineraries != null && !itineraryPrepared) {
             var common = geometry.sharedGeometry();
             var portals = itinerary;
@@ -327,6 +338,7 @@ public final class HierarchicalPedestrianSearch {
         if (!compatible(current)) return false;
         geometry = current;
         if (placeSearch != null) placeSearch.rebase((PedestrianPlaceGeometry) current);
+        if (exactPlaceFallback != null && !exactPlaceFallback.rebase(((PedestrianPlaceGeometry) current).source())) return false;
         if (sectorSearch != null) sectorSearch.rebase(current);
         var localGeometry = new PedestrianCompiledGeometry(current, regionCache);
         if (localSearch != null) localSearch.rebase(localGeometry);
@@ -388,13 +400,32 @@ public final class HierarchicalPedestrianSearch {
         currentHeavyPermit = allowHeavy;
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
-        if (placeSearch != null) {
+        if (placeSearch != null || exactPlaceFallback != null) {
             PedestrianRouteResult answer;
-            try { answer = placeSearch.advance(budget, mayContinue, allowHeavy); }
-            finally { work = placeSearch.work(); retainedTopologyBytes = placeSearch.retainedBytes(); }
+            if (placeSearch != null) {
+                try { answer = placeSearch.advance(budget, mayContinue, allowHeavy); }
+                finally { work = placeSearch.work(); retainedTopologyBytes = placeSearch.retainedBytes(); }
+                if (answer.status() == PedestrianRouteResult.Status.FORECAST_EXHAUSTED) {
+                    // Missing semantic coverage is a precision change, never a
+                    // failed business operation or a physical no-path receipt.
+                    placePreparationWork = work;
+                    var source = ((PedestrianPlaceGeometry) geometry).source();
+                    exactPlaceFallback = new HierarchicalPedestrianSearch(
+                            PedestrianRouteRequest.toAny(source, start, targets, extent), regionCache, corridors, itineraries);
+                    placeSearch = null; dependencies.clear(); retainedTopologyBytes = 0;
+                    return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_PLACE_PRECISION_REFINEMENT");
+                }
+            } else {
+                answer = exactPlaceFallback.advance(budget, mayContinue, allowHeavy);
+                work = placePreparationWork + exactPlaceFallback.workUnits();
+                retainedTopologyBytes = exactPlaceFallback.retainedTopologyBytes;
+                preparationReadiness = exactPlaceFallback.preparationReadiness();
+                answer = new PedestrianRouteResult(answer.status(), answer.route(), work, answer.regions(),
+                        "LOCAL_PLACE_REFINED/" + answer.reason(), answer.estimate(), answer.missingGeometry(), answer.destination());
+            }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
                 terminal = answer;
-                if (answer.status() == PedestrianRouteResult.Status.ESTIMATED) terminalProof = Map.copyOf(dependencies);
+                if (answer.status() == PedestrianRouteResult.Status.ESTIMATED) terminalProof = Map.copyOf(resultDependencies());
             }
             return answer;
         }
@@ -711,7 +742,7 @@ public final class HierarchicalPedestrianSearch {
         return Math.min(queue.peek().estimate(), reverseQueue.peek().estimate()) > direct + diversion;
     }
 
-    private int regionCount() {return sectorSearch == null ? regions.size() : sectorSearch.preparedRegions();}
+    private int regionCount() {if (exactPlaceFallback != null) return exactPlaceFallback.regionCount(); return sectorSearch == null ? regions.size() : sectorSearch.preparedRegions();}
     private boolean multipleTargets() { return targets.size() > 1; }
 
     /** A goal on a region's mutually traversable component is reachable from
@@ -834,6 +865,7 @@ public final class HierarchicalPedestrianSearch {
         prepareReuse(true);
     }
     synchronized void prepareReuse(boolean allowHeavy) {
+        if (exactPlaceFallback != null) { exactPlaceFallback.prepareReuse(allowHeavy); return; }
         if (placeSearch != null || terminal != null || itinerary != null || rewind != null) return;
         if (!allowHeavy) return;
         prepareLocalReuse();
@@ -901,6 +933,7 @@ public final class HierarchicalPedestrianSearch {
     }
     /** Server publication after generation/dependency checks; never called from a worker. */
     synchronized void publishReuse() {
+        if (exactPlaceFallback != null) { exactPlaceFallback.publishReuse(); return; }
         if (!itineraryPublished && itineraries != null && itinerary != null) {
             if (!itineraryPrepared) throw new IllegalStateException("itinerary publication lacks its prepared image");
             preparedItinerary.ifPresent(itineraries::publish);
