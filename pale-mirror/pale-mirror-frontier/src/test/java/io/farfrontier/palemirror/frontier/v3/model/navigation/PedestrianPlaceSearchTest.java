@@ -9,7 +9,7 @@ class PedestrianPlaceSearchTest {
     private static SurfaceAnchor at(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
     private static PedestrianRouteGeometry ground(Set<SurfaceAnchor> blocked, Set<SurfaceAnchor> unknown) {
         return new PedestrianRouteGeometry() {
-            public WorldBounds bounds() { return new WorldBounds(-1000, -1000, 2000, 2000); }
+            public WorldBounds bounds() { return new WorldBounds(-10000, -10000, 20000, 20000); }
             public SurfaceAnchor supportAt(int x, int z) { return at(x, z); }
             public boolean blocked(SurfaceAnchor point) { return blocked.contains(point); }
             public boolean clearanceKnown(SurfaceAnchor point) { return !unknown.contains(point); }
@@ -32,11 +32,11 @@ class PedestrianPlaceSearchTest {
     }
     @Test void longDeclaredStreetDoesNotCompileSurroundingWorldRegions() {
         var supports = new ArrayList<SurfaceAnchor>();
-        for (int x = 0; x <= 300; x++) supports.add(at(x, 0));
+        for (int x = 0; x <= 1500; x++) supports.add(at(x, 0));
         var terrain = ground(Set.of(), Set.of());
-        var result = finish(search(terrain, supports, at(0, 0), List.of(at(300, 0)), PedestrianRouteExtent.ACTIVITY_SEGMENT));
+        var result = finish(search(terrain, supports, at(0, 0), List.of(at(1500, 0)), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
-        assertEquals(64, result.route().size()); assertEquals(Optional.of(at(300, 0)), result.destination());
+        assertEquals(64, result.route().size()); assertEquals(Optional.of(at(1500, 0)), result.destination());
         assertEquals(0, result.regions());
         KnownPedestrianNavigation.requireRoute(terrain, result.route());
     }
@@ -44,7 +44,10 @@ class PedestrianPlaceSearchTest {
         var supports = new ArrayList<SurfaceAnchor>();
         for (int x = 0; x <= 12; x++) supports.add(at(x, 0));
         var terrain = ground(Set.of(at(2, 0)), Set.of());
-        var result = finish(search(terrain, supports, at(0, 0), List.of(at(12, 0)), new PedestrianRouteExtent(5)));
+        var query = new PedestrianPlaceSearch(new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(supports)),
+                at(0, 0), List.of(at(12, 0)), new PedestrianRouteExtent(5), ignored -> { });
+        PedestrianRouteResult result;
+        do { result = query.advance(17, () -> true, true); } while (result.status() == PedestrianRouteResult.Status.PLANNING);
         assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status());
         assertEquals(5, result.route().size()); assertFalse(result.route().contains(at(2, 0)));
         KnownPedestrianNavigation.requireRoute(terrain, result.route());

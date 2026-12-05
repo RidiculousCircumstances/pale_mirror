@@ -11,13 +11,15 @@ import org.jgrapht.traverse.ClosestFirstIterator;
 /** Resumable candidate-corridor search. Only the selected witness reads actual
  * collision geometry. Failure of this scoped graph is never global NO_PATH. */
 final class PedestrianPlaceSearch {
+    private static final java.util.concurrent.atomic.LongAdder QUICK = new java.util.concurrent.atomic.LongAdder();
+    static void quickPath() { QUICK.increment(); }
     private static final java.util.concurrent.atomic.LongAdder REQUESTS = new java.util.concurrent.atomic.LongAdder();
     private static final java.util.concurrent.atomic.LongAdder BOUNDED = new java.util.concurrent.atomic.LongAdder();
     private static final java.util.concurrent.atomic.LongAdder EXACT = new java.util.concurrent.atomic.LongAdder();
     private static final java.util.concurrent.atomic.LongAdder CORRIDORS = new java.util.concurrent.atomic.LongAdder();
     private static final java.util.concurrent.atomic.LongAdder REPAIRED = new java.util.concurrent.atomic.LongAdder();
     static Map<String, Long> diagnostic() {
-        return Map.of("placeRequests", REQUESTS.sum(), "placeBoundedRefinements", BOUNDED.sum(),
+        return Map.of("placeQuickPaths", QUICK.sum(), "placeRequests", REQUESTS.sum(), "placeBoundedRefinements", BOUNDED.sum(),
                 "placeExactRefinements", EXACT.sum(), "placeCorridorsReady", CORRIDORS.sum(), "placeRepairsReady", REPAIRED.sum());
     }
     static void exactRefinement() { EXACT.increment(); }
