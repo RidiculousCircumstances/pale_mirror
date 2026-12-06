@@ -113,6 +113,16 @@ class NativePedestrianLocalSearchTest {
         }
     }
 
+    @Test void readyCollisionWitnessDoesNotWaitForAnUnavailableSupportCatalogue() {
+        var geometry = fixture(Map.of(), Set.of(), true,
+                (x, z) -> { throw new AssertionError("the support catalogue is unavailable while collision facts are ready"); });
+        var path = List.of(p(3, 0), p(4, 0), p(5, 0));
+        try (var query = NativePedestrianLocalSearch.witness(geometry.nativeInput().orElseThrow(), path, ignored -> {})) {
+            for (int slice = 0; !query.finished() && slice < 256; slice++) query.advance(1, () -> true);
+            assertTrue(query.finished()); assertFalse(query.refused()); assertEquals(path, query.result());
+        }
+    }
+
     @Test void CandidateWitnessNeverPublishesItsUnprovedSuffix() {
         var wall = Map.of(new BlockPosition(2, 1, 0), NavigationCell.SOLID);
         var geometry = fixture(wall, Set.of(), true);

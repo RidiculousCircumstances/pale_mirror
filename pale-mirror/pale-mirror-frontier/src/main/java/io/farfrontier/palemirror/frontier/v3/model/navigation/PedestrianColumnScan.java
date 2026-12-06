@@ -24,27 +24,20 @@ final class PedestrianColumnScan {
     boolean finished() { return limited || next == raw.size(); }
     boolean limited() { return limited; }
 
-    SurfaceAnchor take() {
-        var surface = raw.get(next++);
-        if (surface.x() != x || surface.z() != z)
-            throw new IllegalArgumentException("navigation survey returned a foreign column");
-        return surface;
-    }
-    boolean admit() {
-        if (admitted == PedestrianRegionBuild.MAX_LEVELS) { limited = true; return false; }
-        admitted++; return true;
-    }
-
     /** The caller accounts one work unit and records missing clearance before filtering. */
     SurfaceAnchor step(PedestrianRouteGeometry geometry, Consumer<SurfaceAnchor> observed) {
         return step(geometry, observed, ignored -> true);
     }
     SurfaceAnchor step(PedestrianRouteGeometry geometry, Consumer<SurfaceAnchor> observed, java.util.function.Predicate<SurfaceAnchor> relevant) {
         if (finished()) return null;
-        var surface = take();
+        var surface = raw.get(next++);
+        if (surface.x() != x || surface.z() != z)
+            throw new IllegalArgumentException("navigation survey returned a foreign column");
         if (!relevant.test(surface)) return null;
         observed.accept(surface);
         if (!geometry.bounds().contains(surface.support()) || !geometry.clearanceKnown(surface) || geometry.blocked(surface)) return null;
-        return admit() ? surface : null;
+        if (admitted == PedestrianRegionBuild.MAX_LEVELS) { limited = true; return null; }
+        admitted++;
+        return surface;
     }
 }

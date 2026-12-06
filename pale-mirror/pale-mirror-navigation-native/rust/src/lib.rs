@@ -4,12 +4,11 @@
 /// The Java adapter rejects another packet/semantic ABI before publishing work.
 #[unsafe(no_mangle)]
 pub extern "C" fn pm_nav_abi_version() -> u32 {
-    5
+    6
 }
 
 pub mod geometry;
 
-mod batch;
 mod bridge;
 mod packet;
 mod policy;
