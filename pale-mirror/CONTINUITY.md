@@ -4,7 +4,26 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Completed increment — native geometry investigation, December 6
 
-Latest user resumed navigation work after commit/push. Investigation and the useful
+Latest request: analyze current CPU and worthwhile Rust candidates. Read-only E11
+`build/cpu-native-candidates-20261206` captured90s at17:13–17:15UTC, same deployed
+2fdb/process, no players,330residents. /proc CPU7.667cores: navigation2.462,
+forecast1.724,GC1.879,server.262,JIT.443,other.896. Aligned JFR allocation counters
+58.97GiB/min; sampled navigation16.10/forecast21.58GiB/min. No server allocation
+stalls in this window. analysis.json/cpu-groups.json/hotspots.json retain methods
+and limits; do not infer matched improvement or HOT performance.
+
+Concrete priorities: HPS.advanceAvailable copies accumulated maps on continuations
+(545/3048nav samples in HashMap.putAll, several call sites); economic stock and
+repair-station scans repeat during supplier replay; group trade refresh recomputes
+terminal formation BFS. Prefer removing redundant work/indexing immutable inputs
+before porting it. Rust candidate: whole bounded frontier cursor over compact
+immutable geometry/ready component graph, one input/session, typed gaps/proof
+output; no callback per edge or reset per batch. Do not repeat rejected whole-region
+export pilot. CP-SAT already native. Read-only adviser concurred; retain current
+crew/profile/parking and negative-read dependencies. No new implementation, goal,
+deployment or push performed for this analysis. Capture finished; source clean.
+
+Earlier user resumed navigation work after commit/push. Investigation and the useful
 retained increment are tested, committed and deployed. **Whole-server CPU reduction
 is not achieved/proven.** Broad autonomous-economy goal remains paused; do not
 resume it or start a full native rewrite automatically. No new goal was created.
@@ -104,8 +123,9 @@ pm-persistent-owner-combined-20261112; images under
 /home/rd/proj/pale-mirror-work/main-freight-checkpoints-20261202.
 Unit's compatible-previous hash is ac48f21c41f84e3a026f2787450286e0df6d9bd4c9e2ee2039800dacae9ff4b4.
 
-Last substantive report17:02UTC: final deployment/health complete, targeted gains,
-whole CPU still high; no further code or long tests running. E10~422MiB, including
+Last substantive report17:21UTC: fresh CPU breakdown and concrete Java/Rust priority
+analysis complete; source/server unchanged, no further code or long tests running.
+E11~125MiB includes bounded original JFR, derived TSV and JSON. E10~422MiB, including
 frozen inputs and exact1a96 baseline JAR. Deleted422,270,119 regenerable TSV bytes;
 original bounded JFRs and summaries retained, cleanup.json gives regeneration.
 Disk177GiBfree, RAM~16GiBavailable when live; reserve64GiB/rawproofcap64GiB.
