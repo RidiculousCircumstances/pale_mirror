@@ -10,10 +10,18 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 
 /** Bounded synchronous transport on the caller's existing worker thread. */
 public final class NativeNavigationKernel {
     private static final Cleaner CLEANER = Cleaner.create();
+    private static final LongAdder EXPORT_NANOS = new LongAdder(), EXPORT_BYTES = new LongAdder(), EXPORTS = new LongAdder(), HITS = new LongAdder(), NATIVE_NANOS = new LongAdder();
+    public record Diagnostic(long exportNanos, long exportBytes, long exports, long hits, long nativeNanos) { }
+    public static Diagnostic diagnostic() { return new Diagnostic(EXPORT_NANOS.sum(), EXPORT_BYTES.sum(), EXPORTS.sum(), HITS.sum(), NATIVE_NANOS.sum()); }
+    public static void cacheHit() { HITS.increment(); }
+    public record Exported(Handle handle, int bytes) { }
+
     private static final ThreadLocal<MemorySegment> OUTPUT = ThreadLocal.withInitial(() -> Arena.ofAuto().allocate(1024 * 1024, 8));
     private final NativeNavigationLibrary library;
     private final MethodHandle create, attach, step, release, error;
@@ -70,6 +78,16 @@ public final class NativeNavigationKernel {
             return new Handle(this, id);
         } catch (Throwable failure) { throw unchecked(failure); }
     }
+    /** Transport preparation timing stays outside the deterministic frontier model. */
+    public Exported export(int kind, Supplier<byte[]> encode) {
+        long began = System.nanoTime();
+        try {
+            byte[] packet = encode.get();
+            var handle = create(kind, packet);
+            EXPORTS.increment(); EXPORT_BYTES.add(packet.length);
+            return new Exported(handle, packet.length);
+        } finally { EXPORT_NANOS.add(System.nanoTime() - began); }
+    }
     public boolean tryAttach(Handle query, Handle facts) {
         synchronized (query) { synchronized (facts) {
             if (facts.value.get() == 0) return false;
@@ -79,7 +97,8 @@ public final class NativeNavigationKernel {
     }
     /** Response is valid until the next step on this thread; decode before yielding. */
     public ByteBuffer step(Handle query, int budget, int maximumNodes) {
-        synchronized (query) {
+        long began = System.nanoTime();
+        try { synchronized (query) {
             try {
                 if (maximumNodes < 1 || maximumNodes > 32768) throw new IllegalArgumentException("native node bound exceeded");
                 var output = OUTPUT.get();
@@ -88,7 +107,7 @@ public final class NativeNavigationKernel {
                 if (written == 0) throw lastError();
                 return output.asSlice(0, written).asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
             } catch (Throwable failure) { throw unchecked(failure); }
-        }
+        } } finally { NATIVE_NANOS.add(System.nanoTime() - began); }
     }
     private IllegalStateException lastError() {
         try (var arena = Arena.ofConfined()) {

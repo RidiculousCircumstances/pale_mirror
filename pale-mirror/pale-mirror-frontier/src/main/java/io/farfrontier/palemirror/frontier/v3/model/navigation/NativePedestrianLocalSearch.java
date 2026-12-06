@@ -9,7 +9,6 @@ import io.farfrontier.palemirror.navigation.nativekernel.NativeNavigationKernel;
 import java.io.*;
 import java.nio.*;
 import java.util.*;
-import java.util.concurrent.atomic.LongAdder;
 import java.util.function.*;
 
 /** Native bounded cell search, fed only demanded effective immutable sections.
@@ -22,9 +21,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
             .maximumWeight(64L * 1024 * 1024)
             .weigher((Key key, SharedFacts facts) -> facts.bytes())
             .removalListener((RemovalNotification<Key, SharedFacts> item) -> item.getValue().handle().close()).build();
-    private static final LongAdder EXPORT_NANOS = new LongAdder(), EXPORT_BYTES = new LongAdder(), EXPORTS = new LongAdder(), HITS = new LongAdder(), NATIVE_NANOS = new LongAdder();
-    public record Diagnostic(long exportNanos, long exportBytes, long exports, long hits, long nativeNanos) { }
-    static Diagnostic diagnostic() { return new Diagnostic(EXPORT_NANOS.sum(), EXPORT_BYTES.sum(), EXPORTS.sum(), HITS.sum(), NATIVE_NANOS.sum()); }
+    static NativeNavigationKernel.Diagnostic diagnostic() { return NativeNavigationKernel.diagnostic(); }
     private PedestrianGeometryExport input;
     private final Consumer<SurfaceAnchor> observed;
     private final int maximumNodes;
@@ -76,9 +73,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         int used = 0;
         while (used < budget && !finished && mayContinue.getAsBoolean()) {
             if (needKind != 0) { attachNeeded(); used++; if (used == budget || !mayContinue.getAsBoolean()) break; }
-            long began = System.nanoTime();
             var response = kernel.step(query, Math.min(budget - used, 128), maximumNodes);
-            NATIVE_NANOS.add(System.nanoTime() - began);
             int status = response.getInt(), done = response.getInt(); work = response.getLong(); nodes = response.getInt();
             int flags = response.getInt(); exhausted = (flags & 1) != 0; unknown = (flags & 2) != 0; refused = (flags & 4) != 0;
             needKind = response.getInt(); needX = response.getInt(); needY = response.getInt(); needZ = response.getInt();
@@ -102,17 +97,16 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         Key key = needKind == 1 ? new Key(1, input.sectionIdentity(needX * 16, needY * BAND_HEIGHT, needZ * 16), needX, needY, needZ)
                 : new Key(2, input.columnIdentity(needX * 16, needZ * 16), needX, 0, needZ);
         var cached = FACTS.getIfPresent(key);
-        if (cached != null && kernel.tryAttach(query, cached.handle())) HITS.increment();
+        if (cached != null && kernel.tryAttach(query, cached.handle())) NativeNavigationKernel.cacheHit();
         else {
-            long began = System.nanoTime(); byte[] packet = needKind == 1 ? section(needX, needY, needZ) : columns(needX, needZ);
-            var handle = kernel.create(needKind, packet);
+            var exported = kernel.export(needKind, () -> needKind == 1 ? section(needX, needY, needZ) : columns(needX, needZ));
+            var handle = exported.handle();
             try {
                 if (!kernel.tryAttach(query, handle)) throw new IllegalStateException("fresh native geometry was released");
-                var facts = new SharedFacts(handle, packet.length);
+                var facts = new SharedFacts(handle, exported.bytes());
                 var previous = FACTS.asMap().putIfAbsent(key, facts);
                 if (previous != null) handle.close();
             } catch (RuntimeException | Error failure) { handle.close(); throw failure; }
-            EXPORTS.increment(); EXPORT_BYTES.add(packet.length); EXPORT_NANOS.add(System.nanoTime() - began);
         }
         // Exported sections include negative reads. Keep existing dependency
         // tracking conservative over the complete section/column payload.

@@ -16,7 +16,6 @@ final class RetainedNavigationGeometry {
     private record RegionProjection(Map<BlockPosition, Optional<NavigationCell>> cells, Index index) { }
     private static final long REGION_CACHE_BYTES = 64L * 1024 * 1024;
     private static final java.util.concurrent.atomic.LongAdder BUILDS = new java.util.concurrent.atomic.LongAdder();
-    private static final java.util.concurrent.atomic.LongAdder BUILD_NANOS = new java.util.concurrent.atomic.LongAdder();
     private static final java.util.concurrent.atomic.LongAdder DUPLICATE_BUILDS = new java.util.concurrent.atomic.LongAdder();
     private static final com.google.common.cache.Cache<RegionBasis, RegionProjection> REGIONS =
             com.google.common.cache.CacheBuilder.newBuilder().maximumWeight(REGION_CACHE_BYTES)
@@ -29,7 +28,7 @@ final class RetainedNavigationGeometry {
         var stats = REGIONS.stats();
         return Map.of("retainedRegions", REGIONS.size(), "estimatedByteLimit", REGION_CACHE_BYTES,
                 "hits", stats.hitCount(), "misses", stats.missCount(), "builds", BUILDS.sum(),
-                "evictions", stats.evictionCount(), "buildElapsedNanos", BUILD_NANOS.sum(), "duplicateBuilds", DUPLICATE_BUILDS.sum());
+                "evictions", stats.evictionCount(), "duplicateBuilds", DUPLICATE_BUILDS.sum());
     }
     private static final class Working {
         RegionalBlockMap<NavigationObservation> priorObserved = RegionalBlockMap.copyOf(Map.of());
@@ -204,10 +203,9 @@ final class RetainedNavigationGeometry {
                 // Native callers must never await a worker's in-flight build.
                 // Race only on completed immutable values; concurrent misses
                 // may compute independently, without retaining futures/loaders.
-                long began = System.nanoTime();
                 var built = projectRegion(key, observed.in(region), sources.in(region),
                         projected.cells().in(region), projected.index().get(region));
-                BUILDS.increment(); BUILD_NANOS.add(System.nanoTime() - began);
+                BUILDS.increment();
                 var winner = REGIONS.asMap().putIfAbsent(key, built);
                 if (winner != null) DUPLICATE_BUILDS.increment();
                 result = winner == null ? built : winner;

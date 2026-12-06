@@ -22,6 +22,8 @@ class NativePedestrianLocalSearchTest {
             }
             @Override public boolean detailedAt(int x, int z) { return detailed; }
         };
+        var obstacles = NavigationObstacleView.indexed(RegionalBlockSet.copyOf(changes.entrySet().stream()
+                .filter(e -> !e.getValue().shape().boxes().isEmpty()).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet())));
         PedestrianRouteGeometry raw = new PedestrianRouteGeometry() {
             @Override public WorldBounds bounds() { return bounds; }
             @Override public SurfaceAnchor supportAt(int x, int z) { return surface.apply(x, z); }
@@ -31,9 +33,9 @@ class NativePedestrianLocalSearchTest {
             @Override public boolean blockKnown(BlockPosition position) { return !unknown.contains(position); }
             @Override public boolean clearanceKnown(SurfaceAnchor support) { return !unknown.contains(support.support()); }
             @Override public Optional<NavigationCollisionView> collisions() { return Optional.of(view); }
-            @Override public Optional<PedestrianGeometryExport> nativeInput() { return Optional.of(PedestrianGeometryExport.raw(this, NavigationObstacleView.indexed(RegionalBlockSet.copyOf(changes.entrySet().stream().filter(e -> !e.getValue().shape().boxes().isEmpty()).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()))))); }
+            @Override public Optional<PedestrianGeometryExport> nativeInput() { return Optional.of(PedestrianGeometryExport.raw(this, obstacles)); }
         };
-        return new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, NavigationObstacleView.indexed(RegionalBlockSet.copyOf(changes.entrySet().stream().filter(e -> !e.getValue().shape().boxes().isEmpty()).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()))));
+        return new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, obstacles);
     }
     private static Answer java(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor goal, boolean reverse) {
         try (var query = new PedestrianLocalSearch(geometry, start, List.of(goal), ignored -> {}, reverse, 500_000, 8192)) {

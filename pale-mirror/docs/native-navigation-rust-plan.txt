@@ -212,3 +212,18 @@ native-local-masks-neoforge-build.log. Removedunused nativeSettlementmetadata: t
 proposalgraph remains JGraphT. Packageverifier nowrequires FFMclasses and hostlib.
 Next clean identified artifact+actualNeoForgeloading/bakery andallCOLDcpu; no full
 hierarchy/Rust-only or steadyregionalfoodbalanceclaim.
+
+Packaging checkpoint: global verifyArchitecture exposed elapsed clocks in model
+(native adapter plus pre-existing RetainedNavigationGeometry). Transport export/
+FFM timers now live in the native transport module; removed legacy model build
+elapsedcounter, retaining build/cache counts and externalJFR. Global guardrails
+then fails a pre-existing oversized line in PedestrianTransitionKnowledgeTest:104;
+staticinventory found74longlines/45files, not a reason to reformat unrelatedtests.
+Only two newly introduced longlines fixed. Fullguardrails is NOTgreen; run actual
+architecture/packaging gates separately and report the baseline stylefailure.
+Mainruntime wasALREADYDOWN: crash-2026-12-06_02.05.01-server.txt, mainblockedon
+planner monitor ownedbyadmissionworker. Reviewer confirms finite admissionloops,
+no proven infiniteloop; large indivisible admission work can exceed grant, but one
+stackdoesnotproveitsduration/rootwatchdogcause. NewRustwasneverinstalled. Restore
+last joint checkpoint with OLDinstalledartifacts before compatibleupdate; don't
+blesscrashedworld/PG as clean. No speculative wholequeue rewrite in this task.
