@@ -35,12 +35,25 @@ source tracked/untracked clean. Initial WIP f3ac is its parent. Focused Java/FFM
 checks NativePedestrianRegionBuildTest, NativePedestrianLocalSearchTest and
 PedestrianRegionFactsTest PASS (native-parity-2.log, session62716 collected).
 Rust3unit checks +compile PASS. First new buried-support fixture needed a known
-collision halo; corrected fixture, no product parity defect found. No profiler,
-build or replay active. Next: matched full frozen-query replay with exact installed
-1a96 baseline versus current classes/ABI2. Not deployed, speed not yet established.
-Lastreport15:25UTC source committed and checks passed; comparison next. Nearest
-milestone about15–30min if replay remains bounded; full delivery estimate depends
-on measured win and packaging. Live server remains1a96.
+collision halo; corrected fixture, no product parity defect found. No profiler, build or replay active; session29042 matched replay completed.
+Same exact input tick3921235/surveys14163, eight public requests/two passes,
+baseline installed1a96 SHA512 verified, candidateee55 classes/nativeABI2 first.
+All16 answers identical and positive paths independently Java-validated. Candidate
+regressed: cold CPU3623.663->5555.229ms (+53.3%), allocation1211461224->2148684176
+(+77.4%); warm2536.381->2689.982ms (+6.1%),766157144->875386024B (+14.3%).
+No deployment. Counters isolate a major new transport cost: shared fact attaches
+733->1536166 hits; each tiny batch starts a fresh World/Policy, so facts must be
+reattached repeatedly. Cache immutable facts is shared but query attachment and
+memo lifetime are too short. Next investigate/reuse one bounded immutable-input
+native evaluation context per region/frontier builder, sequential batches; release
+under existing owner lease. Do not deploy merely because parity checks pass.
+E10/replay-comparison.json retains actual input hashes, commands and metrics;
+retainedbaseline1a96.jar182MB. Original E7 root was updated since old report;
+use actual3921235 identity here, not old4261890. Disk~237Gfree/RAM~23Gavailable.
+Lastreport15:27UTC user commit request fulfilled; benchmark regression disclosed,
+source/governance committed, pack diff empty/private.f0v-baseline338M leftuntracked.
+Next milestone correct context lifetime then remeasure; no honest delivery estimate
+until the measured regression is removed. Live server remains1a96.
 RAM24GiBavailable/disk237GiBfree beforebuild; reserve64Gdisk/rawproofcap64G.
 Serena manual/overviews used; CBM current1a96 nowstaleWIP (7nonJavapartials),
 refreshoncecoherentfactsneeded. Do notreindexperedit.
