@@ -153,3 +153,21 @@ Native4-way last-section lookup avoids repeated hash/tree dependency bookkeeping
 per cell; Java already records whole exports before attach. Five focused FFM
 regressions pass unchanged after bands. Next repeat the SAME whole requests,
 including a warmed pass; no per-cell callback or prebuilt Java graph introduced.
+
+Next connected increment, 2026-12-06 07:36 UTC:
+Removed a source-proven export mistake: columnKnown delegated to whole-height
+completeness (SurveyedTerrainKnownGeometry), scanning hundreds of levels per
+column. Native profiled search instead consumes blockKnown only in its finite
+physical hop interval, exactly like Java; the unused completeness field/read is
+removed. Complete support lists and exact unknown block checks remain.
+Native retained witness mode now proves batches of ONLY selected candidate
+edges, returns a proved prefix plus typed refusal/missing facts, and drives the
+existing bounded repair. Never submit the whole Java graph as Rust input.
+Current proposal graph stays in maintained JGraphT; its replacement has no
+evidenced benefit yet. Native local A*/body/witness work is actually connected
+to PlaceSearch and ordinary local probes, while ordinary regional fallback is
+explicitly Java. Do not call this complete hierarchy migration.
+Fixed reconstruction-at-work-limit: a goal found at the last allowed search
+atom must finish its bounded/yieldable reconstruction, never publish a suffix.
+Focused FFM/Place checks pass (native-witness-tests-2.log); matched two-pass real
+replay and packaging/native runtime remain.

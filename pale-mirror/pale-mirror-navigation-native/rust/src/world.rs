@@ -34,7 +34,6 @@ pub struct Section {
 }
 #[derive(Clone)]
 pub struct Column {
-    pub known: bool,
     pub detailed: bool,
     pub levels: Vec<(i32, i32)>,
 }

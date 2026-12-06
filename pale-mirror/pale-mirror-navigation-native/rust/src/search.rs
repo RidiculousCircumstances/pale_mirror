@@ -50,6 +50,7 @@ enum Phase {
         next: usize,
     },
     Reconstruct(Option<Pos>),
+    Validate(usize),
 }
 pub struct Search {
     pub world: World,
@@ -70,9 +71,11 @@ pub struct Search {
     pub path: Option<Vec<Pos>>,
     pub missing: BTreeSet<Pos>,
     pub need: Option<Need>,
+    pub refused: bool,
+    validation: Option<Arc<[Pos]>>,
 }
 impl Search {
-    pub fn decode(r: &mut Reader) -> Result<Self, String> {
+    pub fn decode(r: &mut Reader, validate: bool) -> Result<Self, String> {
         let width = r.int()?;
         let height = r.int()?;
         let step = r.int()?;
@@ -102,10 +105,14 @@ impl Search {
         if n == 0 {
             return Err("missing targets".into());
         }
-        let mut targets = HashSet::new();
+        let mut sequence = Vec::with_capacity(n);
         for _ in 0..n {
-            targets.insert(r.pos()?);
+            sequence.push(r.pos()?);
         }
+        if validate && sequence[0] != start {
+            return Err("witness origin mismatch".into());
+        }
+        let targets: HashSet<Pos> = sequence.iter().copied().collect();
         let reverse = r.int()? != 0;
         let maximum_work = r.long()?;
         let maximum_nodes = r.count(32768)?;
@@ -159,7 +166,13 @@ impl Search {
             path: None,
             missing: BTreeSet::new(),
             need: None,
+            refused: false,
+            validation: validate.then(|| Arc::from(sequence)),
         };
+        if validate {
+            search.phase = Phase::Validate(0);
+            search.path = Some(vec![start]);
+        }
         search.queue.push(Candidate {
             p: start,
             distance: 0,
@@ -196,7 +209,7 @@ impl Search {
         self.need = None;
         let mut done = 0;
         while done < budget && !self.finished {
-            if self.work == self.maximum_work {
+            if self.work >= self.maximum_work && !matches!(self.phase, Phase::Reconstruct(_)) {
                 self.finished = true;
                 break;
             }
@@ -212,7 +225,7 @@ impl Search {
                 }
             }
         }
-        if self.work == self.maximum_work {
+        if self.work >= self.maximum_work && !matches!(self.phase, Phase::Reconstruct(_)) {
             self.finished = true;
         }
         done
@@ -221,6 +234,31 @@ impl Search {
         // State advances only after every required export for this atom exists.
         // In particular a NEED_SECTION never drops a heap candidate or neighbour.
         match self.phase.clone() {
+            Phase::Validate(index) => {
+                let path = self.validation.as_ref().unwrap();
+                let state = if index == 0 {
+                    self.policy.node(&mut self.world, path[0])?
+                } else {
+                    self.policy
+                        .edge(&mut self.world, path[index - 1], path[index])?
+                };
+                if state != State::Open {
+                    if state == State::Unknown {
+                        self.missing();
+                    }
+                    self.refused = true;
+                    self.finished = true;
+                } else {
+                    if index != 0 {
+                        self.path.as_mut().unwrap().push(path[index]);
+                    }
+                    if index + 1 == path.len() {
+                        self.finished = true;
+                    } else {
+                        self.phase = Phase::Validate(index + 1);
+                    }
+                }
+            }
             Phase::Pop => {
                 let Some(c) = self.queue.peek().copied() else {
                     self.exhausted = true;

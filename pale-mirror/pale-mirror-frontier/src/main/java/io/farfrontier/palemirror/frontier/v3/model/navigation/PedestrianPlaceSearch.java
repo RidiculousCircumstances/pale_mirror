@@ -44,6 +44,12 @@ final class PedestrianPlaceSearch {
     private int endpoint = -1, scanX, scanZ, candidateEdge, edgePoint;
     private final ArrayList<SurfaceAnchor> nearby = new ArrayList<>();
     private PedestrianLocalSearch probe;
+    private final boolean nativeEdges;
+    private NativePedestrianLocalSearch nativeWitness;
+    private record WitnessCursor(int edge, int point) { }
+    private final ArrayList<SurfaceAnchor> nativeCandidate = new ArrayList<>();
+    private final ArrayList<WitnessCursor> nativeCursors = new ArrayList<>();
+    private int nativeFutureEdge, nativeFuturePoint;
     private boolean attachmentScan, repair, reconstructing, validating, fallback, fallbackTried;
     private long work;
     private PedestrianRouteResult terminal;
@@ -52,9 +58,12 @@ final class PedestrianPlaceSearch {
         REQUESTS.increment();
         this.geometry = geometry; places = geometry.places; this.start = start; this.targets = targets;
         this.extent = extent; this.observed = observed;
+        nativeEdges = "rust".equals(System.getProperty("pale_mirror.navigation.backend", "java"))
+                && geometry.nativeInput().filter(input -> input.profile().isPresent()).isPresent();
     }
     void rebase(PedestrianPlaceGeometry current) {
         geometry = current;
+        if (nativeWitness != null) nativeWitness.rebase(current);
         if (fallback) probe.rebase(new BoundedPedestrianGeometry(current, fallbackBounds));
         else if (probe != null) probe.rebase(localGeometry(repair ? witness.getLast() : endpointSurface(), repair ? REPAIR_RADIUS : ATTACH_RADIUS));
     }
@@ -135,6 +144,10 @@ final class PedestrianPlaceSearch {
                 continue;
             }
             if (validating) {
+                if (nativeEdges) {
+                    if (!advanceNativeWitness(limit, mayContinue)) break;
+                    continue;
+                }
                 if (candidateEdge == reversed.size()) return found();
                 var edge = reversed.get(reversed.size() - 1 - candidateEdge);
                 var path = attachmentPaths.get(edge);
@@ -147,19 +160,7 @@ final class PedestrianPlaceSearch {
                     if (!extent.estimateOnly() && witness.size() == extent.maximumSurfaces()) return found();
                 } else {
                     rememberMissing(fact.missing());
-                    // A bounded local repair can leave the authored centreline,
-                    // but still has to prove each actual directed/body edge.
-                    int ahead = Math.min(REPAIR_RADIUS, reversed.size() - candidateEdge);
-                    var rejoinEdge = reversed.get(reversed.size() - candidateEdge - ahead);
-                    var rejoin = graph.getEdgeTarget(rejoinEdge);
-                    if (edgePoint == 0 && from.manhattanDistance(rejoin) <= REPAIR_RADIUS) {
-                        repair = true;
-                        probe = new PedestrianLocalSearch(localGeometry(from, REPAIR_RADIUS), from, rejoin, observed, false, 16_384);
-                    } else {
-                        excluded.add(edge);
-                        if (geometry.clearanceKnown(to) && geometry.blocked(to)) refused.add(to);
-                        restart();
-                    }
+                    refuseSelectedEdge(from, to);
                 }
                 continue;
             }
@@ -168,6 +169,58 @@ final class PedestrianPlaceSearch {
             if (goals.contains(node)) { selectedTarget = node; rewind = node; reconstructing = true; reversed.clear(); }
         }
         return terminal != null ? terminal : new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, needsHeavy() && !allowHeavy ? "PLANNING_HEAVY_CAPACITY" : phase());
+    }
+    /** Gather only the selected candidate, then validate its raw body geometry
+     * in one retained native cursor. The authored JGraphT graph remains a hint. */
+    private boolean advanceNativeWitness(long limit, BooleanSupplier mayContinue) {
+        if (nativeWitness == null) {
+            if (candidateEdge == reversed.size()) { found(); return true; }
+            if (nativeCandidate.isEmpty()) {
+                nativeCandidate.add(witness.getLast()); nativeCursors.add(new WitnessCursor(candidateEdge, edgePoint));
+                nativeFutureEdge = candidateEdge; nativeFuturePoint = edgePoint;
+            }
+            if (nativeFutureEdge < reversed.size()) {
+                var edge = reversed.get(reversed.size() - 1 - nativeFutureEdge);
+                var path = attachmentPaths.get(edge);
+                nativeCandidate.add(path == null ? graph.getEdgeTarget(edge) : path.get(nativeFuturePoint + 1));
+                if (path == null || ++nativeFuturePoint == path.size() - 1) { nativeFutureEdge++; nativeFuturePoint = 0; }
+                nativeCursors.add(new WitnessCursor(nativeFutureEdge, nativeFuturePoint));
+            }
+            int batch = extent.estimateOnly() ? 65 : Math.min(65, Math.max(2, extent.maximumSurfaces() - witness.size() + 1));
+            if (nativeFutureEdge < reversed.size() && nativeCandidate.size() < batch) return true;
+            nativeWitness = NativePedestrianLocalSearch.witness(geometry.nativeInput().orElseThrow(), nativeCandidate, observed);
+        }
+        work += nativeWitness.advance(Math.toIntExact(limit - work), mayContinue);
+        if (!nativeWitness.finished()) return false;
+        var proved = nativeWitness.result();
+        if (proved == null || proved.isEmpty()) throw new IllegalStateException("native witness lacks its retained origin");
+        int edges = proved.size() - 1;
+        var cursor = nativeCursors.get(edges);
+        candidateEdge = cursor.edge(); edgePoint = cursor.point();
+        witness.addAll(proved.subList(1, proved.size()));
+        boolean refusedEdge = nativeWitness.refused();
+        var next = refusedEdge ? nativeCandidate.get(edges + 1) : null;
+        rememberMissing(nativeWitness.missingGeometry());
+        nativeWitness.close(); nativeWitness = null; nativeCandidate.clear(); nativeCursors.clear();
+        if (refusedEdge) refuseSelectedEdge(witness.getLast(), next);
+        else if (!extent.estimateOnly() && witness.size() >= extent.maximumSurfaces()) found();
+        return true;
+    }
+    private void refuseSelectedEdge(SurfaceAnchor from, SurfaceAnchor to) {
+        var edge = reversed.get(reversed.size() - 1 - candidateEdge);
+        // A bounded local repair can leave the authored centreline,
+        // but still has to prove each actual directed/body edge.
+        int ahead = Math.min(REPAIR_RADIUS, reversed.size() - candidateEdge);
+        var rejoinEdge = reversed.get(reversed.size() - candidateEdge - ahead);
+        var rejoin = graph.getEdgeTarget(rejoinEdge);
+        if (edgePoint == 0 && from.manhattanDistance(rejoin) <= REPAIR_RADIUS) {
+            repair = true;
+            probe = new PedestrianLocalSearch(localGeometry(from, REPAIR_RADIUS), from, rejoin, observed, false, 16_384);
+        } else {
+            excluded.add(edge);
+            if (geometry.clearanceKnown(to) && geometry.blocked(to)) refused.add(to);
+            restart();
+        }
     }
     private boolean graphContainsStart() { return places.graph.containsVertex(start) || attachments.containsVertex(start); }
     private boolean advanceAttachment(int budget, BooleanSupplier mayContinue) {
@@ -246,6 +299,6 @@ final class PedestrianPlaceSearch {
         return terminal = new PedestrianRouteResult(arrived ? PedestrianRouteResult.Status.FOUND : PedestrianRouteResult.Status.SEGMENT_READY,
                 List.copyOf(witness), work, 0, (fallback ? "VERIFIED_LOCAL_PLACE_REPAIR" : "VERIFIED_LOCAL_PLACE_CORRIDOR"), Optional.empty(), Set.of(), Optional.of(selectedTarget));
     }
-    void close() { if (probe != null) probe.close(); }
+    void close() { if (probe != null) probe.close(); if (nativeWitness != null) nativeWitness.close(); }
 
 }

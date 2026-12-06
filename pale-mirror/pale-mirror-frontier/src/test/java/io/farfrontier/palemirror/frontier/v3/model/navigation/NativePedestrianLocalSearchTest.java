@@ -101,4 +101,26 @@ class NativePedestrianLocalSearchTest {
         assertTrue(actual.missing().contains(new BlockPosition(0, 4, 0)));
     }
 
+    @Test void GoalReachedAtWorkLimitStillPublishesCompletePath() {
+        var geometry = fixture(Map.of(), Set.of(), true);
+        var start = p(8, 0);
+        try (var query = new NativePedestrianLocalSearch(geometry.nativeInput().orElseThrow(), start, List.of(start),
+                ignored -> {}, false, 1, 1024)) {
+            for (int slice = 0; !query.finished() && slice < 64; slice++) query.advance(1, () -> true);
+            assertTrue(query.finished()); assertEquals(List.of(start), query.result());
+        }
+    }
+
+    @Test void CandidateWitnessNeverPublishesItsUnprovedSuffix() {
+        var wall = Map.of(new BlockPosition(2, 1, 0), NavigationCell.SOLID);
+        var geometry = fixture(wall, Set.of(), true);
+        try (var query = NativePedestrianLocalSearch.witness(geometry.nativeInput().orElseThrow(),
+                List.of(p(0, 0), p(1, 0), p(2, 0), p(3, 0)), ignored -> {})) {
+            for (int slice = 0; !query.finished() && slice < 64; slice++) query.advance(1, () -> true);
+            assertTrue(query.finished()); assertTrue(query.refused());
+            assertEquals(List.of(p(0, 0), p(1, 0)), query.result());
+            assertTrue(query.missingGeometry().isEmpty());
+        }
+    }
+
 }

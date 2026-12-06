@@ -122,7 +122,7 @@ impl<'a> Reader<'a> {
         let mut values = Vec::with_capacity(256);
         for _ in 0..256 {
             let bits = self.int()?;
-            if bits & !3 != 0 {
+            if bits & !2 != 0 {
                 return Err("unknown column flags".into());
             }
             let n = self.count(4096)?;
@@ -140,7 +140,6 @@ impl<'a> Reader<'a> {
                 return Err("duplicate support".into());
             }
             values.push(Column {
-                known: bits & 1 != 0,
                 detailed: bits & 2 != 0,
                 levels,
             });

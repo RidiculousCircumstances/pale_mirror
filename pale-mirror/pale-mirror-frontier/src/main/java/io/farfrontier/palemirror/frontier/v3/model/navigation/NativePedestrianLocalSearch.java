@@ -29,9 +29,10 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
     private final Consumer<SurfaceAnchor> observed;
     private final int maximumNodes;
     private final byte[] request;
+    private final int kind;
     private NativeNavigationKernel kernel;
     private NativeNavigationKernel.Handle query;
-    private boolean finished, exhausted, unknown, closed;
+    private boolean finished, exhausted, unknown, closed, refused;
     private long work;
     private int nodes = 1;
     private List<SurfaceAnchor> result;
@@ -41,6 +42,14 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
 
     NativePedestrianLocalSearch(PedestrianGeometryExport input, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
             Consumer<SurfaceAnchor> observed, boolean reverse, long maximumWork, int maximumNodes) {
+        this(input, start, targets, observed, reverse, maximumWork, maximumNodes, 3);
+    }
+    static NativePedestrianLocalSearch witness(PedestrianGeometryExport input, List<SurfaceAnchor> path, Consumer<SurfaceAnchor> observed) {
+        return new NativePedestrianLocalSearch(input, path.getFirst(), path, observed, false, Long.MAX_VALUE, 1024, 4);
+    }
+    private NativePedestrianLocalSearch(PedestrianGeometryExport input, SurfaceAnchor start, Collection<SurfaceAnchor> targets,
+            Consumer<SurfaceAnchor> observed, boolean reverse, long maximumWork, int maximumNodes, int kind) {
+        this.kind = kind;
         this.input = input; this.observed = observed; this.maximumNodes = maximumNodes;
         var packet = new Packet();
         var profile = input.profile().orElseThrow();
@@ -63,7 +72,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
     int advance(int budget, BooleanSupplier mayContinue) {
         if (finished || budget <= 0 || !mayContinue.getAsBoolean()) return 0;
         if (closed) throw new IllegalStateException("native search is closed");
-        if (query == null) { kernel = NativeNavigationKernel.shared(); query = kernel.create(3, request); }
+        if (query == null) { kernel = NativeNavigationKernel.shared(); query = kernel.create(kind, request); }
         int used = 0;
         while (used < budget && !finished && mayContinue.getAsBoolean()) {
             if (needKind != 0) { attachNeeded(); used++; if (used == budget || !mayContinue.getAsBoolean()) break; }
@@ -71,7 +80,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
             var response = kernel.step(query, Math.min(budget - used, 128), maximumNodes);
             NATIVE_NANOS.add(System.nanoTime() - began);
             int status = response.getInt(), done = response.getInt(); work = response.getLong(); nodes = response.getInt();
-            int flags = response.getInt(); exhausted = (flags & 1) != 0; unknown = (flags & 2) != 0;
+            int flags = response.getInt(); exhausted = (flags & 1) != 0; unknown = (flags & 2) != 0; refused = (flags & 4) != 0;
             needKind = response.getInt(); needX = response.getInt(); needY = response.getInt(); needZ = response.getInt();
             int count = response.getInt();
             if (status == 2) { var path = new ArrayList<SurfaceAnchor>(count); for (int i = 0; i < count; i++) path.add(position(response)); result = List.copyOf(path); }
@@ -136,7 +145,10 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int cx = sx * 16 + x, cz = sz * 16 + z;
             var supports = input.supports(cx, cz);
-            packet.ints((input.columnKnown(cx, cz) ? 1 : 0) | (input.detailed(cx, cz) ? 2 : 0), supports.size());
+            // Profiled search proves missing supports in its finite one-hop
+            // height interval. Asking whole-column completeness scans the
+            // entire world height and supplies no additional fact it consumes.
+            packet.ints(input.detailed(cx, cz) ? 2 : 0, supports.size());
             for (var support : supports) { if (support.x() != cx || support.z() != cz) throw new IllegalArgumentException("foreign export column"); packet.ints(support.y(), input.penalty(support)); }
         }
         return packet.bytes();
@@ -144,6 +156,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
     long workUnits() { return work; }
     int nodeCount() { return nodes; }
     boolean finished() { return finished; }
+    boolean refused() { return refused; }
     boolean disconnected() { return exhausted && !unknown; }
     boolean knowledgeBlocked() { return exhausted && unknown; }
     Set<SurfaceAnchor> reached() { return reached; }

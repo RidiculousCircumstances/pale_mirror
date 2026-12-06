@@ -72,7 +72,8 @@ pub unsafe extern "C" fn pm_nav_create(kind: i32, pointer: *const u8, length: i6
         insert(match kind {
             1 => Object::Section(Arc::new(r.section()?)),
             2 => Object::Columns(Arc::new(r.columns()?)),
-            3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r)?))),
+            3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, false)?))),
+            4 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, true)?))),
             _ => return Err("invalid native object kind".into()),
         })
     })
@@ -143,7 +144,10 @@ pub unsafe extern "C" fn pm_nav_step(
         put_int(&mut out, done as i32);
         put_long(&mut out, q.work as i64);
         put_int(&mut out, q.nodes() as i32);
-        put_int(&mut out, (q.exhausted as i32) | ((q.unknown as i32) << 1));
+        put_int(
+            &mut out,
+            (q.exhausted as i32) | ((q.unknown as i32) << 1) | ((q.refused as i32) << 2),
+        );
         match q.need {
             Some(Need::Section(p)) => {
                 put_int(&mut out, 1);
