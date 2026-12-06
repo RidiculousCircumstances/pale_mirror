@@ -63,4 +63,21 @@ class SectionNavigationCellsTest {
         assertEquals(Optional.empty(), cells.cell(-1, -17, -17));
         assertEquals(3, reads.get(), "coordinate and object reads share known and unknown facts in the same view");
     }
+    @Test void nativeObstacleCacheKeepsLocalMaskWhenAnotherRegionChanges() {
+        var point = new BlockPosition(-17, 64, -17);
+        var far = new BlockPosition(320, 64, 320);
+        var local = new PedestrianGeometryRevision.Region(-2, -2);
+        var remote = new PedestrianGeometryRevision.Region(20, 20);
+        var first = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet.copyOf(java.util.Set.of(point));
+        var next = first.overlay(java.util.Set.of(), java.util.Set.of(far));
+        var oldView = io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(first);
+        var newView = io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(next);
+        org.junit.jupiter.api.Assertions.assertSame(oldView.regionalCacheIdentity(local.x(), local.z()).orElseThrow(),
+                newView.regionalCacheIdentity(local.x(), local.z()).orElseThrow());
+        org.junit.jupiter.api.Assertions.assertNotSame(oldView.regionalCacheIdentity(remote.x(), remote.z()).orElseThrow(),
+                newView.regionalCacheIdentity(remote.x(), remote.z()).orElseThrow());
+        org.junit.jupiter.api.Assertions.assertFalse(oldView.test(far));
+        org.junit.jupiter.api.Assertions.assertTrue(newView.test(far));
+    }
+
 }

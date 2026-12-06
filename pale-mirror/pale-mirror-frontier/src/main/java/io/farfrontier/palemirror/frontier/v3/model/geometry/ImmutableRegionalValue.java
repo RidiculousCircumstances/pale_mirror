@@ -13,6 +13,7 @@ abstract class ImmutableRegionalValue<T> {
         final Class<?> kind;
         final Object values;
         final int hash;
+        volatile Object cacheIdentity;
 
         Payload(Class<?> kind, Object values) {
             this.kind = kind;
@@ -34,6 +35,15 @@ abstract class ImmutableRegionalValue<T> {
         payload = PAYLOADS.intern(new Payload(getClass(), values));
         this.values = (T) payload.values;
         hash = payload.hash;
+    }
+    /** Disposable address of these canonical facts, without retaining their payload. */
+    final Object cacheIdentity() {
+        var found = payload.cacheIdentity;
+        if (found != null) return found;
+        synchronized (payload) {
+            if (payload.cacheIdentity == null) payload.cacheIdentity = new Object();
+            return payload.cacheIdentity;
+        }
     }
     @Override public final int hashCode() { return hash; }
     @Override public final boolean equals(Object other) {

@@ -200,3 +200,15 @@ checks pass (composite-facts-tests.log); build after forwarding pending/recorded
 in composite-export-build.log. Next same two-pass replay, whole routes validated;
 no speedup claim from source/JFR alone. Packet bound32MiB covers a maximally
 heterogeneous 1024cell band with two256box shapes per palette entry.
+
+Composite replay result:2636.047/1086.469ms callerCPU cold/warm,939008560/407714240
+Javaallocated, same8statuses and allpositivepaths independentlyvalid. Export
+959.435ms elapsed,712payloads/5.595MiB. Cold~6.2%worse, warm~19.8%better/~44.5%less
+Javaallocation; mixed result, not a universal or serverCPUwin. Canonical local
+obstacle cacheaddresses now preserve unchangedregions afterremoteedits; arbitrary
+predicates retainwholeview isolation. Opaqueaddresses holdno payloadbacklinks and
+are not used as semantic rebaseproof. Section/nativechecks+NeoForgecompile PASS
+native-local-masks-neoforge-build.log. Removedunused nativeSettlementmetadata: the
+proposalgraph remains JGraphT. Packageverifier nowrequires FFMclasses and hostlib.
+Next clean identified artifact+actualNeoForgeloading/bakery andallCOLDcpu; no full
+hierarchy/Rust-only or steadyregionalfoodbalanceclaim.

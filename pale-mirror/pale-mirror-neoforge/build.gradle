@@ -551,6 +551,8 @@ tasks.register('verifyPackagedJar') {
             [
                     'io/farfrontier/palemirror/api/IntegrationAdapter.class',
                     'io/farfrontier/palemirror/domain/WorldState.class',
+                    'io/farfrontier/palemirror/navigation/nativekernel/NativeNavigationKernel.class',
+                    'io/farfrontier/palemirror/navigation/nativekernel/NativeNavigationLibrary.class',
                     'io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockState.class',
                     'io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CheckpointStop.class',
                     'io/farfrontier/palemirror/internal/effect/EffectLeaseLedger.class',
@@ -573,6 +575,9 @@ tasks.register('verifyPackagedJar') {
                     'META-INF/pale-mirror-runtime-identity.properties'
             ].each { entry ->
                 if (jar.getEntry(entry) == null) throw new GradleException("${jarFile} is missing required PM safety entry ${entry}")
+            }
+            if (!jar.entries().any { entry -> entry.name ==~ /META-INF\/pale-mirror\/native\/(linux|macos|windows)-(x86_64|aarch64)\/(libpm_navigation\.(so|dylib)|pm_navigation\.dll)/ }) {
+                throw new GradleException("${jarFile} is missing the host native navigation library")
             }
             def identity = new Properties()
             jar.getInputStream(jar.getEntry('META-INF/pale-mirror-runtime-identity.properties')).withCloseable { identity.load(it) }

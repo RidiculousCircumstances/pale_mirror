@@ -67,6 +67,8 @@ public final class RegionalBlockSet extends AbstractSet<BlockPosition> {
     }
     public Set<Region> regions() { return regions.keySet(); }
     public Object token(Region region) { return regions.getOrDefault(region, EMPTY_BLOCKS); }
+    /** Cache retention only; never a semantic proof or a backlink to this set. */
+    public Object cacheIdentity(Region region) { return regions.getOrDefault(region, EMPTY_BLOCKS).cacheIdentity(); }
     private static final Blocks EMPTY_BLOCKS = new Blocks(Set.of());
     public Set<BlockPosition> in(Region region) { return regions.getOrDefault(region, EMPTY_BLOCKS).values; }
     @Override public int size() { return size; }

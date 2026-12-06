@@ -9,28 +9,23 @@ import java.util.*;
 public final class PedestrianPlaceGeometry implements PedestrianRouteGeometry {
     private final PedestrianRouteGeometry source;
     final PedestrianPlaceNetwork places;
-    private final Optional<Settlement> declarations;
     private final Optional<PedestrianGeometryRevision> revision;
     private record Scope(Object source, PedestrianPlaceNetwork places) { }
     public static PedestrianPlaceGeometry in(Settlement settlement, PedestrianRouteGeometry source) {
-        return new PedestrianPlaceGeometry(source, PedestrianPlaceNetwork.of(settlement), Optional.of(settlement));
+        return new PedestrianPlaceGeometry(source, PedestrianPlaceNetwork.of(settlement));
     }
     PedestrianPlaceGeometry(PedestrianRouteGeometry source, PedestrianPlaceNetwork places) {
-        this(source, places, Optional.empty());
-    }
-    private PedestrianPlaceGeometry(PedestrianRouteGeometry source, PedestrianPlaceNetwork places, Optional<Settlement> declarations) {
-        this.declarations = declarations;
         this.source = Objects.requireNonNull(source); this.places = Objects.requireNonNull(places);
         revision = source.regionalRevision().map(value -> value.inScope(new Scope(value.scope(), places)));
     }
     PedestrianRouteGeometry source() { return source; }
     @Override public Optional<PedestrianGeometryExport> nativeInput() {
-        return source.nativeInput().map(raw -> declarations.map(raw::withPlaces).orElse(raw));
+        return source.nativeInput();
     }
     @Override public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
     @Override public Object version() { return revision.<Object>map(value -> value).orElseGet(() -> new Scope(source.version(), places)); }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
-    @Override public PedestrianRouteGeometry sharedGeometry() { return new PedestrianPlaceGeometry(source.sharedGeometry(), places, declarations); }
+    @Override public PedestrianRouteGeometry sharedGeometry() { return new PedestrianPlaceGeometry(source.sharedGeometry(), places); }
     @Override public Optional<SurfaceAnchor> departureSupport() { return source.departureSupport(); }
     @Override public WorldBounds bounds() { return source.bounds(); }
     @Override public SurfaceAnchor supportAt(int x, int z) { return source.supportAt(x, z); }
