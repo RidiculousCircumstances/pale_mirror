@@ -20,6 +20,27 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedProductionDemandTest {
+    @Test void capturedIndexesDoNotHideChangedSourcesOrCompetingSlotOccupants() {
+        var oven = station("indexed_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var slot = new InventoryCustody.ContainerSlot(oven.station().containerId(), oven.station().maintenanceSlot().orElseThrow());
+        var sword = weapon("minecraft:iron_sword", 100, slot);
+        var axe = weapon("minecraft:iron_axe", 100, slot);
+        var captured = batchStock(Map.of("minecraft:wheat", 12));
+        var stores = new ArrayList<>(captured.stores());
+        var continuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        assertTrue(continuation.advance(() -> {
+            assertTrue(OwnedProductionDemand.maintenanceStationAvailable(List.of(sword), oven.station(), sword.item()));
+            assertFalse(OwnedProductionDemand.maintenanceStationAvailable(List.of(sword, axe), oven.station(), sword.item()),
+                    "the target cannot conceal a second occupant of its own slot");
+            var moved = weapon("minecraft:iron_axe", 100, new InventoryCustody.Actor(new SubjectId("resident:other")));
+            assertTrue(OwnedProductionDemand.maintenanceStationAvailable(List.of(sword, moved), oven.station(), sword.item()));
+            assertEquals(12, OwnedStockAvailability.stored(captured.stock(), stores).get("minecraft:wheat"));
+            stores.clear();
+            assertTrue(OwnedStockAvailability.stored(captured.stock(), stores).isEmpty(),
+                    "mutable callers must not reuse the former source permissions");
+            return true;
+        }).orElseThrow());
+    }
     @Test void resumedBakingKeepsTheUninterruptedPlanAndDoesNotSharePreparationWithDepletedStock() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

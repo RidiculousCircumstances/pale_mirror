@@ -269,6 +269,10 @@ final class FrontierV3OwnedGroupTradePlanning {
 
     private static final class Task {
         Input input; volatile Input latestInput;
+        private record TerminalFormation(SurfaceAnchor exterior, List<UnitGroup.Member> members,
+                Map<SubjectId, UnitNavigationProfile> profiles, int spacing) { }
+        private final com.google.common.cache.Cache<TerminalFormation, GroupFormation.Staging> formations =
+                com.google.common.cache.CacheBuilder.newBuilder().maximumSize(MAX_LOCAL_PREPARATIONS).build();
         final FrontierV3GeographicTravel geography;
         FrontierV3GeographicTravel.Waiting geographyWait;
         private record GeographicLeg(SurfaceAnchor start, List<SurfaceAnchor> targets) {
@@ -729,9 +733,18 @@ final class FrontierV3OwnedGroupTradePlanning {
             gate = "LOCAL_TERMINAL_APPROACH";
             var exterior = ShipmentEndpointComposition.exteriorApproach(geometry, endpoint);
             GroupFormation.terminalRoute(exterior, endpoint.station(), knowledge.forProfile(carrierProfile(choice)));
-            GroupFormation.atStaging(formation(choice), exterior, KnownPedestrianRouteKnowledge.forFrontier(geometry),
-                    geometry.bootstrap().ruleset().expedition().formationSpacing(), member -> memberProfile(choice, member.actorId()),
-                    (member, point) -> ServiceClearanceRoutes.publicParkingPosition(geometry, memberProfile(choice, member.actorId()), point));
+            var members = formation(choice);
+            var profiles = new HashMap<SubjectId, UnitNavigationProfile>();
+            members.forEach(member -> profiles.put(member.actorId(), memberProfile(choice, member.actorId())));
+            var key = new TerminalFormation(exterior, members, Map.copyOf(profiles),
+                    geometry.bootstrap().ruleset().expedition().formationSpacing());
+            var publicKnowledge = KnownPedestrianRouteKnowledge.forFrontier(geometry);
+            java.util.function.Function<UnitGroup.Member, UnitNavigationProfile> profile = member -> key.profiles().get(member.actorId());
+            java.util.function.BiPredicate<UnitGroup.Member, SurfaceAnchor> parking = (member, point) ->
+                    ServiceClearanceRoutes.publicParkingPosition(geometry, profile.apply(member), point);
+            var retained = formations.getIfPresent(key);
+            if (retained == null || !retained.current(members, publicKnowledge, profile, parking))
+                formations.put(key, GroupFormation.prepareStaging(members, exterior, publicKnowledge, key.spacing(), profile, parking));
         }
         private boolean awaitRoute(KnownPedestrianNavigation.RouteUnavailable wait) {
             routeReason = wait.status() + ":" + Objects.toString(wait.getMessage(), "");

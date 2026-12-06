@@ -24,7 +24,7 @@ final class PedestrianSectorSearch {
     private final Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images=new LinkedHashMap<>();
     private final Set<PedestrianRegion.Tile> preparedTiles=new HashSet<>();
     private long retainedBytes;
-    private final Map<PedestrianRegion.Tile,Object> dependencies=new LinkedHashMap<>();
+    private final Map<PedestrianRegion.Tile,Object> dependencies;
     private final Map<Vertex,Integer> forward=new HashMap<>();
     private Map<Vertex,Integer> reverse=new HashMap<>();
     private final Map<Vertex,Link> previous=new HashMap<>();
@@ -50,6 +50,13 @@ final class PedestrianSectorSearch {
     private List<Portal> before,after,combined;
     private int unwindPhase,combineIndex;
     PedestrianSectorSearch(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,PedestrianRegionCache regions) {
+        this(geometry,start,targets,regions,new LinkedHashMap<>());
+    }
+    /** The enclosing search owns this read journal. Record even negative reads
+     * immediately, before any yield or failed preparation; never recopy its prefix. */
+    PedestrianSectorSearch(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,
+            PedestrianRegionCache regions,Map<PedestrianRegion.Tile,Object> dependencies) {
+        this.dependencies=Objects.requireNonNull(dependencies);
         this.geometry=geometry;this.start=start;this.targets=List.copyOf(targets);this.regions=regions;
         for(var target:targets) {goalMinX=Math.min(goalMinX,target.x());goalMaxX=Math.max(goalMaxX,target.x());goalMinZ=Math.min(goalMinZ,target.z());goalMaxZ=Math.max(goalMaxZ,target.z());}
     }

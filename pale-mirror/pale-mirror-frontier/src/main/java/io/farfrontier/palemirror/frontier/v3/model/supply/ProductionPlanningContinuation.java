@@ -9,6 +9,8 @@ import java.util.function.Supplier;
 public final class ProductionPlanningContinuation {
     private static final int MAX_ASSESSMENTS = 4096;
     private static final ThreadLocal<ProductionPlanningContinuation> ACTIVE = new ThreadLocal<>();
+    /** Outside a captured invocation, small one-shot reads need no index. */
+    public static boolean active() { return ACTIVE.get() != null; }
     private static final class Yield extends RuntimeException {
         private Yield() { super(null, null, false, false); }
     }

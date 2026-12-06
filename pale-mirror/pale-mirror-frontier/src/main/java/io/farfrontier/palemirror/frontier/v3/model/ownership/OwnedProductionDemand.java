@@ -1160,8 +1160,7 @@ public final class OwnedProductionDemand {
     public static boolean maintenanceStationAvailable(Collection<ExactEquipmentState> equipment, ProductionStationSpec station, ExactItemStack target) {
         if (station.maintenanceSlot().isEmpty()) return false;
         var destination = new InventoryCustody.ContainerSlot(station.containerId(), station.maintenanceSlot().orElseThrow());
-        return equipment.stream().noneMatch(value -> !value.owner().subject().equals(target.id())
-                && value.currentItem().filter(item -> item.custody().equals(destination)).isPresent());
+        return ExactEquipmentOccupancy.availableTo(equipment, destination, target.id());
     }
     /** One bounded station supply promise backed by actual inputs and heat.
      * Existing couriers may collect it in multiple exact-account trips; only

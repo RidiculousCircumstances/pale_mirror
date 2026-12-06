@@ -550,14 +550,13 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 && (sectorSearch != null || upperGraphsReady || broadDetour())) {
             if (sharedReachability()) return terminal;
             if (sectorSearch == null) {
-                sectorSearch = new PedestrianSectorSearch(geometry, start, targets, regionCache);
+                sectorSearch = new PedestrianSectorSearch(geometry, start, targets, regionCache, dependencies);
                 sectorSearch.notePreparedRegions(regions.keySet()); retentionBeforeSectors = retainedTopologyBytes;
             }
             long priorWork = sectorSearch.work();
             try { sectorSearch.advance(Math.toIntExact(limit - work), mayContinue); }
             finally {
                 work += sectorSearch.work() - priorWork;
-                dependencies.putAll(sectorSearch.dependencies());
                 retainedTopologyBytes = retentionBeforeSectors + sectorSearch.retainedBytes();
             }
             if (retainedTopologyBytes > LIGHT_TOPOLOGY_BYTES && !allowHeavy) {
