@@ -259,7 +259,7 @@ impl Policy {
             (high + above + 1.).floor() as i32,
         ))
     }
-    pub fn potential(&mut self, w: &mut World, from: Pos, to: Pos) -> Read<bool> {
+    pub fn edge(&mut self, w: &mut World, from: Pos, to: Pos) -> Read<State> {
         if !self.contains(from)
             || !self.contains(to)
             || self.departure.is_some_and(|c| c.support == to)
@@ -271,11 +271,11 @@ impl Policy {
             || w.fact(from)?.excluded
             || w.fact(to)?.excluded
         {
-            return Ok(false);
+            return Ok(State::Blocked);
         }
         let (lo, hi) = self.range(w, from, false)?;
         if to.y < lo || to.y > hi {
-            return Ok(false);
+            return Ok(State::Blocked);
         }
         let departure = self.departure.filter(|c| c.support == from);
         if departure.is_none()
@@ -283,15 +283,8 @@ impl Policy {
             && w.cell(to)?.is_some()
             && !g::height_may_join(w, self.profile, from, to, self.profile.operates)?
         {
-            return Ok(false);
-        }
-        Ok(true)
-    }
-    pub fn edge(&mut self, w: &mut World, from: Pos, to: Pos) -> Read<State> {
-        if !self.potential(w, from, to)? {
             return Ok(State::Blocked);
         }
-        let departure = self.departure.filter(|c| c.support == from);
         let fk = self.known(w, from)?;
         let tk = self.known(w, to)?;
         if fk && self.node(w, from)? == State::Blocked || tk && self.node(w, to)? == State::Blocked

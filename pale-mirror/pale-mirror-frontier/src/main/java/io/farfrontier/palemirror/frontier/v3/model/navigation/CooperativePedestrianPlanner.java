@@ -1171,7 +1171,6 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         result.put("nativeSectionHits", nativeFacts.hits());
         result.put("nativeComputeNanos", nativeFacts.nativeNanos());
         result.putAll(NativePedestrianGeometryFeed.diagnostic());
-        result.putAll(NativePedestrianFrontier.diagnostic());
         return Map.copyOf(result);
     }
     public synchronized PedestrianRegionCacheDiagnostic regionCacheDiagnostic() { return regions.diagnostic(); }

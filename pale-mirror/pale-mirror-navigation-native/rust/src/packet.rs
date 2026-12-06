@@ -187,13 +187,10 @@ impl<'a> Reader<'a> {
         let mut values = Vec::with_capacity(256);
         for _ in 0..256 {
             let bits = self.int()?;
-            if bits & !6 != 0 {
+            if bits & !2 != 0 {
                 return Err("unknown column flags".into());
             }
             let n = self.count(4096)?;
-            if bits & 4 != 0 && n != 0 {
-                return Err("limited column contains untrusted levels".into());
-            }
             let mut levels = Vec::with_capacity(n);
             for _ in 0..n {
                 let y = self.int()?;
@@ -209,7 +206,6 @@ impl<'a> Reader<'a> {
             }
             values.push(Column {
                 detailed: bits & 2 != 0,
-                limited: bits & 4 != 0,
                 levels,
             });
         }

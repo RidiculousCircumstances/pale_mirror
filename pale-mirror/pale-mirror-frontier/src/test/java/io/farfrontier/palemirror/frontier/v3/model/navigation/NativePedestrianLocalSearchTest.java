@@ -7,62 +7,6 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativePedestrianLocalSearchTest {
-    @Test void oversizedColumnIsATypedLimitOnlyWhenTheFrontierActuallyReadsIt() {
-        for (int oversizedX : List.of(16, 31)) {
-            var geometry = fixture(Map.of(), Set.of(), true, (x, z) -> p(x, z), (x, z) -> x == oversizedX && z == 0
-                    ? java.util.stream.IntStream.range(0, 4097).mapToObj(y -> SurfaceAnchor.at(x, y, z)).toList() : List.of(p(x, z)));
-            var build = new PedestrianRegionBuild(geometry, new PedestrianRegion.Tile(0, 0));
-            while (build.result() == null && !build.limited()) build.advance(1024);
-            var region = Objects.requireNonNull(build.result());
-            try (var query = new NativePedestrianFrontier(geometry.nativeInput().orElseThrow(), region, region.component(p(8, 8)), false)) {
-                for (int n = 0; query.result() == null && !query.limited() && n < 100000; n++) query.advance(17, () -> true);
-                assertEquals(oversizedX == 16, query.limited());
-                if (oversizedX == 31) assertNotNull(query.result(), "an unused column in the same exported tile cannot poison the query");
-            }
-        }
-    }
-    @Test void cancellationClosesAnUnversionedFrontierWithoutWaitingForJavaGc() {
-        var geometry = fixture(Map.of(), Set.of(), true);
-        var build = new PedestrianRegionBuild(geometry, new PedestrianRegion.Tile(0, 0));
-        while (build.result() == null && !build.limited()) build.advance(1024);
-        var region = Objects.requireNonNull(build.result());
-        var previous = System.getProperty("pale_mirror.navigation.frontier.rust");
-        long active = NativePedestrianFrontier.diagnostic().get("nativeFrontierActive");
-        System.setProperty("pale_mirror.navigation.frontier.rust", "true");
-        try (var cursor = new PedestrianRegionFrontiers().cursor(geometry, region, region.component(p(8, 8)), false)) {
-            cursor.advance(1, () -> true);
-            assertEquals(active + 1, NativePedestrianFrontier.diagnostic().get("nativeFrontierActive"));
-            cursor.close(); cursor.close();
-            assertEquals(active, NativePedestrianFrontier.diagnostic().get("nativeFrontierActive"));
-        } finally {
-            if (previous == null) System.clearProperty("pale_mirror.navigation.frontier.rust");
-            else System.setProperty("pale_mirror.navigation.frontier.rust", previous);
-        }
-    }
-    @Test void wholeFrontierKeepsUnknownEvidenceAcrossTinySlicesInBothDirections() {
-        for (boolean detailed : List.of(false, true)) for (boolean reverse : List.of(false, true)) {
-            var geometry = fixture(Map.of(), Set.of(new BlockPosition(16, 0, 8), new BlockPosition(16, 1, 5),
-                    new BlockPosition(16, 12, 9)), detailed);
-            var build = new PedestrianRegionBuild(geometry, new PedestrianRegion.Tile(0, 0));
-            for (int n = 0; build.result() == null && !build.limited() && n < 10000; n++) build.advance(127);
-            var region = Objects.requireNonNull(build.result());
-            var component = region.component(p(8, 8));
-            assertTrue(component >= 0);
-            var javaCursor = new PedestrianRegionFrontiers().cursor(geometry, region, component, reverse);
-            PedestrianRegionFrontiers.Lookup expected = null;
-            for (int n = 0; n < 100000; n++) {
-                expected = javaCursor.advance(7, () -> true);
-                if (expected.result() != null || expected.limited()) break;
-            }
-            assertNotNull(expected.result()); assertFalse(expected.result().gaps().isEmpty());
-            try (var query = new NativePedestrianFrontier(geometry.nativeInput().orElseThrow(), region, component, reverse)) {
-                assertEquals(0, query.advance(17, () -> false));
-                for (int n = 0; query.result() == null && !query.limited() && n < 100000; n++) query.advance(1, () -> true);
-                assertFalse(query.limited()); assertNotNull(query.result());
-                assertEquals(expected.result(), query.result(), "native frontier must preserve typed column and edge gaps");
-            }
-        }
-    }
     private record Answer(List<SurfaceAnchor> path, boolean disconnected, boolean unknown, Set<BlockPosition> missing) { }
     private static SurfaceAnchor p(int x, int z) { return SurfaceAnchor.at(x, 0, z); }
     private static PedestrianRouteGeometry fixture(Map<BlockPosition, NavigationCell> changes, Set<BlockPosition> unknown, boolean detailed) {
@@ -70,11 +14,6 @@ class NativePedestrianLocalSearchTest {
     }
     private static PedestrianRouteGeometry fixture(Map<BlockPosition, NavigationCell> changes, Set<BlockPosition> unknown, boolean detailed,
             java.util.function.BiFunction<Integer, Integer, SurfaceAnchor> surface) {
-        return fixture(changes, unknown, detailed, surface, (x, z) -> List.of(surface.apply(x, z)));
-    }
-    private static PedestrianRouteGeometry fixture(Map<BlockPosition, NavigationCell> changes, Set<BlockPosition> unknown, boolean detailed,
-            java.util.function.BiFunction<Integer, Integer, SurfaceAnchor> surface,
-            java.util.function.BiFunction<Integer, Integer, List<SurfaceAnchor>> catalog) {
         var bounds = new WorldBounds(-32, -32, 96, 96);
         var view = new NavigationCollisionView() {
             @Override public Optional<NavigationCell> cell(BlockPosition at) {
@@ -88,7 +27,6 @@ class NativePedestrianLocalSearchTest {
         PedestrianRouteGeometry raw = new PedestrianRouteGeometry() {
             @Override public WorldBounds bounds() { return bounds; }
             @Override public SurfaceAnchor supportAt(int x, int z) { return surface.apply(x, z); }
-            @Override public List<SurfaceAnchor> surfacesAt(int x, int z) { return catalog.apply(x, z); }
             @Override public boolean supportColumnKnown(int x, int z) { return true; }
             @Override public boolean blocked(SurfaceAnchor support) { return false; }
             @Override public boolean supportAvailable(SurfaceAnchor support) { return true; }

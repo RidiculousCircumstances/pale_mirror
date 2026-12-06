@@ -127,7 +127,6 @@ pub enum Clearance {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Need {
-    CatalogueLimit,
     Section(Pos),
     Column(i32, i32),
     ColumnMetadata(i32, i32),
