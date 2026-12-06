@@ -14,7 +14,7 @@ import java.util.function.*;
 /** Native bounded cell search, fed only demanded effective immutable sections.
  * The existing Java preparation scheduler owns all execution and wakeups. */
 final class NativePedestrianLocalSearch implements AutoCloseable {
-    private static final int BAND_HEIGHT = 4;
+    private static final int BAND_HEIGHT = NavigationGeometryBand.HEIGHT;
     private record Key(int kind, Object revision, int x, int y, int z) { }
     private record SharedFacts(NativeNavigationKernel.Handle handle, int bytes) { }
     private static final Cache<Key, SharedFacts> FACTS = CacheBuilder.newBuilder()
@@ -117,17 +117,31 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
     private byte[] section(int sx, int sy, int sz) {
         var packet = new Packet(); packet.ints(sx, sy, sz);
         var palette = new LinkedHashMap<CellKey, Integer>(); var indices = new int[256 * BAND_HEIGHT];
+        var band = input.band(sx, sy, sz);
         boolean[] detailed = new boolean[256];
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) detailed[z * 16 + x] = input.detailed(sx * 16 + x, sz * 16 + z);
+        // Raw metadata is already interned in the shared palette. At most
+        // four occupied/legacy policy variants need a wire entry per raw fact.
+        var mapped = new int[band.paletteSize() * 4]; Arrays.fill(mapped, -1);
         for (int y = 0; y < BAND_HEIGHT; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            var at = new BlockPosition(sx * 16 + x, sy * BAND_HEIGHT + y, sz * 16 + z); var support = new SurfaceAnchor(at);
-            var facts = input.blockFacts(at); var cell = facts.collision();
-            int flags = (input.occupied(at) ? 16 : 0) | (facts.known() ? 32 : 0) | (facts.excluded() ? 64 : 0)
-                    | (!detailed[z * 16 + x] && input.legacyKnown(support) ? 128 : 0) | (!facts.available() ? 256 : 0);
-            NavigationShape shape = null, passage = null;
-            if (cell.isPresent()) { var value = cell.orElseThrow(); shape = value.shape(); passage = value.passageShape().orElse(null);
-                flags |= 1 | (value.dry() ? 2 : 0) | (value.supportSafe() ? 4 : 0) | (passage != null ? 8 : 0); }
-            var fact = new CellKey(shape, passage, flags); indices[y * 256 + z * 16 + x] = palette.computeIfAbsent(fact, ignored -> palette.size());
+            int offset = y * 256 + z * 16 + x;
+            var at = new BlockPosition(sx * 16 + x, sy * BAND_HEIGHT + y, sz * 16 + z);
+            int policy = (input.occupied(at) ? 1 : 0)
+                    | (!detailed[z * 16 + x] && input.legacyKnown(new SurfaceAnchor(at)) ? 2 : 0);
+            int id = band.paletteIndex(offset), slot = id * 4 + policy;
+            if (mapped[slot] == -1) {
+                var facts = band.paletteEntry(id); var cell = facts.collision();
+                int flags = ((policy & 1) != 0 ? 16 : 0) | (facts.known() ? 32 : 0) | (facts.excluded() ? 64 : 0)
+                        | ((policy & 2) != 0 ? 128 : 0) | (!facts.available() ? 256 : 0);
+                NavigationShape shape = null, passage = null;
+                if (cell.isPresent()) {
+                    var value = cell.orElseThrow(); shape = value.shape(); passage = value.passageShape().orElse(null);
+                    flags |= 1 | (value.dry() ? 2 : 0) | (value.supportSafe() ? 4 : 0) | (passage != null ? 8 : 0);
+                }
+                var fact = new CellKey(shape, passage, flags);
+                mapped[slot] = palette.computeIfAbsent(fact, ignored -> palette.size());
+            }
+            indices[offset] = mapped[slot];
         }
         packet.ints(palette.size());
         palette.forEach((fact, index) -> { packet.ints(fact.flags()); if (fact.shape() != null) { packet.shape(fact.shape()); if (fact.passage() != null) packet.shape(fact.passage()); } });

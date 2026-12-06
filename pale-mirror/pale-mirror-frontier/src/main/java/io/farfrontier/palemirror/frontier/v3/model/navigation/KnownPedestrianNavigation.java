@@ -125,41 +125,29 @@ public final class KnownPedestrianNavigation {
         var preferences = io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianPreferences.of(bootstrap);
         Objects.requireNonNull(regionalRevision);
         var columns = new Columns(surveyed);
-        var collisions = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView() {
-            // Immutable survey/obstacle inputs. Cross-view cell reuse requires
-            // the same exact local proof; changed known or missing facts cannot
-            // inherit the previous region's verdict.
-            private final SectionNavigationCells cells = regionalRevision.isPresent()
-                    ? new SectionNavigationCells(this::read, regionalRevision.orElseThrow(), bootstrap.bounds()) : null;
-            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(BlockPosition position) {
-                return cells == null ? read(position) : cells.cell(position);
-            }
-            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> cell(int x, int y, int z) {
-                return cells == null ? read(new BlockPosition(x, y, z)) : cells.cell(x, y, z);
-            }
-            private java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> read(BlockPosition position) {
-                if (!bootstrap.bounds().contains(position) || !surveyed.blockKnown(position)) return java.util.Optional.empty();
-                var observed = surveyed.collisionAt(position);
-                if (observed.isPresent()) return observed;
+        java.util.function.Function<BlockPosition, NavigationBlockFacts> read = position -> {
+            var facts = surveyed.blockFacts(position);
+            var cell = !bootstrap.bounds().contains(position) || !facts.known()
+                    ? Optional.<NavigationCell>empty() : facts.collision();
+            if (cell.isEmpty() && bootstrap.bounds().contains(position) && facts.known()) {
                 boolean solid = hard.contains(position) || columns.surfacesAt(position.x(), position.z()).stream()
                         .anyMatch(surface -> surface.support().equals(position));
-                return solid ? SOLID : AIR;
+                cell = solid ? SOLID : AIR;
             }
+            // This provider's public supportAvailable policy is !excluded.
+            return new NavigationBlockFacts(cell, facts.known(), facts.excluded());
+        };
+        var cells = regionalRevision.map(revision -> new SectionNavigationCells(read, revision, bootstrap.bounds()))
+                .orElseGet(() -> new SectionNavigationCells(read));
+        var collisions = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView() {
+            @Override public Optional<NavigationCell> cell(BlockPosition position) { return cells.cell(position); }
+            @Override public Optional<NavigationCell> cell(int x, int y, int z) { return cells.cell(x, y, z); }
             @Override public boolean detailedAt(int x, int z) { return columns.detailedAt(x, z); }
         };
         return new PedestrianRouteGeometry() {
             private final Bodies bodies = new Bodies(collisions);
             @Override public Optional<PedestrianGeometryExport> nativeInput() {
-                return Optional.of(PedestrianGeometryExport.raw(this, NavigationObstacleView.indexed(hard), position -> {
-                    var facts = surveyed.blockFacts(position);
-                    var cell = !bootstrap.bounds().contains(position) || !facts.known() ? Optional.<NavigationCell>empty() : facts.collision();
-                    if (cell.isEmpty() && bootstrap.bounds().contains(position) && facts.known()) {
-                        boolean solid = hard.contains(position) || columns.surfacesAt(position.x(), position.z()).stream()
-                                .anyMatch(surface -> surface.support().equals(position));
-                        cell = solid ? SOLID : AIR;
-                    }
-                    return new NavigationBlockFacts(cell, facts.known(), facts.excluded());
-                }));
+                return Optional.of(PedestrianGeometryExport.indexed(this, NavigationObstacleView.indexed(hard), cells));
             }
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return java.util.Optional.of(collisions); }

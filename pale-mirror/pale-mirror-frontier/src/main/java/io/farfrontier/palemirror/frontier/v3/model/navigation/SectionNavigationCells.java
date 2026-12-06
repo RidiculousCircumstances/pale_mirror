@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryBand;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalFactVersion;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReferenceArray;
@@ -13,7 +15,6 @@ import java.util.function.Function;
  * neither a geometry reader nor its whole-world scope or revision directory. */
 final class SectionNavigationCells {
     private static final int SECTION_CAPACITY = 2_048;
-    private static final int CELLS_PER_SECTION = 16 * 16 * 16;
     private static final BoundedValueMemo<Address, Section> SECTIONS = BoundedValueMemo.readMostly(SECTION_CAPACITY);
     private static final ThreadLocal<RecentSections> RECENT = ThreadLocal.withInitial(RecentSections::new);
     private record Scope(Object geometry, Object baseline, WorldBounds bounds) {
@@ -69,7 +70,14 @@ final class SectionNavigationCells {
 
     private static final class Section {
         private final Address address;
-        private final AtomicReferenceArray<Optional<NavigationCell>> cells = new AtomicReferenceArray<>(CELLS_PER_SECTION);
+        private final AtomicReferenceArray<Band> bands = new AtomicReferenceArray<>(4);
+
+        private Band band(int y) {
+            var ready = bands.get(y);
+            if (ready != null) return ready;
+            var fresh = new Band();
+            return bands.compareAndSet(y, null, fresh) ? fresh : bands.get(y);
+        }
 
         private Section(Address address) {
             this.address = address;
@@ -80,19 +88,45 @@ final class SectionNavigationCells {
         }
     }
 
+    /** Sparse reads stay cheap. Only a bulk consumer materializes a band;
+     * publication drops the sparse array and its duplicate fact objects. */
+    private static final class Band {
+        private volatile AtomicReferenceArray<NavigationBlockFacts> sparse =
+                new AtomicReferenceArray<>(NavigationGeometryBand.SIZE);
+        private volatile NavigationGeometryBand compact;
+
+        NavigationBlockFacts facts(int at, Function<BlockPosition, NavigationBlockFacts> load, int x, int y, int z) {
+            var values = sparse;
+            if (values == null) return compact.facts(at);
+            var ready = values.get(at);
+            if (ready != null) return ready;
+            var value = java.util.Objects.requireNonNull(load.apply(new BlockPosition(x, y, z)));
+            return values.compareAndSet(at, null, value) ? value : values.get(at);
+        }
+
+        synchronized NavigationGeometryBand compact(Function<BlockPosition, NavigationBlockFacts> load, int x, int y, int z) {
+            if (compact == null) {
+                compact = NavigationGeometryBand.capture(i -> facts(i, load,
+                        x + (i & 15), y + (i >>> 8), z + ((i >>> 4) & 15)));
+                sparse = null;
+            }
+            return compact;
+        }
+    }
+
     private final Object view = new Object();
-    private final Function<BlockPosition, Optional<NavigationCell>> load;
+    private final Function<BlockPosition, NavigationBlockFacts> load;
     // Keep the weak canonical key alive only while this actual reader exists.
     // Epoch and local-fact keys in static sections have no backlink to it.
     private final Scope scope;
     private final Object epoch;
     private final PedestrianGeometryRevision revision;
 
-    SectionNavigationCells(Function<BlockPosition, Optional<NavigationCell>> load) {
+    SectionNavigationCells(Function<BlockPosition, NavigationBlockFacts> load) {
         this.load = load; scope = null; epoch = view; revision = null;
     }
 
-    SectionNavigationCells(Function<BlockPosition, Optional<NavigationCell>> load,
+    SectionNavigationCells(Function<BlockPosition, NavigationBlockFacts> load,
             PedestrianGeometryRevision revision, WorldBounds bounds) {
         this.load = load; this.revision = revision;
         scope = SCOPES.intern(new Scope(revision.geometryScope(), revision.baseline(), bounds));
@@ -117,8 +151,22 @@ final class SectionNavigationCells {
         return cell(position.x(), position.y(), position.z());
     }
 
-    Optional<NavigationCell> cell(int blockX, int blockY, int blockZ) {
-        int x = blockX >> 4, y = blockY >> 4, z = blockZ >> 4;
+    Optional<NavigationCell> cell(int x, int y, int z) {
+        return facts(x, y, z).collision();
+    }
+
+    NavigationBlockFacts facts(int x, int y, int z) {
+        var section = section(x >> 4, y >> 4, z >> 4);
+        int at = ((y & 3) << 8) | ((z & 15) << 4) | (x & 15);
+        return section.band((y & 15) >>> 2).facts(at, load, x, y, z);
+    }
+
+    NavigationGeometryBand band(int x, int y, int z) {
+        return section(x, y >> 2, z).band(y & 3).compact(load, x * 16,
+                y * NavigationGeometryBand.HEIGHT, z * 16);
+    }
+
+    private Section section(int x, int y, int z) {
         var recent = RECENT.get();
         var section = recent.find(view, x, y, z);
         if (section == null) {
@@ -127,14 +175,6 @@ final class SectionNavigationCells {
             if (section == null) section = SECTIONS.get(address, () -> new Section(address));
             recent.remember(view, section);
         }
-        int offset = ((blockY & 15) << 8) | ((blockZ & 15) << 4) | (blockX & 15);
-        var value = section.cells.get(offset);
-        if (value != null) return value;
-
-        // Concurrent misses read the same immutable source. A detached
-        // section may finish independently after eviction.
-        value = load.apply(new BlockPosition(blockX, blockY, blockZ));
-        section.cells.set(offset, value);
-        return value;
+        return section;
     }
 }
