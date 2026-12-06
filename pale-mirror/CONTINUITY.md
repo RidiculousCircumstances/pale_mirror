@@ -2,26 +2,48 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Active — navigation profiling and next native slice
+## Active — native geometry batches for regional compilation
 
-User accepted four-step next-navigation plan: fresh cost breakdown after heap fix,
-select the measured regional/sector/geometry candidate, integrate shared immutable
-native data with bounded lifetime, compare full requests and deploy a proven win.
-This task is active; old broad economy goal stays paused. No new goal or push.
-Source initially clean1a96; main implements. E10=build/navigation-native-hierarchy-20261206.
-Live JVM259434 still healthy at14:49; mainPID259409, same world/process asbelow.
-Profile-before session19801 (90s threadedCPU + bounded64MiB JFR profile) active;
-E10/profile-before.py/log. Target exe/cwd checked. Collect session and analyze;
-NativeKernel diagnostic deltas are elapsed export/step time, NOT exactnativeCPU.
-No game intervention or build yet. Currentmap: PlaceNetwork builds authored
-street/room JGraphT candidates; PlaceSearch traverses and Rust validates witness;
-region/sector graph/cache/proofs stayJava. Existing ImmutableRegionalValue already
-shares payloads; do not rebuild the disproved cache fix from previous task.
-Serena manual refreshed; exact overviews PlaceSearch/SectorCache; CodebaseMemory
-current1a96, semantic search too broad (hints only). Perf paranoid4, no existing
-asprof found; JFR + actual per-threadCPU used, no new profiler installed.
-Last report14:50UTC profile underway; next milestone fresh breakdown. No honest
-full estimate until selecting measured boundary. RAM24GiBavailable/disk237GiBfree.
+User accepted navigation plan then explicitly asked commit all accumulated diff.
+Current native task remainsactive; old broad economy goal stayspaused; no push.
+Committedsource WIP **f3ac3e707** (feed extraction+initial batch kernel, NOTready)
+and governanceall accumulatedchanges **81cdc392c** (356docs/skills/archivefiles).
+Packtrackedclean; preexisting.f0v-baseline privateevidence keptoutsideGit.
+Source checkpoint ee55 adds consumers/lifecycle; comparison still open. Do not deploy f3ac alone.
+
+E10=build/navigation-native-hierarchy-20261206. Fresh90s JFR+threadCPU completed,
+no profileractive.9.53cores: GC4.22/navigation2.45/forecast1.46/server.19. Ruststep
+elapsed3.23s/export.105s only.2727/5714CPU samples includegeometry; regionbuild1228,
+frontierBuild783,sectorBuild1589 inclusiveoverlap. Actualalloc46.77GiB/min, server
+allocationstalls18s/90s. Initial sampleweights included lifetimecounter; corrected
+JfrSummary invocation uses1970cutoff toskipfirstallocationperthread. Corrected
+profile.tsv/profile.json/breakdown.json authoritative. Do notclaim sampled2TB.
+
+Chosen nextslice basedonprofile: commonNativePedestrianGeometryBatch withSUPPORT
+(known+admissible separately), EDGE, ENVELOPE (range+unknown-column), sharedfeed
+extractedfromNativeLocalSearch, RustexistingPolicy/World, ABI2 coherentbothends.
+JavaRegionBuild andRegionFrontiers preserveowncursors/budgets/publication; not
+wholehierarchymigration. MutableUNKNOWNscratchclearedperentry/eachenvelopepoint;
+NEED leavesentryuncommitted. Buriedrawsupports do notconsumelimit64 admitted.
+Regioncache/frontier entries retireviaflag+nonblockingtryLease; runningproducer
+closesnativeinfinally. Unregisteredretired bucket yields; privatefrontierCursor
+closeswithHPS reset/close, sharedbuilder stayscacheowned. Adviserreadonly review
+finishedandtheseedgecases incorporated. No otherdelegation.
+
+Source **ee55a468b** checkpoints connected native consumers and bounded lifecycle;
+source tracked/untracked clean. Initial WIP f3ac is its parent. Focused Java/FFM
+checks NativePedestrianRegionBuildTest, NativePedestrianLocalSearchTest and
+PedestrianRegionFactsTest PASS (native-parity-2.log, session62716 collected).
+Rust3unit checks +compile PASS. First new buried-support fixture needed a known
+collision halo; corrected fixture, no product parity defect found. No profiler,
+build or replay active. Next: matched full frozen-query replay with exact installed
+1a96 baseline versus current classes/ABI2. Not deployed, speed not yet established.
+Lastreport15:25UTC source committed and checks passed; comparison next. Nearest
+milestone about15–30min if replay remains bounded; full delivery estimate depends
+on measured win and packaging. Live server remains1a96.
+RAM24GiBavailable/disk237GiBfree beforebuild; reserve64Gdisk/rawproofcap64G.
+Serena manual/overviews used; CBM current1a96 nowstaleWIP (7nonJavapartials),
+refreshoncecoherentfactsneeded. Do notreindexperedit.
 
 ## Current assignment and delivery — 2026-12-06 14:30 UTC
 
@@ -31,15 +53,15 @@ packaged and installed. The server is active. No new goal was created, no push
 was requested/performed. The broad autonomous-economy goal remains **paused**;
 do not resume it automatically. Multi-hour stability is not yet established.
 
-Source is clean, detached **1a96be041a76c1d81637344f5ded0dd7c81baa95**. Two commits:
+Previously delivered source **1a96be041a76c1d81637344f5ded0dd7c81baa95**. Two commits:
 - `8f080b6b9`: indexed field-footprint validation for mining, allocation-free
   declaration comparison, selected mining reviews retain only relevant facts.
 - `1a96be041`: weak Guava interning of equal immutable collision descriptors
   in NavigationObservation, covering native observation and checkpoint decode.
 
 Pack `/home/rd/proj/minecraft` remains **8c9b0b0**, tracked clean; preexisting
-untracked `.f0v-baseline/` preserved. Governance has extensive preexisting WIP;
-only this ledger was edited for this task. Never stage all governance changes.
+untracked `.f0v-baseline/` preserved. Governance accumulated WIP was explicitly committed at user request as81cdc392c;
+subsequent ledger updates are scoped separately.
 
 ## Confirmed cause and proof
 
