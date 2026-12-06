@@ -140,8 +140,8 @@ public final class ActorBodyOwnerCodec {
         ResidentAuthorityCodec.change(out, travel.grant().request()); ActorExecutionStateCodec.writeId(out, travel.grant().execution());
         var journey = travel.journey(); MovementOrderCodec.write(out, journey.order());
         if (journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute local) {
-            out.writeByte(1); out.writeInt(local.route().size());
-            for (var surface : local.route()) FrontierWorldStateCodec.writePosition(out, surface.support());
+            out.writeByte(3);
+            PedestrianPathProofCodec.write(out, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(local.route()));
             out.writeLong(local.departedAtTick()); out.writeLong(local.ticksPerEdge()); out.writeLong(local.authorityEpoch());
         } else {
             out.writeByte(2); var geographic = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) journey;
@@ -165,6 +165,9 @@ public final class ActorBodyOwnerCodec {
             var route = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
             for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
             journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
+        } else if (kind == 3) {
+            var proof = PedestrianPathProofCodec.read(in);
+            journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, proof.surfaces(), in.readLong(), in.readLong(), in.readLong());
         } else if (kind == 2) {
             var corridor = TravelCorridorCodec.read(in);
             var trajectory = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory(corridor, in.readLong(), in.readDouble(), in.readDouble());

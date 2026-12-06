@@ -292,6 +292,7 @@ final class PedestrianPlaceSearch {
                 return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_ENDPOINT_BLOCKED");
         }
         if (fallback) REPAIRED.increment(); else CORRIDORS.increment();
+        PedestrianPlaceConnections.remember(geometry.source(), witness);
         if (extent.estimateOnly()) return terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, 0,
                 "VERIFIED_LOCAL_PLACE_ESTIMATE", Optional.of(new PedestrianRouteEstimate(start, selectedTarget, witness.size() - 1L)));
         if (witness.size() > extent.maximumSurfaces()) witness.subList(extent.maximumSurfaces(), witness.size()).clear();

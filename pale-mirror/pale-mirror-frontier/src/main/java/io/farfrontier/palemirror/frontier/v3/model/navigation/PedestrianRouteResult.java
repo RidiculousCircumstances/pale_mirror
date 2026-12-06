@@ -21,7 +21,7 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
     }
     public PedestrianRouteResult {
         Objects.requireNonNull(status); Objects.requireNonNull(reason); Objects.requireNonNull(estimate); Objects.requireNonNull(destination);
-        route = List.copyOf(route);
+        route = PedestrianPathProof.immutableSurfaces(route);
         missingGeometry = java.util.Set.copyOf(missingGeometry);
         if (missingGeometry.size() > 512 || status != Status.UNKNOWN_GEOMETRY && !missingGeometry.isEmpty())
             throw new IllegalArgumentException("invalid navigation knowledge demand");

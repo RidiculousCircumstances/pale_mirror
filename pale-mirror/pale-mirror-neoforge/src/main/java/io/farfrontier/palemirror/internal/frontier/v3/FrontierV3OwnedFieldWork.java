@@ -191,7 +191,7 @@ final class FrontierV3OwnedFieldWork {
                     pickupContacts.put(key, contacts);
                 }
                 if (contacts.isEmpty()) return Optional.empty();
-                var request = knowledge.routeToAnyRequest(worker.body().body().location().supportingSurface(), contacts, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+                var request = knowledge.localPlaceRequest(home, worker.body().body().location().supportingSurface(), contacts, PedestrianRouteExtent.ACTIVITY_SEGMENT);
                 return Optional.of(new PedestrianRouteCandidates.Choice<>(new Choice(worker, id, source, endpoint), request));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.awaitable()) throw unavailable;

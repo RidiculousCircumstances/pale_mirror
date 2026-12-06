@@ -462,9 +462,14 @@ public final class KnownPedestrianRouteKnowledge {
     }
     public List<SurfaceAnchor> localPlaceSegment(io.farfrontier.palemirror.frontier.v3.api.SubjectId settlement,
             SurfaceAnchor start, MovementOrder order) {
-        var places = localPlaceRequest(settlement, start, order.legalStations(),
-                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.ACTIVITY_SEGMENT).geometry();
-        return KnownPedestrianNavigation.plannedSegment(places, start, order);
+        if (order.capability() != TraversalCapability.PEDESTRIAN)
+            throw new IllegalArgumentException("local pedestrian connection cannot change actor capability");
+        return KnownPedestrianNavigation.plannedToAny(localPlaceRequest(settlement, start, order.legalStations(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COLD_CONNECTION));
+    }
+    public List<SurfaceAnchor> localPlaceBetween(SubjectId settlement, SurfaceAnchor start, SurfaceAnchor target) {
+        return KnownPedestrianNavigation.plannedToAny(localPlaceRequest(settlement, start, List.of(target),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE));
     }
 
     public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(

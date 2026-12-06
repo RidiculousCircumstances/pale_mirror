@@ -625,3 +625,37 @@ a checked-in declarative causal scenario at the same seed. The candidate is
 rejected on any duplicate/lost exact identity, unbounded queue, silent COLD
 fallback, missing post-restart evidence or regression outside normal variance.
 TPS alone is not a scale result.
+
+## Local COLD connections
+
+Local selection and movement use `localPlaceRequest`. Previously certified
+directed connections are searched before detailed discovery. Authored streets
+and room floors remain hints: only a collision-proved witness teaches the
+connection index. Missing coverage falls back to the ordinary bounded/exact
+search and cannot manufacture either connectivity or global `NO_PATH`.
+
+Connections carry compressed `PedestrianPathProof` geometry and scoped regional
+facts. Sharing follows the regional-topology contract: the same geometry epoch,
+body profile, directed service policy and equal local tokens, including access
+restrictions and the collision halo. An observed actor's private first hop is
+independently checked; when needed, a bounded attachment joins that contact to
+the shared network. A compatible refresh keeps the yielded metadata cursor;
+selected certificates are checked again before publication.
+
+The common COLD body port requests one retained connection itinerary, bounded
+by `TimedKnownRoute.MAX_SURFACES`, rather than requiring a new search after every
+64-cell admission prefix. If that connection is not yet certified, discovery
+still returns the ready 64-cell prefix: departure never waits for a whole new
+connection. The next prefix can prepare while that clock runs. It retains the existing clock, grant, vacancy,
+physical-delta barriers and HOT checkpoint. The body-owner codec stores the
+compressed proof. This does not award arrival, change cargo custody, advance
+work or replace the precise native navigator. Geographic caravan forecasts
+keep their separate trajectory/landing semantics.
+
+`planning` exposes `placeConnectionHits`, `placeConnectionsLearned` and
+`placeConnectionProofMisses`. The latter counts rejected certificate reads, not
+distinct world changes. These are rebuildable knowledge counters, not
+economic completion or CPU savings. Compare useful completed work, Java
+allocation, collector CPU and full-process CPU on matched inputs; also measure
+the ordinary server after deployment. Initial certification, warm connection
+reuse and changed-passage discovery are distinct workloads.

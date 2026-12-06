@@ -2,12 +2,14 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
 /** Requested detail horizon, not a different destination or permission to award arrival. */
 public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
-    public enum Detail { CELLS, REGIONAL_ESTIMATE }
+    public enum Detail { CELLS, REGIONAL_ESTIMATE, CERTIFIED_CONNECTION }
     public static final PedestrianRouteExtent ESTIMATE = new PedestrianRouteExtent(2, Detail.REGIONAL_ESTIMATE);
     public static final PedestrianRouteExtent COMPLETE = new PedestrianRouteExtent(HierarchicalPedestrianSearch.MAX_ROUTE_SURFACES);
     public static final PedestrianRouteExtent MOVEMENT_SEGMENT = new PedestrianRouteExtent(TimedKnownRoute.MAX_SURFACES);
     /** Leave time to prepare one more leg while the actor traverses this prefix. */
     public static final PedestrianRouteExtent ACTIVITY_SEGMENT = new PedestrianRouteExtent(64);
+    /** Reuse a whole confirmed connection; do not delay departure to discover one. */
+    public static final PedestrianRouteExtent COLD_CONNECTION = new PedestrianRouteExtent(TimedKnownRoute.MAX_SURFACES, Detail.CERTIFIED_CONNECTION);
 
     public PedestrianRouteExtent {
         java.util.Objects.requireNonNull(detail);
@@ -16,6 +18,9 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
     }
     public PedestrianRouteExtent(int maximumSurfaces) { this(maximumSurfaces, Detail.CELLS); }
     public boolean estimateOnly() { return detail == Detail.REGIONAL_ESTIMATE; }
+    PedestrianRouteExtent discovery() {
+        return detail == Detail.CERTIFIED_CONNECTION ? ACTIVITY_SEGMENT : this;
+    }
     public PedestrianRouteResult limit(PedestrianRouteResult result) {
         if (estimateOnly() && result.status() == PedestrianRouteResult.Status.FOUND) {
             var route = result.route();

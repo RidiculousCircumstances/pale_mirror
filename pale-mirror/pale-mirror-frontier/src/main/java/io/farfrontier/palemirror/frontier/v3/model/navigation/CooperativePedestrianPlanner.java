@@ -1164,6 +1164,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized Map<String, Long> goalFieldDiagnostic() {
         var result = new java.util.LinkedHashMap<>(regions.goalFieldDiagnostic());
         result.putAll(PedestrianPlaceSearch.diagnostic());
+        result.putAll(PedestrianPlaceConnections.diagnostic());
         var nativeFacts = NativePedestrianLocalSearch.diagnostic();
         result.put("nativeExportNanos", nativeFacts.exportNanos());
         result.put("nativeExportBytes", nativeFacts.exportBytes());

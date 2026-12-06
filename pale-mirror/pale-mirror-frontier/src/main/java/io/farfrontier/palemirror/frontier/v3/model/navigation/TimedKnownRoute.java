@@ -16,16 +16,14 @@ public record TimedKnownRoute(MovementOrder order, List<SurfaceAnchor> route,
 
     public TimedKnownRoute {
         Objects.requireNonNull(order, "movement order");
-        route = List.copyOf(Objects.requireNonNull(route, "known route"));
-        if (route.isEmpty() || route.size() > MAX_SURFACES || route.stream().anyMatch(Objects::isNull)
-                || !order.arrivedAt(route.getLast()) || departedAtTick < 0L
-                || ticksPerEdge <= 0L || authorityEpoch < 1L)
+        Objects.requireNonNull(route, "known route");
+        if (route.isEmpty() || route.size() > MAX_SURFACES)
             throw new IllegalArgumentException("timed route needs a bounded legal goal and clock");
-        for (int index = 1; index < route.size(); index++) {
-            SurfaceAnchor previous = route.get(index - 1), next = route.get(index);
-            if (!PedestrianEdge.adjacent(previous, next))
-                throw new IllegalArgumentException("timed route contains a nonadjacent pedestrian edge");
-        }
+        // The proof constructor validates all bounded directed deltas once.
+        // Keep its immutable lazy view across clock reads and owner receipts.
+        route = PedestrianPathProof.compact(route);
+        if (!order.arrivedAt(route.getLast()) || departedAtTick < 0L || ticksPerEdge <= 0L || authorityEpoch < 1L)
+            throw new IllegalArgumentException("timed route needs a bounded legal goal and clock");
         Math.addExact(departedAtTick, Math.multiplyExact(ticksPerEdge, route.size() - 1L));
     }
 

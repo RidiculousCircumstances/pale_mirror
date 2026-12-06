@@ -90,18 +90,18 @@ final class FrontierV3OwnedMiningWork {
                 passages.addAll(ShipmentEndpointComposition.passages(geometry, endpoint));
                 knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.facts(), passages);
             }
-            try { knowledge.plannedBetween(worker.body().body().location().supportingSurface(), endpoint.station()); }
+            try { knowledge.localPlaceBetween(home, worker.body().body().location().supportingSurface(), endpoint.station()); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("TO_TOOL", wait); return Optional.empty(); }
             var station = selected.cell().workstation();
-            try { knowledge.plannedBetween(endpoint.station(), station); }
+            try { knowledge.localPlaceBetween(home, endpoint.station(), station); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { refused("MINE_ACCESS", wait); return Optional.empty(); }
             // The retained job cuts one block. If the familiar return route
             // used it as a step, ask for an actual surviving route.
             var removedSupport = new SurfaceAnchor(selected.cell().source());
             try {
-                var retreat = knowledge.plannedBetween(station, endpoint.station());
+                var retreat = knowledge.localPlaceBetween(home, station, endpoint.station());
                 if (retreat.contains(removedSupport)) {
-                    retreat = knowledge.withTaskExclusions(Set.of(removedSupport)).plannedBetween(station, endpoint.station());
+                    retreat = knowledge.withTaskExclusions(Set.of(removedSupport)).localPlaceBetween(home, station, endpoint.station());
                     if (retreat.contains(removedSupport)) {
                         traceGate = "RETURN_APPROACH_DEPENDS_ON_CUT"; rejectTool(); return Optional.empty();
                     }

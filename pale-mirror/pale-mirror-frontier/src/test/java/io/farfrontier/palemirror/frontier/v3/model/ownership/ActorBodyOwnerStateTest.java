@@ -120,7 +120,7 @@ class ActorBodyOwnerStateTest {
         assertThrows(java.io.UncheckedIOException.class, () -> ActorBodyOwnerCodec.snapshot(Arrays.copyOf(bytes, bytes.length - 1)));
         bytes[0] = 0;
         assertThrows(java.io.UncheckedIOException.class, () -> ActorBodyOwnerCodec.snapshot(bytes));
-        assertThrows(IllegalArgumentException.class, () -> ActorBodyOwnerCodec.event(new byte[32 * 1024 + 1]));
+        assertThrows(IllegalArgumentException.class, () -> ActorBodyOwnerCodec.event(new byte[512 * 1024 + 1]));
         var event = ActorBodyOwnerCodec.event(event(fresh(), new ActorBodyOwnerEvent.Prepared(BODY)));
         assertThrows(java.io.UncheckedIOException.class, () -> ActorBodyOwnerCodec.event(Arrays.copyOf(event, event.length + 1)));
     }

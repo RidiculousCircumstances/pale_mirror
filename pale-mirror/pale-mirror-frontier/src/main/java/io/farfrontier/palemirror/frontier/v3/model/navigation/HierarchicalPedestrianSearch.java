@@ -96,6 +96,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private java.util.function.BooleanSupplier mayContinue = () -> true;
     private PedestrianRegion.Refinement sharedLocal;
     private PedestrianPlaceSearch placeSearch;
+    private PedestrianPlaceConnections.Search placeConnections;
     private HierarchicalPedestrianSearch exactPlaceFallback;
     private long placePreparationWork;
     private long placeProbeWork = -1;
@@ -166,7 +167,9 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         compactTopology = request.usesCompactTopology();
         this.itineraries = itineraries;
         if (geometry instanceof PedestrianPlaceGeometry places) {
-            placeSearch = new PedestrianPlaceSearch(places, start, targets, extent, surface -> observeTile(PedestrianRegion.Tile.at(surface)));
+            placeSearch = new PedestrianPlaceSearch(places, start, targets, extent.discovery(), surface -> observeTile(PedestrianRegion.Tile.at(surface)));
+            placeConnections = PedestrianPlaceConnections.search(places.source(), start, targets,
+                    surface -> observeTile(PedestrianRegion.Tile.at(surface)));
         }
         // A compiled connection is already stronger than repeating the same
         // collision probes. Cold starts can still take the bounded cheap walk.
@@ -217,6 +220,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
 
     public synchronized Progress progress() {
         String phase = terminal != null ? "TERMINAL:" + terminal.status() + (exactPlaceFallback == null ? "" : ":PLACE_REFINED")
+                : placeConnections != null ? "PLACE_CONNECTIONS"
                 : exactPlaceFallback != null ? "PLACE_REFINED:" + exactPlaceFallback.progress().phase()
                 : placeSearch != null && localSearch == null && reverseLocalSearch == null ? placeSearch.phase()
                 : sharedLocal != null ? "LOCAL"
@@ -241,6 +245,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
      * reservation even if that hint later fails and its field is cleared. */
     public synchronized boolean lightweightRetention() {
         if (exactPlaceFallback != null) return exactPlaceFallback.lightweightRetention();
+        if (placeConnections != null) return placeConnections.retainedBytes() <= LIGHT_TOPOLOGY_BYTES;
         if (placeSearch != null) return localSearch != null || reverseLocalSearch != null || !placeSearch.needsHeavy();
         return compactTopology ? !detailedRetention && retainedTopologyBytes <= LIGHT_TOPOLOGY_BYTES : !heavyRetention;
     }
@@ -336,6 +341,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     public synchronized boolean rebase(PedestrianRouteGeometry current) {
         if (!compatible(current)) return false;
         geometry = current;
+        if (placeConnections != null) placeConnections.rebase(((PedestrianPlaceGeometry) current).source());
         if (placeSearch != null) placeSearch.rebase((PedestrianPlaceGeometry) current);
         if (exactPlaceFallback != null && !exactPlaceFallback.rebase(((PedestrianPlaceGeometry) current).source())) return false;
         if (sectorSearch != null) sectorSearch.rebase(current);
@@ -399,6 +405,17 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         currentHeavyPermit = allowHeavy;
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (terminal != null) return terminal;
+        if (placeConnections != null) {
+            int spent = placeConnections.advance(budget, mayContinue, allowHeavy); work += spent;
+            retainedTopologyBytes = placeConnections.retainedBytes();
+            if (!placeConnections.finished()) return result(PedestrianRouteResult.Status.PLANNING,
+                    retainedTopologyBytes > LIGHT_TOPOLOGY_BYTES && !allowHeavy ? "PLANNING_HEAVY_CAPACITY" : "PLACE_CONNECTIONS");
+            var connected = placeConnections.result(); placeConnections = null;
+            retainedTopologyBytes = 0;
+            if (connected != null) return finishLocal(connected, "CERTIFIED_PLACE_CONNECTIONS");
+            budget -= spent;
+            if (budget <= 0 || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "PLACE_CONNECTIONS_MISS");
+        }
         if (!componentReuseChecked) {
             componentReuseChecked = true;
             var closed = regionCache.blockingComponent(geometry, start, targets);
@@ -518,7 +535,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                     placePreparationWork = work;
                     var source = ((PedestrianPlaceGeometry) geometry).source();
                     exactPlaceFallback = new HierarchicalPedestrianSearch(
-                            PedestrianRouteRequest.toAny(source, start, targets, extent), regionCache, corridors, itineraries);
+                            PedestrianRouteRequest.toAny(source, start, targets, extent.discovery()), regionCache, corridors, itineraries);
                     placeSearch = null; dependencies.clear(); retainedTopologyBytes = 0;
                     return result(PedestrianRouteResult.Status.PLANNING, "LOCAL_PLACE_PRECISION_REFINEMENT");
                 }
@@ -531,6 +548,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                         (answer.status() == PedestrianRouteResult.Status.PLANNING ? answer.reason() : "LOCAL_PLACE_REFINED/" + answer.reason()), answer.estimate(), answer.missingGeometry(), answer.destination());
             }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
+                if (exactPlaceFallback != null && !answer.route().isEmpty())
+                    PedestrianPlaceConnections.remember(((PedestrianPlaceGeometry) geometry).source(), answer.route());
                 terminal = answer;
                 if (answer.status() == PedestrianRouteResult.Status.ESTIMATED)
                     terminalProof = Map.copyOf(exactPlaceFallback == null ? dependencies : exactPlaceFallback.dependencies().revisions());
@@ -1204,8 +1223,14 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, reason);
     }
     private PedestrianRouteResult finishLocal(List<SurfaceAnchor> path, String reason) {
+        if (geometry instanceof PedestrianPlaceGeometry places && !reason.equals("CERTIFIED_PLACE_CONNECTIONS"))
+            PedestrianPlaceConnections.remember(places.source(), path);
         if (placeSearch != null) PedestrianPlaceSearch.quickPath();
         target = path.getLast();
+        if (reason.equals("CERTIFIED_PLACE_CONNECTIONS")) {
+            terminalProof = Map.copyOf(proofDependencies(path));
+            return terminal = extent.limit(new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, path, work, regionCount(), reason));
+        }
         if (!extent.estimateOnly()) {
             route.addAll(path);
             return finish(PedestrianRouteResult.Status.FOUND, reason);
@@ -1232,6 +1257,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     @Override public synchronized void close() {
         clearLocalSearches();
         if (placeSearch != null) placeSearch.close();
+        if (placeConnections != null) placeConnections.close();
         if (exactPlaceFallback != null) exactPlaceFallback.close();
     }
 

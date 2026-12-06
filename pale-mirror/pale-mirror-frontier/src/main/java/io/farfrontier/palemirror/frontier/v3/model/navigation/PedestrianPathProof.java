@@ -29,6 +29,7 @@ public record PedestrianPathProof(SurfaceAnchor origin, List<Run> runs) {
         }
     }
     public static PedestrianPathProof from(List<SurfaceAnchor> route) {
+        if (route instanceof Surfaces compact) return compact.proof;
         if (route.isEmpty() || route.size() > MAX_EDGES + 1)
             throw new IllegalArgumentException("itinerary needs bounded nonempty geometry");
         var runs = new ArrayList<Run>();
@@ -53,24 +54,54 @@ public record PedestrianPathProof(SurfaceAnchor origin, List<Run> runs) {
         for (var run : runs) position = run.end(position, run.edges());
         return position;
     }
-    /** Lazy exact view: validation can inspect every edge without retaining every coordinate. */
-    public List<SurfaceAnchor> surfaces() {
-        var starts = new SurfaceAnchor[runs.size()]; var offsets = new int[runs.size() + 1];
-        var position = origin;
-        for (int i = 0; i < runs.size(); i++) {
-            starts[i] = position; var run = runs.get(i);
-            offsets[i + 1] = offsets[i] + run.edges(); position = run.end(position, run.edges());
-        }
-        var destination = position;
-        return new AbstractList<>() {
-            @Override public int size() { return offsets[offsets.length - 1] + 1; }
-            @Override public SurfaceAnchor get(int index) {
-                Objects.checkIndex(index, size());
-                if (index == size() - 1) return destination;
-                int found = Arrays.binarySearch(offsets, index);
-                int part = found >= 0 ? found : -found - 2;
-                return runs.get(part).end(starts[part], index - offsets[part]);
+    /** Immutable exact view; retaining it does not allocate every traversed cell. */
+    public List<SurfaceAnchor> surfaces() { return new Surfaces(this); }
+
+    /** Preserve our immutable compact view; never retain an arbitrary caller's mutable list. */
+    public static List<SurfaceAnchor> immutableSurfaces(List<SurfaceAnchor> route) {
+        return route instanceof Surfaces ? route : List.copyOf(route);
+    }
+
+    public static PedestrianPathProof joined(List<PedestrianPathProof> paths) {
+        if (paths.isEmpty()) throw new IllegalArgumentException("joined itinerary needs an origin");
+        var runs = new ArrayList<Run>(); var origin = paths.getFirst().origin(); var end = origin;
+        for (var path : paths) {
+            if (!end.equals(path.origin())) throw new IllegalArgumentException("itinerary connections do not meet");
+            for (var run : path.runs()) {
+                if (!runs.isEmpty() && runs.getLast().sameDirection(run)) {
+                    var previous = runs.removeLast();
+                    runs.add(new Run(run.dx(), run.dy(), run.dz(), Math.addExact(previous.edges(), run.edges())));
+                } else runs.add(run);
             }
-        };
+            end = path.destination();
+        }
+        return new PedestrianPathProof(origin, runs);
+    }
+
+    static List<SurfaceAnchor> compact(List<SurfaceAnchor> route) {
+        return route instanceof Surfaces ? route : from(route).surfaces();
+    }
+    private static final class Surfaces extends AbstractList<SurfaceAnchor> implements RandomAccess {
+        private final PedestrianPathProof proof;
+        private final SurfaceAnchor[] starts;
+        private final int[] offsets;
+        private final SurfaceAnchor destination;
+        Surfaces(PedestrianPathProof proof) {
+            this.proof = proof; starts = new SurfaceAnchor[proof.runs.size()]; offsets = new int[proof.runs.size() + 1];
+            var position = proof.origin;
+            for (int i = 0; i < proof.runs.size(); i++) {
+                starts[i] = position; var run = proof.runs.get(i);
+                offsets[i + 1] = offsets[i] + run.edges(); position = run.end(position, run.edges());
+            }
+            destination = position;
+        }
+        @Override public int size() { return offsets[offsets.length - 1] + 1; }
+        @Override public SurfaceAnchor get(int index) {
+            Objects.checkIndex(index, size());
+            if (index == size() - 1) return destination;
+            int found = Arrays.binarySearch(offsets, index);
+            int part = found >= 0 ? found : -found - 2;
+            return proof.runs.get(part).end(starts[part], index - offsets[part]);
+        }
     }
 }

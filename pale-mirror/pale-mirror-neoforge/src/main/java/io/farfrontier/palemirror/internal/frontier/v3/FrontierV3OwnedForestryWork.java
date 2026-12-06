@@ -124,11 +124,11 @@ final class FrontierV3OwnedForestryWork {
                 .thenComparing(trip -> trip.source().tree().declaration().id())).map(Trip::source).toList();
     }
 
-    private static Optional<Optional<SurfaceAnchor>> workContact(KnownPedestrianRouteKnowledge knowledge,
+    private static Optional<Optional<SurfaceAnchor>> workContact(KnownPedestrianRouteKnowledge knowledge, SubjectId settlement,
             SurfaceAnchor departure, List<SurfaceAnchor> candidates) {
         if (candidates.isEmpty()) return Optional.of(Optional.empty());
         try {
-            var request = knowledge.routeToAnyRequest(departure, candidates, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+            var request = knowledge.localPlaceRequest(settlement, departure, candidates, PedestrianRouteExtent.ACTIVITY_SEGMENT);
             return Optional.of(KnownPedestrianNavigation.approach(request).destination());
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
             // A failed tree or a continuation with a tool can move on to another
@@ -258,7 +258,7 @@ final class FrontierV3OwnedForestryWork {
                 var targets = pickups.targets();
                 if (targets.isEmpty()) return nextTool();
                 try {
-                    var request = knowledge.routeToAnyRequest(worker.facts().location().supportingSurface(), targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
+                    var request = knowledge.localPlaceRequest(home, worker.facts().location().supportingSurface(), targets, PedestrianRouteExtent.ACTIVITY_SEGMENT);
                     pickup = KnownPedestrianNavigation.approach(request).destination().orElseThrow();
                 }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) {
@@ -919,7 +919,7 @@ final class FrontierV3OwnedForestryWork {
                         io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
             }
             if (!contacts.advance(point -> !rejected.contains(point) && knowledge.clearStation(point), PreparationSliceBudget.bounded(24))) return Optional.empty();
-            return workContact(knowledge, origin, contacts.targets());
+            return workContact(knowledge, profile.settlementId(), origin, contacts.targets());
         }
     }
 
@@ -999,7 +999,7 @@ final class FrontierV3OwnedForestryWork {
                 candidateCount = candidates.size();
                 routes = PedestrianAlternativeRoutes.sharedSearch(candidates, this::contacts, 2);
             }
-            return routes.advance((start, targets) -> knowledge.routeToAnyRequest(start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+            return routes.advance((start, targets) -> knowledge.localPlaceRequest(state.owner().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
                     origin, knowledge::clearStation, PreparationSliceBudget.bounded(24)).map(result -> Optional.of(
                             new NextSource(result.map(this::work), result.isEmpty() ? examined : Map.of())));
         }

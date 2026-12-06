@@ -6,6 +6,48 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlaceSearchTest {
+    @Test void coldDepartureUsesAReadyPrefixUntilAWholeConnectionIsCertified() {
+        var terrain = ground(Set.of(), Set.of()); var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 1000; x++) supports.add(at(x, 0));
+        var geometry = new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(supports));
+        var cold = PedestrianRouteRequest.toAny(geometry, at(0, 0), List.of(at(1000, 0)), PedestrianRouteExtent.COLD_CONNECTION);
+        try (var first = new HierarchicalPedestrianSearch(cold, new PedestrianRegionCache(), null, null)) {
+            var prefix = finish(first);
+            assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, prefix.status()); assertEquals(64, prefix.route().size());
+        }
+        try (var discovery = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(geometry, at(0, 0), List.of(at(1000, 0)), PedestrianRouteExtent.COMPLETE),
+                new PedestrianRegionCache(), null, null)) {
+            assertEquals(PedestrianRouteResult.Status.FOUND, finish(discovery).status());
+        }
+        try (var next = new HierarchicalPedestrianSearch(cold, new PedestrianRegionCache(), null, null)) {
+            var result = finish(next);
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status()); assertEquals(1001, result.route().size());
+            KnownPedestrianNavigation.requireRoute(terrain, result.route());
+        }
+    }
+    @Test void learnedConnectionSurvivesYieldAndKeepsItsPublicationDependencies() {
+        var terrain = ground(Set.of(), Set.of()); var supports = new ArrayList<SurfaceAnchor>();
+        for (int x = 0; x <= 100; x++) supports.add(at(x, 0));
+        var geometry = new PedestrianPlaceGeometry(terrain, new PedestrianPlaceNetwork(supports));
+        var first = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(geometry, at(0, 0), List.of(at(100, 0)), PedestrianRouteExtent.COMPLETE),
+                new PedestrianRegionCache(), null, null);
+        assertEquals(PedestrianRouteResult.Status.FOUND, finish(first).status()); first.close();
+        var query = PedestrianRouteRequest.toAny(geometry, at(5, 0), List.of(at(95, 0)), PedestrianRouteExtent.COMPLETE);
+        try (var next = new HierarchicalPedestrianSearch(query, new PedestrianRegionCache(), null, null)) {
+            PedestrianRouteResult result = null;
+            for (int i = 0; i < 10_000; i++) {
+                long before = next.workUnits(); result = next.advance(3);
+                assertTrue(next.workUnits() >= before && next.workUnits() - before <= 3);
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+                assertTrue(next.rebase(geometry));
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            assertEquals(at(5, 0), result.route().getFirst()); assertEquals(at(95, 0), result.route().getLast());
+            KnownPedestrianNavigation.requireRoute(terrain, result.route());
+            next.preparePublication();
+            assertTrue(next.preparedRead().orElseThrow().matches(query));
+        }
+    }
     private static SurfaceAnchor at(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
     private static PedestrianRouteGeometry ground(Set<SurfaceAnchor> blocked, Set<SurfaceAnchor> unknown) {
         var revision = PedestrianGeometryRevision.initial();

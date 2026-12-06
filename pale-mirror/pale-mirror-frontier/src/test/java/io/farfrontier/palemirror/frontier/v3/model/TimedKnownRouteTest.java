@@ -13,6 +13,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimedKnownRouteTest {
+    @Test void retainedClockOwnsImmutableGeometryEvenWhenTheCallerChangesItsList() {
+        var route = new java.util.ArrayList<SurfaceAnchor>();
+        for (int x = 0; x < TimedKnownRoute.MAX_SURFACES; x++) route.add(SurfaceAnchor.at(x, 63, 0));
+        var actor = new SubjectId("resident:compact-route");
+        var order = new MovementOrder(actor, actor, 1, 1, List.of(route.getLast()),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var travel = new TimedKnownRoute(order, route, 100, 4, 1);
+        route.clear();
+        assertEquals(SurfaceAnchor.at(500, 63, 0), travel.surfaceAt(2100));
+        assertEquals(16480, travel.arrivalTick());
+        assertThrows(UnsupportedOperationException.class, () -> travel.route().set(1, travel.route().getFirst()));
+    }
     @Test
     void reconstructsTheSameMidRouteBodyWithoutPerEdgeEventsOrLateExecutionDrift() {
         var route = List.of(SurfaceAnchor.at(1, 64, 1), SurfaceAnchor.at(2, 64, 1),
