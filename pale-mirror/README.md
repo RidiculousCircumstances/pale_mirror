@@ -9,7 +9,7 @@ become a second source of truth.
 
 ## Build
 
-Java 21 is mandatory. The Gradle toolchain resolver provisions it when needed:
+Java 22 is mandatory. The Gradle toolchain resolver provisions it when needed:
 
 ```bash
 ./gradlew check

@@ -1117,7 +1117,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     public record WaitingDiagnostic(SurfaceAnchor start, SurfaceAnchor target, boolean deferred,
                                     long waitTurns, long searchWorkUnits, PedestrianRouteExtent extent, String stage, long restarts, Map<String, Object> dependencyChange,
-                                    HierarchicalPedestrianSearch.Progress progress) { }
+                                    PedestrianSearchCursor.Progress progress) { }
     public record KnowledgeDiagnostic(SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteResult result) { }
     public synchronized java.util.List<KnowledgeDiagnostic> knowledgeDiagnostics(int maximum) {
         if (maximum < 0 || maximum > MAX_RESULTS) throw new IllegalArgumentException("unbounded knowledge diagnostics");
@@ -1163,7 +1163,14 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     public synchronized Map<String, Long> estimateAtlasDiagnostic() { return estimates.diagnostic(); }
     public synchronized Map<String, Long> goalFieldDiagnostic() {
         var result = new java.util.LinkedHashMap<>(regions.goalFieldDiagnostic());
-        result.putAll(PedestrianPlaceSearch.diagnostic()); return Map.copyOf(result);
+        result.putAll(PedestrianPlaceSearch.diagnostic());
+        var nativeFacts = NativePedestrianLocalSearch.diagnostic();
+        result.put("nativeExportNanos", nativeFacts.exportNanos());
+        result.put("nativeExportBytes", nativeFacts.exportBytes());
+        result.put("nativeExports", nativeFacts.exports());
+        result.put("nativeSectionHits", nativeFacts.hits());
+        result.put("nativeComputeNanos", nativeFacts.nativeNanos());
+        return Map.copyOf(result);
     }
     public synchronized PedestrianRegionCacheDiagnostic regionCacheDiagnostic() { return regions.diagnostic(); }
     /** Observational counters include real query calls, not read-fact validation. */

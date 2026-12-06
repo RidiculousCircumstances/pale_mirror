@@ -60,6 +60,9 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         return cell.isPresent() && cell.orElseThrow().passageShape().isPresent()
                 ? Optional.of(cell.orElseThrow().passageTransit()) : cell;
     }
+    @Override public Optional<PedestrianGeometryExport> nativeInput() {
+        return terrain.nativeInput().map(raw -> raw.withProfile(profile, occupied));
+    }
     @Override public Object version() { return version; }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianKnownRegionCoverage> knownRegionCoverage() { return terrain.knownRegionCoverage(); }

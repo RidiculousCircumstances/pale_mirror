@@ -28,6 +28,9 @@ final class PedestrianCompiledGeometry implements PedestrianRouteGeometry {
     }
     private PedestrianRegion region(SurfaceAnchor at) { return region(at.x(), at.z()); }
     private boolean originalColumn(int x, int z) { return departure != null && departure.x() == x && departure.z() == z; }
+    /** Compiled facts are an exact Java acceleration, not additional authority.
+     * Native evaluation receives the same source facts and access policy. */
+    @Override public Optional<PedestrianGeometryExport> nativeInput() { return source.nativeInput(); }
     @Override public Object version() { return source.version(); }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return source.regionalRevision(); }
     @Override public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }

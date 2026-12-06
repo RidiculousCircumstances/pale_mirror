@@ -28,6 +28,9 @@ public final class BoundedPedestrianGeometry implements PedestrianRouteGeometry 
     }
     public PedestrianRouteGeometry source() { return source; }
     @Override public WorldBounds bounds() { return bounds; }
+    @Override public java.util.Optional<PedestrianGeometryExport> nativeInput() {
+        return source.nativeInput().map(raw -> raw.withBounds(bounds));
+    }
     @Override public Object version() { return version; }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     @Override public boolean equals(Object other) {

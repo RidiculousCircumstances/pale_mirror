@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.navigation;
 
+import java.util.Optional;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.BoundedPedestrianApproach;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
@@ -148,6 +149,9 @@ public final class KnownPedestrianNavigation {
         };
         return new PedestrianRouteGeometry() {
             private final Bodies bodies = new Bodies(collisions);
+            @Override public Optional<PedestrianGeometryExport> nativeInput() {
+                return Optional.of(PedestrianGeometryExport.raw(this, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard)));
+            }
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return java.util.Optional.of(collisions); }
             @Override public Object version() { return version; }

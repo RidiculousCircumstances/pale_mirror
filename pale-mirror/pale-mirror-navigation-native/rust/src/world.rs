@@ -1,0 +1,95 @@
+//! Demand-loaded immutable effective facts. Export absence and actual unknown
+//! cells deliberately have different representations.
+use crate::geometry::{Cell, Cells, Need, Pos, Read, Supports};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+
+pub const SIDE: i32 = 16;
+pub fn section(p: Pos) -> Pos {
+    Pos {
+        x: p.x.div_euclid(SIDE),
+        y: p.y.div_euclid(SIDE),
+        z: p.z.div_euclid(SIDE),
+    }
+}
+fn index(p: Pos) -> usize {
+    (p.y.rem_euclid(SIDE) * 256 + p.z.rem_euclid(SIDE) * 16 + p.x.rem_euclid(SIDE)) as usize
+}
+#[derive(Clone)]
+pub struct Fact {
+    pub cell: Option<Cell>,
+    pub block_known: bool,
+    pub excluded: bool,
+    pub available: bool,
+    pub legacy_known: bool,
+    pub occupied: bool,
+}
+pub struct Section {
+    pub at: Pos,
+    pub palette: Vec<Fact>,
+    pub indices: Box<[u16; 4096]>,
+}
+#[derive(Clone)]
+pub struct Column {
+    pub known: bool,
+    pub detailed: bool,
+    pub levels: Vec<(i32, i32)>,
+}
+pub struct Columns {
+    pub x: i32,
+    pub z: i32,
+    pub values: Vec<Column>,
+}
+#[derive(Default)]
+pub struct World {
+    pub sections: HashMap<Pos, Arc<Section>>,
+    pub columns: HashMap<(i32, i32), Arc<Columns>>,
+    pub missing: BTreeSet<Pos>,
+    pub read_sections: BTreeSet<Pos>,
+    pub read_columns: BTreeSet<(i32, i32)>,
+}
+impl World {
+    pub fn fact(&mut self, p: Pos) -> Read<&Fact> {
+        let at = section(p);
+        self.read_sections.insert(at);
+        let section = self.sections.get(&at).ok_or(Need::Section(at))?;
+        Ok(&section.palette[section.indices[index(p)] as usize])
+    }
+    pub fn column(&mut self, x: i32, z: i32) -> Read<&Column> {
+        let at = (x.div_euclid(SIDE), z.div_euclid(SIDE));
+        self.read_columns.insert(at);
+        let columns = self.columns.get(&at).ok_or(Need::Column(at.0, at.1))?;
+        Ok(&columns.values[(z.rem_euclid(SIDE) * 16 + x.rem_euclid(SIDE)) as usize])
+    }
+    pub fn known_block(&mut self, p: Pos) -> Read<bool> {
+        let known = self.fact(p)?.block_known;
+        if !known && self.missing.len() < 512 {
+            self.missing.insert(p);
+        }
+        Ok(known)
+    }
+    pub fn observe_unknown(&mut self, p: Pos) {
+        if self.missing.len() < 512 {
+            self.missing.insert(p);
+        }
+    }
+}
+impl Cells for World {
+    fn cell(&mut self, p: Pos) -> Read<Option<&Cell>> {
+        let absent = self.fact(p)?.cell.is_none();
+        if absent && self.missing.len() < 512 {
+            self.missing.insert(p);
+        }
+        Ok(self.fact(p)?.cell.as_ref())
+    }
+}
+impl Supports for World {
+    fn supports(&mut self, x: i32, z: i32) -> Read<Vec<Pos>> {
+        Ok(self
+            .column(x, z)?
+            .levels
+            .iter()
+            .map(|(y, _)| Pos { x, y: *y, z })
+            .collect())
+    }
+}

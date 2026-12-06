@@ -209,7 +209,7 @@ tasks.register('visualsIntegrationHarness', Exec) {
     description = 'Boots final Core and Visuals JARs with pinned dependencies in a clean server twice.'
     dependsOn tasks.named('jar'), project(':pale-mirror-neoforge').tasks.named('jar')
     workingDir rootProject.projectDir
-    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
     def privateRuntimeJava = file(System.getenv('PALE_MIRROR_RUNTIME_JAVA')
             ?: new File(System.getProperty('user.home'),
                     '.local/share/far-frontier/java/temurin-22.0.2+9/bin/java'))

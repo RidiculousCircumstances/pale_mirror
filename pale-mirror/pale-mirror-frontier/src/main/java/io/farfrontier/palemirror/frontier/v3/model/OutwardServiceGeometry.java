@@ -39,6 +39,9 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     private boolean permits(SurfaceAnchor from,SurfaceAnchor to) {
         var origins=incoming.get(to);return origins==null || origins.contains(from);
     }
+    @Override public Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryExport> nativeInput() {
+        return source.nativeInput().map(raw -> raw.withIncoming(incoming));
+    }
     @Override public Object version() { return version; }
     @Override public PedestrianRouteGeometry sharedGeometry() { return shared; }
     @Override public Optional<SurfaceAnchor> departureSupport() { return source.departureSupport(); }

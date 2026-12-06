@@ -15,27 +15,27 @@ final class PedestrianSearchTask {
     // Bound its CPU quanta independently of coarse algorithm work, so a slow
     // search cannot retain a scheduling slot until it accumulates MIN work.
     private static final int CONTESTED_CPU_QUANTA = 4, MAX_CPU_QUANTA_PER_FLIGHT = 32;
-    record Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+    record Step(PedestrianRouteResult result, int spent, PedestrianSearchCursor.Progress progress,
                 boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier,
                 CompletableFuture<Void> preparationReadiness, Map<String,Object> inspection) {
-        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+        Step(PedestrianRouteResult result, int spent, PedestrianSearchCursor.Progress progress,
              boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier,
              CompletableFuture<Void> preparationReadiness) {
             this(result, spent, progress, lightweight, cpuYielded, surveyRequests, frontier, preparationReadiness, Map.of());
         }
-        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+        Step(PedestrianRouteResult result, int spent, PedestrianSearchCursor.Progress progress,
              boolean lightweight, boolean cpuYielded, Set<BlockPosition> surveyRequests, Optional<BlockPosition> frontier) {
             this(result, spent, progress, lightweight, cpuYielded, surveyRequests, frontier, null);
         }
-        Step(PedestrianRouteResult result, int spent, HierarchicalPedestrianSearch.Progress progress,
+        Step(PedestrianRouteResult result, int spent, PedestrianSearchCursor.Progress progress,
              boolean lightweight, boolean cpuYielded) {
             this(result, spent, progress, lightweight, cpuYielded, Set.of(), Optional.empty());
         }
     }
-    private final Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory;
+    private final Function<PedestrianRouteRequest, ? extends PedestrianSearchCursor> factory;
     private int lastFlightQuanta;
     private PedestrianRouteRequest request;
-    private HierarchicalPedestrianSearch search;
+    private PedestrianSearchCursor search;
     private PedestrianRouteGeometry searchGeometry;
     private CompletableFuture<Step> flight;
     private CompletableFuture<Void> preparationReadiness;
@@ -47,13 +47,13 @@ final class PedestrianSearchTask {
     private long restarts;
     private java.util.Map<String, Object> lastDependencyChange = java.util.Map.of();
     private String stage = "QUEUED";
-    private HierarchicalPedestrianSearch.Progress progress;
+    private PedestrianSearchCursor.Progress progress;
     private volatile boolean cancelled;
     private volatile boolean inspectionRequested;
     private Map<String,Object> inspection = Map.of();
     void requestInspection() { inspectionRequested = true; }
     Map<String,Object> takeInspection() { var value = inspection; inspection = Map.of(); return value; }
-    private Step inspect(HierarchicalPedestrianSearch captured, Step step) {
+    private Step inspect(PedestrianSearchCursor captured, Step step) {
         if (cancelled || !inspectionRequested) return step;
         inspectionRequested = false;
         return new Step(step.result(), step.spent(), step.progress(), step.lightweight(), step.cpuYielded(),
@@ -91,7 +91,7 @@ final class PedestrianSearchTask {
     boolean holdsHeavyPermit() { return heavyPermit; }
     boolean awaitingHeavyPermit() { return !heavyPermit && stage.equals("PLANNING_HEAVY_CAPACITY"); }
 
-    PedestrianSearchTask(PedestrianRouteRequest request, Function<PedestrianRouteRequest, HierarchicalPedestrianSearch> factory) {
+    PedestrianSearchTask(PedestrianRouteRequest request, Function<PedestrianRouteRequest, ? extends PedestrianSearchCursor> factory) {
         this.request = request; this.factory = factory; reset();
     }
     PedestrianRouteRequest request() { return request; }
@@ -99,7 +99,7 @@ final class PedestrianSearchTask {
     long restarts() { return restarts; }
     java.util.Map<String, Object> dependencyChange() { return lastDependencyChange; }
     String stage() { return stage; }
-    HierarchicalPedestrianSearch.Progress progress() { return progress; }
+    PedestrianSearchCursor.Progress progress() { return progress; }
     PedestrianRegionDependencies dependencies() { return search.dependencies(); }
     boolean compatible(PedestrianRouteGeometry geometry) {
         return geometry == request.geometry() || flight == null && search.compatible(geometry);
@@ -245,20 +245,26 @@ final class PedestrianSearchTask {
         }).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
     java.util.Optional<PedestrianCalculationMemory.Read> preparedRead() { return search.preparedRead(); }
-    void cancel() { cancelled = true; }
+    void cancel() {
+        cancelled = true;
+        var captured = search;
+        if (flight == null) captured.close();
+        else flight.whenComplete((ignored, failure) -> captured.close());
+    }
     private void reset() {
         inspection = Map.of();
         preparationReadiness = null;
         // One outstanding observation, not one for the lifetime of a journey.
         // Unrelated resets cannot renew the allowance before its actual receipt.
         if (surveyAdopted) { surveyAhead = null; surveyAdopted = false; }
+        if (search != null) search.close();
         search = factory.apply(request); searchGeometry = request.geometry(); progress = search.progress(); lightweight = search.lightweightRetention();
         // The old graph was discarded. Its memory reservation cannot let the
         // fresh search overtake peers awaiting regional capacity. Compatible
         // rebases and suspended graphs retain their existing reservation.
         heavyPermit = false;
     }
-    private static Step calculate(HierarchicalPedestrianSearch search, int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
+    private static Step calculate(PedestrianSearchCursor search, int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
         long before = search.workUnits();
         var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(Integer.MAX_VALUE);
         var result = search.advance(budget, () -> mayContinue.getAsBoolean() && grant.tryAcquire(), allowHeavy);

@@ -6,7 +6,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Bounded exact search. Only exhaustion of a fully known component proves no path. */
-final class PedestrianLocalSearch {
+final class PedestrianLocalSearch implements AutoCloseable {
+    private final NativePedestrianLocalSearch nativeSearch;
     private static final int MAX_NODES = 1_024;
     private record Candidate(SurfaceAnchor surface, int distance, long estimate) { }
     private PedestrianRouteGeometry geometry;
@@ -51,6 +52,10 @@ final class PedestrianLocalSearch {
         this.maximumNodes = maximumNodes;
         if (maximumWork < 1) throw new IllegalArgumentException("positive local probe work required");
         this.geometry = geometry; this.targets = Set.copyOf(targets); this.observed = observed;
+        var nativeInput = "rust".equals(System.getProperty("pale_mirror.navigation.backend", "java"))
+                ? geometry.nativeInput().filter(input -> input.profile().isPresent()) : Optional.<PedestrianGeometryExport>empty();
+        nativeSearch = nativeInput.map(input -> new NativePedestrianLocalSearch(input, start, targets, observed,
+                reverseEdges, maximumWork, maximumNodes)).orElse(null);
         goalBounds = GoalBounds.covering(targets);
         this.reverseEdges = reverseEdges; this.maximumWork = maximumWork;
         distances.put(start, 0); queue.add(new Candidate(start, 0, goalBounds.distance(start.x(), start.z())));
@@ -60,8 +65,9 @@ final class PedestrianLocalSearch {
      * Distance is not CPU urgency; the fairness lanes keep their separate policy.
      * Exhausting this optimistic search still falls through to the regional graph. */
     static boolean canAttempt(SurfaceAnchor start, SurfaceAnchor target) { return distance(start, target) < MAX_NODES; }
-    void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; }
+    void rebase(PedestrianRouteGeometry geometry) { this.geometry = geometry; if (nativeSearch != null) nativeSearch.rebase(geometry); }
     int advance(int budget, BooleanSupplier mayContinue) {
+        if (nativeSearch != null) return nativeSearch.advance(budget, mayContinue);
         int work = 0;
         while (work < budget && !finished && mayContinue.getAsBoolean()) {
             if (workUnits == maximumWork) { finished = true; break; }
@@ -138,8 +144,8 @@ final class PedestrianLocalSearch {
         if (workUnits == maximumWork) finished = true;
         return work;
     }
-    long workUnits() { return workUnits; }
-    int nodeCount() { return distances.size(); }
+    long workUnits() { return nativeSearch == null ? workUnits : nativeSearch.workUnits(); }
+    int nodeCount() { return nativeSearch == null ? distances.size() : nativeSearch.nodeCount(); }
     /** The bounding rectangle gives a constant-cost lower bound for A*. */
     record GoalBounds(int minX, int maxX, int minZ, int maxZ) {
         static GoalBounds covering(Collection<SurfaceAnchor> goals) {
@@ -166,12 +172,12 @@ final class PedestrianLocalSearch {
     private static long distance(SurfaceAnchor from, SurfaceAnchor to) {
         return Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z());
     }
-    boolean finished() { return finished; }
-    boolean disconnected() { return exhausted && !unknown; }
+    boolean finished() { return nativeSearch == null ? finished : nativeSearch.finished(); }
+    boolean disconnected() { return nativeSearch == null ? exhausted && !unknown : nativeSearch.disconnected(); }
     boolean reverseEdges() { return reverseEdges; }
-    Set<SurfaceAnchor> reached() { return Set.copyOf(distances.keySet()); }
-    boolean knowledgeBlocked() { return exhausted && unknown; }
-    Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry() { return Set.copyOf(missing); }
+    Set<SurfaceAnchor> reached() { return nativeSearch == null ? Set.copyOf(distances.keySet()) : nativeSearch.reached(); }
+    boolean knowledgeBlocked() { return nativeSearch == null ? exhausted && unknown : nativeSearch.knowledgeBlocked(); }
+    Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry() { return nativeSearch == null ? Set.copyOf(missing) : nativeSearch.missingGeometry(); }
     private void recordUnknown(SurfaceAnchor surface) {
         var facts = geometry.missingGeometry(surface);
         if (facts.isEmpty()) facts = Set.of(surface.support());
@@ -189,5 +195,6 @@ final class PedestrianLocalSearch {
             missing.add(fact); observed.accept(new SurfaceAnchor(fact));
         }
     }
-    List<SurfaceAnchor> result() { return result; }
+    List<SurfaceAnchor> result() { return nativeSearch == null ? result : nativeSearch.result(); }
+    @Override public void close() { if (nativeSearch != null) nativeSearch.close(); }
 }

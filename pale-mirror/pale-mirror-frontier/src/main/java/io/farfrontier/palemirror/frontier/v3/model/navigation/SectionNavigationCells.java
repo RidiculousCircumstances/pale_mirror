@@ -100,6 +100,19 @@ final class SectionNavigationCells {
         catch (java.util.concurrent.ExecutionException failure) { throw new IllegalStateException(failure.getCause()); }
     }
 
+    Object snapshotIdentity(int x, int y, int z) { return address(x >> 4, y >> 4, z >> 4); }
+    private Address address(int x, int y, int z) {
+        // The exact immutable regional proof includes local support,
+        // obstacles, permissions and contextual collision dependencies.
+        var fact = revision == null ? null : revision.at(x, z);
+        // Static cache keys must not pin even historical local fact maps.
+        // Only canonical exact proofs expose a payload-free cache address;
+        // a conservative producer without one stays isolated to this view.
+        var identity = fact instanceof RegionalFactVersion proof ? proof.cacheIdentity()
+                : revision == null || fact == revision.baseline() ? null : view;
+        return new Address(epoch, identity, x, y, z);
+    }
+
     Optional<NavigationCell> cell(BlockPosition position) {
         return cell(position.x(), position.y(), position.z());
     }
@@ -109,15 +122,7 @@ final class SectionNavigationCells {
         var recent = RECENT.get();
         var section = recent.find(view, x, y, z);
         if (section == null) {
-            // The exact immutable regional proof includes local support,
-            // obstacles, permissions and contextual collision dependencies.
-            var fact = revision == null ? null : revision.at(x, z);
-            // Static cache keys must not pin even historical local fact maps.
-            // Only canonical exact proofs expose a payload-free cache address;
-            // a conservative producer without one stays isolated to this view.
-            var identity = fact instanceof RegionalFactVersion proof ? proof.cacheIdentity()
-                    : revision == null || fact == revision.baseline() ? null : view;
-            var address = new Address(epoch, identity, x, y, z);
+            var address = address(x, y, z);
             section = SECTIONS.getIfPresent(address);
             if (section == null) section = SECTIONS.get(address, () -> new Section(address));
             recent.remember(view, section);

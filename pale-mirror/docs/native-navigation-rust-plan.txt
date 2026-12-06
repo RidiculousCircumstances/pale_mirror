@@ -1,0 +1,143 @@
+Rust geometry/navigation implementation plan
+Accepted: 2026-12-06. Baseline: 44d7d50a95e1defc7fd532e4e8d78b4d899fea81.
+
+Outcome
+-------
+Keep the connected bakery callers and the existing Java preparation scheduler.
+Move effective geometry evaluation and retained search work into an in-process
+Rust library. Measure the complete request, including geometry export, native
+memory, bridge, search, result conversion and refinement. A faster inner loop
+alone is not acceptance. The previous 10.184-core server observation remains a
+baseline observation, not a matched performance control.
+
+The user authorizes moving Java versions. Standardize this build and pack on
+Java 22, already used by the dedicated server, and use its stable FFM API directly.
+No reflection bridge, second server or new task scheduler. The outer pack owns
+client checks/installers and published artifacts; the source repository owns the
+native crate, Java adapter, semantics, tests and build resources.
+
+1. Build and backend boundary
+-----------------------------
+Add pale-mirror-navigation-native with a pinned Rust toolchain/Cargo.lock,
+cdylib and Java FFM transport. Keep Minecraft/domain classes out of the C ABI.
+Extract the request cursor lifecycle from HierarchicalPedestrianSearch behind a
+common contract: advance, progress/work/memory, dependencies, result proof,
+preparation readiness, rebase, cancel/close and diagnostic inspection.
+The existing four navigation workers call bounded native slices on those same
+OS threads. Charge export and native work to the original request/settlement.
+Cancellation releases native state after the current call; completion releases
+it when the Java result/proof has been copied. No per-node cross-language calls.
+
+2. Export the effective immutable geometry
+-----------------------------------------
+Add a narrow bulk-export capability to the existing geometry composition.
+KnownPedestrianNavigation's effective read is the contract: unknown stays unknown;
+an observed collision overrides the fallback; otherwise hard/catalogued support
+is solid and known empty space is air. Export complete support catalogues,
+known-column/excluded flags, traversal penalties, ordinary/operated collision
+shapes, dry/supportSafe, profile dimensions/ascent/drop and obstacle envelopes.
+OutwardServiceGeometry supplies directed incoming restrictions. Actual fractional
+departure contacts and start refinements are private query policy, not shared
+terrain. Decorators preserve their permissions when exposing bulk facts.
+
+Use 16-cubed collision sections, compact palettes and column/support records.
+Address reusable sections by exact geometry scope, baseline, bounds and local
+revision token; avoid materializing the entire world or all navigation edges.
+Java resolves Minecraft/contextual observations; Rust computes contacts, body
+clearance, swept transitions and graph/search decisions from the exported facts.
+NEED_EXPORT means the immutable section has not crossed the bridge yet.
+UNKNOWN_GEOMETRY means actual world facts are missing and uses the existing
+addressed survey/wake path. These outcomes must never be conflated.
+
+3. Native geometry and retained local search
+--------------------------------------------
+Port current double-box/contact semantics, including protruding shapes, slabs,
+ascent/drop asymmetry, centred plain stations versus operated transit, hazards,
+multi-level supports and the one-way observed departure. Keep the existing local
+A* ordering/cost policy for the first comparison. Preserve its candidate,
+direction/level and reconstruction cursor across CPU/work slices.
+Use maintained standard/library containers. A resumable algorithm adapter is
+justified where a monolithic library search cannot honor the existing slice
+contract; do not invent a generic runtime or allocator framework.
+
+4. Preserve the local-place algorithm and production adoption
+------------------------------------------------------------
+Pass authored floors/streets/passages as candidate metadata. Rust owns candidate
+search and selected-edge validation; attachment and repair use the same native
+geometry/local search. Preserve cheap local probes -> places -> bounded repair
+-> explicit ordinary precision refinement. Scoped exhaustion is not global
+NO_PATH. The existing ordinary hierarchy remains an explicit measured refinement
+stage while its native replacement is evaluated; it is not a hidden successful
+route or a second economic executor. Report coverage/refinement counts.
+Retain the original request identity, target sets, result extent and all consumed
+positive/negative dependencies. Existing bakery/supply/courier/meal hooks keep
+their requests and receive results through the common cursor boundary.
+
+5. Correctness and matched performance decision
+----------------------------------------------
+Before game runs, compare Java/Rust on retained real requests with cold export
+included, warmed section reuse and a changed-neighbour case. Check legal answers,
+cost/target semantics and selected route validity, not incidental tie paths.
+Meaningful edge/recovery cases: unknown versus blocked; multi-level/partial shape;
+directed access and first-edge pose; changed consulted versus unrelated section;
+yield/cancel/retry; scoped exhaustion; estimate versus executable segment.
+Record CPU, elapsed time, Java allocation, native retained/peak bytes, export
+volume, inspected regions, bridge calls and fairness/progress. Do not compare
+different algorithms and attribute the difference solely to Rust. If export
+dominates, fix the snapshot representation rather than timing only native search.
+An overall speedup has to be measured; 20% faster search does not imply 20% less
+whole-server CPU. Extend the native coverage coherently according to these data.
+
+6. Packaging and actual geographic execution
+--------------------------------------------
+Package the exact native binary and ABI identity in the mod, extract only into
+the owning game/runtime directory, and account for platform/architecture support.
+Update Java requirements in source and pack installers. Verify packaged loading
+under the actual NeoForge module layer, not only a plain Java test process.
+Use the established geographic world, diagnostics, hot_region and activity trace.
+Observe actual grain/fuel -> oven -> bread dispatch, and pin a real actor/cargo
+across HOT/COLD. Resources, assignments and completion remain ordinary owners.
+Keep physical Minecraft writes, inventory, authority and persistence in Java.
+Capture all-COLD CPU/GC/memory with no extra build, replay or active tracing.
+
+7. Delivery and evidence
+------------------------
+Commit coherent increments before long experiments, never push without request.
+Deploy a clean identified artifact through pack-owned scripts and verify actual
+checksum/process/world/readiness. Preserve matched conditions where useful;
+disposable save migrations are excluded. Retain concise findings and remove
+regenerable task outputs when needed; leave 64 GiB free. Report delivered scope,
+remaining Java refinement, actual performance and unresolved limits explicitly.
+
+Current causal map
+------------------
+Bakery hooks -> KnownPedestrianRouteKnowledge.localPlaceRequest/localPlaceSegment
+-> PedestrianRouteRequest -> CooperativePedestrianPlanner/PedestrianSearchTask
+-> hierarchical/local/place cursor -> exact dependency publication -> existing
+body journey/native movement -> ordinary stock/production owner effects.
+Raw export providers: KnownPedestrianNavigation composition, SurveyedTerrain.Tile
+palettes/runs, RetainedNavigationGeometry effective overrides. SectionNavigation-
+Cells demonstrates exact section identity but is currently lazy, not a bulk API.
+Known policies: ProfiledPedestrianGeometry, ObservedDepartureGeometry,
+OutwardServiceGeometry, accessSurvey and bounded/refined start decorators.
+The code map, ABI and delivery evidence are updated as implementation resolves
+these concrete boundaries; no claim that this plan itself completes the port.
+
+Implementation checkpoint, 2026-12-06 07:17 UTC
+---------------------------------------------
+Java22/native module and immutable section ABI build and execute through FFM.
+Rust contacts, legacy/detailed transit, directed incoming/actual departure and
+retained local A* are connected to PedestrianLocalSearch under explicit
+pale_mirror.navigation.backend=rust. CompiledGeometry delegates raw capability;
+no Java edges cross the bridge. The existing Java hierarchy, place proposals
+and publication remain; this is not a completed whole-kernel replacement.
+Five focused differential/negative cases pass: same-direction obstacle routes
+across sections, unknown wait, operated passage/private departure, irrelevant
+unknown height, and partial positive contacts retaining unknown alternatives.
+Read-only review found the latter two issues and invalid cache-key rebase check;
+fixed before a costly game experiment. Native output buffers are reused per
+worker, facts have 64MiB weighted Guava retention with Arc query pinning.
+Native query state closes on completion/cancel; existing scheduler owns slices.
+Next: matched real requests including cold export/warm reuse, then native place
+candidate/selected-edge work and geographic deployment per measured costs.
+No server installation or whole-server CPU result for Rust yet.

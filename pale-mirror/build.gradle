@@ -31,13 +31,13 @@ subprojects {
     plugins.withId('java') {
         java {
             toolchain {
-                languageVersion = JavaLanguageVersion.of(21)
+                languageVersion = JavaLanguageVersion.of(22)
             }
         }
 
         tasks.withType(JavaCompile).configureEach {
             options.encoding = 'UTF-8'
-            options.release = 21
+            options.release = 22
         }
 
         // The external F0.V verification runner supplies one opaque, validated nonce for a
@@ -53,18 +53,18 @@ subprojects {
     }
 }
 
-def java21Launcher = javaToolchains.launcherFor {
-    languageVersion = JavaLanguageVersion.of(21)
+def java22Launcher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(22)
 }
 
-tasks.register('verifyJava21') {
+tasks.register('verifyJava22') {
     group = 'verification'
-    description = 'Resolves and verifies the mandatory Java 21 toolchain before expensive tasks run.'
-    inputs.property('resolvedJavaVersion', java21Launcher.map { it.metadata.languageVersion.asInt() })
+    description = 'Resolves and verifies the mandatory Java 22 toolchain before expensive tasks run.'
+    inputs.property('resolvedJavaVersion', java22Launcher.map { it.metadata.languageVersion.asInt() })
     doLast {
-        def launcher = java21Launcher.get()
-        if (launcher.metadata.languageVersion.asInt() != 21) {
-            throw new GradleException("Pale Mirror requires Java 21; resolved ${launcher.metadata.languageVersion}.")
+        def launcher = java22Launcher.get()
+        if (launcher.metadata.languageVersion.asInt() != 22) {
+            throw new GradleException("Pale Mirror requires Java 22; resolved ${launcher.metadata.languageVersion}.")
         }
         logger.lifecycle("Pale Mirror uses Java ${launcher.metadata.languageVersion} from ${launcher.metadata.installationPath}.")
     }
@@ -689,7 +689,7 @@ tasks.register('verifyLargeFiles') {
 tasks.register('guardrails') {
     group = 'verification'
     description = 'Runs fast architecture and LLM-drift guardrails.'
-    dependsOn tasks.named('verifyJava21'), tasks.named('verifyArchitecture'),
+    dependsOn tasks.named('verifyJava22'), tasks.named('verifyArchitecture'),
             tasks.named('verifyWorkspaceHygiene'), tasks.named('verifyLargeFiles'),
             tasks.named('verifySourceIsolation'), tasks.named('verifyJavaStyle'),
             tasks.named('verifyPortableConfiguration'), tasks.named('verifyProjectSkills'),

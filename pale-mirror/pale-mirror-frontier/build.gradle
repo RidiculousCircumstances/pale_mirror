@@ -4,6 +4,7 @@ plugins {
 }
 
 dependencies {
+    implementation project(':pale-mirror-navigation-native')
     // Minecraft already supplies this library; only explicitly declared jarJar
     // dependencies are embedded by the NeoForge adapter.
     implementation 'com.google.guava:guava:32.1.2-jre'
@@ -34,6 +35,7 @@ sourceSets.named('test') {
 }
 
 tasks.withType(Test).configureEach {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     // Rich authored-world fixtures retain bounded process-wide geometry caches.
     // Isolate batches of worlds; do not accumulate every fixture in one JVM.
     maxHeapSize = '4g'

@@ -532,6 +532,8 @@ tasks.named('jar', Jar).configure {
     from project(':pale-mirror-api').sourceSets.main.output
     from project(':pale-mirror-domain').sourceSets.main.output
     from project(':pale-mirror-frontier').sourceSets.main.output
+    dependsOn project(':pale-mirror-navigation-native').tasks.named('classes')
+    from project(':pale-mirror-navigation-native').sourceSets.main.output
 }
 
 def distributableJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
@@ -835,7 +837,7 @@ tasks.register('dedicatedRestartHarness', Exec) {
     dependsOn tasks.named('jar')
     workingDir rootProject.projectDir
     def harnessLauncher = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(22)
     }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/dedicated-restart-harness.sh', distributableJar.get().asFile.absolutePath
@@ -951,7 +953,7 @@ tasks.register('createIntegrationHarness', Exec) {
     description = 'Boots the final PM JAR beside pinned Create twice; the paired acceptance walkthrough proves real train traversal.'
     dependsOn tasks.named('jar'), tasks.named('downloadCreateIntegrationJar')
     workingDir rootProject.projectDir
-    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/create-integration-harness.sh', distributableJar.get().asFile.absolutePath,
             createIntegrationJar.get().asFile.absolutePath
@@ -962,7 +964,7 @@ tasks.register('managedRailwayIntegrationHarness', Exec) {
     description = 'Boots PM twice beside exact Create and the private managed Railway Untold fork.'
     dependsOn tasks.named('jar'), tasks.named('downloadCreateIntegrationJar')
     workingDir rootProject.projectDir
-    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/managed-railway-integration-harness.sh', distributableJar.get().asFile.absolutePath,
             createIntegrationJar.get().asFile.absolutePath, railwayUntoldIntegrationJar.absolutePath
@@ -1263,7 +1265,7 @@ tasks.named('runFrontierV3PilotServer') {
 }
 
 /** Exact Java/tooling paths for the one-build direct F0.V native launcher. */
-def frontierV3PilotPreparedJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+def frontierV3PilotPreparedJava = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
 def frontierV3PilotRootDirectory = rootProject.projectDir
 def frontierV3PilotModId = rootProject.providers.gradleProperty('mod_id').get()
 def frontierV3PilotModdevDirectory = layout.buildDirectory.dir('moddev').get().asFile
@@ -1381,7 +1383,7 @@ tasks.register('ftbIntegrationHarness', Exec) {
     dependsOn tasks.named('jar'), downloadFtbQuestsIntegrationJar, downloadFtbLibraryIntegrationJar,
             downloadFtbTeamsIntegrationJar, downloadArchitecturyIntegrationJar
     workingDir rootProject.projectDir
-    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/ftb-integration-harness.sh', distributableJar.get().asFile.absolutePath,
             ftbQuestsIntegrationJar.get().asFile.absolutePath, ftbLibraryIntegrationJar.get().asFile.absolutePath,
@@ -1393,7 +1395,7 @@ tasks.register('millenaireIntegrationHarness', Exec) {
     description = 'Boots the final PM JAR beside checksum-verified Millenaire twice and verifies read-only adapter startup.'
     dependsOn tasks.named('jar'), downloadMillenaireIntegrationJar
     workingDir rootProject.projectDir
-    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    def harnessLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(22) }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/millenaire-integration-harness.sh', distributableJar.get().asFile.absolutePath,
             millenaireIntegrationJar.get().asFile.absolutePath
@@ -1473,7 +1475,7 @@ tasks.register('sporeIntegrationHarness', Exec) {
     dependsOn tasks.named('verifySporeSandboxPackaging'), tasks.named('verifySporeVisualContract')
     workingDir rootProject.projectDir
     def harnessLauncher = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(22)
     }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/spore-integration-harness.sh', distributableJar.get().asFile.absolutePath,
@@ -1486,7 +1488,7 @@ tasks.register('crimsonIntegrationHarness', Exec) {
     dependsOn tasks.named('verifyCrimsonSandboxPackaging'), tasks.named('verifyCrimsonVisualContract')
     workingDir rootProject.projectDir
     def harnessLauncher = javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(22)
     }
     environment 'PALE_MIRROR_JAVA', harnessLauncher.get().executablePath.asFile.absolutePath
     commandLine 'bash', 'scripts/crimson-integration-harness.sh', distributableJar.get().asFile.absolutePath,
@@ -1504,7 +1506,7 @@ tasks.named('millenaireIntegrationHarness') { mustRunAfter tasks.named('ftbInteg
 tasks.named('clientSmoke') { mustRunAfter tasks.named('millenaireIntegrationHarness') }
 
 tasks.named('check') {
-    dependsOn rootProject.tasks.named('verifyJava21'), tasks.named('verifyPackagedJar')
+    dependsOn rootProject.tasks.named('verifyJava22'), tasks.named('verifyPackagedJar')
 }
 
 publishing {

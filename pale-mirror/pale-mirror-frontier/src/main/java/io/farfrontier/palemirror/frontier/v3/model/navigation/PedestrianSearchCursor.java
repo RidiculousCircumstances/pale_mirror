@@ -1,0 +1,38 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
+
+/** One scheduler-owned calculation lifecycle, independent of its implementation language.
+ * It owns no actor, work, movement or resource authority. close must not wait for
+ * a running worker: the implementation releases its state after that call ends. */
+public interface PedestrianSearchCursor extends AutoCloseable {
+    record Progress(String phase, long workSinceReset, int regions, int nodes, int queued,
+            int refinement, int itinerarySize, int routeSurfaces, int expansionDirection, int expansionPortal,
+            long optimisticWork, int unknownFrontiers, boolean itineraryReusePending,
+            long retainedTopologyBytes, int frontierTileX, int frontierTileZ,
+            long frontierCost, long frontierHeuristic, int maximumPortalPenalty, long penalizedPortals, int reverseNodes, int reverseQueued,
+            int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound,
+            int sectors, int sectorAreas, int sectorQueued, long sectorWork) { }
+    long workUnits();
+    Progress progress();
+    boolean lightweightRetention();
+    boolean finished();
+    PedestrianRegionDependencies dependencies();
+    boolean compatible(PedestrianRouteGeometry geometry);
+    boolean rebase(PedestrianRouteGeometry geometry);
+    Map<String, Object> incompatibility(PedestrianRouteGeometry geometry);
+    void prepareReuse(boolean allowHeavy);
+    boolean prepareSharedReuse();
+    PedestrianRouteResult advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy);
+    void preparePublication();
+    void publishReuse();
+    Optional<PedestrianCalculationMemory.Read> preparedRead();
+    CompletableFuture<Void> preparationReadiness();
+    Optional<BlockPosition> surveyAhead();
+    Map<String, Object> inspectConnectivity();
+    @Override default void close() { }
+}

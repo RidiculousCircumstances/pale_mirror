@@ -246,4 +246,6 @@ final class PedestrianPlaceSearch {
         return terminal = new PedestrianRouteResult(arrived ? PedestrianRouteResult.Status.FOUND : PedestrianRouteResult.Status.SEGMENT_READY,
                 List.copyOf(witness), work, 0, (fallback ? "VERIFIED_LOCAL_PLACE_REPAIR" : "VERIFIED_LOCAL_PLACE_CORRIDOR"), Optional.empty(), Set.of(), Optional.of(selectedTarget));
     }
+    void close() { if (probe != null) probe.close(); }
+
 }

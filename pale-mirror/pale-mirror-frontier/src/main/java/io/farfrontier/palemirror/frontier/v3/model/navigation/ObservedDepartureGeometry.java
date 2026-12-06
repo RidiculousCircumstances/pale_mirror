@@ -42,6 +42,9 @@ public final class ObservedDepartureGeometry implements PedestrianRouteGeometry 
         });
     }
     private SurfaceAnchor origin(){return contact.support();}
+    @Override public Optional<PedestrianGeometryExport> nativeInput() {
+        return delegate.nativeInput().map(raw -> raw.withDeparture(contact));
+    }
     @Override public PedestrianRouteGeometry sharedGeometry() { return delegate; }
     @Override public Optional<SurfaceAnchor> departureSupport() { return Optional.of(origin()); }
     private boolean valid(){return bounds().contains(origin().support()) && delegate.knowsSupport(origin())

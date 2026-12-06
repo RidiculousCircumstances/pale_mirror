@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
 
 /** Immutable read-only navigation knowledge. Null support means unknown, never open ground. */
 public interface PedestrianRouteGeometry {
+    /** Optional raw bulk facts plus explicit body/access policy; never a compiled route graph. */
+    default java.util.Optional<PedestrianGeometryExport> nativeInput() { return java.util.Optional.empty(); }
     /** The same body/access geometry without an individual's first-edge pose.
      * A decorator must preserve its own permissions when exposing this view. */
     default PedestrianRouteGeometry sharedGeometry() { return this; }
