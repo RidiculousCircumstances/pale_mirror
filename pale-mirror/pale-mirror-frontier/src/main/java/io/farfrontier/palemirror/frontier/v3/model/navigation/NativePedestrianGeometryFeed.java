@@ -9,17 +9,25 @@ import io.farfrontier.palemirror.navigation.nativekernel.NativeNavigationKernel;
 import java.io.*;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.concurrent.atomic.LongAdder;
 
 /** Shared completed immutable geometry transport. It owns no world, execution
  * slot or result authority; active native queries own attached facts by Arc. */
 final class NativePedestrianGeometryFeed {
+    private static final LongAdder UNIFORM = new LongAdder(), DENSE = new LongAdder();
     private static final int BAND_HEIGHT = NavigationGeometryBand.HEIGHT;
     private record Key(int kind, Object revision, int x, int y, int z) { }
     private record SharedFacts(NativeNavigationKernel.Handle handle, int bytes) { }
     private static final Cache<Key, SharedFacts> FACTS = CacheBuilder.newBuilder()
-            .maximumWeight(64L * 1024 * 1024)
-            .weigher((Key key, SharedFacts facts) -> facts.bytes())
+            .maximumWeight(64L * 1024 * 1024).recordStats()
+            .weigher((Key key, SharedFacts facts) -> Math.max(1024, facts.bytes()))
             .removalListener((RemovalNotification<Key, SharedFacts> item) -> item.getValue().handle().close()).build();
+    static Map<String, Long> diagnostic() {
+        var stats = FACTS.stats();
+        return Map.of("nativeFactEntries", FACTS.size(), "nativeFactEvictions", stats.evictionCount(),
+                "nativeFactCacheHits", stats.hitCount(), "nativeFactCacheMisses", stats.missCount(),
+                "nativeUniformSections", UNIFORM.sum(), "nativeDenseSections", DENSE.sum());
+    }
     private PedestrianGeometryExport input;
     private final Consumer<SurfaceAnchor> observed;
     NativePedestrianGeometryFeed(PedestrianGeometryExport input, Consumer<SurfaceAnchor> observed) {
@@ -84,7 +92,10 @@ final class NativePedestrianGeometryFeed {
         }
         packet.ints(palette.size());
         palette.forEach((fact, index) -> { packet.ints(fact.flags()); if (fact.shape() != null) { packet.shape(fact.shape()); if (fact.passage() != null) packet.shape(fact.passage()); } });
-        for (int index : indices) packet.shortValue(index);
+        if (palette.size() > 1) {
+            for (int index : indices) packet.shortValue(index);
+            DENSE.increment();
+        } else UNIFORM.increment();
         return packet.bytes();
     }
     private byte[] columns(int sx, int sz) {

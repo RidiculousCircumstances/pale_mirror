@@ -30,7 +30,7 @@ pub struct Fact {
 pub struct Section {
     pub at: Pos,
     pub palette: Vec<Fact>,
-    pub indices: Box<[u16; 1024]>,
+    pub indices: Option<Box<[u16; 1024]>>,
 }
 #[derive(Clone)]
 pub struct Column {
@@ -60,7 +60,10 @@ impl World {
             self.hot[slot] = Some(self.sections.get(&at).cloned().ok_or(Need::Section(at))?);
         }
         let section = self.hot[slot].as_ref().unwrap();
-        Ok(&section.palette[section.indices[index(p)] as usize])
+        Ok(&section.palette[section
+            .indices
+            .as_ref()
+            .map_or(0, |indices| indices[index(p)] as usize)])
     }
     pub fn attach(&mut self, section: Arc<Section>) {
         self.hot = Default::default();

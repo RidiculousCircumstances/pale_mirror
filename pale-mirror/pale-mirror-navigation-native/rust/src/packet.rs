@@ -151,13 +151,19 @@ impl<'a> Reader<'a> {
                 occupied: bits & 16 != 0,
             });
         }
-        let mut indices = Box::new([0u16; 1024]);
-        for entry in indices.iter_mut() {
-            *entry = u16::from_le_bytes(self.bytes()?);
-            if *entry as usize >= n {
-                return Err("foreign palette index".into());
+        // A single exact fact covers all cells; no redundant dense index array.
+        let indices = if n == 1 {
+            None
+        } else {
+            let mut indices = Box::new([0u16; 1024]);
+            for entry in indices.iter_mut() {
+                *entry = u16::from_le_bytes(self.bytes()?);
+                if *entry as usize >= n {
+                    return Err("foreign palette index".into());
+                }
             }
-        }
+            Some(indices)
+        };
         self.end()?;
         Ok(Section {
             at,
