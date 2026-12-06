@@ -24,7 +24,7 @@ public final class NativeNavigationKernel {
 
     private static final ThreadLocal<MemorySegment> OUTPUT = ThreadLocal.withInitial(() -> Arena.ofAuto().allocate(1024 * 1024, 8));
     private final NativeNavigationLibrary library;
-    private final MethodHandle create, attach, step, release, error;
+    private final MethodHandle create, attach, step, resetBatch, release, error;
     private static final class Holder { static final NativeNavigationKernel INSTANCE = load(); }
     public static NativeNavigationKernel shared() { return Holder.INSTANCE; }
 
@@ -36,6 +36,8 @@ public final class NativeNavigationKernel {
                 ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
         step = library.bind("pm_nav_step", FunctionDescriptor.of(ValueLayout.JAVA_INT,
                 ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+        resetBatch = library.bind("pm_nav_batch_reset", FunctionDescriptor.of(ValueLayout.JAVA_INT,
+                ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
         release = library.bind("pm_nav_release", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG));
         error = library.bind("pm_nav_error", FunctionDescriptor.of(ValueLayout.JAVA_INT,
                 ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
@@ -77,6 +79,15 @@ public final class NativeNavigationKernel {
             if (id == 0) throw lastError();
             return new Handle(this, id);
         } catch (Throwable failure) { throw unchecked(failure); }
+    }
+    /** Only a completed batch may be replaced; its captured input stays unchanged. */
+    public void resetBatch(Handle query, byte[] packet) {
+        synchronized (query) {
+            try (var arena = Arena.ofConfined()) {
+                var input = arena.allocateFrom(ValueLayout.JAVA_BYTE, packet);
+                if ((int) resetBatch.invokeExact(query.id(), input, (long) packet.length) != 1) throw lastError();
+            } catch (Throwable failure) { throw unchecked(failure); }
+        }
     }
     /** Transport preparation timing stays outside the deterministic frontier model. */
     public Exported export(int kind, Supplier<byte[]> encode) {

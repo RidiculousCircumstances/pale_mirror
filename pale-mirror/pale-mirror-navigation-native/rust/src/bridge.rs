@@ -121,6 +121,18 @@ pub extern "C" fn pm_nav_attach(query: u64, facts: u64) -> i32 {
         Ok(1)
     })
 }
+/// Replace completed probes, retaining immutable attachments and pure policy memos.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pm_nav_batch_reset(query: u64, pointer: *const u8, length: i64) -> i32 {
+    run(|| {
+        let Object::Batch(q) = get(query)? else {
+            return Err("batch handle required".into());
+        };
+        let mut r = Reader::new(unsafe { packet(pointer, length)? });
+        q.lock().map_err(|_| "batch poisoned")?.reset(&mut r)?;
+        Ok(1)
+    })
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pm_nav_step(
     query: u64,

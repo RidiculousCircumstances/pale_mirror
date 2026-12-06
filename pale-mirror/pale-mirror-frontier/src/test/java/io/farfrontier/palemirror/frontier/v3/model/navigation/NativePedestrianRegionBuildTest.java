@@ -72,6 +72,37 @@ class NativePedestrianRegionBuildTest {
         cancelled.advance(1, () -> true); cancelled.close();
         assertFalse(cancelled.finished()); assertThrows(IllegalStateException.class, () -> cancelled.advance(100, () -> true));
     }
+    @Test void sequentialBatchesKeepTheirOwnUnknownEvidenceAndInputLifetime() {
+        var bounds = new WorldBounds(-16, -16, 32, 32);
+        var geometry = fixture(bounds, Map.of(), Set.of(new BlockPosition(-2, 1, 0)), (x, z) -> List.of(p(x, 0, z)));
+        try (var session = new NativePedestrianGeometryBatch.Session(geometry.nativeInput().orElseThrow())) {
+            for (int turn = 0; turn < 3; turn++) {
+                var probes = List.of(NativePedestrianGeometryBatch.Probe.support(p(-2, 0, 0)),
+                        NativePedestrianGeometryBatch.Probe.support(p(3, 0, 0)),
+                        NativePedestrianGeometryBatch.Probe.edge(p(3, 0, 0), p(4, 0, 0)));
+                try (var batch = new NativePedestrianGeometryBatch(session, probes)) {
+                    for (int i = 0; !batch.finished() && i < 100_000; i++) batch.advance(1, () -> true);
+                    assertTrue(batch.finished()); assertFalse(batch.answer(0).known());
+                    assertTrue(batch.answer(1).known()); assertTrue(batch.answer(1).open()); assertTrue(batch.answer(2).open());
+                }
+            }
+            var cancelled = new NativePedestrianGeometryBatch(session, List.of(NativePedestrianGeometryBatch.Probe.support(p(3, 0, 0)),
+                    NativePedestrianGeometryBatch.Probe.edge(p(3, 0, 0), p(4, 0, 0))));
+            cancelled.advance(1, () -> true); assertFalse(cancelled.finished());
+            try (var overlap = new NativePedestrianGeometryBatch(session, List.of(NativePedestrianGeometryBatch.Probe.support(p(3, 0, 0))))) {
+                assertThrows(IllegalStateException.class, () -> overlap.advance(10, () -> true));
+            }
+            cancelled.close();
+            try (var afterCancel = new NativePedestrianGeometryBatch(session, List.of(NativePedestrianGeometryBatch.Probe.support(p(3, 0, 0))))) {
+                assertThrows(IllegalStateException.class, () -> afterCancel.advance(10, () -> true));
+            }
+        }
+        var changed = fixture(bounds, Map.of(new BlockPosition(3, 1, 0), NavigationCell.SOLID), Set.of(), (x, z) -> List.of(p(x, 0, z)));
+        try (var batch = new NativePedestrianGeometryBatch(changed.nativeInput().orElseThrow(), List.of(NativePedestrianGeometryBatch.Probe.support(p(3, 0, 0))))) {
+            for (int i = 0; !batch.finished() && i < 100_000; i++) batch.advance(1, () -> true);
+            assertTrue(batch.finished()); assertTrue(batch.answer(0).known()); assertFalse(batch.answer(0).open());
+        }
+    }
     @Test void partialBoundsNegativeCoordinatesAndUnknownHeadroomKeepTheSameGraph() {
         var changes = Map.of(new BlockPosition(-4, 0, -4), new NavigationCell(new NavigationShape(List.of(
                         new NavigationShape.Box(0, 0, 0, 1, .5, 1))), true),

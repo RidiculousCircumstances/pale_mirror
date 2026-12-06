@@ -17,7 +17,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
     private int column, node, direction, neighbour, edgeCount, componentNode;
     private boolean unknown, limited;
     private PedestrianRegion result;
-    private final Optional<PedestrianGeometryExport> nativeInput;
+    private final Optional<NativePedestrianGeometryBatch.Session> nativeSession;
     private final ArrayList<NativePedestrianGeometryBatch.Probe> staged = new ArrayList<>();
     private record Pair(int from, int to) { }
     private final ArrayList<Pair> stagedPairs = new ArrayList<>();
@@ -34,7 +34,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
     @SuppressWarnings("unchecked")
     PedestrianRegionBuild(PedestrianRouteGeometry geometry, PedestrianRegion.Tile tile, OptionalInt uniform) {
         this.geometry = geometry; this.tile = tile; this.uniform = uniform;
-        nativeInput = uniform.isPresent() ? Optional.empty() : NativePedestrianGeometryBatch.input(geometry);
+        nativeSession = uniform.isPresent() ? Optional.empty() : NativePedestrianGeometryBatch.input(geometry).map(NativePedestrianGeometryBatch.Session::new);
         int initial = uniform.isPresent() ? 0 : PedestrianRegion.CELLS;
         parents = new int[initial]; components = new int[initial]; penalties = new int[initial];
         columns = (List<Integer>[]) new List<?>[initial];
@@ -92,7 +92,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
             return;
         }
         if (pending.finished()) { column++; pending = null; return; }
-        if (nativeInput.isPresent()) {
+        if (nativeSession.isPresent()) {
             staged.add(NativePedestrianGeometryBatch.Probe.support(pending.take()));
             if (staged.size() == 64 || pending.finished()) beginBatch(true);
             return;
@@ -128,7 +128,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
             direction++; neighbour = 0; return;
         }
         int next = columns[nextZ * PedestrianRegion.SIDE + nextX].get(neighbour++);
-        if (nativeInput.isPresent()) {
+        if (nativeSession.isPresent()) {
             staged.add(NativePedestrianGeometryBatch.Probe.edge(from, surfaces.get(next)));
             staged.add(NativePedestrianGeometryBatch.Probe.edge(surfaces.get(next), from));
             stagedPairs.add(new Pair(node, next));
@@ -149,7 +149,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
         }
     }
     private void beginBatch(boolean supports) {
-        batch = new NativePedestrianGeometryBatch(nativeInput.orElseThrow(), staged);
+        batch = new NativePedestrianGeometryBatch(nativeSession.orElseThrow(), staged);
         supportBatch = supports; batchCursor = 0; staged.clear();
         activePairs = List.copyOf(stagedPairs); stagedPairs.clear();
     }
@@ -170,6 +170,7 @@ final class PedestrianRegionBuild implements AutoCloseable {
     }
     @Override public void close() {
         closed = true;
+        nativeSession.ifPresent(NativePedestrianGeometryBatch.Session::close);
         if (batch != null) { batch.close(); batch = null; }
         staged.clear(); stagedPairs.clear(); activePairs = List.of();
     }

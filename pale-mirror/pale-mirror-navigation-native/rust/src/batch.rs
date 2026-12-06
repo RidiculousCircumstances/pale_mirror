@@ -39,6 +39,18 @@ impl Batch {
             return Err("invalid batch bounds".into());
         }
         let (departure, incoming) = r.restrictions()?;
+        let probes = Self::probes(r)?;
+        Ok(Self {
+            world: World::default(),
+            policy: Policy::new(profile, bounds, departure, incoming),
+            probes,
+            answers: Vec::new(),
+            envelope: None,
+            work: 0,
+            need: None,
+        })
+    }
+    fn probes(r: &mut Reader) -> Result<Vec<Probe>, String> {
         let count = r.count(256)?;
         if count == 0 {
             return Err("empty geometry batch".into());
@@ -59,15 +71,20 @@ impl Batch {
             probes.push(Probe { kind, from, to });
         }
         r.end()?;
-        Ok(Self {
-            world: World::default(),
-            policy: Policy::new(profile, bounds, departure, incoming),
-            probes,
-            answers: Vec::new(),
-            envelope: None,
-            work: 0,
-            need: None,
-        })
+        Ok(probes)
+    }
+    pub fn reset(&mut self, r: &mut Reader) -> Result<(), String> {
+        if !self.finished() {
+            return Err("unfinished geometry batch".into());
+        }
+        let probes = Self::probes(r)?;
+        self.probes = probes;
+        self.answers.clear();
+        self.envelope = None;
+        self.world.missing.clear();
+        self.need = None;
+        self.work = 0;
+        Ok(())
     }
     pub fn finished(&self) -> bool {
         self.answers.len() == self.probes.len()

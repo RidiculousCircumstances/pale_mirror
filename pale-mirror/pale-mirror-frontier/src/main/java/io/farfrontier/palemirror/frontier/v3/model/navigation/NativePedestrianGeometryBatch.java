@@ -24,34 +24,61 @@ final class NativePedestrianGeometryBatch implements AutoCloseable {
         return "rust".equals(System.getProperty("pale_mirror.navigation.backend", "java"))
                 ? geometry.nativeInput().filter(i -> i.profile().isPresent()) : Optional.empty();
     }
-    private final NativePedestrianGeometryFeed feed;
-    private final byte[] request;
+    /** One builder, one captured input, sequential batches. Its existing lease
+     * owns mutation; completion/retirement releases all native memo state. */
+    static final class Session implements AutoCloseable {
+        private final PedestrianGeometryExport input;
+        private final NativePedestrianGeometryFeed feed;
+        private NativeNavigationKernel kernel;
+        private NativeNavigationKernel.Handle query;
+        private NativePedestrianGeometryBatch active;
+        private boolean closed;
+        Session(PedestrianGeometryExport input) {
+            this.input = input; feed = new NativePedestrianGeometryFeed(input, ignored -> { });
+        }
+        private void start(NativePedestrianGeometryBatch batch) {
+            if (closed) throw new IllegalStateException("closed geometry session");
+            if (active != null) throw new IllegalStateException("overlapping geometry batches");
+            var packet = new NativePedestrianGeometryFeed.Packet();
+            if (query == null) {
+                NativePedestrianGeometryFeed.profile(packet, input);
+                NativePedestrianGeometryFeed.restrictions(packet, input);
+            }
+            packet.ints(batch.probes.size());
+            for (var probe : batch.probes) { packet.ints(probe.kind()); packet.position(probe.from()); packet.position(probe.to()); }
+            if (query == null) { kernel = NativeNavigationKernel.shared(); query = kernel.create(5, packet.bytes()); }
+            else kernel.resetBatch(query, packet.bytes());
+            active = batch;
+        }
+        @Override public void close() {
+            if (!closed) { closed = true; active = null; if (query != null) query.close(); }
+        }
+    }
+    private final Session session;
+    private final boolean ownsSession;
     private final List<Probe> probes;
-    private NativeNavigationKernel kernel;
-    private NativeNavigationKernel.Handle query;
     private int needKind, x, y, z;
     private Answer[] answers;
-    private boolean closed;
+    private boolean started, closed;
     NativePedestrianGeometryBatch(PedestrianGeometryExport input, List<Probe> probes) {
+        this(new Session(input), probes, true);
+    }
+    NativePedestrianGeometryBatch(Session session, List<Probe> probes) { this(session, probes, false); }
+    private NativePedestrianGeometryBatch(Session session, List<Probe> probes, boolean ownsSession) {
         if (probes.isEmpty() || probes.size() > 256) throw new IllegalArgumentException("unbounded geometry batch");
-        this.probes = List.copyOf(probes); feed = new NativePedestrianGeometryFeed(input, ignored -> { });
-        var packet = new NativePedestrianGeometryFeed.Packet();
-        NativePedestrianGeometryFeed.profile(packet, input); NativePedestrianGeometryFeed.restrictions(packet, input);
-        packet.ints(probes.size());
-        for (var probe : probes) { packet.ints(probe.kind()); packet.position(probe.from()); packet.position(probe.to()); }
-        request = packet.bytes();
+        this.probes = List.copyOf(probes); this.session = session; this.ownsSession = ownsSession;
     }
     int advance(int budget, BooleanSupplier mayContinue) {
         if (finished() || budget <= 0 || !mayContinue.getAsBoolean()) return 0;
-        if (closed) throw new IllegalStateException("closed geometry batch");
-        if (query == null) { kernel = NativeNavigationKernel.shared(); query = kernel.create(5, request); }
+        if (closed || session.closed) throw new IllegalStateException("closed geometry batch");
+        if (!started) { session.start(this); started = true; }
         int spent = 0;
         while (spent < budget && !finished() && mayContinue.getAsBoolean()) {
             if (needKind != 0) {
-                feed.attach(kernel, query, needKind, x, y, z); needKind = 0; spent++;
+                session.feed.attach(session.kernel, session.query, needKind, x, y, z); needKind = 0; spent++;
                 if (spent == budget || !mayContinue.getAsBoolean()) break;
             }
-            var result = kernel.step(query, Math.min(128, budget - spent), 4096);
+            var result = session.kernel.step(session.query, Math.min(128, budget - spent), 4096);
             int status = result.getInt(), work = result.getInt(); result.getLong();
             needKind = result.getInt(); x = result.getInt(); y = result.getInt(); z = result.getInt();
             int count = result.getInt();
@@ -71,5 +98,13 @@ final class NativePedestrianGeometryBatch implements AutoCloseable {
     Answer answer(int index) { return answers[index]; }
     Probe probe(int index) { return probes.get(index); }
     int size() { return probes.size(); }
-    @Override public void close() { if (!closed) { closed = true; if (query != null) query.close(); } }
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        if (started && session.active == this) {
+            session.active = null;
+            if (!finished()) session.close();
+        }
+        if (ownsSession) session.close();
+    }
 }

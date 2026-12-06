@@ -144,7 +144,7 @@ final class PedestrianRegionFrontiers {
         private List<SurfaceAnchor> candidates;
         private Result result;
         private boolean limited;
-        private final Optional<PedestrianGeometryExport> nativeInput;
+        private final Optional<NativePedestrianGeometryBatch.Session> nativeSession;
         private final ArrayList<SurfaceAnchor> staged = new ArrayList<>();
         private List<SurfaceAnchor> active = List.of();
         private NativePedestrianGeometryBatch batch;
@@ -152,7 +152,7 @@ final class PedestrianRegionFrontiers {
         private int batchCursor;
         Build(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
-            nativeInput = NativePedestrianGeometryBatch.input(geometry);
+            nativeSession = NativePedestrianGeometryBatch.input(geometry).map(NativePedestrianGeometryBatch.Session::new);
         }
         int advance(int budget, BooleanSupplier mayContinue) {
             int spent = 0;
@@ -199,8 +199,8 @@ final class PedestrianRegionFrontiers {
                         }
                         columns.put(key, candidates);
                     }
-                    if (nativeInput.isPresent()) {
-                        batch = new NativePedestrianGeometryBatch(nativeInput.orElseThrow(), List.of(
+                    if (nativeSession.isPresent()) {
+                        batch = new NativePedestrianGeometryBatch(nativeSession.orElseThrow(), List.of(
                                 NativePedestrianGeometryBatch.Probe.envelope(reached, x, z, reverse)));
                         envelopeBatch = true;
                     } else {
@@ -220,7 +220,7 @@ final class PedestrianRegionFrontiers {
                 int other = region.topologyIndex(target);
                 var known = reverse ? region.incoming(node) : region.outgoing(node);
                 if (other >= 0 && known != null && known.contains(other)) continue;
-                if (nativeInput.isPresent()) {
+                if (nativeSession.isPresent()) {
                     staged.add(target);
                     if (staged.size() == 64 || level == end) beginEdges();
                     continue;
@@ -232,7 +232,7 @@ final class PedestrianRegionFrontiers {
         }
         private void beginEdges() {
             active = List.copyOf(staged); staged.clear();
-            batch = new NativePedestrianGeometryBatch(nativeInput.orElseThrow(), active.stream().map(target ->
+            batch = new NativePedestrianGeometryBatch(nativeSession.orElseThrow(), active.stream().map(target ->
                     NativePedestrianGeometryBatch.Probe.edge(reverse ? target : reached, reverse ? reached : target)).toList());
             envelopeBatch = false; batchCursor = 0;
         }
@@ -250,7 +250,7 @@ final class PedestrianRegionFrontiers {
                 result = new Result(List.copyOf(gaps)); close();
             }
         }
-        @Override public void close() { if (batch != null) { batch.close(); batch = null; } staged.clear(); active = List.of(); }
+        @Override public void close() { nativeSession.ifPresent(NativePedestrianGeometryBatch.Session::close); if (batch != null) { batch.close(); batch = null; } staged.clear(); active = List.of(); }
         private static int lower(List<SurfaceAnchor> points, int y) {
             int a = 0, b = points.size();
             while (a < b) { int m = (a + b) >>> 1; if (points.get(m).y() < y) a = m + 1; else b = m; } return a;
