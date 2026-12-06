@@ -32,7 +32,7 @@ final class PedestrianRegionFrontiers {
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>();
     private long hits, builds, waits;
 
-    final class Cursor {
+    final class Cursor implements AutoCloseable {
         private final Key key;
         private final PedestrianRouteGeometry geometry;
         private final PedestrianRegion region;
@@ -40,6 +40,7 @@ final class PedestrianRegionFrontiers {
         private final boolean reverse;
         private final Map<PedestrianRegion.Tile, Object> facts;
         private Entry privateEntry;
+        private boolean closed;
         Cursor(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
             var revision = geometry.regionalRevision(); var collected = new LinkedHashMap<PedestrianRegion.Tile, Object>();
@@ -54,9 +55,10 @@ final class PedestrianRegionFrontiers {
                     r.baseline(), r.at(region.tile.x(), region.tile.z()), geometry.bounds()), component, reverse,
                     List.copyOf(collected.values()))).orElse(null);
         }
+        @Override public void close() { closed = true; if (privateEntry != null) { privateEntry.retire(); privateEntry = null; } }
         Map<PedestrianRegion.Tile, Object> dependencies() { return facts; }
         Lookup advance(int budget, BooleanSupplier mayContinue) {
-            if (budget < 1) return new Lookup(null, 0, false);
+            if (budget < 1 || closed) return new Lookup(null, 0, false);
             if (key == null) {
                 if (privateEntry == null) privateEntry = new Entry(geometry, region, component, reverse);
                 return privateEntry.advance(budget, mayContinue);
@@ -94,17 +96,24 @@ final class PedestrianRegionFrontiers {
         private Build build;
         private Result result;
         private boolean limited;
+        private volatile boolean retired;
         Entry(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             build = new Build(geometry, region, component, reverse);
         }
         Lookup advance(int budget, BooleanSupplier mayContinue) {
             if (!lease.tryAcquire()) { synchronized (PedestrianRegionFrontiers.this) { waits++; } throw lease.pending(); }
             try {
+                if (retired) return new Lookup(null, 1, false);
                 if (result != null || limited) return new Lookup(result, 1, limited);
-                int spent = build.advance(budget, mayContinue); result = build.result; limited = build.limited;
-                if (result != null || limited) build = null;
+                int spent = build.advance(budget, () -> !retired && mayContinue.getAsBoolean()); result = build.result; limited = build.limited;
+                if (result != null || limited) dispose();
                 return new Lookup(result, spent, limited);
-            } finally { lease.release(); }
+            } finally { if (retired) dispose(); lease.release(); }
+        }
+        private void dispose() { if (build != null) { build.close(); build = null; } }
+        void retire() {
+            retired = true;
+            if (lease.tryAcquire()) try { dispose(); } finally { lease.release(); }
         }
     }
     Cursor cursor(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
@@ -112,9 +121,9 @@ final class PedestrianRegionFrontiers {
     }
     synchronized void forget(Object scope) {
         ready.asMap().keySet().removeIf(key -> key.scope().equals(scope));
-        building.keySet().removeIf(key -> key.scope().equals(scope));
+        building.entrySet().removeIf(entry -> { if (!entry.getKey().scope().equals(scope)) return false; entry.getValue().retire(); return true; });
     }
-    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; }
+    synchronized void clear() { ready.invalidateAll(); building.values().forEach(Entry::retire); building.clear(); hits = builds = waits = 0; }
     synchronized Map<String, Long> diagnostic() {
         return Map.of("frontierHits", hits, "frontierBuilds", builds, "frontierWaits", waits,
                 "frontierEntries", ready.size(), "frontierMaximumEntries", (long) MAX_ENTRIES, "frontierBuilders", (long) building.size());
@@ -122,7 +131,7 @@ final class PedestrianRegionFrontiers {
 
     /** Reads candidate heights only within one physical hop of a reached
      * support. Buried/other-floor uncertainty cannot poison this component. */
-    private static final class Build {
+    private static final class Build implements AutoCloseable {
         private final PedestrianRouteGeometry geometry;
         private final PedestrianRegion region;
         private final int component;
@@ -135,13 +144,26 @@ final class PedestrianRegionFrontiers {
         private List<SurfaceAnchor> candidates;
         private Result result;
         private boolean limited;
+        private final Optional<PedestrianGeometryExport> nativeInput;
+        private final ArrayList<SurfaceAnchor> staged = new ArrayList<>();
+        private List<SurfaceAnchor> active = List.of();
+        private NativePedestrianGeometryBatch batch;
+        private boolean envelopeBatch;
+        private int batchCursor;
         Build(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
+            nativeInput = NativePedestrianGeometryBatch.input(geometry);
         }
         int advance(int budget, BooleanSupplier mayContinue) {
             int spent = 0;
             while (spent < budget && result == null && !limited && mayContinue.getAsBoolean()) {
+                if (batch != null && !batch.finished()) {
+                    spent += batch.advance(budget - spent, mayContinue);
+                    if (!batch.finished()) break;
+                    continue;
+                }
                 spent++;
+                if (batch != null) { consumeBatch(); continue; }
                 if (!checkedPlane) {
                     checkedPlane = true;
                     if (region.certifiedPlane()) {
@@ -177,23 +199,58 @@ final class PedestrianRegionFrontiers {
                         }
                         columns.put(key, candidates);
                     }
-                    var range = geometry.potentialSupportRange(reached, reverse);
-                    level = lower(candidates, range.minY()); end = upper(candidates, range.maxY());
-                    if (!PedestrianTransitionKnowledge.missingColumn(geometry, reached, x, z, reverse).isEmpty())
-                        gaps.add(new Gap(reached, SurfaceAnchor.at(x, reached.y(), z), true));
+                    if (nativeInput.isPresent()) {
+                        batch = new NativePedestrianGeometryBatch(nativeInput.orElseThrow(), List.of(
+                                NativePedestrianGeometryBatch.Probe.envelope(reached, x, z, reverse)));
+                        envelopeBatch = true;
+                    } else {
+                        var range = geometry.potentialSupportRange(reached, reverse);
+                        level = lower(candidates, range.minY()); end = upper(candidates, range.maxY());
+                        if (!PedestrianTransitionKnowledge.missingColumn(geometry, reached, x, z, reverse).isEmpty())
+                            gaps.add(new Gap(reached, SurfaceAnchor.at(x, reached.y(), z), true));
+                    }
                     continue;
                 }
-                if (level == end) { direction++; candidates = null; continue; }
+                if (level == end) {
+                    if (!staged.isEmpty()) { beginEdges(); continue; }
+                    direction++; candidates = null; continue;
+                }
                 var target = candidates.get(level++);
                 if (target.x() != x || target.z() != z) throw new IllegalArgumentException("frontier catalogue contains a foreign column");
                 int other = region.topologyIndex(target);
                 var known = reverse ? region.incoming(node) : region.outgoing(node);
                 if (other >= 0 && known != null && known.contains(other)) continue;
+                if (nativeInput.isPresent()) {
+                    staged.add(target);
+                    if (staged.size() == 64 || level == end) beginEdges();
+                    continue;
+                }
                 var edge = reverse ? geometry.transitionKnowledge(target, reached) : geometry.transitionKnowledge(reached, target);
                 if (edge.state() == PedestrianTransitionKnowledge.State.UNKNOWN) gaps.add(new Gap(reached, target, false));
             }
             return spent;
         }
+        private void beginEdges() {
+            active = List.copyOf(staged); staged.clear();
+            batch = new NativePedestrianGeometryBatch(nativeInput.orElseThrow(), active.stream().map(target ->
+                    NativePedestrianGeometryBatch.Probe.edge(reverse ? target : reached, reverse ? reached : target)).toList());
+            envelopeBatch = false; batchCursor = 0;
+        }
+        private void consumeBatch() {
+            if (envelopeBatch) {
+                var answer = batch.answer(0); var target = batch.probe(0).to();
+                level = lower(candidates, answer.low()); end = upper(candidates, answer.high());
+                if (answer.unknown()) gaps.add(new Gap(reached, target, true));
+                batch.close(); batch = null;
+            } else {
+                if (batch.answer(batchCursor).unknown()) gaps.add(new Gap(reached, active.get(batchCursor), false));
+                if (++batchCursor == batch.size()) { batch.close(); batch = null; active = List.of(); }
+            }
+            if (gaps.size() == MAX_GAPS) {
+                result = new Result(List.copyOf(gaps)); close();
+            }
+        }
+        @Override public void close() { if (batch != null) { batch.close(); batch = null; } staged.clear(); active = List.of(); }
         private static int lower(List<SurfaceAnchor> points, int y) {
             int a = 0, b = points.size();
             while (a < b) { int m = (a + b) >>> 1; if (points.get(m).y() < y) a = m + 1; else b = m; } return a;

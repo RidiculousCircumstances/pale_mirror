@@ -1,15 +1,27 @@
 //! Independent geometry probes over one immutable input. Each probe owns its
 //! UNKNOWN evidence; demand for an export never advances its result cursor.
-use crate::geometry::{Contact, Pos, Profile, Read};
+use crate::geometry::{Pos, Read};
 use crate::packet::Reader;
 use crate::policy::{Policy, State};
 use crate::world::World;
-use std::collections::{HashMap, HashSet};
 #[derive(Clone, Copy)]
-struct Probe { kind: i32, from: Pos, to: Pos }
+struct Probe {
+    kind: i32,
+    from: Pos,
+    to: Pos,
+}
 #[derive(Clone, Copy)]
-pub struct Answer { pub flags: i32, pub low: i32, pub high: i32 }
-struct Envelope { low: i32, high: i32, next: i32, unknown: bool }
+pub struct Answer {
+    pub flags: i32,
+    pub low: i32,
+    pub high: i32,
+}
+struct Envelope {
+    low: i32,
+    high: i32,
+    next: i64,
+    unknown: bool,
+}
 pub struct Batch {
     pub world: World,
     policy: Policy,
@@ -21,62 +33,124 @@ pub struct Batch {
 }
 impl Batch {
     pub fn decode(r: &mut Reader) -> Result<Self, String> {
-        let profile = Profile { width: r.int()? as f64 / 1_000_000., height: r.int()? as f64 / 1_000_000., step: r.int()?, drop: r.int()?, operates: r.int()? != 0 };
-        if !(profile.width > 0. && profile.width <= 4. && profile.height > 0. && profile.height <= 8.
-            && (0..=4).contains(&profile.step) && (0..=8).contains(&profile.drop)) { return Err("invalid batch body profile".into()); }
+        let profile = r.profile()?;
         let bounds = [r.int()?, r.int()?, r.int()?, r.int()?];
-        if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] { return Err("invalid batch bounds".into()); }
-        let departure = if r.int()? != 0 { Some(Contact { support: r.pos()?, x: r.double()?, feet: r.double()?, z: r.double()? }) } else { None };
-        let count = r.count(32768)?; let mut incoming = HashMap::new();
-        for _ in 0..count { let target = r.pos()?; let count = r.count(32768)?; let mut origins = HashSet::new();
-            for _ in 0..count { origins.insert(r.pos()?); } incoming.insert(target, origins); }
-        let count = r.count(256)?; if count == 0 { return Err("empty geometry batch".into()); }
+        if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
+            return Err("invalid batch bounds".into());
+        }
+        let (departure, incoming) = r.restrictions()?;
+        let count = r.count(256)?;
+        if count == 0 {
+            return Err("empty geometry batch".into());
+        }
         let mut probes = Vec::with_capacity(count);
-        for _ in 0..count { let kind = r.int()?; if !(1..=4).contains(&kind) { return Err("unknown geometry probe".into()); }
-            let from = r.pos()?; let to = r.pos()?;
-            if kind >= 3 && (from.x as i64-to.x as i64).abs()+(from.z as i64-to.z as i64).abs()!=1 { return Err("nonadjacent envelope".into()); }
-            probes.push(Probe { kind, from, to }); }
+        for _ in 0..count {
+            let kind = r.int()?;
+            if !(1..=4).contains(&kind) {
+                return Err("unknown geometry probe".into());
+            }
+            let from = r.pos()?;
+            let to = r.pos()?;
+            if kind >= 3
+                && (from.x as i64 - to.x as i64).abs() + (from.z as i64 - to.z as i64).abs() != 1
+            {
+                return Err("nonadjacent envelope".into());
+            }
+            probes.push(Probe { kind, from, to });
+        }
         r.end()?;
-        Ok(Self { world: World::default(), policy: Policy::new(profile,bounds,departure,incoming), probes, answers: Vec::new(), envelope: None, work: 0, need: None })
+        Ok(Self {
+            world: World::default(),
+            policy: Policy::new(profile, bounds, departure, incoming),
+            probes,
+            answers: Vec::new(),
+            envelope: None,
+            work: 0,
+            need: None,
+        })
     }
-    pub fn finished(&self) -> bool { self.answers.len() == self.probes.len() }
+    pub fn finished(&self) -> bool {
+        self.answers.len() == self.probes.len()
+    }
     fn atom(&mut self) -> Read<()> {
         let probe = self.probes[self.answers.len()];
         // A preceding UNKNOWN must not contaminate a later known refusal.
         self.world.missing.clear();
         if probe.kind == 1 {
-            let known = self.policy.clearance_known(&mut self.world,probe.from)?;
-            let open = known && self.policy.node(&mut self.world,probe.from)? == State::Open;
-            self.answers.push(Answer { flags: i32::from(known) | (i32::from(open)<<1), low:0,high:0 });
+            let known = self.policy.clearance_known(&mut self.world, probe.from)?;
+            let open = known && self.policy.node(&mut self.world, probe.from)? == State::Open;
+            self.answers.push(Answer {
+                flags: i32::from(known) | (i32::from(open) << 1),
+                low: 0,
+                high: 0,
+            });
         } else if probe.kind == 2 {
-            let state = self.policy.edge(&mut self.world,probe.from,probe.to)?;
-            self.answers.push(Answer { flags: match state {State::Open=>2,State::Blocked=>0,State::Unknown=>4},low:0,high:0 });
+            let state = self.policy.edge(&mut self.world, probe.from, probe.to)?;
+            self.answers.push(Answer {
+                flags: match state {
+                    State::Open => 2,
+                    State::Blocked => 0,
+                    State::Unknown => 4,
+                },
+                low: 0,
+                high: 0,
+            });
         } else {
             let reverse = probe.kind == 4;
             if self.envelope.is_none() {
-                let (low,high)=self.policy.range(&mut self.world,probe.from,reverse)?;
-                self.envelope=Some(Envelope {low,high,next:low,unknown:false}); return Ok(());
+                let (low, high) = self.policy.range(&mut self.world, probe.from, reverse)?;
+                self.envelope = Some(Envelope {
+                    low,
+                    high,
+                    next: low as i64,
+                    unknown: false,
+                });
+                return Ok(());
             }
             let envelope = self.envelope.as_mut().unwrap();
-            if envelope.next > envelope.high {
-                self.answers.push(Answer { flags:if envelope.unknown {4} else {0},low:envelope.low,high:envelope.high });
-                self.envelope=None; return Ok(());
+            if envelope.next > envelope.high as i64 {
+                self.answers.push(Answer {
+                    flags: if envelope.unknown { 4 } else { 0 },
+                    low: envelope.low,
+                    high: envelope.high,
+                });
+                self.envelope = None;
+                return Ok(());
             }
-            let point=Pos {y:envelope.next,..probe.to};
+            let point = Pos {
+                y: envelope.next as i32,
+                ..probe.to
+            };
             if !self.world.known_block(point)? {
                 // known_block records missing evidence; isolate the edge's own reads.
                 self.world.missing.clear();
-                let state=self.policy.edge(&mut self.world,if reverse {point} else {probe.from},if reverse {probe.from} else {point})?;
-                if state==State::Unknown {envelope.unknown=true;}
+                let state = self.policy.edge(
+                    &mut self.world,
+                    if reverse { point } else { probe.from },
+                    if reverse { probe.from } else { point },
+                )?;
+                if state == State::Unknown {
+                    envelope.unknown = true;
+                }
             }
-            envelope.next+=1;
+            envelope.next += 1;
         }
         Ok(())
     }
-    pub fn advance(&mut self,budget:u32)->u32 {
-        self.need=None; let mut used=0;
-        while used<budget && !self.finished() {
-            match self.atom() {Ok(())=>{used+=1;self.work+=1;},Err(need)=>{self.need=Some(need);break;}}
+    pub fn advance(&mut self, budget: u32) -> u32 {
+        self.need = None;
+        let mut used = 0;
+        while used < budget && !self.finished() {
+            match self.atom() {
+                Ok(()) => {
+                    used += 1;
+                    self.work += 1;
+                }
+                Err(need) => {
+                    self.need = Some(need);
+                    break;
+                }
+            }
         }
         used
     }

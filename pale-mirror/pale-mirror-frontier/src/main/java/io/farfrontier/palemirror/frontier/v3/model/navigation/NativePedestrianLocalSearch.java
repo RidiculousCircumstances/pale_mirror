@@ -71,7 +71,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
             if (count != 0) { var reached = new HashSet<SurfaceAnchor>(); for (int i = 0; i < count; i++) reached.add(position(response)); this.reached = Set.copyOf(reached); }
             count = response.getInt();
             if (count != 0) { var missing = new LinkedHashSet<BlockPosition>(); for (int i = 0; i < count; i++) { var p = position(response); missing.add(p.support()); observed.accept(p); } this.missing = Set.copyOf(missing); }
-            count = response.getInt(); for (int i = 0; i < count; i++) { var section = position(response); observed.accept(SurfaceAnchor.at(section.x() * 16, section.y() * BAND_HEIGHT, section.z() * 16)); }
+            count = response.getInt(); for (int i = 0; i < count; i++) { var section = position(response); observed.accept(SurfaceAnchor.at(section.x() * 16, section.y() * NavigationGeometryBand.HEIGHT, section.z() * 16)); }
             count = response.getInt(); for (int i = 0; i < count; i++) observed.accept(SurfaceAnchor.at(response.getInt() * 16, 0, response.getInt() * 16));
             if (response.hasRemaining()) throw new IllegalStateException("unexpected native response tail");
             finished = status >= 2; used += done;

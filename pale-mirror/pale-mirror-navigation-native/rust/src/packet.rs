@@ -1,7 +1,8 @@
 //! Fixed little-endian ABI packets, bounded before allocation. Coordinates are
 //! signed; collision boxes retain doubles and protrusions, never voxelized.
-use crate::geometry::{Box3, Cell, Pos};
+use crate::geometry::{Box3, Cell, Contact, Pos, Profile};
 use crate::world::{Column, Columns, Fact, Section};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 pub struct Reader<'a> {
     data: &'a [u8],
@@ -52,6 +53,54 @@ impl<'a> Reader<'a> {
         } else {
             Err("trailing packet bytes".into())
         }
+    }
+    pub fn profile(&mut self) -> Result<Profile, String> {
+        let width = self.int()?;
+        let height = self.int()?;
+        let step = self.int()?;
+        let drop = self.int()?;
+        let operates = self.int()?;
+        if !(100_000..=4_000_000).contains(&width)
+            || !(100_000..=8_000_000).contains(&height)
+            || !(0..=2).contains(&step)
+            || !(0..=3).contains(&drop)
+            || !(0..=1).contains(&operates)
+        {
+            return Err("invalid body profile".into());
+        }
+        Ok(Profile {
+            width: width as f64 / 1e6,
+            height: height as f64 / 1e6,
+            step,
+            drop,
+            operates: operates == 1,
+        })
+    }
+    pub fn restrictions(
+        &mut self,
+    ) -> Result<(Option<Contact>, HashMap<Pos, HashSet<Pos>>), String> {
+        let departure = if self.int()? != 0 {
+            Some(Contact {
+                support: self.pos()?,
+                x: self.double()?,
+                feet: self.double()?,
+                z: self.double()?,
+            })
+        } else {
+            None
+        };
+        let count = self.count(32768)?;
+        let mut incoming = HashMap::new();
+        for _ in 0..count {
+            let target = self.pos()?;
+            let count = self.count(32768)?;
+            let mut origins = HashSet::new();
+            for _ in 0..count {
+                origins.insert(self.pos()?);
+            }
+            incoming.insert(target, origins);
+        }
+        Ok((departure, incoming))
     }
     fn shape(&mut self) -> Result<Arc<[Box3]>, String> {
         let n = self.count(256)?;

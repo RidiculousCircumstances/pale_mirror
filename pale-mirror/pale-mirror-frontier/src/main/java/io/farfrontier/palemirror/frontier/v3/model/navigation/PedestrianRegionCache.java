@@ -90,6 +90,7 @@ final class PedestrianRegionCache {
     private final class Entry {
         private final io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease builderLock = new io.farfrontier.palemirror.frontier.v3.kernel.SharedPreparationLease();
         private PedestrianRouteGeometry initialGeometry;
+        private volatile boolean retired;
         private final PedestrianRegion.Tile tile;
         private final Bucket<?> bucket;
         private final Object key;
@@ -110,6 +111,7 @@ final class PedestrianRegionCache {
             if (region != null || limited) return new Lookup(region, 1, limited);
             if (!builderLock.tryAcquire()) { busyLookups.increment(); throw builderLock.pending(); }
             try {
+                if (retired) return new Lookup(null, 1, false);
                 if (region != null || limited) return new Lookup(region, 1, limited);
                 if (build == null && departureBuild == null) {
                     if (initialGeometry.regionalRevision().isPresent() && initialGeometry.sharedGeometry() != initialGeometry
@@ -120,15 +122,20 @@ final class PedestrianRegionCache {
                 }
                 int work;
                 if (departureBuild != null) {
-                    work = departureBuild.advance(budget, mayContinue); buildingSize = departureBuild.surfaceCapacity();
+                    work = departureBuild.advance(budget, () -> !retired && mayContinue.getAsBoolean()); buildingSize = departureBuild.surfaceCapacity();
                     region = departureBuild.result(); limited = departureBuild.limited();
                 } else {
-                    work = build.advance(budget, mayContinue); buildingSize = build.surfaceCapacity();
+                    work = build.advance(budget, () -> !retired && mayContinue.getAsBoolean()); buildingSize = build.surfaceCapacity();
                     region = build.result(); limited = build.limited();
                 }
-                if (region != null || limited) { build = null; departureBuild = null; }
+                if (region != null || limited) dispose();
                 return new Lookup(region, work, limited);
-            } finally { builderLock.release(); }
+            } finally { if (retired) dispose(); builderLock.release(); }
+        }
+        private void dispose() { if (build != null) { build.close(); build = null; } departureBuild = null; initialGeometry = null; }
+        void retire() {
+            retired = true;
+            if (builderLock.tryAcquire()) try { dispose(); } finally { builderLock.release(); }
         }
     }
     /** Key lookup and tile counts share the entry's lifetime with the bounded retention queues. */
@@ -330,7 +337,7 @@ final class PedestrianRegionCache {
                     boolean repeated = recentDemand.asMap().remove(hint(bucket, key, tile)) != null;
                     recentEvictions.invalidate(new Evicted(bucket, key));
                     if (repeated) recentEvictedRebuilds++;
-                    if (bucket.retired) entry = new Entry(geometry, tile, bucket, key);
+                    if (bucket.retired) return new Lookup(null, 1, false);
                     else {
                         entry = bucket.acquire(key, geometry, tile);
                         slots += entry.accountedSize; building.add(entry); trim();
@@ -382,6 +389,7 @@ final class PedestrianRegionCache {
         }
     }
     private void evict(Entry entry) {
+        entry.retire();
         recentDemand.put(hint(entry.bucket, entry.key, entry.tile), Boolean.TRUE);
         if (entry.region != null) recentEvictions.put(new Evicted(entry.bucket, entry.key), entry.region);
         entry.bucket.remove(entry); slots -= entry.accountedSize;

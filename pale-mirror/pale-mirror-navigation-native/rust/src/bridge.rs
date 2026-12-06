@@ -1,5 +1,6 @@
 //! Handle registry is locked only to copy an Arc, never during geometry/search.
 //! Immutable sections can be evicted while active queries retain their own Arc.
+use crate::batch::Batch;
 use crate::geometry::Need;
 use crate::packet::{Reader, put_int, put_long, put_pos};
 use crate::search::Search;
@@ -13,6 +14,7 @@ enum Object {
     Section(Arc<Section>),
     Columns(Arc<Columns>),
     Query(Arc<Mutex<Search>>),
+    Batch(Arc<Mutex<Batch>>),
 }
 #[derive(Default)]
 struct Registry {
@@ -74,6 +76,7 @@ pub unsafe extern "C" fn pm_nav_create(kind: i32, pointer: *const u8, length: i6
             2 => Object::Columns(Arc::new(r.columns()?)),
             3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, false)?))),
             4 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, true)?))),
+            5 => Object::Batch(Arc::new(Mutex::new(Batch::decode(&mut r)?))),
             _ => return Err("invalid native object kind".into()),
         })
     })
@@ -92,22 +95,28 @@ pub extern "C" fn pm_nav_release(id: u64) -> i32 {
         Ok(1)
     })
 }
+fn attach_world(world: &mut crate::world::World, data: Object) -> Result<(), String> {
+    match data {
+        Object::Section(s) => world.attach(s),
+        Object::Columns(c) => {
+            world.columns.insert((c.x, c.z), c);
+        }
+        _ => return Err("immutable facts handle required".into()),
+    }
+    Ok(())
+}
 #[unsafe(no_mangle)]
 pub extern "C" fn pm_nav_attach(query: u64, facts: u64) -> i32 {
     run(|| {
-        let Object::Query(q) = get(query)? else {
-            return Err("query handle required".into());
-        };
         let data = get(facts)?;
-        let mut q = q.lock().map_err(|_| "query poisoned")?;
-        match data {
-            Object::Section(s) => {
-                q.world.attach(s);
+        match get(query)? {
+            Object::Query(q) => {
+                attach_world(&mut q.lock().map_err(|_| "query poisoned")?.world, data)?
             }
-            Object::Columns(c) => {
-                q.world.columns.insert((c.x, c.z), c);
+            Object::Batch(q) => {
+                attach_world(&mut q.lock().map_err(|_| "batch poisoned")?.world, data)?
             }
-            _ => return Err("immutable facts handle required".into()),
+            _ => return Err("query handle required".into()),
         }
         Ok(1)
     })
@@ -123,7 +132,62 @@ pub unsafe extern "C" fn pm_nav_step(
         if budget < 1 || budget > 65536 || output.is_null() || capacity < 0 {
             return Err("invalid native slice/output".into());
         }
-        let Object::Query(q) = get(query)? else {
+        let object = get(query)?;
+        if let Object::Batch(q) = &object {
+            let mut q = q.lock().map_err(|_| "batch poisoned")?;
+            let done = q.advance(budget as u32);
+            let mut out = Vec::with_capacity(128);
+            put_int(
+                &mut out,
+                if q.finished() {
+                    2
+                } else if q.need.is_some() {
+                    1
+                } else {
+                    0
+                },
+            );
+            put_int(&mut out, done as i32);
+            put_long(&mut out, q.work as i64);
+            match q.need {
+                Some(Need::Section(p)) => {
+                    put_int(&mut out, 1);
+                    put_pos(&mut out, p);
+                }
+                Some(Need::Column(x, z)) => {
+                    put_int(&mut out, 2);
+                    put_int(&mut out, x);
+                    put_int(&mut out, 0);
+                    put_int(&mut out, z);
+                }
+                None => {
+                    for _ in 0..4 {
+                        put_int(&mut out, 0);
+                    }
+                }
+            }
+            put_int(
+                &mut out,
+                if q.finished() {
+                    q.answers.len() as i32
+                } else {
+                    0
+                },
+            );
+            if q.finished() {
+                for a in &q.answers {
+                    put_int(&mut out, a.flags);
+                    put_int(&mut out, a.low);
+                    put_int(&mut out, a.high);
+                }
+            }
+            if out.len() as i64 > capacity {
+                return Err("batch response capacity".into());
+            }
+            unsafe { std::ptr::copy_nonoverlapping(out.as_ptr(), output, out.len()) };
+            return Ok(out.len() as i32);
+        }
+        let Object::Query(q) = object else {
             return Err("query handle required".into());
         };
         let mut q = q.lock().map_err(|_| "query poisoned")?;

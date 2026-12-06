@@ -1,4 +1,4 @@
-use crate::geometry::{Contact, Need, Pos, Profile, Read, Supports};
+use crate::geometry::{Need, Pos, Read, Supports};
 use crate::packet::Reader;
 use crate::policy::{Policy, State};
 use crate::world::World;
@@ -76,26 +76,7 @@ pub struct Search {
 }
 impl Search {
     pub fn decode(r: &mut Reader, validate: bool) -> Result<Self, String> {
-        let width = r.int()?;
-        let height = r.int()?;
-        let step = r.int()?;
-        let drop = r.int()?;
-        let operates = r.int()?;
-        if !(100_000..=4_000_000).contains(&width)
-            || !(100_000..=8_000_000).contains(&height)
-            || !(0..=2).contains(&step)
-            || !(0..=3).contains(&drop)
-            || !(0..=1).contains(&operates)
-        {
-            return Err("invalid body profile".into());
-        }
-        let profile = Profile {
-            width: width as f64 / 1e6,
-            height: height as f64 / 1e6,
-            step,
-            drop,
-            operates: operates == 1,
-        };
+        let profile = r.profile()?;
         let bounds = [r.int()?, r.int()?, r.int()?, r.int()?];
         if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
             return Err("invalid bounds".into());
@@ -119,27 +100,7 @@ impl Search {
         if maximum_work < 1 || maximum_nodes < 1 {
             return Err("invalid work bound".into());
         }
-        let departure = if r.int()? != 0 {
-            Some(Contact {
-                support: r.pos()?,
-                x: r.double()?,
-                feet: r.double()?,
-                z: r.double()?,
-            })
-        } else {
-            None
-        };
-        let n = r.count(32768)?;
-        let mut incoming = HashMap::new();
-        for _ in 0..n {
-            let target = r.pos()?;
-            let n = r.count(32768)?;
-            let mut from = HashSet::new();
-            for _ in 0..n {
-                from.insert(r.pos()?);
-            }
-            incoming.insert(target, from);
-        }
+        let (departure, incoming) = r.restrictions()?;
         r.end()?;
         let goals = [
             targets.iter().map(|p| p.x).min().unwrap(),

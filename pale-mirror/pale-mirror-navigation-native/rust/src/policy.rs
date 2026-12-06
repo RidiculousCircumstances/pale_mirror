@@ -208,7 +208,9 @@ impl Policy {
         }
         Ok(found)
     }
-    pub fn clearance_known(&mut self, w: &mut World, p: Pos) -> Read<bool> { self.known(w, p) }
+    pub fn clearance_known(&mut self, w: &mut World, p: Pos) -> Read<bool> {
+        self.known(w, p)
+    }
     pub fn node(&mut self, w: &mut World, p: Pos) -> Read<State> {
         if !self.contains(p) || w.fact(p)?.excluded {
             return Ok(State::Blocked);

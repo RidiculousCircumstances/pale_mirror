@@ -9,9 +9,9 @@ pub extern "C" fn pm_nav_abi_version() -> u32 {
 
 pub mod geometry;
 
+mod batch;
 mod bridge;
 mod packet;
 mod policy;
 mod search;
-mod batch;
 mod world;

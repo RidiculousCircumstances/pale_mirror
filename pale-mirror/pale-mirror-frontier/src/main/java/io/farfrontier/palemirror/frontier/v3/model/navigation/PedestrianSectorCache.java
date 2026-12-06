@@ -222,7 +222,7 @@ final class PedestrianSectorCache {
                     var next=frontier.advance(budget-spent,mayContinue);spent+=next.work();limited|=next.limited();
                     if(next.result()==null)break;
                     if(!next.result().gaps().isEmpty())(frontierDirection==0?unknownOut:unknownIn).put(new Node(graph.tile,component),next.result().gaps());
-                    frontier=null;
+                    if(frontier!=null)frontier.close();frontier=null;
                     if(++frontierDirection==2) {frontierDirection=0;component++;edge=0;}
                 } else if(phase==2) {
                     var from=graphs.get(tiles.get(tileIndex));
