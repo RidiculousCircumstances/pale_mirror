@@ -15,6 +15,8 @@ public final class PaleMirrorMod {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public PaleMirrorMod(IEventBus modBus, net.neoforged.fml.ModContainer container) {
+        System.getProperties().putIfAbsent("pale_mirror.native.cache_dir",
+                net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("cache").toString());
         modBus.addListener(PaleMirrorMod::registerBuiltInPacks);
         modBus.addListener(PaleMirrorNetwork::register);
         NeoForge.EVENT_BUS.addListener(PaleMirrorCommandRegistrar::register);

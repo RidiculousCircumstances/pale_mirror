@@ -171,3 +171,15 @@ Fixed reconstruction-at-work-limit: a goal found at the last allowed search
 atom must finish its bounded/yieldable reconstruction, never publish a suffix.
 Focused FFM/Place checks pass (native-witness-tests-2.log); matched two-pass real
 replay and packaging/native runtime remain.
+
+Matched two-pass outcome on checkpoint0d015a575 (existing Java graph proposal):
+Java2482.701ms/1355.466ms callerCPU cold/warm,905895032/734475616 Javaallocated.
+Rust3187.008ms/1120.013ms,976823120/441675576 Javaallocated. Cold~28.4%worse,
+warm~17.4%better/39.9%lessJavaallocation. All16 returnedquery statuses agree;
+allpositive routes independently validated after timing. Native export716payloads/
+5616504bytes/1317.636ms elapsed firstpass, ZERO newexports secondpass. Removing
+unused whole-column completeness was correct but did not materially reduce the
+remaining exportcost; do not claim it did. Next actualJFR attribution of exporter
+before adding further machinery or deploying a knowncold regression. CPUtotals
+exclude checkpointload/initialpreparedknowledge (~8sCPU/4.8Gallocation), recorded
+separately, so this is a navigationquery comparison, not serverCPUacceptance.
