@@ -14,6 +14,7 @@ enum Object {
     Columns(Arc<Columns>),
     Metadata(Arc<ColumnMetadata>),
     Query(Arc<Mutex<Search>>),
+    Frontier(Arc<Mutex<crate::frontier::Frontier>>),
 }
 #[derive(Default)]
 struct Registry {
@@ -75,6 +76,7 @@ pub unsafe extern "C" fn pm_nav_create(kind: i32, pointer: *const u8, length: i6
             2 => Object::Columns(Arc::new(r.columns()?)),
             3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, false)?))),
             4 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, true)?))),
+            5 => Object::Frontier(Arc::new(Mutex::new(crate::frontier::Frontier::decode(&mut r)?))),
             6 => Object::Metadata(Arc::new(r.metadata()?)),
             _ => return Err("invalid native object kind".into()),
         })
@@ -115,6 +117,9 @@ pub extern "C" fn pm_nav_attach(query: u64, facts: u64) -> i32 {
             Object::Query(q) => {
                 attach_world(&mut q.lock().map_err(|_| "query poisoned")?.world, data)?
             }
+            Object::Frontier(q) => {
+                attach_world(&mut q.lock().map_err(|_| "frontier poisoned")?.world, data)?
+            }
             _ => return Err("query handle required".into()),
         }
         Ok(1)
@@ -132,6 +137,12 @@ pub unsafe extern "C" fn pm_nav_step(
             return Err("invalid native slice/output".into());
         }
         let object = get(query)?;
+        if let Object::Frontier(q) = object {
+            let out = q.lock().map_err(|_| "frontier poisoned")?.step(budget as u32);
+            if out.len() as i64 > capacity { return Err("frontier output capacity".into()); }
+            unsafe { std::ptr::copy_nonoverlapping(out.as_ptr(), output, out.len()) };
+            return Ok(out.len() as i32);
+        }
         let Object::Query(q) = object else {
             return Err("query handle required".into());
         };

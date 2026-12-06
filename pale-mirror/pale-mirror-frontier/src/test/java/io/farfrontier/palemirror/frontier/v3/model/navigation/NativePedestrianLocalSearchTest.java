@@ -7,6 +7,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NativePedestrianLocalSearchTest {
+    @Test void wholeFrontierKeepsUnknownEvidenceAcrossTinySlicesInBothDirections() {
+        for (boolean detailed : List.of(false, true)) for (boolean reverse : List.of(false, true)) {
+            var geometry = fixture(Map.of(), Set.of(new BlockPosition(16, 0, 8), new BlockPosition(16, 1, 5),
+                    new BlockPosition(16, 12, 9)), detailed);
+            var build = new PedestrianRegionBuild(geometry, new PedestrianRegion.Tile(0, 0));
+            for (int n = 0; build.result() == null && !build.limited() && n < 10000; n++) build.advance(127);
+            var region = Objects.requireNonNull(build.result());
+            var component = region.component(p(8, 8));
+            assertTrue(component >= 0);
+            var javaCursor = new PedestrianRegionFrontiers().cursor(geometry, region, component, reverse);
+            PedestrianRegionFrontiers.Lookup expected = null;
+            for (int n = 0; n < 100000; n++) {
+                expected = javaCursor.advance(7, () -> true);
+                if (expected.result() != null || expected.limited()) break;
+            }
+            assertNotNull(expected.result()); assertFalse(expected.result().gaps().isEmpty());
+            try (var query = new NativePedestrianFrontier(geometry.nativeInput().orElseThrow(), region, component, reverse)) {
+                assertEquals(0, query.advance(17, () -> false));
+                for (int n = 0; query.result() == null && !query.limited() && n < 100000; n++) query.advance(1, () -> true);
+                assertFalse(query.limited()); assertNotNull(query.result());
+                assertEquals(expected.result(), query.result(), "native frontier must preserve typed column and edge gaps");
+            }
+        }
+    }
     private record Answer(List<SurfaceAnchor> path, boolean disconnected, boolean unknown, Set<BlockPosition> missing) { }
     private static SurfaceAnchor p(int x, int z) { return SurfaceAnchor.at(x, 0, z); }
     private static PedestrianRouteGeometry fixture(Map<BlockPosition, NavigationCell> changes, Set<BlockPosition> unknown, boolean detailed) {

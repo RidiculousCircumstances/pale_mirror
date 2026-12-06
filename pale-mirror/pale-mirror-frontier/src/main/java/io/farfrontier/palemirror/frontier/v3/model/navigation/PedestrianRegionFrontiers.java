@@ -135,6 +135,7 @@ final class PedestrianRegionFrontiers {
         private List<SurfaceAnchor> candidates;
         private Result result;
         private boolean limited;
+        private NativePedestrianFrontier nativeCursor;
         Build(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
         }
@@ -153,6 +154,14 @@ final class PedestrianRegionFrontiers {
                         var plane = geometry.uniformSupport(new WorldBounds(x, z, right - x, bottom - z));
                         if (plane.isPresent() && plane.getAsInt() == region.surface(0).y()) { result = new Result(List.of()); continue; }
                     }
+                    if (Boolean.getBoolean("pale_mirror.navigation.frontier.rust"))
+                        geometry.nativeInput().filter(input -> input.profile().isPresent())
+                                .ifPresent(input -> nativeCursor = new NativePedestrianFrontier(input, region, component, reverse));
+                }
+                if (nativeCursor != null) {
+                    spent += nativeCursor.advance(Math.max(0, budget - spent), mayContinue);
+                    result = nativeCursor.result(); limited = nativeCursor.limited();
+                    return spent;
                 }
                 if (gaps.size() == MAX_GAPS || node == region.size()) { result = new Result(List.copyOf(gaps)); continue; }
                 if (reached == null) {
