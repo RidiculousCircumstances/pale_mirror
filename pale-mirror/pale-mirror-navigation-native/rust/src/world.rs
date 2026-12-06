@@ -37,6 +37,11 @@ pub struct Column {
     pub detailed: bool,
     pub levels: Vec<(i32, i32)>,
 }
+pub struct ColumnMetadata {
+    pub x: i32,
+    pub z: i32,
+    pub bits: [u32; 8],
+}
 pub struct Columns {
     pub x: i32,
     pub z: i32,
@@ -46,6 +51,7 @@ pub struct Columns {
 pub struct World {
     pub sections: HashMap<Pos, Arc<Section>>,
     pub columns: HashMap<(i32, i32), Arc<Columns>>,
+    pub metadata: HashMap<(i32, i32), Arc<ColumnMetadata>>,
     pub missing: BTreeSet<Pos>,
     hot: [Option<Arc<Section>>; 4],
 }
@@ -68,6 +74,18 @@ impl World {
     pub fn attach(&mut self, section: Arc<Section>) {
         self.hot = Default::default();
         self.sections.insert(section.at, section);
+    }
+    pub fn detailed(&self, x: i32, z: i32) -> Read<bool> {
+        let at = (x.div_euclid(SIDE), z.div_euclid(SIDE));
+        let index = (z.rem_euclid(SIDE) * SIDE + x.rem_euclid(SIDE)) as usize;
+        if let Some(columns) = self.columns.get(&at) {
+            return Ok(columns.values[index].detailed);
+        }
+        let flags = self
+            .metadata
+            .get(&at)
+            .ok_or(Need::ColumnMetadata(at.0, at.1))?;
+        Ok(flags.bits[index / 32] & (1 << (index % 32)) != 0)
     }
     pub fn column(&mut self, x: i32, z: i32) -> Read<&Column> {
         let at = (x.div_euclid(SIDE), z.div_euclid(SIDE));

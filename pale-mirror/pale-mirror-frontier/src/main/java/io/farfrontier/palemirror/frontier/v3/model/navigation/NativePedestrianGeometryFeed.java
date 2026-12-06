@@ -14,7 +14,8 @@ import java.util.concurrent.atomic.LongAdder;
 /** Shared completed immutable geometry transport. It owns no world, execution
  * slot or result authority; active native queries own attached facts by Arc. */
 final class NativePedestrianGeometryFeed {
-    private static final LongAdder UNIFORM = new LongAdder(), DENSE = new LongAdder();
+    private static final LongAdder UNIFORM = new LongAdder(), DENSE = new LongAdder(),
+            COLUMNS = new LongAdder(), METADATA = new LongAdder();
     private static final int BAND_HEIGHT = NavigationGeometryBand.HEIGHT;
     private record Key(int kind, Object revision, int x, int y, int z) { }
     private record SharedFacts(NativeNavigationKernel.Handle handle, int bytes) { }
@@ -26,7 +27,8 @@ final class NativePedestrianGeometryFeed {
         var stats = FACTS.stats();
         return Map.of("nativeFactEntries", FACTS.size(), "nativeFactEvictions", stats.evictionCount(),
                 "nativeFactCacheHits", stats.hitCount(), "nativeFactCacheMisses", stats.missCount(),
-                "nativeUniformSections", UNIFORM.sum(), "nativeDenseSections", DENSE.sum());
+                "nativeUniformSections", UNIFORM.sum(), "nativeDenseSections", DENSE.sum(),
+                "nativeColumns", COLUMNS.sum(), "nativeColumnMetadata", METADATA.sum());
     }
     private PedestrianGeometryExport input;
     private final Consumer<SurfaceAnchor> observed;
@@ -45,12 +47,13 @@ final class NativePedestrianGeometryFeed {
         packet.ints(input.incoming().size()); input.incoming().forEach((target, origins) -> { packet.position(target); packet.ints(origins.size()); origins.forEach(packet::position); });
     }
     void attach(NativeNavigationKernel kernel, NativeNavigationKernel.Handle query, int kind, int x, int y, int z) {
+        if (kind < 1 || kind > 3) throw new IllegalArgumentException("unknown geometry fact kind");
         Key key = kind == 1 ? new Key(1, input.sectionIdentity(x * 16, y * BAND_HEIGHT, z * 16), x, y, z)
-                : new Key(2, input.columnIdentity(x * 16, z * 16), x, 0, z);
+                : new Key(kind, input.columnIdentity(x * 16, z * 16), x, 0, z);
         var cached = FACTS.getIfPresent(key);
         if (cached != null && kernel.tryAttach(query, cached.handle())) NativeNavigationKernel.cacheHit();
         else {
-            var exported = kernel.export(kind, () -> kind == 1 ? section(x, y, z) : columns(x, z));
+            var exported = kernel.export(kind == 3 ? 6 : kind, () -> kind == 1 ? section(x, y, z) : kind == 2 ? columns(x, z) : metadata(x, z));
             var handle = exported.handle();
             try {
                 if (!kernel.tryAttach(query, handle)) throw new IllegalStateException("fresh native geometry was released");
@@ -98,7 +101,20 @@ final class NativePedestrianGeometryFeed {
         } else UNIFORM.increment();
         return packet.bytes();
     }
+    private byte[] metadata(int sx, int sz) {
+        var packet = new Packet(); packet.ints(sx, sz);
+        for (int word = 0; word < 8; word++) {
+            int bits = 0;
+            for (int bit = 0; bit < 32; bit++) {
+                int index = word * 32 + bit;
+                if (input.detailed(sx * 16 + index % 16, sz * 16 + index / 16)) bits |= 1 << bit;
+            }
+            packet.ints(bits);
+        }
+        METADATA.increment(); return packet.bytes();
+    }
     private byte[] columns(int sx, int sz) {
+        COLUMNS.increment();
         var packet = new Packet(); packet.ints(sx, sz);
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int cx = sx * 16 + x, cz = sz * 16 + z;

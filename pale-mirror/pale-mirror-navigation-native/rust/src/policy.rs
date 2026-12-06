@@ -44,7 +44,7 @@ impl Policy {
             && p.z < self.bounds[3]
     }
     fn raw_known(&self, w: &mut World, p: Pos) -> Read<bool> {
-        if w.column(p.x, p.z)?.detailed {
+        if w.detailed(p.x, p.z)? {
             g::known(w, p, Profile::VILLAGER, false)
         } else {
             let known = w.fact(p)?.legacy_known;
@@ -61,7 +61,7 @@ impl Policy {
         if let Some(known) = self.known.get(&p) {
             return Ok(*known);
         }
-        let known = if w.column(p.x, p.z)?.detailed {
+        let known = if w.detailed(p.x, p.z)? {
             g::known(w, p, self.profile, false)?
         } else {
             let radius = ((self.profile.width - 1.) / 2.).ceil() as i32;
@@ -153,7 +153,7 @@ impl Policy {
         Ok(true)
     }
     fn body(&mut self, w: &mut World, p: Pos) -> Read<bool> {
-        if w.column(p.x, p.z)?.detailed {
+        if w.detailed(p.x, p.z)? {
             return Ok(!self.contacts(w, p)?.is_empty());
         }
         if !self.known(w, p)? {
@@ -237,7 +237,7 @@ impl Policy {
                 low = c.feet;
                 high = c.feet;
             }
-        } else if w.column(p.x, p.z)?.detailed {
+        } else if w.detailed(p.x, p.z)? {
             let cs = self.contacts(w, p)?;
             if !cs.is_empty() {
                 low = cs.iter().map(|c| c.feet).fold(f64::INFINITY, f64::min);
@@ -325,7 +325,7 @@ impl Policy {
         if !w.fact(from)?.available || !w.fact(to)?.available {
             return Ok(false);
         }
-        if w.column(from.x, from.z)?.detailed || w.column(to.x, to.z)?.detailed {
+        if w.detailed(from.x, from.z)? || w.detailed(to.x, to.z)? {
             if !g::height_may_join(w, self.profile, from, to, self.profile.operates)? {
                 return Ok(false);
             }

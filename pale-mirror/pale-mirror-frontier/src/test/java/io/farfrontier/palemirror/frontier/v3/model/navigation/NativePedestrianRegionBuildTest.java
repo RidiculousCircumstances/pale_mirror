@@ -72,6 +72,15 @@ class NativePedestrianRegionBuildTest {
         cancelled.advance(1, () -> true); cancelled.close();
         assertFalse(cancelled.finished()); assertThrows(IllegalStateException.class, () -> cancelled.advance(100, () -> true));
     }
+    @Test void readyCollisionProbeDoesNotWaitForAnUnavailableSupportCatalogue() {
+        var geometry = fixture(new WorldBounds(-16, -16, 32, 32), Map.of(), Set.of(),
+                (x, z) -> { throw new AssertionError("the support catalogue is unavailable while collision facts are ready"); });
+        try (var batch = new NativePedestrianGeometryBatch(geometry.nativeInput().orElseThrow(),
+                List.of(NativePedestrianGeometryBatch.Probe.edge(p(3, 0, 0), p(4, 0, 0))))) {
+            for (int i = 0; !batch.finished() && i < 100_000; i++) batch.advance(1, () -> true);
+            assertTrue(batch.finished()); assertTrue(batch.answer(0).open());
+        }
+    }
     @Test void sequentialBatchesKeepTheirOwnUnknownEvidenceAndInputLifetime() {
         var bounds = new WorldBounds(-16, -16, 32, 32);
         var geometry = fixture(bounds, Map.of(), Set.of(new BlockPosition(-2, 1, 0)), (x, z) -> List.of(p(x, 0, z)));

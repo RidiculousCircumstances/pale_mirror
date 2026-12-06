@@ -129,6 +129,7 @@ pub enum Clearance {
 pub enum Need {
     Section(Pos),
     Column(i32, i32),
+    ColumnMetadata(i32, i32),
 }
 pub type Read<T> = Result<T, Need>;
 pub trait Cells {

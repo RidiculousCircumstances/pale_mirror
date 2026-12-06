@@ -4,7 +4,7 @@ use crate::batch::Batch;
 use crate::geometry::Need;
 use crate::packet::{Reader, put_int, put_long, put_pos};
 use crate::search::Search;
-use crate::world::{Columns, Section};
+use crate::world::{ColumnMetadata, Columns, Section};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 enum Object {
     Section(Arc<Section>),
     Columns(Arc<Columns>),
+    Metadata(Arc<ColumnMetadata>),
     Query(Arc<Mutex<Search>>),
     Batch(Arc<Mutex<Batch>>),
 }
@@ -77,6 +78,7 @@ pub unsafe extern "C" fn pm_nav_create(kind: i32, pointer: *const u8, length: i6
             3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, false)?))),
             4 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, true)?))),
             5 => Object::Batch(Arc::new(Mutex::new(Batch::decode(&mut r)?))),
+            6 => Object::Metadata(Arc::new(r.metadata()?)),
             _ => return Err("invalid native object kind".into()),
         })
     })
@@ -100,6 +102,9 @@ fn attach_world(world: &mut crate::world::World, data: Object) -> Result<(), Str
         Object::Section(s) => world.attach(s),
         Object::Columns(c) => {
             world.columns.insert((c.x, c.z), c);
+        }
+        Object::Metadata(m) => {
+            world.metadata.insert((m.x, m.z), m);
         }
         _ => return Err("immutable facts handle required".into()),
     }
@@ -172,6 +177,12 @@ pub unsafe extern "C" fn pm_nav_step(
                     put_int(&mut out, 0);
                     put_int(&mut out, z);
                 }
+                Some(Need::ColumnMetadata(x, z)) => {
+                    put_int(&mut out, 3);
+                    put_int(&mut out, x);
+                    put_int(&mut out, 0);
+                    put_int(&mut out, z);
+                }
                 None => {
                     for _ in 0..4 {
                         put_int(&mut out, 0);
@@ -231,6 +242,12 @@ pub unsafe extern "C" fn pm_nav_step(
             }
             Some(Need::Column(x, z)) => {
                 put_int(&mut out, 2);
+                put_int(&mut out, x);
+                put_int(&mut out, 0);
+                put_int(&mut out, z);
+            }
+            Some(Need::ColumnMetadata(x, z)) => {
+                put_int(&mut out, 3);
                 put_int(&mut out, x);
                 put_int(&mut out, 0);
                 put_int(&mut out, z);

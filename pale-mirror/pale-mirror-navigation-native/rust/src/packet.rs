@@ -1,7 +1,7 @@
 //! Fixed little-endian ABI packets, bounded before allocation. Coordinates are
 //! signed; collision boxes retain doubles and protrusions, never voxelized.
 use crate::geometry::{Box3, Cell, Contact, Pos, Profile};
-use crate::world::{Column, Columns, Fact, Section};
+use crate::world::{Column, ColumnMetadata, Columns, Fact, Section};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 pub struct Reader<'a> {
@@ -170,6 +170,16 @@ impl<'a> Reader<'a> {
             palette,
             indices,
         })
+    }
+    pub fn metadata(&mut self) -> Result<ColumnMetadata, String> {
+        let x = self.int()?;
+        let z = self.int()?;
+        let mut bits = [0u32; 8];
+        for value in &mut bits {
+            *value = self.int()? as u32;
+        }
+        self.end()?;
+        Ok(ColumnMetadata { x, z, bits })
     }
     pub fn columns(&mut self) -> Result<Columns, String> {
         let x = self.int()?;
