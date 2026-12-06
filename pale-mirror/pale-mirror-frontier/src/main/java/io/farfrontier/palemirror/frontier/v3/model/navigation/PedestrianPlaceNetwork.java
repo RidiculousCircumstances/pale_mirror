@@ -14,7 +14,7 @@ import org.jgrapht.graph.DefaultWeightedEdge;
  * Compilation consumes the caller's normal preparation grant, one declaration
  * or adjacency per unit. No terrain region is compiled to construct this graph. */
 final class PedestrianPlaceNetwork {
-    final Object connectionScope = new Object();
+    final Object connectionScope;
     static final int MAX_SUPPORTS = 32_768;
     private static final Cache<Settlement, PedestrianPlaceNetwork> READY = CacheBuilder.newBuilder().weakKeys()
             .maximumWeight(64L << 20).weigher((Settlement key, PedestrianPlaceNetwork value) -> value.weight()).build();
@@ -42,10 +42,12 @@ final class PedestrianPlaceNetwork {
     private Iterator<BlockPosition> passage;
     private volatile boolean ready, limited;
     private PedestrianPlaceNetwork(Settlement settlement) {
+        connectionScope = settlement.id();
         source = settlement; paving = settlement.layout().paving().iterator();
     }
     /** Fixture constructor follows the same sliced graph compilation. */
     PedestrianPlaceNetwork(Collection<SurfaceAnchor> declared) {
+        connectionScope = new Object();
         for (var support : declared) add(support);
         stage = 2;
     }
