@@ -19,7 +19,12 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
     public PedestrianRouteExtent(int maximumSurfaces) { this(maximumSurfaces, Detail.CELLS); }
     public boolean estimateOnly() { return detail == Detail.REGIONAL_ESTIMATE; }
     PedestrianRouteExtent discovery() {
-        return detail == Detail.CERTIFIED_CONNECTION ? ACTIVITY_SEGMENT : this;
+        return detail == Detail.CERTIFIED_CONNECTION
+                ? new PedestrianRouteExtent(Math.min(maximumSurfaces, ACTIVITY_SEGMENT.maximumSurfaces())) : this;
+    }
+    boolean acceptsSegmentSurfaces(int surfaces) {
+        return surfaces == maximumSurfaces
+                || detail == Detail.CERTIFIED_CONNECTION && surfaces == discovery().maximumSurfaces();
     }
     public PedestrianRouteResult limit(PedestrianRouteResult result) {
         if (estimateOnly() && result.status() == PedestrianRouteResult.Status.FOUND) {

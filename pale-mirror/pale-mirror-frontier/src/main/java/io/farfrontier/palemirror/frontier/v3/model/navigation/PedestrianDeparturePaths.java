@@ -19,7 +19,7 @@ public final class PedestrianDeparturePaths {
         var cells = result.route();
         if (cells.size() < 2 || request.extent().estimateOnly() || !cells.getFirst().equals(request.start())) return;
         if (result.status() == PedestrianRouteResult.Status.SEGMENT_READY
-                && cells.size() != request.extent().maximumSurfaces()) return;
+                && !request.extent().acceptsSegmentSurfaces(cells.size())) return;
         var target = result.destination().orElseGet(() -> request.multipleTargets() ? null : request.target());
         if (target == null || !request.includesTarget(target) || target.equals(request.start())) return;
         var leg = new PedestrianRouteLeg(request.start(), target);

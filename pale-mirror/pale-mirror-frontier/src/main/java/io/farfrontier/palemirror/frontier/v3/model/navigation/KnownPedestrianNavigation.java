@@ -228,6 +228,8 @@ public final class KnownPedestrianNavigation {
         return plannedToAny(PedestrianRouteRequest.of(geometry, start, target));
     }
 
+    /** Requires a complete path to a selected target. Movement that can start
+     * with a ready prefix uses approach(request).route() instead. */
     public static List<SurfaceAnchor> plannedToAny(PedestrianRouteRequest request) {
         var result = queryBetween(request);
         if (result.awaitable()) PedestrianRoutePlanning.await(request);
@@ -330,8 +332,11 @@ public final class KnownPedestrianNavigation {
         if ((result.status() == PedestrianRouteResult.Status.FOUND || result.status() == PedestrianRouteResult.Status.SEGMENT_READY)
                 && (!result.route().getFirst().equals(request.start())
                     || result.destination().filter(request.targets()::contains).isEmpty()
-                    || result.status() == PedestrianRouteResult.Status.SEGMENT_READY && result.route().size() != request.extent().maximumSurfaces()))
-            throw new IllegalArgumentException("approach result has another origin, destination or detail horizon");
+                    || result.status() == PedestrianRouteResult.Status.SEGMENT_READY && !request.extent().acceptsSegmentSurfaces(result.route().size())))
+            throw new IllegalArgumentException("approach result has another origin, destination or detail horizon"
+                    + "; status=" + result.status() + "; start=" + result.route().getFirst() + "; expectedStart=" + request.start()
+                    + "; destination=" + result.destination() + "; destinationMatches=" + result.destination().filter(request.targets()::contains).isPresent()
+                    + "; surfaces=" + result.route().size() + "; extent=" + request.extent());
         if (result.status() == PedestrianRouteResult.Status.FOUND && result.route().size() > TimedKnownRoute.MAX_SURFACES)
             return new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), result.workUnits(), result.regions(),
                     "ADMISSION_ROUTE_EXCEEDS_BOUNDED_LEG: surfaces=" + result.route().size() + " start=" + request.start() + " target=" + result.route().getLast());
@@ -439,7 +444,7 @@ public final class KnownPedestrianNavigation {
                 if (!candidate.getFirst().equals(start) || candidate.size() > extent.maximumSurfaces()
                         || result.status() == PedestrianRouteResult.Status.FOUND && !candidate.getLast().equals(station)
                         || result.status() == PedestrianRouteResult.Status.SEGMENT_READY
-                            && (extent.equals(PedestrianRouteExtent.COMPLETE) || candidate.size() != extent.maximumSurfaces()))
+                            && (extent.equals(PedestrianRouteExtent.COMPLETE) || !extent.acceptsSegmentSurfaces(candidate.size())))
                     throw new IllegalArgumentException("planner returned foreign route endpoints or detail horizon");
                 if (best == null || routeCost(geometry, candidate) < routeCost(geometry, best)) best = candidate;
             } else {

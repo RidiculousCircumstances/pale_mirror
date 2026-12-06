@@ -652,6 +652,13 @@ compressed proof. This does not award arrival, change cargo custody, advance
 work or replace the precise native navigator. Geographic caravan forecasts
 keep their separate trajectory/landing semantics.
 
+The public movement consumer uses `approach(request).route()`, which accepts
+both a completed path and its typed ready prefix. `plannedToAny` requires the
+whole path and must not consume a COLD discovery prefix. Horizon checks and
+departure hints use the same extent policy: ordinary requests retain their
+requested horizon, COLD connections also admit their shorter discovery horizon.
+Producer-only tests do not cover this handoff; the public-facade regression does.
+
 `planning` exposes `placeConnectionHits`, `placeConnectionsLearned` and
 `placeConnectionProofMisses`. The latter counts rejected certificate reads, not
 distinct world changes. These are rebuildable knowledge counters, not

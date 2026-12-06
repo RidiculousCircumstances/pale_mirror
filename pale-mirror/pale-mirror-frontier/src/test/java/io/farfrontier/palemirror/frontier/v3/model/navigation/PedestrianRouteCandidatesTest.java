@@ -41,6 +41,13 @@ class PedestrianRouteCandidatesTest {
         var retargeted = new MovementOrder(actor, actor, 0, 2, List.of(other), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
         assertTrue(paths.find(START, retargeted, (target, path) -> true).isEmpty());
+        var cold = PedestrianRouteRequest.toAny(GROUND, START, List.of(toward), PedestrianRouteExtent.COLD_CONNECTION);
+        var ready = java.util.stream.IntStream.range(0, 64).mapToObj(x -> START.offset(x, 0, 0)).toList();
+        var discovery = new PedestrianDeparturePaths();
+        discovery.remember(cold, new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY, ready, 64, 1,
+                "discovery", Optional.empty(), Set.of(), Optional.of(toward)));
+        assertEquals(ready, discovery.find(START, goal, (target, path) -> true).orElseThrow());
+        assertFalse(goal.arrivedAt(ready.getLast()));
     }
     @Test void aChosenEstimateCanAnswerItsExactDirectedLegInTheSameGeometry() {
         var selected = GROUND.supportAt(6, 0);

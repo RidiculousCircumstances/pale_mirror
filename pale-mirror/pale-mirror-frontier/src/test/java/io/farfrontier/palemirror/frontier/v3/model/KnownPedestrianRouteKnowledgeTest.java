@@ -24,6 +24,38 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    @Test void coldMovementFacadeAcceptsReadyDiscoveryWithoutRequiringTheWholeConnection() throws Exception {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:cold-prefix-adoption"), 91L));
+        var home = state.bootstrap().settlements().getFirst();
+        var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state, home.id(), List.of()).forProfile(UnitNavigationProfile.VILLAGER);
+        var start = DeclaredRouteFixtures.openStreet(state, home);
+        var destination = SurfaceAnchor.at(start.x() + 128, start.y(), start.z());
+        var actor = home.residents().getFirst().id();
+        var order = new MovementOrder(actor, actor, 1, 1, List.of(destination), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var request = knowledge.localPlaceRequest(home.id(), start, order.legalStations(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.ACTIVITY_SEGMENT);
+        try (var planner = new io.farfrontier.palemirror.frontier.v3.model.navigation.CooperativePedestrianPlanner()) {
+            planner.retainDemandKeys(java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey.of(request)));
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult result = null;
+            for (int i = 0; i < 50_000; i++) {
+                result = planner.query(request, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningService.ORDINARY);
+                if (result.status() != io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING) break;
+                planner.advance(24_576);
+            }
+            assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SEGMENT_READY, result.status());
+            var ready = result;
+            // Supply an actually proved short discovery, independent of whether
+            // the cold producer happened to finish the whole route cheaply.
+            var prepared = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepare((g, from, to) -> {
+                if (!from.equals(start) || !to.equals(destination)) throw new IllegalArgumentException("foreign test read");
+                return ready;
+            }, () -> knowledge.localPlaceSegment(home.id(), start, order));
+            var path = prepared.observation().result();
+            assertEquals(start, path.getFirst()); assertEquals(result.route().getLast(), path.getLast());
+            assertTrue(path.size() > 1); assertTrue(!order.arrivedAt(path.getLast()));
+            KnownPedestrianNavigation.requireRoute(request.geometry(), path);
+        }
+    }
     @Test void passageOrderDoesNotDuplicateAQueryButChangedPermissionsKeepTheirScope() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unordered-passages"), 91L));
         var home = state.bootstrap().settlements().getFirst();
