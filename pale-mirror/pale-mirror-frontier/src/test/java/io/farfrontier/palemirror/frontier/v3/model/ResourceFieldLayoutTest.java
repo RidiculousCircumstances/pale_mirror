@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalColumnSet;
+
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import org.junit.jupiter.api.Test;
 import java.util.*;
@@ -9,6 +11,26 @@ class ResourceFieldLayoutTest {
     private static ResourceFieldLayout.Cell cell(long id, int x, int y, int z) {
         var soil = SurfaceAnchor.at(x, y, z);
         return new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(id), soil.support().offset(0, 1, 0), soil, soil);
+    }
+
+    @Test void developmentProtectionUsesHorizontalColumnsIncludingIrrigationAndNegativeRegions() {
+        var field = new ResourceFieldLayout(1, 3, List.of(cell(1, -17, 64, -1), cell(2, 16, 70, 32)),
+                List.of(new BlockPosition(-1, 63, -17)));
+        var columns = field.managedColumns();
+        var remote = RegionalColumnSet.fromPositions(
+                List.of(new BlockPosition(-18, -50, -1), new BlockPosition(160, 5, 320)));
+        assertFalse(columns.intersects(remote));
+        assertFalse(remote.intersects(columns));
+        for (var point : List.of(new BlockPosition(-17, -50, -1), new BlockPosition(-1, 100, -17),
+                new BlockPosition(16, -20, 32))) {
+            var sameColumn = RegionalColumnSet.fromPositions(List.of(point));
+            assertTrue(columns.intersects(sameColumn));
+            assertTrue(sameColumn.intersects(columns));
+        }
+        assertFalse(columns.intersects(RegionalColumnSet.fromPositions(List.of())));
+        var replacement = field.revise(2, 4, List.of(cell(3, 300, 64, 300)), List.of());
+        assertFalse(replacement.managedColumns().intersects(columns));
+        assertTrue(columns.contains(new TerrainColumn(-17, -1)), "a replacement cannot mutate the old projection");
     }
 
     @Test void sizeDoesNotFollowStackCapacityOrBoundingRectangle() {

@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalColumnSet;
+
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -39,6 +41,19 @@ public final class ResourceFieldLayout {
     private final String fingerprint;
     private final String cellIdsFingerprint;
     private final List<FieldLayoutExtension> extensions;
+    private volatile RegionalColumnSet managedColumns;
+
+    /** One derived horizontal footprint per immutable layout, independent of
+     * growth, workers and the domain asking about protected land. */
+    public RegionalColumnSet managedColumns() {
+        var ready = managedColumns;
+        if (ready != null) return ready;
+        synchronized (this) {
+            if (managedColumns == null) managedColumns =
+                    RegionalColumnSet.fromPositions(managedSlots);
+            return managedColumns;
+        }
+    }
 
     public ResourceFieldLayout(long revision, long nextCellId, List<Cell> cells, List<BlockPosition> irrigationSlots) {
         this(revision, nextCellId, cells, irrigationSlots, List.of());

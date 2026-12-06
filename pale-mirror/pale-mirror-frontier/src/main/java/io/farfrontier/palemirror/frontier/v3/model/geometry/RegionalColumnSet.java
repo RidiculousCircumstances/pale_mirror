@@ -21,6 +21,21 @@ public final class RegionalColumnSet extends AbstractSet<TerrainColumn> {
         return new RegionalColumnSet(RegionalBlockSet.union(sources.stream().map(s -> s.columns).toList()));
     }
     public Object token(Region region) { return columns.token(region); }
+    /** Exact horizontal intersection: skip disjoint regions and visit only
+     * the smaller local set. No per-cell projection/address allocation. */
+    public boolean intersects(RegionalColumnSet other) {
+        var first = columns.regions().size() <= other.columns.regions().size() ? columns : other.columns;
+        var second = first == columns ? other.columns : columns;
+        for (var region : first.regions()) {
+            var left = first.in(region);
+            var right = second.in(region);
+            if (right.isEmpty()) continue;
+            var smaller = left.size() <= right.size() ? left : right;
+            var larger = smaller == left ? right : left;
+            for (var point : smaller) if (larger.contains(point)) return true;
+        }
+        return false;
+    }
     @Override public int size() { return columns.size(); }
     @Override public int hashCode() {
         // Most readers need contains/local tokens only. Do not walk the world

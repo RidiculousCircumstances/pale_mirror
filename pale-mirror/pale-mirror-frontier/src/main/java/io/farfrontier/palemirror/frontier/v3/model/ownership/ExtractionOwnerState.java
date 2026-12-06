@@ -81,6 +81,13 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
     public Map<SubjectId, ExtractionSite> sourceDeclarations() {
         return sources.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().deposit().site()));
     }
+    /** Validate the declaration projection without allocating it on each read. */
+    public boolean hasDeclarations(Map<SubjectId, ExtractionSite> expected) {
+        if (sources.size() != expected.size()) return false;
+        for (var source : sources.entrySet())
+            if (!source.getValue().deposit().site().equals(expected.get(source.getKey()))) return false;
+        return true;
+    }
     /** New excavation cannot consume another declared cut or retained access support. */
     public boolean permitsOpening(ExtractionLayout addition) {
         return permitsOpening(addition.cells(), addition.terrainSupports());

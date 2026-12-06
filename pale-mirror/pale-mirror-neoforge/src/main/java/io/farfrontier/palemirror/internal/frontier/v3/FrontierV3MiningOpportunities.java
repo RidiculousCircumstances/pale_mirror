@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSite;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.util.*;
+import java.lang.ref.WeakReference;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
 
@@ -14,21 +15,26 @@ final class FrontierV3MiningOpportunities {
     private record SurveyRead(Region region, SurveyedTerrain value) {
         boolean current(Map<Region, SurveyedTerrain> surveys) { return Objects.equals(value, surveys.get(region)); }
     }
-    private record Review(Map<SubjectId, ExtractionSite> declarations, SiteUseState rights,
-            Map<SubjectId, ResourceFieldLayout> fields, Map<Region, SurveyedTerrain> surveys, Set<SubjectId> busySources,
-            List<SurveyRead> surveyReads, long expires, Optional<MiningSourceOpportunity> opportunity) {
-        boolean current(ExtractionOwnerState state, SiteUseState land, Map<SubjectId, ResourceFieldLayout> protectedFields, Map<Region, SurveyedTerrain> knownSurveys, long tick) {
+    /** A negative search needs exact broad-input identities, not ownership
+     * of historical world maps. Collection is a conservative cache miss. */
+    private record NegativeProof(Map<SubjectId, ExtractionSite> declarations,
+            WeakReference<SiteUseState> rights, WeakReference<Map<SubjectId, ResourceFieldLayout>> fields,
+            WeakReference<Map<Region, SurveyedTerrain>> surveys, Set<SubjectId> busySources) {
+        boolean current(ExtractionOwnerState state, SiteUseState land, Map<SubjectId, ResourceFieldLayout> protectedFields,
+                Map<Region, SurveyedTerrain> knownSurveys) {
+            return rights.get() == land && fields.get() == protectedFields && surveys.get() == knownSurveys
+                    && state.hasDeclarations(declarations)
+                    && busySources.equals(FrontierV3MiningOpportunities.busySources(state));
+        }
+    }
+    private record Review(Optional<NegativeProof> negative, List<SurveyRead> surveyReads,
+            long expires, Optional<MiningSourceOpportunity> opportunity) {
+        boolean current(ExtractionOwnerState state, SiteUseState land, Map<SubjectId, ResourceFieldLayout> protectedFields,
+                Map<Region, SurveyedTerrain> knownSurveys, long tick) {
             if (tick >= expires) return false;
-            // A selected project depends on its own parcel, protected columns,
-            // predecessor and actual survey reads. Unrelated development must
-            // not revoke it and restart every settlement's economic forecast.
             if (opportunity.isPresent()) return surveyReads.stream().allMatch(read -> read.current(knownSurveys))
                     && opportunity.orElseThrow().current(state, land, protectedFields.values(), tick);
-            // A negative search has no selected footprint: new knowledge or
-            // released land anywhere in its search input may reveal a project.
-            return rights == land && fields == protectedFields && surveys == knownSurveys
-                    && declarations.equals(state.sourceDeclarations())
-                    && busySources.equals(FrontierV3MiningOpportunities.busySources(state));
+            return negative.orElseThrow().current(state, land, protectedFields, knownSurveys);
         }
     }
     private static Set<SubjectId> busySources(ExtractionOwnerState state) {
@@ -59,7 +65,10 @@ final class FrontierV3MiningOpportunities {
         if (opportunity.isPresent() && selectedSurveyReads.isEmpty()) throw new IllegalArgumentException("selected mineral project has no survey reads");
         var reads = opportunity.isEmpty() ? List.<SurveyRead>of() : selectedSurveyReads.stream().map(region -> new SurveyRead(region, surveys.get(region))).toList();
         var copy = new HashMap<>(reviews);
-        copy.put(product, new Review(state.sourceDeclarations(), rights, Map.copyOf(fields), Map.copyOf(surveys), busySources(state), reads, expires, opportunity));
+        var negative = opportunity.isPresent() ? Optional.<NegativeProof>empty()
+                : Optional.of(new NegativeProof(state.sourceDeclarations(), new WeakReference<>(rights),
+                        new WeakReference<>(Map.copyOf(fields)), new WeakReference<>(Map.copyOf(surveys)), busySources(state)));
+        copy.put(product, new Review(negative, reads, expires, opportunity));
         reviews = Map.copyOf(copy);
     }
     void discard(String product) {

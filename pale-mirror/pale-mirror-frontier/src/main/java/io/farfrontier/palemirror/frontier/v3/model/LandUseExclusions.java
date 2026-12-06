@@ -17,7 +17,6 @@ public final class LandUseExclusions {
     private static final ImmutableResultView<String, RegionalColumnSet> SERVICE_INPUTS = new ImmutableResultView<>(8);
     private static final ImmutableResultView<RegionalFactVersion, RegionalColumnSet> SERVICE_VALUES = new ImmutableResultView<>(16);
     private static final ImmutableResultView<String, RegionalColumnSet> BASE = new ImmutableResultView<>(4), ROADS = new ImmutableResultView<>(4), ORGANS = new ImmutableResultView<>(4);
-    private static final ImmutableResultView<String, RegionalColumnSet> FIELDS = new ImmutableResultView<>(ResourceSiteState.MAX_SITES);
     private static final ImmutableResultView<RegionalFactVersion, RegionalColumnSet> FIELD_VALUES = new ImmutableResultView<>(ResourceSiteState.MAX_SITES);
     public static RegionalColumnSet columns(FrontierWorldState state) {
         // Prospect alternatives all read the same protected-land image. Avoid
@@ -56,12 +55,7 @@ public final class LandUseExclusions {
         if (layouts.size() > ResourceSiteState.MAX_SITES) throw new IllegalArgumentException("derived registry exceeds its declared producer bound");
         var parts = new ArrayList<RegionalColumnSet>(); parts.add(fixed);
         layouts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> parts.add(
-                FIELDS.get(List.of(entry.getValue()), "field", () -> {
-                    var columns = RegionalColumnSet.fromPositions(entry.getValue().managedSlots());
-                    // Revision/ordering/height metadata cannot change the horizontal
-                    // footprint when the complete projected columns are still equal.
-                    return FIELD_VALUES.get(List.of(), RegionalFactVersion.of(columns), () -> columns);
-                })));
+                fieldColumns(entry.getValue())));
         // All parts are completed shared immutable projections. Cache lookup
         // hashes their identities; it never hashes occupied cells or field slots.
         return VIEW.get(new ArrayList<Object>(parts), "land", () -> RegionalColumnSet.union(parts));
@@ -75,6 +69,11 @@ public final class LandUseExclusions {
             return SERVICE_VALUES.get(List.of(state.bootstrap()), version, () -> RegionalColumnSet.fromPositions(
                     access.stream().flatMap(value -> value.occupiedSurfaces().stream()).map(SurfaceAnchor::support).toList()));
         });
+    }
+    public static RegionalColumnSet fieldColumns(ResourceFieldLayout layout) {
+        var columns = layout.managedColumns();
+        // Ordering and height changes may share the exact horizontal value.
+        return FIELD_VALUES.get(List.of(), RegionalFactVersion.of(columns), () -> columns);
     }
     private LandUseExclusions() { }
 }

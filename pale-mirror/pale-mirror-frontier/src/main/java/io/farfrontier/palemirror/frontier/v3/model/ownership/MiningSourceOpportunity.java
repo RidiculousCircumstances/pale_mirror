@@ -25,7 +25,7 @@ public record MiningSourceOpportunity(String product, NativeMineralTarget target
         return "mining-opportunity:" + proposal.site().settlementId().value() + "/" + product + "/" + NativeMiningBlueprint.signature(opening);
     }
     public boolean current(ExtractionOwnerState state, SiteUseState rights, Collection<ResourceFieldLayout> fields, long tick) {
-        return tick < expires && declarations.equals(state.sourceDeclarations())
+        return tick < expires && state.hasDeclarations(declarations)
                 && proposal.site().settlementId().equals(state.owner().subject())
                 && (proposal.predecessor().isEmpty() || state.jobs().values().stream().flatMap(job -> job.work().stream())
                         .noneMatch(work -> work.site().equals(proposal.site().id())))
@@ -40,7 +40,7 @@ public record MiningSourceOpportunity(String product, NativeMineralTarget target
     }
     /** Preserve existing depletion in an extension; expose only newly proposed output cells. */
     public ExtractionDeposit projected(ExtractionOwnerState state) {
-        if (!declarations.equals(state.sourceDeclarations())) throw new IllegalArgumentException("mineral opportunity has another source catalogue");
+        if (!state.hasDeclarations(declarations)) throw new IllegalArgumentException("mineral opportunity has another source catalogue");
         var existing = state.sources().get(proposal.site().id());
         return existing == null
                 ? ExtractionDeposit.initial(proposal.site(), proposal.site().layout().cells().stream().filter(c -> c.prerequisites().isEmpty())

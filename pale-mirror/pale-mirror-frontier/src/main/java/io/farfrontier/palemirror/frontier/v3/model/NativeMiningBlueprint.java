@@ -28,8 +28,8 @@ public final class NativeMiningBlueprint {
      * remains the ordinary navigation owner's responsibility. */
     public static boolean avoidsFields(ExtractionLayout layout, Collection<ResourceFieldLayout> fields) {
         var columns = ExtractionLandProtection.of(layout).developmentColumns();
-        return fields.stream().flatMap(field -> field.managedSlots().stream())
-                .noneMatch(point -> columns.contains(new TerrainColumn(point.x(), point.z())));
+        for (var field : fields) if (columns.intersects(field.managedColumns())) return false;
+        return true;
     }
     public static Optional<Plan> compile(FrontierWorldState state, SubjectId home, NativeMineralTarget target) {
         return compile(new Input(state, state.siteUses(), new DevelopmentGroundKnowledge(state)), home, target);
