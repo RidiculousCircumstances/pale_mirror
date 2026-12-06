@@ -29,6 +29,24 @@ actual authored-place composition: first-pass CPU -13.4%, repeat CPU -20.8%,
 repeat allocation -16.8%. Generic public-route time was roughly unchanged.
 These are scoped request results, not a whole-server CPU reduction.
 
+Evaluate native offload together with GC. Thread CPU in `RustReplay` includes
+the calling thread's native execution but excludes concurrent collector threads;
+its allocation counters cover Java heap allocations, not Rust allocations. Compare
+whole-process CPU per completed useful workload, alongside collector-worker CPU,
+Java allocation bytes/work, allocation stalls/pauses and retained heap. Collector
+wall-clock cycle durations are not CPU time; concurrent phases can overlap.
+Mutator barrier costs remain charged to application threads, so collector-worker
+CPU is only part of GC overhead. Do not estimate GC savings proportionally from
+allocation reduction: object lifetime, surviving data and collection mix matter.
+
+Also account for native allocation/free CPU, retained native data, bridge buffers
+and total process RSS/peak memory. Moving bytes off heap can reduce GC while
+leaving memory pressure unchanged or increasing it. Count input packing and output
+materialization, and distinguish transient allocation rate from retained memory.
+Use comparable heap/collector settings, startup state and completed work; report
+missing native-memory or matched-GC evidence as unknown. Existing live profiles
+establish current GC cost, not the marginal GC benefit of a proposed Rust port.
+
 Evidence: implementation `build/navigation-native-hierarchy-20261206/`, including
 matched query receipts and `live-comparison.json`. This is a reusable diagnostic
 lesson, not a requirement to repeat a full campaign for every edit.

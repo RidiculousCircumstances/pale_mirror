@@ -11,6 +11,12 @@ forecast1.724,GC1.879,server.262,JIT.443,other.896. Aligned JFR allocation count
 58.97GiB/min; sampled navigation16.10/forecast21.58GiB/min. No server allocation
 stalls in this window. analysis.json/cpu-groups.json/hotspots.json retain methods
 and limits; do not infer matched improvement or HOT performance.
+Follow-up: user explicitly requires GC impact in Rust evaluation. Criteria added
+to performance-operations.md and E11/analysis.json.gcAssessment. Replay thread CPU
+excludes concurrent GC, Java allocation counters exclude native memory; matched
+total process CPU/useful work, GC CPU/stalls, allocations/work, heap and native/RSS
+cost are needed. Current GC1.879cores is material, but marginal port benefit is
+unknown and cannot be scaled linearly from allocation bytes. No new runtime run.
 
 Concrete priorities: HPS.advanceAvailable copies accumulated maps on continuations
 (545/3048nav samples in HashMap.putAll, several call sites); economic stock and
