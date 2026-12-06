@@ -291,7 +291,7 @@ final class FrontierV3OwnedBodyTravel {
                 var proof = status == PedestrianRouteResult.Status.NO_PATH && stations.size() == 1
                         ? step.reads().completedReads().stream().filter(read -> read.result().status() == status
                                 && read.query().start().equals(origin) && read.query().targets().equals(stations)
-                                && read.query().extent().equals(PedestrianRouteExtent.ACTIVITY_SEGMENT)).findFirst()
+                                && !read.query().extent().estimateOnly()).findFirst()
                         : Optional.<PedestrianCalculationMemory.Read>empty();
                 return new FrontierV3OwnedRouteRejection(route.goal().grant(), route.goal().order(), origin, route.goal().geometry(), status, proof);
             });

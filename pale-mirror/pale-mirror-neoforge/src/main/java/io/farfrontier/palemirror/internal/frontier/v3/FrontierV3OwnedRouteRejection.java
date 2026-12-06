@@ -26,6 +26,15 @@ record FrontierV3OwnedRouteRejection(ResidentAuthorityState.Grant grant, Movemen
         if (KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, view)) return true;
         if (proof.isEmpty() || knowledge.isEmpty()) return false;
         var read = proof.orElseThrow();
-        return read.matches(knowledge.orElseThrow().get().routeRequest(read.query()));
+        try {
+            var current = knowledge.orElseThrow().get();
+            if (read.matches(current.routeRequest(read.query()))) return true;
+            var profile = view.humanPopulation().resident(order.actorId());
+            var query = read.query();
+            return profile != null && read.matches(current.localPlaceRequest(profile.settlementId(),
+                    query.start(), query.targets(), query.extent()));
+        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable changed) {
+            return false;
+        }
     }
 }

@@ -10,20 +10,20 @@ public final class PedestrianPlaceGeometry implements PedestrianRouteGeometry {
     private final PedestrianRouteGeometry source;
     final PedestrianPlaceNetwork places;
     private final Optional<PedestrianGeometryRevision> revision;
-    private record Scope(Object source, PedestrianPlaceNetwork places) { }
+    private record Scope(Object source, Object places) { }
     public static PedestrianPlaceGeometry in(Settlement settlement, PedestrianRouteGeometry source) {
         return new PedestrianPlaceGeometry(source, PedestrianPlaceNetwork.of(settlement));
     }
     PedestrianPlaceGeometry(PedestrianRouteGeometry source, PedestrianPlaceNetwork places) {
         this.source = Objects.requireNonNull(source); this.places = Objects.requireNonNull(places);
-        revision = source.regionalRevision().map(value -> value.inScope(new Scope(value.scope(), places)));
+        revision = source.regionalRevision().map(value -> value.inScope(new Scope(value.scope(), places.connectionScope)));
     }
     PedestrianRouteGeometry source() { return source; }
     @Override public Optional<PedestrianGeometryExport> nativeInput() {
         return source.nativeInput();
     }
     @Override public Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return source.knownRegionCoverage(); }
-    @Override public Object version() { return revision.<Object>map(value -> value).orElseGet(() -> new Scope(source.version(), places)); }
+    @Override public Object version() { return revision.<Object>map(value -> value).orElseGet(() -> new Scope(source.version(), places.connectionScope)); }
     @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
     @Override public PedestrianRouteGeometry sharedGeometry() { return new PedestrianPlaceGeometry(source.sharedGeometry(), places); }
     @Override public Optional<SurfaceAnchor> departureSupport() { return source.departureSupport(); }
