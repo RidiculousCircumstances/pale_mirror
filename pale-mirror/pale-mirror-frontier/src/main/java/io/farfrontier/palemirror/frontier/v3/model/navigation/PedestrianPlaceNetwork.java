@@ -14,6 +14,7 @@ import org.jgrapht.graph.DefaultWeightedEdge;
  * Compilation consumes the caller's normal preparation grant, one declaration
  * or adjacency per unit. No terrain region is compiled to construct this graph. */
 final class PedestrianPlaceNetwork {
+    final Object connectionScope = new Object();
     static final int MAX_SUPPORTS = 32_768;
     private static final Cache<Settlement, PedestrianPlaceNetwork> READY = CacheBuilder.newBuilder().weakKeys()
             .maximumWeight(64L << 20).weigher((Settlement key, PedestrianPlaceNetwork value) -> value.weight()).build();

@@ -168,7 +168,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         this.itineraries = itineraries;
         if (geometry instanceof PedestrianPlaceGeometry places) {
             placeSearch = new PedestrianPlaceSearch(places, start, targets, extent.discovery(), surface -> observeTile(PedestrianRegion.Tile.at(surface)));
-            placeConnections = PedestrianPlaceConnections.search(places.source(), start, targets,
+            placeConnections = PedestrianPlaceConnections.search(places, start, targets,
                     surface -> observeTile(PedestrianRegion.Tile.at(surface)));
         }
         // A compiled connection is already stronger than repeating the same
@@ -549,7 +549,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
                 if (exactPlaceFallback != null && !answer.route().isEmpty())
-                    PedestrianPlaceConnections.remember(((PedestrianPlaceGeometry) geometry).source(), answer.route());
+                    PedestrianPlaceConnections.remember(geometry, answer.route());
                 terminal = answer;
                 if (answer.status() == PedestrianRouteResult.Status.ESTIMATED)
                     terminalProof = Map.copyOf(exactPlaceFallback == null ? dependencies : exactPlaceFallback.dependencies().revisions());
@@ -1224,7 +1224,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     }
     private PedestrianRouteResult finishLocal(List<SurfaceAnchor> path, String reason) {
         if (geometry instanceof PedestrianPlaceGeometry places && !reason.equals("CERTIFIED_PLACE_CONNECTIONS"))
-            PedestrianPlaceConnections.remember(places.source(), path);
+            PedestrianPlaceConnections.remember(places, path);
         if (placeSearch != null) PedestrianPlaceSearch.quickPath();
         target = path.getLast();
         if (reason.equals("CERTIFIED_PLACE_CONNECTIONS")) {

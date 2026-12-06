@@ -14,7 +14,8 @@ import org.jgrapht.traverse.ClosestFirstIterator;
  * is learned only from a collision-proved path, never from authored adjacency.
  * Neither an actor's departure exception nor custody belongs to this index. */
 final class PedestrianPlaceConnections {
-    private record Scope(Object geometry, Object baseline) { }
+    private record Scope(Object places, Object geometry, Object baseline) { }
+    private enum UnscopedPlaces { INSTANCE }
     private record Endpoints(SurfaceAnchor from, SurfaceAnchor to) { }
     private record Connection(PedestrianPathProof path, PedestrianGeometryRevision revision,
                               Set<PedestrianGeometryRevision.Region> regions) { }
@@ -34,22 +35,23 @@ final class PedestrianPlaceConnections {
                 "placeConnectionProofMisses", INVALID.sum());
     }
     private static PedestrianPlaceConnections in(PedestrianRouteGeometry geometry) {
-        var revision = geometry.sharedGeometry().regionalRevision();
+        var revision = source(geometry).sharedGeometry().regionalRevision();
         if (revision.isEmpty()) return null;
         var value = revision.orElseThrow();
-        try { return SCOPES.get(new Scope(value.geometryScope(), value.baseline()), PedestrianPlaceConnections::new); }
+        Object places = geometry instanceof PedestrianPlaceGeometry local ? local.places.connectionScope : UnscopedPlaces.INSTANCE;
+        try { return SCOPES.get(new Scope(places, value.geometryScope(), value.baseline()), PedestrianPlaceConnections::new); }
         catch (java.util.concurrent.ExecutionException failure) { throw new IllegalStateException(failure.getCause()); }
     }
     static Search search(PedestrianRouteGeometry geometry, SurfaceAnchor from, List<SurfaceAnchor> targets,
             Consumer<SurfaceAnchor> observed) {
         var index = in(geometry);
-        return index == null || index.snapshot.isEmpty() ? null : new Search(geometry, from, targets, observed, index.snapshot);
+        return index == null || index.snapshot.isEmpty() ? null : new Search(source(geometry), from, targets, observed, index.snapshot);
     }
     static void remember(PedestrianRouteGeometry geometry, List<SurfaceAnchor> path) {
-        var shared = geometry.sharedGeometry();
+        var ordinary = source(geometry); var shared = ordinary.sharedGeometry();
         // A fractional/departure-only first hop is private. Every subsequent
         // directed edge was validated against the ordinary shared geometry.
-        int begin = shared == geometry || path.size() > 1
+        int begin = shared == ordinary || path.size() > 1
                 && shared.transitionKnowledge(path.getFirst(), path.get(1)).state() == PedestrianTransitionKnowledge.State.OPEN ? 0 : 1;
         if (path.size() - begin < 2) return;
         var index = in(geometry);
@@ -72,6 +74,10 @@ final class PedestrianPlaceConnections {
             }
             index.snapshot = List.copyOf(index.connections.values());
         }
+    }
+
+    private static PedestrianRouteGeometry source(PedestrianRouteGeometry geometry) {
+        return geometry instanceof PedestrianPlaceGeometry local ? local.source() : geometry;
     }
     private void add(PedestrianGeometryRevision revision, List<SurfaceAnchor> path) {
         var proof = PedestrianPathProof.from(path);
