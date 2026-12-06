@@ -1,5 +1,38 @@
 # Pale Mirror runtime performance
 
+## Native geometry preparation: first use versus reuse (December 6)
+
+The regional batch pilot (`6c8c3ba4d` through `5b0b70dd3`) made repeated frozen
+queries cheaper but made their first pass substantially more expensive. The
+server continued preparing thousands of regions and exporting missing facts;
+the warmed fixture did not represent that stream. The regional Java algorithm
+was retained and the experimental batch consumer removed. Exact shape checks,
+uniform section encoding and metadata-only column requests remain useful to
+the existing native local search and candidate-route validation.
+
+For another offload proposal, include input preparation, first-use/reuse mix,
+data lifetime and complete useful requests in the comparison. Wire volume above
+a cache budget does not alone establish harmful churn: observe eviction and
+reuse, and distinguish new geography or changed facts. A smaller packet also
+does not remove the provider reads needed to construct it. Retain the cheaper
+production path when a warmed component improvement does not justify adoption.
+
+A restart changes heap pressure, JIT state, queues and achieved simulation
+throughput. Reduced GC after restart is not by itself an effect of the code
+change. Report CPU, allocation, waits and completed work together; keep a fixed
+input comparison separate from observational live evidence. In JFR allocation
+sampling, discard each thread's initial lifetime-weight sample or align against
+thread allocation counters before reporting a rate.
+
+Retained local/place-route changes (`2fdbdeb49`) matched all answers on the
+actual authored-place composition: first-pass CPU -13.4%, repeat CPU -20.8%,
+repeat allocation -16.8%. Generic public-route time was roughly unchanged.
+These are scoped request results, not a whole-server CPU reduction.
+
+Evidence: implementation `build/navigation-native-hierarchy-20261206/`, including
+matched query receipts and `live-comparison.json`. This is a reusable diagnostic
+lesson, not a requirement to repeat a full campaign for every edit.
+
 ## Receipt-driven section preparation (R215)
 
 The R214 JFR contains107 distinct worksite-path server parks totalling2257ms
