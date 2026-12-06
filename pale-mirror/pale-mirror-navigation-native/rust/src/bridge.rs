@@ -76,7 +76,9 @@ pub unsafe extern "C" fn pm_nav_create(kind: i32, pointer: *const u8, length: i6
             2 => Object::Columns(Arc::new(r.columns()?)),
             3 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, false)?))),
             4 => Object::Query(Arc::new(Mutex::new(Search::decode(&mut r, true)?))),
-            5 => Object::Frontier(Arc::new(Mutex::new(crate::frontier::Frontier::decode(&mut r)?))),
+            5 => Object::Frontier(Arc::new(Mutex::new(crate::frontier::Frontier::decode(
+                &mut r,
+            )?))),
             6 => Object::Metadata(Arc::new(r.metadata()?)),
             _ => return Err("invalid native object kind".into()),
         })
@@ -138,8 +140,13 @@ pub unsafe extern "C" fn pm_nav_step(
         }
         let object = get(query)?;
         if let Object::Frontier(q) = object {
-            let out = q.lock().map_err(|_| "frontier poisoned")?.step(budget as u32);
-            if out.len() as i64 > capacity { return Err("frontier output capacity".into()); }
+            let out = q
+                .lock()
+                .map_err(|_| "frontier poisoned")?
+                .step(budget as u32);
+            if out.len() as i64 > capacity {
+                return Err("frontier output capacity".into());
+            }
             unsafe { std::ptr::copy_nonoverlapping(out.as_ptr(), output, out.len()) };
             return Ok(out.len() as i32);
         }
@@ -169,6 +176,7 @@ pub unsafe extern "C" fn pm_nav_step(
             (q.exhausted as i32) | ((q.unknown as i32) << 1) | ((q.refused as i32) << 2),
         );
         match q.need {
+            Some(Need::CatalogueLimit) => return Err("unhandled catalogue limit".into()),
             Some(Need::Section(p)) => {
                 put_int(&mut out, 1);
                 put_pos(&mut out, p);

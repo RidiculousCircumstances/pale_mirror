@@ -288,7 +288,9 @@ impl Policy {
         Ok(true)
     }
     pub fn edge(&mut self, w: &mut World, from: Pos, to: Pos) -> Read<State> {
-        if !self.potential(w, from, to)? { return Ok(State::Blocked); }
+        if !self.potential(w, from, to)? {
+            return Ok(State::Blocked);
+        }
         let departure = self.departure.filter(|c| c.support == from);
         let fk = self.known(w, from)?;
         let tk = self.known(w, to)?;

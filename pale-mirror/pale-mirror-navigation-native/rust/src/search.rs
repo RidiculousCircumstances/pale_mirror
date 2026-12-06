@@ -180,6 +180,10 @@ impl Search {
                     done += 1;
                     self.work += 1;
                 }
+                Err(Need::CatalogueLimit) => {
+                    self.finished = true;
+                    break;
+                }
                 Err(need) => {
                     self.need = Some(need);
                     break;

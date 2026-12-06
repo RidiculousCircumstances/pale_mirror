@@ -5,15 +5,22 @@ import io.farfrontier.palemirror.navigation.nativekernel.NativeNavigationKernel;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.atomic.LongAdder;
 
 /** Whole bounded frontier session, sharing immutable fact transport with local
  * search. The enclosing frontier cursor already records the exact 3x3 halo. */
 final class NativePedestrianFrontier implements AutoCloseable {
+    private static final LongAdder CREATED = new LongAdder(), CLOSED = new LongAdder(), COMPLETED = new LongAdder();
+    static Map<String, Long> diagnostic() {
+        return Map.of("nativeFrontierCreated", CREATED.sum(), "nativeFrontierClosed", CLOSED.sum(),
+                "nativeFrontierCompleted", COMPLETED.sum(), "nativeFrontierActive", CREATED.sum() - CLOSED.sum());
+    }
     private final NativeNavigationKernel kernel = NativeNavigationKernel.shared();
     private final NativeNavigationKernel.Handle query;
     private final NativePedestrianGeometryFeed feed;
     private PedestrianRegionFrontiers.Result result;
     private boolean limited;
+    private boolean closed;
     private int need, x, y, z;
     NativePedestrianFrontier(PedestrianGeometryExport input, PedestrianRegion region, int component, boolean reverse) {
         feed = new NativePedestrianGeometryFeed(input, ignored -> { });
@@ -30,6 +37,7 @@ final class NativePedestrianFrontier implements AutoCloseable {
         }
         NativePedestrianGeometryFeed.restrictions(packet, input);
         query = kernel.create(5, packet.bytes());
+        CREATED.increment();
     }
     int advance(int budget, BooleanSupplier mayContinue) {
         int spent = 0;
@@ -44,6 +52,7 @@ final class NativePedestrianFrontier implements AutoCloseable {
             need = response.getInt(); x = response.getInt(); y = response.getInt(); z = response.getInt();
             int count = response.getInt();
             if (status == 2) {
+                COMPLETED.increment();
                 var gaps = new ArrayList<PedestrianRegionFrontiers.Gap>(count);
                 for (int i = 0; i < count; i++) gaps.add(new PedestrianRegionFrontiers.Gap(point(response), point(response), response.getInt() != 0));
                 if (!limited) result = new PedestrianRegionFrontiers.Result(gaps);
@@ -58,5 +67,5 @@ final class NativePedestrianFrontier implements AutoCloseable {
     PedestrianRegionFrontiers.Result result() { return result; }
     boolean limited() { return limited; }
     private static SurfaceAnchor point(ByteBuffer packet) { return SurfaceAnchor.at(packet.getInt(), packet.getInt(), packet.getInt()); }
-    @Override public void close() { query.close(); }
+    @Override public void close() { if (!closed) { query.close(); closed = true; CLOSED.increment(); } }
 }

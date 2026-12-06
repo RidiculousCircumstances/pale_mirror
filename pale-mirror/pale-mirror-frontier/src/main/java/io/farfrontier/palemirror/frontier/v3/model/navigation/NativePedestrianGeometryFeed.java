@@ -119,6 +119,12 @@ final class NativePedestrianGeometryFeed {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             int cx = sx * 16 + x, cz = sz * 16 + z;
             var supports = input.supports(cx, cz);
+            // An oversized unused neighbour must not fail decoding the entire
+            // tile. The consumer returns a typed limit only on actual use.
+            if (supports.size() > PedestrianRegionBuild.MAX_SURFACES) {
+                packet.ints((input.detailed(cx, cz) ? 2 : 0) | 4, 0);
+                continue;
+            }
             // Profiled search proves missing supports in its finite one-hop
             // height interval. Asking whole-column completeness scans the
             // entire world height and supplies no additional fact it consumes.

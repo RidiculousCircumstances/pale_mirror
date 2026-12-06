@@ -32,7 +32,7 @@ final class PedestrianRegionFrontiers {
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>();
     private long hits, builds, waits;
 
-    final class Cursor {
+    final class Cursor implements AutoCloseable {
         private final Key key;
         private final PedestrianRouteGeometry geometry;
         private final PedestrianRegion region;
@@ -40,6 +40,7 @@ final class PedestrianRegionFrontiers {
         private final boolean reverse;
         private final Map<PedestrianRegion.Tile, Object> facts;
         private Entry privateEntry;
+        private boolean closed;
         Cursor(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
             var revision = geometry.regionalRevision(); var collected = new LinkedHashMap<PedestrianRegion.Tile, Object>();
@@ -56,6 +57,7 @@ final class PedestrianRegionFrontiers {
         }
         Map<PedestrianRegion.Tile, Object> dependencies() { return facts; }
         Lookup advance(int budget, BooleanSupplier mayContinue) {
+            if (closed) return new Lookup(null, 0, true);
             if (budget < 1) return new Lookup(null, 0, false);
             if (key == null) {
                 if (privateEntry == null) privateEntry = new Entry(geometry, region, component, reverse);
@@ -88,23 +90,37 @@ final class PedestrianRegionFrontiers {
             }
             return helping ? new Lookup(null, lookup.work(), false) : lookup;
         }
+        @Override public void close() {
+            closed = true;
+            // Shared work belongs to the bounded cache, not to one subscriber.
+            if (privateEntry != null) privateEntry.retire();
+        }
     }
     private final class Entry {
         private final SharedPreparationLease lease = new SharedPreparationLease();
         private Build build;
         private Result result;
         private boolean limited;
+        private volatile boolean retired;
         Entry(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             build = new Build(geometry, region, component, reverse);
         }
         Lookup advance(int budget, BooleanSupplier mayContinue) {
             if (!lease.tryAcquire()) { synchronized (PedestrianRegionFrontiers.this) { waits++; } throw lease.pending(); }
             try {
+                if (retired) return new Lookup(null, 1, true);
                 if (result != null || limited) return new Lookup(result, 1, limited);
                 int spent = build.advance(budget, mayContinue); result = build.result; limited = build.limited;
-                if (result != null || limited) build = null;
+                if (result != null || limited) releaseBuild();
                 return new Lookup(result, spent, limited);
-            } finally { lease.release(); }
+            } finally { if (retired) releaseBuild(); lease.release(); }
+        }
+        void retire() {
+            retired = true;
+            if (lease.tryAcquire()) try { releaseBuild(); } finally { lease.release(); }
+        }
+        private void releaseBuild() {
+            if (build != null) { build.close(); build = null; }
         }
     }
     Cursor cursor(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
@@ -112,9 +128,12 @@ final class PedestrianRegionFrontiers {
     }
     synchronized void forget(Object scope) {
         ready.asMap().keySet().removeIf(key -> key.scope().equals(scope));
-        building.keySet().removeIf(key -> key.scope().equals(scope));
+        building.entrySet().removeIf(entry -> {
+            if (!entry.getKey().scope().equals(scope)) return false;
+            entry.getValue().retire(); return true;
+        });
     }
-    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; }
+    synchronized void clear() { ready.invalidateAll(); building.values().forEach(Entry::retire); building.clear(); hits = builds = waits = 0; }
     synchronized Map<String, Long> diagnostic() {
         return Map.of("frontierHits", hits, "frontierBuilds", builds, "frontierWaits", waits,
                 "frontierEntries", ready.size(), "frontierMaximumEntries", (long) MAX_ENTRIES, "frontierBuilders", (long) building.size());
@@ -139,6 +158,7 @@ final class PedestrianRegionFrontiers {
         Build(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
         }
+        void close() { if (nativeCursor != null) nativeCursor.close(); }
         int advance(int budget, BooleanSupplier mayContinue) {
             int spent = 0;
             while (spent < budget && result == null && !limited && mayContinue.getAsBoolean()) {

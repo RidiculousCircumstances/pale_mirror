@@ -35,6 +35,7 @@ pub struct Section {
 #[derive(Clone)]
 pub struct Column {
     pub detailed: bool,
+    pub limited: bool,
     pub levels: Vec<(i32, i32)>,
 }
 pub struct ColumnMetadata {
@@ -115,6 +116,9 @@ impl Cells for World {
 }
 impl Supports for World {
     fn supports(&mut self, x: i32, z: i32) -> Read<Vec<Pos>> {
+        if self.column(x, z)?.limited {
+            return Err(Need::CatalogueLimit);
+        }
         Ok(self
             .column(x, z)?
             .levels

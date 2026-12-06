@@ -965,7 +965,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 var next = expansionKnowledge.advance(Math.toIntExact(turnLimit - work), mayContinue); work += next.work();
                 if (next.limited()) { finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "FRONTIER_CATALOGUE_SAFETY_LIMIT"); return; }
                 if (next.result() == null) return;
-                expansionGaps = next.result().gaps(); expansionKnowledge = null;
+                expansionGaps = next.result().gaps(); expansionKnowledge.close(); expansionKnowledge = null;
                 return;
             }
             work++;
@@ -1216,7 +1216,10 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return terminal;
     }
 
-    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) { terminal = extent.limit(result(status, reason)); return terminal; }
+    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) {
+        if (expansionKnowledge != null) { expansionKnowledge.close(); expansionKnowledge = null; }
+        terminal = extent.limit(result(status, reason)); return terminal;
+    }
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         if (status == PedestrianRouteResult.Status.PLANNING && topologyPermitNeeded && !currentHeavyPermit) reason = "PLANNING_HEAVY_CAPACITY";
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
@@ -1230,6 +1233,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         localSearch = null; reverseLocalSearch = null;
     }
     @Override public synchronized void close() {
+        if (expansionKnowledge != null) { expansionKnowledge.close(); expansionKnowledge = null; }
         clearLocalSearches();
         if (placeSearch != null) placeSearch.close();
         if (exactPlaceFallback != null) exactPlaceFallback.close();
