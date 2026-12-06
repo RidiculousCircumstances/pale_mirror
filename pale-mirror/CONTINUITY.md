@@ -2,128 +2,130 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Completed increment — planning CPU and Rust evaluation, December 6
+## Completed — shared certified local COLD connections
 
-User accepted1–4: remove repeated navigation proof copies, reuse captured economic
-projections, retain caravan terminal preparation, evaluate a whole-frontier Rust
-cursor including GC/native memory. Broad autonomous-economy goal remains paused;
-no new goal/push requested. Main implements; sole read-only GPT6.1Sol/high adviser.
+Latest user accepted implementing cheaper local COLD navigation preparation.
+Implemented, verified, committed and deployed **ce1f78a21dbcff591208213e6c75d461433147c6**.
+Implementation parent Git root is checkpoint-resident-fork-20261114; clean detached
+HEAD and local feat/checkpoint-resident-fork-20261114 both point here. Remote remains
+ee55a468b; no new push authorization. Broad autonomous-economy goal remains paused;
+no new goal created. Next action is user instruction, not automatic economy work.
 
-Source clean/detached **09a238108487a8072b55b7c424c20cc1db4c26d6**; local
-feat/checkpoint-resident-fork-20261114 points here. Remote remains **ee55a468b**;
-prior push fulfilled, these new commits NOT pushed. Pack /home/rd/proj/minecraft
-8c9b0b0 tracked clean; preexisting private .f0v-baseline338MiB remains untracked.
-Governance main has current task ledger edits; preserve separate worktrees/history.
+Pack /home/rd/proj/minecraft at8c9b0b0: tracked clean, preexisting untracked private
+.f0v-baseline/ (~338MiB) preserved. Governance has only this final ledger update.
+Keep separate histories and preserve unrelated work. Sole authorized read-only
+GPT-6.1-Sol/high cold_semantic_review used for concrete semantic/adoption checks.
 
-**a64c709db** implements retained1–3:
-- Sector search writes into its parent search's read journal immediately; removes
-  repeated whole-prefix putAll, preserves negative reads before yield/exception.
-- Stock and exact-equipment occupancy indexes use typed identity keys in existing
-  ProductionPlanningContinuation. Immutable captured inputs only; mutable caller
-  lists are copied; one-shot reads retain direct path. No canonical state changes.
-- Task-local Guava cache(max4) retains positive staging paths, keyed by exterior,
-  ordered crew/profiles/spacing. Directed paths, station clearance and public
-  parking permission are rechecked on current facts, not assumed from station.
+### Mechanism and boundaries
 
-Focused production-demand/sector-connectivity/formation checks and NeoForge compile
-PASS; new mutable-source/conflicting-slot and broken-approach/current-parking
-regressions PASS. Adviser found no material1–3 issue. verifyArchitecture,
-verifyJava22, verifyIsolatedRuntime and verifyPackagedJar PASS for final clean ref.
+Demand-learn positive, collision-proved routes as directed compressed connections
+at bends/chunk boundaries. Bounded JGraphT metadata search precedes detailed
+search; bounded Guava scope cache32,4096connections/32768runs per scope. Stable
+settlement identity plus world/profile/service scope and full restricted regional
+proofs protect geometry/access freshness. Actor-private departure exceptions are
+not shared; actual departure attachment is independently checked. Sliced cursors
+retain progress across compatible refresh; final selected proofs rechecked.
+Existing heavy-work reservation accounts large metadata searches.
 
-Rust pilot checkpoints **cc3e7a9a2**, **4224b382d** implemented whole bounded cursor,
-retained World/Policy, shared fact feed, typed catalogue limit and explicit lease
-retirement/cancellation; Rust3 and11FFM checks PASS. **09a removes optional pilot**
-and restores all affected files exactly to a64c709db; final tree equals a64c709db.
-Existing local/witness Rust backend and ABI6 remain. No pilot class in final JAR.
-Do not restore experiment just to keep its new tests, or claim Rust generally bad.
+COLD_CONNECTION may reuse4096supports, while unconfirmed discovery prepares64.
+Actual movement can depart on a validated prefix and continue the same operation.
+Existing TimedKnownRoute clock, custody, grants, vacancy and HOT transition checks
+remain; immutable lazy RLE path proof and body codec kind3 reduce repeated copies.
+Common local COLD body port plus field/forest/mine selection consume the mechanism.
+Explicit route envelopes/hints and macro GeographicJourney remain separate. No new
+owner, scheduler, persistence mechanism or Rust ABI change.
 
-## Evidence and decision
+Key classes: PedestrianPlaceConnections, PedestrianPlaceNetwork/Geometry,
+HierarchicalPedestrianSearch, PedestrianRouteExtent/DeparturePaths,
+KnownPedestrianNavigation/RouteKnowledge, TimedKnownRoute and ActorBodyOwnerCodec.
+Operational description: implementation docs/performance-operations.md, Local COLD
+connections. Source commits bd9c923a4,d969417e3,380626a98,2943cedf7,ce1f78a21.
 
-E12 = implementation build/planning-cpu-reuse-20261206.
-Existing RustReplay extended with full-process CPU, /proc Z-thread CPU(HZ100),
-Java allocation and before/end/peak RSS/heap. Same frozen E10/input, Java22,
-GenZGC6GiB,4activeprocessors,8requests/two passes, separate baseline/java/rust JVMs.
-16 recorded outcomes match(status/regions/routeSize/reason); returned positive
-routes independently Java-validated, coordinates not retained, work may differ.
-Warm process CPU Java4840ms/Rust4200, GC2060/1440ms; direct queryCPU2051/2000ms,
-Java allocation~.519/.575GiB, Rust peak RSS~44MiB higher. First pass includes large
-input projection. No convincing aggregate gain: GC phase/variation dominates.
-Fixed8 had no native-frontier invocation counter, so exercise volume unknown.
-Broad follow-up from live demand stopped after first PLANNING_QUEUED/30s/19Mwork/
-0nativefrontier; invalid target exercise, NOT evidence that Rust is slower.
-Decision.json/replay-receipts.json/broad-aborted.json retain claims and limits.
-Adviser concurred: pilot implemented/evaluated, excluded for unproved usefulness.
+### Delivery defect corrected, acceptance complete
 
-E11 = build/cpu-native-candidates-20261206, ordinary90s/no players/330residents
-before this deployment: JVM7.667cores, nav2.462,forecast1.724,GC1.879,server.262,
-JIT.443,other.896. Allocation58.97GiB/min, sampled nav16.10/forecast21.58; no server
-allocation stalls.545/3048nav samples in HPS putAll(several sites). E11 analysis,
-hotspots,CPU-group JSON and original JFR retained. Regenerable114430066-byte TSV
-removed; cleanup.json has exact regeneration. Do not infer matched global gains.
-GC evaluation criteria in docs/performance-operations.md: total CPU/useful work,
-collector CPU/stalls, Java allocation/work/lifetime, native allocation/retention,
-packing and total RSS; no proportional allocation→GC or RSS−heap native inference.
+First2943deployment recovered residents but later raised58+ transient
+PMV3_OWNED_BODY_CONFLICT: queryBetween rejected legitimate64-support discovery
+against4096max, and localPlaceSegment used plannedToAny, which accepts FOUND only.
+Producer-only tests missed actual consumer adoption. ce1 centralizes typed horizon
+acceptance in extent and uses approach(...).route(); ordinary exact checks remain.
+Public-facade regression uses an actual completed Cooperative planner prefix;
+it checks accepted movement without falsely awarding final arrival. Diagnostic now
+reports origin/destination/horizon details. Restart clears transient conflicts;
+no corrupted canonical effects or save migration identified.
 
-## Verified runtime and current profile —18:16UTC
+Final fix-prefix/verification.log PASS: public adoption, place/candidate/cold-travel
+regressions, architecture, Java22, isolated runtime and packaged JAR gates. Earlier
+connected proof/clock/custody/recovery checks also passed. One obsolete test32KiB
+literal was aligned with already-existing512KiB production codec cap; production
+cap unchanged. Adviser found no material omission.
 
-**09a238108** published/installed through pack scripts, native joint stop and
-compatible same-world restart complete. E12/deployment.json,ready.json and
-fresh deploy-verify.log PASS. No profiler/client/test process remains active.
-Service far-frontier-v3-live.service active, wrapper1531075, actual Java1531100;
-exe/cwd/process checked before JFR. Process6073d913-4807-48c2-9798-466f4966e5c4;
-330residents,12economic/security owners recovered,failed0,bodyConflicts0,no players.
+Corrected live verification:330recovered,failed0,bodyConflicts0. After2000ordinary
+ticks, passive45s settlement5 trace captured1135events,0gaps/producererrors/
+duplicateeffects/conflictingeffects. Couriers and field worker adopted63-edge
+prefixes; resident5-2 and5-12 continued the SAME courier job over subsequent
+segments. Previously failing5-24 adopted63edges and subsequently arrived(IDLE).
+Fresh log check has no new body conflicts. This is movement/adoption acceptance,
+not proof of autonomous regional food or trade balance.
 
-Runtime /home/rd/far-frontier-server; level natural-regional-freight-seed140-20261202;
-world28134562-83e7-4339-b3b6-c116e3cf9029. PG pm_main_regional_freight_20261202,
-userprobe/container pm-persistent-owner-combined-20261112; images
-/home/rd/proj/pale-mirror-work/main-freight-checkpoints-20261202.
-Current pointer compatible-1796580674-f1786e67. Native stop/world save/joint PG dump
-and clean compatible resume verified; logical23GiB dump takes~7–8min, compressed
-~6GiB (already zstd1). Not a route hang. Preserve current exact pair on restart.
-SHA256 cafb6883317b38cf43c78c53482c6cc74f34b46e609ea5324bc871f077e05684;
-SHA5122537ad8497e86dd4e4a2adac1b22db24eb7451b348e1a2d555ad84974272864b6b5ee22506e75d79939ffca9f98e4600195e0285d88dc0c7d5d4e7742aa83472.
-Explicit backendrust, Java22/12GiB GenZGC,MemoryHigh18G/Max20G,watchdog60s unchanged.
+### Evidence and performance claims
 
-E12/live-after:90s ordinary time after~2000post-registration ticks,no players.
-JVM8.358cores:nav3.289,forecast1.926,GC1.802,server.251,JIT.376,other.714.
-Allocation68.97GiB/min,nav~30.8/forecast19.4; no server allocation stalls. CPU load
-still high: **no whole-server CPU/GC reduction claimed**. New work mix differs:
-nav683completed vs339before,FOUND+SEGMENT_READY364vs232,NO_PATH291vs4;
-region builds3007vs1871,pump completions497046vs291847. Do not attribute these
-throughput changes causally to the patch or normalize all outcomes as equal work.
+E13=implementation build/cold-place-connections-20261206. map.json,comparison.json,
+fix-prefix/decision.json retain mapping, acceptance and limitations. Frozen E10
+geometry/8requests, same4096 CELLS extent,2passes/separateJVMs. Measured380626a98
+connection algorithm; subsequent scope/adoption fixes preserve that algorithm.
+7FOUND/1NO_PATH match each pass; positive paths independently Java-validated,
+coordinates not exported. Warm7/7positive connection hits. Direct query CPU
+2441.283→22.919ms; process7870→150ms; Java allocation581829680→3286840bytes.
+Short-pass GC4.35→0seconds does not prove steady zero-GC. First-use input geometry
+projection still~7.8GiB. Exact path equivalence and whole-server speedup not claimed.
 
-Exact old HPS copy line560 had545CPU samples; new has0(copy-sites files).
-Forecast stock projection192/1702samples→0/1261,maintenance190→1,
-GroupFormation.stations256→57(current path revalidation7). Confirms removed
-hotspots, not absence of all remaining necessary calculations. Remaining dominant
-cost: regional graph/frontier geometry preparation and its temporary objects.
-Fresh log has no quarantine/OOME/native panic/watchdog.2212security stash-full
-AuthorityPublished warnings occurred during startup; retain fresh-log-markers.json
-as a separate observation, not a claim of combat/HOT/economy-balance acceptance.
+Corrected90s profiled server:8.725cores,304connection hits/599place requests.
+However64MiB JFR retained only last27.25s because1.87Mdeoptimization events filled
+ring; tail allocation67.97GiB/min is not whole90s average. First failed deployment
+performance is explicitly rejected as acceptance; before/after workmix differs.
 
-Last substantive report18:19UTC:deployment/profile done, concrete repeats removed,
-overall CPU remains high; native pilot excluded for unproved benefit. Current task
-complete; broad economy goal still paused, no new implementation automatically.
-E12decision.json retains full evidence/limits.188MiB retained,E11~16MiB;
-regenerable after-profile TSV108723788bytes removed with regeneration instructions.
-Disk155GiB free,RAM17GiB available; reserve64GiB/rawproofcap64GiB. All owned
-replay/build/deploy/profile sessions complete, no background monitoring promised.
+Final20s /proc sample with JFR/activity trace stopped: **4.868logicalcores**:
+forecast1.995,navigation1.223,GC0.846,server0.239,JIT0.028,other0.537.
+This is current ordinary load, not matched causal percentage reduction. First-use
+detailed geometry/search and economic extraction/maintenance forecasts remain
+significant. No further optimization or economy proof authorized in this increment.
+RawJFR/receipts retained; regenerable profile.tsv files deleted with exact commands
+in E13/cleanup.json. Free disk153GiB; reserve64GiB/raw-proof cap64GiB remain.
 
-## Retained prior work/tools
+## Verified current runtime
 
-2fdbdeb49 retained shared native local/witness input feed, uniform exact palette
-encoding and metadata-only column facts; rejected whole-region batch had warm
-wins but first-use/export regression. E10=build/navigation-native-hierarchy-20261206
-contains exact tick3921235/surveys14163 input, old baseline JAR and receipts. Scoped
-place requests CPU−13.4%first/−20.8%repeat, allocation−16.8%repeat; generic routes
-roughly unchanged, whole-server CPU reduction unproved. Do not revive full batch.
-E9=build/crash-root-20261206: weak exact NavCell interning reduced same-checkpoint
-postGC4.637→1.648GB; raw heap/index22.67GB deleted. Not infinite-stability proof.
-SectionNavigationCells already holds Scope strongly; old weak-key hypothesis false.
+Unit far-frontier-v3-live.service, runtime /home/rd/far-frontier-server. Wrapper
+2134167,actualJava2134192; process f581b5e5-a65d-4407-ae14-1c2cf87ec4e7.
+World28134562-83e7-4339-b3b6-c116e3cf9029, level
+natural-regional-freight-seed140-20261202;330residents/12settlements,no players.
+Installed SHA2564535574fc7bf74d9a529d809b313a1369fbd91399aecc3b041b371462b02de49;
+full SHA512 in fix-prefix/candidate.json. Published/installed through pack scripts;
+fresh native process/world/checksum verified. Both deployments used native joint
+world/PG stops; dump takes7–8min, do not kill stop-post as a navigation hang.
+Checkpoint pointer compatible-1796588421-361271ca; images
+/home/rd/proj/pale-mirror-work/main-freight-checkpoints-20261202. PG
+pm_main_regional_freight_20261202,userprobe,containerpm-persistent-owner-combined-20261112.
+Java22/12GiB GenZGC, MemoryHigh18G/Max20G,watchdog60s,explicit backendrust unchanged.
+No task-owned trace, profiler, replay, client or build remains running; service stays
+active. No background monitoring promised. Last substantive report20:45UTC:
+deployed/actual continuation verified/current unprofiled4.9cores, narrow replay wins;
+whole-server reduction unproved, task complete.
 
-Serena manual read; Codebase Memory index current09a238108 at18:06UTC,7non-Java
-partials/0unusable. No per-doc-change reindex. Release/ops skills/references read.
-JDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2, Gradle2–4GiB/workers2,
-replay6GiB. Rust toolchains /home/rd/proj/pale-mirror-work/toolchains/{cargo,rustup},
-GCC sibling gcc-local/usr/bin/x86_64-linux-gnu-gcc-15. Reuse existing diagnostics,
-RustReplay and source facts; no new client, harness, pool or persistence mechanism.
+## Retained prior work and tools
+
+E12=build/planning-cpu-reuse-20261206: a64c709db/09a238108 remove repeated HPS read
+journal copying, reuse captured forecast indexes and bounded staging-path cache.
+Whole-frontier Rust pilot evaluated then removed for unproved aggregate benefit;
+existing local/witness Rust backend ABI6 retained. E11=build/cpu-native-candidates-20261206
+profiles original CPU hotspots. E10=build/navigation-native-hierarchy-20261206
+contains frozen geometry/input for repeatable comparisons;2fdbdeb49 retains shared
+native input/column metadata, rejected whole-region batch not restored. E9 crash
+proof established weak NavCell interning benefit; raw heap deleted. See evidence
+files for measurements; do not revive rejected pilots or infer global savings.
+
+Serena manual read, imported source used. Codebase Memory refreshed for ce1 at
+2026-12-06T20:43:22Z:76216nodes/829621edges,7non-Java partials/0unusable;
+build/tools excluded deliberately. Release/ops skills and gate references read.
+JDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2;Gradle2GiB/workers2,
+replay6GiB. Rust toolchains under pale-mirror-work/toolchains/{cargo,rustup}.
+Reuse existing diagnostics, activity tools and RustReplay; no new harness required.
