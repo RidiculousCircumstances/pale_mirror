@@ -141,3 +141,15 @@ Native query state closes on completion/cancel; existing scheduler owns slices.
 Next: matched real requests including cold export/warm reuse, then native place
 candidate/selected-edge work and geographic deployment per measured costs.
 No server installation or whole-server CPU result for Rust yet.
+
+First real replay, same retained tick4261890, eight public requests:
+Java caller CPU2485.037ms; initial Rust3837.116ms (~54.4% worse), same statuses.
+Native timer totals are ELAPSED: export1959.664ms, nativecalls624.990ms.
+These are not CPU samples or whole-server measurements. Export478payloads,
+6.924MiB,450hits. Export preparation, not bytecopy size, dominated. Before
+further coverage, changed collision transfer to 16x4x16 vertical bands of the
+logical16³ section; preserve same opaque scope/proof and complete raw facts.
+Native4-way last-section lookup avoids repeated hash/tree dependency bookkeeping
+per cell; Java already records whole exports before attach. Five focused FFM
+regressions pass unchanged after bands. Next repeat the SAME whole requests,
+including a warmed pass; no per-cell callback or prebuilt Java graph introduced.

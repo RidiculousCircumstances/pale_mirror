@@ -101,7 +101,7 @@ pub extern "C" fn pm_nav_attach(query: u64, facts: u64) -> i32 {
         let mut q = q.lock().map_err(|_| "query poisoned")?;
         match data {
             Object::Section(s) => {
-                q.world.sections.insert(s.at, s);
+                q.world.attach(s);
             }
             Object::Columns(c) => {
                 q.world.columns.insert((c.x, c.z), c);
@@ -178,22 +178,14 @@ pub unsafe extern "C" fn pm_nav_step(
         for p in &q.missing {
             put_pos(&mut out, *p);
         }
-        put_int(&mut out, q.world.read_sections.len() as i32);
-        for p in &q.world.read_sections {
-            put_pos(&mut out, *p);
-        }
-        put_int(&mut out, q.world.read_columns.len() as i32);
-        for (x, z) in &q.world.read_columns {
-            put_int(&mut out, *x);
-            put_int(&mut out, *z);
-        }
+        // Java records the whole exported band/column before attach. Repeating
+        // that dependency bookkeeping for each cell in Rust is unnecessary.
+        put_int(&mut out, 0);
+        put_int(&mut out, 0);
         if out.len() as i64 > capacity {
             return Err(format!("native response needs {} bytes", out.len()));
         }
         unsafe { std::ptr::copy_nonoverlapping(out.as_ptr(), output, out.len()) };
-        // Dependencies are consumed by Java before another slice/rebase.
-        q.world.read_sections.clear();
-        q.world.read_columns.clear();
         Ok(out.len() as i32)
     })
 }

@@ -5,15 +5,18 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 pub const SIDE: i32 = 16;
+// Transfer vertical bands of a logical section; a two-block body should not
+// force sixteen height layers through Java on its first local request.
+pub const HEIGHT: i32 = 4;
 pub fn section(p: Pos) -> Pos {
     Pos {
         x: p.x.div_euclid(SIDE),
-        y: p.y.div_euclid(SIDE),
+        y: p.y.div_euclid(HEIGHT),
         z: p.z.div_euclid(SIDE),
     }
 }
 fn index(p: Pos) -> usize {
-    (p.y.rem_euclid(SIDE) * 256 + p.z.rem_euclid(SIDE) * 16 + p.x.rem_euclid(SIDE)) as usize
+    (p.y.rem_euclid(HEIGHT) * 256 + p.z.rem_euclid(SIDE) * 16 + p.x.rem_euclid(SIDE)) as usize
 }
 #[derive(Clone)]
 pub struct Fact {
@@ -27,7 +30,7 @@ pub struct Fact {
 pub struct Section {
     pub at: Pos,
     pub palette: Vec<Fact>,
-    pub indices: Box<[u16; 4096]>,
+    pub indices: Box<[u16; 1024]>,
 }
 #[derive(Clone)]
 pub struct Column {
@@ -45,19 +48,27 @@ pub struct World {
     pub sections: HashMap<Pos, Arc<Section>>,
     pub columns: HashMap<(i32, i32), Arc<Columns>>,
     pub missing: BTreeSet<Pos>,
-    pub read_sections: BTreeSet<Pos>,
-    pub read_columns: BTreeSet<(i32, i32)>,
+    hot: [Option<Arc<Section>>; 4],
 }
 impl World {
     pub fn fact(&mut self, p: Pos) -> Read<&Fact> {
         let at = section(p);
-        self.read_sections.insert(at);
-        let section = self.sections.get(&at).ok_or(Need::Section(at))?;
+        let slot = ((at.x ^ at.z.wrapping_mul(31) ^ at.y.wrapping_mul(17)) & 3) as usize;
+        if self.hot[slot]
+            .as_ref()
+            .is_none_or(|section| section.at != at)
+        {
+            self.hot[slot] = Some(self.sections.get(&at).cloned().ok_or(Need::Section(at))?);
+        }
+        let section = self.hot[slot].as_ref().unwrap();
         Ok(&section.palette[section.indices[index(p)] as usize])
+    }
+    pub fn attach(&mut self, section: Arc<Section>) {
+        self.hot = Default::default();
+        self.sections.insert(section.at, section);
     }
     pub fn column(&mut self, x: i32, z: i32) -> Read<&Column> {
         let at = (x.div_euclid(SIDE), z.div_euclid(SIDE));
-        self.read_columns.insert(at);
         let columns = self.columns.get(&at).ok_or(Need::Column(at.0, at.1))?;
         Ok(&columns.values[(z.rem_euclid(SIDE) * 16 + x.rem_euclid(SIDE)) as usize])
     }
@@ -76,8 +87,7 @@ impl World {
 }
 impl Cells for World {
     fn cell(&mut self, p: Pos) -> Read<Option<&Cell>> {
-        let absent = self.fact(p)?.cell.is_none();
-        if absent && self.missing.len() < 512 {
+        if self.fact(p)?.cell.is_none() && self.missing.len() < 512 {
             self.missing.insert(p);
         }
         Ok(self.fact(p)?.cell.as_ref())

@@ -15,6 +15,7 @@ import java.util.function.*;
 /** Native bounded cell search, fed only demanded effective immutable sections.
  * The existing Java preparation scheduler owns all execution and wakeups. */
 final class NativePedestrianLocalSearch implements AutoCloseable {
+    private static final int BAND_HEIGHT = 4;
     private record Key(int kind, Object revision, int x, int y, int z) { }
     private record SharedFacts(NativeNavigationKernel.Handle handle, int bytes) { }
     private static final Cache<Key, SharedFacts> FACTS = CacheBuilder.newBuilder()
@@ -79,7 +80,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
             if (count != 0) { var reached = new HashSet<SurfaceAnchor>(); for (int i = 0; i < count; i++) reached.add(position(response)); this.reached = Set.copyOf(reached); }
             count = response.getInt();
             if (count != 0) { var missing = new LinkedHashSet<BlockPosition>(); for (int i = 0; i < count; i++) { var p = position(response); missing.add(p.support()); observed.accept(p); } this.missing = Set.copyOf(missing); }
-            count = response.getInt(); for (int i = 0; i < count; i++) { var section = position(response); observed.accept(SurfaceAnchor.at(section.x() * 16, section.y() * 16, section.z() * 16)); }
+            count = response.getInt(); for (int i = 0; i < count; i++) { var section = position(response); observed.accept(SurfaceAnchor.at(section.x() * 16, section.y() * BAND_HEIGHT, section.z() * 16)); }
             count = response.getInt(); for (int i = 0; i < count; i++) observed.accept(SurfaceAnchor.at(response.getInt() * 16, 0, response.getInt() * 16));
             if (response.hasRemaining()) throw new IllegalStateException("unexpected native response tail");
             finished = status >= 2; used += done;
@@ -89,7 +90,7 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         return used;
     }
     private void attachNeeded() {
-        Key key = needKind == 1 ? new Key(1, input.sectionIdentity(needX * 16, needY * 16, needZ * 16), needX, needY, needZ)
+        Key key = needKind == 1 ? new Key(1, input.sectionIdentity(needX * 16, needY * BAND_HEIGHT, needZ * 16), needX, needY, needZ)
                 : new Key(2, input.columnIdentity(needX * 16, needZ * 16), needX, 0, needZ);
         var cached = FACTS.getIfPresent(key);
         if (cached != null && kernel.tryAttach(query, cached.handle())) HITS.increment();
@@ -106,17 +107,17 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         }
         // Exported sections include negative reads. Keep existing dependency
         // tracking conservative over the complete section/column payload.
-        observed.accept(SurfaceAnchor.at(key.x() * 16, key.y() * 16, key.z() * 16));
+        observed.accept(SurfaceAnchor.at(key.x() * 16, key.y() * BAND_HEIGHT, key.z() * 16));
         needKind = 0;
     }
     private record CellKey(NavigationShape shape, NavigationShape passage, int flags) { }
     private byte[] section(int sx, int sy, int sz) {
         var packet = new Packet(); packet.ints(sx, sy, sz);
-        var palette = new LinkedHashMap<CellKey, Integer>(); var indices = new int[4096];
+        var palette = new LinkedHashMap<CellKey, Integer>(); var indices = new int[256 * BAND_HEIGHT];
         boolean[] detailed = new boolean[256];
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) detailed[z * 16 + x] = input.detailed(sx * 16 + x, sz * 16 + z);
-        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-            var at = new BlockPosition(sx * 16 + x, sy * 16 + y, sz * 16 + z); var support = new SurfaceAnchor(at);
+        for (int y = 0; y < BAND_HEIGHT; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            var at = new BlockPosition(sx * 16 + x, sy * BAND_HEIGHT + y, sz * 16 + z); var support = new SurfaceAnchor(at);
             var cell = input.cell(at.x(), at.y(), at.z());
             int flags = (input.occupied(at) ? 16 : 0) | (input.blockKnown(at) ? 32 : 0) | (input.excluded(support) ? 64 : 0)
                     | (!detailed[z * 16 + x] && input.legacyKnown(support) ? 128 : 0) | (!input.supportAvailable(support) ? 256 : 0);

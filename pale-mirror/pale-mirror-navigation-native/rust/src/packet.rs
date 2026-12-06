@@ -68,7 +68,7 @@ impl<'a> Reader<'a> {
     }
     pub fn section(&mut self) -> Result<Section, String> {
         let at = self.pos()?;
-        let n = self.count(4096)?;
+        let n = self.count(1024)?;
         if n == 0 {
             return Err("empty palette".into());
         }
@@ -102,7 +102,7 @@ impl<'a> Reader<'a> {
                 occupied: bits & 16 != 0,
             });
         }
-        let mut indices = Box::new([0u16; 4096]);
+        let mut indices = Box::new([0u16; 1024]);
         for entry in indices.iter_mut() {
             *entry = u16::from_le_bytes(self.bytes()?);
             if *entry as usize >= n {
