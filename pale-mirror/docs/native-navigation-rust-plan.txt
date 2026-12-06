@@ -227,3 +227,40 @@ no proven infiniteloop; large indivisible admission work can exceed grant, but o
 stackdoesnotproveitsduration/rootwatchdogcause. NewRustwasneverinstalled. Restore
 last joint checkpoint with OLDinstalledartifacts before compatibleupdate; don't
 blesscrashedworld/PG as clean. No speculative wholequeue rewrite in this task.
+
+Geographic delivery result, 2026-12-06 08:54 UTC
+----------------------------------------------
+Code artifact built from clean fec7398f05a7cb801e54c24bbeea337a4d4ab254;
+pack8c9b0b0 (Java22 installers and current182-file index). Architecture/Java22/
+packagednative/isolatedlibrary gates PASS. Existing global long-line failures
+remain, so no fullguardrails claim. No push.
+Main installed via checksum-pinned pack installer; unchanged verified Visuals
+binary retained. Joint world/database restore PASS after the prior oldbuild
+watchdog crash; startup owner discovery then took about11minutes. ActualJava22
+JVM2736413/process20d1fd52-7899-40c8-86f6-91bbcdf27f77, geographicworld
+28134562-83e7-4339-b3b6-c116e3cf9029,330residents/12settlements. Rust explicitopt-in
+via service JAVA_TOOL_OPTIONS. Library loaded in the real NeoForge JVM; final
+native exports4126/20.265MB,hits156279,compute20.122s/export13.903s elapsed.
+These timers are not CPU attribution or retained native memory measurements.
+
+Pinned courier resident1-9/work:courier-resident-1-9-997/generation1337 actually
+carried60wheat COLD->HOT(epoch2)->COLD. All35tracked bodies released/tickets0.
+08:48:41.243UTC sameexecution placed60wheat at centralbakery, APPLIED/COLD.
+08:50:01.499 anothercourier placed16planks there;08:50:21.886 station consumed
+3wheat/produced1bread.08:50:39.033 courier1-36/work2264 took thatbread and
+08:51:27.434 placed1bread atwarehouse, APPLIED/COLD. The witnessed firstloaf
+used wheat already present before pinned60wheat: do not claim exactlotlineage
+from that60wheat. No worker/resource/route/outcome injected. Trace complete,
+0producererrors/duplicateeffects/conflicts/missingsequences. This is diagnostic
+connected execution, not visual/fullpack or sustainedfoodbalance acceptance.
+
+AllCOLD/nohumans/noactivecapture20.008s: JVM9.213cores, navigation2.695, GC3.558,
+forecast1.883,main.312,owners.188,JIT.128. Different runtimeworldposition from E6:
+NO causal whole-server improvement claim. Whole4-5core target remains unmet.
+Native localkernel works; Java regional/sector preparation remains substantial.
+Candidategraph remains JGraphT and ordinaryregional hierarchy remains Java;
+this is explicitly not fullRust hierarchy migration. Do not remove Java baseline
+or change default based only on warm-query gains. Raw evidence and reproduction
+inputs in build/rust-navigation-20261206/report.txt,final-runtime.json,
+native-handoff/correlated-cargo.json,cpu.json and saved traces. No taskowned
+capture/HOT/client/build/replay remains; actual server staysrunning.
