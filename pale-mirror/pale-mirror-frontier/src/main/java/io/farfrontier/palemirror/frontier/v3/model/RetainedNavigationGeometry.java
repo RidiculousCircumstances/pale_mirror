@@ -126,6 +126,16 @@ final class RetainedNavigationGeometry {
                 // must still precede the pristine surveyed terrain after COLD extraction.
                 return source == null ? base.collisionAt(position) : KnownBlockCollision.resolve(observations, source);
             }
+            @Override public NavigationBlockFacts blockFacts(BlockPosition position) {
+                var cell = cells.get(position);
+                if (cell == null) {
+                    var source = sourceBlocks.get(position);
+                    if (source == null) return base.blockFacts(position);
+                    cell = KnownBlockCollision.resolve(observations, source);
+                }
+                return new NavigationBlockFacts(cell, cell.isPresent(), cell.isPresent()
+                        && (!cell.orElseThrow().supportSafe() || cell.orElseThrow().shape().boxes().isEmpty()));
+            }
             @Override public boolean detailedCollisionAt(int x, int z) {
                 var column = new TerrainColumn(x, z);
                 for (int rx = (x - 3) >> 4; rx <= (x + 3) >> 4; rx++)

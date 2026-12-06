@@ -150,7 +150,16 @@ public final class KnownPedestrianNavigation {
         return new PedestrianRouteGeometry() {
             private final Bodies bodies = new Bodies(collisions);
             @Override public Optional<PedestrianGeometryExport> nativeInput() {
-                return Optional.of(PedestrianGeometryExport.raw(this, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard)));
+                return Optional.of(PedestrianGeometryExport.raw(this, NavigationObstacleView.indexed(hard), position -> {
+                    var facts = surveyed.blockFacts(position);
+                    var cell = !bootstrap.bounds().contains(position) || !facts.known() ? Optional.<NavigationCell>empty() : facts.collision();
+                    if (cell.isEmpty() && bootstrap.bounds().contains(position) && facts.known()) {
+                        boolean solid = hard.contains(position) || columns.surfacesAt(position.x(), position.z()).stream()
+                                .anyMatch(surface -> surface.support().equals(position));
+                        cell = solid ? SOLID : AIR;
+                    }
+                    return new NavigationBlockFacts(cell, facts.known(), facts.excluded());
+                }));
             }
             @Override public java.util.Optional<PedestrianKnownRegionCoverage> knownRegionCoverage() { return surveyed.knownRegionCoverage(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return java.util.Optional.of(collisions); }

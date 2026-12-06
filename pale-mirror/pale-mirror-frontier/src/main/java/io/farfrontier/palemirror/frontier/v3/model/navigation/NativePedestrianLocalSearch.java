@@ -127,9 +127,9 @@ final class NativePedestrianLocalSearch implements AutoCloseable {
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) detailed[z * 16 + x] = input.detailed(sx * 16 + x, sz * 16 + z);
         for (int y = 0; y < BAND_HEIGHT; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
             var at = new BlockPosition(sx * 16 + x, sy * BAND_HEIGHT + y, sz * 16 + z); var support = new SurfaceAnchor(at);
-            var cell = input.cell(at.x(), at.y(), at.z());
-            int flags = (input.occupied(at) ? 16 : 0) | (input.blockKnown(at) ? 32 : 0) | (input.excluded(support) ? 64 : 0)
-                    | (!detailed[z * 16 + x] && input.legacyKnown(support) ? 128 : 0) | (!input.supportAvailable(support) ? 256 : 0);
+            var facts = input.blockFacts(at); var cell = facts.collision();
+            int flags = (input.occupied(at) ? 16 : 0) | (facts.known() ? 32 : 0) | (facts.excluded() ? 64 : 0)
+                    | (!detailed[z * 16 + x] && input.legacyKnown(support) ? 128 : 0) | (!facts.available() ? 256 : 0);
             NavigationShape shape = null, passage = null;
             if (cell.isPresent()) { var value = cell.orElseThrow(); shape = value.shape(); passage = value.passageShape().orElse(null);
                 flags |= 1 | (value.dry() ? 2 : 0) | (value.supportSafe() ? 4 : 0) | (passage != null ? 8 : 0); }

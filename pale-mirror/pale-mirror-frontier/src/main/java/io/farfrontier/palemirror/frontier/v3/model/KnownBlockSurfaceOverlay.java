@@ -50,6 +50,21 @@ public final class KnownBlockSurfaceOverlay {
                 return cell.precedence() == Precedence.DECLARATION_FIRST ? Optional.of(cell.value())
                         : base.collisionAt(position).or(() -> Optional.of(cell.value()));
             }
+            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts blockFacts(BlockPosition position) {
+                boolean available = known.test(position);
+                var declared = facts.apply(position);
+                if (declared.isEmpty()) {
+                    var previous = base.blockFacts(position);
+                    return new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts(
+                            available ? previous.collision() : Optional.empty(), available, previous.excluded());
+                }
+                if (!available) return new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts(Optional.empty(), false, false);
+                var declaration = declared.orElseThrow();
+                var cell = declaration.precedence() == Precedence.DECLARATION_FIRST ? declaration.value()
+                        : base.blockFacts(position).collision().orElse(declaration.value());
+                return new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts(Optional.of(cell), true,
+                        !cell.supportSafe() || cell.shape().boxes().isEmpty());
+            }
             @Override public SurfaceAnchor at(int x, int z) { var levels = surfacesAt(x, z); return levels.isEmpty() ? null : levels.getLast(); }
             @Override public List<SurfaceAnchor> surfacesAt(int x, int z) {
                 var positions = columns.apply(new TerrainColumn(x, z));

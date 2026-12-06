@@ -41,6 +41,12 @@ public final class BoundedPedestrianApproach {
         default boolean blockKnown(BlockPosition position) { return true; }
         default java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> collisionAt(BlockPosition position) { return java.util.Optional.empty(); }
         default boolean detailedCollisionAt(int x, int z) { return false; }
+        /** Composite export/read capability. Implementations can resolve their
+         * precedence once; scalar readers retain their existing lazy behavior. */
+        default io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts blockFacts(BlockPosition position) {
+            return new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts(
+                    collisionAt(position), blockKnown(position), excluded(new SurfaceAnchor(position)));
+        }
     }
 
     /** An ordinary bounded-search miss, not malformed geometry or an invalid call. */
@@ -67,6 +73,10 @@ public final class BoundedPedestrianApproach {
             @Override public boolean blockKnown(BlockPosition position) { return source.blockKnown(position); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> collisionAt(BlockPosition position) { return source.collisionAt(position); }
             @Override public boolean detailedCollisionAt(int x, int z) { return source.detailedCollisionAt(x, z); }
+            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts blockFacts(BlockPosition position) {
+                var facts = source.blockFacts(position);
+                return excluded.contains(position) ? facts.withExcluded(true) : facts;
+            }
             @Override public boolean excluded(SurfaceAnchor surface) {
                 return excluded.contains(surface.support()) || source.excluded(surface);
             }

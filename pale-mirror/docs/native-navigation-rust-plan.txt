@@ -183,3 +183,20 @@ remaining exportcost; do not claim it did. Next actualJFR attribution of exporte
 before adding further machinery or deploying a knowncold regression. CPUtotals
 exclude checkpointload/initialpreparedknowledge (~8sCPU/4.8Gallocation), recorded
 separately, so this is a navigationquery comparison, not serverCPUacceptance.
+
+JFR attribution and composite reads, 2026-12-06 07:52 UTC:
+export-cost.jfr (5.9MiB), export-profile-summary.json:77export execution samples,
+61section/16column. Sectioncell reads recur through overlay current()/blockKnown/
+collisionAt; exclusion separately repeats provider traversal. This motivates a
+shared typed SurveyedSurface.blockFacts, not another cache/scheduler. New immutable
+NavigationBlockFacts keeps collision, known, excluded and available independent.
+KnownBlockSurfaceOverlay, retained observations, coverage/unknown/exclusion and
+field wrappers compose it; scalar readers remain unchanged. KnownNavigation's
+effective native reader applies the existing unknown/observed/hard/catalogue
+fallback once. Refined-start keeps exact scalar fallback and independent
+supportAvailable. Read-only reviewer found only missing fieldwrapper forwarding,
+now fixed; no confirmed precedence mismatch. Focused precedence/native/retained
+checks pass (composite-facts-tests.log); build after forwarding pending/recorded
+in composite-export-build.log. Next same two-pass replay, whole routes validated;
+no speedup claim from source/JFR alone. Packet bound32MiB covers a maximally
+heterogeneous 1024cell band with two256box shapes per palette entry.

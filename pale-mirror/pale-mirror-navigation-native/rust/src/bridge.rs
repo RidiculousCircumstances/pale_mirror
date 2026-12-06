@@ -59,7 +59,7 @@ fn run<T: Default>(action: impl FnOnce() -> Result<T, String>) -> T {
     }
 }
 unsafe fn packet<'a>(pointer: *const u8, length: i64) -> Result<&'a [u8], String> {
-    if length < 0 || length > 16 * 1024 * 1024 || pointer.is_null() {
+    if length < 0 || length > 32 * 1024 * 1024 || pointer.is_null() {
         return Err("invalid packet span".into());
     }
     // The Java caller holds a confined FFM arena through this synchronous call.

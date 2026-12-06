@@ -155,6 +155,7 @@ public final class KnownPedestrianGround {
             @Override public boolean clearanceKnown(SurfaceAnchor surface) { return ground.clearanceKnown(surface); }
             @Override public java.util.Optional<NavigationCell> collisionAt(BlockPosition position) { return ground.collisionAt(position); }
             @Override public boolean detailedCollisionAt(int x, int z) { return ground.detailedCollisionAt(x, z); }
+            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts blockFacts(BlockPosition position) { return ground.blockFacts(position); }
         };
     }
 
@@ -221,6 +222,10 @@ public final class KnownPedestrianGround {
             @Override
             public boolean detailedCollisionAt(int x, int z) {
                 return source.detailedCollisionAt(x, z);
+            }
+            @Override public io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockFacts blockFacts(BlockPosition position) {
+                var facts = source.blockFacts(position);
+                return unknown.contains(position) ? facts.withKnown(false) : facts;
             }
 
             @Override
