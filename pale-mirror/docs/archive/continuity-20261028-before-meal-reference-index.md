@@ -1,0 +1,203 @@
+# Active continuity — causal scale optimization, 2026-10-28
+
+## Assignment
+User resumed «прдолжить». Existinggoal1793160688 stilltool-paused; userresume
+isauthoritytocontinue,APIcannotresume. Do notcreate replacementorclaimcomplete.
+Target100k²/100towns/2–4kresidents/5independentfootprints:ordinary20canonicalticks/s
+withoutgrowingdebt,terminalwork/food/trade,HOT/COLD,restart. G OPEN/FAILED.
+Mainalone: no subagents/Terra,push orhive. Scopedreviewedcommits+verifieddeploys
+standingauthorized. Retain diagnosticworlds;noresets tohidefailures. Staticconnected
+sourcefirst,focusedsemantic/negative/recovery checks;not timingtestcampaigns.
+Commentary≤60s. AGENTS/protocol/performance/release/serverops fullyread;reuseunchanged.
+
+## Locations / live state
+IMPL=/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror (Gitrootparent),
+branchfeat/baker-carry-orders-20260926,HEADb20b26da0 trackedclean.
+RELEASE=/home/rd/proj/pm-r242-economic-release/pale-mirror cleandetachedb20b26da0 (release verification running).
+PACK=/home/rd/proj/minecraft HEADf727133 trackedclean,unrelated.f0v-baseline/.
+VERIFIER=/home/rd/proj/pm-r31-index-verification/pale-mirror retained2deb23019WIPinactive.
+GovernanceunrelatedWIPinclarchitecture.ymlpreserved. Nostagewholeunrelatedfiles.
+Sourceplan=IMPL/docs/frontier-v3-simulation-throughput-and-graybox-plan.md.
+Main=/home/rd/far-frontier-server,far-frontier-v3-live.service --user,25565/RCON25575,
+retainedfrontier-v3-r279-public-market-20261027,seed126,terrain-r31.
+Private=IMPL/build/simulation-throughput/scale-server,
+far-frontier-r31-scale-audit.service --user,loopback25579/RCON25580,
+retainedscale-r31-schema311-seed126,seed126,scale-r31,heap2–8GB,
+analytics=false/authoredEnabled=false. BOTH1ec3e693a deploymentsVERIFIED,
+SHA51258c2f4ec9be49d47892a3a31ee018dbdf0580d49adfd5a06e7188716bf07752b36b2b768608a5a781e32bfeea38086d11d26edbef0d95ab63d32f5626478a5a4.
+Receiptsbuild/simulation-throughput/deploy-{scale311,r279}-group-movement-closure.{py,log}.
+Allcapturescomplete; no client/Xvfb.
+PrivateJava3419106latestproof ingroup-movement-closure-java-pid.txt;resolveactualservicecgroup+/proc/exe/cwdbeforeattach.
+TaskHTTP18092 Python1676028 servesRELEASE/build/libs;preservewhileconsumed.
+Norebuild/moveRELEASEduringinstaller. Java21=/home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2;
+runtime22=/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java.
+RCON:node build/forestry-native/query-runtime.mjs <server.properties> '<command>'.
+NEVERprintproperties/secrets. ParsePMV3_DIAGJSONselectedfields,notrgwholehugeline.
+NormalstopRCONstop→all-dimensionssaved+closedports→unitstop. Privatesingleartifact
+installerpreservesprofile;rootfullinstallresetsit. Frozenverifiedref/pinnedartifact/
+freshstartuprequired. Server-only,noclientupdate. Evidence~32GiB<64cap,free242GiB.
+
+## Delivered / measured
+1d2b8b78f causalJFR DelayPoint/ClockTurn/ClockAttempt/ExecutionStage/SchedulePressure:
+exact/advice/navqueue→run→computed→ready→observe/revalidate,WALforce/publication,
+clockdebt/budget. Corehasnoclock. tools/performance/SimulationDelayReport.java
+streams≤1Mevents/100ktasks,exclusivewallpartition;inclusivestages/parallelworkers
+NOTadditive. Missingedgesexplicit;computed/readyrace notlostwakeproof.
+Firstordinary100:1.406731/s,budget30.06%;38787QUEUE_BUSY/39057adviceattempts.
+0bda8df97 existingScheduleExecutionIndexreadiness/capacity,fairreservation,
+actualreadychecks:QUEUE_BUSY0,budget0.12%;2.430836/s STILLFAILED.
+48449362f currentfieldoperationtoolservicecheck (existingwiretag8SERVICE_REQUIRED)
+fixesretainedmainrecoveryquarantine afterskip/sow/retarget. Exactitem/cargo/cells
+preserved,ordinaryreturn;ToolWorkRatestrict. 39frontier+45native/guardrails/packagePASS.
+14ac76d91 same-worldweakvalidationvisit (TransportGroupMissionPort),fullreadsetretained.
+ad114da60 sharedcompletedimmutableeconomicpreparation(4snapshots×256queries),
+mutableallocationslocal/currentreducervalidationunchanged.58frontier+45nativePASS.
+8529ec66f exactno-optypedworldpatchretainsvalidatedidentity;equaldistinctstillchecks,
+fullauditbypasses. 43eed8769 sameclosedsubjectregistryqueries/removaldeltas,
+retirementchecks unchangedincomingschedules;no wholeworldunion/copy.
+47dce7515 wideprofilelocal9-neighbourrevisionprojection,lazyexactfullmap/hash,
+unchangedgeometry/collision/pathlimits;17sfocus/45sreleasePASS,eagerexpansiongone
+frompreptop65.994bd186b reusabletypedImmutableReferenceIndex integratedall11movement
+contexts;closednominalSources,reversereads,changedrootcomparedonce,noauthority/
+worldhistory;fullaudit/epoch/failure/retarget/unlinknegativecoverage.84+45nativePASS.
+994native4.084011/s,debt1572→2286,validation12.245218s. Noaggregateacceptance.
+45eaca23e optionaldetailedvalidationtrace,notordinaryhistograms,unchangedchecks/order;
+metricscallbackfailureandidenticalcanonicalbytescoverage;focus21s/release27sPASS.
+45capture44.827695s/noDataLoss:4.238451/s,debt1073→1780,OWNER54.94%,EXACT38.15%,
+WAL4.46%;nestedvalidation11.197881s(owned6.518303,closure4.652437).
+CPUownedattribution:strategicvalidate39samples,actorssubset27,fleet19,groups15.
+
+371772fa1 strategicconnectedfix:preserveimmutableobjectives/tasks,oneactiveowner/
+lane/fieldindex,exactgraphproofreuse,acycliconevisitedset,existingbootstraplookup
+replacesperobjective settlementscan. Existingrules/fullauditretained;noschema/policy
+change. Focus38+guardrailsPASS40s,cleanrelease strategic/staffing/recovery+runtime/
+filestore/guardrails/packagePASS41s. Bothdeployedabove.
+strategic-graph-ordinary100.jfr:135294events/noDataLoss,44.981231saccounted,
+3.179104/s,debt1060→1819 STILLFAILED. OWNER59.95%,EXACT31.96%,WAL4.70%.
+Nestedvalidation12.957940s(owned7.355056,closure5.580188);relations-groups1.997381s,
+due-actions4.018557s. Strategicownedcallers39→2samples(localimprovementONLY).
+No controlledglobalgainfromevolvingworkload. Latest45mainbeforedeploytick795646/
+rev1653044/statusok/debt0/recoveryfalse;371mainfollowupnotyetqueried.
+
+## Delivered159786bc7 — publication identity / unused projection
+Measuredsourcecontradiction:FrontierDomainRelationships.validateTransition constructs
+allgroupdiagnosticedgesbutneverreadsedges. UnitGroupRelationships nowinspect(state,
+edges,project),collectstillprojectsfullgraph;newvalidateusesSAMEcheckswithoutedges.
+Allclaimgroup/mission/shipment/movement/supplychecksoutsideprojectguards.
+Fullviewrecoverydiagnosticsunchanged. Projection-onlyfocusPASS1m7s.
+Threeothermeasuredownedcostscorrectedinthesameuncommittedcut:
+- ActorIdentityDeclarations.validateExecutions caches SAMEsubsetcheckonexisting
+  declaredKinds(bootstrap,actors)+executions.actors(),notmovingbodymap.
+- TransportFleetReferences usesSAMEchecks overdeclaredkinds,preservesbootstrap,
+  fleet.assets,containers,surfaces,missions roots;position/stockquantity irrelevant.
+- GroupMemberActivityCapability reusescheckforgroups,currentGROUP_MEMBERmap,
+  suspendedlist;changedroster/executionstillchecks,fullauditbypasses.
+No newauthority,inference,schema,clock,taskpolicy. Sixsourcefilesmodified.
+Finalfocus64checks+guardrailsPASS52s(publication-identity-focus-final.log).
+AddedwarmproofnegativesinActorIdentityDeclarationsTest/TransportFleetTest. Old
+ActorExecutionLifecycleTestempty-patchbasisfailurealsooccursinclean371baseline;
+fixtureusesrealactorbodychange,retainsstale-evidencerejection. Commit159786bc7.
+Cleanrelease64frontier+45runtime/guardrails/packagePASS31s(publication-identity-
+release.log),bothdeploysverifiedabove. 371mainfollowupstatusok/tick804837/debt1/
+recoveryfalse;159mainongoingfollowupnotyetqueried. Currentordinary100capture18759
+running. Nativeeffectunknown.
+
+## Delivered1b75f42d6 — local regional hash delta
+OfflineJfrGeometryOrigins.java over371nativeconfirms KnownPedestrianGeometryScopes
+CPUstacks inImmutableRegionMap.Part constructorrehashingunchangeddeepregionalfacts
+whensmallpassageoverlaychanges. JavaMonitorEnterhasnoapplicationwait>10ms inthat
+recording:doNOTclaimmonitorcontentionproved. globalgeometryviewthrash remainsa
+sourcehypothesisonly,nofixwritten.
+Twofilesedited:ImmutableRegionMap.with computesEXACTMapentryhashdeltaonlyfor
+changedentries,retainscachedhashesofunchangedfactsinsamepage;defensivecopies/
+fullvalueequality/collisionchecksunchanged. ExistingKnownPedestrianGeometryScopesTest
+strongerfixtureputsforbidden-rehashfactinSAMEpageoutsidelocalhalo. No newtimingtest.
+Firststrengthenedfixturefailedbecausecompletepagediscardneedlesslyhashedremoved
+facts;two-phaseupdatesnowhashonlysurvivingpages. Focus49+guardrailsPASS28s;
+cleanreleasegeometry/profile/shapes/route+45runtime/guardrails/packagePASS39s.
+Commit1b75f42d6,bothdeploysverifiedabove. Native146714events/noDataLoss/44.769517s
+accounted:3.663207/s,debt1276→2008 STILLFAILED. OWNER58.62%,EXACT33.51%,WAL4.71%;
+validation12.260786s(owned6.568832,closure5.669406),groups2.048876s. Noaggregate
+gainestablished. 159mainfollowupstatusok/tick815359/debt0/recoveryfalse.
+
+## Delivered1ec3e693a — indexed group movement responsibility / complete family reads
+159captureJfrGeometryOrigins.java(filterUnitGroupRelationships) identifiesfullmovement
+loop+TransportGroupMissionPort.validationInputs asgrouphotpath. NewchangeMOVESthat
+lastmovementlooptoexistingActorMovementStateSupport/GroupLegreferenceindex. Generic
+groupcontextdelegatesmovementValidationReads+validateMovementExecutiontoregistered
+missionport. TransportportchecksCURRENTdeclaredresponsibility/alive/no-meal/no-pending
+parcel,nofutureworkselection. Existingexecutionpolicyunchanged. Completeparentmission
+andparcelreadsaretypedregisteredActorMovementReferences.Sources;64technicalreadbound
+coverspreexisting32-parcelmanifest+commonreads (NOphysicalmob/capacitylimitraised).
+TransportCargoExecution.parcels gainsShipmentStateoverload;WorldStateoverloaddelegates.
+Fullrelationshipviewdelegatesmovementchecktosameowner;ordinarygroupvalidationdoes
+notrescanmovementtable.
+SourceauditfoundoldgroupsfamilyreadsetINCOMPLETE:missingcontainer/surfaces,treasury
+accounts/reservations,company/residentrows,extractivedepositportdeclarationsusedby
+port/supply/refillvalidators. UnitGroupRelationshipsnowownscompletevalidationInputs.
+IncludesexistingdeclaredKinds+newlifeStatusesimmutableprojectionsinsteadposemap.
+Fourexactactor-mapresultimagespreventbefore/aftercomparisonfromrewindingone-entry
+projectionandscanning4000actorsagain. Fullauditbypasses,changedliveness/kindsrecheck.
+No schema/clock/movementpolicychange. No domainkindinference.
+Firstfocusbeforefullview/testextensionPASS1m25s. Thencompileerrorintroducedwhile
+shorteningimports(fixed),fixtureActorMovementctorargumentorderfixedbeforejavac.
+Focus94398/group-movement-closure-focus-final2.log PASS50checks/guardrails1m20s. Includesnewwarm
+mission-removal+foreignPRESENCEexecutionnegative/fullAuditrestoreinGroupMovementObservationTest.
+Commit1ec3e693a. Cleanrelease50frontier+45runtime/guardrails/packagePASS1m20s;
+bothdeploysverifiedabove. Capture80134COMPLETE:128798events/noDataLoss,44.807705saccounted,3.749355/s,
+debt965→1694 STILLFAILED. OWNER58.70%,EXACT32.20%,WAL5.54%. Nestedvalidation
+11.567777s(owned7.090505,closure4.453302). OfflineJfrValidationTotals.java:groups
+123invocations/0.253979s (prior~2s). LocalimprovementONLY. Mainfollowupstatusok/
+tick835228/rev1738255/debt0/recoveringfalse.
+JfrOwnedValidationCallers:machines20,custody20,productionjobs20,physicalsite17,
+extractionland16samples;targetnexttheseconfirmeduncheckedcomponentcalls.
+No20/sclaim. Do notmistakecorrectlocalsavingsforgoalcompletion.
+
+Read-onlynext-leadsNOTFIXED:EquipmentProductionPlanning/SettlementSourcingMarket
+exactreviewsstilllarge. ExpeditionCrewAdmission repeatedlycollectsduration-independent
+food/inventoryfactsperhypotheticalroute;Cpucrewstacks7samplesininventoryworkCargo,
+biggerstacksSettlementLabourAllocation.canCommitToMission rebuildglobalawaysetfor
+eachcandidate. HumanAssignmentProjection.compileFresh keyedallprogressmaps and
+synchronized128revisioncachemaybeanotherroot;NOTYETquantified. CheckactualCPU
+compileFreshattributionbeforelargemigration. DoNOTchangeforecastcrewpolicyorinvent
+missingready-offers:EquipmentJobAdmission.availableWorkalreadyrequirespendingtask.
+No fifthfixwritten. Priorhypothesizedglobalgeometryviewthrashnotproved.
+
+
+## Remaining / ruled out
+StillneedG20/swithoutgrowingdebt,terminalwork/food/trade,HOT/COLD/restart,5footprints.
+No newHOTvisualacceptance. Canonicalvalidationandexacteconomicpreparationremain
+large. Do notmakeperfunmeasuredbychangingeconomics/raisingbudgets/skippingduework.
+ActualCOLDindividualmovementalreadyanalyticTimedKnownRoute;existingPedestrianPlanning-
+Continuationsparkscalculation-onlywaitswithoutWALpolls. FrontierWorldStatealready
+hasduringUnpublishedTransition andpre-WALfullbarrier;don'tinventmissingbatching.
+ImmutableLookupMap isdefensivehashedcopy,not64overlaychain. Settlementlookupalready
+hashed;ActorBodyAuthorityalreadyusesdeclaredKinds. ImmutableLookupSetalreadyexists.
+ExistingindependentOPENfailure FrontierV3PedestrianPlanningTest.restartRebindsLostCalculation-
+AndActualServerCompletionWakesWaitingGroup ends6004READY/zero-workroute;identical
+oncleand9f(delay-trace-navigation-baseline.log),notintroducedbytrace,notwaived/classified.
+History:docs/archive/continuity-20261028-before-publication-identity.md andlinkedchain.
+
+## Current sourceb20b26da0 — complete component validation proof reuse
+NewFrontierComponentValidation composition reusesexistingImmutableInvariantCheck
+forEXACTFULLargumenttuplesofextractionland/work,forestrywork,machines;original
+checkbodies/orderretained. WorldStatecallsonlythosewrappers. Actor-itemcustodyproof
+inputs narrowedtoactualworldID,lifestatusmap(withmembership),items,resourceaccounts/
+bindings,recovery;bodypose andunrelatedstock/moneyarenotread. EconomicClaims
+actuallyreadsonlybootstrap+exactitems,cacheinputsnowmatchthat. No check/schema/
+policy/clockchange;fullauditbypassesallproofs.
+Focus57628/component-proof-focus.logPASS39station/custody/body/extraction disruption/
+recoverychecks+guardrails48s (ForestryWorkProcessTestfilterdidnotmatch,releaseuses
+actualForestryLifecycleTest/ForestryFoundationTest;don'tclaimfocusforestrycoverage).
+Stagedactualdiffreviewed;commitb20b26da0. Cleanrelease96526runningcomponent-proof-
+release.log (addsrecipe/actualforestrycases+45runtime/guardrails/package).
+Prepareddeploy-{scale311,r279}-component-proof.py andcapture-component-proof.py,
+NOTYETexecuted. RuntimeBOTH1ec3e693a verifiedabove, sourceclean. Finishrelease,
+retained-worlddeployandmeasureBEFOREnextcut. No20/s/globalcompletionclaim.
+
+FurtherhypothesesNOTimplemented:per-rowstationreferences,owner-localeconomic
+facts,wholeHumanAssignmentsemanticprojectionorcanonicaltransactionbatching. DoNOT
+assumebatchingmissing:existingduringUnpublishedTransitionalreadydefersintermediate
+checks;stageAalreadybatchesdispatchbudgets. Exactfinalbarrierstillpertransaction.
+Largekernelpartition/batchingwouldneedacompletecausaldesign,notclockadvancing
+pastunprocessedwork or changed economiccrewpolicy. Currentnamedcostsremainreal.

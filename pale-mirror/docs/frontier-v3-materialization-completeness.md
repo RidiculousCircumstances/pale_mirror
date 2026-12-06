@@ -260,6 +260,94 @@ See PM-FORESTRY-20261025 and source docs/forestry-r264.md.
 
 ## Confirmed current gaps
 
+### R226 automatic smelting — scoped native evidence
+
+Scope: classC machine work plus classD internal transport, one explicit
+settlement-initiated operation, existing resource custody and processing clock.
+The new SMELTER block exposes actual input/output/fuel ports and processing UI;
+no stationary resident is used as evidence of automatic processing. Focused
+canonical checks cover partial input, exact energy, reserve stop/resume, recovery
+and generic output hauling. Full-pack live supply run
+b7f12001-757e-4d6d-8eb2-5b1061bb7a9a confirms physical warehouse input, common
+haulers, automatic machine processing UI and3ingots returned to the warehouse.
+Graceful restart run e6a54626-e206-41c5-9bd5-df73f837e2f0 retains3ingots and1000heat.
+Frames reviewed; no M3 human acceptance or native destructive mid-smelt
+replacement claim. Source docs/smeltery-r226.md binds artifact/world and limits.
+
+### Active production-station increment (2026-10-13)
+
+Accepted order: `frontier-v3-production-fuel-specialization.md`. Schema282/r9
+WIP adds the installed production bench, actual three-port inventory/menu,
+recipe/fuel catalog and station-owned processing clock. Finite mixed coal cells,
+shared fuel hauling and grain/bread buying advice are wired. Focused domain
+checks cover energy/quantity conservation, attendance, prepared receipt replay,
+input/output loss and fresh replacement identity. This supports scoped M0 facts,
+not blanket native continuity or product readiness. Durable player run/pause
+intent is separate from expiring physical attendance; machine output-port
+occupancy is separate from general container packing capacity. Both boundaries
+have focused snapshot/recovery checks and retain the sole resource ledger.
+
+`disposable-fuelled-bench-player-restart.json` declares ordinary menu inputs,
+attendance, COLD pause, graceful restart, physical bread and ordinary collection.
+Ordinary native run `production-fuel-player-check-7.json` PASS: actual coal/input
+menu transfers, station attendance, unchanged paused input after2000 COLD ticks,
+graceful restart, actual3-to1 conversion and ordinary output collection. Both
+linked UI frames were inspected. This establishes that bounded M1 station flow;
+Later connected native12 observed the named baker, increasing station labour,
+exact COMPLETED output-delivery task and actual coal extraction across graceful
+restart. Its long COLD observation window failed before its final assertion;
+that manifest remains failed. A bounded continuation of the same saved world
+and unchanged prepared product identity passed actual paid/fulfilled coal
+contracts and current physical station custody with zero final inventory,
+scene or custody diagnostics. These are segmented M1 and bounded station M2
+facts, not a pass of the revised whole scenario. The mining frame shows the
+named worker's head at the work front, not a complete player-comprehensible
+mining presentation. Initial bakery fuel was bootstrap coal; these receipts do
+not prove that newly mined coal powered that first batch. Schema282 player
+intent and output-port corrections passed focused13checks and native player12:
+all30ordinary actions, actual output and collection, explicit pause across
+COLD2000/restart, three inspected UI frames and zero terminal inventory/scene/
+custody diagnostics. Ordinary break/replace negative2 completed its22actions:
+accounted wheat drops, retired empty old instance and registered replacement
+with empty ports/zero heat; both physical/UI frames inspected, zero terminal
+conflicts. Its original progress classification is INCONCLUSIVE because known
+closed retirement was called RECOVERY_UNKNOWN. That read-only classifier and
+snapshot check were corrected afterwards; do not relabel the retained native
+receipt or claim the final packaged bytes were graphically rerun. This supports
+bounded M1 causal facts with the recorded identity/reuse limits. M3,
+full-pack preflight and live deployment remain open. Earlier MAT-002 facts certify only the historical implementation,
+not the replacement bench/heated recipe. Ledger, cargo, UAE, navigation and
+custody owners stay authoritative; diagnostics/progress monitoring are read-only.
+
+The accepted UnitGroup/TransportMission extension (2026-10-06) is class D,
+composing the same atomic class-B shipment endpoints. It reuses individual
+UAE/native bodies rather than creating a group scene/body controller. Initial
+roles are a carrier plus an optional noncombat guide; no armed escort, cargo
+vehicle or expedition consumer is implemented. Focused M0 queue verification
+covers actual formation, receipt/payment before return, same-roster in-flight
+checkpoint recovery, purpose release and reference-closed retirement. Source
+732eb1e5; state255/envelope99. Previous single-courier native5 evidence does
+not promote coordinated group motion/return to M2 or M3. Native HOT/COLD group
+continuity and clean player-readable formation acceptance remain open.
+
+PM-TRADE001 Step2 introduces recipient-neutral `ShipmentState` and the registered
+shipment physical executor, composed from shared UAE bodies/navigation/item
+custody rather than a new scene body owner. Primary materialization class: D
+(transport), composing atomic class-B endpoint handoffs. Current WIP schema253
+has M0 kernel journey/acceptance, partial-capacity/recovery, actual meal/resumption,
+observed casualty disposition and bounded retirement checks. The checked-in
+`disposable-goods-shipment-hot-cold-restart.json` passed in native5, receipt
+`build/trade-step2-native5.json`, run4e86c2dc-5dff-4f23-bee9-45e032b4bd9c.
+The nominal flow has M1 physical source/hand/receiver effects and narrower M2
+exact courier-motion/HOT→COLD/graceful-restart evidence, with SATISFIED canonical
+progress and separate accepted/payment terminal32. Reviewed receiver chest UI
+shows64 initial plus32 delivered. The clean courier frame does not clearly
+isolate the loaded worker: M3/full-pack/HUMAN remain open. Meal/resumption,
+partial-capacity and casualty tests remain M0, not native disruption acceptance.
+Step2 logistics is functionally complete within that scope; autonomous policy,
+second commodity and whole-trade/player acceptance are not implied. The failed
+full aggregate remains a release debt despite focused corrections and cargo19/19.
+
 These are implementation debts, not evidence that their canonical models are
 incorrect. Existing exact inventory, receipt and recovery work is retained as
 the foundation for the missing HOT layer.
@@ -336,6 +424,25 @@ and later rows remain paused until the complete F0 gate passes.
 
 ## Existing reference verticals
 
+### Finite extraction and internal hauling — accepted 2026-10-09, adoption in progress
+
+The new `frontier-v3-quarry-graybox-r1` profile declares six exterior finite stone
+deposits, real starter tools, site storage and separate haulers. Extraction uses
+shared UAE/work rates/goal navigation, `BlockExtraction`, actor/container custody
+and ordinary internal shipment reception. Source depletion and player changes
+are retained; geometry is not regenerated at recovery. Cobblestone reserve
+imports use the public goods-trade owner, not a quarry-specific market.
+
+Current evidence: M0 connected kernel mining/tool-return/internal-hauling and
+negative/snapshot tests passed in the active checkout's `build/quarry-*.log`.
+M1/M2 are not yet accepted: the declared ordinary-player scenario
+`disposable-quarry-mining-hauling.json` is exploratory and must reach actual
+native depletion, site deposit and home delivery. It is not an outcome fixture.
+Source/cargo identity through unload/restart, player removal or blockage,
+capacity and causal split recovery remain required evidence. M3 requires
+reviewed player-height quarry/work/transport frames and user comprehension.
+No tool manufacture, durability simulation or underground planner is claimed.
+
 These are reusable foundations, not blanket M3 acceptance:
 
 - logistics retains exact people, cargo, custody, HOT/COLD travel, theft and
@@ -361,6 +468,33 @@ without closing materialization. Progress reports must name the evidence level.
 Wave 6 and v2 removal cannot complete while any P0 `MAT-*` gap is open. P1 gaps,
 including `MAT-008` through `MAT-010`, must close before the clean-room M3
 product gate.
+
+## Peaceful settlement guard appointments — schema314
+
+The guard owner retains an appointment and equipment goal; existing station work
+manufactures an individual sword, and shared equipment effects transfer it through
+real storage contact. Shared UAE/body/navigation alone owns movement and HOT/COLD
+continuity. A meal retains the same appointment and weapon. Standing guard duty
+has no combat, patrol, wear or fictitious duration-bearing work effect.
+
+COLD material-to-sword-to-two-guards, exact loss, meal/resumption, damaged return,
+prepared handoff and persistence have focused tests in `GuardDutyTest`. The new
+`disposable-peaceful-guards-restart.json` carrier starts with finite forge inputs
+and no swords or appointments. Native execution/restart and player-comprehension
+acceptance are not inferred from those canonical tests; record their actual
+receipts and limits in the active ledger before promoting that claim.
+
+Native technical evidence (2026-11-01, clean `de34b065f`): the checked-in carrier
+completed with two manufactured swords/two ready appointments, graceful restart,
+client visibility, witnessed physical departure and HOT/COLD return. Terminal
+settlement receipt is revision15080/instant11048, Finn Brooks and Finn Moss.
+`IMPL/build/peaceful-guards/verification-summary.json` links the identity-bound
+manifest, reviewed frame and independent Minecraft HandItems read (one exact
+manufactured iron sword in Finn Brooks' main hand). M1/equipment-continuity
+evidence is established. Manufacture includes a COLD prelude; neither continuous
+two-sword HOT manufacture (M2) nor human visual/comprehension acceptance (M3) is
+claimed. Test client/private Xvfb are stopped after the scenario.
+
 
 ## Settlement security and outlying batch logistics — schema316
 
@@ -421,6 +555,7 @@ Detailed causes, connected fixes and proof limits are in
 This adds cohort endpoint/contact and retained-motion recovery evidence, not full
 industrial/mixed-freight M2, human M3, formation visuals or scale acceptance.
 
+
 ### Independent bounded security responses — 2026-11-02
 
 Schema317 adds exact per-home/target contacts and duty/contact allocations; a pure
@@ -460,6 +595,7 @@ aggregate failed its unsafe exit; a later read-only same-world restart confirms
 contact/response/pending-hit closure. Do not relabel failed carriers green. Exact
 receipts, world identities, method limitations and MAIN318 delivery are in the
 schema318 section of docs/frontier-v3-security-hot-findings-20261102.md.
+
 
 ### Reusable melee mechanics and guard integration — schema319
 
@@ -534,6 +670,7 @@ limits and deployment are in `frontier-v3-coordinated-combat-20261103.md`.
 Frames were reviewed but show one foreground fighter and a second sword at the
 edge; no full-cohort visual tactics, full-pack M3 or global performance claim.
 
+
 ## Shared manual passages and service turnover — 2026-11-05
 
 Source438099a82 adds a movement capability and native reversible interaction,
@@ -550,6 +687,7 @@ and does not mark a meal, equipment pickup or job complete.
 
 See `frontier-v3-manual-passages-and-access-20261105.md` for build, real-client
 evidence, deployment identity and limits. No new M3 or whole-life promotion.
+
 
 ## Schema344 crossbow supply and HOT ranged combat — 2026-11-07
 

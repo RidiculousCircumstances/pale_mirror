@@ -286,6 +286,19 @@ chain. `not_found`, `trace_incomplete` and `history_compacted` are explicit
 results. Queries read one immutable checkpoint/projection, load no chunks,
 submit no commands and perform no repair.
 
+The implemented `process_inventory settlements` view keeps its 8 KiB response
+limit and pages exact site/job rows rather than replacing an oversized inventory
+with `response_limit`. `count` and `coldEligible` describe the selected scope;
+`returnedCount`, `offset`, `complete` and `nextId` describe this page. Follow the
+returned selector (for example `settlements@19`), or query an exact site ID
+such as `site:7-wheat-field`. Each response declares its own checkpoint revision;
+pages from different revisions must not be presented as one atomic snapshot.
+Canceled native body joins expose the complete declaration, observed/current/
+retired epochs and residence/custody evidence. Only a positively retained body
+retirement is an informational stale-copy rejection; missing, foreign, conflicting
+or canceled current-body evidence remains an error. This explanation cannot
+admit a body, consume its receipts, alter custody or authorize reconstruction.
+
 Human-readable console lines and machine JSONL are two renderings of the same
 schema. Free-form log text is useful context but never the only copy of a typed
 fact.

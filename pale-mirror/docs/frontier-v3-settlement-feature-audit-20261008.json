@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "scope": [
+    "farming",
+    "bakery/stations",
+    "feeding",
+    "resource ownership/accounting",
+    "economy/trade",
+    "caravans"
+  ],
+  "sharedScope": [
+    "navigation",
+    "assignments",
+    "service access",
+    "HOT/COLD",
+    "persistence/recovery"
+  ],
+  "excluded": [
+    "hive",
+    "combat",
+    "dormant feature expansion"
+  ],
+  "source": "/home/rd/proj/pm-f06r3-facility-lane-recovery",
+  "baseCommit": "58b65c6e02a6a2db86e2e6383404cc1d28ddc8a8",
+  "priorObservation": "frontier-v3-hot-cold-observation-20261008.json",
+  "findings": [
+    {
+      "id": "SCENE-WORK-HAND-OWNERSHIP",
+      "evidence": "Prior native seed41 baker resident:1-9 DELIVERED scene conflicted at revision1892 with release-bakery-hand-binding-unavailable:CURRENT. Retained snapshot82374 has no work account/binding but personal OFF-hand stone64.",
+      "cause": "Actor-wide hand detection treated unrelated personal inventory as this scene's working cargo; production release then required its absent MAIN-hand account.",
+      "repair": "Closed family registration declares exact work-hand account identities. Shared planner/reducer and field/production adapters settle only these accounts; personal inventory remains common-body custody.",
+      "connectedRepair": "Bakery station reconciliation no longer rejects personal OFF-hand inventory in its canonical or saved-departure path. Work MAIN, exact station batch, pending effect, UUID/epoch, physical save/read and carry fences remain.",
+      "verification": "44 distinct focused checks pass across actor hand custody(5), bakery HOT(4), bakery COLD(8), harvest reconciliation(14), COLD field receipts(5), closed registry(1), architecture(7). NeoForge main/test compilation passes. Tests preserve foreign MAIN/OFF resources through field closure, foreign OFF through bakery finalization/codec and station recovery, while rejecting own bound work, pending effects and stale body evidence.",
+      "native": "Fresh seed41 world4a07d870: same real pack moved, graceful mid-mission restart and paid16bread delivery completed. Baker1-9 finalized to IDLE, no scene conflict. Full case FAILED while waiting for return after45000, not a green acceptance. Same saved world resumed once: zero-player COLD20000 completed at70964 in110s; read-only terminal client subset also FAILED on return. Final snapshot92118/tick71826: scene conflicts0; baker personal stone576 in9 accounts preserved. Guardrails PASS8s. Both servers stopped normally, all dimensions saved, exit0.",
+      "retainedWorldLimit": "Prevention and station recovery do not clear an already persisted DELIVERED scene conflict. Prior failed world retained; no manual WAL, inventory or conflict repair.",
+      "deployment": "NOT_DEPLOYED"
+    },
+    {
+      "id": "GROUP-RETURN-STALL",
+      "status": "CAUSE_LOCALIZED_REPAIR_IN_VERIFICATION",
+      "evidence": "Same world4a07d870 paid seller+32/buyer-32; source available112 includes retained20 expedition budget. Mission RETURNING since49123; still active at71826 after20k zero-player COLD and ordinary client reentry.",
+      "retainedFacts": "Three exact members actor:pack/settlement-1, resident:1-30, resident:1-12 remain near receiver(-106,65,355)/(-112,64,352)/(-114,64,352), destination home(-352,63,-326 etc). All have goalOrdinal2/revision4 moves with no timed COLD leg, running physical fences and HOT ambient scopes. No meals or scene conflicts on these members. Final snapshot alone cannot establish the earlier zero-player body-release state.",
+      "cause": "Executed HOT group permission is FOOD_STOCK_REQUIRED. On retained-world resumption actual shared-food replenishment eventually started and quarantined revision94857: own-supply completion invoked COLD releaseClaim against a physically bound destination. Offline POSITION_UNAVAILABLE was not its cause.",
+      "next": "Verify exact retained-world ordinary recovery and replenishment with the bound-epoch release fix; then finish return. Do not replay the entire initial journey for this failure."
+    },
+    {
+      "id": "EXPEDITION-HOT-SHARED-REFILL",
+      "status": "FIXED_SOURCE_NATIVE_RECEIPTS_OBSERVED",
+      "evidence": "Retained world4a07d870, 19:33:25, command executor:frontier.expedition_replenishment_hot_loaded-r94857: INVARIANT_FAILURE, fungible claim release is fenced by active physical custody; ordinary final save/exit0.",
+      "cause": "ExpeditionReplenishmentAuthority.complete used unbound releaseClaim for both HOT and COLD shared food. HOT receipt first creates exact physical destination binding; claim release then rejected that valid bound account.",
+      "repair": "Observed shared refill releases only the retained claim through releaseBoundClaim using the exact receipt destination epoch, retaining item/lot/count/address and physical custody. COLD remains releaseClaim; foreign paid food keeps the existing title/payment authority.",
+      "verification": "13 focused checks PASS (inventory4, paid-refill1, service-wait1, architecture7), NeoForge main/test compile PASS21s. Read-only snapshot94694 plus full WAL replay of exact pending failure passes modeled receipt, conservation/reference closure, codec, duplicate rejection and unchanged shared-food money. Same-world native restart accepted two actual HOT refill receipts at revisions94987 and95276; group resumed return movement, summary green. Exploratory case later FAILED its invalid literal visit height, not the refill. Final mission return is not established.",
+      "evidenceDirectory": "build/hot-cold-observation-20261008",
+      "deployment": "NOT_DEPLOYED"
+    },
+    {
+      "id": "BOUNDARY-UNPUBLISHED-FULL-AUDITS",
+      "status": "FIXED_SOURCE_FOCUSED_VERIFIED_QUERY_MEASURED",
+      "evidence": "Existing terminal JFR at20:38:07-14 contains74 Server-thread samples:20 include saved-ambient departure and18 full-state validation (overlapping categories). Trace contains preflight releaseEligible speculative worlds, mandatory transaction audit and synchronous physical-ledger serialization. Warning2520ms is accumulated schedule lag, not a proved single2520ms pause.",
+      "repair": "PlanCommand/planScheduled and reduction share the unpublished construction scope; local checks remain, complete final transaction audit/reference closure remains pre-WAL. Ambient release eligibility now checks the owner's shared release facts without constructing DRAINING/CLOSED world images. No validation cache, new event/schema, skipped durability or hive business changes.",
+      "verification": "Focused first wave body/harvest/bakery/ledger checks PASS18s; final connected40 checks including architecture PASS41s, diagnostics35 plus architecture/debt gates PASS22s. Negative proves final validation forces full audit even in unpublished scope, and failed planning cannot leak the scope. Read-only actual snapshot260128 compares all103 ambient eligibilities identically (32 eligible), then alternates five200-call warmed batches: median old2320604ns/call vs new234ns/call for actor:pack/settlement-12. This is one invariant-image query microbenchmark, not whole-boundary/full-pack gain.",
+      "evidenceDirectory": "build/hot-cold-observation-20261008/DeparturePreflightCost.java and boundary-preflight-cost.json",
+      "deployment": "NOT_DEPLOYED"
+    },
+    {
+      "id": "BOUNDARY-SAVED-DEPARTURE-BURST",
+      "status": "FIXED_SOURCE_FOCUSED_VERIFIED_RUNTIME_LATENCY_UNMEASURED",
+      "repair": "Ambient saved-body departures use existing runtime.softBudgetMillis host soft admission. At least one complete transition progresses; started save/custody steps are never interrupted. Deferred exact actor IDs retain FIFO priority/first-deferral age under a roster-size bound. Selection alone cannot forget them; actual probes retire queue entries. Ordinary movement is not time-gated. Performance inspection exposes queue depth/oldestHostTicks; recovery reconstructs from canonical state and saved ledger. Atomic compressed saves/file+directory fsync remain intact.",
+      "verification": "Focused budget/fairness/negative unknown actor tests, ambient eligibility/current pose/cargo/recovery tests and35 diagnostic checks PASS. Full-state audit still runs at publication; other executor costs and individual synchronous save overruns remain possible. No new native boundary run or measured end-to-end lag reduction is claimed.",
+      "deployment": "NOT_DEPLOYED"
+    },
+    {
+      "id": "CARRIED-INVENTORY-REPEATED-SCAN",
+      "status": "FIXED_SOURCE_GAIN_UNMEASURED",
+      "evidence": "Bounded task-owned 90s JFR return-diagnosis.jfr: ActorCarriedResources.accounts predicate was the first Pale Mirror frame in49 Server-thread samples, scanning all custody accounts for each resident query.",
+      "repair": "Derived ordered actor account index keyed by immutable accounts-map identity, one most-recent image per thread; no historical cache, canonical state or persistence change.",
+      "verification": "Existing inventory test extended to cover sorting/immutability, repeated query identity, old image and actual custody mutation invalidation; focused checks PASS. No measured speedup claim.",
+      "measurementLimit": "JFR includes startup, ordinary20TPS loaded world, quarantine and concurrent core checks. ServerTickTime values are rolling averages, not individual-tick percentiles or a full-pack performance baseline."
+    },
+    {
+      "id": "INITIAL-DECISION-ROSTER-REBUILD",
+      "status": "FIXED_SOURCE_LONG_NATIVE_VERIFIED_GAIN_UNMEASURED",
+      "evidence": "First long native JFR: 6296 Server-thread samples, first Pale Mirror frame FrontierWorldState.validateFullState651, SettlementWorkPolicy.initial108. Exact stacks rebuild DecisionAuthorityState.initial from StrategicPlanState.validate on each full-state audit.",
+      "repair": "Reuse one latest immutable declared initial-authority image per thread and bootstrap identity. Current decisions, work permissions, commitments and every full validation remain independent and checked; no persistence or ruleset change.",
+      "verification": "32 focused checks PASS22s: staffing8 (including immutable/current-state separation, bootstrap replacement and forged-policy rejection), strategic objectives17, architecture7. NeoForge main/test compilation PASS. Prepared artifact676347a3355b02e71bb008a6ed9fb1724dd6d77831625569d7ca631077432d4c, continued native world8dd1da1a. No measured comparative speedup claim.",
+      "deployment": "NOT_DEPLOYED"
+    }
+  ],
+  "openQuestions": [
+    "Ordinary20TPS unload boundary showed2962ms lag and1.237s ambient-actor pass. Accelerated late-world run showed7728ms lag. Full-state audit dominates substantial COLD CPU; these measurements are not interchangeable and the small fixes do not establish overall performance acceptance.",
+    "Old live bakery11-15 conflict has an unconfirmed original trigger and cannot be attributed to the new seed41 finding without its exact evidence.",
+    "This is an ongoing scoped audit, not an assertion of exhaustive scenario coverage or zero remaining defects."
+  ],
+  "campaign": {
+    "domainEdges": "PASS ten existing test families: field labour/rates, partial bakery batch, service access, supply flow/return/restart, transfer/death, paid refill, spot trade, HOT meal service, portable food and expedition service wait. Completed4m48s; full mission test254s was active scheduled progress, not deadlock. Labour/rate tests alone do not prove native concurrent workers.",
+    "longSoak": "COMPLETE exploratory native horizon120000 ticks (5 Minecraft days,100min20TPS equivalent) in retained world8dd1da1a. Corrected headless continuation58825->120000 completed16 absolute intervals with ordinary HELD/release boundaries; no quarantine/outcome injection. Earlier graphical deadlines and helper errors remain FAILED method evidence, not green declared acceptance. Terminal same-world native client visited Clearwater, Ironmeadow and Westhaven at ordinary20TPS, result soak-terminal-result.json status ok/run ffe1662b-6a11-4ccd-b71c-61cf27479bbc, saved/exit0. At120001 all12 settlements bread total8796,14 hungry with14 active meals,0 starving,386 residents, summary green and no inventory/custody/scene conflicts. Checkpoint614805bytes, no observed state explosion at this horizon. Same COLD mission14753c46a8e44e39430e0e05721437e2 advanced OUTBOUND81298->RETURNING86406->released93694 with ninth goods acceptance retained; not the separate retained HOT pack return. Evidence economy-five-days-console.log, economy-terminal-console.log and associated read-only JSONL.",
+    "performance": "Terminal ordinary20TPS client visits retained boundary lag2089/2520/2616ms. Terminal120s JFR1983 Server-thread samples/96GC, full audit228 first-PM samples; rolling average tick time max31.2ms is not an individual tick percentile. Exact actor index and immutable initial roster fixes keep validation intact; workloads differ, gains unquantified. Full-state audits/admission-drain costs remain unresolved performance debt.",
+    "nativeEdges": "BOUNDED_CAMPAIGN_DONE_WITH_GAPS. Four complete checked-in native cases PASS: worker meal/resume/final delivery99.985s, bakery HOT pickup/COLD4500 recipe+delivery/reentry78.536s, claimed bread exit+claim retirement+current chest62.513s, multi-stack ingress/exit72.892s. Exact result names are below. Obstacle actual physical break+stone yielded closed job/CONFIRMED intent/depot bootstrap64+harvest64/GROWING/no conflict; old full declaration failed HOT-only trace and later array predicate, revised terminal oracle not rerun. Two native field workers processed33+31 cells through actual graceful restart with both terminal receipts confirmed; full original declaration failed stale depot128 assumption, source/snapshot proves initial64 legitimately in bakery station, not lost. No repeated whole field run merely for corrected assertion. Earlier camera/coordinate/schema failures are method failures, not counted product bugs. Shared HOT expedition refill retained two actual receipts. Long120k horizon is complete exploratory evidence, not a fresh green declared-soak receipt. Formal revised obstacle/concurrent cases and retained exact HOT pack return/whole-route formation remain unverified.",
+    "nativeBakery": "PASS disposable-bakery-hot-cold-hand-delivery-edge-terminal.json/run505509c0-f185-4305-9e54-28224879dc80,12 actions. Exact job physically picked wheat in HOT/STATION_LOAD; player left, exact lease released with retained hand; accelerated COLD4500 completed station recipe and depot delivery. Reentry stock64 bread in exact production lot, current bound chest, claims empty, old job not_found. Earlier camera +Y declaration failed actual feet64 vs expected66; corrected observer offset only, not product behavior.",
+    "nativeConcurrentHarvest": "DOMAIN_OUTCOME_OBSERVED_FULL_DECLARATION_FAILED408.505s. Both exact workers1-13 and1-1 independently passed400-tick HOT semantics before leaving; both leases released, normal save/restart, client reentry and second400-tick windows PASS:IN_FLIGHT. Both jobs closed and intents CONFIRMED at9379; site GROWING/activeWork empty and physicalReceiptConfirmed for both terminal lineages at9381. New harvested lots33+31=64 in depot. Final assertion expected128 at the depot and FAILED: unrelated initial64 wheat had legitimately moved into bakery PROCESSING after the first field terminal stock wake. Read-only actual snapshot664 proves job production-objective-stock-site-harvest-1-wheat-field-1-terminal-1 has consumedItem lot:bootstrap-1-wheat and station account holding exactly64 under its claim, sceneConflicts0; no loss. Revised declaration uses exact per-worker terminal harvest oracles rather than pinning whole depot stock. No full duplicate field run merely to repaint the assertion; revised full-case PASS not claimed. Evidence native-edge-terminal-console.log, failed original manifest, two-farmer-saved-observation.log and actual retained world b185c0d1.",
+    "nativeInventoryInterventions": "PASS disposable-resident-claimed-bread-exit-edge-observed.json/run9611e25b-19f2-454c-ab6a-eb59833970db,6 actions: real shift-click removes64 claimed bread, hungry resident stays alive, exact meal/claim retired, depot bread0/claimed0, then normal observation reaches OBSERVED_CURRENT/conflict empty. Initial last inspect raced EXPECTED reconciliation; changed only semantic wait, no sleep/time bound increase. PASS disposable-depot-player-multistack-exit-edge-observed.json/runfbe8a2d7-fb44-4c4c-b98e-14b43e6cb001,12 actions: actual player adds2 bread stacks/removes2 stacks, depot aggregate128/192/128/64 and physical bindings2/3/2/1, final OBSERVED_CURRENT and ACQUIRED/no mismatch. Remaining64 is initial wheat, not unremoved bread. Both saved normally/exit0; artifact1cab21204f3d86f8956abdca49880f0eba6ffbd43e965eb77888c9f25b3eac4b.",
+    "methodFindings": "Stale test coordinates/standing heights, Node/Java selector mismatch, placement into unbroken crop, HOT-only event oracle, object-subset expectation inside exact-match arrays, unrelated-stock pinned to one container despite legitimate production, and immediate inspect of two-phase reconciliation created false failures. Repaired the selected declarations with current diagnostic anchors, ordinary actions, existing exact terminal harvest oracle and bounded state wait. Did not weaken production validation, inject outcomes, falsify failed manifests or rerun long/historical green campaigns for paperwork.",
+    "completion": "Selected bounded campaign complete with explicit gaps above; task-owned servers/clients/displays stopped. Broader scoped repair/performance debt remains open; no exhaustive, HUMAN_CANDIDATE, M3, deployment or zero-defect claim."
+  }
+}

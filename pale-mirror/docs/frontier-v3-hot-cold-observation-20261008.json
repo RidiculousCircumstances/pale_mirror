@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "date": "2026-10-08",
+  "scope": "Accelerated exploratory HOT/COLD observations of farming, bakery, feeding and trade; isolated dev runtimes only.",
+  "implementationCheckout": "/home/rd/proj/pm-f06r3-facility-lane-recovery",
+  "sourceCommit": "58b65c6e02a6a2db86e2e6383404cc1d28ddc8a8",
+  "sourceDirty": true,
+  "live": {
+    "changed": false,
+    "release": "R67",
+    "service": "far-frontier-v3-live.service",
+    "invocation": "1dffdfd77eb4404aaf82c85e5c5b708f",
+    "mainPid": 1563471
+  },
+  "pace": {
+    "oldTicksPerBlock": 20,
+    "newTicksPerBlock": 15,
+    "baseSpeedIncreasePercent": 33.33333333333333,
+    "travelDurationReductionPercent": 25,
+    "owners": [
+      "shared mission travel policy",
+      "HOT group cohesion/native navigator",
+      "COLD movement provider",
+      "expedition supply forecast"
+    ],
+    "selectors": {
+      "production": "frontier-v3-production-r15",
+      "tradePlaytest": "frontier-v3-trade-playtest-r4",
+      "expeditionFixture": "frontier-v3-expedition-candidate-r2"
+    },
+    "previousWorldRules": "Exact previous selectors/digests retained; existing live world is not silently retuned.",
+    "formationLimitsChanged": false,
+    "farmerClockChanged": false,
+    "focusedChecks": {
+      "passed": 46,
+      "failed": 0,
+      "architectureChecks": 7
+    },
+    "preparedArtifactSha256": "81bc4222a2241ea99b92e0e3f9acc61d7d4c80ed1434cc69d8e602472eab242e",
+    "observedHotRequestedBasePace": 0.06666666666666667,
+    "limitation": "Elastic cohesion, terrain, contention and actual TPS can reduce realized speed. No before/after wall-clock speed benchmark."
+  },
+  "runs": [
+    {
+      "file": "economy-corrected.json",
+      "status": "failed",
+      "runId": "77e451f8-ab03-485f-b189-a2d1e8a5bc3e",
+      "scenarioSha256": "72e3eeb3d8eddecf81673926cabe35e517f912e5c54ceab075f3dc0305dc7aca",
+      "startedAt": "2026-10-08T13:17:16.765Z",
+      "finishedAt": "2026-10-08T13:21:25.921Z",
+      "error": "Error: [18:21:25] [Render thread/ERROR] [io.fa.pa.PaleMirrorMod/]: PMV3_PILOT failed step=22 type=fast_forward\n    at file:///home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/tools/frontier-v3-test-pilot/src/run-scenario.mjs:279:22\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+    },
+    {
+      "file": "retained-reentry-result.json",
+      "status": "ok",
+      "runId": "4acd86fe-a8ce-4978-857c-551d77c3b093",
+      "scenarioSha256": "8aa772804ec36f32061989267a5eed6cf703ebb13fffa9a13ac662706eeb011e",
+      "startedAt": "2026-10-08T13:23:12.120Z",
+      "finishedAt": "2026-10-08T13:25:35.642Z"
+    },
+    {
+      "file": "expedition.before-restart.json",
+      "status": "ok",
+      "runId": "3192d6c0-9864-4079-a413-b4f3ca983250",
+      "scenarioSha256": "1ad18b18903f3977f6614fa6d0af6fdf1a3d44494646f247ce035475723f5954",
+      "startedAt": "2026-10-08T13:32:47.438Z",
+      "finishedAt": "2026-10-08T13:34:56.820Z"
+    },
+    {
+      "file": "expedition.json",
+      "status": "failed",
+      "runId": "3f56722f-0ad6-4655-89b5-4f34997625ff",
+      "scenarioSha256": "d0f19af72c22c424ef3509c6f965a0bca802d6cdd473f8e60b1525618d2e2846",
+      "startedAt": "2026-10-08T13:35:35.845Z",
+      "finishedAt": "2026-10-08T13:39:36.458Z",
+      "error": "Error: [18:39:36] [Render thread/ERROR] [io.fa.pa.PaleMirrorMod/]: PMV3_PILOT failed step=7 type=wait_until_diagnostic\n    at file:///home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/tools/frontier-v3-test-pilot/src/run-scenario.mjs:279:22\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)"
+    },
+    {
+      "file": "retained-expedition-terminal-result.json",
+      "status": "ok",
+      "runId": "15648a0b-a063-4cf6-aec9-70d7212b85c0",
+      "scenarioSha256": "82e3c1b3ce5f8ede6f9f6bd48d9a42e248f3eb59735da8d0eb1f220de2560479",
+      "startedAt": "2026-10-08T13:42:33.104Z",
+      "finishedAt": "2026-10-08T13:43:08.278Z"
+    }
+  ],
+  "observations": [
+    {
+      "kind": "ordinary_world",
+      "world": "v3-disposable_hot_cold_economy_observat-a75e0b1b",
+      "seed": 41,
+      "advance": "First COLD day completed; second reached approximately 48k before 120s carrier deadline. Resume used the exact saved world.",
+      "clearwater": {
+        "tick": 49874,
+        "bread": 149,
+        "nourished": 38,
+        "hungry": 2,
+        "activeMeals": 2,
+        "confirmedPriorHarvestReceipts": 3
+      },
+      "ironmeadow": {
+        "tick": 51494,
+        "bread": 198,
+        "nourished": 31,
+        "hungry": 0,
+        "confirmedPriorHarvestReceipts": 6
+      },
+      "summary": {
+        "tick": 51504,
+        "requiredConflicts": 0,
+        "sceneConflicts": 0,
+        "inventoryConflicts": 0
+      },
+      "limitation": "Observed harvest batches/feeding/bread production, not an exhaustive whole-field growth-cycle or all-population starvation acceptance."
+    },
+    {
+      "kind": "caravan",
+      "world": "v3-disposable_accelerated_expedition_bo-ff9fb8f4",
+      "contract": "contract:goods/32392f35c3c6f15d6513d7ed341a6c68",
+      "goods": "minecraft:bread",
+      "quantity": 16,
+      "unitPrice": 2,
+      "initialMoneyEach": 100,
+      "sellerFinalMoney": 132,
+      "buyerFinalMoney": 68,
+      "personalAndSharedFoodLoaded": 18,
+      "returnedPackUnusedFood": 4,
+      "packEntityUuid": "60c79a93-cc39-3460-b31b-342c50275e25",
+      "activeMissions": 0,
+      "reservedAnimals": 0,
+      "allocatedBudgets": 0,
+      "actualHotPackMotionObserved": true,
+      "gracefulMidMissionRestart": true,
+      "terminalSavedWorldClientCheck": "ok",
+      "terminalWorldSceneConflicts": 1,
+      "limitation": "Original full scenario failed on an expired retained-contract counter; corrected full fresh-world scenario was not rerun. Terminal subset passed on the same saved world, not a new full green receipt."
+    }
+  ],
+  "findings": [
+    {
+      "id": "bakery-foreign-offhand-release",
+      "classification": "CONFIRMED_PRODUCT_DEFECT",
+      "reason": "release-bakery-hand-binding-unavailable:CURRENT",
+      "at": "2026-10-08T18:34:33+05:00",
+      "revision": 1892,
+      "job": "job:production-objective-workforce-5111b8c33598e96b99066d69cdd8d5fe-1",
+      "worker": "resident:1-9",
+      "phase": "DELIVERED",
+      "lease": "lease:production-work-objective-workforce-5111b8c33598e96b99066d69cdd8d5fe-1-r869",
+      "facts": "At final snapshot82374/tick51694 work actor account is absent, with no work binding. Resident retains unrelated minecraft:stone64 in OFF hand, account custody:expedition-fixture/resident-1-9/8. Generic hasBoundActorHand sees this foreign hand, but production release insists on MAIN hand and exact bakery account.",
+      "source": [
+        "FrontierSceneLeaseStateSupport.java:140",
+        "FrontierV3ProductionSceneReleaseEffects.java:18",
+        "FrontierV3SceneReleaseHandEvidence.java:14"
+      ],
+      "impact": "Completed bakery job retains a conflicted scene. No world quarantine; unrelated stock/carry must not be discarded to close it.",
+      "fixed": false,
+      "next": "Scope release must distinguish family-owned work custody from actor-owned unrelated inventory and preserve exact physical resource authority through handoff; do not just skip the common fence."
+    },
+    {
+      "id": "accelerated-hot-load",
+      "classification": "OBSERVED_PERFORMANCE_LIMIT",
+      "facts": "At requested50TPS native ordinary-world HOT had keep-up delays up to24.673s and PHYSICAL ambient-actors max span1010674488ns. First COLD day24000ticks took38.387s (~31x versus real-time20TPS).",
+      "limitation": "Not a20TPS baseline comparison; do not claim all live/ordinary runtime is equally slow.",
+      "fixed": false
+    },
+    {
+      "id": "retained-contract-counter",
+      "classification": "CONFIRMED_TEST_METHOD_DEFECT",
+      "facts": "acceptedGoods sums only retained contracts. Contract retirement removes terminal contracts; original later absolute45000 checkpoint saw acceptedGoods0 after paid delivery and return. Source retire validates terminal order/contract closure.",
+      "correction": "Checked-in accelerated expedition scenario now asserts stable seller/buyer balances and released mission/animal/budget. Read-only terminal client scenario passed on existing saved world, no whole-trip rerun."
+    },
+    {
+      "id": "second-cold-deadline",
+      "classification": "TEST_METHOD_DEADLINE_LIMIT",
+      "facts": "120s expired while canonical ticks still advanced to~48k; no fast-forward rejection/quarantine. Corrected future case declares180s within existing bounded ceiling.",
+      "correction": "Resumed exact saved world rather than replaying first day. Future180s full case not re-proved."
+    },
+    {
+      "id": "airborne-camera",
+      "classification": "CONFIRMED_TEST_METHOD_DEFECT",
+      "correction": "Initial unsupported y+3 visit fell below exact requested feet. Corrected camera y-1 visits succeeded; initial failed run is not product/acceptance evidence."
+    }
+  ],
+  "checkedInScenarios": [
+    "tools/frontier-v3-test-pilot/scenarios/disposable-hot-cold-economy-observation.json",
+    "tools/frontier-v3-test-pilot/scenarios/disposable-accelerated-expedition-boundary.json",
+    "tools/frontier-v3-test-pilot/scenarios/retained-expedition-trade-terminal.json"
+  ],
+  "evidenceRoot": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/hot-cold-observation-20261008",
+  "processCleanup": "All task-owned isolated servers/clients/private displays exited; retained terminal server exit0 and normal all-dimensions save. Live server untouched.",
+  "publication": "No commit/push/deploy this assignment."
+}

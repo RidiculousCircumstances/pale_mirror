@@ -1,7 +1,7 @@
 # Pale Mirror agent-assist toolchain
 
-Status: implementation focused-green, integrated into F0.6R3 WIP after an exact
-safe writer handoff, and available to the current Terra execution lineage. The
+Status: existing advisory capabilities plus the scoped
+[ModLens / Universal Modder integration](modding-assistance.md). The
 active order and its revision are resolved from `CONTINUITY.md`; this document
 does not pin a historical revision. This capability is nonblocking and does not
 change the Frontier v3 product sequence.
@@ -62,8 +62,8 @@ state a concrete limitation rather than silently claiming the tool was used.
 
 Implementation, installation and host configuration are not enough on their
 own: the active senior-tech-lead session must be able to invoke every capability.
-At activation of a new session or worktree, perform one bounded non-mutating
-availability pass and retain a compact capability result:
+When a capability is needed, a bounded non-mutating availability check can use
+the relevant item below. There is no mandatory all-tools activation pass:
 
 - repository context: current-worktree status plus one bounded task/path query;
 - runtime context: status plus one bounded query over its fixed evidence root;
@@ -74,8 +74,8 @@ availability pass and retain a compact capability result:
 - async-profiler: pinned installation attestation and dry-run only, unless an
   independently justified owned-JVM profiling hypothesis exists.
 
-Named MCP is preferred in a fresh TUI. The checked-in CLI-equivalent is the
-required fallback for a long-lived TUI whose catalog predates registration.
+Named MCP is convenient in a fresh TUI. A checked-in CLI-equivalent is sufficient
+for a long-lived TUI whose catalog predates registration.
 Record `unavailable`, `stale` or `partial` honestly and continue through the
 safe canonical/source fallback; repair a missing bootstrap seam at the smallest
 coherent boundary. Do not repeat this pass per task, benchmark the tools, start

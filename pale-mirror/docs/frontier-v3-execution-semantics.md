@@ -111,6 +111,70 @@ confirmation use this proof. Exact native identity/residence, saved observation,
 hands/storage, current lifetime and write/read fences remain mandatory; the
 bridge neither rewrites a native witness nor grants work/arrival/resource effects.
 
+For adopted ordinary stock, the declared RESOURCE_CUSTODY owner retains the full
+fungible ledger and separate addressed client continuations. An unresolved effect
+protects its account and actor-slot footprint without blocking another client's
+disjoint operation. A physical outcome must retain the same request, body epoch,
+ticket and fingerprint through ambiguity resolution and closure. Background layout
+observation cannot spend stock, overwrite a native mismatch or replace its pending
+effect's reconciliation. Resource indexes are derived on the local owner; the
+directory routes immutable views and the Minecraft executor reads bounded slots.
+
+Native quantity disruptions (corpse drop, ground pickup/loss/merge and inventory
+handoff) remain in that same stock owner. They do not borrow a living resident's
+activity grant. RESOURCE_PHYSICAL_EXECUTION explicitly names the stock scope's
+native publisher. The stock actor admits a proposal with its retained UUID and
+allocates its own monotonic operation number. A stale admission basis is refused;
+an already-retained proposal returns the same operation. Only after that durable
+preparation may the existing common native journal allocate the physical ticket.
+Neither a stock-wide revision nor a caller-preallocated stock-owner counter is
+permission. Independent admitted footprints may advance in either completion
+order. APPLIED/UNUSED/AMBIGUOUS results must retain the prepared native identity;
+ambiguity cannot close or release its footprint. The exact prepared effect hash
+continues through the observed native ticket and publisher sequence. Resolved closed replies are
+bounded and retained until their consumer has durably advanced and acknowledges
+that exact reply. Removing replies never resets the admission high-water mark.
+Container targets also require the stock's declared source lease and compartment.
+The current resource codec rejects previous formats; no save migration is implied.
+
+Each actual decision owner allocates and persists its own monotonic operation
+number after admitting a complete typed proposal. Guard supply is produced by
+the role owner; shot consumption is produced by the combat owner. The retained
+access client routes confirmations and owns its footprint, but is not permission
+to impersonate that client's operation producer. Renewing a grant does not recycle
+an old producer ID. Unrelated progress inside the receiving owner need not stale
+a candidate merely because that owner has allocated another operation number.
+
+A ranged shot has two resource participants: the exact borrowed crossbow and
+consumption of one arrow from the declared current body slot. Their addressed
+preparations share the combat owner's attempt but remain independent journals.
+Both preparations must be durable before native emission. Each participant
+reconciles the same native ticket, fingerprint and exact ammunition postimage;
+acknowledging one does not establish completion of the other. Uncertainty retains
+the outstanding participant, and retry cannot repeat wear, spending or emission.
+Positive non-emission spends neither participant. Weapon transfer, replacement
+and death disposition cannot pass an outstanding ranged effect.
+
+The combat owner retains the shot and its ammunition/weapon preparation phases.
+It durably records the native outcome, then requires the common native journal's
+persisted owner closure before requesting either peer's consequence and closure.
+That physical closure is itself retained by the combat owner, so recovery cannot
+release the resource footprint ahead of native reconciliation. Only both exact
+peer closures end an admitted shot. Lost peer replies
+resume the same requests after recovery. A positive weapon refusal after ammunition
+preparation leaves a withdrawal obligation until witnessed non-emission closes
+that stock request. It cannot silently discard the prepared arrow or become an
+emission. Unresolved native ambiguity sleeps without asking peers to spend.
+
+Managed pocket evidence includes capacity and exact occupied slots. The native
+indexed inventory provider alone saves and restores those slots, preserving
+kind/count/identity/components. A separate pocket witness validates the same
+indexed schema and never rearranges or replenishes the loaded inventory.
+Missing, incompatible or changed evidence does not authorize replenishment.
+Safe private-body reconstruction separately
+requires its common exact adoption/insertion permit and released prior physical
+incarnation. The pocket witness is physical evidence, never resource ownership.
+
 The existing CPU-service scheduler and actual-CPU urgency/fairness policy remain
 in scope unchanged; replacing it with Trino/Kyo is deferred. Pure calculations
 and rules run in bounded owner turns, expensive search retains its cursor, and
@@ -139,6 +203,111 @@ successor execution, while possibly applied effects retain exact reconciliation
 obligations. This amendment supersedes earlier activity-dependent body ownership
 clauses only; process/effect custody and player-action safeguards remain binding.
 Full adoption is an exit condition, not claimed by the amendment itself.
+
+Presentation membership is not an interruption veto. The exact registered
+activity capability alone assesses its pending-effect/continuation checkpoint;
+the execution lifecycle commits suspension and the successor generation.
+Work-readiness queries must distinguish an exact current execution from its
+exact retained suspended continuation. The registered owner may assess either
+against the same immutable state, but a retained-readiness receipt grants no
+actuation or resumption authority. Current-effect checkpoints still require
+current execution. Actual resumption separately validates the exact suspended
+generation and safely releases the current activity through the common lifecycle.
+A job that has already yielded cannot be parked forever solely because it is
+no longer current: self-care and the subsequent work resumption use its retained
+owner checkpoint without inventing another assignment or losing resources.
+An old field/bakery scope observing its exact suspended owner drains without
+actuating or stopping the successor. Common body inspection publishes HOT pose
+and vitality; scene handoff only validates those already-recorded facts and
+changes presentation scope. Ownerless ambient position commands are retired,
+not retained as an alternate writer or decoder fallback.
+
+Scope release is not resource-policy dispatch. The closed scene registration
+supplies an explicitly family-keyed resource-release Strategy; the common
+algorithm collects independently validated body/departure facts and submits
+the Strategy's atomic resource+scope transition. The crop/production owner
+alone validates its hands, accounts, epochs and continuation. Missing or foreign
+registration fails closed. Each family explicitly declares its work-hand account
+identities, including an empty declaration for resource-free scopes. A bound hand
+requires that family's typed release only when its account belongs to that work.
+All carried-resource bindings, including work hands and personal pockets, remain
+common-body custody through scope closure. The family validates its exact observed
+work hand and authorizes retaining that binding while closing its scope; it does
+not make an extant physical stack unbound. Only the common body departure retires
+the bindings together with physical custody. Actual carry inspection and
+saved-departure fences still validate them.
+Physical slot location never substitutes for declared work ownership.
+No generic scene release may rediscover that owner from job collections or build
+concrete recipe/crop payloads itself.
+
+Physical unload is independent of chunk ticket/visibility status. Final body
+observation may read the actual full geometry still held by vanilla's visible or
+pending-save holder, without loading, awaiting generation or granting navigation
+permission. If terrain leaves first, only an object-bound final contact with
+unchanged exact physical XYZ may bridge its unavailable geometry to entity save
+and final removal. Loaded terrain is reobserved; joining invalidates that contact.
+It is physical evidence, never an alternate canonical pose store. Only the
+existing exact identity/residency/hand and write/sync/return-read protocol grants
+saved-departure eligibility; tracking end or missing indexed UUID alone cannot.
+
+A saved airborne spatial pose is not an implied supporting block. Common
+movement must first settle it onto a known same-column contact before routing
+in COLD. The shared vertical-settlement policy selects the highest candidate
+within the actor's declared drop capability; the complete swept body and landing
+must be known, dry and clear. Unknown terrain, obstructions, an existing exact
+floor or physical custody forbid this COLD transition. Its exact execution,
+goal revision, predecessor pose and clock are retained in a separate grounded
+event. It preserves the movement order, cargo and activity authority and grants
+no task arrival. Native absent-body reconstruction uses the same candidate
+selection but independently proves physical placement. No relocation to a task
+station, fabricated support block or deletion/recreation of a live body is allowed.
+
+The native entity-ticking range is smaller than terrain visibility. A managed
+body in that loaded non-ticking halo cannot remain an indefinitely frozen HOT
+custodian. The common native-residency adapter may request vanilla's ordinary
+entity-column store/unload when vanilla's independent simulation-distance tracker
+grants no entity ticks and the entire horizontal column is outside every
+ordinary observer's HOT radius. It does not unload blocks, load terrain, change
+tickets, tick another simulation, remove a body directly or award a goal.
+Nominal holder status is not ticking permission: view tickets may keep
+ENTITY_TICKING while the independent ticking tracker excludes the column.
+A bounded ephemeral native-visibility override restores the vanilla holder's
+visibility when real entity-ticking eligibility returns, even without a holder
+status transition. Its volatile inventory grants no canonical absence, body
+incarnation, resource or movement authority. Native indexing still passes the
+ordinary exact return-read/join fence. Exact native write,
+removal, synchronization/return-read fencing and the owner's cargo checkpoint
+still precede COLD advancement. Saved absence concerns entity residency, not
+whether the same column's terrain remains loaded. Existing inaccessible-terrain
+reconciliation retains its independent positive precondition.
+
+A following entity can enter an already-hidden column after its previous native
+unload completed. Vanilla stops tracking that entity without scheduling another
+store/unload; absence from the visible UUID index is not removal. The common
+bridge therefore inspects retained live entities only in its bounded overridden
+columns and requeues the ordinary native unload when no observer/ticking demand
+protects the column and no unload is already pending. It neither directly removes
+the late arrival nor grants COLD authority before the existing positive receipts.
+
+Exact first-admission/reconstruction persistence may
+acknowledge a positively written and synchronized incarnation after vanilla
+hides or unloads it: require the current physical epoch, saved residence
+generation and exact owner binding. An indexed foreign body vetoes the receipt.
+Natural per-column stores drive these positive acknowledgements; they do not
+wait for a global save or imply reconstruction/custody permission by absence.
+Return-read fencing runs in EntityStorage's own server-thread deserializer
+mailbox before entity construction. Its synchronous flush can drain both the
+fence and deserialization; a separate server task queue must not create a
+saveAll/load dependency cycle. Failed publication still fails the native read.
+
+A resource reservation is not a physical-body owner. After positive native
+departure and every registered activity checkpoint, the common body retirement
+atomically releases that incarnation's inventory bindings, including reserved
+personal stock. Resource lots, quantities, title, custody accounts and claims
+remain unchanged. Presentation closure retains body custody and cannot require
+consuming a reserved portion before closing. The meal capability rejects any
+unresolved physical effect at both projection closure and body checkpoint;
+courier cargo still requires its separate exact saved-hand acknowledgement.
 
 Observed arrival and prospective admission are different physical facts. The
 shared arrival provider checks this actor's actual supported body and actual
@@ -172,6 +341,25 @@ process scope and independently confirmed common body authority; the physical
 adapter also checks actual indexed supported bodies before mutation. An already
 RUNNING cell effect separately inspects and settles its retained postcondition:
 crew departure/recovery cannot authorize replay or postpone that reconciliation.
+
+Engineering assembly departure records its actual observed support only in the
+shared StationApproachState waiting origin. It must not search or award an
+arrival inside body capture/save/release. The registered construction and
+maintenance assembly producers independently calculate an approach through
+StationApproachNavigation and the cooperative planner, then retain the exact
+selected actor, spatial predecessor, route and full current UAE group in their
+own approach-planned events. Replay validates the declared unfinished checkpoint,
+current authority and known route geometry without searching or reranking.
+Selection does not mutate a body, inventory, work cursor or physical epoch.
+An admitted HOT goal may refresh within its existing lease; PREPARED and draining
+admission remain fenced. A waiting member cannot move until selection, but its
+pending/unknown/safety or NO_PATH outcome cannot freeze independently movable
+crew. Only PLANNING subscribes to calculation completion; assembly continuations
+restore their exact addressed dependencies on recovery. Immutable bounded joint
+corridor compilation remains a separate topology-owned admission mechanism.
+Engineering equipment producers now retain the actual selected WAREHOUSE and
+one exact visitor through bounded service/clearance successors. This does not
+establish new native acceptance or migrate defender service journeys.
 
 Compacting a closed process scope cannot restore a route/formation checkpoint
 as the position of an independently held physical actor. Position eligibility
@@ -424,7 +612,7 @@ already admitted RUNNING or AMBIGUOUS incarnation can be inspected; inspection
 cannot create an unstarted body. INDEXED_LIVING additionally validates the exact
 indexed object and may confirm loaded physical eligibility. SAVED_DEPARTURE
 instead requires its exact unload, entity write, storage sync and unrevoked read
-fence with no indexed body or pending insertion. It records supported pose/health
+fence with no indexed body or pending insertion. It records classified actual pose/health
 but grants no loaded actuation and does not clear physical ambiguity. Neither
 changes jobs, nutrition, inventory or semantic arrival. A living family recovery
 requires the independently confirmed RUNNING body and matching observed pose,
@@ -432,7 +620,7 @@ then resumes its own process/effects. It cannot write physical permission or
 actor position as a side effect of a cargo receipt. Rejected or stale common
 inspection never authorizes recovery.
 
-Scene/ambient release references those already canonical supported pose/health
+Scene/ambient release references those already canonical observed pose/health
 facts and closes only its process/presentation scope. A registered family can
 validate its legal release checkpoint but cannot substitute a route cursor,
 formation target or historical scene pose for the common observation. Retained
@@ -658,6 +846,20 @@ all nearby temporary service areas. Profession or ordinary GUARD presentation
 does not by itself prohibit this yield; an actual assignment's registered
 capability, pending effects and custody constraints still govern interruption.
 
+Waiting for service never pins a visitor at its remote work/source position or
+at the last shared ingress cell. HOT visitors use the common navigator to reach
+distinct rebuildable targets in the declared waiting buffer, outside both the
+exclusive boundary and the immediate egress. These local targets do not replace
+the retained work goal, complete an activity or transfer resources. Loss of
+body/execution authority invalidates the local reservation. A transient pedestrian
+obstruction reaches the navigator's common courtesy protocol; it is not a
+preflight NO_PATH verdict. Service permission fences entry, not the whole journey.
+Internal transport admission allows one outstanding batch per source account,
+receiving container and commodity. Replenishment accumulates while that batch
+travels; another commodity or flow is independent and partial batches remain
+legal. This is serialized planner backpressure, not an inventory/service lock
+or a new replay constraint on already accepted shipments.
+
 An unloaded ambient body may release from its exact durable departure receipt,
 including its observed position and health. The original admission anchor is
 not an equality requirement for semantic-goal movement. The owner protocol must
@@ -668,8 +870,206 @@ elapsed time or a last-observed cache is not release evidence.
 
 Known pedestrian surface lookup uses a rebuildable immutable chunk index:
 one sparse chunk directory and a direct 16x16 column table per present chunk.
-The common ground provider composes road/local/natural support; activities do
-not own terrain indices. Bootstrap/topology changes invalidate the relevant
+Runtime field-work admission and alternate-target discovery use the shared
+cooperative route planner. An unfinished query is PLANNING, not NO_PATH;
+alternate candidates cannot fan out synchronous searches in one server tick.
+Deterministic reducer validation remains separate from deferred runtime planning.
+An accepted movement/admission event carries bounded route evidence and the
+exact current execution declaration. Its reducer validates departure, legal
+destination, supported edges, current ownership/custody and service permission;
+it does not rediscover a preferred route or require a volatile planner cache.
+An absent or unfinished diagnostic result cannot enqueue a search and cannot
+be presented as NO_PATH. Geometry cache invalidation follows physical footprint
+changes, not inventory contents, storage policy/status metadata or crop age.
+Known geometry now declares a bounded volatile view lineage and immutable regional
+revisions. Different facility permissions, field overlays and witnessed departure
+columns are distinct scopes, never discovered by matching an apparent route.
+Sparse obstacle/support differences update only their affected 16x16 regions.
+Component cache keys include scope, regional revision and world bounds. A search
+retains every surveyed region, including branches supporting NO_PATH or UNKNOWN,
+not merely the positive route. Changed surveyed dependencies cancel that exact
+request; unchanged pending searches keep their work but rebase onto the new
+immutable geometry before any future expansion. Unchanged completed results and
+regional components survive a remote change without another survey/search.
+Replacing a volatile request address notifies its old exact waiter; current
+results/waits use the replacement address. Read-only peek neither rebases nor
+surveys/enqueues; it may expose only compatible retained evidence. Result,
+dependency, component and scope caches have independent safety bounds. Hydration
+starts a fresh knowledge epoch; accepted durable route proofs still validate
+without a cache. A provider without regional declarations invalidates
+conservatively. This is source/runtime-planner adoption, not measured live TPS
+improvement or native/player acceptance.
+Terminal destroyed-container retirement removes its physical obstacle.
+Current source adoption: field admission retains selected field/storage routes;
+field target/storage replacement and COLD goal movement retain routes and exact
+UAE declarations. Admission acquires its new execution through the one vacancy
+coordinator, without searching again. Scheduler service eligibility reads only
+retained route evidence; HOT field and bakery hints use cooperative queries.
+Bakery COLD movement, input reallocation and output replacement likewise carry
+accepted evidence. Other synchronous consumers remain adoption debt, not blanket
+runtime conformance. This field-event grammar requires fresh schema275 worlds;
+the live R108 deployment still uses schema274 until explicitly replaced.
+
+Bakery stock/demand/staffing assessment uses available owned warehouse contents
+and capacity without navigation. Executable admission separately asks cooperative
+source/output access, defers PLANNING without calling it absence or missing money,
+and retains the bounded warehouse access proof in ProductionStarted. Replay
+validates exact selected warehouse roles, filters, current geometry and capacity;
+input removal frees output space only when input and output share that warehouse.
+No second warehouse ranking or route query is allowed in the start reducer.
+Public production cannot emit a pre-start finance block: it has no invoice;
+retained commercial jobs keep their existing exact contract/reservation checks.
+Pending company access likewise defers, rather than throwing on an absent batch.
+The production start, market retry and invoking strategic continuations declare
+recovery of their addressed calculation waits. A decoded envelope lacking access
+is not admissible as new bakery work. Actual worker motion, custody and resource
+effects still belong to their existing registered owners, not this access proof.
+
+Extraction work admission also retains selected tool/source/storage routes.
+Its worker/tool/source and receiving-capacity checks validate the declared
+decision, not a second opportunity or priority ranking. The shared worker
+admission boundary checks structural eligibility without calling opportunity
+ports; the producer owns priority/needs selection and the activity owner still
+governs execution/interruption. Source, alternate-source and replacement-storage
+continuations carry an exhaustive typed selected successor, exact execution and
+departure/access route, or an explicit Finished decision justified by current
+mandate/depletion facts. A planning miss cannot manufacture completion.
+Infrastructure observations invalidate only their exact unsupported goal/retained
+route, without pathfinding or selecting another source in the reducer. The
+existing continuation wake then lets the producer plan that successor. Mining
+uses the shared public/declared-storage journey geometry throughout admission,
+continuation and the registered movement provider. Development/area expansion
+retain a bounded set of declared-departure access routes; their reducers validate
+the selected adjacent component or permitted terrace, current material samples,
+protection, mandate and limits without re-proposing. Shared geometric validation
+does not re-rank candidates. A valid observed source change commits independently
+of future planning; the exact site review awaits unfinished calculations and
+restores that wait after recovery. Other synchronous consumers remain open
+adoption debt; shared regional invalidation is adopted above.
+
+An unavailable old warehouse cannot authorize movement/delivery against its
+old address while a replacement is being calculated, nor hold that replacement
+on the old access queue. Exact UNRESOLVED physical container custody excludes
+canonical stock/capacity use through shared storage availability; it does not
+erase ownership, stock, pending effects or the physical epoch.
+
+Shared resource-source discovery uses declared warehouse roles/filters and
+explicit exact-stack or fungible-lot custody. Medical treatment retains its
+selected supply container through WAL/snapshot recovery; physical consumption
+targets that container's current exact stack, never the default depot or a
+replacement chosen during replay. Unavailable physical custody holds the effect
+locally; it does not grant consumption permission. Other medical interference
+and equipment/service adoption remain open, not implied by this source cut.
+Atomic COLD demographic consumption retains an explicit Exact or Fungible
+selection on the existing inventory/ledger, checks the chosen endpoint and
+current unreserved quantity without rediscovery, and publishes the sink with
+its birth admission. A live, unresolved or prepared physical container owner
+fences this COLD sink. Spent input identity remains historical evidence, not
+a required live resource link after the committed consumption.
+
+Meal admission retains its exact source account, portion lots, carrying slot
+and bounded station-to-clearance route. The reducer validates those current
+facts and the selected free service destination, not a new food/source/parking
+ranking or path query. Portable food has no fictitious warehouse access proof.
+Queue clearance readiness reads geometry, occupancy and retained results only:
+absent calculation evidence admits the actual owner planner, never movement;
+retained NO_PATH parks the addressed resident until a relevant change.
+The producer serializes cooperative candidate queries; PLANNING/unknown/safety
+deferral cannot become food absence, work transition or a physical effect.
+Its exact activity continuation restores the derived calculation wait after
+restart. Resource confirmation can create a supported semantic clearance goal
+without route search; the shared movement producer owns the subsequent leg.
+Meal service/exit legs use cooperative planning; exit diagnostics read retained
+evidence only. Shared ServiceAreaDestinations first considers exact connected
+local escape proofs inside the existing bounded local navigation envelope.
+These derive only from current known supports, clear body volumes and step
+headroom; they neither invoke a global planner nor authorize movement. Physical,
+passage and destination eligibility precede any cooperative candidate request.
+When no local candidate qualifies, the wider search remains serial/cooperative:
+an unfinished candidate defers that search and exposes its actual status rather
+than claiming no safe position. Native path/actuation, exact UAE permission and
+current destination occupancy remain their existing owners. No second route
+engine, physical teleport or inferred task completion is introduced.
+Activity queue admission uses the registered interruption owner's read-only
+`mayAttempt` port, not its successor-world/event builder. The movement owner
+checks the exact current execution, temporal fence, physical scope and required
+service clearance; activity policy considers economic food availability at that
+retained checkpoint without cancelling travel or admitting a meal. Ordinary
+meal admission still forbids a retained movement. Only the real activity plan
+builds and validates the interruption plus following food/work transition.
+Queue turnover checks likewise do not choose a destination or start a search;
+an idle obstruction cannot be parked just because a possible meal's clearance
+has not been calculated. Actual destination calculation retains its cooperative
+wait under the same continuation. The scheduler orders currently READY actions
+deterministically, not all unfinished tasks globally. The selected exact current
+generation and owner admission are rechecked before commit; older independent
+WAITING/CHECKING tasks do not fence it. Addressed wakes and bounded independent
+audits recover missed derived signals. Domain dependencies and sequential WAL
+durability remain mandatory; a ready-set entry is never execution authority.
+Temporary service footprints have one latest derived surface index, keyed by
+declarations, current geometry knowledge and resident population. It preserves
+sorted-first overlap semantics and refreshes after geometry/declaration/population
+changes or recovery, never retaining actor positions, resources or permits.
+This footprint-index cut alone does not establish measured runtime speedup or
+adoption by every caller; shared regional planner invalidation is specified above.
+
+A COLD route hold records the producer's terminal calculation status and detail,
+exact departure, goal revision, UAE and continuation. PLANNING/FOUND are not
+refusals. Replay checks those current bindings without a second negative search;
+the record is not a theorem that no route exists in the world. A calculation
+refusal remains reconsiderable through cooperative planning, including after
+restart or changed geometry. It neither credits a crop nor moves a body. A
+valid arrival at an already occupied goal may clear that retained route hold
+without inventing movement or work. Physical support/capability observations
+retain their separate exact clearance requirements.
+
+The retired blocked-prefix continuation/path-plan clearance has no remaining
+producer: current cell exclusion owns its own no-effect receipt, and the next
+goal belongs to navigation. Its command/event/codec and synchronous helper are
+removed; wire tag7 is retired, not reused. HOT clears a goal block through actual
+supported arrival, not a plan-only assertion. Shared spatially scoped cache
+invalidation is adopted above; other resource/work consumers remain explicit debt.
+If an advance fails after earlier due transactions were committed, quarantine
+diagnostics use at least the last committed instant. The failed action remains
+unconsumed; an incident cannot append behind the durable WAL head.
+
+### R218 cooperative persistence and generated geology (accepted, adoption in progress)
+
+An ordinary server turn may retain one immutable prepared canonical transaction
+while its exact WAL prefix awaits a force receipt. Neither state, revision,
+command receipt nor schedule consumption is published before that confirmation.
+`Pending(DURABILITY)` means this exact command was admitted; `Pending(PREDECESSOR)`
+means it was not admitted and its producer must retry from current facts. Neither
+is `Accepted` or a domain rejection. Physical effects and owner-journal retirement
+remain behind successful publication. Protocol closure precedes owner aftermath;
+ephemeral callbacks are bounded and do not replace durable owner recovery.
+The single canonical revision chain stays ordered; Minecraft's independent work
+can continue without joining ordinary-turn WAL I/O. Explicit save/shutdown and
+non-replayable native callback boundaries may drain predecessors before reading
+their state. This is not a promise of zero blocking I/O in all native callbacks.
+
+Independent immutable worksite windows share one turn read/write allowance and a
+bounded in-flight count. Pending durability withholds that window, not another
+already-durable one. Viewer proximity prioritizes both preparation and completion;
+spectator demand does not confer interaction custody. Every effect revalidates
+its exact current owner, generation and preimage after its own fence.
+
+Initial natural geology belongs to chunk generation and its immutable native
+baseline attachment, not to a later simulation replay. The graybox content provider
+reuses the initial finite geology declaration and writes only its bounded chunk;
+it neither mines, grants resources nor reads a mutable economic runtime. The
+generic baseline carries provider/configuration/seed and actual placed block
+states. A worksite family interprets that fact through its explicit capability;
+mutation/effect journals always override generation history. Infrastructure,
+excavation and player changes retain their existing effect/recovery owners.
+Natural blocks must never regenerate on visits or restarts. Other terrain mods
+require an explicit compatible generation/survey adapter; a flat graybox plan is
+not authority to overwrite arbitrary caves, liquids or modded terrain.
+
+The common ground provider composes road/local/natural support, including every
+declared facility ingress and work/service station at its authored floor datum.
+Knowing a station's support does not grant passage permission or clear witnessed
+physical damage. Activities do not own terrain indices. Bootstrap/topology changes invalidate the relevant
 cached view. The index changes lookup cost, not authority, geometry semantics,
 physical collision checks or persistence/recovery guarantees.
 
@@ -682,6 +1082,29 @@ receipt. A known obstruction still prevents that step. HOT may clear the same
 route block on witnessed arrival or successful current navigation. Source/hand,
 machine, destination and ambiguous-effect blocks retain their separate physical
 reconciliation requirements and are never erased by route retry.
+
+Composed inventories retain independent physical-member identities, ownership,
+filter policies and custody; a shared menu is not a second resource aggregate.
+Its provider supplies the exact ordered members and slot mapping at admission.
+Every member of one player action is fenced before the physical effect; all
+postimages form one durable witness and one atomic canonical transition. A stale
+or unavailable member cannot partially commit the other members. Recovery uses
+the retained membership, not a reconstructed adjacent-container guess. Joining
+or splitting a double chest does not recreate or retitle resources. Destroying
+one half uses the existing causal drop/Ground protocol only for that half.
+Ordinary destruction of a current reference chest durably witnesses the exact
+old provider and custody/recovery epochs before Vanilla disperses its slots.
+Actual drops move both fungible resources and exact tools to their observed
+world carriers; no disappearance or nearby item can substitute for that cause.
+Once old stock/bindings and physical custody are closed, the fixed incarnation
+becomes terminal RETIRED with a recovery tombstone. Its former coordinate may
+admit a new declared incarnation, and its historical record no longer blocks
+chunk presentation. Unwitnessed provider loss remains a local conflict. Exact
+tool drops do not imply automatic COLD ground pickup. Territorial chest
+admission includes explicitly declared extraction worksite land as well as the
+residential perimeter; ambiguous territorial ownership remains unavailable.
+Graceful recovery does not imply atomicity across independent Vanilla player,
+chunk and canonical saves under an abrupt process crash.
 
 Storage admission accounts for both present inventory and retained incoming
 output commitments. Once a process removes its input from storage, its durable
@@ -708,6 +1131,15 @@ route diagnostic skipped by an authority/effect hold must say NOT_EVALUATED,
 not report the absence of a checked obstruction.
 
 ### Canonical calendar and visible daylight
+
+Scheduled `dueAt` is an ordering/deadline fact, not the current clock. A delayed
+decision uses the kernel-supplied execution `SimInstant`, the same instant at
+which its transaction is committed. Current authorization, quote expiry,
+new deadlines and follow-up notices use that execution instant; a registered
+execution-time planner must not silently discard it or substitute historical
+`dueAt`. Elapsed-progress owners retain their explicit interval semantics.
+Expired quotes cannot admit new contracts, but expiry never cancels an already
+accepted obligation or prevents payment for its actual received goods.
 
 `SimInstant` is monotonic elapsed simulation time. Deadlines, hunger, travel and
 work retain that authority; day/night is a derived calendar view, not a second
@@ -750,6 +1182,80 @@ Physical-effect fences remain non-interruptible until their exact receipt settle
 See the portable-resources amendment in `frontier-v3-resident-life-resource-contract.md`.
 
 ### Semantic movement and physical navigation
+
+HOT pedestrian courtesy is shared across registered activities, not restricted
+to passive presence or one facility. Navigation reports exact physical blockers;
+the common controller asks the current capability's `spatialYieldCheckpoint`.
+Only that owner knows whether its resource operation or labour can safely move.
+Ordinary interruption checkpoints are the conservative default; owners explicitly
+declare a different spatial boundary where appropriate. A refused/deferred request
+retains an exact reason/dependency and never revokes an occupied service turn.
+
+An admitted courtesy goal is bounded local avoidance within the same UAE execution
+and body epoch. It changes no assignment, cargo, work progress or canonical target.
+The shared native navigator is its only actuator; ordinary motion, arrival
+acknowledgements and HOT scene business actions cannot compete while it runs.
+Supported body observations alone update position and release service occupancy.
+Its arrival is not meal consumption or work completion. Stale authority, recovery,
+handoff or a blocked courtesy path cancels local avoidance; the retained owner
+continues from actual position. No schema, durable shadow job or animation replay
+is introduced. Reciprocal requests choose one deterministic yielder; yielding
+bodies cannot recursively ask other bodies to yield. Probe/active counts are bounded.
+
+Reaching the local refuge is not proof that the requester has passed. The native
+courtesy owner retains the exact requester permission, native leg declaration
+(stations, hard scope and optional movement order) and the observed blocker
+footprint. It keeps the refuge while that current leg's accepted remaining path
+or actual requester body still needs the footprint. This inspection performs
+no new route search and uses the native provider's existing node bound/centred
+body geometry, including the final node until exact goal centring completes.
+An accepted detour that no longer uses the footprint can release it immediately.
+Command/body-authority retirement releases the local claim without acknowledging
+the ordinary job. A missing accepted path is unknown, not successful passage;
+only that missing-evidence interval has a finite safety bound. Valid slow motion
+uses the navigator's own progress deadline, not a second courtesy duration.
+Displacement of the parked body uses the same navigator and does not reset the
+missing-evidence interval. Checkpoint refusal, HOT/recovery handoff and effect
+fences still revoke courtesy. Restart discards these ephemeral claims and
+re-establishes requests from actual traffic; no durable motion/job is added.
+Read-only navigation reports distinguish clearing and passage wait. Release by
+expiry or changed authority is logged separately from actual passage clearance;
+none of these outcomes means consumption, transfer, sale or work completion.
+
+Source checks cover passage policy, actual/remaining native-path footprints,
+missing/over-budget evidence, slow motion, changed commands and the registered
+execution order. They are not native proof of the exact courier7-12/7-14 incident
+or a claim that every live blockade has been resolved.
+
+Passage permission is not a parking permission. A courtesy endpoint must also
+be a public, continuation-compatible position; an internal work/resource station
+cannot become an idle refuge merely because an escape route may traverse it.
+`PedestrianLocalDeparture` owns the shared declared-facility exit from an actual
+station for subsequent activities. Consumers may reuse that prefix; they do not
+implement their own profession-specific exit geometry. Reciprocal election only
+compares participants whose owners currently permit spatial yield.
+
+Route acceptance/replay uses the same actual-facility departure permissions as
+planning, not a profession-specific whitelist. Validate the complete geometry;
+apply the waiting-approach no-reentry rule to the public continuation after the
+private escape. An occupied internal station is not an outdoor waiting start.
+The public continuation still cannot re-enter a busy service boundary. Access,
+resource receipts and consumption remain separate from permission to leave.
+
+A shipment's service demand names its current transfer endpoint: source while
+awaiting load, receiver while carrying. Once loading is acknowledged, a courier
+waiting for its cohort cannot retain a completed source-container transaction
+merely because its body still stands there. Physical traffic at that source is
+handled by the same owner-controlled courtesy protocol, not a stale service claim.
+
+Service clearance distinguishes supported semantic exits from admission to their
+occupied body volume. HOT exit selection retains terrain-valid goals occupied
+by living pedestrians and delegates those bodies to shared traffic/courtesy;
+it cannot erase all goals before that arbitration. Physical terrain, fluids,
+hard collisions and exact task bounds remain mandatory. COLD clearance still
+excludes actual occupied and committed destinations: it cannot simulate a
+physical courtesy acknowledgement or move into another retained body. A HOT
+exit goal is not a reservation, consumption receipt or permission to intersect.
 
 For goal-migrated pedestrians, the task's hard spatial/capability restrictions
 are distinct from a preliminary known-route hint. A shared HOT route follower
@@ -804,7 +1310,33 @@ bound to the exact serialized pose; offline recovery validates the witness,
 never infers support from a fractional Y or reads unloaded terrain. This is an
 observation boundary, not another navigation, actor-position or work authority.
 
+Natural body unload is a physical-custody boundary, not a supported work
+checkpoint. Minecraft may stop ticking an airborne body before its final
+entity-store callback. The common body owner therefore retains the same
+classified actual pose in its departure and exact vanilla save witness; it must
+not require a future landing, substitute historical support or award arrival.
+Unsupported poses remain unsupported for live task arrival/inspection. After a
+proved saved unload, COLD continuation independently establishes the existing
+bounded known route and next station under its calibrated provider; unknown or
+blocked knowledge remains a hold, not permission to process a resource. Ordinary
+NoAI gravity registration belongs to the common physical incarnation and is
+independent of ambient/work/meal presentation; native travel and idle gravity
+bridges must not integrate the same physical turn twice.
+
 ### Body admission is not task arrival
+
+An exact saved body return compares physical identity, incarnation/residence,
+observed pose/health and hand custody with its retained departure receipt. It
+does not require current collision support before Minecraft indexes the body:
+an airborne saved body must be admitted so ordinary gravity can resume. The
+existing entity-save pose witness may supply the classified position only while
+its exact serialized coordinates still match the loaded body. This neither
+grants grounded station arrival nor bypasses normal work/route validation.
+
+A canceled pre-index join withdraws only that exact object's temporary admission,
+even if Minecraft has not marked it removed. It cannot evict an incumbent object
+with the same UUID, release durable custody, invent a replacement body or award
+task completion. Temporary join bookkeeping is not evidence of physical insertion.
 
 ### Object lifecycle is independent of the interacting work (accepted 2026-10-02)
 
@@ -845,6 +1377,24 @@ an old world's continuing simulation is not promised across this semantic cut.
 
 ### Current-state COLD/HOT presentation handoff (accepted 2026-10-02)
 
+Initial field preparation amendment (accepted 2026-10-06): an unmaterialized
+owned footprint retains the explicit accepted current cell image and epoch,
+not an age-zero image followed by replay of completed COLD history. A bounded
+initial projection batch persists its exact neutral predecessors and retained
+targets before touching blocks, then publishes independently observed progress.
+Only this replay-safe presentation operation may reconcile a prepared exact
+postcondition without attributing the original block write. An unprepared
+target-looking block supplies no claim; a third-state/foreign block is never
+overwritten. No such reconciliation awards labour, crop yield, custody, money
+or a physical resource interaction. SavedData and chunk region saves remain
+separate: partial application is inspected against the retained batch, and
+missing/regressed completed physical state prevents activation rather than
+fabricating completion. Initial work uses count and elapsed safety bounds;
+unloaded first-visibility work remains parked until natural load/revisit wake,
+with fair progress between normal and priority queues. The field supplies
+readiness; the packet gate does not become a field writer or waive that check.
+This amendment specifies the target and does not certify deployed evidence.
+
 A naturally loaded physical chunk is not automatically ready to be shown or
 to admit new HOT work. Completed COLD history is projected as its current result,
 never replayed as physical work. Existing unresolved physical effects retain
@@ -861,6 +1411,18 @@ The coordinator owns no field, food, inventory mutation or process completion.
 Preparation delays initial client chunk transmission as well as new scene
 admission. A classified conflict remains presentable for inspection/repair but
 cannot authorize HOT execution; readiness and presentation are distinct results.
+A resource owner may also report `PRESENTABLE_PENDING` for an existing declared
+native container with exact provenance while an independent stock operation is
+fenced. This exposes the physical image, including to neighbouring renderer
+sections, without confirming stock, replaying an effect or granting HOT authority.
+Missing/foreign providers and unfinished physical creation retain WAITING.
+Successful initial reconciliation admits that loaded image for presentation.
+Later pending field/container operations do not revoke terrain transmission or
+require an idle interval at every player's arrival. Natural chunk reload starts
+current-state reconciliation again; new work always rechecks its current owners.
+A classified structural projection conflict also shows the actual physical
+chunk without declaring static completion or authorizing scene work. Read-only
+diagnostics distinguish presentation admission from current interaction checks.
 Packet batching/acknowledgement counts must include only actually sent chunks.
 Deferred nearest chunks cannot starve independently ready neighbours. Current
 presentation demand covers the player's tracking view; it is not permission
@@ -870,6 +1432,21 @@ its existing exact projection fence in that naturally loaded view, even outside
 block-ticking range. An unchanged current image creates no new HOT acquisition;
 the ordinary drain/release protocol closes temporary projection custody. Merely
 showing a chest is neither durable observer presence nor interaction authority.
+Once the reference owner has durably prepared a catch-up write, its same loaded
+turn writes and independently compares the actual slots/provenance before
+confirming that exact projection epoch. Confirmation cannot depend on a later
+round-robin visit after the chest may unload. A confirmed resource mutation
+emits its witnessed HOT image; it is not permission to repack COLD slots without
+a separate prepared projection. An actually confirmed current-process epoch
+may drain normally on unload; unseen restart bindings remain fenced.
+A complete observed inventory edit is not a HOT-to-COLD handoff. Its canonical
+accounting and observed successor checkpoint commit atomically while retaining
+the physical owner, authority epoch and exact native slot layout. This applies
+to every declared member of a composed menu. Ordinary consecutive clicks must
+not depend on a later discovery/reacquisition turn; an acknowledged predecessor
+receipt can retire at the next native boundary. Only actual ownership handoff
+uses release. Pending durability is not rejection, and an unconfirmed or stale
+physical effect never authorizes another edit or a guessed observation.
 An exactly retained, canonically acknowledged and physically matching obstacle
 is current field state, not a reason to block every other available cell.
 An immature plant is likewise not an actionable harvest destination. The field
@@ -932,7 +1509,16 @@ operation, while selected-target loss/retarget cancels it without transfer to
 another cell. Other cell loss preserves it. Saves/WAL record sparse transitions,
 not per-tick samples. Speed edits wake the registered owner to reconsider its
 continuation; shared coordination never inspects field/production stages.
-This first consumer is farmer, not a claim that bakery/machines use this clock.
+The original consumer was farmer. Undeployed schema275 now also binds attended
+bakery labour through BakeryLabour and its registered production capability.
+WorkCatalog declares PRODUCE separately from harvest; the shared clock/statistics
+never inspect recipes or family phases. The station retains all ingredient/output
+custody and its independent conversion effect. Elapsed labour merely makes that
+effect eligible; it cannot consume inputs or award bread. HOT and COLD use the
+same bounded canonical-time interval and exact predecessor/execution checks,
+settling pauses at meals, day boundaries, physical handoffs, holds and stat edits.
+Unattended machine processing remains a separate unsupported capability; no
+second clock or guessed oven behaviour is introduced by this adoption.
 Schema221 and production-r11 deliberately require a new disposable test world;
 no old-world compatibility is promised for this change.
 Fresh scene admission rechecks current owners even when the physical chunk
@@ -963,7 +1549,25 @@ overlap bodies or relocate a body already executing HOT.
 Fresh ambient HOT admission requires common body presence/inspection first, then
 a durable `AmbientBodyConfirmed` scope acknowledgement binding actor, physical
 body epoch, current lease revision, retained handoff and the already recorded
-supported body. The scope reduction updates only its lease handoff/activation
+supported body. A relocated admission additionally retains its selected bounded
+PedestrianRouteReceipt; an unchanged exact position has an explicit empty receipt.
+Registered placement Strategies validate declared waiting/local scope and that
+route's current known geometry, never rerun candidate ranking or path search.
+Movement-local alternatives use the common bounded local-access proof builder;
+its retained origin may have become unavailable before physical birth. The
+placement validator requires known compatible origin and clear bounded connecting
+cells/target, not a currently clear historical origin volume. Ordinary route
+validation still rejects that blocked origin; this exception grants no walking,
+arrival or relocation of an already HOT body.
+service alternatives use cooperative route planning. PLANNING/UNKNOWN/SAFETY
+defer native admission with a typed diagnostic reason; only terminal NO_PATH
+permits trying another service candidate. Scope occupancy carries no placement
+route because it is an observation, not a relocation authorization. Snapshot/WAL
+replay still requires the independently inspected exact physical body. Physical
+birth/insertion remains the common body controller's journal obligation, separate
+from this scope receipt. Undeployed fresh-world schema275 rejects older payloads
+without the explicit proof field; there is no guessed backward-compatible route.
+The scope reduction updates only its lease handoff/activation
 and activity-owned admission policy; it cannot write canonical position or confer
 physical custody. Forged, stale or out-of-zone evidence fails before mutation.
 Placement never awards semantic arrival, consumption or resource transfer.
@@ -993,17 +1597,45 @@ exact comparison confer authority, not positivity or an inferred default.
 Independent common inspection owns HOT pose; semantic cursor/stage receipts
 cannot install it. Resource effect settlement remains a separate obligation.
 
-For ordinary production, observed departure atomically retains an owner-local
-bounded approach to the unfinished station without changing the original
-semantic topology or awarding work. The shared geometry provider interprets
+For ordinary production and resident transit, observed departure atomically
+retains the exact waiting origin and new spatial revision, without searching,
+changing the original semantic topology or awarding work. The actual producer
+calculates the unfinished station approach through the cooperative planner;
+PLANNING/UNKNOWN_GEOMETRY/SAFETY_LIMIT defer the same obligation, not movement,
+arrival, cancellation or NO_PATH. Its registered recovery preview restores the
+addressed calculation wait. The COLD event carries the selected bounded
+TraversalRejoin; replay validates retained origin/target/revision, current
+geometry, exact execution and physical-custody exclusion without searching or
+ranking routes. A continued retained approach must match exactly; initial
+receipt selection requires cursor0 at the saved origin. The shared
+StationApproachNavigation owns this route-proof protocol, not job semantics.
+The shared geometry provider interprets
 explicit declared facility-station access and physical deltas; moving residents
 are not permanent terrain. If known geometry cannot supply an approach, retain
 the exact departure origin as a visible non-advancing owner obligation, never
 reset work or teleport to the old cursor. COLD checks current execution/body and
 spatial predecessor, excludes physical custody and grants no processing credit
 for returning to a work station. HOT uses the common navigator under the retained
-approach's hard latitude. Service retains the same owner-local station approach
-and exact spatial predecessor; scope reopening preserves actual position even
+approach's hard latitude. Service retains the same waiting-origin observation
+and exact spatial predecessor without searching; its HOT approach uses the
+same cooperative StationApproachNavigation. Admission selects its reagent
+from eligible common warehouses, retaining the actual source slot, declared
+service station and both bounded topology legs. The start reducer verifies
+the selected worker/facility/item/source/initial stage and exact intent shapes,
+then validates both route geometries; it does not rerank any candidate or
+recompile traversal. The registered scan retains its own schedule identity
+while calculation is pending and restores that addressed wait after recovery.
+PLANNING/UNKNOWN/SAFETY cannot block the strategic task or acquire a medic/input.
+Source-port shape comes from the common closed endpoint provider's immutable
+declaredStations; structural hydration does not construct a world or search.
+Declaration is not availability or interaction permission: current access,
+storage filter, custody and geometry are separately checked at admission.
+The shared PedestrianLocalDeparture service exit used by meal navigation also
+uses cooperative planning: only NO_PATH tries another declared exit, while
+pending/unknown/safety propagates to the owning continuation. The accepted
+movement receipt retains the chosen exit path; replay checks geometry without
+searching for a preferred exit. There is no competing direct movement owner.
+Scope reopening preserves actual position even
 before physical unload. Service presentation may drain without completing work,
 and a resource receipt cannot install a pose or restart a retired execution.
 
@@ -1042,8 +1674,227 @@ origin, advancing a spatial revision, crediting work or relocating the actor.
 Repeated refresh uses the retained origin, not each in-flight pose, so it does
 not continually replace the same path. Production, service and plain logistics
 consume this boundary; continued missing knowledge remains a visible hold.
+Production, service and transit HOT hints use the cooperative calculation boundary and
+expose pending status without throwing it into the server turn. Other existing
+families' adoption remains a source obligation, not evidence from these callers.
 Medical pre-effect HOT displacement similarly returns through the same clinical
 final-goal navigator, never an old readiness snapshot.
+
+Equipment issue/return uses one shared exact-transfer contract:
+EquipmentServiceCapabilities dispatches only the complete producer-declared
+lifecycle owner + kind + role-schema tuple. Closed composition registers the
+engineering and assault owner Strategies; shared validation and the native
+station witness never inspect their project/assault state or infer a family.
+The family owns permission and its semantic station, not stock custody or a
+second container adapter. RESOURCE_CONTAINER is mandatory in all four equipment
+role schemas; return's typed target slot must name that same container. The
+shared boundary validates the current owned/filter-permitted active WAREHOUSE,
+exact actor/item preimage and exclusive item/hand transfer. A prepared, running
+or unresolved equipment return contributes its exact target slot to common
+capacity reservations. Its own inspection excludes only its declared slot-claim
+owner; competing same-slot returns remain forbidden. Fungible stock and other
+families' inbound reservations cannot be overwritten by an exact-item return.
+New RUNNING admission
+also requires arrival at its declared service station, the current shared service
+turn and the common container effect fence. Each transfer retains an explicit
+EquipmentServiceRequest: declared service kind, exact owner/actor/container and
+the producer's request tick. Construction, hydration and WAL decoding validate
+the complete nominal declaration before family dispatch; no kind or request time
+is inferred during recovery. Service kinds have their own stable wire tags.
+Engineering's selected visit publishes its existing approach/contact demand;
+atomic defender transfers publish contact demand only while the exact actor
+occupies the access boundary. A remote PREPARED stock commitment without a
+retained journey must not reserve a service turn or starve unrelated work.
+PREPARED is not physical admission; only RUNNING/UNKNOWN retains the started
+transfer's physical-admission evidence. The native candidate selector defers a
+new transfer without its turn rather than bypassing arbitration or throwing from
+the host tick. The physical body must actually occupy that station; ownership
+alone cannot authorize a remote handoff. The adapter uses the common declared
+physical-container provider and shared take/place, including member-local slots
+of composite storage. It never assumes an untagged adjacent chest or invents a
+54-slot canonical container from two declared members.
+
+EquipmentPhysicalAuthority contributes RUNNING/UNKNOWN to the common container
+fence. This hold survives recovery and does not depend on the work owner's
+current stage. The new-effect fence is not re-entered for inspection of that
+same started transfer: neither renewed service permission nor a current business
+assignment can be required to inspect a late receipt. Historical issue/return receipts prove their immutable
+owner, actor, item and declared container/target-slot bindings, not perpetual
+current custody; later pickup, return or destruction does not invalidate them.
+Missing old three-role declarations are unsupported under fresh schema275,
+not backfilled by default-depot inference.
+
+Construction and maintenance now select an actual eligible WAREHOUSE through
+shared storage policy and cooperative navigation, retaining exact actor, item,
+access, operation, request tick and return slot in their assembly event/snapshot.
+One member visits at a time; other exact crew members retain their real positions.
+After receipt, that visitor walks to a declared common waiting surface beyond
+immediate egress, so repeated visits cannot form a stationary ring blocking the
+next member. Replay requires that selected endpoint without searching or ranking.
+Leaving the stock handoff does not erase its receipt or award worksite completion.
+Same-owner HOT successors retarget the existing lease without replacing its
+body, execution generation or physical epoch; PREPARED/draining/scene custody
+remains fenced. PLANNING, unknown geometry and safety limits defer their owning
+schedule; only NO_PATH tries another warehouse. Scan, progress and return roots
+restore addressed planning dependencies on recovery. Worksite admission keeps
+its separate bounded joint crew topology and exact UAE work handoff.
+
+This is source-verified with four-person sequential issue/return at one ordinary
+station, common capacity reservations, snapshot/event roundtrips and replay under
+a throwing planner. Existing defender producers still select a fixed depot
+without owning a selected service journey; their return slot now uses shared
+capacity admission. Equipment pre-effect source departure is registered below;
+late owner-retirement inspection and native source disruption remain connected
+work. No new native body/interaction or player acceptance is
+claimed by these modeled checks.
+
+Medical input uses the retained, selected eligible WAREHOUSE, not a default depot.
+The medical owner contributes its actual source to ContainerPhysicalAuthorityComposition:
+RUNNING/UNKNOWN stock consumption remains fenced even after clinical execution
+retirement. An unresolved presentation boundary also holds a PREPARED source
+when the common scene owner cannot abort it safely. New consumption checks the
+common domain/native container-effect fence before durable admission; inspection
+and late confirmation do not re-enter that admission gate or replay consumption.
+
+Recognized exact-source departure is composed through registered owner Strategies
+in ExactItemDepartureComposition, never concrete job inspection in the common
+physical observation owner. Before an unbegun medical input disappears, the
+declared physical lifecycle stamps/checks its exact retirement account, the
+medical owner blocks care and retires the UAE cohort, and the shared scene
+primitive aborts an unstarted scope or drains a HOT one. Only then is the observed
+stock loss/transfer reduced. A confirmed pre-effect cancellation leaves its bounded
+recovery tombstone with explicit CANCELLED_BEFORE_EFFECT disposition (stable tag8),
+not an inferred meaning of its diagnostic reason and not a permanent intent consuming the owner's admission quota;
+the lifecycle composition alone removes that owner-approved cancelled intent.
+Standalone, stale or duplicated input-loss events cannot bypass this disposition.
+An already-started or unknown effect is not cancelled by a missing-input story:
+the retained source is held for exact physical inspection and a late receipt may
+settle stock without treating the patient, reopening scopes or reviving executions.
+Production supplies its own existing input-loss policy under the same composition;
+the coordinator owns no bakery stage or clinical outcome. Modeled/WAL checks and
+native compilation/selection evidence are not player break/click acceptance.
+
+Equipment's registered exact-source Strategies use that same physical retirement
+account and typed cancellation proof. A PREPARED equipment transfer may cancel
+only while its common binding is PREPARED and the actual container has no begun
+effect or unresolved replica fence; the stock observation follows cancellation
+atomically. Standalone stock loss cannot discard its commitment. RUNNING/UNKNOWN
+retains the exact effect and source for inspection rather than cancelling it.
+The engineering owner retains its visit/crew and subsequently selects a clearance
+successor from the observed position; this is not construction completion or
+permission to teleport. Its current service receipt cannot compact until that
+clearance successor is acknowledged. Transfer correlation spelling includes the
+declared work order, exact actor/item/container/operation, visit request tick and
+current UAE generation, so a later admission of returned stock cannot inherit an
+old receipt or physical intent identity. Nominal owner/kind/roles remain explicit
+and never come from that spelling. Existing bounded historical retention is not
+an obligation to erase every old confirmed receipt immediately. Shared hashing
+only spells already declared facts and changes no work-opportunity identity.
+
+Modeled engineering source-loss/transfer, event/snapshot replay, missing preceding
+cancellation, repeated same-item visit and RUNNING/UNKNOWN negatives are verified.
+Defender departure shares the registered transfer protocol. A resolved assault
+now retains one selected DefenderEquipmentReturnVisit with the complete nominal
+return roles, exact actor/item, warehouse access, target slot, transfer identity
+and declared service request. Selection grants neither execution nor physical
+authority. A separately registered visit event owns admission/retirement, and
+its codec belongs to that same process, not the combat payload owner. Parent
+retention protects the selected visit's task. Snapshot and WAL preserve the
+selection; replay validates exact declarations without search or reranking.
+Only actual arrival at a retained access station can prepare its transfer.
+Ordinary source departure retires an unbegun selected visit before stock mutation;
+RUNNING/UNKNOWN cannot retire without physical inspection. A confirmed receipt
+retains the visit until actual access clearance, but does not claim perpetual
+custody of returned stock. The selected return now has explicit
+SELECTED/APPROACH/SERVICE/CLEARANCE phases. Only the registered visit transition
+may admit a separate EQUIPMENT_SERVICE execution after checking vacant resident
+authority, assignments, meals, movement, scene ownership and body handoff state.
+A resolved combat operation never reacquires its old combat execution. The exact
+visit supplies semantic service/clearance goals to the registered common
+ActorMovement provider; shared geometry, navigation, body checkpoints and access
+coordination execute them. Only actual service arrival admits the atomic transfer.
+An approach contributes a queue demand only while its exact activity and movement
+are current; selected metadata alone reserves no remote service turn.
+
+Outside the service footprint, the activity may retain a safe continuation. Its
+read-only assignment survives the interruption; common resumption publishes a
+new exact execution generation and updates the retained visit atomically without
+changing its item, selected warehouse or semantic goal. Between movement legs a
+registered family capability supplies the actor's actual stationary presentation,
+not an old job anchor. Before-effect source departure retires the exact owner and
+goal with the common as-of COLD body checkpoint; it cannot erase another activity's
+movement. RUNNING/UNKNOWN retains inspection instead. A confirmed transfer starts
+an independent clearance goal, and only actual footprint clearance releases the
+visit and activity. The stable owner review is rescheduled by actual arrival and
+resumption; completion or stale owner absence explicitly cancels its queue entry,
+never returns an empty due transaction. The old issue review likewise terminates
+explicitly after resolution.
+
+Modeled autonomous COLD approach/transfer/clearance, snapshot splits, exact source
+loss during movement, safe continuation generation and actual kernel schedule
+retirement are covered. Physical receipts in those tests are modeled observations,
+not Minecraft evidence. Native HOT/player acceptance and active defender issue
+journeys remain OPEN; this return adoption creates no new combat or hive feature.
+Defender issue/return producers no longer infer
+the main depot: shared exactSources/receivingCandidates select an owned permitted
+WAREHOUSE under its declared filter, current physical fences and exact free-slot
+admission. Return may select a different warehouse when the former source is
+full. Each prepared intent retains its own explicit RESOURCE_CONTAINER and typed
+return slot; its bounded correlation ID includes the declared subjects, chosen
+container and request tick, not an inferred semantic owner. A stock declaration
+does not award service arrival or permission to execute from a remote position.
+Modeled source/return tests cover an unavailable main depot, wrong placement
+tier/filter, a full former source, exact remote-arrival rejection and snapshot
+recovery. The earlier storage-selection fixtures place actors explicitly and are
+not journey evidence; the newer return checks drive the common movement itself.
+Started-transfer inspection is now distinct from
+new admission for every registered equipment tuple. The capability explicitly
+declares its recovery asset and retained owner-commitment Strategy, separate from
+new-issue/return permission and semantic service station. A continuation requires
+the exact retained intent, matching current physical binding/phase, item custody,
+declared actor/container and uncompeted exact slot. Inspection cannot grant a new
+effect, substitute an item or resurrect a resolved assignment. An assault resolving
+after RUNNING no longer rejects its exact issue receipt; its return review remains
+alive while either issue or return is unresolved. Snapshot and modeled terminal
+receipt tests cover both RUNNING and UNKNOWN, forged source slots and duplicate
+confirmation. New PREPARED admission still requires a living actor, owned active
+permitted warehouse and current business authority; RUNNING admission still
+requires real service arrival and shared container fences. Native inspection may
+confirm an already tagged result after the actor has left its old station; an
+unchanged-preimage retry requires physical storage reach and otherwise defers,
+without starving a later runnable transfer. These are source/compile and modeled
+checks, not native restart or graphical acceptance. A generic
+CONFLICTED/ABANDON tombstone from a begun effect cannot pass the before-effect
+compaction API; medical cancellation uses the same typed proof. No new player
+intervention or graphical acceptance is claimed.
+
+Scene participant death likewise consumes an explicit decision from the closed
+SceneBehavior owner, not a clinical branch in the common death coordinator.
+Medical PREPARED assembly aborts its unbegun scope through the shared primitive;
+an already conflicting scope drains and an unknown scope retains inspection.
+The clinical owner blocks care and retires its cohort; the registered death
+follow-up retires only PREPARED consumption through the common proof-bearing
+physical lifecycle. Owner-approved cancelled intent compaction follows retirement
+account validation, retaining its recovery tombstone. RUNNING/UNKNOWN consumption
+survives clinical death for its exact late stock receipt. Survivors retain their
+exact body incarnation/location/fence; aborting semantic care never deletes them.
+Selected death/cancellation events replay without path search or stock discovery.
+
+Route-patrol departure is facts-only: its member retains StationApproachState
+with the actual waiting origin and a new spatial revision, not a route selected
+inside the body-custody reducer. The existing COLD progress producer or registered
+HOT patrol executor cooperatively selects the exact waiting member subset. One
+RoutePatrolSpatialPlanned receipt carries all selected approaches, the formation
+predecessor and exact UAE cohort. Reduction validates the original waiting
+origins, unchanged semantic checkpoints and current known geometry through
+StationApproachNavigation; it never queries or ranks paths. Adopting approaches
+changes neither ActorLocation, inventory, UAE nor inspection cursors. The travel
+column still awards one inspection edge only after every unfinished member reaches
+its retained checkpoint. PLANNING, UNKNOWN_GEOMETRY and SAFETY_LIMIT retain the
+continuation and visible HOT hold; only NO_PATH can terminate as route blockage.
+The COLD root explicitly reconstructs calculation dependencies on recovery.
+Snapshots use the current fresh-world schema, with no absent-spatial-field defaults.
+This source adoption is not new native patrol acceptance.
 
 Process families consume one closed provider-neutral movement/result contract.
 They may own different routes, formations and station semantics, but may not
@@ -1126,14 +1977,72 @@ Surface changes invalidate dependent waiting actions without reconnecting.
 
 An already observed physical change can still have an unresolved canonical
 cause after its cell unloads. For a resource field, a persisted physical
-before/after witness must first install its exact WAL-backed site hold before
-that site's COLD growth or harvest cursor advances. The hold is not a second
-simulation authority: it retains the cause and suspends only the affected
-site. Loaded-world evidence resolves the physical predecessor or successor;
+before/after witness must first install its exact WAL-backed cell hold before
+that cell's COLD growth or work advances. The hold is not a second simulation
+authority: it retains the cause at an explicit (owner-family, owner, cell)
+address. Other cells in the same site remain eligible for growth, work and
+player interaction. Whole-site handoff or epoch retirement may still require
+all its cell obligations to close; that barrier cannot park independent biology.
+Loaded-world evidence resolves the physical predecessor or successor;
 the hold retires only after the corresponding canonical transition and physical
-claim are confirmed. Other sites remain eligible for COLD progress. A scanner
+claim are confirmed. A scanner
 or presentation demand must never be treated as proof that an unobserved
 physical change cannot exist.
+
+External observation is distinct from non-replayable work or resource effects.
+Repeated physical writes version the captured external fact. Before canonical
+acceptance, a later fact may explicitly supersede the old capture; after
+acceptance, finish its historical receipt and retain a separate successor cause.
+The shared mutation protocol owns address exclusion and these sequencing
+decisions, never field, inventory, production or repair policy. Family adapters
+own classification and consequence. Observation never writes blocks, credits
+yield or adopts unknown inventory. Applied/ambiguous work effects cannot be
+cancelled or replaced by recapturing the latest blocks. Durable capture versions,
+cause, cell and local waiting/closure reason must remain inspectable. A stale
+postcondition cannot silently wait forever; unloading retains an explicit
+unloaded obligation, not a timeout unlock. Unknown soil is a local unavailable
+cell, not permission to recreate terrain or freeze every plant.
+
+Field-work admission distinguishes physical `CURRENT` (matching the retained
+physical cell claim) from matching the canonical work predecessor. Accepted
+biology can be ahead of that claim. Before a new crop/hand effect, the work
+adapter must require the exact observed canonical predecessor; otherwise the
+existing field growth projector settles that cell's accepted target first.
+A retained canonical growth projection, including one recovered after restart,
+is not a farmer effect and must finish through its own owner. Projection never
+credits harvest yield or changes a worker's cargo. Foreign blocks and actual
+unaccepted changes still require their existing observation/conflict path.
+
+Naturally demanded scene admission may request the selected cell from that
+same growth owner before retrying its read-only admission gate. The fair
+admission cursor advances even while projection waits, so one lagged cell
+cannot monopolize other workers. This requests one bounded physical step,
+not field-wide catch-up, new crop work or unobserved yield.
+
+A HOT applicant denied the shared service turn must not remain parked in its
+access boundary. The common clearance provider moves it outside through the
+sole goal navigator and the common body controller records actual exit.
+Work phase, carried resources and execution remain owned by the original
+activity. Spatial yield is neither a service effect nor work/meal completion;
+an outside applicant waits until normal arbitration grants access. Every work
+provider must follow this protocol, including a farmer already at a legal
+delivery station, rather than returning early before the access decision.
+
+Each registered service-demand provider also owns wake dependencies for changes
+to its requests, addressing both the old and new exact points. Shipment and
+expedition stage changes, extraction continuations and collective execution
+handoffs must not depend solely on the event subject being a local resident.
+The runnable/parked schedule index is reconstructible acceleration, not a second
+ordering authority: before planning due work, admission reconciles the eligible
+canonical head used at commit. A newly eligible parked predecessor fences later
+work and is re-admitted without changing its ID/deadline or writing a repair
+domain event. Missing derived wakes remain observable; out-of-order, missing
+and duplicate schedule consumption stays prohibited.
+
+Accepted foreign field exclusions with retained witnesses and no pending effect
+are settled cells for board/diagnostic purposes, not perpetual CROPS UPDATING.
+That evidence comparison does not authorize a physical write; HOT admission
+still observes and compares the exact foreign block state.
 
 For an already owned field cell, an ordinary Minecraft block write that can
 remove its crop or turn its support to dirt must durably retain the exact
@@ -1208,6 +2117,13 @@ reused. A generic queue cannot silently treat them as interchangeable:
 | Responsibility | Retained meaning | Completion and supersession |
 | --- | --- | --- |
 | Current-state projection | Desired current revision and exact claim/preconditions for a subject or bounded footprint. | Idempotent observed reconciliation; an obsolete pending projection may be replaced by the current one only if no ownership, unresolved effect or causal constraint is lost. |
+
+Adding a semantic reservation to unchanged live resource bindings must preserve
+existing lot-pinned claim columns at their exact physical addresses. New claims
+allocate remaining compatible stock; lexical claim ordering is never permission
+to invalidate a prepared effect's source preimage. Physical rearrangement is an
+independent observed, owner-fenced transition. A prepared operation whose old
+preimage was already invalidated may not silently select another slot and replay.
 | Physical interaction | One identified transfer/effect with cause, subjects, expected revisions/epochs and actual confirmation boundary. | Confirm once, reject an unbegun stale action, or retain explicit ambiguity; never discard a possibly applied effect as obsolete presentation. |
 | Deferred aftermath | Already justified consequence, event time, footprint, knowledge and realization preconditions. | Realize or reconcile current consequences without replaying the action; coalesce only when all consequential facts and provenance remain available. |
 
@@ -1320,11 +2236,15 @@ not reuse those validation receipts. Read maps, hold proofs and existence indice
 are bounded reconstructible accelerators, not second sources of domain truth.
 
 The canonical and physical append adapters share one bounded ordered I/O lane.
-Canonical BATCHABLE bytes may be staged during an unpublished durability turn;
-closing that turn submits one prefix group, not a confirmation. Until its exact
-disk receipt arrives, the next ordinary canonical/physical executor turn remains
-pending while Minecraft's host continues serving/ticking normally. The operator
-diagnostic reports buffered bytes/records, pending duration and actual flush cost.
+Canonical BATCHABLE bytes may be staged during a bounded cooperative durability
+turn; submitting a prefix group is not a disk confirmation. While one immutable
+prefix is being written, replayable BATCHABLE facts may continue into its ordered
+memory tail. Writing and buffered records share the same total retention/byte
+ceilings; an expired tail or exhausted combined capacity yields admission until
+durable progress. This does not let any critical transaction or physical executor
+borrow a preceding group's receipt. The operator diagnostic reports both prefixes,
+pending duration and actual flush cost; a background write alone is not a clock
+gate when ordinary BATCHABLE admission is still available.
 Required commands, physical effects, snapshots and shutdown join the complete
 preceding prefix before acknowledging their boundary. DURABLE_BEFORE_EFFECT
 never means queued memory, and executor completion order never changes canonical
@@ -1338,6 +2258,22 @@ Full disk recovery is not a flush command and does not adopt a currently queued
 owner tail. Startup/recovery, payload grammar and ruleset semantics are unchanged.
 Implementation, scope of cached owner proofs and evidence are recorded in the
 active ledger; this amendment alone is not a runtime-performance claim.
+
+Ordinary Minecraft host ticks withheld by that receipt remain explicit pending
+time in the running adapter. They are accrued before the persistence gate and
+consumed only inside a subsequently admitted turn. Several consecutive scheduler
+or audit boundaries may be visited in that turn, but never a checkpoint boundary.
+The kernel reports actual action, weight, classification and execution-check use;
+each next interval receives only the remainder of the original allowance.
+The original per-action weight ceiling remains distinct from unspent weight:
+a valid action that no longer fits waits, rather than becoming an invariant failure.
+No interval crosses the causal readiness boundary or classifies future work early.
+The normal action/weight/assessment budget is not multiplied;
+physical execution is observed once, never replayed for each missed host tick.
+Operator advances and pauses do not accrue ordinary time. Pending host time is
+transient delivery debt, not a second durable clock or offline progression:
+recovery starts from the recovered canonical instant. Diagnostics expose the
+remaining debt; sustained overload may retain it but cannot silently discard it.
 
 Distinguish prepared intent, physically observed result, recoverably confirmed
 consequence and ambiguous crash window. A flushed intent establishes authority
@@ -1452,6 +2388,14 @@ audit before independent execution resumes. Thus a missing family-specific
 cleanup cannot manufacture a committed dangling reference, while corruption is
 still never hidden as a no-op.
 
+Startup integrity failure is fatal to world exposure: the Minecraft host must
+abort startup with the original cause before accepting player demand. Keeping
+the host online with no verified canonical runtime is not a safe quarantine:
+the source entity firewall cannot verify saved actors and may reject their
+ordinary chunk restoration. A failed deployment must not connect its pilot;
+startup-green is required before any player enters the retained world. No
+absence-based body recreation or implicit canonical/world repair is authorized.
+
 Expected late input consumes the retained terminal disposition or fencing proof
 and never replays completed work. A potentially applied physical action remains
 subject to section 6 even if its originating job ended. Unknown or contradictory
@@ -1492,6 +2436,103 @@ their meaning; documentation acceptance never promotes runtime evidence.
 
 ## Implementation and evidence activation
 
+### Production stations and fuel — accepted 2026-10-12
+
+R226 extension (2026-10-22): automatic settlement production has an explicit
+institution initiator, not a fictitious resident order or player. The installed
+machine retains its own clock and processing claims; common internal shipments
+load input/fuel and collect output through declared semantic ports. Output is
+not a receiving port. The accepted initial iron reserve is64 ingots; no invented
+consumption or free inputs are introduced. A nearby filtered, higher-priority
+warehouse is a replaceable storage candidate, never the identity of the machine
+or a permanent destination. The graybox smelter uses the shared integration
+adapter, not a simultaneously ticking vanilla furnace. Future external machines
+must implement that same custody/effect boundary.
+
+The production/fuel/specialization order deliberately extends the previously
+unsupported machine capability below. Recipes and fuel values are immutable
+ruleset data, not dispatch inferred from an output or job identifier. A job
+retains its declared recipe identity; the generic ledger accounts exact consumed
+and created quantities, while the recipe owner validates conversion ratios.
+WorkCatalog/statistics remain labour owners; processing progress and remaining
+heat belong to the installed station operation. Ingredient/fuel/product custody
+uses existing resources. Neither a block ticker nor a COLD process may duplicate
+the other one's effect: current physical authority, durable preparation, actual
+observation and recovery fences remain mandatory. A real player-usable machine
+and a supported equivalent COLD provider must consume the same recipe semantics.
+Breaking/replacing equipment accounts drops and fences its exact operation,
+never restores a machine from coordinates alone. Implementation and evidence
+status are in the active ledger; acceptance is not implementation completion.
+
+### Current target-only adoption cut — 2026-10-12
+
+The current user assignment finishes shared-mechanism adoption for farming,
+bakery, nutrition, extraction, internal hauling and commercial caravans only.
+This is not completion of every modeled v3 family. Defender equipment journeys,
+combat, medical and engineering feature expansion remain deferred until their
+own implementation. Preserve existing state, codecs and physical recovery fences;
+do not create an alternative execution path or remove a pending-effect witness
+merely to restrict product scope. A deferred family may not admit an unsupported
+operation: defender issue currently requires actual storage contact and cannot
+reserve distant stock as though an approach journey already existed.
+Its storage eligibility and retained service demand use common reference-container
+availability, not historical `ContainerSurfaceStatus.ACTIVE` as custody authority.
+Canonical COLD storage eligibility does not authorize a HOT physical effect;
+the existing exact contact, service turn and physical lease checks still apply.
+
+Target families use the same execution/body authority, known geometry and HOT
+goal navigator, service coordination, storage policy, resource custody and
+physical transfer protocol. A family-specific adapter supplies semantic goals
+and business predicates; it is not a private pathfinder, stock ledger, body
+controller or service coordinator. Bakery labor remains shared work progress;
+the production station alone owns input-to-output conversion.
+
+Planning selects destinations and routes. Accepted events retain the exact
+execution, revision, origin, endpoint and bounded selected geometry needed by
+their transition. Application and recovery validate that declaration against
+current owned facts without selecting another warehouse or invoking cooperative
+route search. Shared `ResourceStorageSelection.receivesAt` validates one declared
+receiver's owner, filter, endpoint, custody and capacity without ranking others.
+An internal shipment storage replacement changes only its retained receiver;
+it cannot move the body, stock or title, and stale/foreign declarations fail.
+Only terminal `NO_PATH` permits trying another candidate; `PLANNING`,
+`UNKNOWN_GEOMETRY` and `SAFETY_LIMIT` remain typed waits owned by the actual
+planning continuation, never fabricated depletion or absence of work.
+
+Caravan loading declarations retain an `ExpeditionJourneyProof` for the known
+outward and return legs. Initial admission and supply replacement check this
+proof, actual roster/nutrition, capacity, selected lots and exact reservations
+without calculating another trip. Departure retains its own current round-trip
+proof and rechecks actual provisions before authorizing collective movement.
+The proof is accepted geometry for the estimate, not another movement authority:
+the shared group journey and navigator still own travel. Quantity, custody,
+payment, loading confirmation and safe physical access keep their existing
+owners. A declaration or route estimate never substitutes for a physical receipt.
+
+Provision stock is independent of cargo home/source/destination. Every allocation
+retains its selected typed storage endpoint and custody account; ordinary storage
+selection and actor approach policy choose it. Service admission, movement,
+physical preparation/confirmation, closure, disruption and wake dependencies use
+that exact address. Explicit replacement may choose another source after releasing
+old promises atomically; replay never discovers it. Schema300 persists the source
+and rejects older disposable saves rather than inferring it from cargo home.
+
+Navigation scaling schema287 encodes whole-trip geometry as shared exact
+run-length `PedestrianPathProof` (maximum65534 edges), rather than borrowing
+the4096-surface timed movement-leg grammar. Forecast and replay inspect the
+same endpoints, length and legal edges; compression invents no geometry.
+Actual movement still retains only its bounded current timed segment. Provisioned
+participants may assemble/clear their loading point before cargo loading ends;
+their local departure is independent of a pending whole-trip forecast. Current
+provision/route approval remains mandatory before mission departure.
+
+Source schema276 changes shipment-retarget and caravan proof payloads and
+requires a fresh disposable world; no heuristic old-WAL migration is supported.
+The target source/model cut is verified with focused ordinary, negative, codec
+and recovery checks. This does not promote native HOT/player acceptance, declare
+all families complete or update the live R108/schema274 server. Actual build and
+runtime evidence identities are recorded in the canonical continuity ledger.
+
 The original F0.VA activation instruction has been consumed by the retained
 foundation programme. Current assignment comes only from the canonical ledger.
 The 2026-09-18 amendment is adopted through ARC-001 after the current F0.6R3
@@ -1527,6 +2568,72 @@ no systematic switching advantage. Prove domain/codec cases, focused physical
 negative/recovery cases and selected real-client flows separately. M0 canonical,
 M1 endpoint, M2 continuous execution and M3 unbriefed player comprehension stay
 distinct. No numeric speedup or passing test substitutes for the player promise.
+
+## General unit navigation profile (2026-10-13)
+
+ActorLocation retains the producer-declared UnitNavigationProfile: physical
+width/height, permitted step/drop and an explicit set of traversal capabilities.
+No enum, profession, owner, task or identifier may derive this value implicitly.
+Pose/damage/death transitions preserve it. Fresh schema284 persists all values
+and stable capability tags; historical test worlds are rejected, not migrated.
+
+Known geometry owns terrain/obstacles; the profile decorator owns body-envelope
+feasibility. Route keys include the profile and region revisions include the
+neighbouring columns touched by its footprint. Group feasibility uses the
+declared member envelopes/capability intersection, never the guide's body alone.
+Movement and replay must bind the actual actor profile; service selection and
+formation use the same geometry policy before admitting exact goals.
+
+A transit feet cell and a centred service station are distinct facts. A wide
+body may have a clear sub-cell transit pose beside a step even when centering
+there would collide. A transit edge must retain supported endpoint poses and
+a clear bounded sweep. A service/assembly goal must fit the full centred body.
+Only facility-declared service candidates may replace an unsuitable endpoint;
+selection retains the exact container identity, not a newly invented work point.
+
+An observed supported body can occupy one side of a divided cell whose centre
+is blocked. Schema360 retains that exact contact with its nominal physical
+incarnation in ActorLocation and body observation/departure records. It grants
+only an outward first edge from that point, validated against current known
+support, clearance, profile and swept geometry. It cannot join disconnected
+components, permit reentry, grant a centred service arrival or invent another
+support cell. Same-cell pose changes invalidate preparation and observation
+predecessors. A completed COLD edge clears the former contact; unchanged-body
+condition updates preserve it. Native save evidence binds the exact serialized
+coordinates, and reconstruction rechecks the retained point, owner permission,
+loaded geometry and body occupancy before insertion. Missing, foreign, shifted
+or obstructed evidence cannot be replaced by an arbitrary clear side.
+
+Minecraft remains the HOT collision/path actuator and physical arrival witness.
+Common construction/actuation validates declared dimensions against the actual
+body. A mismatch is a traced invariant failure, not guessed classification or
+an invisible freeze. Profiles never grant teleportation, larger arrival latitude,
+unknown terrain, container access, or a transfer/payment receipt.
+
+The common body controller must obtain its durable insertion permit before
+invoking dependent resource/presentation initializers. While disk preparation
+is pending, it may inspect placement but must not open attached-storage custody.
+Otherwise loss of HOT demand can strand PREPARED body and PREPARING inventory
+in a circular fence. Actual insertion/attachment confirmation retain their
+separate owners; cancellation still requires positive unstarted evidence and
+cannot bypass an unknown physical outcome or fabricate a storage observation.
+
+### Cooperative environmental samples (R242)
+
+Native random block/fluid ticks are sampled background opportunities, not retained
+player intent or scheduled domain work. In the managed physical world they yield
+before invocation while canonical snapshot preparation is unpublished. Admitted
+samples use the common nonblocking persistence turn. Minecraft supplies future
+samples; this does not promise unchanged vanilla random-growth cadence under load.
+Explicit player actions, entity interactions and scheduled native ticks keep their
+own ordinary boundary and are not silently queued or discarded by this admission.
+
+Every managed block owner returns before-write admission to the common bridge.
+A pending geology/custody fence is false, not permission to mutate and not an
+invariant failure. Actual physical change follows the durable receipt; a later
+sample rechecks current state. Do not globally reject non-replayable native
+commands merely because a background preparation exists.
+
 
 ### Owned native ground custody during persistent migration
 

@@ -4,6 +4,14 @@ Status: approved product execution plan for
 [`frontier-v3-contract.md`](frontier-v3-contract.md).
 This document owns product sequencing, not agent workflow.
 
+2026-10-09 active user-approved content goal: [finite extraction and internal
+hauling](frontier-v3-trade-logistics-contract.md#finite-extraction-and-internal-hauling--accepted-2026-10-09)
+and amended [trade step4](work-orders/PM-TRADE001-AUTONOMOUS-TRADE-01.md#4-real-second-commodity-and-complementary-graybox).
+Exterior finite quarries at six of twelve settlements, actual mining and separate
+hauling to home depots, existing trade into bounded cobblestone reserves. Real
+construction consumption and tool manufacturing are deferred. Main alone;
+implementation/evidence status belongs to CONTINUITY.md, not document approval.
+
 2026-10-09 accepted and implemented: [complete shared-storage adoption and legacy
 retirement](work-orders/PM-SHARED-STORAGE-20261009.md) inventories all ten v3
 physical ledgers, canonical/native/development storage boundaries and reachable
@@ -19,6 +27,11 @@ finishes the six shared labour mechanisms for agriculture, baking and logistics.
 Public production/distribution supersedes resident wages and paid food; external
 settlement/company trade and exact resource ownership remain. Evidence status is
 in CONTINUITY.md, not implied by this plan.
+
+2026-10-08 accepted management backlog: [priority propagation through work
+dependencies](work-orders/PM-COMMUNITY-LABOUR-20261006.md#backlog-priority-follows-unmet-needs-through-work-dependencies).
+An unmet food reserve must prioritize necessary executable upstream work, not
+only baking. This is recorded follow-up scope, not implemented or a new active assignment.
 
 2026-10-05 accepted next product direction: autonomous trade for independent
 settlements and companies, with bread and stone as first content. The
@@ -835,7 +848,7 @@ remains present because breadth, balance and product comprehension are not done.
 ### Deliverables
 
 - Implement `frontier-v3-human-capabilities.md`: residents, households,
-  age/condition, trainable skills, profession/employment, exclusive current
+  names, age/condition, trainable skills, work authorization, exclusive current
   assignment, exact equipment and work/tactical organization remain separate
   canonical components.
 - Replace the provisional six-value `ResidentRole` bootstrap model through a
@@ -888,7 +901,7 @@ remains present because breadth, balance and product comprehension are not done.
   committed civilian work or model every future equipment/supply role or leader
   replacement.
 - The first pure tactical read model now makes the retained unit legible without
-  adding a second roster: exact assignment, leader identity, profession and
+  adding a second roster: exact assignment, leader identity, capabilities and
   actor-held equipment derive only `CIVILIAN`, `MILITIA`, `ARMED_DEFENDER`,
   `GUARD` or `SQUAD_LEADER`. It owns no equipment mutation.
 - The first owning human-mobilization slice is complete for exact outbound

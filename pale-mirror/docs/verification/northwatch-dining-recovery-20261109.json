@@ -1,0 +1,224 @@
+{
+  "status": "SCOPED_FIX_DEPLOYED_ECONOMY_NOT_SELF_SUSTAINING",
+  "at": "2026-11-09T15:43:56.044935+00:00",
+  "broadGoal": "PAUSED; resume question pending, never complete",
+  "source": {
+    "repository": "/home/rd/proj/pm-f06r3-facility-lane-recovery",
+    "commit": "7bfca84dfe2d0fe97889128bd17e0d0964f70065",
+    "tree": "4f2afe6d37a53322c0007e4910563f8704f37269",
+    "trackedDirty": false,
+    "unrelatedUntracked": [
+      "pale-mirror/.serena/"
+    ]
+  },
+  "pack": {
+    "repository": "/home/rd/proj/minecraft",
+    "commit": "c1ab9f0f42fb9ba2fe905913c29bf187d5363624",
+    "trackedDirty": false,
+    "unrelatedUntracked": [
+      ".f0v-baseline/"
+    ],
+    "sourceChanges": false
+  },
+  "deployment": {
+    "source": "7bfca84dfe2d0fe97889128bd17e0d0964f70065",
+    "tree": "4f2afe6d37a53322c0007e4910563f8704f37269",
+    "sha256": "98e8e8948b9ee2f3a43b4db5e04bf8794c5954baf95114aef7f86b12cc25cb31",
+    "sha512": "919c5968577f6514aaa020fa1e7ebd99d651aaa858e52ce632dd42a642144fca233c4f52e07200095cf9a026d7f75f6899c5f3c85ef3d309db87165857e44c16",
+    "world": "natural-sterile-seed140-20261109-r40",
+    "epoch": 1794238581,
+    "baseline": "/home/rd/far-frontier-server/.far-frontier-installer-cache/generation-baselines/pale_mirror-703adb1e7.jar",
+    "backup": "/home/rd/far-frontier-server/.far-frontier-installer-cache/dining-fix-20261109T153615Z",
+    "configRestored": [
+      "modernfix-mixins.properties"
+    ],
+    "genesisUnchanged": {
+      "frontier-natural-genesis/manifest.bin": "808741c62cec7fd610a08aa40863f1266325b323c068f48a6bfae725f1755981",
+      "frontier-natural-genesis/preparation-source.txt": "9c467739c40b2c8991a922028dad698eabddeca6c23a44d70966f89d7d98898d"
+    }
+  },
+  "mainRuntime": "ACTIVE same original r40 world; private OFF normally saved20:36:02",
+  "rootsAndCorrections": [
+    {
+      "root": "seat courtesy demanded optional 3x3 idle-parking apron",
+      "commit": "c19517fcf",
+      "change": "exact supported free body/goal/service/route geometry instead"
+    },
+    {
+      "root": "meal departure recovery used generic operation fingerprint and late outcome demanded current HOT presentation",
+      "commits": [
+        "6a788fed8",
+        "ccdcd8d08"
+      ],
+      "change": "exact producer native key and retained exact MEAL execution/step/epoch/scope validation; unsettled effects remain fenced"
+    },
+    {
+      "root": "shared chair approaches livelocked arrived diners; imported upper-storey dining floor was not admitted",
+      "commit": "f51033693",
+      "change": "own RESERVED arrival first; explicit DINING/REST bottom-plane floor with real collision/support"
+    },
+    {
+      "root": "yielded PREPARED field scene retained an independently established already-unloaded body",
+      "commit": "cd964818b",
+      "change": "cancel only exact suspended pre-effect preparation; retain cargo/work/body; common body owner independently acknowledges absence"
+    },
+    {
+      "root": "native passage courtesy used permanent public idle-parking admission inside packed restaurant",
+      "commit": "7bfca84df",
+      "change": "bounded transient exact-passage sidestep outside furniture/workstations/service boundaries, occupied goals and actual requested passage; full known route and native reach required"
+    }
+  ],
+  "verification": {
+    "focusedJvmTests": {
+      "passed": 60,
+      "failed": 0,
+      "log": "/tmp/pm-transient-clearance-focused.log",
+      "receipt": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/focused-tests.json"
+    },
+    "finalLazyLookupRefinement": {
+      "passed": 9,
+      "failed": 0,
+      "log": "/tmp/pm-transient-clearance-final-focused.log"
+    },
+    "architectureGuardrails": "PASS incl19 Python architecture checks",
+    "cleanDetachedJarAndPackagedVerification": "PASS /tmp/pm-field-meal-passage-release-build.log",
+    "strictGenerationZipProof": {
+      "reviewedChangedEntries": 19,
+      "path": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/generation-baseline-proof.txt",
+      "generationResourcesBootstrapSchemaCodecDependencies": "identical703a"
+    },
+    "exactSavedStateDiscriminator": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-yield-fix-20261109/current-source-discriminator.txt",
+    "privateNative": {
+      "status": "ok",
+      "runId": "21eaa23a-3c28-4975-990c-a3c4b2b8b585",
+      "scenario": "tools/frontier-v3-test-pilot/scenarios/live-natural-world-field-meal-yield-recovery.json",
+      "scenarioSha256": "4cbcf4be93f65cb47436f5fbd483f5d600579db72814c43cc1274315b25a8789",
+      "actions": 9,
+      "milestones": {
+        "mealTerminalTick": 251360,
+        "firstHarvestedYield": 15,
+        "lastHarvestedYield": 16,
+        "lastHarvestTick": 252415
+      },
+      "manifest": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/private-client.json",
+      "framesReviewed": true
+    },
+    "mainNative": {
+      "status": "ok",
+      "runId": "62ca0741-1f64-4f57-a00d-80da4860e0a9",
+      "carrier": "build/natural-world/live-natural-world-field-meal-main.json",
+      "carrierChangesOnly": [
+        "server.port25565",
+        "pilot.usernamePMTestPilot"
+      ],
+      "actions": 9,
+      "milestones": {
+        "mealTerminalTick": 251507,
+        "firstHarvestedYield": 15,
+        "lastHarvestedYield": 16,
+        "lastHarvestTick": 252485
+      },
+      "manifest": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/main-client.json",
+      "framesReviewed": true
+    },
+    "normalPrivateRestart": {
+      "result": "PASS independent read-only state checks; not a declared automated restart promotion gate",
+      "epoch": 1794238529,
+      "meal": "NOURISHED/NONE",
+      "sameJobHarvestedYield": 18,
+      "requiredSceneInventoryConflicts": [
+        0,
+        0,
+        0
+      ],
+      "receipt": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/private-restart-verify.txt"
+    },
+    "rootMainFinalVerify": "PASS /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/main-final-verify.txt",
+    "rootMainSave": "PASS /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/main-save.txt",
+    "scopeLimit": "facade frames do not establish continuous M2 or human M3; broad milestone/full project green not claimed",
+    "knownPriorTestDebt": "four old ResidentMealProcessTest failures also on703a; prior broad151 Frontier failures not claimed repaired"
+  },
+  "populationObservation": {
+    "samples": 8,
+    "first": {
+      "at": "2026-11-09T15:36:56.542239+00:00",
+      "snapshot": "SNAPSHOT\t249173\t4151867",
+      "sourceSnapshot": "snapshot-00000000000004151867.bin",
+      "sha256": "ab5080cf8a47de95f099ebf28c2c0f7a5d069a9789acc415f49524dbb8cc7083",
+      "homes": [
+        "HOME\tsettlement:1\tresidents=37\tfood=37\tusable=36\tcold=36\treserve=164\tnutrition={HUNGRY=2, NOURISHED=35}\tassignments={FIELD_HARVEST=1, IDLE=36}",
+        "HOME\tsettlement:2\tresidents=23\tfood=0\tusable=0\tcold=0\treserve=113\tnutrition={HUNGRY=4, NOURISHED=19}\tassignments={IDLE=23}"
+      ],
+      "meals": [
+        "MEAL\tresident:1-11\tageTicks=648\tphase=CONSUME\twait=Optional.empty\tpending=false",
+        "MEAL\tresident:1-31\tageTicks=32421\tphase=MOVE\twait=Optional.empty\tpending=false"
+      ],
+      "harvestJobs": [
+        "HARVEST\tjob:site-harvest-cultivation-settlement-1-1-8\tworker=resident:1-31\tproduced=15\tdelivered=0\treturning=false\tnav=Optional.empty\tprogress=ResourceSiteHarvestProgress[totalCropSlots=136, completedCropSlots=15, pendingCropSlotIndex=-1, selectedCropSlotIndex=53, lastCompletedCropSlotIndex=40, work=Optional[WorkProgress[requiredMilliWork=200000, completedMilliWork=171250, evaluatedAtTick=216386, ratePermille=0, activeUntilTick=216386]], acceptance=Optional.empty]"
+      ],
+      "allNorthwatchNourished": false
+    },
+    "last": {
+      "at": "2026-11-09T15:40:16.503409+00:00",
+      "snapshot": "SNAPSHOT\t253173\t4191154",
+      "sourceSnapshot": "snapshot-00000000000004191154.bin",
+      "sha256": "5d8072dd7ebc44713ae2677683cb592253a10ea7bd93934ce0e64d1fdaf84caa",
+      "homes": [
+        "HOME\tsettlement:1\tresidents=37\tfood=33\tusable=33\tcold=33\treserve=171\tnutrition={NOURISHED=37}\tassignments={FIELD_HARVEST=1, IDLE=36}",
+        "HOME\tsettlement:2\tresidents=23\tfood=0\tusable=0\tcold=0\treserve=115\tnutrition={HUNGRY=12, NOURISHED=11}\tassignments={IDLE=23}"
+      ],
+      "meals": [],
+      "harvestJobs": [
+        "HARVEST\tjob:site-harvest-cultivation-settlement-1-1-8\tworker=resident:1-31\tproduced=18\tdelivered=0\treturning=false\tnav=Optional.empty\tprogress=ResourceSiteHarvestProgress[totalCropSlots=136, completedCropSlots=18, pendingCropSlotIndex=-1, selectedCropSlotIndex=-1, lastCompletedCropSlotIndex=43, work=Optional.empty, acceptance=Optional.empty]"
+      ],
+      "allNorthwatchNourished": true
+    },
+    "note": "At tick253173 all37 Northwatch residents NOURISHED. Stonefield12HUNGRY/11NOURISHED, zeroSTARVING, zero bread. HUNGRY and inventory depletion are not concealed by conflict-green summary."
+  },
+  "unresolvedEconomicDependency": {
+    "stateTick": 253173,
+    "nativeMineralDeposits": 0,
+    "nativeExtractionWork": 0,
+    "geologicalDeposits": 0,
+    "bothSettlementCobblestone": 0,
+    "bothSettlementCoal": 0,
+    "stonefieldBread": 0,
+    "stonefieldStoredHoes": "all3 damage130/131; autonomous service reserve exhausted",
+    "maintenanceDeficit": "correctly requests urgent repair/make; executable input missing; EquipmentProductionPlanning.ready empty",
+    "missingIntegration": "natural mineral extraction explicitly not integrated in current r39/r40 cut",
+    "sourceReference": "docs/frontier-v3-natural-world-r39.md:46",
+    "proof": "/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror/build/natural-world/evidence/field-meal-passage-fix-20261109/equipment-recovery-final-proof.txt",
+    "neededNextSlice": "resume paused natural-world objective and connect actual observed mineral/fuel resources to existing extraction, economic and maintenance owners; no invented stock/orders/ore boxes"
+  },
+  "memory": {
+    "samples": 167,
+    "minimumAvailableGiB": 32.73342514038086,
+    "pressureAlerts": 0,
+    "stoppedPids": [
+      2813112
+    ]
+  },
+  "cleanup": {
+    "taskNativeClients": "exited normally after terminal checks",
+    "boundedMainSampler": "finished8samples",
+    "taskMemoryWatcher": "stopped exact ownedPID2813112",
+    "privateServer": "OFF",
+    "mainServer": "ACTIVE",
+    "unrelatedProcesses": "preserved"
+  },
+  "governance": "Owned architecture statements/ledger/report updated; unrelated WIP and preexisting staged architecture2+/1- preserved, no automatic push",
+  "correctionAfterBreadQuestion": {
+    "proof": "IMPL/build/natural-world/evidence/server-check-20261109T2138/bread-origin.txt",
+    "actualProfile": "frontier-v3-natural-world-r40",
+    "recipe": "3wheat→1bread; attended; combustion",
+    "fuelChoices": "coal plus logs/planks of7species; coal not mandatory",
+    "initialBreadPerSettlement": 128,
+    "initialCoal": 0,
+    "remainingBreadLineageAtTick249173": {
+      "northwatchStarter": 37,
+      "northwatchRecipeOutput": 1
+    },
+    "limitation": "remaining quantities are not cumulative lifetime production; initial food hid lack of sustainable replenishment",
+    "diagnosisCorrection": "zero coal is not proof of no fuel; NW15oakplanks remained. Confirmed blocking dependency is cobblestone for hoe maintenance, then grain supply."
+  }
+}

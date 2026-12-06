@@ -375,8 +375,14 @@ There is no indivisible daily phase and no loop over every object each tick.
   checkpoint. Delivery latency never becomes extra requested progress: the
   engine reaches the exact target or rejects an already-crossed, unbounded or
   physically unsafe request visibly.
-- Work budgets may defer execution to a later server tick but may not reorder,
-  merge or discard due actions. Simulation lag is measured and visible.
+- Work budgets may defer execution, but never discard pending actions or merge
+  exact facts. Deterministic due/priority/subject/ID order applies to currently
+  READY actions, not a global FIFO over independent WAITING/CHECKING work.
+  Owner-declared causal dependencies, exact-generation/current-state validation
+  and sequential WAL remain mandatory. Readiness is a reconstructible index;
+  recovery may defer reassessment but never changes confirmed history or grants
+  readiness from a snapshot. Classification and execution have bounded separate
+  allowances. Simulation lag and all four index populations are visible.
 - If a known due action has become obsolete because a prior durable fact changed
   its domain precondition, its planner emits one persisted `Cancelled` effect.
   An unknown action kind or invalid planner state remains fail-closed; neither
@@ -774,6 +780,29 @@ intersecting that object's semantic geometry; this is a readable projection, not
 a second mutable infection state.
 
 ## Physical economy and custody
+
+### Production equipment, fuel and specialization — accepted 2026-10-12
+
+The active scoped order is
+[production stations, coal and specialization](frontier-v3-production-fuel-specialization.md).
+Recipe/material definitions, installed equipment, processing operations, worker
+labour and resource accounting have separate owners. A real player-usable
+station retains ingredient/output custody and its processing/combustion clock;
+fuel remains stock until ignition and then supplies a finite burning interval,
+including idle time. The accepted 2026-10-26 extension replaces indefinite
+prepaid heat credit; temperature/cooling remain separate capabilities. Recipe identity and
+balance are explicit and pinned across recovery. Installed instances do not
+inherit old effects/progress by coordinate. Equipment may later be crafted,
+hauled and installed through the same registration path as genesis; NPC
+construction and arbitrary external-machine compatibility are not promised.
+
+Finite coal pockets and stone share existing extraction/front/hauling owners.
+Byproduct storage is required for clearing rock to access coal. Mining settlements
+have smaller fields; production differences, actual reserves/consumption and
+processing feasibility create grain/bread/fuel demand. Protect local essential
+fuel from export through shared stock policy, not a coal-specific private ledger.
+These are accepted requirements, not a declaration that code or native evidence
+already conforms.
 
 ### Distributed extraction — accepted 2026-10-16
 

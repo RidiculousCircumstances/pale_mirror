@@ -7,6 +7,213 @@ certified by this document. The field worker is the first adoption vertical.
 
 ## Decision
 
+### Block facts, contact permissions and retained journeys (2026-10-15)
+
+Common known geometry separates a solid block volume from permission to stand
+on its top. The same block can be a ceiling below and a floor above. Source
+owners publish bounded immutable facts; `KnownBlockNavigationProjection` derives
+independent support levels, collision volumes, withdrawn contacts and missing
+facts. Extraction supplies its actual retained blocks, not work targets or mining
+recipe eligibility as a substitute for walkability. Facility/storage restrictions
+and explicit task exclusions remain separate contact permissions. A valid
+departure from a retained chest contact does not open it as a remote destination.
+
+Body-profile clearance checks known headroom and swept volumes. Missing current
+facts produce `UNKNOWN_GEOMETRY`, not air or proven disconnection. Regional
+invalidation includes changes between unknown, solid and withdrawn support even
+when their aggregate occupied positions are equal. The current block catalog
+positively admits declared full cubes and known empty shapes; other shapes are
+conservative obstacles with no new floor permission. Arbitrary voxel shapes,
+modded block states and unsurveyed world geometry are not certified by this cut.
+
+Immutable geometry revisions precompute their hash; equality still compares
+complete facts. An unchanged planner view does not rebuild its deferred queues.
+Caravan departure and reprovisioning validate the retained outward/return paths
+against current group geometry before reuse. Invalid evidence requests a new
+plan with the ordinary typed wait; food need is recalculated from current time,
+roster, cargo and actual supplies. Neither reuse nor route readiness authorizes
+departure without sufficient provisions or changes replay into route searching.
+
+Economic trip selection reuses its exact immutable reservation prefixes during
+capacity backtracking. Container capacity projects local physical quantities,
+with bounded caches; reservations do not repack unchanged stock. These are
+derived accelerators, never another stock ledger or consent/payment authority.
+Implementation and source/runtime evidence remain ledger-owned.
+
+### Shared layered pedestrian geometry (2026-10-13)
+
+This cut supersedes the single-surface limitation of the 2026-10-12 cut below.
+The common immutable geometry exposes all independently known support levels
+at X/Z. Its scalar highest-level query is a presentation preference, not route
+authority. Activities provide goals, actor profiles and task permissions; they
+do not choose terrain levels or maintain family-specific geometry/pathfinders.
+
+Natural, road, local and source-site surfaces compose without overwriting a
+different level. Exact removed supports and retained AIR declarations exclude
+obsolete floors; an overlay cannot resurrect them from bootstrap terrain. A
+support, body clearance and swept step clearance are separate facts. An upper
+floor blocks a lower actor only where it actually intersects the actor's body.
+Stacked floors do not create vertical edges: connections require adjacent
+supports and the common profile-bound traversal proof. Directed drops cannot
+become bidirectional components. Unknown endpoint levels remain UNKNOWN_GEOMETRY;
+known removal/obstruction remains NO_PATH.
+
+The sparse chunk index, regional graph, border and directed local portals,
+refinement, receipts/hints, actor reconstruction contact, waiting/egress,
+resource access and group assembly use exact levels. Mining-front preference
+may still select one working surface per column; it is not navigation knowledge.
+Body reconstruction keeps the existing same-column, one-step settling rule;
+layer selection grants no teleportation or body authority.
+The existing bounded adjacent birth-placement capability uses a separate
+projection edge: the historical origin may be obstructed, but the proposed
+contact must be known, profile-fitting and adjacent. Subsequent connections
+require ordinary traversal. It applies only to missing-body admission under
+the existing lease/body authority, never locomotion or relocation of a live actor.
+
+Regional surveying, layered edge construction and local refinement are resumable
+within the existing cooperative turn budget. Limits are explicit: 64 declared
+levels per column, 4,096 clear supports and 32,768 directed edges per region;
+exhaustion returns SAFETY_LIMIT rather than truncation or NO_PATH. The shared
+cache keeps at most 2,048 regions, 524,288 support slots (unfinished builders
+reserve their maximum) and 64 unfinished builders. Existing search/result/route
+ceilings, actor profiles and per-region invalidation remain in force. Dense
+multi-level regions may need more slices; no increased tick budget, new workers,
+chunk forcing, eager world voxel scan or measured CPU/TPS improvement is claimed.
+
+Knowledge remains derived from retained declarations/observations. This is not
+a claim of discovering every floor in arbitrary unexplored Minecraft terrain,
+nor a new persisted world representation. HOT reobserves native geometry using
+the shared navigator; COLD cannot invent missing levels. Deployment and full-pack
+product evidence are recorded separately in CONTINUITY.md.
+
+### Shared geometry, incremental detail and calculation workers (2026-10-14)
+
+Accepted scaling scope is in `performance-operations.md`, directions1–5.
+`PedestrianGeometryRevision.scope` identifies the exact query policy;
+`geometryScope` explicitly identifies compatible regional geometry. Regional
+facts include local passage restrictions/overlays, world epoch and body profile.
+Equal terrain identity alone cannot grant a different task's access. Reuse is
+conservative for providers without an explicit broader geometry identity.
+
+The detail horizon is part of the volatile calculation address and its wake.
+`FOUND` still means the exact requested destination; `SEGMENT_READY` carries a
+bounded connected prefix of a proven itinerary, not arrival or a complete path.
+Full-path admission callers do not accept that prefix. Shipment/group COLD
+movement consumes bounded detail through the existing timed-segment owner and
+preserves formation hints, service access, physical custody and current UAE.
+Local geometric loops in composed hints are erased by shared path composition,
+with work-accounted removals during cooperative calculation.
+
+Regional portals can be retained without refining distant cells. Compatible
+continuations may join a known trunk in an intermediate region and refine only
+their requested horizon. Changed/unknown/incompatible hints fall back to the
+ordinary bounded search; they are not negative reachability proofs. Corridors,
+portal itineraries and their dependency maps have independent retention caps.
+The upper-level graph combines intersecting proven regional chains, with
+component-aware directed arcs and shortcuts spanning at most sixteen regional
+transitions. A new destination pairing can use several retained chains; this
+is not restricted to an exact-destination cache. Worker snapshots freeze the
+available graph between slices; only server acceptance publishes new trunks.
+
+### Economic estimates versus actual trip preparation (R165, 2026-10-15)
+
+Trade compares candidates using `REGIONAL_ESTIMATE`: a connected directed
+regional itinerary and approximate edge count, without refining every region
+into a cell path. `ESTIMATED` is a distinct result carrying no movement cells.
+Its query/cache/wake identity includes the requested detail; it cannot satisfy
+`FOUND`, `SEGMENT_READY`, body-profile admission, arrival or a food reservation.
+Known obstacles and missing geometry retain their normal refusal meanings.
+Intra-region distance is an estimate, not an upper bound or a food guarantee.
+
+Quotes first establish quantities, prices, stock, funds and receiving capacity
+on immutable drafts. Only the selected candidate prepares actual crew, access,
+round-trip provisions and transport. Pending preparation remains pending rather
+than trying every crew/animal/quote as though the first were impossible. A
+definitively infeasible load can backtrack to a smaller dispatchable prefix or
+another offer. No draft reserves canonical goods or assigns canonical actors.
+Planner diagnostics expose detail kind and requested maximum cell horizon.
+
+The existing movement consumer still refines bounded segments (currently up to
+4096 surfaces) and preserves the final goal across continuation. This change
+does not reduce that horizon or replace full provisioning proofs with estimates.
+Regional cache construction can still be expensive on first use; no assertion
+of an empty queue, constant-time estimates or measured server speedup follows.
+
+Whole-trip expedition provisioning remains a complete-route admission consumer:
+it must budget the return journey, not mistake the next movement leg for the
+whole trip. Its exact path proof is run-length encoded by shared
+`PedestrianPathProof`, with up to65534 edges, independently of the4096-surface
+timed-leg bound. Run compression changes neither route length, food need nor
+geometry validation. Initial forecast selection may request full detail; it is
+not a per-tick movement requirement or a promise of zero-cost trip admission.
+Schema287 rejects earlier disposable snapshots/WAL; no old-format decoder is
+retained. Movement receipts and their recovery bounds remain unchanged.
+
+The adapter owns two bounded calculation workers and at most eight outstanding
+slices; no unbounded task queue or caller-runs overload fallback is allowed.
+Each slice receives captured immutable knowledge and a deterministic work cap.
+Different region builders run outside the common cache lock; one same-region
+builder is shared without blocking another search on it. Cached body-volume
+lookups hold their lock only for lookup/publication, not geometry computation.
+
+The server publishes completed slices in submission order, not worker finish
+order. A changed view can replace the request while its slice runs without
+waiting for the search lock; acceptance checks all read-region dependencies
+before exposing the result or retaining its shared itinerary. A changed
+dependency restarts that calculation; an unrelated revision preserves it.
+Workers cannot publish canonical events, assign domain priority, load chunks or
+drive bodies. Volatile readiness may take different host turns; actual chosen
+routes are retained in existing receipts, and replay never reruns workers to
+rediscover them. Shutdown cancels optional work without waiting on geometry.
+
+Presentation demand indexes both an actor's canonical base and every chunk in
+its retained COLD movement/meal segment, then applies the existing exact as-of
+position and distance checks. Advancing time alone does not rebuild those chunk
+memberships. Changed actors/segments replace their footprint; retirement removes
+it. Bounded index overflow uses conservative candidates, never hides residents.
+This does not force-load terrain, replay missed motion or grant physical custody.
+Source/recovery/native evidence and remaining scope are ledger-owned.
+
+### Shared pedestrian quality/throughput cut (2026-10-12)
+
+The five accepted improvements preserve the current adult-pedestrian capability,
+UAE/body authority, service permits, durable route/effect evidence and unknown
+terrain policy. They introduce neither block destruction nor a second navigation
+engine, crowd authority or multi-level terrain representation.
+
+1. A native shortest path rejected by hard scope is not proof of impossibility.
+   The common native provider may search a bounded alternative with that same
+   scope enforced during expansion. An accepted scoped terrain route still
+   passes the common living-body avoidance and physical-path policy. Failure of
+   terrain search alone cannot manufacture evidence against a nearby pedestrian.
+2. Same-direction motion uses retained-path headway. Actual crossing motion may
+   receive a short wait bounded by the existing local retry interval; persistent
+   or opposing blockers continue through native detour and registered courtesy.
+   Waiting neither grants arrival nor resets a no-motion deadline as progress.
+3. HOT may retain derived coordinates/scope and suffix distance for its current
+   native path. Check every in-place node replacement and length change before
+   reuse. Initial/replaced paths require full admission. The immediate next steps
+   and destination still reobserve loaded chunks and fluid; an immutable scope
+   proof is not physical-world currency. Native collision/step semantics and
+   current execution/body permission remain active. Nearby-body queries may be
+   reused only under the same actor pose, path/node and physical turn. These
+   bounded volatile caches have no persistence or COLD authority and retire with
+   their actuator.
+4. Known adult-pedestrian transitions require adjacent clear supports with
+   permitted grade plus upper-body clearance above the lower side of a step.
+   Region components, border portals, retained-hint reuse and accepted-route
+   validation use this same query. A future different body/capability requires an
+   explicit corresponding geometry policy, not a family-specific pathfinder.
+   This is improved single-surface knowledge, not tunnel/bridge/multi-floor support.
+5. The cooperative work account distinguishes regional surveying/component
+   construction, an existing regional cache lookup and local path refinement.
+   Reusing a component must not spend its construction charge again. Per-slice
+   bounds, fair rotation, exact dependencies and all memory/safety ceilings remain
+   enforced. Declared work counts are not measured CPU or whole-server speedup.
+
+Source adoption and focused native checks are recorded in CONTINUITY.md; this
+section does not certify live deployment, M3, congestion-free movement or TPS.
+
 ### Hierarchical known-route planning (2026-10-06, accepted, implementation in progress)
 
 Long-distance goals and local service/field approaches enter one reusable
@@ -190,6 +397,30 @@ abandonment policy, not invented exact evidence. The current actor location and
 progress are retained at hand-off; entering HOT never restarts the job or
 teleports an observed body. A later no-observer admission materializes the
 same actor at its current COLD position.
+
+At physical admission the projected COLD cell remains the preferred birth
+position, not an exclusive occupancy reservation. If another body occupies it,
+the registered movement owner supplies its current known geometry and authorized
+passages; shared placement enumerates connected supports within the existing
+one-cell local collision latitude. The physical provider verifies actual support,
+headroom, living-body occupancy and a connected path back to the retained origin.
+Unknown terrain, physical separation or a fully occupied local zone defer admission.
+Only the common body owner records the selected actual birth; neither admission
+nor formation grants travel progress, semantic arrival, cargo transfer or payment.
+This avoids a COLD-to-HOT circular wait where a missing peer cannot appear on an
+occupied road cell and its already-present teammate correctly waits for that peer.
+Already indexed bodies are never relocated by this admission policy.
+
+Placement proposals are bounded geometry, not a batch of route searches. The
+physical selector checks the retained exact support first; it requests the
+owner's selected access proof only for a physically usable alternative, before
+body insertion. A terminal NO_PATH rejects that proposal, while PLANNING,
+UNKNOWN_GEOMETRY and SAFETY_LIMIT retain a placement wait, not permission to
+insert or skip to an unrelated route. Admission/replay still validates the exact
+selected proof. Ambient purpose selection inspects route-free activity intent;
+only the activity producer prepares an executable meal route. Presentation must
+not enqueue speculative meal-clearance searches or let ordinary planner
+backpressure become a fatal physical-turn error.
 
 Canonical goals are not physical paths. A workstation may be a bounded set of
 legal supports adjacent to an interaction target; exact feet-cell equality is
@@ -416,9 +647,41 @@ capacity changes are not broadcasts to unrelated owners.
 The closed pedestrian-planning command owner requires an exact engine schedule
 binding and can only move that retained continuation's due time. Its original
 registered process still owns every decision, movement receipt and resource
-effect. Already-due, replaced or cancelled continuations need no wake command.
+effect. Replaced or cancelled continuations need no wake command. Already-due
+runnable continuations need none either; an exact due continuation parked on
+calculation still requires an addressed wake, fenced by its engine binding.
 Technical results and subscriptions are rebuildable memory, not WAL history.
 Only ordinary canonical scheduling/owner outcomes remain durable.
+
+### Bounded throughput and eligibility (2026-10-12)
+
+Worker admission, work-permission checks and yield intent inspect nutrition,
+source candidates, authority and retained route evidence; they must not request
+meal paths. The actual selected activity owns food clearance/path preparation.
+Higher-priority work opportunity probes run under the retained-only navigation
+inspection capability: READY, UNAVAILABLE and UNRESOLVED are distinct; missing
+evidence starts no search and acquires no resident, resource or continuation.
+Only a ready higher-priority opportunity fences executable lower-priority work.
+Actual family admission still plans and validates its own selected offer.
+
+The cooperative planner spends the existing shared turn budget across queued
+searches. A short terminal result releases its remaining budget to peers;
+unfinished searches rotate fairly. Active/deferred/result/cache ceilings remain
+unchanged. No background unit or route result may advance canonical time.
+
+An actual process blocked on its declared PLANNING dependencies parks its exact
+retained successor through common scheduled admission, not repeated WAL retries.
+Result/invalidation wakes are coalesced and remain retained under optional
+notification pressure. The original family rechecks current facts on wake.
+Recovery reconstructs this derived dependency index through the registered
+producers; no additional durable route queue or format migration is introduced.
+
+Read-only diagnostics expose active/deferred counts, work/completion counters,
+oldest wait age and a bounded oldest-first list with exact endpoints, phase and
+per-search work. Age uses host planning turns, explicitly not canonical ticks or
+a product timeout. These measurements reveal a long wait instead of declaring
+success, silently converting it to absence, or imposing a false failure deadline.
+This cut does not claim zero latency, native acceptance or measured TPS gains.
 
 Restart reconstructs dependencies once through explicitly registered
 calculation-bearing producers. Owner previews may evaluate their retained review
@@ -458,5 +721,126 @@ ready-deferred waits and admission capacity. Diagnostics never start searches,
 declare arrival or repair the world. A normal explained hold is not itself proof
 of a hang; correlate repeated observations with the existing progress obligation.
 
+### Mixed-provider formation and pedestrian following
+
+Formation consumes current positions as of one decision instant: observed HOT
+feet under the exact running body epoch and projected timed COLD positions.
+A retained HOT canonical checkpoint is historical, not a current remote peer.
+Missing physical observation is explicitly `POSITION_UNAVAILABLE`; no guessed
+position may start a background leg or manufacture arrival.
+
+The registered movement provider declares its position dependencies. The common
+native adapter supplies their bounded read-only observations; it does not inspect
+shipment stages or discover rosters. An accepted mixed-provider COLD route start
+retains the exact HOT witness, departure instant and route receipt in one event.
+Replay validates that witness and receipt without native reads or another path
+search. No per-frame pose history or periodic HOT-position WAL stream is added;
+ordinary pure COLD legs retain their existing scheduler and sparse route clock.
+
+Formation ordering and catch-up use one cumulative 3-D along-route progress
+metric, including corners and U bends. Spatial separation can enforce the hard
+envelope but cannot reverse the ahead/behind ordering using straight-line distance
+to the destination. Exact adjusted-progress ties use declared formation slot order.
+
+The common HOT pedestrian layer keeps moving same-direction neighbours out of
+the static obstacle graph and regulates local headway on the retained native
+path. Stationary/crossing occupants remain physical avoidance/yield candidates;
+terrain, task scope and service-access authority are unchanged. Intentional zero
+headway pace pauses the local no-motion deadline; released waiting time is not
+retroactively a path stall or evidence of actual body progress.
+
+Group diagnostics expose the exact latched current-goal HOT permission,
+`decisionSource`, position availability, exact peer and measured progress/spatial
+gaps with the actually applied hysteresis limit. Missing HOT decisions are not
+replaced with a hypothetical fresh allow. Timed COLD and calculated observations
+are explicitly labelled. Requested pace is not measured velocity; native traffic
+and path holds retain a separate explanation.
+
 Focused source/kernel/restart verification is not a live TPS, full-trip,
 player/HUMAN or M3 acceptance claim.
+
+## R162 — native collision facts and fractional contacts
+
+One platform adapter translates Minecraft collision shapes into immutable local
+boxes plus complete block-state identity and a separate safe-medium verdict.
+The navigation process owns retained observations and reusable state definitions;
+work families contribute current block facts through the geometry capability.
+They do not maintain lists of stair/slab exceptions or select native collision
+rules. Definitions resolve known COLD blocks without loading their chunks.
+Observed samples cannot override a changed canonical source block. Physical
+delta restrictions remain separate and cannot be opened by a collision sample.
+
+SurfaceAnchor continues to identify the semantic support block. NavigationContact
+is a derived fractional feet pose; actor identity, body custody and movement
+authority remain unchanged. The common profile evaluator checks actual body
+width/height and continuous swept boxes, including overhead/protruding shapes.
+The strategic graph retains one connected contact component per support; it may
+conservatively reject a narrow sub-cell passage, but cannot jump between disjoint
+ledges. Route serialization validates bounded adjacency, not integer feet height;
+current profiled geometry still supplies actual permission to traverse.
+
+Native observation reads only loaded chunks. Changed knowledge is invalidated
+before a physical write and refreshed in bounded batches, preserving uncertainty
+across crash/recovery. Geometry maps structurally share unchanged regions and
+regional route revisions account for shape/state changes even when a coarse
+occupied-block set is unchanged. Durable schema288 requires a fresh test world.
+If the durable fence cannot be admitted, the write is refused with a diagnostic.
+Native destruction preflights this same fence before vanilla creates item drops;
+rejecting only its later setBlock would duplicate resources. This is geometry
+admission, not a replacement for resource/field owners' mutation witnesses.
+
+Retention is explicitly bounded (262144 observation cells, 4096 definitions;
+512 entries per durable event, at most125 pending samples per observation turn).
+These are safety ceilings, not an unlimited exploration claim. There is no silent
+eviction of unknown fences or source provenance. Reaching a ceiling requires an
+explicit retention-policy extension, not treating forgotten terrain as air.
+
+Supported inputs are bounded, state-resolved voxel collision boxes. Dynamic or
+entity/equipment-dependent shapes, block-entity queries, missing dependencies,
+and shapes beyond the supported envelope return UNKNOWN, never an empty shape.
+Position-offset shapes are observed at their actual coordinate, not published
+as position-independent definitions. Doors are not automatically opened; fluid
+travel, climbing and digging require explicit future movement capabilities.
+This is a reusable geometry boundary, not a claim of complete compatibility with
+every third-party block or an exhaustive sub-voxel motion planner.
+
+R164 observation correction: unavailable chunks produce no sample, not an
+UNKNOWN observation that overwrites retained COLD facts. Bounded pending requests
+rotate so unavailable neighbours cannot monopolize observation; actual pre-write
+unknown fences remain durable. Self-state block writes fence their changed cell
+only; the route revision owner expands its affected collision halo. Regional
+comparison invalidates only genuinely changed positions, not every recorded
+position sharing a changed chunk. Adapter definitions are revalidated once per
+runtime, including previously unsupported definitions. Native support hints are
+validated against actual collision contact; unchanged-pose contact may bridge
+unavailable unloading terrain, never moved bodies or changed loaded terrain.
+These rules do not heuristically repair an already corrupted saved actor pose.
+
+R162 implementation and affected verification completed on2026-10-15 (uncommitted
+source over605aa739). Final native local-navigation41/41, focused Frontier33/33,
+NeoForge JVM735/735, guardrails and packaged build passed. Full native373/373
+passed before the final preflight refinement; its affected boundary was rechecked
+by the final slice. Actual mining/haul/closure and file-backed recovery also passed.
+Native shape/local movement checks do not establish live full-world performance
+or player/product acceptance. Live R161 was not updated.
+
+The aggregate Java check is not green:1574 tests yielded21 failures; two new
+test-contract omissions were repaired and reverified, while19 remaining failures
+reproduce on unchanged baseline605aa739. Exact classes and baseline receipts are
+in CONTINUITY.md and implementation build/r162-full-check-results. They remain
+explicit existing verification debt, not waived checks or silently accepted bugs.
+
+## Transit and terminal arrival (R237)
+
+A route hint is an advisory pass-through target, not a work station. The native
+provider may hand off near the accepted path endpoint to its next bounded hint
+without publishing a domain arrival. The successor is searched from the actual
+body and must pass the same scope, profile, collision and observed-terrain checks.
+Exact supported/centred arrival remains mandatory at the retained semantic goal.
+
+The shared pedestrian headway calculation supplies the full-pace body clearance
+used by both formation spacing and native following. Group policy still owns its
+minimum spacing, pace and stretch. Temporary co-flow intent is read from a live
+accepted native path; a parked body has no such permission. Terrain and physical
+collision remain authoritative. No special donkey actuator or caravan-only path
+provider is introduced.

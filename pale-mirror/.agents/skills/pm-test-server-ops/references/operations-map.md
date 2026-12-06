@@ -52,6 +52,13 @@ systemd-run --user --unit=far-frontier-v3-live --collect \
   /home/rd/far-frontier-server/scripts/run-server-java22.sh
 ```
 
+A genuinely fresh world has no checkpoint pointer. The start hook requires an
+empty `ops.json` and `whitelist.json` plus enforced whitelist before this initial
+bootstrap. Preserve prior access settings, wait for **fresh** registration/ready
+evidence, stop natively to capture the initial joint point, restore prior player
+access, then start through the normal hook. An old `Done` in `latest.log` is not
+bootstrap readiness; bind the log/journal to this start attempt.
+
 For an active native server, request Minecraft `stop` through authenticated RCON
 and wait for the native saved-dimensions message and JVM/port exit before clearing
 the transient unit. A wrapper-only systemd stop did not produce native save

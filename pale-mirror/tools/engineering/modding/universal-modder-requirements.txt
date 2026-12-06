@@ -1,0 +1,6 @@
+# Install in the dedicated venv, not the system Python.
+# universal-modder itself: editable pinned checkout at 23902ef42e8ea9b077bfbbf6911eb8ea0348e55a.
+numpy==2.5.4
+pillow==12.3.0
+pyyaml==6.0.3
+imageio-ffmpeg==0.6.0

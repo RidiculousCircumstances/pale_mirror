@@ -14,6 +14,26 @@ acceptance record does not prove this amendment or close the live incident.
 
 ## One owner per fact
 
+### Stable container placement — accepted 2026-10-12
+
+Physical container slots are addresses, not resource identities. Closing HOT
+custody must retain the last confirmed sparse placement before retiring its
+epoch-fenced bindings. `ContainerRecord` retains bounded `FungibleContainerLayout`
+preferences; `FungibleResourceLedger` remains the sole stock/ownership authority.
+These preferences never credit items, retain expired physical authority or
+authorize overwriting player changes. Current stock reconciles against retained
+positions; unchanged resources keep their slots, new arrivals may fill compatible
+stacks or empty unreserved slots. Stations retain their explicit recipe ports.
+One domain image serves fingerprints and the Minecraft writer; the adapter may
+not implement a second packing algorithm. Placement survives canonical recovery;
+schema278 adoption requires a fresh disposable world, not heuristic migration.
+
+Cargo provenance is assessed for the exact requested account, physical slot and
+lot quantities. Consumption in an independent food account cannot invalidate
+unchanged work cargo. Confirmed physical consumption refreshes the body's carried
+inventory receipt after the canonical transaction. Actual cargo mismatch still
+fails closed; kind/count alone is not provenance.
+
 ### Portable resources across activity changes — accepted 2026-10-02
 
 Personal resource custody is independent of the current activity. A resident may
@@ -46,6 +66,14 @@ Responsibilities:
 - Passive cargo presentation preserves an exact canonical account across body
   ownership changes. Returning to a work scene rebinds a witnessed retained stack,
   rather than issuing a replacement because a different activity ran.
+- The common body-admission owner prepares all passive carried-resource slots
+  on a genuinely new, still-private body after the activity's projection and
+  before physical insertion. Scene and ambient callers cannot opt out. An
+  already prepared slot must exactly match its declared account; conflicting
+  items are rejected, never overwritten. This is not permission to repair an
+  existing live body or duplicate a physically bound account. Scope release
+  validates the full carried inventory before committing its closure receipt;
+  its post-commit witness is only a defensive confirmation.
 
 Physical pocket addresses retain actor ID, deterministic body ID and bounded
 slot index, with explicit persistence tag 5. Hand addresses also name the exact
@@ -327,6 +355,16 @@ invalid completion or quarantining the world. A reservation survives COLD/HOT
 and restart with its owning job; it is released only by that job's exact
 delivery, successor reservation or terminal disposition.
 
+R198: the retained destination is a prospective claim, not permission to keep a
+player's slot empty. Recognized player edits may consume its backing without
+violating canonical state. The common capacity view counts only claims backed
+by current slot availability and total container capacity; structural owner
+exclusivity remains mandatory. The work owner reselects at a safe checkpoint,
+including another slot in the same container, or waits without losing cargo.
+HOT admission must leave that checkpoint available and an existing HOT scope
+must yield safely rather than hold the displaced destination forever. Already
+prepared physical effects retain their independent custody/witness fences.
+
 The field's block-projection claim and an already-accounted COLD harvest lot
 have different owners. A farmer's exact actor account, job, scene/hand witness
 and depot effect fence govern the lot when that worker first becomes HOT; the
@@ -354,6 +392,18 @@ confirmation, a new bounded lot owned by the settlement enters the same
 ledger. Taking bread out ends PM accounting for those units; later return is
 a new contribution, not proof that a historic stack survived. Theft mechanics
 and per-item player tracking are outside this cut.
+
+An economic reservation is not an exclusive physical lock against the player.
+For merchandise, bakery input and expedition provisions, an ordinary witnessed
+source withdrawal delegates disposition to the same owning domain capability
+used by physical stock loss: revise/cancel the affected promise, release its
+financial holds where applicable and wake the affected work. It neither awards
+delivery nor charges a buyer for goods that disappeared. Pre-effect permission
+is scoped to the selected resource and quantity; unrelated claims in that same
+container cannot forbid it. Only a genuinely pending non-replayable physical
+transaction or an unsupported/ambiguous mutation retains a local effect fence,
+not a standing economic reservation. Container, composite-container and ground
+stock exits use this common source-loss accounting boundary.
 
 The adapter must preserve the familiar chest presentation but mediate all
 supported click, drag, shift-click and creative transactions that mutate a

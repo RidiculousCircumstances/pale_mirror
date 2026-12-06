@@ -49,8 +49,14 @@ construction feature. Fresh test world; no legacy-world migration.
 
 ## Initial tuning and operating limits
 
-Ruleset owns two complete simulation days of persistent export evidence before
-expansion, a 10-percent area deadband (minimum one cell), and at most64 newly
+Ruleset owns two complete simulation days of rolling funded export evidence before
+new land expansion. Existing developed soil may serve current funded demand;
+ordinary sowing and production do not wait for the land-development gate. The
+bounded history keeps32 time buckets plus the current boundary bucket; missing
+buckets contribute zero quantity, repeated reviews replace rather than add, and
+old low prices age out. A short partial fill reduces the estimate without
+erasing the whole window. Current funded consent is still required.
+Ruleset also owns a 10-percent area deadband (minimum one cell), and at most64 newly
 ordered sowing cells per decision, counting outstanding preparation. Domestic
 food-risk reconsideration bypasses export persistence delay. Search within64
 blocks of the farm, at most4fields/1024cells per settlement; these graybox limits
@@ -100,6 +106,11 @@ economic equilibrium.
   and a separately versioned `FieldSowingPlan`. A declaration never grants a
   prepared field or a crop. Pending physical operations retain exact authority
   across a plan change; subsequent work checks the new permission.
+  Suspending an already running labour interval is distinct from admitting a
+  new operation. A sowing withdrawal or blocked cell cannot forbid settlement
+  of the exact retained clock. ResourceSiteHarvestWorkSuspended retains the
+  exact job/worker/cell/epoch/predecessor and lease/schedule binding, writes no
+  crop and grants no new work. The next selection uses current eligibility.
 - Existing field workers execute independently timed `TILL`, `SOW`, `HARVEST`
   through shared work, navigation, custody and UAE. Multiple fields have distinct
   strategic slots but share the settlement workforce. Unavailable sites do not

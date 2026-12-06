@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Deliberately pinned, local knowledge. No automatic kb sync, upload or paid API.
+um_root=/home/rd/.local/share/pale-mirror-tools/universal-modder-23902ef
+um_venv=/home/rd/.local/share/pale-mirror-tools/universal-modder-23902ef-venv
+case "${1:-}:${2:-}" in
+  kb:search|kb:show|publish:check|sprite:*|video:*|--help:|kb:--help|publish:--help) ;;
+  *) echo 'pm-um exposes kb search/show, publish check, sprite and video only. See modding-assistance.md.' >&2; exit 2 ;;
+esac
+if [[ ! -x "$um_venv/bin/python" || ! -f "$um_root/knowledge/TEMPLATE.md" ]]; then
+  echo 'Pinned Universal Modder installation missing; see modding-assistance.md.' >&2
+  exit 1
+fi
+export UM_KB="$um_root/knowledge"
+export UM_KB_BRANCH=23902ef42e8ea9b077bfbbf6911eb8ea0348e55a
+export UM_HOME=/home/rd/.local/state/pale-mirror-tools/universal-modder
+export PATH="$um_venv/bin:$PATH"
+exec "$um_venv/bin/python" -m um "$@"

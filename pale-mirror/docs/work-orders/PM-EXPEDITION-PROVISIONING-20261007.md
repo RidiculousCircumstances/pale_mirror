@@ -48,6 +48,15 @@ resource receipts and actor/animal incarnations remain authoritative. An animal
 reservation is not a load receipt. An estimate is not consumed nutrition.
 Projection is not an item transfer. Delivery is not payment by proximity.
 
+An admitted successor animal body must initialize its attached resource image
+through the reference-container owner before it becomes observable. The body
+controller grants only exact private-body creation; the resource owner retains
+its durable before-write fence. Ordinary observation after admission confirms
+the actual slots and provenance. A released old attachment is not a license to
+adopt an untagged live chest or erase foreign contents. Loading, unloading and
+replenishment all reconsider on completion of asynchronous endpoint planning;
+they cannot depend solely on a long periodic retry.
+
 Reusable domain policies live behind explicit inventory, food-source, transport
 and mission contracts. Group navigation consumes those declarations, not trade
 job internals. Balance parameters belong to the persisted ruleset. Extend the
@@ -76,3 +85,20 @@ missing evidence honestly; a library-only policy is not delivered functionality.
 Build/package verification precedes an authorized fresh test-world deployment.
 No new push authority. Record meaningful results and next unresolved seam in
 the sole canonical ledger, not another task log.
+
+## Completion receipt — 2026-10-07
+
+All nine implementation obligations are connected through the existing owners.
+Focused registered walking/animal trips, shared personal replenishment, finite
+paid foreign purchase, casualty dispositions and recovery passed. Native18
+completed the checked-in restart story (28 actions): actual mixed load and pack
+motion, retained identity, consumption without a home detour, independently
+accepted16 goods, return and release of the exact animal/budget. Eight units of
+unconsumed provisions remained in the same attached account. Source/codec and
+packaged-artifact identities are in CONTINUITY.md; the main server is unchanged.
+
+Functional verification is not human/visual release: the terminal camera frame
+is sky-only despite the passing client entity oracle. Departure imagery shows
+the real pack, not a polished formation review. Preserve the accepted semantic
+receipt; do not manufacture visual acceptance or repeat the full trip merely
+for a photograph. Commit, push and main-server installation were not performed.

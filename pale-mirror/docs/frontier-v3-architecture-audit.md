@@ -2,6 +2,342 @@
 
 Status: accepted defect register and remediation input.
 
+## Active v3 storage/service adoption audit — 2026-10-16 (R169)
+
+Status: **R169-01–07 CLOSED in implementation; deployed to a fresh world, not player-accepted.**
+Delivery2026-10-16: commit `5fdbac7a`, clean detached release build PASS2m46s,
+740/740NeoForge tests pass. World `frontier-v3-storage-r169-20261016`,
+servicePID2783883; fresh-world preflight/post-start verification PASS.
+Startup diagnostics:12settlements,366residents, statusok, no ready lag or
+navigation backlog atinstant1414. Prior R168 world preserved, no state migrated.
+No graphical/client acceptance claimed. Historical implementation evidence follows.
+
+User requested
+inspection of active v3 for remaining old bindings following the Redwillow
+food-access incident. Audited source: `26bd7b041449bf7d634eb7b5dc7ad6f653a9812f`,
+implementation `/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror`.
+The original audit changed no product code or live state. The subsequent explicit
+goal authorizes complete remediation of R169-01–07; implementation below is WIP
+over that baseline, not a statement about the deployed R168 server (stopped by
+the meal quarantine below at10:55:31 on2026-10-16).
+
+### R169 implementation record
+
+- R169-01/02: `ServiceBoundaryComposition` is the common operational footprint
+  owner. Retired containers retain exact declarations for disposition, but are
+  absent from the operational view, cached turnover index and ambient occupancy
+  predicate. HOT courtesy and idle clearance consume that view, including foreign
+  and replacement warehouses. Actual occupied boundaries outrank other points'
+  waiting/egress aprons; equal semantic overlaps retain deterministic identity
+  ordering. Entrance protection into another active point is not disabled.
+- R169-03/04: placement resolves the point at the retained actual support,
+  not the resident's home. Exact-first supported-body placement, bounded connected
+  alternatives and selected-route proof survive recovery. Shared ingress/egress
+  observation and wakes cover both sides of a crossing. Obsolete depot-only
+  placement/occupancy enumeration methods were removed, not left as a second path.
+- R169-05: harvest opportunity admission and actual job planning share
+  `ResourceStorageSelection.newStackCandidates`; the original chest no longer
+  blocks work when another eligible warehouse has capacity and a stack address.
+- R169-06: `GoodsParticipant` and counterparties retain legal home, not endpoint.
+  `GoodsParticipantStorage` adapts common storage rules to aggregate stock,
+  protection, supply advice, timed incoming goods, spot purchases and wakeups.
+  Quotes expose alternative exact warehouses without multiplying shared intent.
+  Logistics compares bounded endpoint-pair alternatives; every admitted manifest
+  retains one exact pair. Existing title/custody/funds and explicit disposition
+  owners are reused. Schema289 intentionally rejects incompatible test worlds.
+- R169-07: harvest admission reports selected storage/selection refusal;
+  bakery diagnostics and physical wait trace use retained current source,
+  receiver or production point. Market diagnostics distinguish legal home,
+  warehouse scope and actual contract endpoints. Resident bootstrap-only counters
+  are explicitly named `bootstrapDepotBread*`; actual meal source is separately
+  identified. Pilot assertions were updated to those explicit JSON fields.
+
+The connected replacement-warehouse scenario also exposed a real formation
+deadlock after successful unloading. Both separated members compared a proposed
+COLD step against the other's current pose and each became the hypothetical
+leader. `GroupTravelCohesion` now chooses yielding priority from one current
+position image; proposed progress remains bounded. This is common group policy,
+not a warehouse/animal exception, a teleport or a larger stretch allowance.
+Both a decreasing-distance-only correction and current-rank arbitration alone
+were insufficient. An off-route member could choose an independent shortest
+path to the final station, and nearest-route projection jumped across a bend
+by18.414 blocks for a single physical edge. `KnownRouteJoining` now uses the
+common geometry/pathfinder to join the shared itinerary first; hypothetical
+forward progress cannot exceed physical displacement. Saved-state movement
+isolation reached both exact return stations (`build/r169-return-join.log`);
+full kernel/trade checks also passed, including foot/donkey roundtrip and recovery. No world rewrite,
+teleport, enlarged stretch limit or warehouse-specific route was introduced.
+
+### R169 connected live incident — meal re-entry / HOT→COLD shutdown
+
+R168 stopped at10:55:31, instant757814. Resident3-32 retained an unconsumed
+portion, phaseCONSUME, no pending physical effect and actual body135,65,-326
+inside container:3-depot service access. HOT refused consumption but its navigator
+only moved MOVE/CLEAR_ACCESS phases. After native departure, the COLD planner
+proposed consumption unconditionally and its reducer rejected the body.
+Snapshot plus exact WAL replay with deployed classes reproduces the exception:
+`build/r169-crash-read.log`. The earlier physical cause of re-entry is not retained
+in this bounded snapshot tail; do not claim a specific push/player action.
+
+Correction: meal-owned `ResidentMealClearanceRequired` validates exact current
+execution/body and returns an unbegun consumption to CLEAR_ACCESS, retaining
+portion/claim/custody. Both HOT and COLD produce the same transition. A pending
+physical consumption cannot be discarded; shared HOT exit navigation can restore
+clearance while retaining that fence. Hand materialization/release checks exact
+custody independently from eating-position eligibility; preparation/consumption
+still validate their own interaction conditions. No global quarantine suppression
+or repeat take. `build/r169-crash-final.log`: focused meal/portable/re-entry,
+recovery, stale-body/pending-fence negative checks, architecture, guardrails and
+NeoForge navigation test PASS. No live redeployment yet.
+
+Verification so far: new replacement/foreign-visitor placement, stale-footprint
+invalidation, harvest admission, multi-storage stock/quotes and codec tests pass.
+`build/r169-final-focused.log` ran76 tests with the pre-final formation correction:
+75PASS, animal return FAIL. `build/r169-native-package.log`:41/41 native local
+navigation tests,740/740 NeoForge tests, build/check/package PASS; native adapter
+was unchanged by that COLD arbitration correction. Subsequent
+`build/r169-return-final.log` still had25/26PASS (animal return failed); it is
+superseded by the connected joining verification `build/r169-connected-final.log`.
+The meal incident adds native adapter changes, so the earlier740/41 results are
+not evidence for that new physical re-entry path. Final results:
+`build/r169-connected-final.log`28/28PASS;
+`build/r169-final-artifact.log`3/3focused domain +740/740NeoForge,
+build/check/package PASS2m45s; after the final first-join checkpoint restriction,
+`build/r169-complete.log`7/7focused domain, guardrails and rebuilt packaged JAR PASS.
+No additional live client run was performed; domain handoff/re-entry/recovery and
+native compilation/unit checks must not be described as player acceptance.
+
+One unrelated harvest obstruction assertion (body-free cold continuation,
+`ResourceSiteHarvestProcessTest`, former line593) also fails on clean baseline
+26bd7b04. Evidence: detached R168 `build/r169-baseline-harvest.log`. It is recorded
+as pre-existing, not counted as a new R169 defect or silently called a pass.
+No live deployment, graphical/player acceptance or historical-world migration
+is claimed by this implementation record.
+
+Scope: active nutrition, service access/clearance, HOT admission/occupancy,
+harvest admission/delivery, bakery resource selection, mining storage/local
+hauling, goods trade/supply planning and their diagnostics. Searches covered
+both Frontier and NeoForge main source; callers and early dispatch branches
+were inspected rather than treating every string `depot` as a defect.
+This is not certification of every v3 feature, disabled hive/combat behavior,
+all historical codecs or all possible runtime failures.
+
+Evidence retained under implementation `build/`:
+`r169-depot-references.txt` (107 direct matches, NOT 107 defects),
+`r169-movement-writers.txt`, `r169-red-block-live.jsonl`,
+`r169-blockers-live.jsonl`, `r169-courtesy-cause.log`,
+`r169-storage-audit.log`. The two `R169*Read.java` probes only decode saved
+snapshots and evaluate read-only queries; they never edit/replay the live world.
+
+The following paragraphs preserve the **original baseline findings**, not the
+current implementation. Their corrections are recorded above; all seven are
+closed at source/automated-verification level, with deployment explicitly pending.
+
+### R169-01 — P1, active HOT clearance still enumerates bootstrap depots
+
+`FrontierV3PedestrianCourtesy.pursueClearance` obtains every point through
+`SettlementServiceAccessPoints.forSettlement` (adapter line149), while
+`FrontierV3ServicePointClearance.pursue` uses that same depot-only list for the
+resident's home settlement (lines23–30). The latter returns without acting
+when the actual support is not temporary in that list. Both are reached from
+active pedestrian/ambient execution. Neither uses the general current service
+point providers already consumed by meals and canonical service exits.
+
+Runtime/snapshot evidence: Leon `resident:4-13`, PRESENCE generation126, supports
+`(376,64,-326)` at the replacement storage. His spatial-yield checkpoint is
+READY and exact actuation validates. New storage boundary contains376; old
+depot boundary begins at375. The only known first departure step is376→375.
+`ServiceAccessBoundary.allowsWaitingRoute` rejects it as outside→inside the
+old boundary. The selector returns empty, silently; five bread claims remain
+behind five blocked MOVE meals. Removing only that legacy-zone predicate in
+a read-only comparison finds a route while retaining geometry/actor claims.
+This is not evidence that the physical route was executed successfully.
+
+Required correction: common declared service geometry for all HOT clearance
+consumers; actual location, not residence or bootstrap depot, selects access
+context. Model authorized departure across overlapping service footprints;
+do not globally disable entrance protection, teleport or loosen custody.
+Expose an empty/denied clearance outcome with the responsible point/reason.
+
+### R169-02 — P1, retired storage remains an active service boundary
+
+`DepotServiceBoundaries.declarations/version` depend only on bootstrap.
+`ExtractionServiceBoundaries.declarations/version` depend only on deposits.
+`StorageServiceBoundaries.declarations` enumerates RESOURCE_STORAGE records
+without filtering retired surfaces; its version is containers, not surfaces.
+Destroyed containers retain records for identity/accounting, so record presence
+is not current service availability. `ProductionServiceBoundaries` already
+filters RETIRED surfaces, demonstrating inconsistent lifecycle policies.
+
+Confirmed live snapshot714142: `container:4-depot` is RETIRED but still returned
+as a SETTLEMENT_DEPOT declaration. Canonical `ResidentServiceTurnover.select`
+uses all `ServiceBoundaryComposition.geometries`, so changing only the HOT
+callers in R169-01 to this list would retain the obsolete exclusion.
+`turnoverIndex` also resolves overlapping footprints using sorted-first
+`putIfAbsent`; that is deterministic, but not a semantic occupancy/exit policy.
+An overlap defect beyond the demonstrated stale depot is not separately claimed.
+
+Required correction: distinguish retained identity needed by outstanding work
+from discoverable operational service points. Consume lifecycle/geometry
+revisions in cache dependencies. Retire unavailable service restrictions without
+deleting accounting identity or breaking in-flight cleanup references. Define
+overlap handling explicitly instead of choosing by lexical ID.
+
+### R169-03 — P1, HOT placement alternatives depend on home depot
+
+`AmbientPlacementPolicy.serviceZone`, `requireServicePoint` and
+`serviceKnowledge` (lines130–160) query the resident's home settlement through
+`SettlementServiceAccessPoints.placementPoint`, then find a bootstrap facility.
+These strategies are used for MEAL and passive/work presentation; movement
+also incorporates them as service-zone alternatives.
+
+Consequence: a valid nearby placement at an ordinary/replacement warehouse,
+quarry service point or another settlement is not recognized by the same rule
+that recognizes a home depot. The body may remain PREPARED when its exact pose
+is occupied despite valid service alternatives. This is a source-proven coverage
+gap, not a claim that every observed absent body had this cause.
+Correction must preserve exact-first placement, supported/clear body checks,
+bounded reachable relocation proof and the prohibition on awarding arrival.
+
+### R169-04 — P1, ambient occupancy checkpoint uses depot-only geometry
+
+`FrontierV3AmbientServiceOccupancy.observe` calls
+`AmbientBodyConfirmationProcess.serviceOccupancyChanged`, which delegates to
+`SettlementServiceAccessPoints.occupancyChanged` for the resident's home.
+Crossings at non-depot storage and foreign service points are not recognized
+by this particular checkpoint producer/reducer contract. The general
+`ServiceAccessCoordinator.wakePoints` already knows declared points, but can
+only act on canonical position changes actually submitted to it.
+
+Correction: use the same applicable current service boundaries for observation,
+receipt validation and wake dependencies; cover both sides of a crossing and
+foreign visitors. Other body observation can still update position, so this
+finding does not assert that all occupancy becomes permanently stale.
+
+### R169-05 — P1, field opportunity admission checks the original chest
+
+Registered schedule `frontier.objective.resource_harvest` invokes
+`StrategicObjectiveProcess.planResourceHarvestOpportunity`. Its READY branch
+(line220) tests `firstFreeContainerSlot(FrontierWorldState.depotId(owner))`
+before creating the harvest task, postponing it when that chest is full/retired.
+Later `ResourceSiteHarvestPlanning` already selects a warehouse through
+`ResourceStorageSelection.receivingCandidates` and retains the chosen endpoint.
+
+Same snapshot: old depot has no admissible free slot, while the shared receiving
+selector returns the replacement chest for64wheat. Thus this opportunity path
+can refuse work that its actual executor can admit. Other strategic admission
+paths may eventually issue work; a universal permanent farm stop is not claimed.
+Replace this old gate with coherent resource-specific shared storage capacity
+admission, leaving actual worker/route/claim selection to its owner.
+
+### R169-06 — P1, market identity is coupled to one permanent depot endpoint
+
+`GoodsParticipantDeclarations.initial/endpoint` bind each public participant and
+known peer to the bootstrap depot. Current participant update paths retain that
+endpoint; no operational replacement is made when storage changes.
+`GoodsParticipantView.project` (line47 onward) counts owned/free stock and
+incoming deliveries only there. `SettlementSupplyPlanning` consumes that view
+and passes the same container to delivery forecasting. `GoodsParticipantProcess`
+puts it into orders; `GoodsTripAssembly` requires contract source/receiver to
+match those participant endpoints. `GoodsTradeSourceAdmission`,
+`GoodsSpotPurchaseAuthority` and `GoodsParticipantWakeup.container` repeat this
+single-endpoint assumption. Physical shipment endpoints are polymorphic, but
+the active economic admission composition does not exploit that capability.
+
+Same snapshot714142: Redwillow eligible warehouse holds64unclaimed cobblestone;
+market reports0owned/0free. Five bread exist there (all reserved); market reports
+0owned. This proves stock-scope divergence, not a guaranteed profitable sale
+or a claim that all hunger is caused by the market.
+
+Correction: keep economic participant identity independent of physical storage;
+derive policy stock from eligible owner/filter/custody scopes and select exact
+source/receiver per offer/contract/trip. Retain exact chosen endpoints after
+admission. Destruction during an existing contract needs an explicit owner-led
+amendment/cancellation/resource disposition, not silent pointer replacement.
+Align incoming forecasts, protected reserves, replenishment purchases and
+container-triggered wakes with that same stock scope; do not double-count cargo.
+
+### R169-07 — P2, explanations still report original-depot conditions
+
+`FrontierSettlementWorkDiagnostic.read/harvestAdmission` (lines59–95) derives
+DEPOT_FULL/DEPOT_SURFACE_* from the original chest, even when an eligible
+replacement exists. `FrontierV3ResidentLifeDiagnostic` keeps original-depot
+`depotBread/depotBreadClaimed` alongside newer settlement-wide fields;
+`FrontierV3ProductionProcessDiagnosticJson.render` reads original-depot custody
+inside its current bakery branch; `FrontierV3PhysicalWaitTrace.bakery` reads
+that depot's boundary and meals instead of the job's selected current storage.
+These are diagnostic dependencies, not proof that the actual bakery chooses
+that depot. Retiring an old boundary must also remove this stale diagnostic
+lookup, rather than making a trace call throw for a legitimately retired point.
+Correction: explain the actual selected endpoint or shared selection refusal;
+label any retained bootstrap-only statistic explicitly. Diagnostics must not
+rerun a separate legacy policy and misreport the owner's admission reason.
+
+### Already shared paths / exclusions from the defect count
+
+- Bakery: `BakeryBatchSelection` enumerates common warehouses;
+  `BakeryJobAdmission.exact/fungible` calls
+  `ProductionOutputCapacity.selectDestination`; `BakeryStorage` uses retained
+  source/destination. `ProductionRights.publicService` supplies an initial
+  default that those admission paths replace; its name/default alone is not
+  proof of an active depot restriction.
+- Field execution: current job output slot/account and storage route are
+  selected through common storage. The concrete leftover is earlier R169-05.
+- Mining: `ExtractionWorkAdmission` and `ExtractionStorageSelection` use shared
+  receiving policy; the latter is wired to STORE/RETURN_TOOL recovery.
+- Local hauling: `ResourceHaulingPolicy` uses `ResourceSourceDiscovery` and
+  shared destinations, including ground-source transport. This is not proof
+  that every consumer can directly eat/process ground items.
+- Meals and service exits: `ResourceStorageAccess`,
+  `ResidentMealKnownNavigation`, `KnownServiceExitNavigation` use retained
+  point identity/general providers. The mismatches are their adjacent callers.
+- Target-directed native movement call-site scan found `moveTo` in the common
+  Minecraft goal provider; body placement has separate feasibility/initial
+  positioning calls. No second active family `moveTo` actuator was established.
+- Bootstrap depot port, initial world layout, retained exact container IDs,
+  provider implementations and stable wire tags are not automatically legacy
+  defects. An exact job relationship must not become dynamic rediscovery.
+
+### Non-active legacy debt: remove deliberately, not as a live-cause claim
+
+`ResourceSiteHarvestTraversal` has no main-source callers in this checkout.
+Old `FungibleResourceLedger.deliver*ActorHarvest*` helpers retain a home-depot
+assumption but have no external main-source callers. Historical
+`ResourceSiteHarvestObservation` (64wheat/original-depot validation) has codec
+readers/validators but no current main-source producer found.
+`ProductionProcess`, world validation and the NeoForge production executor
+still contain non-bakery branches with fixed-depot traversal/conversion.
+Both current BakeryJobAdmission creation paths supply bakeryWork and return
+through the modern branches first. Old codecs/registered command paths must be
+checked before deletion; lack of a current gameplay producer is not proof that
+a durable schema tag can be reused. No old-world compatibility campaign is
+required under the disposable-world policy.
+
+### Recommended remediation boundaries and focused acceptance
+
+1. Close R169-01–04 together: one operational service registry and lifecycle,
+   departure/overlap semantics, HOT courtesy, passive clearance, placement,
+   canonical turnover, occupancy and wakes. Preserve historical identities for
+   pending effects while removing obsolete operational restrictions.
+2. Close R169-05 and related R169-07: field admission/execution/diagnostics must
+   agree about a replacement or additional warehouse.
+3. Close R169-06: multi-storage economic stock/offer composition and exact
+   per-contract endpoints; align forecasts/reserve protection and wakes.
+4. Remove the proven unused legacy helpers/paths with deliberate codec/API
+   retirement and tests of supported behavior, not preservation of obsolete
+   implementation details.
+
+Use focused regressions for replacement depot, a warehouse away from the
+bootstrap facility, a foreign visitor, retired quarry storage, occupied HOT
+placement, and overlapping active service regions. Exercise field admission
+with a full/retired original chest and usable alternate. Exercise trade with
+stock split across eligible warehouses and destination loss before/after pickup;
+check no duplicate stock/title/payment. One relevant HOT Redwillow observation
+after implementation should demonstrate actual pickup/consumption and clearance,
+not just READY or a found route. No repeated full-client matrix or performance
+claim is required by this static audit. Do not close all findings from one
+green helper test or a fresh world that merely restores the original depot.
+
 Current follow-up (2026-09-22): [F0.6R3 static audit and accepted remediation](frontier-v3-static-audit-2026-09-22.md)
 records OPEN findings SA-01 through SA-10 against `eaaa6e70` plus preserved WIP.
 It covers the farm/production lifecycle and shared scheduling, scene, custody

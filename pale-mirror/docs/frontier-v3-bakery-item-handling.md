@@ -85,6 +85,29 @@ one station cannot silently finish at another. Multiple jobs may share a
 station only through an explicit capacity/exclusivity policy; the first bakery
 adopter may reserve the whole machine to one job.
 
+The attended bakery now adopts the common labour contract in undeployed
+schema275. The persisted ruleset declares bread's PRODUCE operation, work amount
+and INDUSTRY capability in WorkCatalog; ResidentWorkStatistics applies the
+resident's capability and source-identified modifiers. BakeryLabour proves the
+exact job, worker, station and permitted interval; WorkProgress alone calculates
+bounded elapsed work. COLD retains a sparse interval start and end, rather than
+80 invocation credits. HOT observes the same boundaries in canonical simulation
+time, not a Minecraft tick-modulo gate. A running interval stops at its declared
+nutrition/day boundary; interruption, station hold, physical-authority handoff
+and modifier edits settle and pause it. Travel, presentation and suspended time
+cannot earn labour.
+
+Labour completion is not recipe completion. Station-held wheat remains wheat
+until ProductionStationRecipe performs its independently fenced COLD or observed
+HOT conversion; only that receipt creates station-held bread. No new autonomous
+machine timer, resource ledger or movement owner is introduced. BakeryWorkChanged
+and the COLD LABOUR action retain exact execution and predecessor/successor
+progress; replay validates the retained calculation without navigation or
+inventory selection. The former bakery_hot_work_tick and action tag4 are retired,
+not repurposed. Recovery of these layouts requires a fresh schema275 world.
+Current evidence is focused Java/replay/compile coverage; it is not new native
+or human acceptance of this source, and the live R108 server remains schema274.
+
 ## First adopter: bread
 
 One accepted bread task retains this observable sequence for the same baker:
@@ -114,8 +137,15 @@ to its original depot account or original quantity after the delivery receipt.
 `OUTPUT_READY` means the recipe's labor is complete and the bakery station
 holds bread; it is not hand pickup or job completion. The market order, payment
 and strategic task settle
-only after the deposited output is confirmed. Preserve the current graybox
-recipe quantity, 64 wheat to 64 bread, in this migration; a later balance or
+only after the deposited output is confirmed. The current graybox recipe is
+one wheat to one bread. Fresh admission selects the largest available unclaimed
+portion, bounded by the 64-item hand/stack limit and destination capacity;
+1..63 wheat must not wait for a full stack. Selection aggregates same-owner lots
+across physical slots and never uses a slot's stack size as recipe authority.
+`BakeryBatchSelection` owns the shared admission proposal; resource services own
+claims/custody, capacity owns output admission, and the station owns conversion.
+The admitted job retains its exact quantity through every transfer and recovery;
+a later balance or
 Vanilla-recipe change is separate and must change claims, prices and lineage
 together. A worker's death or loss blocks the exact retained job locally; a
 replacement baker requires an explicit profession/assignment transition,
@@ -148,7 +178,8 @@ station custody persists under the job and does not follow a departing actor.
 
 Before pickup, a witnessed withdrawal or same-kind substitution must not cancel
 the accepted bread task or replace its baker. Only that pickup pauses while the
-original claim is released and an available, unclaimed 64-wheat allocation
+original claim is released and an available, unclaimed wheat allocation of the
+job's retained quantity
 owned by the settlement is explicitly rebound to the same job. A physically
 identical stack may be used after this accounting reconciliation; item-kind
 equality alone cannot silently confer settlement ownership on foreign player
