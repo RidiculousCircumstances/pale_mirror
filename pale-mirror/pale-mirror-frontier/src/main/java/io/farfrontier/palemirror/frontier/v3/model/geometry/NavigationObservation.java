@@ -6,6 +6,13 @@ import java.util.*;
 /** Adapter evidence, including why no collision fact can currently be published.
  * Dependencies are exact bounded neighbour reads, not guessed block-type rules. */
 public record NavigationObservation(Kind kind, Optional<NavigationCell> cell, Map<BlockPosition, Optional<NavigationBlockState>> dependencies) {
+    // Observations are positional evidence; their immutable collision descriptor
+    // is a value. In particular, decoding millions of equal blocks must not keep
+    // a separate shape, block state, properties and strings for every position.
+    // Exact value equality includes all safety/passage/state metadata. Weak
+    // interning keeps no descriptor alive after its actual observations retire.
+    private static final com.google.common.collect.Interner<Optional<NavigationCell>> CELL_VALUES =
+            com.google.common.collect.Interners.newWeakInterner();
     public static final int DEPENDENCY_RADIUS = 1, MAX_DEPENDENCIES = 26;
     public enum Kind {
         KNOWN(1), WRITE_PENDING(2), NOT_OBSERVED(3), CHUNK_UNAVAILABLE(4),
@@ -26,6 +33,7 @@ public record NavigationObservation(Kind kind, Optional<NavigationCell> cell, Ma
             throw new IllegalArgumentException("inconsistent navigation evidence");
         if (kind == Kind.KNOWN && dependencies.values().stream().anyMatch(Optional::isEmpty))
             throw new IllegalArgumentException("known shape depends on an unknown block");
+        if (cell.isPresent()) cell = CELL_VALUES.intern(cell);
     }
     public static NavigationObservation known(NavigationCell cell) { return known(cell, Map.of()); }
     public static NavigationObservation known(NavigationCell cell, Map<BlockPosition, Optional<NavigationBlockState>> dependencies) {
