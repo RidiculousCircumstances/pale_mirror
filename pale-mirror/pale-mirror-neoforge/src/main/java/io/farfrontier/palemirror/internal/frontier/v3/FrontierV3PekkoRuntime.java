@@ -234,7 +234,9 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 while(inFlight.stream().filter(address->resource(address)==resource).count()<limit) {
                     var heads=ready.entrySet().stream().filter(entry->resource(entry.getKey())==resource && !inFlight.contains(entry.getKey()))
                             .flatMap(entry->entry.getValue().stream().filter(batch -> !inFlight.contains(batch.address())).map(batch->new CpuServiceScheduler.Request<>(entry.getKey(),service(batch),1)).distinct()).toList();
-                    var selected=schedulers.get(resource).select(heads);
+                    var queued=ready.entrySet().stream().filter(entry->resource(entry.getKey())==resource)
+                            .flatMap(entry->entry.getValue().stream().map(batch->new CpuServiceScheduler.Request<>(entry.getKey(),service(batch),1))).distinct().toList();
+                    var selected=schedulers.get(resource).select(heads,queued);
                     if(selected.isEmpty())break;
                     var lease=selected.orElseThrow();var address=lease.request().owner();
                     var queue=ready.get(address);

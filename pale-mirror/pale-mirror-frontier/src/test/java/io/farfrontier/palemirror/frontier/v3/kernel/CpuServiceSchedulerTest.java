@@ -103,6 +103,22 @@ class CpuServiceSchedulerTest {
         assertEquals(established,following.request(),"past sole-owner work creates no debt to the new owner");
         scheduler.complete(following,100_000);
     }
+    @Test void queuedSiblingKeepsItsEntitlementWhenOnlyAnotherOwnerCanRun() {
+        var scheduler=new CpuServiceScheduler<String>(4,8);
+        var ordinary=request("serialized",CpuServiceScheduler.Service.ORDINARY);
+        var background=request("serialized",CpuServiceScheduler.Service.BACKGROUND);
+        var other=request("other",CpuServiceScheduler.Service.ORDINARY);
+        var first=scheduler.select(List.of(ordinary,background),List.of(ordinary,background)).orElseThrow();
+        assertEquals(ordinary,first.request());
+        var second=scheduler.select(List.of(other),List.of(background,other)).orElseThrow();
+        // Both runnable threads are busy, but the sibling remains queued. A
+        // temporary exclusion must not convert it into a newly awakened sleeper.
+        scheduler.complete(first,1_000_000);
+        var resumed=scheduler.select(List.of(ordinary,background),List.of(ordinary,background)).orElseThrow();
+        assertEquals(background,resumed.request());
+        scheduler.complete(resumed,10_000);scheduler.complete(second,50_000);
+        assertEquals(0,scheduler.snapshot().outstandingLeases());
+    }
     @Test void resourceLedgersRejectForeignReturnsAndCapacityChecksDoNotPartiallyAdmit() {
         var worker=new CpuServiceScheduler<String>(1,1);var writer=new CpuServiceScheduler<String>(1,1);
         var request=request("a",CpuServiceScheduler.Service.COMBAT);

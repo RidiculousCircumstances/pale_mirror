@@ -12,6 +12,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void aSerializedBackgroundForecastStartsWhileOrdinaryWorkKeepsYielding() throws Exception {
+        var settlement = owner("serialized-forecast");
+        var ordinary = new CompletableFuture<Integer>();
+        var background = new CompletableFuture<Boolean>();
+        var entered = new CountDownLatch(1);
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            try {
+                runtime.queuedForecast(settlement, ScheduledExecutionUrgency.ORDINARY, ordinary, () -> {
+                    entered.countDown();
+                    long until = System.nanoTime() + 50_000;
+                    while (System.nanoTime() < until) Thread.onSpinWait();
+                }).orElseThrow();
+                assertTrue(entered.await(3, TimeUnit.SECONDS));
+                runtime.queuedForecast(settlement, ScheduledExecutionUrgency.BACKGROUND, background,
+                        () -> background.complete(!ordinary.isDone())).orElseThrow();
+                assertTrue(background.get(3, TimeUnit.SECONDS),
+                        "queued background work must start before the ordinary continuation completes");
+            } finally { ordinary.cancel(false); }
+        }
+    }
     @Test void domesticPreparationProgressesWithoutCancellingTheSameSettlementsYieldingOutlook() throws Exception {
         var settlement = owner("independent-outlook");
         var background = new CompletableFuture<Integer>(); var domestic = new CompletableFuture<Integer>();

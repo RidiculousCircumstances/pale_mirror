@@ -52,30 +52,50 @@ public final class CpuServiceScheduler<K> {
     }
     /** One head per owner/service. Owner serialization across services remains
      * the executor's responsibility. An empty ready set consumes no capacity. */
-    public Optional<Lease<K>> select(List<Request<K>> ready) {
-        if(ready.size()>maximumReady)throw new IllegalArgumentException("ready head capacity exceeded");
+    public Optional<Lease<K>> select(List<Request<K>> ready) { return select(ready, ready); }
+    /** Queued heads include work temporarily excluded by owner serialization.
+     * They retain service entitlement while only ready heads can receive a lease. */
+    public Optional<Lease<K>> select(List<Request<K>> ready, List<Request<K>> queued) {
+        if(ready.size()>maximumReady || queued.size()>maximumAccounts)throw new IllegalArgumentException("ready head capacity exceeded");
         if(outstanding.size()>=maximumReady)return Optional.empty();
+        var waiting=new HashMap<Key<K>,Request<K>>();
+        for(var request:queued) {
+            var key=new Key<>(request.owner(),request.service());
+            if(waiting.putIfAbsent(key,request)!=null)throw new IllegalArgumentException("duplicate queued owner/service head");
+        }
         var keys=new HashSet<Key<K>>();
-        int missing=0;
         for(var request:ready) {
             var key=new Key<>(request.owner(),request.service());
             if(!keys.add(key))throw new IllegalArgumentException("duplicate owner/service head");
-            if(!accounts.containsKey(key))missing++;
-            else if(accounts.get(key).weight!=request.weight())throw new IllegalArgumentException("owner weight changed without retirement");
+            if(!request.equals(waiting.get(key)))throw new IllegalArgumentException("eligible head is not queued");
+        }
+        // Running work is awake too, even after its dispatch left the queue.
+        for(var lease:outstanding.values()) {
+            var request=lease.request();var key=new Key<>(request.owner(),request.service());
+            var prior=waiting.putIfAbsent(key,request);
+            if(prior!=null && !prior.equals(request))throw new IllegalArgumentException("running owner weight changed");
+        }
+        int missing=0;
+        for(var entry:waiting.entrySet()) {
+            var account=accounts.get(entry.getKey());
+            if(account==null)missing++;
+            else if(account.weight!=entry.getValue().weight())throw new IllegalArgumentException("owner weight changed without retirement");
         }
         if(accounts.size()+missing>maximumAccounts)throw new IllegalStateException("CPU account directory capacity exceeded");
-        var active=EnumSet.noneOf(Service.class);
-        for(var request:ready)active.add(request.service());
-        for(var service:active)if(!previousGroups.contains(service))groups.get(service).runtime=Math.max(groups.get(service).runtime,floor);
-        for(var request:ready) {
-            var key=new Key<>(request.owner(),request.service());
+        var awake=EnumSet.noneOf(Service.class);
+        for(var request:waiting.values())awake.add(request.service());
+        for(var service:awake)if(!previousGroups.contains(service))groups.get(service).runtime=Math.max(groups.get(service).runtime,floor);
+        for(var entry:waiting.entrySet()) {
+            var request=entry.getValue();var key=entry.getKey();
             var account=accounts.computeIfAbsent(key,ignored->new Account(request.weight(),groups.get(request.service()).floor));
-            // No CPU accrues while sleeping. Preserve outstanding debt, and
-            // discard unlimited sleeper credit as other owners catch up.
+            // Only a real sleep discards accumulated entitlement. A queued
+            // sibling blocked by this owner's running slice is not asleep.
             if(!previous.contains(key))account.runtime=Math.max(account.runtime,groups.get(request.service()).floor);
         }
-        previous=Set.copyOf(keys);previousGroups=Set.copyOf(active);
+        previous=Set.copyOf(waiting.keySet());previousGroups=Set.copyOf(awake);
         if(ready.isEmpty())return Optional.empty();
+        var active=EnumSet.noneOf(Service.class);
+        for(var request:ready)active.add(request.service());
         // Offset the weighted mean: multiplying and dividing the full runtime
         // can round below even a single runnable account, leaving no eligible
         // entity. The minimum must always remain eligible at large runtimes.
