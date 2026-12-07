@@ -7,6 +7,16 @@ import java.util.*;
 public record ProductionForecast(long asOfTick, long validUntilTick, IndependentFoodSupply food,
         Map<String, Integer> sourceCapacity, Optional<OwnedProductionDemand.FoodOutlook> outlook,
         Set<String> pendingAssessments) {
+    /** Independently completed food proof. Other portfolio capacities may
+     * still be unknown; this does not replace their dated publication. */
+    public record FoodCapacity(long asOfTick, long validUntilTick, IndependentFoodSupply supply) {
+        public FoodCapacity {
+            Objects.requireNonNull(supply);
+            if (asOfTick < 0 || validUntilTick <= asOfTick) throw new IllegalArgumentException("invalid dated food capacity");
+        }
+        public boolean current(long tick) { return tick >= asOfTick && tick < validUntilTick; }
+    }
+    public FoodCapacity foodCapacity() { return new FoodCapacity(asOfTick, validUntilTick, food); }
     public ProductionForecast {
         Objects.requireNonNull(food); Objects.requireNonNull(outlook);
         sourceCapacity = Map.copyOf(sourceCapacity); pendingAssessments = Set.copyOf(pendingAssessments);

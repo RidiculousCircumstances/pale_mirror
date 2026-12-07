@@ -874,6 +874,9 @@ public final class OwnedProductionDemand {
         // Each quantity is a standalone upper bound. The accepted portfolio below
         // shares labour across products and applies the buyer's actual deadline.
         var independent = purpose == Purpose.PORTFOLIO && (portfolioReceivables.isPresent() || !exports.isEmpty()) ? independentFoodCapacity(scopedAssessment) : IndependentFoodSupply.EMPTY;
+        if (purpose == Purpose.PORTFOLIO && !independent.capacity().isEmpty())
+            ProductionPlanningContinuation.publish(ProductionForecast.FoodCapacity.class,
+                    new ProductionForecast.FoodCapacity(input.tick(), Math.addExact(input.tick(), input.window().ticks()), independent));
         if (purpose == Purpose.PORTFOLIO && maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
             String bread = FoodCatalog.BREAD;
             long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));

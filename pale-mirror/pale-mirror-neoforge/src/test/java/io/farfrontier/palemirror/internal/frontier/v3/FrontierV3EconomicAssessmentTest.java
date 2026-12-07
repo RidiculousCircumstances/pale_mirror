@@ -10,6 +10,25 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomicAssessmentTest {
+    @Test void earlyFoodDoesNotWaitForOrWithdrawOtherCapacityAndLateAdviceCannotReplaceItsSuccessor() {
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        var initial = new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 6L), Map.of());
+        assertTrue(handle.forecast(new ProductionForecast(0, 100, initial, Map.of("ore", 4), Optional.empty(), Set.of()), 0));
+        var food = new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 3L), Map.of());
+        assertTrue(handle.foodCapacity(new ProductionForecast.FoodCapacity(10, 110, food), 10));
+        assertSame(food, handle.independentFoodSupply(10));
+        assertEquals(Map.of("ore", 4), handle.sourceCapacity(10), "pending probes do not withdraw an unrelated current proof");
+        assertEquals(0, handle.forecast(10).orElseThrow().asOfTick(), "a food checkpoint does not invent a completed portfolio");
+        var refined = new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 2L), Map.of());
+        assertTrue(handle.foodCapacity(new ProductionForecast.FoodCapacity(10, 110, refined), 10));
+        assertSame(refined, handle.independentFoodSupply(10));
+        assertFalse(handle.foodCapacity(new ProductionForecast.FoodCapacity(0, 100, initial), 10));
+        assertTrue(handle.forecast(new ProductionForecast(10, 110, food, Map.of(), Optional.empty(), Set.of()), 10));
+        assertSame(food, handle.independentFoodSupply(10), "the full result supersedes checkpoints of the same capture");
+        assertFalse(handle.foodCapacity(new ProductionForecast.FoodCapacity(10, 110, refined), 10));
+        assertTrue(handle.state().isEmpty(), "an advisory checkpoint has no canonical plan or resource effects");
+        assertEquals(IndependentFoodSupply.EMPTY, handle.independentFoodSupply(110), "adoption never extends the captured validity window");
+    }
     private static final CanonicalOwnerId HOME = new CanonicalOwnerId(new WorldId("test:assessment"),
             CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, new SubjectId("test:town"));
     private static SettlementProductionPlan plan(long sequence, OwnedProductionDemand.Result facts) {

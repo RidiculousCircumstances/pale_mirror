@@ -25,6 +25,28 @@ public final class ProductionPlanningContinuation {
      * never a live route/market supplier or permission to publish a decision. */
     public interface ValueKey<T> { }
     private final Map<ValueKey<?>, Object> values = new HashMap<>();
+    private final Class<?> observedType;
+    private final java.util.function.Consumer<Object> observer;
+    private Object lastPublication;
+    private int publicationCursor, publishedCursor;
+    public ProductionPlanningContinuation() { observedType = null; observer = null; }
+    /** One immutable advisory publication kind per invocation. The observer
+     * runs on its worker; it must hand off through the owner's normal wakeup. */
+    public <T> ProductionPlanningContinuation(Class<T> type, java.util.function.Consumer<? super T> observer) {
+        observedType = Objects.requireNonNull(type); Objects.requireNonNull(observer);
+        this.observer = value -> observer.accept(type.cast(value));
+    }
+    public static <T> void publish(Class<T> type, T value) {
+        var scope = ACTIVE.get(); Objects.requireNonNull(value);
+        if (scope == null || scope.observedType != type) return;
+        // Captured invocations replay the same pure prefix after a yield. An
+        // earlier checkpoint must not overwrite a later refinement on replay.
+        if (++scope.publicationCursor <= scope.publishedCursor) return;
+        scope.publishedCursor = scope.publicationCursor;
+        if (value.equals(scope.lastPublication)) return;
+        scope.lastPublication = value;
+        scope.observer.accept(value);
+    }
     private boolean visited, complete;
     private volatile int visits, unique, finished;
     private volatile long reused;
@@ -77,7 +99,7 @@ public final class ProductionPlanningContinuation {
      * At most one previously unfinished CP-SAT phase runs in a visit. */
     public <T> Optional<T> advance(Supplier<T> calculation) {
         if (complete || ACTIVE.get() != null) throw new IllegalStateException("invalid production continuation scope");
-        visited = false; visits++;
+        visited = false; publicationCursor = 0; visits++;
         ACTIVE.set(this);
         try {
             var result = Objects.requireNonNull(calculation.get());

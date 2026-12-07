@@ -323,6 +323,7 @@ final class FrontierV3SecurityOwners {
         private record Publication(PersistentSettlementEconomy.Projection view, Assessment assessment) { }
         private volatile Publication publication;
         private volatile ProductionForecast forecast;
+        private volatile ProductionForecast.FoodCapacity foodCapacity;
         private Assessment prepared;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
@@ -350,7 +351,21 @@ final class FrontierV3SecurityOwners {
             return true;
         }
         IndependentFoodSupply independentFoodSupply(long tick) {
-            return forecast(tick).map(ProductionForecast::food).orElse(IndependentFoodSupply.EMPTY);
+            return foodCapacity(tick).map(ProductionForecast.FoodCapacity::supply).orElse(IndependentFoodSupply.EMPTY);
+        }
+        Optional<ProductionForecast.FoodCapacity> foodCapacity(long tick) {
+            var complete = forecast(tick).map(ProductionForecast::foodCapacity);
+            var partial = Optional.ofNullable(foodCapacity).filter(value -> value.current(tick));
+            return partial.filter(value -> complete.isEmpty() || value.asOfTick() > complete.orElseThrow().asOfTick()).or(() -> complete);
+        }
+        synchronized boolean foodCapacity(ProductionForecast.FoodCapacity next, long tick) {
+            var current = foodCapacity(tick);
+            // Same-capture refinements are ordered by the current invocation's
+            // latest-slot adoption. A full result at that date takes precedence.
+            if (!next.current(tick) || forecast != null && next.asOfTick() <= forecast.asOfTick()
+                    || current.filter(value -> value.asOfTick() > next.asOfTick() || value.equals(next)).isPresent()) return false;
+            foodCapacity = next;
+            return true;
         }
         Map<String, Integer> sourceCapacity(long tick) {
             return forecast(tick).map(ProductionForecast::sourceCapacity).orElse(Map.of());

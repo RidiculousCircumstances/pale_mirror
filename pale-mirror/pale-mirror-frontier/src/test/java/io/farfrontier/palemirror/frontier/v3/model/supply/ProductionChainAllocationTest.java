@@ -5,6 +5,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void aCompletedAdvisoryCheckpointWakesOnceAndCannotRevertWhenAnOptionalSearchYields() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
+        var stock = Map.of("bread", 0L, "grain", 1L);
+        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
+        var observed = new ArrayList<String>();
+        var continuation = new ProductionPlanningContinuation(String.class, observed::add);
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solved = phase -> {
+            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
+        };
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
+            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0); return solver;
+        };
+        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty(); boolean witnessedEarlyPublication = false;
+        for (int visit = 0; visit < 16 && result.isEmpty(); visit++) {
+            result = continuation.advance(() -> {
+                ProductionPlanningContinuation.publish(String.class, "earlier");
+                var useful = CpSatProductionPlanning.optimize(basis, List.of(),
+                        List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), solved);
+                ProductionPlanningContinuation.publish(String.class, "refined");
+                try {
+                    CpSatProductionPlanning.optimize(basis, List.of(),
+                            List.of(new ProductionChainAllocation.Goal("bread", 1, 9, Set.of("bake"), false)), List.of(0), Map.of(), Map.of(), expired);
+                } catch (ProductionPlanningIncomplete expected) { }
+                return useful;
+            });
+            witnessedEarlyPublication |= result.isEmpty() && observed.contains("refined");
+        }
+        assertEquals(1, result.orElseThrow().quantities().get("bread"));
+        assertTrue(witnessedEarlyPublication, "finished advice is observable while the remaining calculation still yields");
+        assertEquals(List.of("earlier", "refined"), observed, "replaying a pure prefix neither repeats wakeups nor publishes its older version");
+    }
     @Test void anIncompleteRemainderKeepsOnlyTheDatedFoodAndItsMaterialCommitment() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
         var stock = Map.of("bread", 0L, "grain", 6L);

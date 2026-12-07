@@ -393,8 +393,13 @@ final class FrontierV3OwnedTrade {
             result.addProperty("productionForecastValidUntilTick", forecast.validUntilTick());
             result.add("pendingForecastAssessments", new com.google.gson.Gson().toJsonTree(forecast.pendingAssessments()));
             result.add("potentialSourceLots", new com.google.gson.Gson().toJsonTree(forecast.sourceCapacity()));
-            result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(forecast.food().capacity()));
             forecast.outlook().ifPresent(outlook -> result.add("foodOutlook", new com.google.gson.Gson().toJsonTree(outlook)));
+        });
+        result.addProperty("productionFoodForecastReady", economic != null && economic.foodCapacity(tick).isPresent());
+        if (economic != null) economic.foodCapacity(tick).ifPresent(food -> {
+            result.addProperty("independentFoodAsOfTick", food.asOfTick());
+            result.addProperty("independentFoodValidUntilTick", food.validUntilTick());
+            result.add("independentFoodCapacity", new com.google.gson.Gson().toJsonTree(food.supply().capacity()));
         });
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
