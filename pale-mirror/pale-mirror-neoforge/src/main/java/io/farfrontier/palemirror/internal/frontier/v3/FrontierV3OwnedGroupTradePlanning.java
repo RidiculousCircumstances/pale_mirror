@@ -1724,9 +1724,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             result.put("lastValuation", current.valuation);
             result.put("purchaseCompletions", current.purchaseCompletions);
             result.put("purchaseTermsChanges", current.purchaseTermsChanges);
-            if (current.purchaseContinuation != null) {
-                result.put("purchaseCapturedTick", current.purchaseInput.manufacturing().tick());
-                result.put("purchaseProgress", current.purchaseContinuation.progress());
+            var purchase = current.purchaseInput;
+            var continuation = current.purchaseContinuation;
+            if (purchase != null && continuation != null) {
+                result.put("purchaseCapturedTick", purchase.manufacturing().tick());
+                result.put("purchaseProgress", continuation.progress());
             }
             result.put("provisioning", current.provisionObservation);
             result.put("routeWait", FrontierV3ResidentNavigation.diagnostic(current.key));
