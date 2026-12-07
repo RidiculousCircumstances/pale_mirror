@@ -95,6 +95,7 @@ final class FrontierV3OwnedProductionAllocation {
         long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
+        Optional<TradeMarketPricing.Offer> acceptedTransport = Optional.empty();
         final Map<String, Long> rejectionReasons = new TreeMap<>();
         final Map<String, Long> startReasons = new TreeMap<>();
         final Map<String, Long> basisChanges = new TreeMap<>();
@@ -148,6 +149,11 @@ final class FrontierV3OwnedProductionAllocation {
                 home.outcome = "ACCEPTED_DOMESTIC";
                 home.nextAudit = home.delivering.reprojected() ? tick : tick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 selectionsChanged(home, home.delivering.demand().sourcingSelections());
+                var acceptedTransport = home.delivering.demand().definition().flatMap(OwnedProductionDemand.Definition::transport);
+                if (!home.acceptedTransport.equals(acceptedTransport)) {
+                    home.acceptedTransport = acceptedTransport;
+                    preparationCapacityChanged.accept(home.id);
+                }
                 var trade = bindings.trades().get(home.id);
                 if (trade != null) bindings.economicClientReady(trade.owner);
             } else {

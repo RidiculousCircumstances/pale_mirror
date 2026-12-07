@@ -1368,8 +1368,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks())).toList();
     }
     boolean awaitsPreparation(SubjectId organizer) {
-        return prices.values().stream().anyMatch(value -> value.potentialPreparation().isPresent()
-                && value.offer().organizer().equals(organizer));
+        return prices.values().stream().anyMatch(value -> value.offer().organizer().equals(organizer));
     }
     void clearPricing() {
         if (!prices.isEmpty()) { prices.clear(); priceRevision++; }

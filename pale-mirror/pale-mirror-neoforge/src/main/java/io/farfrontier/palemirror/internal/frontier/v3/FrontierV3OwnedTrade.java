@@ -49,7 +49,10 @@ final class FrontierV3OwnedTrade {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     void preparationCapacityChanged(SubjectId organizer) {
-        for (var home : homes) if (home.group.awaitsPreparation(organizer)) bindings.economicClientReady(home.owner.owner);
+        for (var home : homes) if (home.group.awaitsPreparation(organizer)) {
+            home.group.refreshOpportunities();
+            bindings.economicClientReady(home.owner.owner);
+        }
     }
     void exportCapacityChanged(SubjectId seller, Set<String> products) {
         for (var home : homes) {
