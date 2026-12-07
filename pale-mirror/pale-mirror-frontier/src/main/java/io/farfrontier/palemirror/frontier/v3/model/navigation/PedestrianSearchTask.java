@@ -231,14 +231,18 @@ final class PedestrianSearchTask {
             // old absence must never become a current negative answer.
             if (!search.dependencies().matches(request.geometry()) || !search.rebase(request.geometry())) {
                 var discarded = new java.util.LinkedHashMap<String, Object>(search.incompatibility(request.geometry()));
+                if (step.result().status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY && resumeKnowledge(request.geometry())) {
+                    discarded.put("continuation", "KNOWLEDGE_REFRESH");
+                    discarded.put("retainedWork", step.progress().workSinceReset());
+                    lastDependencyChange = java.util.Map.copyOf(discarded);
+                    return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
+                            java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
+                }
                 discarded.put("discardedStatus", step.result().status().name());
                 discarded.put("discardedReason", step.result().reason());
                 discarded.put("discardedWork", step.progress().workSinceReset());
                 discarded.put("discardedRegions", step.progress().regions());
                 lastDependencyChange = java.util.Map.copyOf(discarded);
-                if (step.result().status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY && resumeKnowledge(request.geometry()))
-                    return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
-                            java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
                 var surveyRequests = remainingSurveyRequests(step.result(), discarded.get("condition"));
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,

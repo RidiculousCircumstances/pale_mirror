@@ -32,7 +32,7 @@ final class FrontierV3OwnedForestryWork {
     private record NextSource(Optional<ForestryJob.Work> work, Map<TreeId, ForestryOwnerState.Source> examined) {
         NextSource { examined = Map.copyOf(examined); }
     }
-    private record NextTree(ActorExecutionId execution, SurfaceAnchor departure, RouteWork<NextSource> preparation, NextTreePreparation selection) { }
+    private record NextTree(ActorExecutionId execution, SurfaceAnchor departure, Set<TreeId> catalog, RouteWork<NextSource> preparation, NextTreePreparation selection) { }
 
     private static final class RouteWork<T> {
         private final PedestrianPreparationWaitIndex.Key key;
@@ -155,11 +155,19 @@ final class FrontierV3OwnedForestryWork {
     /** One exhausted candidate pass permits exploration of one alternative. It
      * does not certify current unreachability or grant depletion/work/land rights.
      * The first pending admission or changed source catalog consumes this hint. */
-    private record Discovery(Map<TreeId, ForestryOwnerState.Source> sources, Set<TreeId> explorationSources) {
+    static final class Discovery {
+        private final Map<TreeId, ForestryOwnerState.Source> sources;
+        private final Set<TreeId> explorationSources, catalog;
+        private boolean consumed;
+        Discovery(ForestryOwnerState forest, Map<TreeId, ForestryOwnerState.Source> sources, Set<TreeId> explorationSources) {
+            this.sources = Map.copyOf(sources); this.explorationSources = Set.copyOf(explorationSources);
+            catalog = Set.copyOf(forest.sources().keySet());
+        }
         Set<TreeId> current(ForestryOwnerState forest) {
-            if (forest.pending().isPresent()) return Set.of();
-            // An independent worker's progress does not invalidate this source's
-            // exhausted attempt. A new admission still consumes the one-pass hint.
+            // A pending admission consumes the pass permanently, including a
+            // later rejected offer. A completed admission also changes catalog.
+            if (forest.pending().isPresent() || !catalog.equals(forest.sources().keySet())) consumed = true;
+            if (consumed) return Set.of();
             return explorationSources.stream().filter(id -> {
                 var source = sources.get(id);
                 return source != null && source.equals(forest.sources().get(id))
@@ -168,6 +176,7 @@ final class FrontierV3OwnedForestryWork {
             }).collect(java.util.stream.Collectors.toUnmodifiableSet());
         }
     }
+
     private static final class Preparation {
         final Input input;
         volatile FrontierWorldState latestGeometry;
@@ -395,7 +404,7 @@ final class FrontierV3OwnedForestryWork {
         if (home == null) return Set.of();
         if (home.discovery == null) return Set.copyOf(home.exhausted.keySet());
         var failed = home.discovery.current(forest);
-        if (failed.isEmpty() && forest.pending().isEmpty()) home.discovery = null;
+        if (failed.isEmpty()) home.discovery = null;
         var unavailable = new HashSet<>(home.exhausted.keySet());
         unavailable.addAll(failed);
         return Set.copyOf(unavailable);
@@ -564,7 +573,7 @@ final class FrontierV3OwnedForestryWork {
                 if (!result.explorationSources().isEmpty()) {
                     var observed = new HashMap<TreeId, ForestryOwnerState.Source>();
                     result.explorationSources().forEach(tree -> observed.put(tree, home.preparation.input.forest().sources().get(tree)));
-                    home.discovery = new Discovery(Map.copyOf(observed), result.explorationSources());
+                    home.discovery = new Discovery(home.preparation.input.forest(), observed, result.explorationSources());
                 }
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime() + (offer.isPresent() ? 0 : Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
@@ -850,6 +859,7 @@ final class FrontierV3OwnedForestryWork {
                         .map(ActorContainerItemOrder::station).orElse(facts.location().supportingSurface()));
                 var candidate = home.nextTrees.get(actor);
                 if (candidate != null && (!candidate.departure().equals(departure)
+                        || !candidate.catalog().equals(state.sources().keySet())
                         || !candidate.execution().equals(grant.execution()))) {
                     candidate.preparation().clear();
                     candidate = null;
@@ -858,7 +868,7 @@ final class FrontierV3OwnedForestryWork {
                     var preparation = new NextTreePreparation(state, job, grant, authority, facts, item, geometry, departure, pickup,
                             Set.copyOf(home.rejected.keySet()), Set.copyOf(home.exhausted.keySet()), resources.state().orElseThrow(),
                             resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), hot.isPresent(), level.getGameTime());
-                    candidate = new NextTree(grant.execution(), departure, new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
+                    candidate = new NextTree(grant.execution(), departure, Set.copyOf(state.sources().keySet()), new RouteWork<>(home.key.owner(), job.id(), "next", preparation::advance), preparation);
                     home.nextTrees.put(actor, candidate);
                 }
                 var execution = job.admission().successor();
@@ -867,6 +877,11 @@ final class FrontierV3OwnedForestryWork {
                     boolean required = job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE;
                     result = candidate.preparation().advance(environment, required,
                             () -> { if (required) wakeRoute(home, owner.owner, execution); else home.wake(execution); });
+                }
+                var discovery = candidate.selection().takeDiscovery();
+                if (discovery != null) {
+                    home.discovery = discovery;
+                    home.ready.run();
                 }
                 if (job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE) {
                     nextTreePending = result.isEmpty();
@@ -887,7 +902,7 @@ final class FrontierV3OwnedForestryWork {
                     // One exhausted set can wake discovery without treating
                     // standing wood as removed or hindering another worker.
                     selection.filter(value -> !value.examined().isEmpty()).ifPresent(value -> {
-                        home.discovery = new Discovery(value.examined(), value.examined().keySet());
+                        home.discovery = new Discovery(state, value.examined(), value.examined().keySet());
                         home.ready.run();
                     });
                     var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -984,6 +999,9 @@ final class FrontierV3OwnedForestryWork {
         private final Map<TreeId, ForestryOwnerState.Source> examined = new HashMap<>();
         private volatile int candidateCount;
         private volatile int examinedCount;
+        private final java.util.concurrent.atomic.AtomicReference<Discovery> discovery = new java.util.concurrent.atomic.AtomicReference<>();
+        private boolean discoveryPublished;
+        Discovery takeDiscovery() { return discovery.getAndSet(null); }
 
         NextTreePreparation(ForestryOwnerState state, ForestryJob job, ResidentAuthorityState.Grant grant,
                 ResidentAuthorityState authority, ActorActuationFacts facts, ExactEquipmentState tool,
@@ -1031,9 +1049,16 @@ final class FrontierV3OwnedForestryWork {
                 candidateCount = candidates.size();
                 routes = PedestrianAlternativeRoutes.sharedSearch(candidates, this::contacts, 2);
             }
-            return routes.advance((start, targets) -> knowledge.localPlaceRequest(state.owner().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
-                    origin, knowledge::clearStation, PreparationSliceBudget.bounded(24)).map(result -> Optional.of(
-                            new NextSource(result.map(this::work), result.isEmpty() ? examined : Map.of())));
+            var result = routes.advance((start, targets) -> knowledge.localPlaceRequest(state.owner().subject(), start, targets, PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                    origin, knowledge::clearStation, PreparationSliceBudget.bounded(24));
+            if (result.isEmpty() && routes.contactsPrepared() && !discoveryPublished && !examined.isEmpty()) {
+                // Standing wood with no prepared approach is not near-term
+                // supply. One completed pass may discover another source while
+                // all acquired paths keep computing; it proves no unreachability.
+                discoveryPublished = true;
+                discovery.set(new Discovery(state, examined, examined.keySet()));
+            }
+            return result.map(selected -> Optional.of(new NextSource(selected.map(this::work), selected.isEmpty() ? examined : Map.of())));
         }
 
         private TreeFelling felling(ForestTree tree, SurfaceAnchor station, int logs) {

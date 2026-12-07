@@ -57,6 +57,12 @@ public final class PedestrianAlternativeRoutes<T> {
         routes = new PedestrianRouteCandidates<>(0, window);
     }
 
+    /** A finite metadata pass is complete even while its route work waits.
+     * This grants no path, failure or resource permission. */
+    public boolean contactsPrepared() {
+        return next == alternatives.size() && contacts == null && (!sharedSearch || sharedCatalogReady);
+    }
+
     public boolean exhausted() { return exhausted; }
     public PedestrianRouteCandidates.Progress progress() {
         return groups.isEmpty() && next < alternatives.size()

@@ -171,6 +171,19 @@ class PedestrianAlternativeRoutesTest {
         }
         fail("ready receiver never started");
     }
+    @Test void aCompletePendingCatalogueIsObservableWithoutDeclaringItsChoicesExhausted() {
+        var pending = GROUND.supportAt(3, 0);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("first", "second", "third"), ignored -> List.of(pending), 2);
+        assertFalse(routes.contactsPrepared());
+        for (int turn = 0; turn < 30 && !routes.contactsPrepared(); turn++) {
+            var prepared = PedestrianRoutePlanning.prepareCursor(planner(new HashSet<>()), PedestrianCalculationMemory.empty(),
+                    () -> advance(routes, 2));
+            assertTrue(prepared.observation().result().isEmpty());
+        }
+        assertTrue(routes.contactsPrepared(), "discovery can proceed after finite metadata work while routes keep waiting");
+        assertFalse(routes.exhausted(), "waiting is no proof that any source is unreachable");
+    }
+
     @Test void equallyEligibleEndpointsShareOneSearchAndUseItsExactContact() {
         var farther = SurfaceAnchor.at(3, 63, 0);
         var routes = PedestrianAlternativeRoutes.sharedSearch(List.of("pending", "ready", "also-ready"),

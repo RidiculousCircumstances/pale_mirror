@@ -65,6 +65,34 @@ class FrontierV3ForestryDiscoveryDemandTest {
         assertTrue(reserve.accepts("minecraft:birch"), "a small reserve can still contain an alternate usable species");
     }
 
+    @Test void beginningAnAdmissionPermanentlyConsumesItsExplorationPass() {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
+        for (int n = 0; n <= RULES.forestry().workersPerSettlement(); n++) add(sources, "oak", 2);
+        var before = forest(sources);
+        var need = Map.of("minecraft:oak_log", 1L);
+        assertFalse(FrontierV3OwnedForestry.sourceDemand(RULES, before, need, Set.of()).needed());
+        var pass = new FrontierV3OwnedForestryWork.Discovery(before, sources, sources.keySet());
+        assertEquals(sources.keySet(), pass.current(before));
+        assertTrue(FrontierV3OwnedForestry.sourceDemand(RULES, before, need, pass.current(before)).needed(),
+                "standing trees with no prepared approach must not suppress discovery forever");
+        var newSources = new HashMap<>(sources); add(newSources, "oak", 2);
+        var added = newSources.values().stream().filter(source -> !sources.containsKey(source.tree().declaration().id())).findFirst().orElseThrow();
+        var pending = new ForestryOwnerState(OWNER, 1, sources,
+                Optional.of(new ForestryOwnerState.Pending(added.tree().declaration(), added.operation(), added.area())), 0, 0, Map.of());
+        assertTrue(pass.current(pending).isEmpty());
+        assertTrue(pass.current(before).isEmpty(), "even a subsequently rejected offer cannot revive a consumed discovery pass");
+        assertFalse(FrontierV3OwnedForestry.sourceDemand(RULES, before, need, pass.current(before)).needed());
+    }
+    @Test void aNewSourceConsumesAnOlderPassEvenWhenThePendingPublicationWasMissed() {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>(); add(sources, "oak", 2);
+        var before = forest(sources);
+        var pass = new FrontierV3OwnedForestryWork.Discovery(before, sources, sources.keySet());
+        var expanded = new HashMap<>(sources); add(expanded, "oak", 2);
+        assertTrue(pass.current(forest(expanded)).isEmpty());
+        assertTrue(pass.current(before).isEmpty());
+        assertEquals(sources.keySet(), before.sources().keySet(), "exploration does not remove standing resources");
+    }
+
     private static ForestryOwnerState forest(Map<TreeId, ForestryOwnerState.Source> sources) {
         return new ForestryOwnerState(OWNER, 0, sources, Optional.empty(), 0, 0, Map.of());
     }
