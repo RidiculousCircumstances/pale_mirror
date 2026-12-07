@@ -9,8 +9,11 @@ import java.util.*;
 /** Adapt independent facts to the existing participant policy and price policy.
  * There is no matching, reservation, route or mutation authority in a quote. */
 public final class TradeQuotePlanning {
-    public record Quote(GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, GoodsParticipantView view) {
-        public Quote { intents = List.copyOf(intents); }
+    public record Quote(GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, GoodsParticipantView view, Optional<TradeExchangeIntent> exchange) {
+        public Quote(GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, GoodsParticipantView view) {
+            this(participant, intents, expires, view, Optional.empty());
+        }
+        public Quote { intents = List.copyOf(intents); Objects.requireNonNull(exchange); }
     }
     private TradeQuotePlanning() { }
     public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
@@ -85,7 +88,7 @@ public final class TradeQuotePlanning {
         // transport offers. A releasable lot may coexist with uncovered later
         // demand; selling it must not withdraw that demand from discovery.
         // Only the accepted make-or-buy portfolio authorizes execution.
-        long inquiryCash = needs.supply().economy().map(plan -> plan.inquiryCash(cash.raw())).orElse(cash.raw());
+        long inquiryCash = Math.addExact(cash.raw(), saleInquiryCeiling(rules, reviewed, needs, available));
         for (var commodity : catalog) {
             var item = commodity.itemKind();
             var existing = intents.stream().filter(value -> value.itemKind().equals(item)).findFirst();
@@ -100,10 +103,38 @@ public final class TradeQuotePlanning {
             if (amount > 0 && inquiryCash > 0) intents.add(new GoodsParticipantPolicy.Intent(item, GoodsTradeOrder.Side.BUY,
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
-        return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current);
+        var exchange = needs.definition().flatMap(OwnedProductionDemand.Definition::exchange)
+                .filter(cycle -> cycle.sale().order().lane().expires() > tick && cycle.sale().receiptTick() >= tick)
+                .map(cycle -> TradeExchangeIntent.planned(cycle, needs.coverage().orElseThrow().capturedTick(), needs.definition().orElseThrow().window().ticks()));
+        // The current owner-approved exchange may expose its first finite lot,
+        // even when the ordinary reserve policy protects that commodity. Actual
+        // claims, buyer funding and dispatch are still checked independently.
+        exchange.ifPresent(goal -> {
+            int held = Math.min(Math.max(0, facts.get(goal.saleItem()).unclaimedInStorage() - facts.get(goal.saleItem()).protectedMinimum()), goal.saleQuantity());
+            if (held > 0) {
+                intents.removeIf(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(goal.saleItem()));
+                var commodity = catalog.stream().filter(value -> value.itemKind().equals(goal.saleItem())).findFirst().orElseThrow();
+                intents.add(new GoodsParticipantPolicy.Intent(goal.saleItem(), GoodsTradeOrder.Side.SELL, held, GoodsParticipantPricing.ask(reviewed, commodity)));
+            }
+        });
+        return new Quote(reviewed, intents, Math.addExact(tick, rules.goodsTrade().orderLifetime()), current, exchange);
     }
     public record SellerOutlook(TradeOwnerState trade, Map<String, Integer> additionalOutput) {
         public SellerOutlook { additionalOutput = Map.copyOf(additionalOutput); }
+    }
+    /** Quote discovery can ask the price of an exchange before choosing it.
+     * Mutually exclusive source bounds are never summed, reserved or exposed
+     * as current purchasing money. Complete trials must find a funded buyer. */
+    public static long saleInquiryCeiling(FrontierRuleset rules, GoodsParticipant participant, OwnedProductionDemand.Result needs,
+            Map<String, Integer> stored) {
+        long ceiling = needs.supply().economy().map(plan -> plan.inquiryCash(0)).orElse(0L);
+        for (var commodity : rules.goodsTrade().policies().get(participant.policy())) {
+            String item = commodity.itemKind();
+            long lot = Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(),
+                    Math.addExact((long) stored.getOrDefault(item, 0), needs.sourceCapacity().getOrDefault(item, 0)));
+            ceiling = Math.max(ceiling, Math.multiplyExact(lot, GoodsParticipantPricing.ask(participant, commodity).raw()));
+        }
+        return ceiling;
     }
 
     /** An accepted seller quote can inform a prospective bid before the road

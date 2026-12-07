@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void labourAfterReturnCannotPrepareCargoBeforeReturnButAnotherAvailableWorkerCan() {
+        var absent = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("courier", 2L));
+        var stock = Map.of("grain", 1L, "bread", 0L);
+        var blocked = new ProductionChainAllocation(List.of(absent), stock, Map.of(), Map.of("courier", 2L), Map.of(), stock)
+                .excludingLabour(Map.of("courier", List.of(new ProductionChainAllocation.Absence(0, 80))));
+        assertEquals(0, blocked.allocate("bread", 1, 79, Set.of("bake")).quantity());
+        assertEquals(1, blocked.allocate("bread", 1, 82, Set.of("bake")).quantity());
+        var alternative = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("courier", 2L, "baker", 2L));
+        var staffed = new ProductionChainAllocation(List.of(alternative), stock, Map.of(), Map.of("courier", 2L, "baker", 2L), Map.of(), stock)
+                .excludingLabour(Map.of("courier", List.of(new ProductionChainAllocation.Absence(0, 80))));
+        assertEquals(1, staffed.allocate("bread", 1, 79, Set.of("bake")).quantity());
+    }
     @Test void aCompletedAdvisoryCheckpointWakesOnceAndCannotRevertWhenAnOptionalSearchYields() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var stock = Map.of("bread", 0L, "grain", 1L);

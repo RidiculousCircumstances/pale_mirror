@@ -74,17 +74,19 @@ public final class GroupTradeReview {
                 };
                 if (!checkingDelivery) return Optional.empty();
                 boolean allParcelsClosed = true;
-                int acquired = 0;
+                int acquired = 0, delivered = 0;
                 for (var permit : mission.cargo()) {
                     var entry = in.destination().cargo().entry(in.transport().owner(), permit.delivery());
                     if (entry == null || !entry.terminal()) allParcelsClosed = false;
-                    else if (entry.phase() == ResourceCargoState.Phase.FINISHED || entry.phase() == ResourceCargoState.Phase.LOST)
+                    else if (entry.phase() == ResourceCargoState.Phase.FINISHED || entry.phase() == ResourceCargoState.Phase.LOST) {
                         acquired = Math.addExact(acquired, permit.claim().quantity());
+                        if (entry.phase() == ResourceCargoState.Phase.FINISHED) delivered = Math.addExact(delivered, permit.claim().quantity());
+                    }
                 }
                 // Arrival settles the purchase. The transport owner still
                 // retains the returning group and its final receipt.
                 if (allParcelsClosed && acquired > 0 || mission.phase() == TransportJob.Phase.COMPLETE || mission.phase() == TransportJob.Phase.LOST)
-                    return changed(state, Optional.of(job.acquired(acquired)), Optional.empty(), Optional.empty());
+                    return Optional.of(new TradeOwnerState.Changed(state.revision(), state.grouped(Optional.of(job.acquired(acquired)), Optional.empty(), Optional.empty(), OptionalInt.of(delivered))));
             }
             case PAYING -> {
                 var payment = new FinanceChange.Settle(in.finance().owner(), operation(state, job, OwnerOperationId.Kind.FINANCE_SETTLE), job.agreement().funds(), job.agreement().unitPrice().multiply(job.acquired()));

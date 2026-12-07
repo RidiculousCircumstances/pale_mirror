@@ -180,6 +180,7 @@ final class FrontierV3EconomyGraph {
         var view = snapshot.deliveries(); var facts = row("carrierSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());
         view.trade().ifPresent(state -> {
             facts.put("revision", state.revision()); facts.put("quoteExpires", state.quoteExpires());
+            state.exchange().ifPresent(value -> facts.put("exchange", FrontierV3OwnedTrade.exchangeFacts(value)));
             facts.put("intents", state.intents().stream().map(value -> row("side", value.side().name(), "item", value.itemKind(), "quantity", value.quantity(), "unitPrice", value.limit().raw())).toList());
             facts.put("sales", state.sales().values().stream().map(value -> row("buyer", value.agreement().buyer().subject().value(), "item", value.agreement().item(), "quantity", value.agreement().quantity(), "action",
                     value.action().name())).toList());

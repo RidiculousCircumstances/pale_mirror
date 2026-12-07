@@ -34,9 +34,18 @@ public final class ProductionChainAllocation {
         Goal(String item, long quantity, long deadline, Set<String> allowed, boolean fresh, long held, List<Carry> carry) { this(item, quantity, deadline, allowed, fresh, held, carry, Map.of()); }
         Goal { allowed = Set.copyOf(allowed); carry = List.copyOf(carry); events = Map.copyOf(events); }
     }
+    public record Absence(long from, long until) {
+        public Absence { if (from < 0 || until <= from) throw new IllegalArgumentException("invalid worker absence"); }
+    }
     record Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
-            Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local) {
+            Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
+            Map<String, List<Absence>> absences) {
+        Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
+                Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local) {
+            this(processes, stock, used, labour, heat, prices, local, Map.of());
+        }
         Basis {
+            absences = Map.copyOf(absences);
             processes = List.copyOf(processes); stock = Map.copyOf(stock); used = Map.copyOf(used);
             labour = Map.copyOf(labour); heat = Map.copyOf(heat); prices = Map.copyOf(prices); local = Map.copyOf(local);
             if (processes.size() > 256 || stock.size() > 256 || !stock.keySet().equals(prices.keySet())
@@ -68,7 +77,7 @@ public final class ProductionChainAllocation {
     public ProductionChainAllocation(List<SupplyPlanner.Process> processes, Map<String, Long> stock,
             Map<String, Long> usedRecipes, Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices,
             Map<String, ProcessStock> local) {
-        this(new Basis(processes, stock, usedRecipes, labour, heat, prices, local), List.of(), Map.of(), Map.of(), CpSatProductionPlanning.Outcome.EMPTY);
+        this(new Basis(processes, stock, usedRecipes, labour, heat, prices, local, Map.of()), List.of(), Map.of(), Map.of(), CpSatProductionPlanning.Outcome.EMPTY);
     }
     private ProductionChainAllocation(Basis basis, List<Goal> goals, Map<String, List<SupplyPlanner.Arrival>> arrivals,
             Map<String, Long> reservations, CpSatProductionPlanning.Outcome outcome) {
@@ -79,6 +88,12 @@ public final class ProductionChainAllocation {
         var reserved = new TreeMap<>(labourReservations);
         backedRecipes.forEach((id, count) -> reserved.merge(id, count, Math::addExact));
         return new ProductionChainAllocation(basis, goals, arrivals, reserved, outcome);
+    }
+    public ProductionChainAllocation excludingLabour(Map<String, List<Absence>> absences) {
+        if (absences.isEmpty()) return this;
+        var copy = new TreeMap<String, List<Absence>>(); absences.forEach((worker, dates) -> copy.put(worker, List.copyOf(dates)));
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy),
+                goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
         if (deliveries.isEmpty()) return this;
@@ -96,7 +111,7 @@ public final class ProductionChainAllocation {
         var locals = new HashMap<String, ProcessStock>();
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
                 ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks()) : value));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences()),
                 goals, arrivals, labourReservations, outcome);
     }
     public Map<String, Long> additionalProduction() { return outcome.produced(); }

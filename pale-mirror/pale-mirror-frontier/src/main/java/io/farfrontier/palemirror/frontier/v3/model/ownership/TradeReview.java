@@ -171,7 +171,9 @@ public final class TradeReview {
             }
             case TO_DESTINATION -> { if (arrived(in, job.target())) return phase(state, job, TradeJob.Phase.PLACE); }
             case RECEIPT -> {
-                if (destinationEntry != null && destinationEntry.phase() == ResourceCargoState.Phase.FINISHED) return phase(state, job, TradeJob.Phase.PAYING);
+                if (destinationEntry != null && destinationEntry.phase() == ResourceCargoState.Phase.FINISHED)
+                    return Optional.of(new TradeOwnerState.Changed(state.revision(), state.working(Optional.of(job.phase(TradeJob.Phase.PAYING)),
+                            Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.of(job.agreement().quantity()))));
                 return stock(state, job, new ResourceCargoChange.Complete(job.cargo().destination(), operation(state, job, OwnerOperationId.Kind.CARGO_COMPLETE), job.cargo()));
             }
             case PAYING -> {

@@ -24,6 +24,16 @@ final class FrontierV3OwnedTrade {
             List<EconomicExportPlanning.SourceSale> exportOrders) {
         Seller { exportOrders = List.copyOf(exportOrders); sources = Map.copyOf(sources); sourceCapacity = Map.copyOf(sourceCapacity); }
     }
+    static Map<String, Object> exchangeFacts(TradeExchangeIntent value) {
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("phase", value.complete() ? "COMPLETE" : !value.settled() ? value.sale().isEmpty() ? "AWAITING_SALE" : "AWAITING_PAYMENT"
+                : value.purchase().isEmpty() ? "AWAITING_PURCHASE" : "DELIVERY");
+        facts.put("saleBuyer", value.saleBuyer().value()); facts.put("saleItem", value.saleItem()); facts.put("saleQuantity", value.saleQuantity());
+        facts.put("purchaseSeller", value.purchaseSeller().value()); facts.put("purchaseItem", value.purchaseItem()); facts.put("purchaseQuantity", value.purchaseQuantity());
+        facts.put("expectedPayment", value.expectedPayment()); facts.put("expectedArrival", value.expectedArrival()); facts.put("reviewBy", value.reviewBy());
+        facts.put("sale", value.sale().map(SubjectId::value).orElse("")); facts.put("purchase", value.purchase().map(SubjectId::value).orElse(""));
+        facts.put("received", value.received()); return facts;
+    }
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
@@ -45,7 +55,7 @@ final class FrontierV3OwnedTrade {
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home), FrontierV3OwnedManufacturing.activeOperations(bindings, home));
+                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home), FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     void preparationCapacityChanged(SubjectId organizer) {
@@ -259,7 +269,7 @@ final class FrontierV3OwnedTrade {
                 var next = quotation.join(); quotation = null; long revision = quoteRevision;
                 pendingQuoteView = next.view();
                 reply = FrontierV3RetainedOwnerAsk.<PersistentTrade.Command, PersistentTrade.Receipt>ask(owner.actor,
-                        answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), answer), system,
+                        answer -> new PersistentTrade.Quote(revision, next.participant(), next.intents(), next.expires(), next.exchange(), answer), system,
                         owner::failed, error -> reportReplyWait("quote"), Duration.ofSeconds(3));
                 ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()), null, "trade-quote", ActivityTrace.Kind.DECISION,
                         "SUBMITTED", "", owner.owner.subject().value(), level.getGameTime(), revision, "ADVISORY",
@@ -431,6 +441,7 @@ final class FrontierV3OwnedTrade {
             }
         });
         result.add("selectedSources", selections);
+        state.exchange().ifPresent(exchange -> result.add("exchange", new com.google.gson.Gson().toJsonTree(exchangeFacts(exchange))));
         result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());

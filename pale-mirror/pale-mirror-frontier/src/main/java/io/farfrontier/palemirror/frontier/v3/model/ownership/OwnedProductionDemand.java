@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
+import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanningRules;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlanProjection;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicSnapshot;
@@ -92,15 +93,19 @@ public final class OwnedProductionDemand {
     /** Immutable proposal definition, without the captured ledger, actors or world geometry. */
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
             List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window,
-            ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport) {
+            ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange) {
+        public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
+                Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport) {
+            this(sources, sourceExpenses, processes, costs, window, commitments, transport, Optional.empty());
+        }
         public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
                 List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window) {
             this(sources, sourceExpenses, processes, costs, window, ProductionCommitments.NONE, Optional.empty());
         }
         public Definition withTransport(TradeMarketPricing.Offer operation) {
-            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation));
+            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange);
         }
-        public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport);
+        public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport); Objects.requireNonNull(exchange);
             Objects.requireNonNull(window);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
             processes = List.copyOf(processes); costs = Map.copyOf(costs);
@@ -164,6 +169,15 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.of(definition.orElseThrow().withTransport(operation)), coverage);
+        }
+        public Result withExchange(EconomicExchangePlanning.Cycle cycle) {
+            var old = definition.orElseThrow();
+            var conditional = supply.economy().map(economy -> supply.withEconomy(economy.withExportOutlook(List.of(new io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPlan.Export(
+                    cycle.sale().order().lane().item(), 0, cycle.sale().quantity(), cycle.expectedProceeds()))))).orElse(supply);
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, conditional, valuation, chain, targets, capacityRestoration,
+                    consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, List.of(cycle.sale()), foodOutlook,
+                    workplaces, pendingAssessments, equipmentNeeds, Optional.of(new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
+                            old.commitments(), old.transport(), Optional.of(cycle))), coverage);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage);
@@ -577,6 +591,30 @@ public final class OwnedProductionDemand {
         return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed, exports,
                 OptionalLong.of(fundedReceivables)).calculate();
     }
+    /** Mutually exclusive sale alternatives before household allocation. A
+     * complete exchange trial must still prove both food prefixes and loading.
+     * Existing stock and additional output enter this one finite lot once. */
+    public static List<EconomicExportPlanning.SourceSale> exchangeSales(Input input, Map<String, Long> incoming, TimedSupply timed,
+            List<TradeMarketPricing.ProspectiveExport> quotes, long labour) {
+        var demand = new OwnedProductionDemand(input, SourcingMarket.none(), incoming, Optional.empty(), timed, List.of(), OptionalLong.empty());
+        var scoped = demand.allocation(demand.processes);
+        var base = scoped.planner().excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
+        var result = new ArrayList<EconomicExportPlanning.SourceSale>();
+        for (var quote : quotes) {
+            var lane = quote.lane(); long deadline = Math.min(input.window().ticks(), quote.productionWindow(input.tick()));
+            deadline = Math.min(deadline, lane.expires() - input.tick() - 1);
+            int wanted = quote.affordable(labour);
+            if (deadline < 0 || wanted == 0) continue;
+            var ids = scoped.ids(demand.processes.stream().filter(p -> p.product().equals(lane.item()))
+                    .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet()));
+            var lot = base.allocate(lane.item(), wanted, deadline, ids);
+            int quantity = Math.toIntExact(lot.quantity());
+            if (quantity == 0 || !quote.supports(quantity, labour)) continue;
+            long release = base.sourceReleaseTick(lane.item(), lot, deadline);
+            result.add(new EconomicExportPlanning.SourceSale(quote, quantity, Math.addExact(input.tick(), Math.addExact(release, lane.deliveryTicks()))));
+        }
+        return List.copyOf(result);
+    }
 
     /** Re-evaluate executable work against current stock without choosing another
      * source portfolio behind the economic owner's accepted decision. */
@@ -685,8 +723,8 @@ public final class OwnedProductionDemand {
         var pending = new TreeSet<>(proposal.pendingAssessments()); pending.add("EXECUTION_REPROJECTED");
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
-                Map.of(), List.of(), Optional.empty(), scoped.workplaces(assessment.processes()), pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport()))), continuing);
+                Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), scoped.workplaces(assessment.processes()), pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange()))), continuing);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -867,16 +905,22 @@ public final class OwnedProductionDemand {
             undatedTargets.merge(item, count - dated, Math::addExact);
         });
         var scoped = scopedAssessment;
-        var shared = scoped.planner().withArrivals(timed.arrivals());
+        var shared = scoped.planner().excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
         var obligations = input.commitments().inputs();
-        var requiredInputs = new ArrayList<ProductionChainAllocation.Request>();
-        obligations.forEach((item, quantity) -> {
-            if (quantity > 0) requiredInputs.add(new ProductionChainAllocation.Request(item, quantity, Math.min(input.window().ticks(), input.commitments().deadlines().getOrDefault(item, input.window().ticks())),
-                    scoped.ids(processes.stream().filter(process -> process.product().equals(item)).map(SupplyPlanner.Process::id)
-                            .collect(java.util.stream.Collectors.toSet())), 0));
-        });
-        var committed = shared.allocateAll(requiredInputs);
-        shared = committed.next().withArrivals(purchases);
+        var datedInputs = new TreeMap<Long, Map<String, Long>>();
+        input.commitments().loading().forEach(lot -> datedInputs.computeIfAbsent(Math.min(input.window().ticks(), lot.afterTicks()), ignored -> new TreeMap<>())
+                .merge(lot.item(), lot.quantity(), Math::addExact));
+        var committedQuantities = new TreeMap<String, Long>(); boolean commitmentsOptimal = true;
+        for (var date : datedInputs.entrySet()) {
+            var requiredInputs = date.getValue().entrySet().stream().map(lot -> new ProductionChainAllocation.Request(lot.getKey(), lot.getValue(), date.getKey(),
+                    scoped.ids(processes.stream().filter(process -> process.product().equals(lot.getKey())).map(SupplyPlanner.Process::id)
+                            .collect(java.util.stream.Collectors.toSet())), 0)).toList();
+            var committed = shared.allocateAll(requiredInputs);
+            committed.quantities().forEach((item, quantity) -> committedQuantities.merge(item, quantity, Math::addExact));
+            commitmentsOptimal &= committed.coverageOptimal(); shared = committed.next();
+        }
+        var beforeDomestic = shared;
+        shared = shared.withArrivals(purchases);
         var productionRoots = new ArrayList<ProductionChainAllocation.Request>();
         for (var root : targets.entrySet()) {
             long wanted = Math.max(0L, root.getValue() - undatedTargets.getOrDefault(root.getKey(), 0L)
@@ -915,8 +959,8 @@ public final class OwnedProductionDemand {
         if (urgentCovered.containsKey(FoodCatalog.BREAD)) urgentCovered.computeIfPresent(FoodCatalog.BREAD, (item, quantity) -> Math.min(quantity,
                 HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()));
         var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
-                coverageTargets, coveragePriorities, obligations.entrySet().stream().allMatch(use -> committed.quantities().getOrDefault(use.getKey(), 0L) >= use.getValue()),
-                committed.coverageOptimal() && domestic.coverageOptimal());
+                coverageTargets, coveragePriorities, obligations.entrySet().stream().allMatch(use -> committedQuantities.getOrDefault(use.getKey(), 0L) >= use.getValue()),
+                commitmentsOptimal && domestic.coverageOptimal());
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();
@@ -943,9 +987,7 @@ public final class OwnedProductionDemand {
         if (purpose == Purpose.PORTFOLIO && maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.filter(p -> p.targets().isEmpty()).isPresent())) {
             String bread = FoodCatalog.BREAD;
             long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
-            long spareFood = Math.max(0, independent.capacity().getOrDefault(bread, 0L) - householdFood);
-            var sources = exportable.stream().filter(process -> !process.product().equals(bread)
-                    || spareFood > 0 && input.consumableTargets().containsKey(bread))
+            var sources = exportable.stream()
                     .collect(java.util.stream.Collectors.groupingBy(SupplyPlanner.Process::product));
             for (var entry : sources.entrySet()) {
                 String item = entry.getKey();
@@ -959,13 +1001,13 @@ public final class OwnedProductionDemand {
                 reserve.put(item, local);
                 var ids = entry.getValue().stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
                 var allowed = scoped.ids(ids);
-                final var base = shared; final long protectedLocal = local;
-                long limit = item.equals(bread) ? Math.min(maximum, spareFood) : maximum;
+                final var base = beforeDomestic;
+                long limit = maximum;
                 optionalAssessment("SOURCE_CAPACITY:" + item, () -> {
-                    var protectedSupply = base.allocate(item, protectedLocal, input.window().ticks(), allowed);
-                    if (!protectedSupply.coverageOptimal()) pendingAssessments.add("SOURCE_RESERVE:" + item);
-                    if (protectedSupply.quantity() < protectedLocal) return 0L;
-                    var extra = protectedSupply.next().allocateNewOutput(item, limit, input.window().ticks(), allowed);
+                    // Discovery must expose mutually exclusive alternatives,
+                    // including exchange of a domestic input for a better meal
+                    // supply. Only the complete accepted portfolio spends it.
+                    var extra = base.allocateNewOutput(item, limit, input.window().ticks(), allowed);
                     if (!extra.coverageOptimal()) pendingAssessments.add("SOURCE_CAPACITY:" + item);
                     return extra.quantity();
                 }).filter(extra -> extra > 0).ifPresent(extra -> sourceCapacity.put(item, Math.toIntExact(extra)));

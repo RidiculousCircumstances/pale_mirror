@@ -364,6 +364,9 @@ final class FrontierV3OwnedProductionAllocation {
             decision.definition().ifPresent(definition -> {
                 var commitments = definition.commitments();
                 facts.put("committedInputs", commitments.inputs()); facts.put("committedWorkTicks", commitments.workerTicks());
+                facts.put("loading", commitments.loading()); facts.put("crewAbsences", commitments.absences());
+                definition.exchange().ifPresent(cycle -> facts.put("exchangeProposal", FrontierV3OwnedTrade.exchangeFacts(
+                        TradeExchangeIntent.planned(cycle, definition.exchange().orElseThrow().sale().order().lane().atTick(), definition.window().ticks()))));
                 definition.transport().ifPresent(operation -> facts.put("acceptedTransport", Map.of(
                         "quote", operation.reference().value(), "organizer", operation.organizer().value(), "item", operation.item(),
                         "phase", operation.departure().name(), "expires", operation.expires())));

@@ -9,7 +9,13 @@ import java.util.*;
 public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<SubjectId> residents, GoodsParticipant participant,
         List<GoodsParticipantPolicy.Intent> intents, long quoteExpires, Map<CanonicalOwnerId, TradeSaleChange> sales,
         Optional<TradeJob> job, Optional<ResourceStockChange> resource, Optional<FinanceChange> money,
-        Optional<TradeSaleChange> counterparty, long sequence, Optional<GroupTradeJob> group) {
+        Optional<TradeSaleChange> counterparty, long sequence, Optional<GroupTradeJob> group, Optional<TradeExchangeIntent> exchange) {
+    public TradeOwnerState(CanonicalOwnerId owner, long revision, Set<SubjectId> residents, GoodsParticipant participant,
+            List<GoodsParticipantPolicy.Intent> intents, long quoteExpires, Map<CanonicalOwnerId, TradeSaleChange> sales,
+            Optional<TradeJob> job, Optional<ResourceStockChange> resource, Optional<FinanceChange> money,
+            Optional<TradeSaleChange> counterparty, long sequence, Optional<GroupTradeJob> group) {
+        this(owner, revision, residents, participant, intents, quoteExpires, sales, job, resource, money, counterparty, sequence, group, Optional.empty());
+    }
     public TradeOwnerState(CanonicalOwnerId owner, long revision, Set<SubjectId> residents, GoodsParticipant participant,
             List<GoodsParticipantPolicy.Intent> intents, long quoteExpires, Map<CanonicalOwnerId, TradeSaleChange> sales,
             Optional<TradeJob> job, Optional<ResourceStockChange> resource, Optional<FinanceChange> money, Optional<TradeSaleChange> counterparty, long sequence) {
@@ -17,7 +23,7 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
     }
     public TradeOwnerState {
         Objects.requireNonNull(owner); Objects.requireNonNull(participant); residents = Set.copyOf(residents); intents = List.copyOf(intents); sales = Map.copyOf(sales);
-        Objects.requireNonNull(job); Objects.requireNonNull(resource); Objects.requireNonNull(money); Objects.requireNonNull(counterparty); Objects.requireNonNull(group);
+        Objects.requireNonNull(job); Objects.requireNonNull(resource); Objects.requireNonNull(money); Objects.requireNonNull(counterparty); Objects.requireNonNull(group); Objects.requireNonNull(exchange);
         if (owner.kind() != CanonicalOwnerId.Kind.TRADE || revision < 0 || sequence < 0 || quoteExpires < 0 || residents.isEmpty() || residents.size() > SimulationCapacity.MAX_RESIDENTS
                 || !participant.party().id().equals(owner.subject()) || !participant.settlementId().equals(owner.subject())
                 || participant.policy() != GoodsPolicyKind.PUBLIC_SETTLEMENT || intents.size() > 2 * GoodsTradeRules.MAX_COMMODITIES || sales.size() > 2 * SimulationCapacity.MAX_SETTLEMENTS
@@ -46,9 +52,20 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         }
     }
     public TradeOwnerState quoted(GoodsParticipant next, List<GoodsParticipantPolicy.Intent> values, long expires) {
+        return quoted(next, values, expires, Optional.empty());
+    }
+    public TradeOwnerState quoted(GoodsParticipant next, List<GoodsParticipantPolicy.Intent> values, long expires, Optional<TradeExchangeIntent> proposal) {
         if (!next.party().equals(participant.party()) || !next.known().equals(participant.known()) || next.reviewedAtTick() < participant.reviewedAtTick() || expires < next.reviewedAtTick())
             throw new IllegalArgumentException("quote changed its participant declaration or logical time");
-        return new TradeOwnerState(owner, revision + 1, residents, next, values, expires, sales, job, resource, money, counterparty, sequence, group);
+        var retained = exchange.filter(value -> !value.complete() && value.sale().isPresent()
+                && (value.reviewBy() > next.reviewedAtTick() || sales.values().stream().anyMatch(sale -> value.sale().equals(Optional.of(sale.agreement().id()))
+                    && sale.action() == TradeSaleChange.Action.RESERVE) || group.filter(job -> value.purchase().equals(Optional.of(job.agreement().id()))).isPresent()));
+        var chosen = retained.isPresent() ? retained : proposal.filter(value -> value.reviewBy() > next.reviewedAtTick());
+        // Consent may arrive while the economic proposal is being prepared.
+        // Bind that exact existing reservation before awaiting its completion.
+        if (retained.isEmpty()) for (var sale : sales.values()) if (sale.action() == TradeSaleChange.Action.RESERVE)
+            chosen = chosen.flatMap(value -> value.sale(sale));
+        return new TradeOwnerState(owner, revision + 1, residents, next, values, expires, sales, job, resource, money, counterparty, sequence, group, chosen);
     }
     public Map<String, Long> incoming() {
         return job.filter(value -> switch (value.phase()) {
@@ -106,6 +123,8 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
     /** An admitted sale suppresses its mirror purchase until it closes. Different goods
      * and counterparties remain independent. */
     public boolean permitsPurchaseFrom(TradeOwnerState seller, String item) {
+        if (exchange.filter(value -> value.awaitingSale() && value.purchaseItem().equals(item)
+                && value.purchaseSeller().equals(seller.owner().subject())).isPresent()) return false;
         var outward = sales.get(seller.owner());
         return !(outward != null && outward.action() == TradeSaleChange.Action.RESERVE && outward.agreement().item().equals(item))
                 && !seller.purchasingFrom(owner, item);
@@ -143,15 +162,36 @@ public record TradeOwnerState(CanonicalOwnerId owner, long revision, Set<Subject
         } else if (old == null || old.action() != TradeSaleChange.Action.RESERVE || !old.agreement().equals(deal))
             throw new IllegalArgumentException("sale completion lost its exact seller consent");
         return new TradeOwnerState(owner, revision + 1, residents, participant, offers, quoteExpires, ImmutableLookupMap.withEntry(sales, deal.buyer(), change),
-                job, resource, money, counterparty, sequence, group);
+                job, resource, money, counterparty, sequence, group, exchange.flatMap(value -> value.sale(change)));
     }
     public TradeOwnerState working(Optional<TradeJob> work, Optional<ResourceStockChange> stock, Optional<FinanceChange> finance, Optional<TradeSaleChange> peer) {
-        return new TradeOwnerState(owner, revision + 1, residents, participant, intents, quoteExpires, sales, work, stock, finance, peer, work.map(TradeJob::sequence).orElse(sequence), group);
+        return working(work, stock, finance, peer, OptionalInt.empty());
+    }
+    public TradeOwnerState working(Optional<TradeJob> work, Optional<ResourceStockChange> stock, Optional<FinanceChange> finance, Optional<TradeSaleChange> peer, OptionalInt delivered) {
+        var retained = exchange;
+        if (work.isEmpty() && job.isPresent()) retained = retained.map(TradeExchangeIntent::releasedPurchase);
+        if (work.isPresent()) {
+            var agreement = work.orElseThrow().agreement();
+            if (job.isEmpty()) retained = retained.map(value -> value.purchasing(agreement));
+            if (delivered.isPresent()) retained = retained.map(value -> value.delivered(agreement, delivered.getAsInt()));
+        }
+        return new TradeOwnerState(owner, revision + 1, residents, participant, intents, quoteExpires, sales, work, stock, finance, peer, work.map(TradeJob::sequence).orElse(sequence), group, retained);
     }
     public TradeOwnerState grouped(Optional<GroupTradeJob> next, Optional<FinanceChange> finance, Optional<TradeSaleChange> peer) {
         if (job.isPresent() || resource.isPresent()) throw new IllegalArgumentException("courier or inventory continuation still owns this purchase");
+        return grouped(next, finance, peer, OptionalInt.empty());
+    }
+    public TradeOwnerState grouped(Optional<GroupTradeJob> next, Optional<FinanceChange> finance, Optional<TradeSaleChange> peer, OptionalInt delivered) {
+        if (job.isPresent() || resource.isPresent()) throw new IllegalArgumentException("courier or inventory continuation still owns this purchase");
+        var retained = exchange;
+        if (next.isEmpty() && group.isPresent()) retained = retained.map(TradeExchangeIntent::releasedPurchase);
+        if (next.isPresent()) {
+            var agreement = next.orElseThrow().agreement();
+            if (group.isEmpty()) retained = retained.map(value -> value.purchasing(agreement));
+            if (delivered.isPresent()) retained = retained.map(value -> value.delivered(agreement, delivered.getAsInt()));
+        }
         return new TradeOwnerState(owner, revision + 1, residents, participant, intents, quoteExpires, sales, Optional.empty(), Optional.empty(), finance, peer,
-                next.map(GroupTradeJob::sequence).orElse(sequence), next);
+                next.map(GroupTradeJob::sequence).orElse(sequence), next, retained);
     }
 
 }

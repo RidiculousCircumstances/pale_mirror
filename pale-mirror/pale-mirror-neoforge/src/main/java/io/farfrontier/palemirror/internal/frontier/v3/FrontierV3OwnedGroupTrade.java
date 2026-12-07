@@ -189,6 +189,9 @@ final class FrontierV3OwnedGroupTrade {
                 : Optional.empty();
         long expectedProceeds = manufacturing.economy().production().flatMap(plan -> plan.supply().economy())
                 .map(plan -> plan.inquiryCash(0)).orElse(0L);
+        expectedProceeds = Math.max(expectedProceeds, bindings.economies().get(owner.owner.subject()).currentProductionAssessment()
+                .map(assessment -> TradeQuotePlanning.saleInquiryCeiling(manufacturing.rules(), state.participant(), assessment,
+                        OwnedStockAvailability.stored(manufacturing.stock(), manufacturing.stores()))).orElse(0L));
         prepared = planning.advance(environment, new FrontierV3OwnedGroupTradePlanning.Input(environment.geometry(), state, bindings.resources().get(owner.owner.subject()).state().orElseThrow(),
                 bindings.resources().get(owner.owner.subject()).sources, finance, manufacturing, sellers, level.getGameTime(), homes, expectedProceeds, acceptedSources()), level.getGameTime(), outcomes).orElse(null);
         searched = planning.complete();

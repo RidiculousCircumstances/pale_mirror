@@ -2,20 +2,64 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ClaimAllocation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Absence;
 import java.util.*;
 
 /** Captured obligations shared with the production allocator. Quantities are
  * actual outstanding inputs, not a second stock ledger or execution grant. */
 public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks,
                                     Set<SubjectId> earmarkedAccounts, Map<String, Long> deadlines,
-                                    Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets) {
+                                    Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
+                                    List<Loading> loading, Map<String, List<Absence>> absences) {
+    public record Loading(String item, long quantity, long afterTicks) {
+        public Loading { if (item.isBlank() || quantity < 1 || afterTicks < 0) throw new IllegalArgumentException("invalid dated loading"); }
+    }
+    public ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks, Set<SubjectId> earmarkedAccounts,
+            Map<String, Long> deadlines, Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets) {
+        this(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets,
+                inputs.entrySet().stream().filter(e -> e.getValue() > 0).map(e -> new Loading(e.getKey(), e.getValue(), deadlines.getOrDefault(e.getKey(), Long.MAX_VALUE))).toList(), Map.of());
+    }
     public static final ProductionCommitments NONE = new ProductionCommitments(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of());
     public ProductionCommitments {
+        var calendars = new TreeMap<String, List<Absence>>(); absences.forEach((person, dates) -> calendars.put(person, List.copyOf(dates))); absences = Map.copyOf(calendars);
+        loading = List.copyOf(loading);
+        var total = new TreeMap<String, Long>(); loading.forEach(lot -> total.merge(lot.item(), lot.quantity(), Math::addExact));
+        if (inputs.entrySet().stream().anyMatch(e -> e.getValue().longValue() != total.getOrDefault(e.getKey(), 0L).longValue())
+                || !inputs.keySet().containsAll(total.keySet())) throw new IllegalArgumentException("dated loading differs from total obligation");
         addedTargets = Map.copyOf(addedTargets); deadlines = Map.copyOf(deadlines); coveredDemand = Map.copyOf(coveredDemand); urgentCoverage = Map.copyOf(urgentCoverage);
         inputs = Map.copyOf(inputs); workerTicks = Map.copyOf(workerTicks); earmarkedAccounts = Set.copyOf(earmarkedAccounts);
         if (java.util.stream.Stream.of(inputs, workerTicks, deadlines, coveredDemand, urgentCoverage, addedTargets)
                 .flatMap(values -> values.values().stream()).anyMatch(value -> value < 0))
             throw new IllegalArgumentException("negative captured production obligation");
+    }
+    /** Distinct non-overlapping journeys share one finite production budget.
+     * Callers validate crew calendars before combining their WORK overlaps. */
+    public ProductionCommitments plus(ProductionCommitments other) {
+        var lots = new ArrayList<>(loading); lots.addAll(other.loading);
+        var accounts = new HashSet<>(earmarkedAccounts); accounts.addAll(other.earmarkedAccounts);
+        var due = new TreeMap<>(deadlines); other.deadlines.forEach((item, date) -> due.merge(item, date, Math::min));
+        var calendars = new TreeMap<>(absences);
+        other.absences.forEach((worker, dates) -> {
+            var combined = new ArrayList<>(calendars.getOrDefault(worker, List.of()));
+            for (var next : dates) {
+                if (combined.stream().anyMatch(prior -> prior.from() < next.until() && next.from() < prior.until()))
+                    throw new IllegalArgumentException("two journeys need the same absent worker");
+                combined.add(next);
+            }
+            calendars.put(worker, List.copyOf(combined));
+        });
+        return new ProductionCommitments(sum(inputs, other.inputs), sum(workerTicks, other.workerTicks), accounts, due,
+                sum(coveredDemand, other.coveredDemand), sum(urgentCoverage, other.urgentCoverage), sum(addedTargets, other.addedTargets), lots, calendars);
+    }
+    public ProductionCommitments away(Map<String, List<Absence>> dates) {
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates);
+    }
+    public ProductionCommitments cargo(String item, long quantity, long afterTicks) {
+        var extra = new ProductionCommitments(Map.of(item, quantity), Map.of(), Set.of(), Map.of(item, afterTicks), Map.of(), Map.of(), Map.of());
+        return plus(extra);
+    }
+    private static Map<String, Long> sum(Map<String, Long> a, Map<String, Long> b) {
+        var result = new TreeMap<>(a); b.forEach((key, value) -> result.merge(key, value, Math::addExact)); return result;
     }
     public static int outstanding(ResourceStockState stock, ResourceConsumptionCommitment use) {
         var receipt = stock.allocations().consumptions().get(use.consumer());

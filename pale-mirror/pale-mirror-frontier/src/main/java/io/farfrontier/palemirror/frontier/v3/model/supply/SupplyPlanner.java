@@ -127,7 +127,7 @@ public final class SupplyPlanner {
                     || inputs.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
                     || burnTicksPerBatch < 0 || availableFuelTicks < 0 || firstOutputDelayTicks < 0
                     || operationTicks < 1 || maximumBatches < 1 || labourTicksPerOperation < 0
-                    || labourCapacity.size() > 256 || labourCapacity.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
+                    || labourCapacity.size() > 256 || labourCapacity.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 0)
                     || !labourCapacity.isEmpty() && labourTicksPerOperation == 0
                     || fuels.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
                     || burnTicksPerBatch > 0 && fuels.isEmpty())

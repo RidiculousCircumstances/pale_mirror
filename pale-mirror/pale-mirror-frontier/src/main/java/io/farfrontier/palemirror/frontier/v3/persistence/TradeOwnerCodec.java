@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.*;
 
 /** Current trade process only; inventory and money remain in their own codecs. */
 public final class TradeOwnerCodec {
-    private static final int FORMAT = 9, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 10, MAX_BYTES = 4 * 1024 * 1024;
     private TradeOwnerCodec() { }
     public static byte[] snapshot(TradeOwnerState value) { return write(out -> state(out, value)); }
     public static TradeOwnerState snapshot(byte[] bytes) { return read(bytes, TradeOwnerCodec::state); }
@@ -67,6 +67,7 @@ public final class TradeOwnerCodec {
         out.writeBoolean(s.money().isPresent()); if (s.money().isPresent()) FinanceOwnerCodec.change(out, s.money().orElseThrow());
         out.writeBoolean(s.counterparty().isPresent()); if (s.counterparty().isPresent()) sale(out, s.counterparty().orElseThrow()); out.writeLong(s.sequence());
         out.writeBoolean(s.group().isPresent()); if (s.group().isPresent()) grouped(out, s.group().orElseThrow());
+        out.writeBoolean(s.exchange().isPresent()); if (s.exchange().isPresent()) exchange(out, s.exchange().orElseThrow());
     }
     private static TradeOwnerState state(DataInputStream in) throws IOException {
         var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var members = new HashSet<SubjectId>();
@@ -81,7 +82,22 @@ public final class TradeOwnerCodec {
         var money = in.readBoolean() ? Optional.of(FinanceOwnerCodec.change(in)) : Optional.<FinanceChange>empty();
         var peer = in.readBoolean() ? Optional.of(sale(in)) : Optional.<TradeSaleChange>empty();
         long sequence = in.readLong(); var group = in.readBoolean() ? Optional.of(grouped(in)) : Optional.<GroupTradeJob>empty();
-        return new TradeOwnerState(owner, revision, members, people.participants().get(owner.subject()), intents, expires, sales, work, stock, money, peer, sequence, group);
+        return new TradeOwnerState(owner, revision, members, people.participants().get(owner.subject()), intents, expires, sales, work, stock, money, peer, sequence, group, in.readBoolean() ? Optional.of(exchange(in)) : Optional.empty());
+    }
+    private static void exchange(DataOutputStream out, TradeExchangeIntent value) throws IOException {
+        id(out, value.saleBuyer()); out.writeUTF(value.saleItem()); out.writeInt(value.saleQuantity());
+        id(out, value.purchaseSeller()); out.writeUTF(value.purchaseItem()); out.writeInt(value.purchaseQuantity());
+        out.writeLong(value.proposedAt()); out.writeLong(value.reviewBy()); out.writeLong(value.expectedPayment()); out.writeLong(value.expectedArrival());
+        out.writeBoolean(value.sale().isPresent()); if (value.sale().isPresent()) id(out, value.sale().orElseThrow()); out.writeBoolean(value.settled());
+        out.writeBoolean(value.purchase().isPresent()); if (value.purchase().isPresent()) id(out, value.purchase().orElseThrow());
+        out.writeInt(value.received()); out.writeInt(value.purchaseReceived());
+    }
+    private static TradeExchangeIntent exchange(DataInputStream in) throws IOException {
+        var buyer = id(in); String sold = in.readUTF(); int selling = in.readInt(); var seller = id(in); String item = in.readUTF(); int buying = in.readInt();
+        long proposed = in.readLong(), review = in.readLong(), payment = in.readLong(), arrival = in.readLong();
+        var sale = in.readBoolean() ? Optional.of(id(in)) : Optional.<SubjectId>empty(); boolean settled = in.readBoolean();
+        var purchase = in.readBoolean() ? Optional.of(id(in)) : Optional.<SubjectId>empty();
+        return new TradeExchangeIntent(buyer, sold, selling, seller, item, buying, proposed, review, payment, arrival, sale, settled, purchase, in.readInt(), in.readInt());
     }
     private static void grouped(DataOutputStream out, GroupTradeJob value) throws IOException {
         agreement(out, value.agreement()); TransportOwnerCodec.job(out, value.proposal()); out.writeByte(value.phase().tag());

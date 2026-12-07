@@ -296,16 +296,41 @@ final class CpSatProductionPlanning {
             var jobs = works.stream().filter(w -> w.process().id().equals(p.id())).toList();
             long reserved = p.labourTicks(reservations.getOrDefault(p.id(), 0L));
             if (p.labourCapacity().isEmpty() || jobs.isEmpty() && reserved == 0) continue;
-            var crew = new ArrayList<IntVar>();
-            p.labourCapacity().forEach((worker, declared) -> {
-                long capacity = Math.min(declared, basis.labour().getOrDefault(worker, 0L));
-                if (capacity > 0) {
-                    var use = integer(capacity, "worker"); crew.add(use);
-                    allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+            // Without a calendar the aggregate formulation is smaller. With
+            // absences, bind each worker contribution to its actual work event:
+            // labour available after return cannot prepare an earlier load.
+            boolean dated = p.labourCapacity().keySet().stream().anyMatch(basis.absences()::containsKey);
+            var events = dated ? jobs : java.util.Collections.<Work>singletonList(null);
+            for (var job : events) {
+                var crew = new ArrayList<IntVar>();
+                p.labourCapacity().forEach((worker, declared) -> {
+                    long capacity = Math.min(declared, basis.labour().getOrDefault(worker, 0L));
+                    if (capacity > 0) {
+                        var use = integer(capacity, "worker"); crew.add(use);
+                        allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                        if (job != null) for (var away : basis.absences().getOrDefault(worker, List.of())) {
+                            var used = model.newBoolVar("worker-used");
+                            model.addGreaterOrEqual(use, 1).onlyEnforceIf(used); model.addEquality(use, 0).onlyEnforceIf(used.not());
+                            var before = model.newBoolVar("before-absence");
+                            model.addLessOrEqual(job.end(), away.from()).onlyEnforceIf(new Literal[]{used, before});
+                            model.addGreaterOrEqual(job.start(), away.until()).onlyEnforceIf(new Literal[]{used, before.not()});
+                        }
+                    }
+                });
+                if (job != null) model.addEquality(sum(crew), job.labour());
+                else {
+                    var required = LinearExpr.newBuilder().add(reserved); jobs.forEach(work -> required.add(work.labour()));
+                    model.addEquality(sum(crew), required);
                 }
-            });
-            var required = LinearExpr.newBuilder().add(reserved); jobs.forEach(job -> required.add(job.labour()));
-            model.addEquality(sum(crew), required);
+            }
+            if (dated && reserved > 0) {
+                var crew = new ArrayList<IntVar>();
+                p.labourCapacity().forEach((worker, declared) -> {
+                    var use = integer(Math.min(declared, basis.labour().getOrDefault(worker, 0L)), "reserved-worker");
+                    crew.add(use); allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                });
+                model.addEquality(sum(crew), reserved);
+            }
         }
         allocations.forEach((worker, values) -> model.addLessOrEqual(sum(values), basis.labour().getOrDefault(worker, 0L)));
     }

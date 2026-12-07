@@ -17,7 +17,12 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
     public sealed interface Command permits OwnerStop, Review, ReviewGroup, Quote, Sale, Read, Peers, AuthorityChanged, AuthorityDelivered, ResourceDelivered, MoneyDelivered, SaleDelivered, CheckpointDelivered, Retry { }
     public record Review(long revision, TradeReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record ReviewGroup(long revision, GroupTradeReview.Input input, ActorRef<Receipt> reply) implements Command { }
-    public record Quote(long revision, GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, ActorRef<Receipt> reply) implements Command { public Quote { intents = List.copyOf(intents); } }
+    public record Quote(long revision, GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, Optional<TradeExchangeIntent> exchange, ActorRef<Receipt> reply) implements Command {
+        public Quote(long revision, GoodsParticipant participant, List<GoodsParticipantPolicy.Intent> intents, long expires, ActorRef<Receipt> reply) {
+            this(revision, participant, intents, expires, Optional.empty(), reply);
+        }
+        public Quote { intents = List.copyOf(intents); Objects.requireNonNull(exchange); }
+    }
     public record Sale(TradeSaleChange request, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record Peers(Map<CanonicalOwnerId, ActorRef<Command>> sellers) implements Command { public Peers { sellers = Map.copyOf(sellers); } }
@@ -75,7 +80,7 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
                     peers = command.sellers(); resume(state); return Effect().none();
                 })
                 .onCommand(Quote.class, (state, command) -> command.revision() != state.revision() ? Effect().reply(command.reply(), new Receipt(false, state))
-                        : persist(state, state.quoted(command.participant(), command.intents(), command.expires()), command.reply()))
+                        : persist(state, state.quoted(command.participant(), command.intents(), command.expires(), command.exchange()), command.reply()))
                 .onCommand(Sale.class, (state, command) -> {
                     if (state.accepted(command.request())) return Effect().reply(command.reply(), new Receipt(true, state));
                     TradeOwnerState next; try { next = state.sale(command.request()); } catch (IllegalArgumentException declined) { return Effect().reply(command.reply(), new Receipt(false, state)); }

@@ -14,6 +14,49 @@ public final class EconomicExchangePlanning {
     public record Exchange(SubjectId sale, SubjectId purchase, String item, int additionalUnits,
             int totalUnits, long proceeds, long invoice, long receiptTick, long arrivalTick, boolean purchaseRequiresNewQuote) { }
 
+    /** Counterfactual, never spending authority. Only the first real step is
+     * admitted. The next quotation and invoice are revalidated after settlement. */
+    public record Cycle(EconomicExportPlanning.SourceSale sale, TradeMarketPricing.Offer purchase, int quantity,
+            long purchaseDeparture, long arrivalTick, long expectedProceeds, long invoice) {
+        public Cycle {
+            Objects.requireNonNull(sale); Objects.requireNonNull(purchase);
+            if (quantity < 1 || quantity > purchase.quantity() || purchaseDeparture < sale.receiptTick()
+                    || arrivalTick != Math.addExact(purchaseDeparture, purchase.deliveryTicks()) || expectedProceeds < 1 || invoice < 1)
+                throw new IllegalArgumentException("invalid linked exchange");
+        }
+    }
+    public static List<Cycle> cycles(SubjectId home, SupplyPlanner.Plan supply,
+            Collection<EconomicExportPlanning.SourceSale> sales, Collection<TradeMarketPricing.Offer> imports, long cash, long now) {
+        if (supply.economy().isEmpty()) return List.of();
+        var result = new ArrayList<Cycle>();
+        for (var sale : sales) {
+            var lane = sale.order().lane();
+            if (!lane.seller().equals(home) || lane.expires() <= now || sale.receiptTick() < now
+                    || sale.receiptTick() - lane.deliveryTicks() >= lane.expires()) continue;
+            long proceeds = lane.invoice(sale.quantity());
+            for (var purchase : imports) {
+                if (!purchase.buyer().equals(home) || purchase.expires() <= now || purchase.atTick() > now
+                        || purchase.departure() != ProcurementSelection.Departure.READY || lane.item().equals(purchase.item())
+                        || !purchase.organizer().equals(home) && !purchase.organizerApproved()) continue;
+                var need = supply.demands().get(purchase.item());
+                if (need == null || need.purchase() == 0) continue;
+                long departure = sale.receiptTick();
+                if (lane.organizer().equals(purchase.organizer())) {
+                    long away = lane.requirements().crewBusyTicks().values().stream().mapToLong(Long::longValue).max().orElse(0);
+                    long release = sale.receiptTick() - lane.deliveryTicks();
+                    departure = Math.max(Math.addExact(departure, sale.order().returnTicks()), Math.addExact(release, away));
+                }
+                long arrival = Math.addExact(departure, purchase.deliveryTicks());
+                int wanted = Math.toIntExact(Math.min(purchase.quantity(), need.purchaseCapacityAt(arrival - now, supply.economy().orElseThrow().horizonTicks())));
+                int funded = purchase.affordableQuantity(wanted, Math.addExact(cash, proceeds));
+                if (funded == 0 || funded <= purchase.affordableQuantity(wanted, cash)) continue;
+                result.add(new Cycle(sale, purchase, funded, departure, arrival, proceeds, purchase.invoice(funded)));
+            }
+        }
+        return result.stream().sorted(Comparator.comparingLong(Cycle::arrivalTick)
+                .thenComparing(value -> value.sale().order().lane().reference()).thenComparing(value -> value.purchase().reference())).toList();
+    }
+
     public static Optional<Exchange> next(SubjectId home, SupplyPlanner.Plan supply,
             List<EconomicExportPlanning.SourceSale> sales, Collection<TradeMarketPricing.Offer> imports, long now) {
         if (sales.isEmpty() || imports.isEmpty() || supply.economy().isEmpty()) return Optional.empty();

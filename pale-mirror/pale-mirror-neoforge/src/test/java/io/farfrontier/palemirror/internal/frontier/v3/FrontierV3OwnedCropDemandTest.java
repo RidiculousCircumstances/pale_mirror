@@ -177,6 +177,54 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(schedule.workTicksBetween(tick, 24000), active.workerTicks().get(PERSON.id().value()),
                 "an admitted crew is already busy even while replenishment is outstanding");
     }
+    @Test void sellingCoalCanFinanceGrainButOnlyTheFirstPhysicalStepEntersTheAcceptedPlan() {
+        var input = bakery(0, 8, 2, 4);
+        var peer = BOOT.settlements().get(1).id();
+        var crew = new TradeMarketPricing.Requirements(Optional.empty(), Map.of(PERSON.id(), 200L));
+        var sale = new TradeMarketPricing.Offer(new SubjectId("trade:exchange-coal"), peer, HOME, HOME, "minecraft:coal", 4,
+                new FixedScalar(1000), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).requiring(crew);
+        var purchase = new TradeMarketPricing.Offer(new SubjectId("trade:exchange-grain"), HOME, peer, HOME, "minecraft:wheat", 64,
+                new FixedScalar(10), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), true,
+                100, 0, 100_000).requiring(crew);
+        var export = new TradeMarketPricing.ProspectiveExport(sale, new FixedScalar(2000), 100_000, input.window().ticks(), 100);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(purchase)), List.of(() -> List.of(export)), 0,
+                policy.switchingSavingsPermille(), 0, List.of(), Map.of());
+        var publications = new ArrayList<ProductionForecast.FoodCapacity>();
+        var continuation = new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, publications::add); Optional<OwnedProductionDemand.Result> result = Optional.empty();
+        for (int visit = 0; visit < 2048 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculate(input));
+        var accepted = result.orElseThrow();
+        var cycle = accepted.definition().orElseThrow().exchange().orElseThrow(() -> new AssertionError(accepted.pendingAssessments() + " coverage=" + accepted.coverage() + " demand=" + accepted.supply().demands()));
+        assertEquals(sale.reference(), cycle.sale().order().lane().reference());
+        assertTrue(cycle.quantity() > 0);
+        assertTrue(cycle.purchaseDeparture() >= 200, "the same crew must return before its next departure");
+        assertEquals(4L, accepted.definition().orElseThrow().commitments().inputs().get("minecraft:coal"));
+        assertTrue(accepted.sourcingSelections().isEmpty(), "future settlement cannot fund a current purchase");
+        assertEquals(8, input.stock().resources().totalQuantity(HOME, "minecraft:coal"));
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
+        var projected = market.projectExecution(input, accepted).demand();
+        assertEquals(cycle, projected.definition().orElseThrow().exchange().orElseThrow());
+        assertTrue(publications.stream().allMatch(value -> value.supply().capacity().getOrDefault(FoodCatalog.BREAD, 0L) <= 2),
+                "a hypothetical future import cannot publish independent food capacity");
+    }
+    @Test void aRetainedPaidExchangeRequotesItsRemainingPurchaseAgainstActualCash() {
+        var input = bakery(0, 4, 2, 4); var peer = BOOT.settlements().get(1).id();
+        var goal = new TradeExchangeIntent(peer, "minecraft:coal", 4, peer, "minecraft:wheat", 6,
+                0, 200000, 100, 300, Optional.of(new SubjectId("trade:paid-sale")), true, Optional.empty(), 0, 0);
+        var lane = new TradeMarketPricing.Offer(new SubjectId("trade:renewed-grain-quote"), HOME, peer, HOME, "minecraft:wheat", 64,
+                new FixedScalar(10), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), true, 100, 0, 100_000);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        for (long cash : List.of(0L, 60L)) {
+            var market = new FrontierV3OwnedManufacturing.Market(cash, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+                    policy.switchingSavingsPermille(), 0, List.of(), Map.of(), List.of(), Optional.of(goal));
+            var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
+            for (int visit = 0; visit < 2048 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculate(input));
+            long bought = result.orElseThrow().sourcingSelections().stream().filter(value -> value.item().equals(goal.purchaseItem())).mapToLong(value -> value.quantity()).sum();
+            if (cash == 0) assertEquals(0, bought, "a completed sale is not a substitute for the current finance balance");
+            else assertTrue(bought > 0 && bought <= 6, "the continued goal uses a new quote and a finite funded lot");
+        }
+    }
     private static OwnedProductionDemand.Result runMarket(FrontierV3OwnedManufacturing.Input input, TradeMarketPricing.Offer lane) {
         var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
         var market = market(input, lane);
