@@ -109,6 +109,61 @@ class ForestryDepartureLoanTest {
                     "keeping a destination must not start cutting without an observed arrival");
         }
     }
+    @Test void readyTreeReplacesUnstartedPendingApproachWithoutReturningTheAxe() {
+        assertAlternative(false, false);
+    }
+    @Test void paidCuttingCannotBeReplacedByAReadyTree() {
+        assertAlternative(true, false);
+    }
+    @Test void removedAlternativeCannotReplacePendingApproach() {
+        assertAlternative(false, true);
+    }
+    private void assertAlternative(boolean paid, boolean removed) {
+        var f = new Fixture();
+        var old = f.job.work().orElseThrow();
+        if (paid) old = old.labour(new WorkProgress(1000, 500, 0, 0, 0));
+        var job = f.job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(old),
+                Optional.empty(), Optional.empty(), Optional.empty(), 5);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var source = f.state.sources().values().iterator().next();
+        var origin = new BlockPosition(7, 65, 0);
+        var log = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y"));
+        var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 47)), 1, "minecraft:oak", "minecraft:oak", origin,
+                TreeBlocks.capture(origin, Map.of(origin, log))));
+        var alternative = new ForestryOwnerState.Source(tree, source.operation(), source.area(), source.grant(), source.surface());
+        var sources = new HashMap<>(state.sources()); sources.put(tree.declaration().id(), alternative);
+        state = new ForestryOwnerState(state.owner(), state.revision(), sources, state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs());
+        var next = new ForestryJob.Work(TreeFelling.prepareKnown(tree, f.acquire.successor(), SurfaceAnchor.at(6, 64, 0),
+                "forestry:alternative", RULES.forestry()), 0, WorkProgress.pending(1, 5), Optional.empty(), Optional.empty());
+        if (removed) state = new ForestryOwnerState.LogObserved(alternative, 0, new BlockExtraction.Block("minecraft:air", Map.of())).apply(state);
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), 1, t.permittedUses(), Map.of(f.forest, 1L),
+                Optional.of(job.toolClaim()), Optional.of(job.toolClaim()), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        // The original destination is still pending: no failed-route receipt,
+        // arrival or fabricated cutting is supplied to authorize replacement.
+        var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, tool, stock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false, Optional.of(next), Optional.empty(), false);
+        var result = ForestryWorkReview.review(state, RULES, input);
+        if (paid || removed) {
+            assertTrue(result.isEmpty());
+            return;
+        }
+        var changed = result.orElseThrow().apply(state);
+        var selected = changed.jobs().get(PERSON);
+        assertEquals(Optional.of(next), selected.work());
+        assertEquals(job.toolClaim(), selected.toolClaim());
+        assertEquals(job.admission(), selected.admission());
+        assertTrue(selected.movementRevision() > job.movementRevision());
+        assertEquals(state.sources(), changed.sources(), "a slow approach does not deplete or reject its tree");
+        assertEquals(new InventoryCustody.Actor(PERSON), tool.item().custody());
+    }
+
     @Test void completedForestryReleasesAtItsFinalContactWithoutAHomeTrip() {
         var f = new Fixture();
         var origin = SurfaceAnchor.at(500, 64, 500);

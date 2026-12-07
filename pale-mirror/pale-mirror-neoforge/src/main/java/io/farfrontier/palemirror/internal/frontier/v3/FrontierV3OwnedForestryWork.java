@@ -434,7 +434,7 @@ final class FrontierV3OwnedForestryWork {
     }
 
     private static RouteWork<?> retainedRoute(Home home, ForestryJob job) {
-        if (job.phase() == ForestryJob.Phase.DRAIN) {
+        if (job.phase() == ForestryJob.Phase.DRAIN || ForestryWorkReview.canSelectAlternative(job)) {
             var candidate = home.nextTrees.get(job.actor());
             return candidate == null || !candidate.execution().equals(job.admission().successor()) ? null : candidate.preparation();
         }
@@ -838,6 +838,7 @@ final class FrontierV3OwnedForestryWork {
             }
         }
         if (canPrepareNextTree(job) && grant != null && ordinary && needsTimber
+                && (job.phase() != ForestryJob.Phase.TO_TREE || body.travel().isEmpty())
                 && !StationSupplyPlanning.maintenanceBacked(resources.state().orElseThrow(), job.toolClaim().target().subject())
                 && settlement.permissions().permits(ResidentWorkKind.FORESTRY, actor)) {
             var cargo = resources.state().orElseThrow().resources().accounts().get(job.cargoAccount());
@@ -863,11 +864,11 @@ final class FrontierV3OwnedForestryWork {
                 var execution = job.admission().successor();
                 Optional<Optional<NextSource>> result;
                 try (var trace = FrontierV3DelayTrace.operation(owner.owner, job.id(), reviewTick, state.revision())) {
-                    boolean required = job.phase() == ForestryJob.Phase.DRAIN;
+                    boolean required = job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE;
                     result = candidate.preparation().advance(environment, required,
                             () -> { if (required) wakeRoute(home, owner.owner, execution); else home.wake(execution); });
                 }
-                if (job.phase() == ForestryJob.Phase.DRAIN) {
+                if (job.phase() == ForestryJob.Phase.DRAIN || job.phase() == ForestryJob.Phase.TO_TREE) {
                     nextTreePending = result.isEmpty();
                     var selection = result.orElse(Optional.empty());
                     nextTree = selection.flatMap(NextSource::work).filter(work -> requested.getOrDefault(
@@ -956,7 +957,7 @@ final class FrontierV3OwnedForestryWork {
     private static boolean canPrepareNextTree(ForestryJob job) {
         return job != null && switch (job.phase()) {
             case TO_TOOL, TAKE_TOOL, TO_STORE, DEPOSIT, DRAIN -> job.work().isEmpty();
-            default -> false;
+            default -> ForestryWorkReview.canSelectAlternative(job);
         };
     }
 
@@ -1007,7 +1008,9 @@ final class FrontierV3OwnedForestryWork {
         }
 
         private List<ForestryOwnerState.Source> candidates() {
-            var used = state.jobs().values().stream().filter(value -> !value.id().equals(job.id()))
+            // While an untouched current approach is pending, keep it running
+            // and search other trees. A ready result must name another source.
+            var used = state.jobs().values().stream()
                     .flatMap(value -> value.work().stream()).map(value -> value.felling().tree().id())
                     .collect(java.util.stream.Collectors.toSet());
             var candidates = state.sources().values().stream().filter(value -> value.tree().remaining() > 0

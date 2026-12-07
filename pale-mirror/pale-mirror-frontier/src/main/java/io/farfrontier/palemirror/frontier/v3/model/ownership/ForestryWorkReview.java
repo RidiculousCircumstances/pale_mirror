@@ -230,7 +230,19 @@ public final class ForestryWorkReview {
         boolean attending = arrived(input, work.felling().batch().workStation())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.tree())).isPresent());
-        if (job.phase() == ForestryJob.Phase.TO_TREE && !attending) return Optional.empty();
+        if (job.phase() == ForestryJob.Phase.TO_TREE && !attending) {
+            // A pending approach is not a failed tree. Let an already prepared
+            // alternative replace only untouched work, retaining the actor and axe.
+            var next = input.nextTree().orElse(null);
+            if (canSelectAlternative(job) && input.body().travel().isEmpty() && next != null
+                    && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
+                    && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
+                    && currentNextTree(state, rules, grant.execution(), tool.item(), next))
+                return change(input, new ForestryJob(job.admission(), job.phase(), job.toolClaim(), job.toolReturn(), job.returnSlot(),
+                        Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), job.returnTo(), job.release(),
+                        Math.incrementExact(job.movementRevision()), tick));
+            return Optional.empty();
+        }
         var progress = work.progress();
         if (!attending) return progress.running() ? change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick)) : Optional.empty();
         if (!tool.reservation().equals(Optional.of(job.toolClaim())) || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))) return Optional.empty();
@@ -310,6 +322,14 @@ public final class ForestryWorkReview {
                 && TreeFelling.affordableLogs(source.tree(), tool, rules) >= work.felling().batch().effects().size()
                 && state.jobs().values().stream().flatMap(job -> job.work().stream())
                         .noneMatch(current -> current.felling().tree().id().equals(tree));
+    }
+
+    /** Alternatives are advisory until the owner accepts them. Never replace
+     * paid cutting, an effect or a pending stock/tool operation. */
+    public static boolean canSelectAlternative(ForestryJob job) {
+        return job != null && job.phase() == ForestryJob.Phase.TO_TREE
+                && job.stock().isEmpty() && job.toolRequest().isEmpty()
+                && job.work().filter(ForestryWorkReview::unworked).isPresent();
     }
 
     private static boolean unworked(ForestryJob.Work work) {
