@@ -42,6 +42,7 @@ public final class OwnedMiningWork {
     public static Optional<ExtractionLayout.Cell> followingCut(FrontierRuleset rules, MiningJob.Work finished,
             ExtractionOwnerState.Source source, ExactItemStack tool, boolean freePocket) {
         var carried = finished.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
+        ExtractionLayout.Cell closest = null; long distance = Long.MAX_VALUE;
         for (var cell : source.deposit().available(Set.of())) {
             if (!rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
             var output = cell.definition().coldOutput();
@@ -51,12 +52,34 @@ public final class OwnedMiningWork {
                     return Optional.of(cell);
             } else if (output.size() == 1 && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
                     && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity()) {
-                return Optional.of(cell);
+                long next = finished.station().manhattanDistance(cell.workstation());
+                if (next < distance || next == distance && (closest == null || cell.id() < closest.id())) {
+                    closest = cell; distance = next;
+                }
             }
         }
-        return Optional.empty();
+        return Optional.ofNullable(closest);
     }
-    private record Prospect(SubjectId site, List<ExtractionLayout.Cell> cuts, long labour) { }
+    private record Workfront(SubjectId site, SurfaceAnchor station) { }
+    private record Prospect(Workfront front, long cell, List<ExtractionLayout.Cell> cuts, long labour) {
+        SubjectId site() { return front.site(); }
+    }
+    private static boolean sameProductAt(ExtractionLayout.Cell cut, Workfront front, String item) {
+        var output = cut.definition().coldOutput();
+        return cut.workstation().equals(front.station()) && output.size() == 1 && output.getFirst().itemKind().equals(item);
+    }
+    private static void releaseBatch(int first, int completed, long labour,
+            Map<String, Long> consumed, List<Map<String, Long>> prefixes,
+            List<FiniteProductionCapacity.Limit> limits, List<SupplyPlanner.OutputRelease> releases) {
+        if (first >= completed) return;
+        var wear = Map.copyOf(consumed);
+        // Even a request for one unit waits for this whole executable contact
+        // visit. Its work and tool wear cannot be spent by another recipe.
+        for (int i = first; i < completed; i++) {
+            prefixes.set(i, wear); limits.set(i, new FiniteProductionCapacity.Limit(i + 1, labour));
+        }
+        releases.add(new SupplyPlanner.OutputRelease(labour, completed));
+    }
 
     public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) {
         public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); }
@@ -120,7 +143,8 @@ public final class OwnedMiningWork {
                     if (cuts.isEmpty() || cuts.stream().anyMatch(cut -> toolAvailability.computeIfAbsent(cut.definition().toolRequirement(), requirement ->
                             exact.entrySet().stream().filter(entry -> rules.tools().serviceable(entry.getValue(), requirement)
                                     && usable.get(entry.getKey()) >= requirement.wear()).map(Map.Entry::getKey).toList()).isEmpty())) continue;
-                    work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(deposit.site().id(),
+                    work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(
+                            new Workfront(deposit.site().id(), layout.require(cell).workstation()), cell,
                             cuts, cuts.stream().mapToLong(cutLabour).sum()));
                 }
             }
@@ -131,8 +155,13 @@ public final class OwnedMiningWork {
         var expenses = new HashMap<String, Long>();
         for (var entry : work.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
             var material = entry.getKey(); var output = material.coldOutput().getFirst();
-            var ordered = entry.getValue().stream().sorted(Comparator.comparingLong(Prospect::labour))
-                    .limit(planning.maximumOrderItems()).toList();
+            var firstCosts = new HashMap<Workfront, Long>();
+            entry.getValue().forEach(prospect -> firstCosts.merge(prospect.front(), prospect.labour(), Math::min));
+            var ordered = new ArrayList<>(entry.getValue().stream().sorted(Comparator
+                    .comparingLong((Prospect prospect) -> firstCosts.get(prospect.front()))
+                    .thenComparing(Prospect::site).thenComparingInt(p -> p.front().station().x())
+                    .thenComparingInt(p -> p.front().station().z()).thenComparingInt(p -> p.front().station().y())
+                    .thenComparingLong(Prospect::cell)).toList());
             var paidCuts = new HashMap<SubjectId, Set<Long>>();
             long labourCost = 0, wear = 0, lastVisit = 1;
             Map<String, Long> remaining = new HashMap<>(usable);
@@ -140,8 +169,20 @@ public final class OwnedMiningWork {
             var prefixes = new ArrayList<Map<String, Long>>();
             var releases = new ArrayList<SupplyPlanner.OutputRelease>();
             var labourLimits = new ArrayList<FiniteProductionCapacity.Limit>();
-            int completed = 0;
-            for (var prospect : ordered) {
+            int completed = 0, batchStart = 0, batchItems = 0; Workfront batchFront = null;
+            for (int candidate = 0; candidate < ordered.size(); candidate++) {
+                var front = ordered.get(candidate).front();
+                // Ready cuts at this contact precede another opening. This is
+                // the same continuation allowed to a worker holding output.
+                int selected = candidate;
+                for (int next = candidate; next < ordered.size() && ordered.get(next).front().equals(front); next++) {
+                    var choice = ordered.get(next); var paid = paidCuts.getOrDefault(choice.site(), Set.of());
+                    if (choice.cuts().stream().filter(cut -> !paid.contains(cut.id())).allMatch(cut -> sameProductAt(cut, front, output.itemKind()))) {
+                        selected = next; break;
+                    }
+                }
+                Collections.swap(ordered, candidate, selected);
+                var prospect = ordered.get(candidate);
                 var previousCuts = paidCuts.getOrDefault(prospect.site(), Set.of());
                 var newCuts = prospect.cuts().stream().filter(cut -> !previousCuts.contains(cut.id())).toList();
                 var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>();
@@ -162,6 +203,15 @@ public final class OwnedMiningWork {
                 // A rejected prospect leaves both its opening and its tools
                 // untouched for a later feasible prospect.
                 if (!feasible) continue;
+                boolean joins = prospect.front().equals(batchFront) && batchItems + output.quantity() <= 64
+                        && newCuts.stream().allMatch(cut -> sameProductAt(cut, prospect.front(), output.itemKind()));
+                // The order cap must not invent a partial visit's release.
+                // Finish its at-most-64-item cargo, then stop before a new visit.
+                if (!joins && completed >= planning.maximumOrderItems()) break;
+                if (!joins) {
+                    releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases);
+                    batchStart = completed; batchItems = 0; batchFront = prospect.front();
+                }
                 remaining = trial;
                 assigned.forEach((id, units) -> consumed.merge(id, units, Math::addExact));
                 var siteCuts = paidCuts.computeIfAbsent(prospect.site(), ignored -> new HashSet<>());
@@ -177,10 +227,11 @@ public final class OwnedMiningWork {
                 // Publish the same cumulative work as dated output and labour
                 // requirements, including quantities between release points.
                 completed++;
-                releases.add(new SupplyPlanner.OutputRelease(labourCost, completed));
+                batchItems += output.quantity();
                 labourLimits.add(new FiniteProductionCapacity.Limit(completed, labourCost));
             }
             if (completed == 0) continue;
+            releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases);
             var requirements = new ArrayList<FiniteProductionCapacity.Requirement>();
             for (var id : consumed.keySet()) {
                 var curve = new ArrayList<FiniteProductionCapacity.Limit>();

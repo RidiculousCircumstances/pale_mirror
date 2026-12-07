@@ -289,7 +289,12 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
             var cell = OwnedMiningWork.followingCut(rules, prior, source, tool.item(), freePocket);
             if (cell.isPresent()) {
                 var work = MiningJob.prepare(source, cell.orElseThrow(), job.admission().successor(), job.id(), rules, tick);
-                return job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
+                // Finish output already workable at this contact, then make
+                // it available before travelling to another face. Retain only
+                // the next unpaid cut while the existing cargo is deposited.
+                boolean sameVisit = prior.execution().orElseThrow().cargo().isEmpty() || prior.station().equals(work.station());
+                return job.transition(sameVisit ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
+                        Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
             }
         }
         return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),

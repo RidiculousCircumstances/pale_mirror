@@ -169,10 +169,15 @@ class MiningToolRenewalTest {
         long opening = List.of(1L, 2L, 3L).stream().map(layout::require)
                 .mapToLong(c -> RULES.workCatalog().require(c.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
         long second = opening + RULES.workCatalog().require("minecraft:coal_ore", WorkOperation.EXTRACT).workUnits();
-        assertEquals(1, process.recipesAvailableBy(second - 1));
+        assertEquals(0, process.recipesAvailableBy(second - 1), "output remains in custody until the contact visit is finished");
         assertEquals(2, process.recipesAvailableBy(second), "the second output must not wait for a second excavation of the opening");
-        assertEquals(opening, process.labourTicks(1), "one output must still pay the full opening");
+        assertEquals(second, process.labourTicks(1), "even one delivered output must pay the complete contact visit");
         assertEquals(second, process.labourTicks(2));
+        var worn = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 1,
+                List.of(exactTool("pick", "stone_pickaxe", 2), exactTool("shovel", "stone_shovel", 100)))
+                .processes().stream().filter(v -> v.product().equals("minecraft:coal")).findFirst().orElseThrow();
+        assertEquals(1, worn.recipesAvailableBy(opening), "a worn-out tool releases its actual positive prefix");
+        assertEquals(1, worn.maximumBatches());
         assertTrue(before.sources().values().iterator().next().deposit().cells().values().stream()
                 .allMatch(c -> c.disposition() == ExtractionDeposit.Disposition.PRESENT), "forecast cannot excavate");
     }

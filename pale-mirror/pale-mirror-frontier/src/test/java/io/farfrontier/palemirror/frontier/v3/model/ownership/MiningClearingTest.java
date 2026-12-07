@@ -90,5 +90,34 @@ class MiningClearingTest {
         assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false).isEmpty(),
                 "bringing up soil needs a free pocket");
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.ChildApplied(restored, 12).apply(after), "the same clearing cannot be charged twice");
+        // After an intermediate delivery the next cut is still unpaid. Resume
+        // the same authority/tool loan, including across a saved-world roundtrip.
+        var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(mine, Set.of(ActorActivityKind.EXTRACTION))).opened(acquire);
+        for (var party : ResidentAuthorityChange.Party.values()) authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(acquire, party,
+                party == ResidentAuthorityChange.Party.PHYSICAL ? physical : mine));
+        authority = authority.completed();
+        var nextWork = MiningJob.prepare(opened, layout.require(3), acquire.successor(), acquire.activity().owner(), rules, 12);
+        var drained = restored.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.of(nextWork),
+                Optional.empty(), Optional.empty(), Optional.empty(), 12);
+        var resumedState = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(new ExtractionOwnerState(after.owner(), after.revision(),
+                after.sources(), after.pending(), after.nextReviewTick(), after.workSequence(), Map.of(actor, drained))));
+        drained = resumedState.jobs().get(actor);
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.EXTRACTION, Set.of(actor))));
+        var settledStock = borrowed.apply(MiningWorkReview.release(access).orElseThrow());
+        var resumed = MiningWorkReview.review(resumedState, rules, new MiningWorkReview.Input(actor, Optional.of(drained), authority, body,
+                economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 13, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.TO_FACE, resumed.phase());
+        assertEquals(drained.admission(), resumed.admission());
+        assertEquals(drained.toolClaim(), resumed.toolClaim());
+        assertEquals(3L, resumed.work().orElseThrow().cell());
+        assertTrue(resumed.work().orElseThrow().execution().isEmpty(), "resuming cannot fabricate the next cut's effect");
+        var cancelled = MiningWorkReview.review(resumedState, rules, new MiningWorkReview.Input(actor, Optional.of(drained), authority, body,
+                economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, 13, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.DRAIN, cancelled.phase());
+        assertTrue(cancelled.work().isEmpty(), "shift cancellation must not restart the retained cut");
+
     }
 }

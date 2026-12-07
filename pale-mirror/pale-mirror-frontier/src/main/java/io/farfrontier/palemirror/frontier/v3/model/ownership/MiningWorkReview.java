@@ -167,13 +167,23 @@ public final class MiningWorkReview {
                 ? change(input, job.phase(MiningJob.Phase.TO_STORE, tick)) : borrow(state, input, job, grant);
         if (job.phase() == MiningJob.Phase.DRAIN) {
             if (job.toolRequest().isPresent()) return Optional.empty();
+            if (job.work().isPresent() && (!input.ordinaryWork()
+                    || !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor())))
+                return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick));
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             if (cargo != null && !cargo.lotQuantities().isEmpty()) {
                 var order = input.deposit().orElse(null);
                 if (order == null || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion) || !portion.sourceAccountId().equals(cargo.id())
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
-                return change(input, job.transition(MiningJob.Phase.TO_STORE, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
+                return change(input, job.transition(MiningJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
             }
+            var next = job.work().orElse(null);
+            if (next != null && next.execution().isEmpty() && next.completed().isEmpty() && input.ordinaryWork()
+                    && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor())
+                    && state.sources().containsKey(next.site()) && next.matchesCurrent(state.sources().get(next.site())) && !tool.retired() && !tool.nativePending()
+                    && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
+                    && rules.tools().serviceable(tool.item(), next.extraction().definition().toolRequirement()))
+                return change(input, job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
             return change(input, job.transition(MiningJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
         if (job.phase() != MiningJob.Phase.TO_FACE && job.phase() != MiningJob.Phase.WORK) return Optional.empty();
