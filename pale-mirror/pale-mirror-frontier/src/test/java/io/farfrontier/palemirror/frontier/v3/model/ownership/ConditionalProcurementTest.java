@@ -79,6 +79,21 @@ class ConditionalProcurementTest {
         assertTrue(IndependentFoodSupply.read(Map.of(FoodCatalog.BREAD, 0L), complete).supports(twelve),
                 "a fully assigned portion remains supported without any free food");
     }
+    @Test void twoReadyTripsCannotSimultaneouslyUseOneOrganizersFleet() {
+        var coal = new TradeMarketPricing.Offer(new SubjectId("test:ready-coal"), OTHER, HOME, HOME, COAL, 4,
+                new FixedScalar(1), new DeliveryCost(FixedScalar.ZERO, 0), false, 100, 0, 1000);
+        var iron = new TradeMarketPricing.Offer(new SubjectId("test:ready-iron"), OTHER, HOME, HOME, "minecraft:iron_ingot", 4,
+                new FixedScalar(1), new DeliveryCost(FixedScalar.ZERO, 0), false, 100, 0, 1000);
+        var awaiting = coal.organizationApproved(false);
+        assertEquals(ProcurementSelection.Departure.DEFERRED, awaiting.sourcing(0).departure(),
+                "a physical ready quote is not an arrival until the independent organizer accepts the crew and cargo cost");
+        assertEquals(ProcurementSelection.Departure.READY, awaiting.organizationApproved(true).sourcing(0).departure());
+        var allocation = new SourcingMarket(100, 0, Map.of(), List.of(coal.sourcing(0), iron.sourcing(0))).allocate();
+        assertEquals(4, allocation.purchase(COAL, 4, 100));
+        assertEquals(0, allocation.purchase("minecraft:iron_ingot", 4, 100));
+        assertEquals(1, allocation.selections().size());
+        assertTrue(coal.withoutPreparation().requirements().consumption().isEmpty());
+    }
     @Test void conditionalCapacityAndReadyPurchaseShareTheSameCashWithoutBackingTheConditionalMaterial() {
         var conditional = offer().sourcing(0);
         var competing = new SourcingMarket.Offer("test:other-trip", "minecraft:iron_ingot", 4, 1, 1, 100,

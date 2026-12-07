@@ -11,9 +11,37 @@ import java.util.*;
  * Unknown delivery has no Offer; a known route awaiting food can inform
  * pricing before its cargo enters the buyer's executable supply calculation. */
 public final class TradeMarketPricing {
+    /** Physical requirements survive commercial preparation withdrawal. A
+     * price-only quote must never become a resource-free ready arrival. */
+    public record Requirements(Optional<ResourceConsumptionCommitment> consumption, Map<SubjectId, Long> crewBusyTicks, Map<SubjectId, Integer> personalLoads,
+            Optional<SubjectId> sharedAccount, int sharedLoad) {
+        public Requirements(Optional<ResourceConsumptionCommitment> consumption, Map<SubjectId, Long> crewBusyTicks) {
+            this(consumption, crewBusyTicks, Map.of(), Optional.empty(), 0);
+        }
+        public static final Requirements NONE = new Requirements(Optional.empty(), Map.of());
+        public Requirements {
+            Objects.requireNonNull(consumption); crewBusyTicks = Map.copyOf(crewBusyTicks);
+            personalLoads = Map.copyOf(personalLoads); Objects.requireNonNull(sharedAccount);
+            if (sharedLoad < 0 || sharedLoad > 0 && sharedAccount.isEmpty() || !crewBusyTicks.keySet().containsAll(personalLoads.keySet())
+                    || personalLoads.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid captured provision destinations");
+            if (crewBusyTicks.values().stream().anyMatch(ticks -> ticks < 0)) throw new IllegalArgumentException("negative crew occupancy");
+        }
+    }
     public record Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
             FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
-            ProcurementSelection.Departure departure, Optional<Preparation> preparation) {
+            ProcurementSelection.Departure departure, Optional<Preparation> preparation, Requirements requirements, boolean organizerApproved) {
+        public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
+                FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
+                ProcurementSelection.Departure departure, Optional<Preparation> preparation, Requirements requirements) {
+            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
+                    preparation, requirements, true);
+        }
+        public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
+                FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
+                ProcurementSelection.Departure departure, Optional<Preparation> preparation) {
+            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires,
+                    departure, preparation, new Requirements(preparation.map(Preparation::consumption), Map.of()));
+        }
         public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
                 FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires) {
             this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires,
@@ -22,12 +50,16 @@ public final class TradeMarketPricing {
         public Offer(SubjectId reference, SubjectId buyer, SubjectId seller, SubjectId organizer, String item, int quantity,
                 FixedScalar goods, DeliveryCost delivery, boolean collection, long deliveryTicks, long atTick, long expires,
                 ProcurementSelection.Departure departure) {
-            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+            this(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty(), Requirements.NONE);
         }
         public Offer {
-            Objects.requireNonNull(departure); Objects.requireNonNull(preparation);
+            Objects.requireNonNull(departure); Objects.requireNonNull(preparation); Objects.requireNonNull(requirements);
             if (preparation.filter(value -> !value.consumption().consumer().subject().equals(organizer) || !value.consumption().justification().equals(reference)).isPresent())
                 throw new IllegalArgumentException("trade preparation changed its organizer or quote");
+            if (requirements.consumption().filter(value -> !value.consumer().subject().equals(organizer)
+                    || !value.justification().equals(reference)).isPresent()
+                    || preparation.filter(value -> !requirements.consumption().equals(Optional.of(value.consumption()))).isPresent())
+                throw new IllegalArgumentException("quote physical requirements changed their organizer or preparation");
             Objects.requireNonNull(reference); Objects.requireNonNull(buyer); Objects.requireNonNull(seller); Objects.requireNonNull(organizer);
             Objects.requireNonNull(item); Objects.requireNonNull(goods); Objects.requireNonNull(delivery);
             if (buyer.equals(seller) || !organizer.equals(collection ? buyer : seller) || item.isBlank() || quantity < 1
@@ -41,7 +73,7 @@ public final class TradeMarketPricing {
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
                     goods.raw(), goods.raw(), deliveryTicks,
                     io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, cashFreight()),
-                    departure, preparation.isPresent() ? Optional.of(organizer) : Optional.empty());
+                    sourcingDeparture(), Optional.of(organizer));
         }
         public long invoice(int items) {
             if (items < 1 || items > quantity) throw new IllegalArgumentException("invoice exceeds quoted lot");
@@ -56,11 +88,22 @@ public final class TradeMarketPricing {
             if (items == quantity) return this;
             if (items < 1 || items > quantity) throw new IllegalArgumentException("invalid lot for offer");
             return new Offer(reference, buyer, seller, organizer, item, items, goods, delivery, collection,
-                    deliveryTicks, atTick, expires, departure, preparation);
+                    deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved);
+        }
+        public Offer organizationApproved(boolean approved) {
+            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection,
+                    deliveryTicks, atTick, expires, departure, preparation, requirements, approved);
+        }
+        private ProcurementSelection.Departure sourcingDeparture() {
+            return organizer.equals(buyer) || organizerApproved ? departure : ProcurementSelection.Departure.DEFERRED;
+        }
+        public Offer requiring(Requirements value) {
+            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection,
+                    deliveryTicks, atTick, expires, departure, preparation, value, organizerApproved);
         }
         public Offer preparing(ResourceConsumptionCommitment consumption, long deadline) {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
-                    Optional.of(new Preparation(consumption, deadline)));
+                    Optional.of(new Preparation(consumption, deadline)), new Requirements(Optional.of(consumption), requirements.crewBusyTicks(), requirements.personalLoads(), requirements.sharedAccount(), requirements.sharedLoad()), organizerApproved);
         }
         /** Price discovery may retain an above-bid quote. Reserving provisions
          * still requires a currently affordable lot at the buyer's current limit. */
@@ -70,32 +113,37 @@ public final class TradeMarketPricing {
             int funded = FundedCargoLot.quantity(quantity, goods.raw(), freight, availableCash);
             while (funded > 0 && Math.multiplyExact(funded, Math.addExact(goods.raw(), Math.ceilDiv(freight, funded))) > availableCash) funded--;
             if (funded > 0 && Math.addExact(goods.raw(), Math.ceilDiv(freight, funded)) <= deliveredLimit.raw()) return this;
-            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+            return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty(), requirements, organizerApproved);
         }
         public Offer withoutPreparation() {
             return preparation.isEmpty() ? this : new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery,
-                    collection, deliveryTicks, atTick, expires, departure, Optional.empty());
+                    collection, deliveryTicks, atTick, expires, departure, Optional.empty(), requirements, organizerApproved);
         }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
-        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation); }
+        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,
-                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), departure); }
+                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), sourcingDeparture()); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
-                delivery.workerTicks(), 1, departure); }
+                delivery.workerTicks(), 1, sourcingDeparture()); }
     }
     /** One free organizer prepares only a currently selected buyer intent.
      * Existing accepted missions are retained by their authority, not this advice. */
     public static Optional<Offer> selectedPreparation(SubjectId organizer, List<Offer> offers,
             Map<SubjectId, List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection>> selections,
             Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
-        return offers.stream().filter(offer -> offer.organizer().equals(organizer) && offer.preparation().isPresent()
+        return selectedOperation(organizer, offers, selections, previous, labour, tick).filter(offer -> offer.preparation().isPresent());
+    }
+    public static Optional<Offer> selectedOperation(SubjectId organizer, List<Offer> offers,
+            Map<SubjectId, List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection>> selections,
+            Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
+        return offers.stream().filter(offer -> offer.organizer().equals(organizer)
                     && offer.atTick() <= tick && offer.expires() > tick)
                 .filter(offer -> selections.getOrDefault(offer.buyer(), List.of()).stream().anyMatch(selected ->
                     selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item())
                         && selected.quantity() <= offer.quantity() && selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight())
                         && selected.preparationGroup().filter(organizer::equals).isPresent()))
-                .min(Comparator.<Offer>comparingInt(offer -> previous.contains(offer.preparation().orElseThrow().consumption().use()) ? 0 : 1)
-                        .thenComparingLong(offer -> offer.preparation().orElseThrow().deadline())
+                .min(Comparator.<Offer>comparingInt(offer -> offer.preparation().map(value -> previous.contains(value.consumption().use())).orElse(false) ? 0 : 1)
+                        .thenComparingLong(offer -> offer.preparation().map(Preparation::deadline).orElse(Long.MAX_VALUE))
                         .thenComparingLong(offer -> Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour)))
                         .thenComparing(Offer::reference));
     }
@@ -316,7 +364,7 @@ public final class TradeMarketPricing {
             SupplyPlanner.Plan needs, SubjectId buyer, List<Offer> offers, Collection<ProductionCatalog.Fuel> fuels,
             long labour, long tick, long availableCash) {
         var alternatives = interchangeableFuelNeeds(fuels, needs);
-        var groups = offers.stream().filter(offer -> (offer.departure() == ProcurementSelection.Departure.READY || offer.preparation().isPresent())
+        var groups = offers.stream().filter(offer -> (offer.preparation().isPresent() || offer.departure() == ProcurementSelection.Departure.READY && offer.requirements().consumption().isEmpty())
                         && offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick)
                 .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
         var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();
@@ -333,6 +381,24 @@ public final class TradeMarketPricing {
             new ProcurementSelection().preferred(requirement, funded.stream().map(Offer::procurement).toList(), labour)
                     .flatMap(value -> funded.stream().filter(offer -> offer.reference().equals(value.id())).findFirst())
                     .ifPresent(value -> result.add(value.sourcing(labour)));
+        }
+        return List.copyOf(result);
+    }
+    /** Qualified alternatives for a joint portfolio, including upstream fuel
+     * not selected by the no-market plan. The allocator decides whether any
+     * quantity is useful; this projection grants neither cash nor an arrival. */
+    public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> portfolioOffers(
+            SubjectId buyer, List<Offer> offered, long labour, long tick, long cash, long horizon) {
+        var groups = offered.stream().filter(offer -> offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick
+                        && (offer.preparation().isPresent() || offer.departure() == ProcurementSelection.Departure.READY && offer.requirements().consumption().isEmpty()))
+                .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
+        var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();
+        for (var group : groups.values()) {
+            var funded = group.stream().map(offer -> {
+                int quantity = offer.affordableQuantity(offer.quantity(), cash);
+                return quantity == 0 ? Optional.<Offer>empty() : Optional.of(offer.lot(quantity));
+            }).flatMap(Optional::stream).toList();
+            preferred(group.getFirst().item(), funded, horizon, labour).ifPresent(offer -> result.add(offer.sourcing(labour)));
         }
         return List.copyOf(result);
     }

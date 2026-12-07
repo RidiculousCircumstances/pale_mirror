@@ -127,6 +127,94 @@ class FrontierV3OwnedCropDemandTest {
                 List.of(ProductionStationOwnerState.fresh(registration, HOME, spec)), List.of(PERSON), base.clinical(), base.economy(), base.security(),
                 Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
     }
+    @Test void readyTripCannotSpendHouseholdBreadForTwoUnusableWheat() {
+        var input = at(bakery(0, 8, 16, 8), RULES.residentLife().dayTicks() * 2L);
+        var lane = ownTrip(input, "minecraft:wheat", 2, 16, 1000, input.window().ticks());
+        var result = runMarket(input, lane);
+        assertTrue(result.sourcingSelections().stream().noneMatch(value -> value.offer().equals(lane.reference().value())));
+        assertTrue(result.consumptions().isEmpty(), "a rejected trip must not reserve the household's rations");
+        assertTrue(result.definition().orElseThrow().transport().isEmpty());
+        assertEquals(16, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "a forecast must never spend actual food");
+    }
+    @Test void finiteFuelImportCanWinAndItsCommitmentSurvivesExecutionProjection() {
+        var input = bakery(64, 0, 2, 4);
+        var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var result = runMarket(input, lane);
+        assertTrue(result.sourcingSelections().stream().anyMatch(value -> value.offer().equals(lane.reference().value())), () -> result.coverage() + " coal=" + result.supply().require("minecraft:coal") + " roots=" + result.targets());
+        assertEquals(List.of(lane.requirements().consumption().orElseThrow()), result.consumptions());
+        var approved = result.definition().orElseThrow().transport().orElseThrow();
+        assertEquals(lane.reference(), approved.reference());
+        assertEquals(result.sourcingSelections().getFirst().quantity(), approved.quantity(), "approval covers the selected finite lot");
+        assertTrue(result.coverage().orElseThrow().obligationsCovered());
+        var execution = market(input, lane).projectExecution(input, result).demand();
+        var commitments = execution.definition().orElseThrow().commitments();
+        assertEquals(2L, commitments.inputs().get(FoodCatalog.BREAD));
+        assertTrue(commitments.workerTicks().get(PERSON.id().value()) > 0);
+        assertEquals(approved, execution.definition().orElseThrow().transport().orElseThrow());
+    }
+    @Test void readyLoadCannotBeBackedByBreadThatOnlyAppearsLater() {
+        var input = bakery(64, 0, 0, 4);
+        var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var result = runMarket(input, lane);
+        assertTrue(result.consumptions().isEmpty(), "READY requires its load now, not after hypothetical baking");
+        assertTrue(result.definition().orElseThrow().transport().isEmpty());
+    }
+    @Test void futureLoadDoesNotFeedCurrentlyHungryCrewAndAbsenceUsesOnlyScheduledWork() {
+        var input = bakery(64, 8, 0, 4);
+        var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 24000);
+        var use = lane.requirements().consumption().orElseThrow();
+        var current = input.activities().people().get(PERSON.id());
+        // Advance normal metabolism to an actual hunger instant; no fake meal/receipt.
+        long tick = current.nutrition().ticksUntilEmpty(RULES.residentLife(), PERSON.characteristics().effectiveMetabolismPermille(0));
+        var hungry = at(input, tick);
+        var resources = hungry.commitments(List.of(use), List.of(lane.requirements()), 20000);
+        assertEquals(0L, resources.urgentCoverage().getOrDefault(FoodCatalog.BREAD, 0L), "unloaded future food cannot cover hunger now");
+        var schedule = SettlementDailySchedule.from(RULES.residentLife());
+        assertEquals(schedule.workTicksBetween(tick + 20000, Math.min(24000, hungry.window().ticks() - 20000)),
+                resources.workerTicks().get(PERSON.id().value()));
+        assertTrue(schedule.workTicksBetween(0, 100_000_000L) < 100_000_000L, "calendar time away is not all domestic work time");
+        var active = hungry.commitments(List.of(use), List.of(lane.requirements()), hungry.window().ticks(), true);
+        assertEquals(schedule.workTicksBetween(tick, 24000), active.workerTicks().get(PERSON.id().value()),
+                "an admitted crew is already busy even while replenishment is outstanding");
+    }
+    private static OwnedProductionDemand.Result runMarket(FrontierV3OwnedManufacturing.Input input, TradeMarketPricing.Offer lane) {
+        var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
+        var market = market(input, lane);
+        for (int visit = 0; visit < 1024 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+        return result.orElseThrow();
+    }
+    private static FrontierV3OwnedManufacturing.Market market(FrontierV3OwnedManufacturing.Input input, TradeMarketPricing.Offer lane) {
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        return new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+    }
+    private static TradeMarketPricing.Offer ownTrip(FrontierV3OwnedManufacturing.Input input, String item, int quantity, int rations, long delivery, long away) {
+        var quote = new SubjectId("trade:finite-resource-test");
+        var use = new ResourceConsumptionCommitment(new SubjectId("transport:finite-resource-test"), quote,
+                owner(CanonicalOwnerId.Kind.TRANSPORT), FoodCatalog.BREAD, rations,
+                Set.of(new ResourceCustody.Container(input.stores().getFirst().id())), ClaimPurpose.EXPEDITION_SUPPLY);
+        return new TradeMarketPricing.Offer(quote, HOME, BOOT.settlements().get(1).id(), HOME, item, quantity,
+                new FixedScalar(1), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(0), 0), true,
+                delivery, input.tick(), input.tick() + 100_000)
+                .requiring(new TradeMarketPricing.Requirements(Optional.of(use), Map.of(PERSON.id(), away), Map.of(PERSON.id(), rations), Optional.empty(), 0))
+                .preparing(use, input.window().ticks());
+    }
+    private static FrontierV3OwnedManufacturing.Input bakery(int wheat, int coal, int bread, int count) {
+        var base = suppliedBakery(); var depot = base.stores().getFirst().id(); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
+        var lots = new TreeMap<SubjectId, ResourceLot>(); var held = new TreeMap<SubjectId, Integer>();
+        for (var entry : Map.of("minecraft:wheat", wheat, "minecraft:coal", coal, FoodCatalog.BREAD, bread).entrySet()) if (entry.getValue() > 0) {
+            var id = new SubjectId("lot:finite-" + entry.getKey().substring(entry.getKey().indexOf(':') + 1));
+            lots.put(id, new ResourceLot(id, HOME, entry.getKey(), entry.getValue(), "fixture", List.of())); held.put(id, entry.getValue());
+        }
+        var resources = new FungibleResourceLedger(lots, Map.of(), Map.of(account,
+                new CustodyAccount(account, new ResourceCustody.Container(depot), held, Map.of())), Map.of());
+        var stock = OwnedStockFixtures.fresh(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY), resources, base.stock().controllers());
+        var people = BOOT.settlements().getFirst().residents().stream().limit(count).map(person -> HumanPopulation.initialProfile(BOOT, person, 0)).toList();
+        var house = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), people.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
+        return new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, base.stores(), List.of(), house, base.stations(), people,
+                ClinicalOwnerState.fresh(owner(CanonicalOwnerId.Kind.CLINICAL), people.stream().map(ResidentProfile::id).toList()), base.economy(), base.security(),
+                Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
+    }
     private static final class Queued {
         Supplier<Optional<FrontierV3OwnedCropDemand.Advice>> calculation;
         CompletableFuture<FrontierV3OwnedCropDemand.Advice> result;

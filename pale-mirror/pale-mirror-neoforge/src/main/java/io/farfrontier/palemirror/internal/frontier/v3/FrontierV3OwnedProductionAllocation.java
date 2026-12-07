@@ -171,7 +171,8 @@ final class FrontierV3OwnedProductionAllocation {
         home.incompleteReasons.remove(preparation.purpose());
         var before = preparation.snapshot();
         var proposal = selected.orElseThrow().demand();
-        boolean usesMarket = !proposal.sourcingSelections().isEmpty() || !proposal.exportOrders().isEmpty();
+        boolean usesMarket = !proposal.sourcingSelections().isEmpty() || !proposal.exportOrders().isEmpty()
+                || proposal.definition().flatMap(OwnedProductionDemand.Definition::transport).isPresent();
         String gate = before.basis().semanticGate(snapshot.basis(), selected.orElseThrow().sourceUse(), usesMarket);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
@@ -349,6 +350,19 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));
         facts.put("incompleteCounts", Map.copyOf(home.incompleteCounts));
+        economy.currentProductionAssessment().ifPresent(decision -> {
+            decision.coverage().ifPresent(coverage -> facts.put("domesticCoverage", Map.of(
+                    "capturedTick", coverage.capturedTick(), "horizonTicks", coverage.horizon(), "urgent", coverage.urgent(),
+                    "covered", coverage.quantities(), "targets", coverage.targets(), "obligationsCovered", coverage.obligationsCovered(),
+                    "optimal", coverage.optimal())));
+            decision.definition().ifPresent(definition -> {
+                var commitments = definition.commitments();
+                facts.put("committedInputs", commitments.inputs()); facts.put("committedWorkTicks", commitments.workerTicks());
+                definition.transport().ifPresent(operation -> facts.put("acceptedTransport", Map.of(
+                        "quote", operation.reference().value(), "organizer", operation.organizer().value(), "item", operation.item(),
+                        "phase", operation.departure().name(), "expires", operation.expires())));
+            });
+        });
         facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
         var active = new TreeMap<String, Object>();
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(

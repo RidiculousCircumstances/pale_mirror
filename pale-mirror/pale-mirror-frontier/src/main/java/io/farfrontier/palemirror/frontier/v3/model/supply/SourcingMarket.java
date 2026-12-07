@@ -181,7 +181,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                 long cost = Math.addExact(Math.multiplyExact(take, offer.cashPerItem()), purchase.totalTransport().cash() - priorCost.cash());
                 transport.put(offer.id(), purchase.totalTransport());
                 used.merge(offer.id(), take, Math::addExact); spending.merge(item, cost, Math::addExact);
-                if (offer.departure() == Departure.DEFERRED) preparationGroups.put(offer.preparationGroup().orElseThrow(), offer.id());
+                offer.preparationGroup().ifPresent(group -> preparationGroups.put(group, offer.id()));
                 purchased.merge(item, take, Math::addExact);
                 remaining -= cost; bought += take;
                 if (bought == quantity) break;
@@ -206,7 +206,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                     purchase.orElseThrow().totalTransport().economic() - prior.economic(), purchase.orElseThrow().added()));
         }
         private boolean capacityAvailable(Offer offer) {
-            return offer.departure() == Departure.READY || preparationGroups.getOrDefault(offer.preparationGroup().orElseThrow(), offer.id()).equals(offer.id());
+            return offer.preparationGroup().isEmpty() || preparationGroups.getOrDefault(offer.preparationGroup().orElseThrow(), offer.id()).equals(offer.id());
         }
         Map<String, Long> processUnitCosts() { return market.processUnitCosts(); }
         /** Financial continuation starts from this exact choice, preserving supplier
@@ -231,7 +231,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                 used.put(offer.id(), selected.quantity()); transport.put(offer.id(), freight);
                 purchased.merge(offer.item(), selected.quantity(), Math::addExact); spending.merge(offer.item(), cash, Math::addExact);
                 remaining -= cash;
-                if (offer.departure() == Departure.DEFERRED) preparationGroups.put(offer.preparationGroup().orElseThrow(), offer.id());
+                offer.preparationGroup().ifPresent(group -> preparationGroups.put(group, offer.id()));
             }
             return this;
         }

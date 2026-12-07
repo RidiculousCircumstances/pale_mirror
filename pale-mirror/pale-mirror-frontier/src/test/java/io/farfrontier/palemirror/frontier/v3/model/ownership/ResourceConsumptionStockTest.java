@@ -47,7 +47,14 @@ class ResourceConsumptionStockTest {
                 false, 100, 0, 1000, io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED)
                 .preparing(intent, 100);
         assertSame(advice, advice.requalifyPreparation(new FixedScalar(15), 60));
-        var stock = plan(stock(6), 1, advice.preparation().stream().map(TradeMarketPricing.Preparation::consumption).toList());
+        var freeStock = stock(6);
+        assertEquals(6, ResourceConsumptionPlanning.adviceQuantity(freeStock.resources(), Optional.of(intent.use()), ACCOUNT, HOME, FoodCatalog.BREAD),
+                "a qualified quote must remain visible before its own assignment exists");
+        var stock = plan(freeStock, 1, advice.preparation().stream().map(TradeMarketPricing.Preparation::consumption).toList());
+        assertEquals(6, ResourceConsumptionPlanning.adviceQuantity(stock.resources(), Optional.of(intent.use()), ACCOUNT, HOME, FoodCatalog.BREAD),
+                "assignment replaces free stock and must not invalidate the same quoted load");
+        assertEquals(0, ResourceConsumptionPlanning.adviceQuantity(stock.resources(), Optional.empty(), ACCOUNT, HOME, FoodCatalog.BREAD),
+                "another quote cannot use those assigned units");
         assertEquals(0, stock.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
         var withdrawn = advice.requalifyPreparation(new FixedScalar(1), 60);
         assertTrue(withdrawn.preparation().isEmpty());

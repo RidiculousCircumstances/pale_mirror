@@ -168,7 +168,8 @@ final class FrontierV3OwnedGroupTrade {
             var assessment = bindings.economies().get(dispatcher).currentProductionAssessment();
             var replacement = GoodsTransportValuation.replacement(party, ration, assessment.map(OwnedProductionDemand.Result::valuation));
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick)));
+                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick),
+                    assessment.flatMap(OwnedProductionDemand.Result::definition).flatMap(OwnedProductionDemand.Definition::transport)));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())

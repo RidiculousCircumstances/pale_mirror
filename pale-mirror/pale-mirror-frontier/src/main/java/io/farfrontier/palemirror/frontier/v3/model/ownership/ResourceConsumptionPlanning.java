@@ -26,6 +26,14 @@ public final class ResourceConsumptionPlanning {
             for (var lot : claim.lotQuantities().entrySet()) total += Math.max(0, lot.getValue() - unavailable.getOrDefault(lot.getKey(), 0));
         return total;
     }
+    /** Read-only quote validation across the assignment handoff: its own
+     * reserved units replace free units, never add a second copy. Execution
+     * continues to require the exact assigned claim through select/slice. */
+    public static int adviceQuantity(FungibleResourceLedger resources, Optional<ResourceConsumptionCommitment.Use> use,
+            SubjectId account, SubjectId owner, String item) {
+        int free = resources.unclaimedQuantity(account, owner, item);
+        return Math.addExact(free, use.map(value -> quantity(resources, value, account, item, Map.of())).orElse(0));
+    }
     public static Optional<FungibleResourceCustodySupport.LotSelection> select(FungibleResourceLedger resources, ResourceConsumptionCommitment.Use use,
             SubjectId account, String item, int quantity, Map<SubjectId, Integer> unavailable) {
         for (var claim : claims(resources, use, account, item)) {

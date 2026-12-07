@@ -67,6 +67,21 @@ public record SettlementDailySchedule(int dayTicks, List<Segment> segments) {
         return work;
     }
 
+    /** Scheduled labour unavailable while a worker is away; bounded by one day scan. */
+    public long workTicksBetween(long start, long duration) {
+        if (start < 0 || duration < 0) throw new IllegalArgumentException("negative work interval");
+        long result = Math.multiplyExact(duration / dayTicks, workTicksPerDay());
+        long remaining = duration % dayTicks;
+        long at = start % dayTicks;
+        while (remaining > 0) {
+            long boundary = nextWindowBoundaryAfter(at);
+            long span = Math.min(remaining, boundary - at);
+            if (windowAt(at) == Window.WORK) result = Math.addExact(result, span);
+            remaining -= span; at = (at + span) % dayTicks;
+        }
+        return result;
+    }
+
     /** Earliest canonical instant after the requested amount of scheduled work. */
     public long workCompletionTick(long canonicalTick, long workTicks) {
         if (canonicalTick < 0 || workTicks < 0) throw new IllegalArgumentException("negative work forecast");

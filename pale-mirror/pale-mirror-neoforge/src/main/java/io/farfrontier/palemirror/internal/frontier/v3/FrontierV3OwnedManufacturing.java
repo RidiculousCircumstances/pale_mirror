@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout;
@@ -37,6 +38,16 @@ final class FrontierV3OwnedManufacturing {
                         || value.phase() == GroupTradeJob.Phase.CONSENT || value.phase() == GroupTradeJob.Phase.DISPATCHING))
                 .flatMap(value -> value.proposal().consumption().stream()).distinct().toList();
     }
+    static List<TransportJob> activeOperations(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+        var job = bindings.transports().get(home).state().flatMap(TransportOwnerState::job);
+        if (job.isPresent()) return job.stream().filter(value -> value.phase() != TransportJob.Phase.COMPLETE
+                && value.phase() != TransportJob.Phase.LOST).toList();
+        return bindings.trades().values().stream().flatMap(value -> value.state().stream()).flatMap(value -> value.group().stream())
+                .filter(value -> value.proposal().controller().subject().equals(home)
+                        && (value.phase() == GroupTradeJob.Phase.RESERVING_TRANSPORT || value.phase() == GroupTradeJob.Phase.FUNDING
+                            || value.phase() == GroupTradeJob.Phase.CONSENT || value.phase() == GroupTradeJob.Phase.DISPATCHING))
+                .map(GroupTradeJob::proposal).toList();
+    }
     static Map<SubjectId, List<SourcingMarket.Selection>> peerSelections(FrontierV3SecurityOwners.Bindings bindings, SubjectId organizer) {
         var result = new TreeMap<SubjectId, List<SourcingMarket.Selection>>();
         bindings.economies().forEach((buyer, owner) -> {
@@ -53,9 +64,15 @@ final class FrontierV3OwnedManufacturing {
     record Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
             List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
             long tick, int switchingSavings, long labour, List<ResourceConsumptionCommitment> activeConsumptions,
-            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
-        Market { peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
-        Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections); }
+            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations) {
+        Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
+                List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective, long tick, int switchingSavings, long labour,
+                List<ResourceConsumptionCommitment> activeConsumptions, Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
+            this(cash, receivables, revisions, prices, prospective, tick, switchingSavings, labour, activeConsumptions, peerSelections, List.of());
+        }
+        Market { activeOperations = List.copyOf(activeOperations); peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
+        Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections, activeOperations.stream()
+                .map(job -> List.of(job.id(), job.provisions(), job.asset(), job.consumption())).toList()); }
         /** Time is not an invalidation revision. Only the selected, still
          * hypothetical intents impose a quote deadline on this proposal. */
         long validUntil(OwnedProductionDemand.Result decision) {
@@ -68,75 +85,155 @@ final class FrontierV3OwnedManufacturing {
                 until = Math.min(until, offer.orElseThrow().expires());
             }
             for (var use : decision.consumptions()) if (!activeConsumptions.contains(use)) {
-                var offer = offers.stream().filter(value -> value.preparation().filter(preparation -> preparation.consumption().equals(use)).isPresent())
+                var offer = offers.stream().filter(value -> value.requirements().consumption().filter(use::equals).isPresent())
                         .findFirst();
                 if (offer.isEmpty()) return tick;
                 until = Math.min(until, offer.orElseThrow().expires());
             }
+            if (decision.definition().flatMap(OwnedProductionDemand.Definition::transport).isPresent())
+                until = Math.min(until, decision.definition().orElseThrow().transport().orElseThrow().expires());
             for (var sale : decision.exportOrders()) until = Math.min(until, sale.order().lane().expires());
             return until;
         }
         OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision) {
             long provisions = decision.consumptions().stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            return input.projectExecution(decision, provisions).consumptions(decision.consumptions());
+            var dated = input.withWindow(new SupplyPlanningWindow(input.resultHorizon(decision)));
+            var operations = activeRequirements(dated);
+            var selected = activeOperations.isEmpty() ? decision.definition().flatMap(OwnedProductionDemand.Definition::transport) : Optional.<TradeMarketPricing.Offer>empty();
+            if (selected.isPresent()) operations = List.of(selected.orElseThrow().requirements());
+            long deadline = selected.map(lane -> lane.departure() == ProcurementSelection.Departure.READY ? 0L
+                    : Math.max(0, lane.preparation().orElseThrow().deadline() - Math.max(0, input.tick() - lane.atTick()) - lane.deliveryTicks())).orElse(dated.window().ticks());
+            var commitments = dated.commitments(decision.consumptions(), operations, deadline, !activeOperations.isEmpty());
+            if (selected.isPresent() && selected.orElseThrow().seller().equals(input.home())) {
+                var original = decision.definition().orElseThrow().commitments();
+                long originalFood = original.addedTargets().getOrDefault(selected.orElseThrow().item(), 0L);
+                long cargo = Math.max(0, original.inputs().getOrDefault(selected.orElseThrow().item(), 0L) - originalFood);
+                if (cargo > 0) {
+                    var inputs = new TreeMap<>(commitments.inputs()); inputs.merge(selected.orElseThrow().item(), cargo, Math::addExact);
+                    commitments = new ProductionCommitments(inputs, commitments.workerTicks(), commitments.earmarkedAccounts(),
+                            original.deadlines(), commitments.coveredDemand(), commitments.urgentCoverage(), commitments.addedTargets());
+                }
+            }
+            return dated.projectExecution(decision, provisions, commitments).consumptions(decision.consumptions());
         }
         OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
-        OwnedProductionDemand.Result calculate(Input input, OwnedProductionDemand.Purpose purpose) {
-            // sourcingOffers consumes purchases for this home only. Filter
-            // before its empty check: a foreign offer must not trigger this
-            // home's additional no-market portfolio solve.
+        OwnedProductionDemand.Result calculate(Input captured, OwnedProductionDemand.Purpose purpose) {
             var all = prices.stream().flatMap(value -> value.get().stream()).toList();
-            var offered = all.stream().filter(offer -> offer.buyer().equals(input.home())).toList();
+            var offered = all.stream().filter(offer -> offer.buyer().equals(captured.home())).toList();
+            var quotes = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
+                    .stream().filter(value -> value.lane().seller().equals(captured.home())).toList();
+            // Fix the horizon before either trial. A distant offer cannot win
+            // merely by giving its domestic production more simulated time.
+            long horizon = captured.window().ticks();
+            for (var offer : offered) horizon = Math.max(horizon, Math.addExact(offer.deliveryTicks(), captured.window().ticks()));
+            var input = captured.withWindow(new SupplyPlanningWindow(horizon));
+            var fixed = activeRequirements(input);
+            var fixedResources = input.commitments(activeConsumptions, fixed, input.window().ticks(), true);
+            long fixedLoad = activeConsumptions.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+            boolean occupied = !activeOperations.isEmpty() || !activeConsumptions.isEmpty();
+            var foreign = offered.stream().filter(offer -> !offer.organizer().equals(input.home())).toList();
+            var foreignExports = quotes.stream().filter(quote -> !quote.lane().organizer().equals(input.home())).toList();
+            var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
+                    Optional.empty(), purpose, fixedResources);
+            var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
+            var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
+            var initial = sources.isEmpty() ? baseline : input.calculateFixed(market, foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
+            if (occupied) return initial.consumptions(activeConsumptions);
+            var selected = new HashMap<>(peerSelections); selected.put(input.home(), initial.sourcingSelections());
             var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream())
                     .map(ResourceConsumptionCommitment::use).toList();
-            var consumptions = new ArrayList<>(activeConsumptions);
-            if (consumptions.isEmpty()) TradeMarketPricing.selectedPreparation(input.home(), all, peerSelections, previous, labour, tick)
-                    .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
-            long provisionTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            var exports = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
-                    .stream().filter(value -> value.lane().seller().equals(input.home())).toList();
-            var sources = offered.isEmpty() ? List.<SourcingMarket.Offer>of()
-                    : TradeMarketPricing.sourcingOffers(input.calculate(SourcingMarket.none(), List.of(), provisionTarget).supply(),
-                            input.home(), offered, input.rules().production().fuels(), labour, tick, cash);
-            var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
-            var decision = input.calculate(market, exports,
-                    provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose);
-            // Probe at most one alternative against the same domestic resources. The
-            // optimistic quote selects what to evaluate, never an executable purchase.
-            if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO && exports.size() > 1 && !offered.isEmpty()) {
-                var funded = EconomicExchangePlanning.next(input.home(), decision.supply(), decision.exportOrders(), offered, tick);
-                var alternatives = new ArrayList<EconomicExportPlanning.SourceSale>();
-                for (var opportunity : exports) {
-                    var lane = opportunity.lane();
-                    int available = Math.min(opportunity.affordable(labour), decision.sourceCapacity().getOrDefault(lane.item(), 0));
-                    if (available > 0) alternatives.add(new EconomicExportPlanning.SourceSale(opportunity, available,
-                            Math.addExact(tick, lane.deliveryTicks())));
-                }
-                var possible = EconomicExchangePlanning.next(input.home(), decision.supply(), alternatives, offered, tick);
-                if (possible.isPresent() && (funded.isEmpty() || EconomicExchangePlanning.prefer(possible.get(), funded.get(), decision.supply()))) {
-                    var candidateSales = exports.stream().filter(q -> q.lane().reference().equals(possible.get().sale())).toList();
-                    try {
-                        var candidate = input.calculate(market, candidateSales, provisionTarget, OptionalLong.of(receivables));
-                        var actual = EconomicExchangePlanning.next(input.home(), candidate.supply(), candidate.exportOrders(), offered, tick);
-                        // A currently funded sale may rank as a way to finance a later purchase.
-                        // That purchase still needs a live offer and settled cash at dispatch.
-                        if (actual.isPresent()
-                                && (funded.isEmpty() || EconomicExchangePlanning.prefer(actual.get(), funded.get(), decision.supply()))) {
-                            exports = candidateSales; decision = candidate;
-                        }
-                    } catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
-                        decision = decision.withPendingAssessment("ALTERNATIVE_EXCHANGE");
-                    }
-                }
+            var operation = TradeMarketPricing.selectedOperation(input.home(), all, selected, previous, labour, tick);
+            // Future source production can also require the seller's own crew.
+            if (operation.isEmpty()) operation = quotes.stream().map(TradeMarketPricing.ProspectiveExport::lane)
+                    .filter(lane -> lane.organizer().equals(input.home())).findFirst();
+            if (operation.isEmpty()) return initial.consumptions(activeConsumptions);
+            var lane = operation.orElseThrow();
+            var uses = lane.requirements().consumption().stream().toList();
+            var requirements = List.of(lane.requirements());
+            long deadline = lane.departure() == ProcurementSelection.Departure.READY ? 0
+                    : Math.max(0, lane.preparation().orElseThrow().deadline() - Math.max(0, input.tick() - lane.atTick()) - lane.deliveryTicks());
+            var resources = input.commitments(uses, requirements, deadline);
+            var exportSelected = quotes.stream().filter(quote -> !quote.lane().organizer().equals(input.home())
+                    || quote.lane().reference().equals(lane.reference())).toList();
+            var restricted = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()
+                    || source.id().equals(lane.reference().value())).toList();
+            // Stock-backed seller deliveries also remove their finite cargo
+            // from the same domestic stock, before household roots are solved.
+            var peerSale = selected.getOrDefault(lane.buyer(), List.of()).stream()
+                    .filter(value -> value.offer().equals(lane.reference().value()) && !lane.buyer().equals(input.home())).findFirst();
+            if (peerSale.isPresent()) {
+                var quantities = new TreeMap<>(resources.inputs()); quantities.merge(lane.item(), peerSale.orElseThrow().quantity(), Math::addExact);
+                var deadlines = new TreeMap<>(resources.deadlines()); deadlines.put(lane.item(), 0L);
+                resources = new ProductionCommitments(quantities, resources.workerTicks(), resources.earmarkedAccounts(), deadlines,
+                        resources.coveredDemand(), resources.urgentCoverage(), resources.addedTargets());
             }
-            if (activeConsumptions.isEmpty()) {
-                var selected = new HashMap<>(peerSelections); selected.put(input.home(), decision.sourcingSelections());
-                consumptions.clear();
-                TradeMarketPricing.selectedPreparation(input.home(), all, selected, previous, labour, tick)
-                        .ifPresent(offer -> consumptions.add(offer.preparation().orElseThrow().consumption()));
+            long provisionTarget = uses.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+            try {
+                // Only this trial may assume departure after the mandatory
+                // local load has been proved. A deferred offer elsewhere is
+                // still not an arrival, and execution retains its real phase.
+                var trialSources = lane.departure() == ProcurementSelection.Departure.READY ? restricted : restricted.stream()
+                        .map(source -> !source.id().equals(lane.reference().value()) ? source : new SourcingMarket.Offer(source.id(), source.item(),
+                            source.quantity(), source.cashPerItem(), source.deliveredCostPerItem(), Math.addExact(source.deliveryTicks(), deadline),
+                            source.transport(), ProcurementSelection.Departure.READY, source.preparationGroup())).toList();
+                var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
+                        provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
+                // All participating stocks and workers must actually cover the
+                // operation; a price quote alone is never a physical witness.
+                var coverage = candidate.coverage().orElseThrow();
+                var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
+                var withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
+                        foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
+                int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
+
+                boolean retained = lane.buyer().equals(input.home())
+                        ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
+                        : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
+                boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
+                        && exchangeValue(input, candidate, lane, peerSale) > exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                if (!chosen) return withoutOwnTrip.consumptions(activeConsumptions);
+                if (lane.departure() == ProcurementSelection.Departure.DEFERRED) candidate = candidate.withSources(candidate.sourcingSelections().stream()
+                        .map(selection -> !selection.offer().equals(lane.reference().value()) ? selection : new SourcingMarket.Selection(selection.offer(),
+                            selection.item(), selection.quantity(), selection.cash(), lane.deliveryTicks(), lane.departure(), selection.preparationGroup())).toList());
+                var chosenCandidate = candidate;
+                long approvedQuantity = lane.buyer().equals(input.home())
+                        ? candidate.sourcingSelections().stream().filter(selection -> selection.offer().equals(lane.reference().value()))
+                            .mapToLong(SourcingMarket.Selection::quantity).sum()
+                        : peerSale.map(SourcingMarket.Selection::quantity).orElseGet(() -> chosenCandidate.exportOrders().stream()
+                            .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
+                return candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
+            } catch (ProductionPlanningIncomplete incomplete) {
+                // Unknown is not a zero-resource success and cannot authorize a
+                // trip. Keep the already feasible domestic plan and retry via
+                // the existing forecast continuation.
+                return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
             }
-            long selectedTarget = consumptions.stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
-            return (selectedTarget == provisionTarget ? decision : input.calculate(SourcingMarket.none(), exports, selectedTarget, OptionalLong.empty(), Optional.of(decision), purpose)).consumptions(consumptions);
+        }
+        private List<TradeMarketPricing.Requirements> activeRequirements(Input input) {
+            return activeOperations.stream().map(job -> {
+                var workers = new TreeMap<SubjectId, Long>(); var loads = new TreeMap<SubjectId, Integer>();
+                job.provisions().members().forEach((person, supply) -> { workers.put(person, input.window().ticks()); loads.put(person, supply.loadFoodItems()); });
+                return new TradeMarketPricing.Requirements(job.consumption(), workers, loads,
+                        job.asset().map(asset -> ContainerResourceAccounts.id(new ResourceCustody.Container(asset.containerId()))),
+                        job.provisions().sharedFoodItems());
+            }).toList();
+        }
+        private long exchangeValue(Input input, OwnedProductionDemand.Result decision, TradeMarketPricing.Offer operation,
+                Optional<SourcingMarket.Selection> stockSale) {
+            long value = -decision.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).sum();
+            for (var sale : decision.exportOrders()) value = Math.addExact(value,
+                    Math.subtractExact(sale.order().lane().invoice(sale.quantity()),
+                            Math.multiplyExact(sale.quantity(), replacement(decision, input, sale.order().lane().item()))));
+            if (stockSale.isPresent()) value = Math.addExact(value, Math.subtractExact(operation.invoice(Math.toIntExact(stockSale.orElseThrow().quantity())),
+                    Math.multiplyExact(stockSale.orElseThrow().quantity(), replacement(decision, input, operation.item()))));
+            if (operation != null) value = Math.subtractExact(value,
+                    Math.addExact(operation.delivery().resourceExpense().raw(), Math.multiplyExact(operation.delivery().workerTicks(), labour)));
+            return value;
+        }
+        private static long replacement(OwnedProductionDemand.Result decision, Input input, String item) {
+            return Optional.ofNullable(decision.valuation().opportunities().get(item)).map(io.farfrontier.palemirror.frontier.v3.api.FixedScalar::raw)
+                    .orElseGet(() -> input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
+                        .filter(policy -> policy.itemKind().equals(item)).mapToLong(policy -> policy.minimumSellPrice().raw()).findFirst().orElseThrow());
         }
         private static int uncovered(ResourceStockState stock, ResourceConsumptionCommitment value) {
             var receipt = stock.allocations().consumptions().get(value.consumer());
@@ -234,6 +331,93 @@ final class FrontierV3OwnedManufacturing {
                 Optional<OwnedProductionDemand.Result> decision) {
             return calculate(market, exports, provisionTarget, portfolioReceivables, decision, OwnedProductionDemand.Purpose.PORTFOLIO);
         }
+        /** Physical requirements share the domestic solver's real stock and worker keys. */
+        ProductionCommitments commitments(List<ResourceConsumptionCommitment> uses,
+                List<TradeMarketPricing.Requirements> operations, long loadDeadline) {
+            return commitments(uses, operations, loadDeadline, false);
+        }
+        ProductionCommitments commitments(List<ResourceConsumptionCommitment> uses,
+                List<TradeMarketPricing.Requirements> operations, long loadDeadline, boolean committed) {
+            var workers = new TreeMap<String, Long>(); var accounts = new HashSet<SubjectId>();
+            var schedule = SettlementDailySchedule.from(rules().residentLife());
+            long served = 0, urgentServed = 0;
+            long urgentTicks = Math.min(window.ticks(), rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks());
+            for (var operation : operations) {
+                var personal = new TreeMap<SubjectId, Long>();
+                var actualPersonal = new TreeMap<SubjectId, Long>();
+                for (var person : operation.crewBusyTicks().keySet()) {
+                    long food = 0;
+                    for (var account : ActorCarriedResources.accounts(stock.resources(), person)) {
+                        int quantity = stock.resources().unclaimedQuantity(account.id(), home, FoodCatalog.BREAD);
+                        if (quantity > 0) { accounts.add(account.id()); food += quantity; }
+                    }
+                    personal.put(person, food); actualPersonal.put(person, food);
+                    long offset = committed ? 0 : Math.min(window.ticks(), loadDeadline);
+                    long duration = Math.min(window.ticks() - offset, operation.crewBusyTicks().get(person));
+                    workers.merge(person.value(), schedule.workTicksBetween(Math.addExact(tick, offset), duration), Math::max);
+                }
+                long shared = operation.sharedAccount().map(account -> {
+                    if (!stock.resources().accounts().containsKey(account)) return 0L;
+                    long quantity = stock.resources().unclaimedQuantity(account, home, FoodCatalog.BREAD);
+                    if (quantity > 0) accounts.add(account);
+                    return quantity;
+                }).orElse(0L);
+                // A receipt's historical loaded count prevents a second load;
+                // current food comes only from actual personal/shared accounts.
+                var receipt = operation.consumption().map(use -> stock.allocations().consumptions().get(use.consumer()))
+                        .filter(value -> operation.consumption().orElseThrow().use().equals(value.use()));
+                long remainingLoad = operation.consumption().map(use -> (long) use.quantity()
+                        - receipt.map(ResourceConsumptionReceipt::covered).orElse(0)).orElse(0L);
+                long personalBudget = remainingLoad;
+                for (var load : operation.personalLoads().entrySet()) {
+                    long loaded = receipt.stream().flatMap(value -> value.loadedAccounts().entrySet().stream())
+                            .filter(entry -> Optional.ofNullable(stock.resources().accounts().get(entry.getKey()))
+                                .filter(account -> account.custody() instanceof ResourceCustody.Actor actor && actor.actorId().equals(load.getKey())).isPresent())
+                            .mapToLong(entry -> entry.getValue()).sum();
+                    long additional = Math.min(personalBudget, Math.max(0, load.getValue() - loaded));
+                    personal.merge(load.getKey(), additional, Math::addExact); personalBudget -= additional;
+                }
+                shared += personalBudget;
+                // For a deferred departure only current stock can cover hunger
+                // before the load deadline. New rations count after that date.
+                long actualShared = operation.sharedAccount().filter(stock.resources().accounts()::containsKey)
+                        .map(account -> (long) stock.resources().unclaimedQuantity(account, home, FoodCatalog.BREAD)).orElse(0L);
+                long newShared = shared - actualShared;
+                long actualSharedUrgent = actualShared, newSharedUrgent = newShared;
+                for (var person : operation.crewBusyTicks().keySet().stream().sorted().toList()) {
+                    var resident = living.stream().filter(value -> value.id().equals(person)).findFirst().orElseThrow();
+                    var life = rules().residentLife(); var food = life.foods().require(FoodCatalog.BREAD);
+                    int rate = resident.characteristics().effectiveMetabolismPermille(tick);
+                    int satiety = activities.people().get(person).nutrition().accrueThrough(tick, life, rate).satietyUnits();
+                    long duration = Math.min(window.ticks(), operation.crewBusyTicks().get(person));
+                    long need = FoodConsumptionForecast.requiredFoodItems(duration, satiety, rate, food, life);
+                    long nearNeed = Math.min(FoodConsumptionForecast.requiredFoodItems(Math.min(urgentTicks, duration), satiety, rate, food, life),
+                            Math.ceilDiv(Math.max(0, life.mealTargetUnits() - satiety), food.nutritionPerItem()));
+                    long ownActual = actualPersonal.getOrDefault(person, 0L);
+                    long newOwn = personal.getOrDefault(person, 0L) - ownActual;
+                    long afterLoad = loadDeadline == 0 ? need : HouseholdFoodDemand.breadConsumption(rules(), List.of(resident), tick)
+                            .over(Math.min(duration, Math.max(0, window.ticks() - loadDeadline)));
+                    long afterNearLoad = loadDeadline == 0 ? nearNeed : 0;
+                    long ownCredit = Math.min(need, ownActual);
+                    long sharedCredit = Math.min(actualShared, need - ownCredit); actualShared -= sharedCredit;
+                    long newCredit = Math.min(Math.max(0, need - ownCredit - sharedCredit), Math.min(newOwn, afterLoad));
+                    long newSharedCredit = Math.min(newShared, Math.min(Math.max(0, afterLoad - newCredit), Math.max(0, need - ownCredit - sharedCredit - newCredit)));
+                    newShared -= newSharedCredit;
+                    served += ownCredit + sharedCredit + newCredit + newSharedCredit;
+                    long nearOwn = Math.min(nearNeed, ownActual);
+                    long nearShared = Math.min(actualSharedUrgent, nearNeed - nearOwn); actualSharedUrgent -= nearShared;
+                    long nearNew = Math.min(Math.max(0, nearNeed - nearOwn - nearShared), Math.min(newOwn, afterNearLoad));
+                    long nearNewShared = Math.min(newSharedUrgent, Math.min(Math.max(0, afterNearLoad - nearNew), Math.max(0, nearNeed - nearOwn - nearShared - nearNew)));
+                    newSharedUrgent -= nearNewShared;
+                    urgentServed += nearOwn + nearShared + nearNew + nearNewShared;
+                }
+            }
+            var base = ProductionCommitments.capture(stock, uses, workers); accounts.addAll(base.earmarkedAccounts());
+            var deadlines = new TreeMap<String, Long>(); uses.forEach(use -> deadlines.merge(use.item(), loadDeadline, Math::min));
+            return new ProductionCommitments(base.inputs(), workers, accounts, deadlines,
+                    served == 0 ? Map.of() : Map.of(FoodCatalog.BREAD, served),
+                    urgentServed == 0 ? Map.of() : Map.of(FoodCatalog.BREAD, urgentServed), base.addedTargets());
+        }
         record Prepared(HouseholdFoodDemand.Demand food, List<EquipmentDemand> initialNeeds,
                 List<EquipmentDemand> weapons, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
                 long fuel, long burn, boolean continuingTimber, Supplies supplies,
@@ -304,7 +488,11 @@ final class FrontierV3OwnedManufacturing {
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
                 Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose) {
             var dated = decision.map(value -> withWindow(new SupplyPlanningWindow(resultHorizon(value)))).orElseGet(() -> forMarket(market));
-            if (dated != this) return dated.calculate(market, exports, provisionTarget, portfolioReceivables, decision, purpose);
+            return dated.calculateFixed(market, exports, provisionTarget, portfolioReceivables, decision, purpose, ProductionCommitments.NONE);
+        }
+        private OwnedProductionDemand.Result calculateFixed(SourcingMarket market,
+                List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
+                Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments) {
             var rules = rules();
             var prepared = ProductionPlanningContinuation.prepared(this);
             var food = prepared.food(); var needs = prepared.initialNeeds();
@@ -314,7 +502,7 @@ final class FrontierV3OwnedManufacturing {
             // replenishment reserve alone is not this window's consumption.
             // Provisioning is a separate one-time root, added exactly once.
             long breadTarget = breadTarget(food, provisionTarget);
-            var result = plan(prepared, breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose);
+            var result = plan(prepared, breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
@@ -323,7 +511,7 @@ final class FrontierV3OwnedManufacturing {
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
             if (withTimber.equals(needs)) return result;
-            try { return plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose); }
+            try { return plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments); }
             catch (ProductionPlanningIncomplete incomplete) {
                 // Additional tool demand refines the already feasible plan; a
                 // terminal search timeout cannot revoke that plan. Source wear
@@ -336,10 +524,10 @@ final class FrontierV3OwnedManufacturing {
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
         private OwnedProductionDemand.Result plan(Prepared prepared, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
-                List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose) {
+                List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses);
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, commitments);
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
                 return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)
@@ -378,13 +566,13 @@ final class FrontierV3OwnedManufacturing {
                     rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock),
                     GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
         }
-        private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions) {
+        private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions, ProductionCommitments commitments) {
             var dated = withWindow(new SupplyPlanningWindow(resultHorizon(decision)));
-            if (dated != this) return dated.projectExecution(decision, provisions);
+            if (dated != this) return dated.projectExecution(decision, provisions, commitments);
             var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
             var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
-                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses());
+                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), commitments);
             var supplies = supplies();
             return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed());
         }

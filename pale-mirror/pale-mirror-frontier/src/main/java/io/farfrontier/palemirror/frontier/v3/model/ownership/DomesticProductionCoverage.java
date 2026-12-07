@@ -1,0 +1,38 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.FoodCatalog;
+import java.util.*;
+
+/** Feasible domestic quantities actually allocated by the shared solver.
+ * Optional forecasts and unselected capacity estimates are not admission proof. */
+public record DomesticProductionCoverage(long capturedTick, long horizon, Map<String, Long> urgent,
+        Map<String, Long> quantities, Map<String, Long> targets, Map<String, Integer> priorities,
+        boolean obligationsCovered, boolean optimal) {
+    public DomesticProductionCoverage {
+        urgent = Map.copyOf(urgent); quantities = Map.copyOf(quantities);
+        targets = Map.copyOf(targets); priorities = Map.copyOf(priorities);
+        if (capturedTick < 0 || horizon < 1) throw new IllegalArgumentException("invalid domestic coverage window");
+    }
+    /** Same captured problem; comparison uses its existing food/restoration/other
+     * priority levels and normalized root quantities, not prices as nutrition. */
+    public int compareBenefit(DomesticProductionCoverage other) {
+        if (capturedTick != other.capturedTick || horizon != other.horizon)
+            throw new IllegalArgumentException("alternative portfolios have different captured windows");
+        int result = Long.compare(urgent.getOrDefault(FoodCatalog.BREAD, 0L), other.urgent.getOrDefault(FoodCatalog.BREAD, 0L));
+        if (result != 0) return result;
+        result = Long.compare(quantities.getOrDefault(FoodCatalog.BREAD, 0L), other.quantities.getOrDefault(FoodCatalog.BREAD, 0L));
+        if (result != 0) return result;
+        var roots = new TreeSet<>(targets.keySet()); roots.addAll(other.targets.keySet()); roots.remove(FoodCatalog.BREAD);
+        var levels = new TreeSet<>(priorities.values()); levels.addAll(other.priorities.values());
+        for (int level : levels) {
+            long own = 0, prior = 0;
+            for (var root : roots) if (Math.min(priorities.getOrDefault(root, Integer.MAX_VALUE), other.priorities.getOrDefault(root, Integer.MAX_VALUE)) == level) {
+                long weight = Math.max(1, 1_000_000L / Math.max(1, Math.max(targets.getOrDefault(root, 0L), other.targets.getOrDefault(root, 0L))));
+                own = Math.addExact(own, Math.multiplyExact(weight, quantities.getOrDefault(root, 0L)));
+                prior = Math.addExact(prior, Math.multiplyExact(weight, other.quantities.getOrDefault(root, 0L)));
+            }
+            if (own != prior) return Long.compare(own, prior);
+        }
+        return 0;
+    }
+}

@@ -108,8 +108,12 @@ public final class ProductionChainAllocation {
             if (maximum < 0 || deadline < 0 || priority < 0) throw new IllegalArgumentException("invalid production root");
         }
     }
-    public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
-        public JointSelection { quantities = Map.copyOf(quantities); }
+    public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
+                                 Map<String, Long> nearTerm) {
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
+            this(next, quantities, coverageOptimal, Map.of());
+        }
+        public JointSelection { quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); }
     }
     /** Secure the attainable near-term portion before optimizing the remaining
      * horizon. Both passes share the same stock, labour, calendars and accepted
@@ -138,10 +142,10 @@ public final class ProductionChainAllocation {
             // not erase the already feasible dated prefix. Its stock, work and
             // calendars stay committed; nothing is granted to the remainder.
             if (early.quantities().values().stream().noneMatch(quantity -> quantity > 0)) throw incomplete;
-            return new JointSelection(early.next(), early.quantities(), false);
+            return new JointSelection(early.next(), early.quantities(), false, early.quantities());
         }
         var covered = new TreeMap<>(later.quantities()); early.quantities().forEach((item, count) -> covered.merge(item, count, Math::addExact));
-        return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal());
+        return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal(), early.quantities());
     }
     public JointSelection allocateAll(List<Request> requests) {
         if (requests.size() > 256 || requests.stream().map(Request::item).distinct().count() != requests.size()

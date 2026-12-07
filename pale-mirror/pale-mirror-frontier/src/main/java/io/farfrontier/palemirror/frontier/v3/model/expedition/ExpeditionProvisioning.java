@@ -142,28 +142,6 @@ public final class ExpeditionProvisioning {
     /** Same nutritional estimate for departure and purchases for the remaining journey. */
     public static int requiredFoodItems(long duration, int satiety, int metabolismPermille,
                                         FoodCatalog.Food food, FrontierRuleset.ResidentLife life) {
-        if (duration < 0 || satiety < 0 || satiety > life.satietyCapacityUnits()
-                || metabolismPermille < life.metabolismMinPermille() || metabolismPermille > life.metabolismMaxPermille())
-            throw new IllegalArgumentException("invalid remaining provisioning inputs");
-        long loss = Math.ceilDiv(Math.multiplyExact(duration, (long) metabolismPermille),
-                Math.multiplyExact(life.satietyUnitTicks(), 1_000L));
-        long provisions = 0;
-        if (satiety < life.eatBelowUnits()) {
-            // Initially hungry residents may eat consecutive capped portions.
-            // Skip the full portions that still leave them below the threshold.
-            long portionNutrition = (long) food.maxPortionItems() * food.nutritionPerItem();
-            long stillHungryPortions = (life.eatBelowUnits() - satiety - 1L) / portionNutrition;
-            satiety += Math.toIntExact(stillHungryPortions * portionNutrition);
-            int lastPortion = food.portionFor(life.mealTargetUnits() - satiety, food.maxPortionItems());
-            provisions = stillHungryPortions * food.maxPortionItems() + lastPortion;
-            satiety = (int) Math.min(life.satietyCapacityUnits(), satiety + (long) lastPortion * food.nutritionPerItem());
-        }
-        // Count meals at hunger crossings. Returning below the meal target
-        // is normal when the next meal falls after the end of the journey.
-        long untilMeal = satiety - life.eatBelowUnits() + 1L;
-        if (loss < untilMeal) return Math.toIntExact(provisions);
-        var meal = FoodConsumptionForecast.atThreshold(food, life);
-        long meals = 1L + (loss - untilMeal) / meal.usefulNutrition();
-        return Math.toIntExact(Math.addExact(provisions, Math.multiplyExact(meals, meal.items())));
+        return FoodConsumptionForecast.requiredFoodItems(duration, satiety, metabolismPermille, food, life);
     }
 }

@@ -30,7 +30,13 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     record Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
             List<Participant> people, Map<SubjectId, Participant> assets,
-            boolean minimumProspectiveRation, FixedScalar rationReplacement, IndependentFoodSupply independentFoodSupply) {
+            boolean minimumProspectiveRation, FixedScalar rationReplacement, IndependentFoodSupply independentFoodSupply,
+            Optional<TradeMarketPricing.Offer> acceptedOperation) {
+        Home(TransportOwnerState transport, SettlementEconomyState economy, ResourceStockState stock, Map<SubjectId, ResourceStockGenesis.Source> sources,
+                List<Participant> people, Map<SubjectId, Participant> assets, boolean minimumProspectiveRation, FixedScalar rationReplacement,
+                IndependentFoodSupply independentFoodSupply) {
+            this(transport, economy, stock, sources, people, assets, minimumProspectiveRation, rationReplacement, independentFoodSupply, Optional.empty());
+        }
         Home { Objects.requireNonNull(rationReplacement); Objects.requireNonNull(independentFoodSupply); sources = Map.copyOf(sources); people = List.copyOf(people); assets = Map.copyOf(assets); }
     }
     record Input(FrontierWorldState geometry, TradeOwnerState buyer, ResourceStockState destination, Map<SubjectId, ResourceStockGenesis.Source> stores,
@@ -197,8 +203,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             for (var entry : food.entrySet()) {
                 var held = home.stock().resources().accounts().get(entry.getKey().account());
                 if (held == null) return false;
-                int available = offer.preparation().map(value -> ResourceConsumptionPlanning.quantity(home.stock().resources(), value.consumption().use(), entry.getKey().account(), entry.getKey().kind(), Map.of()))
-                        .orElseGet(() -> home.stock().resources().unclaimedQuantity(entry.getKey().account(), offer.organizer(), entry.getKey().kind()));
+                int available = ResourceConsumptionPlanning.adviceQuantity(home.stock().resources(),
+                        offer.requirements().consumption().map(ResourceConsumptionCommitment::use), entry.getKey().account(), offer.organizer(), entry.getKey().kind());
                 if (available < entry.getValue()) return false;
                 if (held.custody() instanceof ResourceCustody.Container container
                         && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return false;
@@ -206,7 +212,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             int sharedFood = offer.organizer().equals(offer.seller()) ? food.getOrDefault(new Food(account, offer.item()), 0) : 0;
             if (!prospective) {
                 var source = seller.stock().resources().accounts().get(account);
-                if (source == null || seller.stock().resources().unclaimedQuantity(account, offer.seller(), offer.item()) < Math.addExact(offer.quantity(), sharedFood)) return false;
+                if (source == null) return false;
+                int assignedFood = offer.requirements().consumption().map(use -> ResourceConsumptionPlanning.quantity(home.stock().resources(),
+                        use.use(), account, offer.item(), Map.of())).orElse(0);
+                if (seller.stock().resources().unclaimedQuantity(account, offer.seller(), offer.item())
+                        < Math.addExact(offer.quantity(), Math.max(0, sharedFood - assignedFood))) return false;
                 if (source.custody() instanceof ResourceCustody.Container container && !Optional.ofNullable(seller.stock().sources().containers().get(container.containerId()))
                         .filter(ResourceStockSource::available).isPresent()) return false;
             }
@@ -1033,6 +1043,19 @@ final class FrontierV3OwnedGroupTradePlanning {
                     choice.seller().trade().owner().subject(), choice.home().transport().owner().subject(), choice.ask().itemKind(), quantity,
                     choice.ask().limit(), expense, collection, deliveryTicks, input.tick(), Math.min(input.buyer().quoteExpires(), choice.seller().trade().quoteExpires()),
                     provisioned ? ProcurementSelection.Departure.READY : ProcurementSelection.Departure.DEFERRED);
+            var occupancy = new TreeMap<SubjectId, Long>();
+            long busyTicks = forecast.durationTicks();
+            forecast.members().keySet().forEach(person -> occupancy.put(person, busyTicks));
+            var personalLoads = new TreeMap<SubjectId, Integer>();
+            forecast.members().forEach((person, supply) -> personalLoads.put(person, supply.loadFoodItems()));
+            market = market.requiring(new TradeMarketPricing.Requirements(forecast.foodToLoad() == 0 ? Optional.empty()
+                    : Optional.of(preparation(choice, forecast, loading)), occupancy, personalLoads,
+                    choice.asset().map(asset -> ContainerResourceAccounts.id(new ResourceCustody.Container(asset.containerId()))), forecast.sharedFoodItems()));
+            var declaredQuote = market;
+            var approval = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(declaredQuote.reference())
+                    && operation.requirements().equals(declaredQuote.requirements()));
+            market = market.organizationApproved(approval.isPresent());
+            if (approval.isPresent()) market = market.lot(Math.min(market.quantity(), approval.orElseThrow().quantity()));
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
             long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
             long proposed = 0, requiredBy = Long.MAX_VALUE;
@@ -1044,8 +1067,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             // requires the owner's accepted purchase and exact selected offer.
             int preparationLot = market.affordableQuantity(quantity, availableCash);
             boolean qualifyingPreparation = forecast.foodToLoad() > 0
-                    && (!provisioned || consumption(choice.home()).isPresent())
+                    && !provisioned
                     && preparationLot > 0 && market.invoice(preparationLot) / preparationLot <= choice.bid().limit().raw();
+            if (provisioned && forecast.foodToLoad() > 0 && preparationLot > 0
+                    && market.invoice(preparationLot) / preparationLot <= choice.bid().limit().raw())
+                market = market.preparing(preparation(choice, forecast, loading), input.manufacturing().window().ticks());
             if (choice.prospective() || qualifyingPreparation) {
                 var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
                 calculated = assessPurchase(new SourcingMarket(availableCash,
@@ -1107,7 +1133,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             valuation = Map.copyOf(valued);
             // The ready route is the source of the portfolio's market input.
             // Preserve it while that owner decides whether to fund this lot.
-            if (accepted == 0) return refuse("WAITING_PRODUCTION_PORTFOLIO");
+            var dispatchQuote = market;
+            if (accepted == 0 || choice.home().acceptedOperation().filter(operation -> operation.reference().equals(dispatchQuote.reference()) && operation.quantity() >= accepted
+                    && operation.requirements().equals(dispatchQuote.requirements())).isEmpty()
+                    || forecast.foodToLoad() > 0 && consumption(choice.home()).isEmpty())
+                return refuse("WAITING_PRODUCTION_PORTFOLIO");
             quantity = Math.toIntExact(Math.min(quantity, demand));
             quantity = fundedQuantity(quantity, choice.ask().limit().raw(), freightCash, Math.min(budget, availableCash));
             if (quantity < 1) return refuse("WAITING_PRODUCTION_PORTFOLIO");
@@ -1319,7 +1349,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     long productionPriceRevision(SubjectId home, long tick) {
         return prices.values().stream().anyMatch(value -> value.offer().expires() > tick
                 && ((value.prospective() ? value.offer().seller() : value.offer().buyer()).equals(home)
-                    || value.offer().preparation().isPresent() && value.offer().organizer().equals(home)))
+                    || value.offer().organizer().equals(home)))
                 ? priceRevision : 0;
     }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) {
@@ -1352,11 +1382,12 @@ final class FrontierV3OwnedGroupTradePlanning {
         var old = prices.put(next.key(), next);
         if (old == null || !old.offer().reference().equals(next.offer().reference()) || old.offer().expires() <= tick || !old.offer().goods().equals(next.offer().goods())
                 || old.offer().quantity() != next.offer().quantity() || old.offer().departure() != next.offer().departure()
+                || old.offer().organizerApproved() != next.offer().organizerApproved()
                 || old.offer().deliveryTicks() != next.offer().deliveryTicks()
-                || !old.offer().delivery().equals(next.offer().delivery()) || !old.offer().preparation().equals(next.offer().preparation())) {
+                || !old.offer().delivery().equals(next.offer().delivery()) || !old.offer().preparation().equals(next.offer().preparation()) || !old.offer().requirements().equals(next.offer().requirements())) {
             priceRevision++;
             economyChanged.accept(next.prospective() ? next.offer().seller() : next.offer().buyer());
-            if (next.offer().preparation().isPresent() && !next.offer().organizer().equals(next.offer().buyer())) economyChanged.accept(next.offer().organizer());
+            if (!next.offer().organizer().equals(next.offer().buyer())) economyChanged.accept(next.offer().organizer());
             ready.run();
         }
     }
