@@ -106,6 +106,10 @@ final class PedestrianPlaceSearch {
                 return unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED");
             }
             if (endpoint < targets.size()) {
+                // Destination attachments cannot repair a missing departure
+                // attachment. Start the exact local query immediately instead
+                // of probing every alternative around an unusable hint graph.
+                if (endpoint == 0 && !graphContainsStart()) { beginFallback(); continue; }
                 if (!advanceAttachment(Math.toIntExact(limit - work), mayContinue)) break;
                 continue;
             }

@@ -6,6 +6,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlaceSearchTest {
+    @Test void anOffNetworkDepartureDoesNotProbeEveryRemoteDestinationBeforeLocalMovement() {
+        var terrain = ground(Set.of(), Set.of());
+        var remoteReads = new java.util.concurrent.atomic.AtomicInteger();
+        PedestrianRouteGeometry counted = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return terrain.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return terrain.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return terrain.blocked(point); }
+            public boolean clearanceKnown(SurfaceAnchor point) {
+                if (point.x() >= 50) remoteReads.incrementAndGet();
+                return terrain.clearanceKnown(point);
+            }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return terrain.regionalRevision(); }
+        };
+        var geometry = new PedestrianPlaceGeometry(counted, new PedestrianPlaceNetwork(List.of(at(100, 0), at(101, 0))));
+        var query = new PedestrianPlaceSearch(geometry, at(0, 0), List.of(at(4, 0), at(100, 2)),
+                PedestrianRouteExtent.ACTIVITY_SEGMENT, ignored -> { });
+        try {
+            PedestrianRouteResult result;
+            do { result = query.advance(17, () -> true, true); }
+            while (result.status() == PedestrianRouteResult.Status.PLANNING);
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            assertEquals(at(4, 0), result.route().getLast());
+            KnownPedestrianNavigation.requireRoute(terrain, result.route());
+            assertEquals(0, remoteReads.get(), "unreachable hint-network attachments must not delay the ready local destination");
+        } finally { query.close(); }
+    }
     @Test void coldDepartureUsesAReadyPrefixUntilAWholeConnectionIsCertified() {
         var terrain = ground(Set.of(), Set.of()); var supports = new ArrayList<SurfaceAnchor>();
         for (int x = 0; x <= 1000; x++) supports.add(at(x, 0));

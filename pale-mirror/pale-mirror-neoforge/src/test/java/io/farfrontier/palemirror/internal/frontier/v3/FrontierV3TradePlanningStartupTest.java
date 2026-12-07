@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -69,6 +70,79 @@ class FrontierV3TradePlanningStartupTest {
         assertTrue((boolean) call(expired, "exhausted"));
         assertFalse((boolean) call(expired, "waitingDispatch"));
         assertTrue(((Optional<?>) call(expired, "job")).isEmpty());
+    }
+    @Test void completedPurchaseAdviceSurvivesOwnerProgressButNotChangedTripTerms() throws Exception {
+        var boot = FrontierBootstrapper.create(new WorldId("test:purchase-continuation"), 140,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        var geometry = FrontierWorldState.initial(boot);
+        var seeds = FrontierV3InitialResources.from(boot, geometry.inventory()).stock();
+        var town = boot.settlements().getFirst(); var neighbour = boot.settlements().get(1);
+        var person = town.residents().getFirst().id();
+        var buyerSeed = seeds.stream().filter(seed -> seed.settlement().equals(town.id())).findFirst().orElseThrow();
+        var sellerSeed = seeds.stream().filter(seed -> seed.settlement().equals(neighbour.id())).findFirst().orElseThrow();
+        var store = buyerSeed.initial(boot.worldId());
+        var participants = GoodsParticipantDeclarations.initial(boot).participants();
+        var buyer = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, town.id()),
+                Set.of(person), participants.get(town.id())).quoted(participants.get(town.id()), List.of(
+                    new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.BUY, 20, FixedScalar.whole(10))), 100);
+        var seller = TradeOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRADE, neighbour.id()),
+                Set.of(neighbour.residents().getFirst().id()), participants.get(neighbour.id())).quoted(participants.get(neighbour.id()), List.of(
+                    new GoodsParticipantPolicy.Intent("minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, FixedScalar.whole(1))), 100);
+        var finance = new FinanceOwnerState(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.FINANCE,
+                new SubjectId("world:finance")), 0, EconomicLedger.bootstrap(boot), Map.of());
+        var carrier = new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.TRANSPORT, town.id());
+        var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person),
+                Map.of(carrier, Set.of(ActorActivityKind.TRADE_TRANSPORT)));
+        var point = new SurfaceAnchor(town.anchor());
+        var worker = new FrontierV3OwnedGroupTradePlanning.Participant(authority,
+                new ActorActuationFacts(boot.worldId(), person, ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                    Optional.empty(), Optional.empty(), false), Optional.of(ResidentNutrition.nourishedAtTick(0)));
+        var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(carrier, Set.of(person), Map.of()),
+                null, store, Map.of(), List.of(worker), Map.of(), true, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
+        var sellers = List.of(new FrontierV3OwnedTrade.Seller(seller, sellerSeed.initial(boot.worldId()), Map.of(), Map.of(), List.of()));
+        var initial = new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 0, List.of(home), 0, List.of());
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(initial);
+
+        var task = ((List<?>) read(group, "tasks")).getFirst();
+        var profile = HumanPopulation.initialProfile(boot, town.residents().getFirst(), 0);
+        var homeId = town.id();
+        var rules = boot.ruleset();
+        var house = SettlementActivityState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, homeId),
+                List.of(profile.id()), rules.residentLife());
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, homeId), ResidentWorkPermissions.none());
+        var clinical = ClinicalOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.CLINICAL, homeId), List.of(profile.id()));
+        var security = GuardRecruitmentState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, homeId), rules);
+        var captured = new FrontierV3OwnedManufacturing.Input(boot, homeId, store, List.of(), List.of(), house, List.of(), List.of(profile),
+                clinical, economy, security, Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
+        var changed = new FrontierV3OwnedManufacturing.Input(boot, homeId, store, List.of(), List.of(), house, List.of(), List.of(profile),
+                clinical, economy, security, Optional.empty(), Optional.empty(), Optional.empty(), rules.residentLife().dayTicks() * 4L, Map.of("minecraft:wheat", 10L));
+        assertNotEquals(captured.economicBasis(), changed.economicBasis());
+        var market = new SourcingMarket(1000, 10, Map.of(), List.of(
+                new SourcingMarket.Offer("trip", "minecraft:wheat", 20, 1, 1, 100, 10, 2)));
+        var current = new SourcingMarket(500, 10, Map.of(), List.of(
+                new SourcingMarket.Offer("trip", "minecraft:wheat", 10, 1, 1, 100, 10, 2)));
+        var plan = new SupplyPlanner.Plan(Map.of());
+        var result = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), plan,
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var assessmentClass = Arrays.stream(task.getClass().getDeclaredClasses())
+                .filter(type -> type.getSimpleName().equals("PurchaseAssessment")).findFirst().orElseThrow();
+        var constructor = assessmentClass.getDeclaredConstructors()[0]; constructor.setAccessible(true);
+        var assessment = constructor.newInstance(captured, market);
+        var continuation = new ProductionPlanningContinuation();
+        assertSame(result, continuation.advance(() -> result).orElseThrow());
+        write(task, "input", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, changed, sellers, 1, List.of(home), 0, List.of()));
+        write(task, "purchaseInput", assessment); write(task, "purchaseContinuation", continuation); write(task, "purchaseResult", Optional.of(result));
+        var consume = task.getClass().getDeclaredMethod("assessPurchase", SourcingMarket.class);
+        consume.setAccessible(true);
+        assertSame(result, consume.invoke(task, current), "completed advice survives changing owners, cash and available lot size");
+        assertEquals(0L, read(task, "purchaseTick"), "consuming an old proposal must not renew its demand deadline");
+        assertTrue(buyer.job().isEmpty()); assertTrue(buyer.group().isEmpty(), "advice cannot grant a trip or funding");
+        write(task, "purchaseInput", assessment); write(task, "purchaseContinuation", continuation); write(task, "purchaseResult", Optional.of(result));
+        var repriced = new SourcingMarket(500, 10, Map.of(), List.of(
+                new SourcingMarket.Offer("trip", "minecraft:wheat", 10, 1, 1, 100, 12, 3)));
+        var refusal = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> consume.invoke(task, repriced));
+        assertEquals("EconomicYield", refusal.getCause().getClass().getSimpleName());
+        assertNull(read(task, "purchaseInput"), "a changed freight tariff needs a fresh comparison");
     }
     private static Object read(Object target, String name) throws Exception {
         var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target);

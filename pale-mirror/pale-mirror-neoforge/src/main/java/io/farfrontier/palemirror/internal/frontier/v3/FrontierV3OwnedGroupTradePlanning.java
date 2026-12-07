@@ -301,7 +301,25 @@ final class FrontierV3OwnedGroupTradePlanning {
         long minimumFreightTicks;
         MinimumFreight rejectedFreight;
         Input provisionedInput;
-        private record PurchaseAssessment(FrontierV3OwnedManufacturing.Input manufacturing, SourcingMarket market) { }
+        private record PurchaseTerms(String id, String item, long cashPerItem, long deliveredCostPerItem,
+                long deliveryTicks, long tripCost, long tripCashCost,
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure departure,
+                Optional<SubjectId> preparationGroup) {
+            static PurchaseTerms of(SourcingMarket.Offer offer) {
+                return new PurchaseTerms(offer.id(), offer.item(), offer.cashPerItem(), offer.deliveredCostPerItem(),
+                        offer.deliveryTicks(), offer.tripCost(), offer.tripCashCost(), offer.departure(), offer.preparationGroup());
+            }
+        }
+        private record PurchaseAssessment(FrontierV3OwnedManufacturing.Input manufacturing, SourcingMarket market) {
+            boolean sameTerms(SourcingMarket current) {
+                // This task quotes one fixed-cost trip. Cash and the available
+                // load cap actual admission; neither cancels completed advice.
+                return market.switchingSavingsPermille() == current.switchingSavingsPermille()
+                        && market.processUnitCosts().equals(current.processUnitCosts())
+                        && market.offers().stream().map(PurchaseTerms::of).toList()
+                            .equals(current.offers().stream().map(PurchaseTerms::of).toList());
+            }
+        }
         private record EconomicWait(FrontierV3OwnedManufacturing.Input.EconomicBasis manufacturing,
                 long cash, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid) {
             boolean current(Input input, Candidate option) {
@@ -312,6 +330,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         private EconomicWait economicWait;
         private PurchaseAssessment purchaseInput;
         private long purchaseTick;
+        private long purchaseCompletions, purchaseTermsChanges;
         private static final class EconomicIncomplete extends RuntimeException {
             EconomicIncomplete() { super(null, null, false, false); }
         }
@@ -339,14 +358,18 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (completed.isEmpty()) throw ECONOMIC_YIELD;
                 purchaseResult = completed.orElseThrow();
             }
-            boolean current = purchaseInput.manufacturing().economicBasis().equals(input.manufacturing().economicBasis())
-                    && purchaseInput.market().equals(market);
-            if (!current) {
+            // This is nonbinding offer advice, not an executable economic plan.
+            // Ordinary stock/work/owner progress must not discard every solve
+            // that spans a publication. Current portfolio, cash, merchandise,
+            // crew and provisioning are still checked before any job is offered.
+            if (!purchaseInput.sameTerms(market)) {
+                purchaseTermsChanges++;
                 purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
                 throw ECONOMIC_YIELD;
             }
             if (purchaseResult.isEmpty()) throw ECONOMIC_INCOMPLETE;
             purchaseTick = purchaseInput.manufacturing().tick();
+            purchaseCompletions++;
             var result = purchaseResult.orElseThrow();
             purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
             return result;
@@ -1699,6 +1722,12 @@ final class FrontierV3OwnedGroupTradePlanning {
             result.put("source", current.source); result.put("sourceContact", current.sourcePoint);
             result.put("receiver", current.receiving); result.put("receiverContact", current.receivingPoint);
             result.put("lastValuation", current.valuation);
+            result.put("purchaseCompletions", current.purchaseCompletions);
+            result.put("purchaseTermsChanges", current.purchaseTermsChanges);
+            if (current.purchaseContinuation != null) {
+                result.put("purchaseCapturedTick", current.purchaseInput.manufacturing().tick());
+                result.put("purchaseProgress", current.purchaseContinuation.progress());
+            }
             result.put("provisioning", current.provisionObservation);
             result.put("routeWait", FrontierV3ResidentNavigation.diagnostic(current.key));
             var choice = current.candidates.getFirst();
