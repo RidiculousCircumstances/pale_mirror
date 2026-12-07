@@ -452,9 +452,6 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 topologyPermitNeeded = true; return false;
             }
             if (knowledgeDamaged) {
-                // Multi-goal regionalTargets/refinement own a separate root
-                // index. Keep their existing conservative restart boundary.
-                if (multipleTargets()) { knowledgeRestart = true; return false; }
                 if (forwardRepair == null) { forwardRepair = new DamagedTree(distance, previous); reverseRepair = new DamagedTree(reverseDistance, next); }
                 if (!forwardRepair.advance(limit) || !reverseRepair.advance(limit)) return false;
                 for (var tile : refresh.affected) {
@@ -468,6 +465,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 bestMeeting = null; bestCost = Long.MAX_VALUE;
                 // Re-establish exact endpoint roots in the new component IDs.
                 initialized = false; reverseStarted = false; reverseSeeds = null; destination = null;
+                // Rebind every exact goal to its current component. Unaffected
+                // rooted branches survive, but old target labels grant nothing.
+                if (multipleTargets()) {
+                    nextTarget = 0; regionalTargets.clear(); missingTargets.clear(); target = null;
+                }
             } else {
                 retainedSurfaces += refresh.addedSurfaces(); retainedTopologyBytes += refresh.addedBytes();
                 regions.putAll(refresh.replacements);
@@ -796,7 +798,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             if (reverseSeeds == null) reverseSeeds = (multipleTargets() ? regionalTargets.keySet() : Set.of(destination)).iterator();
             while (reverseSeeds.hasNext() && work < limit && mayContinue.getAsBoolean()) {
                 var goal = reverseSeeds.next(); work++;
-                reverseDistance.put(goal, 0); reverseQueue.add(reverseCandidate(goal, 0));
+                reverseDistance.put(goal, 0); next.remove(goal); reverseQueue.add(reverseCandidate(goal, 0));
                 observeFrontier(goal.tile(), true);
             }
             if (reverseSeeds.hasNext()) return result(PedestrianRouteResult.Status.PLANNING, "REVERSE_ENDPOINTS_IN_PROGRESS");

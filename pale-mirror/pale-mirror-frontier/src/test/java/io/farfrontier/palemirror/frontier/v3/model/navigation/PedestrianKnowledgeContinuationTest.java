@@ -56,11 +56,26 @@ class PedestrianKnowledgeContinuationTest {
     @Test void repairingAClosedEdgeFindsTheStillOpenParallelPassage() {
         retainedJourney(2);
     }
-    private void retainedJourney(int change) {
-        boolean closePassage = change > 0;
+    @Test void multiGoalRepairKeepsTheReachableAlternativeAcrossAChangedDirectedGraph() {
+        retainedJourney(2, true);
+    }
+    @Test void multiGoalRepairDoesNotInventAConnectionThroughAClosedPassage() {
+        retainedJourney(1, true);
+    }
+    @Test void aClosedGoalIsRemovedFromTheReboundTargetIndex() {
+        retainedJourney(3, true);
+    }
+    private void retainedJourney(int change) { retainedJourney(change, false); }
+    private static PedestrianRouteRequest journey(PedestrianRouteGeometry geometry, boolean multiple) {
+        return multiple ? PedestrianRouteRequest.toAny(geometry, START,
+                List.of(TARGET, SurfaceAnchor.at(1400, 70, 1)), PedestrianRouteExtent.ESTIMATE)
+                : PedestrianRouteRequest.of(geometry, START, TARGET, PedestrianRouteExtent.ESTIMATE);
+    }
+    private void retainedJourney(int change, boolean multiple) {
+        boolean closePassage = change == 1 || change == 2;
         var revision = PedestrianGeometryRevision.initial();
         var geometry = corridor(revision, Set.of(), false);
-        var task = new PedestrianSearchTask(PedestrianRouteRequest.of(geometry, START, TARGET, PedestrianRouteExtent.ESTIMATE),
+        var task = new PedestrianSearchTask(journey(geometry, multiple),
                 request -> new HierarchicalPedestrianSearch(request, new PedestrianRegionCache(), new PedestrianCorridorCache(), new PedestrianItineraryCache()));
         try {
             PedestrianRouteResult result = null;
@@ -73,15 +88,16 @@ class PedestrianKnowledgeContinuationTest {
             assertTrue(completedWork > 0);
             var changed = new HashSet<>(Set.of(new PedestrianGeometryRevision.Region(40, 0), new PedestrianGeometryRevision.Region(64, 0)));
             if (closePassage) changed.add(new PedestrianGeometryRevision.Region(2, 0));
+            if (change == 3) changed.add(new PedestrianGeometryRevision.Region(87, 0));
             var current = revision.changed(changed);
-            var observed = change != 2 ? corridor(current, Set.of(40, 64), closePassage) : new PedestrianRouteGeometry() {
+            var observed = change < 2 ? corridor(current, Set.of(40, 64), closePassage) : new PedestrianRouteGeometry() {
                 public WorldBounds bounds() { return geometry.bounds(); }
                 public Object version() { return current; }
                 public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(current); }
                 public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 70, z); }
-                public boolean blocked(SurfaceAnchor at) { return at.x() == 32 && at.z() == 0; }
+                public boolean blocked(SurfaceAnchor at) { return change == 3 ? at.equals(TARGET) : at.x() == 32 && at.z() == 0; }
             };
-            assertTrue(task.rebase(PedestrianRouteRequest.of(observed, START, TARGET, PedestrianRouteExtent.ESTIMATE)),
+            assertTrue(task.rebase(journey(observed, multiple)),
                     "the same journey retains its frontier when only its missing terrain was learned");
             for (int i = 0; i < 512; i++) {
                 result = task.advance(BUDGET, () -> true).result();
@@ -90,6 +106,8 @@ class PedestrianKnowledgeContinuationTest {
             }
             assertEquals(change == 1 ? PedestrianRouteResult.Status.NO_PATH : PedestrianRouteResult.Status.ESTIMATED, result.status());
             assertEquals(0, task.restarts(), "a local graph repair must preserve unaffected regional progress");
+            if (change == 3) assertEquals(SurfaceAnchor.at(1400, 70, 1), result.estimate().orElseThrow().destination(),
+                    "the old goal's component label must not authorize a newly blocked target");
         } finally { task.cancel(); }
     }
 
