@@ -93,6 +93,11 @@ final class FrontierV3OwnedForestryWork {
                 || hot && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty();
     }
 
+    private static boolean timberNeeded(FrontierRuleset rules, ResourceStockState stock) {
+        var requested = stock.allocations().rawRequirements();
+        return rules.forestry().harvests().stream().anyMatch(harvest -> requested.getOrDefault(harvest.outputItem(), 0L) > 0);
+    }
+
     private static boolean timberNeeded(ResourceStockState stock, ForestryJob job) {
         return job.work().filter(work -> stock.allocations().rawRequirements().getOrDefault(
                 work.felling().batch().effects().getFirst().output().getFirst().itemKind(), 0L) > 0).isPresent();
@@ -221,6 +226,10 @@ final class FrontierV3OwnedForestryWork {
         }
         private Optional<Result> advanceStep() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
+            if (!timberNeeded(rules, input.stock())) {
+                traceGate = "NO_TIMBER_DEMAND";
+                return Optional.of(new Result(Optional.empty()));
+            }
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
                 geometry = latestGeometry; resetContacts(); mixedGeometry = true;
             }
@@ -812,8 +821,7 @@ final class FrontierV3OwnedForestryWork {
         boolean nextTreePending = false;
         var settlement = economy.state().orElseThrow();
         var requested = resources.state().orElseThrow().allocations().rawRequirements();
-        boolean needsTimber = bootstrap.ruleset().forestry().harvests().stream()
-                .anyMatch(harvest -> requested.getOrDefault(harvest.outputItem(), 0L) > 0);
+        boolean needsTimber = timberNeeded(bootstrap.ruleset(), resources.state().orElseThrow());
         if (job != null && job.phase() == ForestryJob.Phase.DRAIN) {
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(traceScope)) {
