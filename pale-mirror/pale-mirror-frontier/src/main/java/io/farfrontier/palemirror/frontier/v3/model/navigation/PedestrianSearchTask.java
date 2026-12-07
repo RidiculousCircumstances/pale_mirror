@@ -103,6 +103,10 @@ final class PedestrianSearchTask {
     }
     PedestrianRouteRequest request() { return request; }
     long workUnits() { return work; }
+    long parkedRetainedBytes() {
+        if (flight != null || !search.finished()) throw new IllegalStateException("retention estimate requires a parked completed cursor");
+        return search.retainedMemoryEstimate();
+    }
     long restarts() { return restarts; }
     java.util.Map<String, Object> dependencyChange() { return lastDependencyChange; }
     String stage() { return stage; }

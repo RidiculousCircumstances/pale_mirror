@@ -50,6 +50,27 @@ class PedestrianKnowledgeContinuationTest {
     @Test void observingMissingTerrainDoesNotReplayTheSameJourneysCompletedRegionalWork() {
         retainedJourney(0);
     }
+    @Test void independentSurveyWaitsDoNotEvictOneAnothersSmallRetainedSearches() {
+        var revisions = new ArrayList<PedestrianGeometryRevision>();
+        try (var planner = new CooperativePedestrianPlanner()) {
+            for (int i = 0; i < 6; i++) {
+                var revision = PedestrianGeometryRevision.initial(); revisions.add(revision);
+                assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
+                        finish(planner, corridor(revision, Set.of(), false)).status());
+            }
+            var before = planner.searchRetentionDiagnostic();
+            assertEquals(6L, before.get("knowledgeWaits"));
+            assertEquals(0L, before.get("knowledgeDiscardedWorkUnits"));
+            var changed = Set.of(new PedestrianGeometryRevision.Region(40, 0), new PedestrianGeometryRevision.Region(64, 0));
+            var observed = corridor(revisions.getFirst().changed(changed), Set.of(40, 64), false);
+            planner.coverageObserved(changed);
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, finish(planner, observed).status());
+            assertEquals(1L, planner.searchRetentionDiagnostic().get("knowledgeResumptions"),
+                    "the first journey must resume its parked cursor, not start another task after five peers");
+            assertTrue(planner.searchRetentionDiagnostic().get("knowledgeEstimatedBytes")
+                    <= planner.searchRetentionDiagnostic().get("maximumKnowledgeBytes"));
+        }
+    }
     @Test void aChangedComponentKeepsUnaffectedWitnessesAndStillRejectsAClosedPassage() {
         retainedJourney(1);
     }

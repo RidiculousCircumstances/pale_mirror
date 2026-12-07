@@ -60,11 +60,21 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         fairness.owners(request -> owners.apply(PedestrianDemandKey.of(request)));
     }
     private final Map<PedestrianRouteRequest, Completed> completed = new LinkedHashMap<>();
-    // Geometry waits own no executor slot. Keep a small evictable working set
-    // so receiving a survey can resume its frontier instead of replaying it.
-    // At most one maximum-sized regional search (or four smaller ones).
-    private final LinkedHashMap<PedestrianDemandKey, PedestrianSearchTask> knowledgeWaits = new LinkedHashMap<>();
+    // Parked work owns no CPU slot. Bound its retained state, rather than the
+    // number of shared region references: several independent long journeys
+    // otherwise evict one another before their survey replies can arrive.
+    private static final int MAX_KNOWLEDGE_BYTES = 64 * 1024 * 1024;
     private int knowledgeRegions;
+    private final com.google.common.cache.Cache<PedestrianDemandKey, PedestrianSearchTask> knowledgeWaits =
+            com.google.common.cache.CacheBuilder.newBuilder().concurrencyLevel(1).maximumWeight(MAX_KNOWLEDGE_BYTES)
+                    .weigher((PedestrianDemandKey key, PedestrianSearchTask task) -> knowledgeWeight(task))
+                    .removalListener((com.google.common.cache.RemovalNotification<PedestrianDemandKey, PedestrianSearchTask> removal) -> {
+                        if (removal.getCause() == com.google.common.cache.RemovalCause.SIZE) {
+                            var task = removal.getValue();
+                            knowledgeRegions -= task.dependencies().revisions().size();
+                            retireKnowledge(task, "CAPACITY");
+                        }
+                    }).build();
     private long knowledgeRetentions, knowledgeResumptions, knowledgeDiscardedWork;
     private final Map<String, Long> knowledgeRetirements = new java.util.TreeMap<>();
     private final ArrayDeque<Map<String, Object>> recentKnowledgeRetirements = new ArrayDeque<>();
@@ -200,7 +210,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (reversed.isPresent()) return reversed.orElseThrow();
         }
         fairness.requested(request, service);
-        var savedKnowledge = knowledgeWaits.remove(PedestrianDemandKey.of(request));
+        var savedKnowledge = knowledgeWaits.asMap().remove(PedestrianDemandKey.of(request));
         if (savedKnowledge != null) {
             knowledgeRegions -= savedKnowledge.dependencies().revisions().size();
             if (savedKnowledge.rebase(request)) { suspended.put(request, savedKnowledge); knowledgeResumptions++; }
@@ -412,16 +422,17 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private void retainKnowledge(PedestrianSearchTask search) {
         var key = PedestrianDemandKey.of(search.request());
-        var prior = knowledgeWaits.remove(key);
+        var prior = knowledgeWaits.asMap().remove(key);
         if (prior != null) { knowledgeRegions -= prior.dependencies().revisions().size(); if (prior != search) retireKnowledge(prior, "REPLACED"); }
         int size = search.dependencies().revisions().size();
-        if (size > HierarchicalPedestrianSearch.MAX_REGIONS) { retireKnowledge(search, "OVERSIZED"); return; }
-        while (!knowledgeWaits.isEmpty() && (knowledgeWaits.size() >= 4
-                || knowledgeRegions + size > HierarchicalPedestrianSearch.MAX_REGIONS)) {
-            var oldest = knowledgeWaits.entrySet().iterator(); var value = oldest.next().getValue(); oldest.remove();
-            knowledgeRegions -= value.dependencies().revisions().size(); retireKnowledge(value, "CAPACITY");
-        }
-        knowledgeWaits.put(key, search); knowledgeRegions += size; knowledgeRetentions++;
+        if (knowledgeWeight(search) > MAX_KNOWLEDGE_BYTES) { retireKnowledge(search, "OVERSIZED"); return; }
+        knowledgeRegions += size; knowledgeRetentions++;
+        knowledgeWaits.put(key, search); knowledgeWaits.cleanUp();
+    }
+    private static int knowledgeWeight(PedestrianSearchTask task) {
+        long bytes = task.parkedRetainedBytes() + 96L * task.dependencies().revisions().size();
+        // The minimum charge also bounds small-cursor metadata to 128 entries.
+        return (int) Math.min(Integer.MAX_VALUE, Math.max(MAX_KNOWLEDGE_BYTES / MAX_SAVED_CURSORS, bytes));
     }
     private void retireKnowledge(PedestrianSearchTask search, String reason) {
         long work = search.workUnits();
@@ -619,7 +630,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var retained = suspended.remove(request); if (retained != null) retained.cancel();
     }
     @Override public synchronized void discardUnobserved(PedestrianRouteRequest request) {
-        var knowledge = knowledgeWaits.remove(PedestrianDemandKey.of(request));
+        var knowledge = knowledgeWaits.asMap().remove(PedestrianDemandKey.of(request));
         if (knowledge != null) { knowledgeRegions -= knowledge.dependencies().revisions().size(); retireKnowledge(knowledge, "NO_PENDING_CONSUMER"); }
         for (var retained : java.util.List.copyOf(calculationAddresses.getOrDefault(PedestrianDemandKey.of(request), java.util.Set.of())))
             discardExact(retained, "NO_PENDING_CONSUMER");
@@ -1154,7 +1165,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 Map.entry("promotionWaiting", tasks.stream().filter(PedestrianSearchTask::awaitingHeavyPermit).count()),
                 Map.entry("cursors", (long) tasks.size()), Map.entry("maximumCursors", (long) MAX_SAVED_CURSORS),
                 Map.entry("maximumHeavy", (long) MAX_HEAVY), Map.entry("evictions", searchEvictions),
-                Map.entry("knowledgeWaits", (long) knowledgeWaits.size()), Map.entry("knowledgeRegions", (long) knowledgeRegions),
+                Map.entry("knowledgeWaits", knowledgeWaits.size()), Map.entry("knowledgeRegions", (long) knowledgeRegions),
+                Map.entry("knowledgeEstimatedBytes", knowledgeWaits.asMap().values().stream().mapToLong(CooperativePedestrianPlanner::knowledgeWeight).sum()),
+                Map.entry("maximumKnowledgeBytes", (long) MAX_KNOWLEDGE_BYTES),
                 Map.entry("knowledgeRetentions", knowledgeRetentions), Map.entry("knowledgeResumptions", knowledgeResumptions),
                 Map.entry("knowledgeDiscardedWorkUnits", knowledgeDiscardedWork),
                 Map.entry("evictedSearchWorkUnits", evictedSearchWorkUnits));
@@ -1251,7 +1264,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, java.util.List.of(), 0L, 0, reason);
     }
     @Override public synchronized void close() {
-        knowledgeWaits.values().forEach(PedestrianSearchTask::cancel); knowledgeWaits.clear(); knowledgeRegions = 0;
+        knowledgeWaits.asMap().values().forEach(PedestrianSearchTask::cancel); knowledgeWaits.invalidateAll(); knowledgeRegions = 0;
         closed = true; readiness = () -> { }; pending.values().forEach(PedestrianSearchTask::cancel);
         inFlight.forEach(PedestrianSearchTask::cancel);
         suspended.values().forEach(PedestrianSearchTask::cancel); suspended.clear(); fairness.clear();

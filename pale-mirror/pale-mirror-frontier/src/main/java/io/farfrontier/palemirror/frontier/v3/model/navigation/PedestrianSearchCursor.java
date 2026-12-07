@@ -19,6 +19,13 @@ public interface PedestrianSearchCursor extends AutoCloseable {
             int sectors, int sectorAreas, int sectorQueued, long sectorWork) { }
     long workUnits();
     Progress progress();
+    /** Passive estimate for a parked, non-running cursor. Shared payload may
+     * be charged conservatively more than once; no geometry is prepared here. */
+    default long retainedMemoryEstimate() {
+        var value = progress();
+        return value.retainedTopologyBytes() + 192L * ((long) value.nodes() + value.queued()
+                + value.reverseNodes() + value.reverseQueued() + value.sectorAreas() + value.sectorQueued());
+    }
     boolean lightweightRetention();
     boolean finished();
     PedestrianRegionDependencies dependencies();

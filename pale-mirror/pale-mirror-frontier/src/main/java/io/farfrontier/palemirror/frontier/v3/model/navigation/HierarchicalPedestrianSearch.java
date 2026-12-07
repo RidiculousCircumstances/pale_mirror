@@ -269,6 +269,15 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     }
 
     public synchronized long workUnits() { return work; }
+    @Override public synchronized long retainedMemoryEstimate() {
+        long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
+                + queue.size() + reverseQueue.size();
+        long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size());
+        if (exactPlaceFallback != null)
+            return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
+        long payload = placeSearch == null ? retainedTopologyBytes : Math.max(retainedTopologyBytes, placeSearch.retainedBytes());
+        return own + payload + (sectorSearch == null ? 0 : sectorSearch.retainedMetadataBytes());
+    }
     /** Captured on the calculation lane, never by taking a live worker lock
      * from Minecraft. Work here excludes prior discarded search generations. */
 

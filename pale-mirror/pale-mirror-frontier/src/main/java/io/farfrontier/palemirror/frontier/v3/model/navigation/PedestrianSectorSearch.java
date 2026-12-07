@@ -76,6 +76,11 @@ final class PedestrianSectorSearch {
     int preparedRegions() {return preparedTiles.size();} int expanded() {return expanded;}
     Result result() {return result;}
     long retainedBytes() {return retainedBytes + seedBytes;}
+    long retainedMetadataBytes() {
+        return 192L * ((long) forward.size() + reverse.size() + previous.size() + left.size()
+                + forwardOrder.size() + goals.size() + contacts.size() + uncertainties.size() + missingTargets.size())
+                + 64L * (dependencies.size() + preparedTiles.size() + images.size());
+    }
     long work() {return work;}
     void notePreparedRegions(Collection<PedestrianRegion.Tile> tiles) {preparedTiles.addAll(tiles);}
     int areas() {return forward.size()+reverse.size();}
