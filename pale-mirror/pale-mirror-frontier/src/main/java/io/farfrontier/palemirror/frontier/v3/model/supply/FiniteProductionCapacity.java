@@ -1,24 +1,49 @@
 package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.util.*;
-import org.pcollections.TreePMap;
 
-/** Finite, shared non-stock capacity in one hypothetical plan, e.g. usable
- * wear of exact tools. No repair, inventory reservation or physical authority. */
-public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> cumulative) {
+/** Conjunctive finite requirements over shared exact resources. These are
+ * hypothetical capacities, never inventory reservations or physical authority. */
+public record FiniteProductionCapacity(List<Requirement> requirements) {
     public record Limit(int recipes, long units) {
         public Limit { if (recipes < 1 || units < 0) throw new IllegalArgumentException("invalid finite production requirement"); }
     }
-    public FiniteProductionCapacity {
-        available = Map.copyOf(available); cumulative = List.copyOf(cumulative);
-        if (available.isEmpty() || available.size() > 256 || cumulative.isEmpty() || cumulative.size() > 4096
-                || available.entrySet().stream().anyMatch(entry -> entry.getKey().isBlank() || entry.getValue() < 0))
-            throw new IllegalArgumentException("invalid finite production capacity");
-        for (int i = 1; i < cumulative.size(); i++) if (cumulative.get(i).recipes() <= cumulative.get(i - 1).recipes()
-                || cumulative.get(i).units() < cumulative.get(i - 1).units()) throw new IllegalArgumentException("finite production requirements went backwards");
+    /** One cumulative use may be supplied only by these eligible resources. */
+    public record Requirement(Map<String, Long> available, List<Limit> cumulative) {
+        public Requirement {
+            available = Map.copyOf(available); cumulative = List.copyOf(cumulative);
+            if (available.isEmpty() || available.size() > 256 || cumulative.isEmpty() || cumulative.size() > 4096
+                    || available.entrySet().stream().anyMatch(entry -> entry.getKey().isBlank() || entry.getValue() < 0))
+                throw new IllegalArgumentException("invalid finite production capacity");
+            for (int i = 1; i < cumulative.size(); i++) if (cumulative.get(i).recipes() <= cumulative.get(i - 1).recipes()
+                    || cumulative.get(i).units() < cumulative.get(i - 1).units())
+                throw new IllegalArgumentException("finite production requirements went backwards");
+        }
+        long required(long recipes) { return FiniteProductionCapacity.required(cumulative, recipes); }
     }
-    long required(long recipes) {
-        return required(cumulative, recipes);
+    public FiniteProductionCapacity(Map<String, Long> available, List<Limit> cumulative) {
+        this(List.of(new Requirement(available, cumulative)));
+    }
+    public FiniteProductionCapacity {
+        requirements = List.copyOf(requirements);
+        if (requirements.isEmpty() || requirements.size() > 256) throw new IllegalArgumentException("unbounded finite requirements");
+        int extent = requirements.getFirst().cumulative().getLast().recipes();
+        var capacities = new HashMap<String, Long>();
+        for (var requirement : requirements) {
+            if (requirement.cumulative().getLast().recipes() != extent) throw new IllegalArgumentException("inconsistent finite extent");
+            requirement.available().forEach((id, amount) -> {
+                var previous = capacities.putIfAbsent(id, amount);
+                if (previous != null && !previous.equals(amount)) throw new IllegalArgumentException("inconsistent shared finite capacity");
+            });
+        }
+        if (capacities.size() > 256) throw new IllegalArgumentException("unbounded finite resources");
+    }
+    public int maximumRecipes() { return requirements.getFirst().cumulative().getLast().recipes(); }
+    public Map<String, Long> available() {
+        var result = new HashMap<String, Long>(); requirements.forEach(value -> result.putAll(value.available())); return Map.copyOf(result);
+    }
+    public FiniteProductionCapacity and(FiniteProductionCapacity other) {
+        var result = new ArrayList<>(requirements); result.addAll(other.requirements()); return new FiniteProductionCapacity(result);
     }
     static long required(List<Limit> cumulative, long recipes) {
         if (recipes == 0) return 0;
@@ -30,24 +55,38 @@ public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> 
         if (low == cumulative.size()) throw new NoSuchElementException("production exceeds cumulative capacity");
         return cumulative.get(low).units();
     }
-    /** Shared implementation for supply advice and branch-local chain trials.
-     * Deterministic depletion is conservative for overlapping alternative sets;
-     * it never claims an optimal matching of arbitrary tools. */
+    /** Every curve is allocated atomically against the same shared resources.
+     * Matching can move earlier hypothetical assignments between eligible tools. */
     static final class Budget {
-        private TreePMap<String, Long> remaining;
+        private SharedCapacityAllocation allocation;
         Budget(List<SupplyPlanner.Process> processes) {
-            remaining = TreePMap.empty();
-            for (var process : processes) process.finite().ifPresent(value -> value.available().forEach((id, amount) -> {
-                var previous = remaining.get(id);
-                if (previous == null) remaining = remaining.plus(id, amount);
-                if (previous != null && !previous.equals(amount)) throw new IllegalArgumentException("inconsistent shared finite capacity");
-            }));
+            var capacities = new HashMap<String, Long>(); var eligible = new HashMap<String, Set<String>>();
+            for (var process : processes) process.finite().ifPresent(value -> {
+                value.available().forEach((id, amount) -> {
+                    var previous = capacities.putIfAbsent(id, amount);
+                    if (previous != null && !previous.equals(amount)) throw new IllegalArgumentException("inconsistent shared finite capacity");
+                });
+                for (int i = 0; i < value.requirements().size(); i++)
+                    eligible.put(key(process, i), value.requirements().get(i).available().keySet());
+            });
+            allocation = new SharedCapacityAllocation(eligible, capacities);
         }
-        Budget(Budget source) { remaining = source.remaining; }
-        boolean permits(SupplyPlanner.Process process, long prior, long additional) {
-            return process.finite().map(value -> Math.subtractExact(value.required(Math.addExact(prior, additional)), value.required(prior))
-                    <= value.available().keySet().stream().mapToLong(id -> remaining.get(id)).reduce(0, Math::addExact)).orElse(true);
+        Budget(Budget source) { allocation = source.allocation; }
+        private static String key(SupplyPlanner.Process process, int index) { return process.id() + "/finite/" + index; }
+        private Optional<SharedCapacityAllocation> extended(SupplyPlanner.Process process, long prior, long additional) {
+            var next = allocation;
+            if (process.finite().isEmpty()) return Optional.of(next);
+            var requirements = process.finite().orElseThrow().requirements();
+            for (int i = 0; i < requirements.size(); i++) {
+                var requirement = requirements.get(i);
+                long needed = Math.subtractExact(requirement.required(Math.addExact(prior, additional)), requirement.required(prior));
+                var assigned = next.allocate(key(process, i), needed);
+                if (assigned.isEmpty()) return Optional.empty();
+                next = assigned.orElseThrow();
+            }
+            return Optional.of(next);
         }
+        boolean permits(SupplyPlanner.Process process, long prior, long additional) { return extended(process, prior, additional).isPresent(); }
         long maximum(SupplyPlanner.Process process, long prior, long maximum) {
             if (process.finite().isEmpty()) return maximum;
             long low = 0, high = maximum;
@@ -56,13 +95,7 @@ public record FiniteProductionCapacity(Map<String, Long> available, List<Limit> 
             return low;
         }
         void consume(SupplyPlanner.Process process, long prior, long additional) {
-            if (additional == 0 || process.finite().isEmpty()) return;
-            if (!permits(process, prior, additional)) throw new IllegalArgumentException("production overcommits finite capacity");
-            process.finite().ifPresent(value -> {
-                long needed = Math.subtractExact(value.required(Math.addExact(prior, additional)), value.required(prior));
-                for (var id : new TreeSet<>(value.available().keySet())) { long used = Math.min(needed, remaining.get(id));
-                    remaining = remaining.plus(id, remaining.get(id) - used); needed -= used; }
-            });
+            allocation = extended(process, prior, additional).orElseThrow(() -> new IllegalArgumentException("production overcommits finite capacity"));
         }
     }
 }

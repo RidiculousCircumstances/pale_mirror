@@ -390,12 +390,10 @@ final class FrontierV3OwnedManufacturing {
                     rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
                     .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0);
-            java.util.function.Predicate<ToolRequirement> serviceable =
-                    requirement -> tools.stream().anyMatch(tool -> rules().tools().serviceable(tool, requirement));
-            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, serviceable);
+            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, tools);
             var processes = new ArrayList<>(known.processes()); var expenses = new HashMap<>(known.wearExpenses());
             for (var opportunity : mineralOpportunities) {
-                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, serviceable);
+                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, tools);
                 processes.addAll(candidate.processes()); expenses.putAll(candidate.wearExpenses());
             }
             return new OwnedMiningWork.Capacity(processes, expenses);

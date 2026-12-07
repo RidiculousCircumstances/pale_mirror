@@ -15,6 +15,15 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(15)
 class OwnedMiningSourceSelectionTest {
     private static final FrontierWorldState WORLD = NativeResourceParityTest.world();
+    private static List<ExactItemStack> forecastTools() {
+        var home = WORLD.bootstrap().settlements().getFirst().id();
+        return List.of("minecraft:stone_pickaxe", "minecraft:stone_shovel").stream().map(kind -> {
+            var definition = WORLD.bootstrap().ruleset().tools().require(kind);
+            return new ExactItemStack(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("item:forecast-" + kind.substring(10)),
+                    home, kind, 1, new InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("container:forecast-tools"), 0),
+                    new ItemCondition(definition.durability(), 0));
+        }).toList();
+    }
     private static OwnedMiningSourceSelection selection() {
         var home = WORLD.bootstrap().settlements().getFirst().id();
         var owner = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD.bootstrap().worldId(), CanonicalOwnerId.Kind.EXTRACTION, home));
@@ -79,7 +88,7 @@ class OwnedMiningSourceSelectionTest {
         var owner = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD.bootstrap().worldId(), CanonicalOwnerId.Kind.EXTRACTION, home));
         var second = new MiningSourceOpportunity(first.product(), first.target(), first.opening(), first.proposal(), Map.of(), 10_001);
         var labour = Map.of("worker", 1_000_000L);
-        var process = OwnedMiningWork.opportunityCapacity(WORLD.bootstrap().ruleset(), owner, first, labour, c -> 0, t -> 0, t -> true)
+        var process = OwnedMiningWork.opportunityCapacity(WORLD.bootstrap().ruleset(), owner, first, labour, c -> 0, t -> 0, forecastTools())
                 .processes().getFirst();
         // A second distinct quotation still represents the same limited admission.
         var alternative = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Process("other:" + second.processId(),

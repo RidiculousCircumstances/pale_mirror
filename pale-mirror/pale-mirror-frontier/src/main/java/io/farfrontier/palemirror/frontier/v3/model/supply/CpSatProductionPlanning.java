@@ -318,12 +318,15 @@ final class CpSatProductionPlanning {
                 if (before != null && !before.equals(amount)) throw new IllegalArgumentException("inconsistent finite capacity");
             });
             var used = counts.get(p.id());
-            var required = used == null ? model.newConstant(finite.required(basis.used().getOrDefault(p.id(), 0L))) : step(used, finite.cumulative(), "finite-required");
-            var assignment = new ArrayList<IntVar>();
-            finite.available().forEach((pool, amount) -> {
-                var use = integer(amount, "finite-use"); assignment.add(use); allocations.computeIfAbsent(pool, ignored -> new ArrayList<>()).add(use);
-            });
-            model.addEquality(sum(assignment), required);
+            for (var requirement : finite.requirements()) {
+                var required = used == null ? model.newConstant(requirement.required(basis.used().getOrDefault(p.id(), 0L)))
+                        : step(used, requirement.cumulative(), "finite-required");
+                var assignment = new ArrayList<IntVar>();
+                requirement.available().forEach((pool, amount) -> {
+                    var use = integer(amount, "finite-use"); assignment.add(use); allocations.computeIfAbsent(pool, ignored -> new ArrayList<>()).add(use);
+                });
+                model.addEquality(sum(assignment), required);
+            }
         }
         allocations.forEach((pool, values) -> model.addLessOrEqual(sum(values), capacity.get(pool)));
     }

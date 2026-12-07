@@ -66,34 +66,45 @@ public final class OwnedMiningWork {
      * The first receipt still allows for all the work needed to reach its ore. */
     public static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            Predicate<ToolRequirement> serviceableTool) {
+            List<ExactItemStack> tools) {
         return capacity(rules, state.owner().subject(), state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
-                labour, travel, wearPrice, serviceableTool, cell -> true);
+                labour, travel, wearPrice, tools, cell -> true);
     }
     public static Capacity opportunityCapacity(FrontierRuleset rules, ExtractionOwnerState state, MiningSourceOpportunity opportunity,
             Map<String, Long> labour, ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            Predicate<ToolRequirement> serviceableTool) {
+            List<ExactItemStack> tools) {
         var outputs = opportunity.addedOutputCells();
         var value = capacity(rules, state.owner().subject(), List.of(opportunity.projected(state)), labour, travel, wearPrice,
-                serviceableTool, cell -> outputs.contains(cell.id()));
+                tools, cell -> outputs.contains(cell.id()));
         var processes = value.processes().stream().map(p -> new SupplyPlanner.Process(opportunity.processId(), p.product(),
                 p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(),
                 p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
                 p.recipesPerOperation(), p.releases(),
-                Optional.of(new FiniteProductionCapacity(
+                Optional.of(p.finite().orElseThrow().and(new FiniteProductionCapacity(
                         Map.of("mineral-admission:" + state.owner().subject().value(), 1L),
-                        List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1)))),
+                        List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1))))),
                 p.labourLimits())).toList();
         long wear = value.wearExpenses().values().stream().mapToLong(Long::longValue).max().orElse(0);
         return new Capacity(processes, processes.isEmpty() ? Map.of() : Map.of(opportunity.processId(), wear));
     }
     private static Capacity capacity(FrontierRuleset rules, SubjectId home, List<ExtractionDeposit> deposits, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            Predicate<ToolRequirement> serviceableTool, Predicate<ExtractionLayout.Cell> outputAllowed) {
+            List<ExactItemStack> tools, Predicate<ExtractionLayout.Cell> outputAllowed) {
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
         var planning = rules.goodsTrade().supplyPlanning();
         var durations = new HashMap<BlockExtraction.Definition, Long>();
-        var toolAvailability = new HashMap<ToolRequirement, Boolean>();
+        var exact = new TreeMap<String, ExactItemStack>();
+        var usable = new TreeMap<String, Long>();
+        for (var tool : tools) {
+            if (!tool.economicOwnerId().equals(home)) continue;
+            var definition = rules.tools().definitions().get(tool.itemKind());
+            if (definition == null) continue;
+            long left = Math.max(0, tool.condition().remaining() - definition.maintenanceReserve());
+            if (left == 0) continue;
+            if (exact.putIfAbsent(tool.id().value(), tool) != null) throw new IllegalArgumentException("duplicate mining tool");
+            usable.put(tool.id().value(), left);
+        }
+        var toolAvailability = new HashMap<ToolRequirement, List<String>>();
         var work = new HashMap<BlockExtraction.Definition, List<Prospect>>();
         ToLongFunction<ExtractionLayout.Cell> cutLabour = cell -> Math.addExact(travel.applyAsLong(cell),
                 durations.computeIfAbsent(cell.definition(), definition -> rules.workCatalog()
@@ -106,13 +117,16 @@ public final class OwnedMiningWork {
                 for (long cell : material.getValue().stream().sorted().toList()) {
                     if (!outputAllowed.test(layout.require(cell))) continue;
                     var cuts = deposit.remainingWork(cell).stream().map(layout::require).toList();
-                    if (cuts.isEmpty() || cuts.stream().anyMatch(cut -> !toolAvailability.computeIfAbsent(
-                            cut.definition().toolRequirement(), serviceableTool::test))) continue;
+                    if (cuts.isEmpty() || cuts.stream().anyMatch(cut -> toolAvailability.computeIfAbsent(cut.definition().toolRequirement(), requirement ->
+                            exact.entrySet().stream().filter(entry -> rules.tools().serviceable(entry.getValue(), requirement)
+                                    && usable.get(entry.getKey()) >= requirement.wear()).map(Map.Entry::getKey).toList()).isEmpty())) continue;
                     work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(deposit.site().id(),
                             cuts, cuts.stream().mapToLong(cutLabour).sum()));
                 }
             }
         }
+        var versatility = new HashMap<String, Long>();
+        toolAvailability.values().forEach(pool -> pool.forEach(id -> versatility.merge(id, 1L, Math::addExact)));
         var result = new ArrayList<SupplyPlanner.Process>();
         var expenses = new HashMap<String, Long>();
         for (var entry : work.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
@@ -120,17 +134,45 @@ public final class OwnedMiningWork {
             var ordered = entry.getValue().stream().sorted(Comparator.comparingLong(Prospect::labour))
                     .limit(planning.maximumOrderItems()).toList();
             var paidCuts = new HashMap<SubjectId, Set<Long>>();
-            long labourCost = 0, wear = 0;
+            long labourCost = 0, wear = 0, lastVisit = 1;
+            Map<String, Long> remaining = new HashMap<>(usable);
+            var consumed = new TreeMap<String, Long>();
+            var prefixes = new ArrayList<Map<String, Long>>();
             var releases = new ArrayList<SupplyPlanner.OutputRelease>();
             var labourLimits = new ArrayList<FiniteProductionCapacity.Limit>();
             int completed = 0;
             for (var prospect : ordered) {
+                var previousCuts = paidCuts.getOrDefault(prospect.site(), Set.of());
+                var newCuts = prospect.cuts().stream().filter(cut -> !previousCuts.contains(cut.id())).toList();
+                var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>();
+                boolean feasible = true;
+                // A whole cut fits one exact tool. Fractional fragments of two
+                // worn picks cannot pay for one wear-2 operation. Prefer less
+                // versatile tools, then the largest remaining usable prefix.
+                for (var cut : newCuts) {
+                    var requirement = cut.definition().toolRequirement();
+                    var chosen = toolAvailability.get(requirement).stream().filter(id -> trial.get(id) >= requirement.wear())
+                            .min(Comparator.<String>comparingLong(versatility::get)
+                                    .thenComparing(Comparator.<String>comparingLong(trial::get).reversed()).thenComparing(Comparator.naturalOrder()));
+                    if (chosen.isEmpty()) { feasible = false; break; }
+                    String id = chosen.orElseThrow();
+                    trial.merge(id, -(long) requirement.wear(), Math::addExact);
+                    assigned.merge(id, (long) requirement.wear(), Math::addExact);
+                }
+                // A rejected prospect leaves both its opening and its tools
+                // untouched for a later feasible prospect.
+                if (!feasible) continue;
+                remaining = trial;
+                assigned.forEach((id, units) -> consumed.merge(id, units, Math::addExact));
                 var siteCuts = paidCuts.computeIfAbsent(prospect.site(), ignored -> new HashSet<>());
-                for (var cut : prospect.cuts()) if (siteCuts.add(cut.id())) {
+                for (var cut : newCuts) {
+                    siteCuts.add(cut.id());
                     labourCost = Math.addExact(labourCost, cutLabour.applyAsLong(cut));
                     var requirement = cut.definition().toolRequirement();
                     wear = Math.addExact(wear, Math.multiplyExact(wearPrice.applyAsLong(requirement), requirement.wear()));
                 }
+                lastVisit = prospect.labour();
+                prefixes.add(Map.copyOf(consumed));
                 // The opening is charged only on its first dependent output.
                 // Publish the same cumulative work as dated output and labour
                 // requirements, including quantities between release points.
@@ -138,13 +180,21 @@ public final class OwnedMiningWork {
                 releases.add(new SupplyPlanner.OutputRelease(labourCost, completed));
                 labourLimits.add(new FiniteProductionCapacity.Limit(completed, labourCost));
             }
+            if (completed == 0) continue;
+            var requirements = new ArrayList<FiniteProductionCapacity.Requirement>();
+            for (var id : consumed.keySet()) {
+                var curve = new ArrayList<FiniteProductionCapacity.Limit>();
+                for (int i = 0; i < prefixes.size(); i++) curve.add(new FiniteProductionCapacity.Limit(i + 1, prefixes.get(i).getOrDefault(id, 0L)));
+                requirements.add(new FiniteProductionCapacity.Requirement(Map.of(id, usable.get(id)), curve));
+            }
+            var finite = new FiniteProductionCapacity(requirements);
             long first = releases.getFirst().afterTicks();
-            long labourPerBatch = Math.ceilDiv(labourCost, ordered.size());
-            long period = ordered.getLast().labour();
+            long labourPerBatch = Math.ceilDiv(labourCost, completed);
+            long period = lastVisit;
             String id = "mining-capacity:" + home.value() + "/" + material.id();
             result.add(new SupplyPlanner.Process(id, output.itemKind(), output.quantity(), Map.of(), 0, Map.of(), 0,
-                    first, period, ordered.size(), labourPerBatch, labour, 1, releases, Optional.empty(), labourLimits));
-            expenses.put(id, Math.ceilDiv(wear, ordered.size()));
+                    first, period, completed, labourPerBatch, labour, 1, releases, Optional.of(finite), labourLimits));
+            expenses.put(id, Math.ceilDiv(wear, completed));
         }
         return new Capacity(result, expenses);
     }

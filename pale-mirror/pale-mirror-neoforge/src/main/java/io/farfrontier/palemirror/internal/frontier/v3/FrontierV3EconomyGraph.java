@@ -341,8 +341,18 @@ final class FrontierV3EconomyGraph {
         String group = consumer + "/tool";
         var candidates = snapshot.rules().tools().definitions().values().stream().filter(requirements::supports).sorted(Comparator.comparing(ToolDefinition::itemKind)).toList();
         boolean serviceable = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream()).anyMatch(value -> requirements.serviceable(snapshot.rules().tools(), value));
+        var observed = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream()
+                .filter(item -> Optional.ofNullable(snapshot.rules().tools().definitions().get(item.itemKind())).filter(requirements::supports).isPresent())
+                .map(item -> {
+                    var definition = snapshot.rules().tools().require(item.itemKind());
+                    return row("id", item.id().value(), "item", item.itemKind(), "remaining", item.condition().remaining(),
+                            "maintenanceReserve", definition.maintenanceReserve(), "usableWear", Math.max(0, item.condition().remaining() - definition.maintenanceReserve()),
+                            "nativePending", state.nativePending(), "reservedBy", state.reservation().map(value -> value.operation().producer().toString()).orElse(""),
+                            "custody", item.custody().toString());
+                })).sorted(Comparator.comparing(value -> value.get("id").toString())).toList();
         node(group, "TOOL_CHOICE", label, "NOT_APPLICABLE", complete ? serviceable ? "OBSERVED" : "WAITING" : "UNKNOWN", List.of(),
-                row("serviceableItemObserved", serviceable, "availability", "Home item condition only; custody, loans and reachability are not admission", "renewalDemand", "UNKNOWN", "requirements", requirements));
+                row("serviceableItemObserved", serviceable, "availability", "Home item condition only; custody, loans and reachability are not admission", "renewalDemand", "UNKNOWN", "requirements", requirements,
+                        "observedTools", observed.stream().limit(32).toList(), "observedToolCount", observed.size(), "observedToolsTruncated", observed.size() > 32));
         if (complete && !serviceable) reasons.add("NO_SERVICEABLE_TOOL_IN_HOME_PUBLICATIONS");
         for (var candidate : candidates) edge(item(candidate.itemKind()), group, "TOOL_ALTERNATIVE", 0, "equipment");
         edge(group, consumer, "REQUIRES_TOOL", 1, "serviceable_tool");

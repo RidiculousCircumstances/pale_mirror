@@ -121,7 +121,7 @@ public final class SupplyPlanner {
                 if (labourLimits.get(i).recipes() <= labourLimits.get(i - 1).recipes()
                         || labourLimits.get(i).units() < labourLimits.get(i - 1).units())
                     throw new IllegalArgumentException("cumulative production labour went backwards");
-            if (finite.isPresent() && finite.orElseThrow().cumulative().getLast().recipes() != maximumBatches)
+            if (finite.isPresent() && finite.orElseThrow().maximumRecipes() != maximumBatches)
                 throw new IllegalArgumentException("finite capacity lost its process extent");
             if (id.isBlank() || product.isBlank() || outputPerBatch < 1 || recipesPerOperation < 1
                     || inputs.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
