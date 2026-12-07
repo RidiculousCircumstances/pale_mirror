@@ -23,7 +23,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
-    public sealed interface Command permits OwnerStop, Consider,Read,RegisterEquipment,EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
+    public sealed interface Command permits OwnerStop, Consider,Read,PeerBarrier,RegisterEquipment,EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
@@ -131,6 +131,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private record TransferReply(UUID lifetime, ExactEquipmentChange.Transfer expected, PersistentExactEquipment.Receipt receipt) implements Command { }
     private record TransferUnavailable(UUID lifetime, ExactEquipmentChange.Transfer expected, Throwable cause) implements Command { }
     private record ResumeEquipment(UUID lifetime, java.util.List<SubjectId> duties, int offset) implements Command { }
+    /** Ordered acknowledgement of previously delivered read-model updates. */
+    public record PeerBarrier(java.util.List<Command> expected, ActorRef<PeerRead> replyTo) implements Command {
+        public PeerBarrier { expected = java.util.List.copyOf(expected); if (expected.size() > 16) throw new IllegalArgumentException("oversized peer batch"); }
+    }
+    public record PeerRead(UUID lifetime, boolean accepted, int equipment, int authorities, long stockRevision) { }
     public record Read(ActorRef<Receipt> replyTo) implements Command { public Read { Objects.requireNonNull(replyTo); } }
     private record EquipmentReply(UUID lifetime, GuardRecruitmentState.Pending expected, PersistentExactEquipment.Receipt receipt) implements Command { }
     private record ResidentReply(UUID lifetime, GuardRecruitmentState.Pending expected, PersistentResidentAuthority.Receipt receipt) implements Command { }
@@ -176,9 +181,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private final UUID lifetime = UUID.randomUUID();
     private SettlementEconomyState economicRead;
     private ResourceStockState stockRead;
+    private final java.util.Map<CanonicalOwnerId, Long> stockClientNotifications = new java.util.HashMap<>();
     private final java.util.Map<SubjectId,ResourceStockChange> stockRequests=new java.util.HashMap<>();
     private final java.util.Map<CanonicalOwnerId,ActorRef<PersistentExactEquipment.Command>> equipmentAddresses;
     private final java.util.Map<CanonicalOwnerId, PersistentExactEquipment.Projection> equipmentReads = new java.util.HashMap<>();
+    private final java.util.Map<CanonicalOwnerId, Long> authorityPublications = new java.util.HashMap<>();
     private final java.util.Map<SubjectId, PersistentResidentAuthority.Projection> guardAuthorities = new java.util.HashMap<>();
     private final java.util.Map<SubjectId, Object> guardAuthoritySending = new java.util.HashMap<>();
     private final java.util.Set<SubjectId> guardAuthorityScheduled = new java.util.HashSet<>();
@@ -223,6 +230,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 })
                 .onCommand(StockChanged.class,(state,command)-> {
                     acceptStock(command.state());
+                    command.clients().forEach(client -> stockClientNotifications.merge(client, command.state().revision(), Math::max));
                     if(!command.clients().isEmpty())context.getSelf().tell(new ResumeStockRead(lifetime,command.state(),java.util.List.copyOf(command.clients()),0));
                     return Effect().none();
                 })
@@ -258,6 +266,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 })
                 .onCommand(ReviewRecall.class,(state,command)->lifetime.equals(command.lifetime())?recall(state):Effect().none())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
+                .onCommand(PeerBarrier.class, (state, command) -> Effect().reply(command.replyTo(),
+                        new PeerRead(lifetime, command.expected().stream().allMatch(this::peerReceived), equipmentReads.size(), authorityPublications.size(), stockRead == null ? -1 : stockRead.revision())))
                 .onCommand(RetireStoredDead.class, this::retireStoredDead)
                 .onCommand(StoredDeathLoanReply.class, this::storedDeathLoan)
                 .onCommand(StoredDeathUnavailable.class, (state, command) -> {
@@ -808,6 +818,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         var projection = command.projection();
         if (projection.sequence() < 0 || !peers.residents().containsKey(projection.state().owner()))
             throw new IllegalArgumentException("guard publication lost its declared resident authority");
+        authorityPublications.merge(projection.state().owner(), projection.sequence(), Math::max);
         var appointments = state.appointments().values().stream()
                 .filter(value -> value.duty().execution().actorId().equals(projection.state().owner().subject())).toList();
         if (appointments.size() > 1) throw new IllegalStateException("resident publication has competing guard roles");
@@ -1000,6 +1011,23 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         publications.tell(new Projection(state.revision(), state));
     }
     private void publishAndResume(GuardRecruitmentState state) { publish(state); state.pending().ifPresent(this::request); }
+    private boolean peerReceived(Command expected) {
+        if (expected instanceof EquipmentChanged item) {
+            var current = equipmentReads.get(item.projection().state().owner());
+            return current != null && current.sequence() >= item.projection().sequence();
+        }
+        if (expected instanceof RegisterEquipment item) {
+            var owner = item.current().state().owner(); var current = equipmentReads.get(owner);
+            return item.actor().equals(equipmentAddresses.get(owner)) && current != null && current.sequence() >= item.current().sequence();
+        }
+        if (expected instanceof AuthorityPublished person) {
+            return authorityPublications.getOrDefault(person.projection().state().owner(), -1L) >= person.projection().sequence();
+        }
+        if (expected instanceof StockChanged stock) return stockRead != null && stockRead.revision() >= stock.state().revision()
+                && stock.clients().stream().allMatch(client -> stockClientNotifications.getOrDefault(client, -1L) >= stock.state().revision());
+        if (expected instanceof EconomyChanged economy) return economicRead != null && economicRead.revision() >= economy.projection().sequence();
+        return false;
+    }
     private void recovered(GuardRecruitmentState state) {
         publishAndResume(state);
         var waiting = state.appointments().keySet().stream().toList();

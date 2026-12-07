@@ -22,9 +22,13 @@ final class FrontierV3SecurityOwners {
             ResidentPublished, ActivityPublished, StationPublished, ClinicalPublished, BehaviourPublished, LogisticsPublished, TradePublished, TransportPublished, FinancePublished, CultivationPublished, ForestryPublished, ExtractionPublished,
                 LandPublished, EncounterPublished,
                     ResourcePublished,Stopped,
-                    EquipmentStopped,EquipmentPage,AdmitEquipment { }
+                    EquipmentStopped,EquipmentPage,AdmitEquipment,PeerDeliveryDone,RetryPeerDelivery { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     record Stop() implements Command { }
+    private record PeerDeliveryDone(SubjectId home, long token, PersistentSettlementSecurity.PeerRead read, Throwable error) implements Command { }
+    private record RetryPeerDelivery(SubjectId home) implements Command { }
+    private record PeerKey(CanonicalOwnerId owner, boolean registration) { }
+
     private record ChildStopped(ActorRef<?> child) implements Command { }
     record AdmitEquipment(ExactEquipmentOwnerRecord.Initialized declaration,ActorRef<CreationReceipt> reply) implements Command { }
     record CreationReceipt(ExactEquipmentOwnerRecord.Initialized declaration,PersistentExactEquipment.Projection current) {
@@ -60,6 +64,8 @@ final class FrontierV3SecurityOwners {
         private final ActorRef<PersistentSettlementSecurity.Command> actor;
         private volatile PersistentSettlementSecurity.Projection view;
         private volatile boolean failed;
+        private volatile PersistentSettlementSecurity.PeerRead peerRead;
+        Optional<PersistentSettlementSecurity.PeerRead> peerRead() { return Optional.ofNullable(peerRead); }
         Handle(CanonicalOwnerId owner, ActorRef<PersistentSettlementSecurity.Command> actor) { this.owner = owner; this.actor = actor; }
         CanonicalOwnerId owner() { return owner; }
         ActorRef<PersistentSettlementSecurity.Command> actor() { return actor; }
@@ -876,6 +882,7 @@ final class FrontierV3SecurityOwners {
         // Direct reply adoption may update a handle before its directory message.
         // Compare against delivered notifications, not that already updated projection.
         private final Map<SubjectId, SettlementEconomyState> notifiedEconomies = new HashMap<>();
+        private final Map<SubjectId, AcknowledgedPublicationQueue<PeerKey, PersistentSettlementSecurity.Command>> securityPeerDelivery = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, LogisticsJob>> notifiedCouriers = new HashMap<>();
         private final Map<SubjectId, TransportJob> notifiedMissions = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, CultivationJob>> notifiedFarmers = new HashMap<>();
@@ -996,10 +1003,26 @@ final class FrontierV3SecurityOwners {
                 advanceDiscovery();return this;
             }).onMessage(EquipmentStopped.class,message->{
                 throw new IllegalStateException("persistent equipment owner stopped: "+message.address().persistenceId());
+
+            }).onMessage(PeerDeliveryDone.class, message -> {
+                var delivery = securityPeerDelivery.get(message.home());
+                boolean accepted = message.error() == null && message.read().accepted();
+                if (delivery != null && delivery.complete(message.token(), accepted)) {
+                    if (accepted) {
+                        var handle = homes.get(message.home());
+                        if (handle.peerRead == null || !handle.peerRead.lifetime().equals(message.read().lifetime())) delivery.replay();
+                        handle.peerRead = message.read(); drainSecurityPeers(message.home());
+                    } else getContext().scheduleOnce(java.time.Duration.ofMillis(100), getContext().getSelf(), new RetryPeerDelivery(message.home()));
+                }
+                return this;
+            }).onMessage(RetryPeerDelivery.class, message -> { drainSecurityPeers(message.home()); return this;
             }).onMessage(Published.class, message -> {
                 var publication = message.projection(); var handle = homes.get(publication.state().owner().subject());
                 var priorMotion = handle.view().map(value -> FrontierV3ResidentBodyActivities.guardMotions(value.state())).orElse(Map.of());
                 handle.published(publication);
+                // Recovery publishes even without a business revision change.
+                // Probe its lifetime so a restarted recipient gets the catalogue again.
+                drainSecurityPeers(publication.state().owner().subject(), true);
                 bindings.nativeBodyChanges(priorMotion, FrontierV3ResidentBodyActivities.guardMotions(handle.view().orElseThrow().state()));
                 bindings.responseReady(publication.state().owner().subject());
                 bindings.staffingReady(publication.state().owner().subject());
@@ -1014,7 +1037,7 @@ final class FrontierV3SecurityOwners {
                                     Math.addExact(nativeFact.tick(), bootstrap.ruleset().evasion().quietTicks()))));
                 });
                 var home = homes.get(publication.state().owner().subject());
-                economies.get(home.owner().subject()).state().ifPresent(value -> home.actor().tell(new PersistentSettlementSecurity.EconomyChanged(
+                economies.get(home.owner().subject()).state().ifPresent(value -> offerSecurityPeer(home.owner().subject(), new PersistentSettlementSecurity.EconomyChanged(
                         new PersistentSettlementEconomy.Projection(value.revision(), value))));
                 for (var appointment : publication.state().appointments().values()) {
                     var duty = appointment.duty();
@@ -1219,7 +1242,7 @@ final class FrontierV3SecurityOwners {
                             .forEach(job -> personal.readyActors.add(job.actor())));
                     if (!personal.readyActors.isEmpty()) bindings.economyReady(personal.owner);
                 }
-                homes.get(owner.subject()).actor().tell(new PersistentSettlementSecurity.EconomyChanged(message.projection()));
+                offerSecurityPeer(owner.subject(), new PersistentSettlementSecurity.EconomyChanged(message.projection()));
                 var household = activities.get(owner.subject()); if (household != null) household.actor.tell(new PersistentSettlementActivity.EconomyChanged(message.projection().state()));
                 bindings.economicClientReady(message.projection().state().owner()); ready.run(); return this;
             }).onMessage(ResidentPublished.class, message -> {
@@ -1227,7 +1250,7 @@ final class FrontierV3SecurityOwners {
                 if (person == null || !person.authorityId().equals(publication.state().owner())) throw new IllegalArgumentException("security directory received a foreign resident publication");
                 var transport = transports.get(person.declaration().settlementId()); if (transport != null) transport.actor.tell(new PersistentTransport.AuthorityChanged(publication));
                 if (person.declaration().initialLocation().kind() == ActorKind.RESIDENT) {
-                    homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
+                    offerSecurityPeer(person.declaration().settlementId(), new PersistentSettlementSecurity.AuthorityPublished(publication));
                     var household = activities.get(person.declaration().settlementId());
                     if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
                     var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
@@ -1271,8 +1294,8 @@ final class FrontierV3SecurityOwners {
                 var home = homes.get(publication.state().lastItem().economicOwnerId());
                 if (home != null) {
                     if(message.publication() instanceof PersistentExactEquipment.Recovered recovered && opened)
-                        home.actor().tell(new PersistentSettlementSecurity.RegisterEquipment(recovered.declaration(),item.actor,publication));
-                    else home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
+                        offerSecurityPeer(home.owner().subject(), new PersistentSettlementSecurity.RegisterEquipment(recovered.declaration(),item.actor,publication));
+                    else offerSecurityPeer(home.owner().subject(), new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
                 }
                 bindings.staffingReady(publication.state().lastItem().economicOwnerId());
                 publication.state().meleeUse().lastClosed().ifPresent(closed -> {
@@ -1292,7 +1315,7 @@ final class FrontierV3SecurityOwners {
                 }
                 var home = homes.get(settlement);
                 if (home != null && (publication.sharedStockChanged() || publication.changedClients().stream().anyMatch(client -> client.kind() == CanonicalOwnerId.Kind.COMBAT)))
-                    home.actor().tell(new PersistentSettlementSecurity.StockChanged(state, publication.changedClients()));
+                    offerSecurityPeer(home.owner().subject(), new PersistentSettlementSecurity.StockChanged(state, publication.changedClients()));
                 var household = activities.get(settlement);
                 if (household != null && publication.concerns(household.owner)) { household.actor.tell(new PersistentSettlementActivity.StockChanged(state)); bindings.economyReady(household.owner); }
                 if (publication.sharedStockChanged()) for (var station : homeStations.getOrDefault(settlement, List.of())) {
@@ -1424,6 +1447,45 @@ final class FrontierV3SecurityOwners {
         private void queryEquipmentPage() {
             pageInFlight=true;pageReceived=false;
             getContext().pipeToSelf(PersistentExactEquipment.storedPage(getContext().getSystem(),registration,discoveryAfter,64),EquipmentPage::new);
+        }
+        private static CanonicalOwnerId peerOwner(PersistentSettlementSecurity.Command update) {
+            if (update instanceof PersistentSettlementSecurity.EquipmentChanged item) return item.projection().state().owner();
+            if (update instanceof PersistentSettlementSecurity.RegisterEquipment item) return item.current().state().owner();
+            if (update instanceof PersistentSettlementSecurity.AuthorityPublished person) return person.projection().state().owner();
+            if (update instanceof PersistentSettlementSecurity.StockChanged stock) return stock.state().owner();
+            if (update instanceof PersistentSettlementSecurity.EconomyChanged economy) return economy.projection().state().owner();
+            throw new IllegalArgumentException("not a peer publication");
+        }
+        private static long peerRevision(PersistentSettlementSecurity.Command update) {
+            if (update instanceof PersistentSettlementSecurity.EquipmentChanged item) return item.projection().sequence();
+            if (update instanceof PersistentSettlementSecurity.RegisterEquipment item) return item.current().sequence();
+            if (update instanceof PersistentSettlementSecurity.AuthorityPublished person) return person.projection().sequence();
+            if (update instanceof PersistentSettlementSecurity.StockChanged stock) return stock.state().revision();
+            if (update instanceof PersistentSettlementSecurity.EconomyChanged economy) return economy.projection().sequence();
+            throw new IllegalArgumentException("not a peer publication");
+        }
+        private static PersistentSettlementSecurity.Command mergeSecurityPeer(PersistentSettlementSecurity.Command before, PersistentSettlementSecurity.Command after) {
+            var latest = peerRevision(before) > peerRevision(after) ? before : after;
+            if (before instanceof PersistentSettlementSecurity.StockChanged a && after instanceof PersistentSettlementSecurity.StockChanged b) {
+                var clients = new HashSet<>(a.clients()); clients.addAll(b.clients());
+                return new PersistentSettlementSecurity.StockChanged(((PersistentSettlementSecurity.StockChanged) latest).state(), clients);
+            }
+            return latest;
+        }
+        private void offerSecurityPeer(SubjectId home, PersistentSettlementSecurity.Command update) {
+            var delivery = securityPeerDelivery.computeIfAbsent(home, ignored -> new AcknowledgedPublicationQueue<>(Directory::mergeSecurityPeer));
+            delivery.offer(new PeerKey(peerOwner(update), update instanceof PersistentSettlementSecurity.RegisterEquipment), update);
+            drainSecurityPeers(home);
+        }
+        private void drainSecurityPeers(SubjectId home) { drainSecurityPeers(home, false); }
+        private void drainSecurityPeers(SubjectId home, boolean probe) {
+            var delivery = securityPeerDelivery.get(home); if (delivery == null || homes.get(home).view().isEmpty()) return;
+            var batch = delivery.begin(16, probe).orElse(null); if (batch == null) return;
+            var target = homes.get(home).actor();
+            batch.values().values().forEach(target::tell);
+            getContext().pipeToSelf(AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.PeerRead>ask(target,
+                    reply -> new PersistentSettlementSecurity.PeerBarrier(List.copyOf(batch.values().values()), reply), java.time.Duration.ofSeconds(3), getContext().getSystem().scheduler()),
+                    (read, error) -> new PeerDeliveryDone(home, batch.token(), read, error));
         }
         private void advanceDiscovery() {
             if(!discoveryStarted || pageInFlight || !pageReceived || !recoveringItems.isEmpty() || opened)return;
@@ -1604,11 +1666,11 @@ final class FrontierV3SecurityOwners {
                         Optional.ofNullable(resources.get(home.id())).map(stock->new PersistentSettlementSecurity.StockPeer(stock.owner,stock.actor,stock.sources,bootstrap.ruleset().ranged().loadSize()))),
                     new PersistentSettlementSecurity.PeerSettings(java.time.Duration.ofSeconds(3), 2, java.time.Duration.ofMillis(50)), publications), "security-" + key(home.id()));
             homes.put(home.id(), new Handle(owner, actor)); getContext().watchWith(actor, new Stopped(owner));
-            homeItems.getOrDefault(home.id(),Map.of()).values().forEach(item->item.state().ifPresent(value->actor.tell(
+            homeItems.getOrDefault(home.id(),Map.of()).values().forEach(item->item.state().ifPresent(value->offerSecurityPeer(home.id(),
                     new PersistentSettlementSecurity.EquipmentChanged(new PersistentExactEquipment.Projection(value.revision(),value)))));
             var stock=resources.get(home.id());
             if(stock!=null)stock.read().ifPresent(read->{var clients=new HashSet<>(read.state().access().keySet());clients.addAll(read.state().pending().keySet());clients.addAll(read.state().closed().keySet());
-                actor.tell(new PersistentSettlementSecurity.StockChanged(read.state(),clients));});
+                offerSecurityPeer(home.id(),new PersistentSettlementSecurity.StockChanged(read.state(),clients));});
             residentDirectory.tell(new FrontierV3ResidentOwners.SubscribeController(owner, residentPublications));
             if (stock != null && !home.residents().isEmpty()) {
                 var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id());

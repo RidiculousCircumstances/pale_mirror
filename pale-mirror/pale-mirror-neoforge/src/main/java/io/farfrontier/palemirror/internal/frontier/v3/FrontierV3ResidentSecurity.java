@@ -172,6 +172,12 @@ final class FrontierV3ResidentSecurity {
             })).isPresent();
             input += ",\"homeSavedColdGuardCount\":" + savedCold + ",\"homeHasColdResponseTravel\":" + coldResponseTravel;
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
+            if (local != null && local.peerRead().isPresent()) {
+                var peers = local.peerRead().orElseThrow();
+                input += ",\"homeSecurityEquipmentReads\":" + peers.equipment()
+                        + ",\"homeSecurityAuthorityReads\":" + peers.authorities()
+                        + ",\"homeSecurityStockRevision\":" + peers.stockRevision();
+            }
             long used = roster.stream().map(value -> bindings.equipment().get(value.duty().weapon())).filter(Objects::nonNull)
                     .filter(value -> value.state().filter(state -> state.lastItem().condition().damage() > 0).isPresent()).count();
             input += ",\"homeMultipleGuardWeaponsUsed\":" + (used >= 2);

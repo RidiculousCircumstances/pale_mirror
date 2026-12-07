@@ -153,9 +153,8 @@ final class FrontierV3ResidentOwners {
                 return this;
             }).onMessage(AuthorityPublished.class, message -> {
                 var handle = require(message.value().state().owner()); handle.accept(message.value());
-                if (!handle.failed) handle.authorityView().ifPresent(value -> value.state().permittedActivities().keySet().forEach(controller -> {
-                    var listener = listeners.get(controller); if (listener != null) listener.tell(value);
-                }));
+                if (!handle.failed) handle.authorityView().ifPresent(value -> value.state().permittedActivities().keySet().stream()
+                        .map(listeners::get).filter(Objects::nonNull).distinct().forEach(listener -> listener.tell(value)));
                 ready.run(); return this;
             }).onMessage(SubscribeController.class, message -> {
                 if (!message.controller().world().equals(bootstrap.worldId()) || message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
