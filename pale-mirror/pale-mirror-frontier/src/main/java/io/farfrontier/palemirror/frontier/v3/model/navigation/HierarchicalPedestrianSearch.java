@@ -3,6 +3,9 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Queue;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -129,7 +132,47 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private Iterator<Edge> knowledgeEdges;
     private Iterator<Uncertain> knowledgeGaps;
     private Iterator<Node> knowledgeNodes;
-    private boolean knowledgeReverse, knowledgeApplied, knowledgeRestart;
+    private boolean knowledgeReverse, knowledgeApplied, knowledgeRestart, knowledgeDamaged;
+    private DamagedTree forwardRepair, reverseRepair;
+    /** Retain only root-connected witnesses. Build child indexes once, then
+     * remove damaged subtrees with bounded work in each search direction. */
+    private final class DamagedTree {
+        private final Map<Node, Integer> costs;
+        private final Map<Node, Edge> parents;
+        private final Map<Node, List<Node>> children = new HashMap<>();
+        private final Set<Node> removed = new HashSet<>();
+        private final Queue<Node> pending = new ArrayDeque<>();
+        private final Iterator<Map.Entry<Node, Edge>> edges;
+        private final Iterator<Node> seeds;
+        private Iterator<Node> descendants = Collections.emptyIterator();
+        private int phase;
+        DamagedTree(Map<Node, Integer> costs, Map<Node, Edge> parents) {
+            this.costs = costs; this.parents = parents;
+            edges = parents.entrySet().iterator(); seeds = costs.keySet().iterator();
+        }
+        private void invalidate(Node node) { if (removed.add(node)) pending.add(node); }
+        boolean advance(long limit) {
+            while (work < limit && mayContinue.getAsBoolean()) {
+                work++;
+                if (phase == 0) {
+                    if (!edges.hasNext()) { phase++; continue; }
+                    var entry = edges.next(); var edge = entry.getValue();
+                    children.computeIfAbsent(edge.previous(), ignored -> new ArrayList<>()).add(entry.getKey());
+                    if (edge.shortcut().map(proof -> proof.covered().stream().anyMatch(knowledgeRefresh.affected::contains)).orElse(false)
+                            || edge.shortcut().isEmpty() && !knowledgeRefresh.next.canTraverse(edge.exit(), edge.entrance())) invalidate(entry.getKey());
+                } else if (phase == 1) {
+                    if (!seeds.hasNext()) { phase++; continue; }
+                    var node = seeds.next(); if (knowledgeRefresh.affected.contains(node.tile())) invalidate(node);
+                } else {
+                    if (descendants.hasNext()) { invalidate(descendants.next()); continue; }
+                    var node = pending.poll(); if (node == null) return true;
+                    costs.remove(node); parents.remove(node);
+                    descendants = children.getOrDefault(node, List.of()).iterator();
+                }
+            }
+            return false;
+        }
+    }
     private PedestrianCalculationMemory.Read preparedRead;
     private PedestrianRegionDependencies preparedDependencies;
     private boolean coverageChecked;
@@ -386,7 +429,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         var refresh = knowledgeRefresh;
         if (!refresh.finished()) work += refresh.advance(Math.toIntExact(limit - work), mayContinue);
         if (!refresh.finished()) return false;
-        if (refresh.refused()) { knowledgeRestart = true; return false; }
+        knowledgeDamaged |= refresh.refused();
         if (knowledgeEdges == null && !knowledgeApplied) {
             knowledgeEdges = java.util.stream.Stream.concat(previous.values().stream(), next.values().stream()).iterator();
         }
@@ -394,30 +437,50 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             var edge = knowledgeEdges.next(); work++;
             boolean changed = edge.shortcut().map(proof -> proof.covered().stream().anyMatch(refresh.affected::contains)).orElse(false);
             if (changed || edge.shortcut().isEmpty() && !refresh.next.canTraverse(edge.exit(), edge.entrance())) {
-                knowledgeRestart = true; return false;
+                knowledgeDamaged = true;
             }
         }
         if (!knowledgeApplied) {
             if (knowledgeEdges.hasNext() || work >= limit || !mayContinue.getAsBoolean()) return false;
-            if (retainedSurfaces + refresh.addedSurfaces() > MAX_REGIONS * PedestrianRegion.CELLS) {
+            if (!knowledgeDamaged && retainedSurfaces + refresh.addedSurfaces() > MAX_REGIONS * PedestrianRegion.CELLS) {
                 knowledgeRestart = true; return false;
             }
-            if (compactTopology && retainedTopologyBytes + refresh.addedBytes() > LIGHT_TOPOLOGY_BYTES && !currentHeavyPermit) {
+            if (!knowledgeDamaged && compactTopology && retainedTopologyBytes + refresh.addedBytes() > LIGHT_TOPOLOGY_BYTES && !currentHeavyPermit) {
                 topologyPermitNeeded = true; return false;
             }
+            if (knowledgeDamaged) {
+                // Multi-goal regionalTargets/refinement own a separate root
+                // index. Keep their existing conservative restart boundary.
+                if (multipleTargets()) { knowledgeRestart = true; return false; }
+                if (forwardRepair == null) { forwardRepair = new DamagedTree(distance, previous); reverseRepair = new DamagedTree(reverseDistance, next); }
+                if (!forwardRepair.advance(limit) || !reverseRepair.advance(limit)) return false;
+                for (var tile : refresh.affected) {
+                    var removed = regions.remove(tile);
+                    if (removed != null) {
+                        retainedSurfaces -= removed.size();
+                        if (compactTopology) retainedTopologyBytes -= removed.routingSummaryBytes();
+                    }
+                }
+                queue.clear(); reverseQueue.clear();
+                bestMeeting = null; bestCost = Long.MAX_VALUE;
+                // Re-establish exact endpoint roots in the new component IDs.
+                initialized = false; reverseStarted = false; reverseSeeds = null; destination = null;
+            } else {
+                retainedSurfaces += refresh.addedSurfaces(); retainedTopologyBytes += refresh.addedBytes();
+                regions.putAll(refresh.replacements);
+            }
             work++; topologyPermitNeeded = false;
-            retainedSurfaces += refresh.addedSurfaces(); retainedTopologyBytes += refresh.addedBytes();
-            regions.putAll(refresh.replacements); geometry = refresh.next;
+            geometry = refresh.next;
             var revision = geometry.regionalRevision().orElseThrow();
             dependencies.replaceAll((tile, ignored) -> revision.at(tile.x(), tile.z()));
             forwardFacts.replaceAll((tile, ignored) -> revision.at(tile.x(), tile.z()));
             reverseFacts.replaceAll((tile, ignored) -> revision.at(tile.x(), tile.z()));
             // A popped unfinished expansion must not disappear at the handoff.
-            if (expanding != null) (expandingReverse ? reverseQueue : queue).add(expanding);
+            if (!knowledgeDamaged && expanding != null) (expandingReverse ? reverseQueue : queue).add(expanding);
             expanding = null; expansionExits.clear(); publishingExits = null;
             expansionKnowledge = null; expansionGaps = null; expansionLinks = null;
             expansionDirection = -1; expansionObserved = false;
-            knowledgeGaps = new ArrayList<>(uncertainty).iterator(); uncertainty.clear();
+            knowledgeGaps = knowledgeDamaged ? Collections.emptyIterator() : new ArrayList<>(uncertainty).iterator(); uncertainty.clear();
             forwardUnknown = reverseUnknown = unknown = false; missingGeometry = Set.of(); frontierSuggestion = Optional.empty();
             queue.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
             reverseQueue.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
@@ -435,13 +498,14 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             work++;
             if (!knowledgeNodes.hasNext()) {
                 if (!knowledgeReverse) { knowledgeReverse = true; knowledgeNodes = reverseDistance.keySet().iterator(); continue; }
-                knowledgeRefresh = null; knowledgeEdges = null; knowledgeGaps = null; knowledgeNodes = null; knowledgeApplied = false;
+                knowledgeRefresh = null; knowledgeEdges = null; knowledgeGaps = null; knowledgeNodes = null; knowledgeApplied = knowledgeDamaged = false; forwardRepair = reverseRepair = null;
                 return true;
             }
             var node = knowledgeNodes.next();
-            if (!refresh.affected.contains(node.tile())) continue;
+            if (!knowledgeDamaged && !refresh.affected.contains(node.tile())) continue;
             if (knowledgeReverse) reverseQueue.add(reverseCandidate(node, reverseDistance.get(node)));
             else queue.add(candidate(node, distance.get(node)));
+            if (knowledgeDamaged) considerMeeting(node);
         }
         return false;
     }

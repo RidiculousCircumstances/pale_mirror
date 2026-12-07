@@ -6,7 +6,8 @@ import java.util.function.BooleanSupplier;
 /** Worker-owned validation of a suspended graph against newly observed terrain.
  * Opaque revision changes grant no permission: every old vertex and directed
  * edge of a rebuilt image must survive, including component identity and cost.
- * Ambiguous component changes require a fresh search; shared images stay warm. */
+ * Changed or ambiguous components require pruning their dependent witnesses;
+ * shared images stay warm and unchanged rooted paths remain reusable. */
 final class PedestrianKnowledgeRefresh {
     final PedestrianRouteGeometry next;
     final Set<PedestrianRegion.Tile> affected = new HashSet<>();
@@ -44,7 +45,7 @@ final class PedestrianKnowledgeRefresh {
                 for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
                     affected.add(new PedestrianRegion.Tile(at.x() + x, at.z() + z));
                 old = regions.get(at);
-                if (old == null) continue;
+                if (old == null || refused) continue;
                 tile = at; updated = null; vertex = edge = 0;
             } else if (updated == null) {
                 var lookup = compact ? cache.topology(next, tile, budget - spent, mayContinue)
@@ -73,5 +74,5 @@ final class PedestrianKnowledgeRefresh {
         }
         return spent;
     }
-    private void refuse() { refused = finished = true; }
+    private void refuse() { refused = true; tile = null; }
 }
