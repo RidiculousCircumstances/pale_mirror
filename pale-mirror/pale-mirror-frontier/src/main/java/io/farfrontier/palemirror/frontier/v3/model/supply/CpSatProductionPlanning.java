@@ -494,6 +494,11 @@ final class CpSatProductionPlanning {
         private int phase, slots = 1;
         private Long upper;
         private boolean coverageOptimal = true;
+        // Most captured models finish within the normal 200 ms attempt. A
+        // first UNKNOWN must not erase the whole invocation and repeatedly pay
+        // the same short unsuccessful search. Retry only until a useful initial
+        // witness exists, returning to the forecast scheduler between attempts.
+        private double firstWitnessBudgetScale = 1;
         private JointOutcome retained, result;
         private ProductionPlanningIncomplete incomplete;
         private record Frame(CpSatProductionPlanning model, List<Root> roots) { }
@@ -525,7 +530,8 @@ final class CpSatProductionPlanning {
             return expression.build();
         }
         String nextPhase() {
-            return phase < priorities.size() ? "priority:" + priorities.get(phase) + (upper == null ? "/material-bound" : "/events:" + slots) : "cost-refinement";
+            return phase < priorities.size() ? "priority:" + priorities.get(phase) + (upper == null ? "/material-bound" : "/events:" + slots
+                    + (firstWitnessBudgetScale == 1 ? "" : "/budget-scale:" + firstWitnessBudgetScale)) : "cost-refinement";
         }
         boolean complete() { return result != null || incomplete != null; }
         JointOutcome result() {
@@ -578,7 +584,10 @@ final class CpSatProductionPlanning {
                     return false;
                 }
                 var expression = objective(roots, priority); draft.model.maximize(expression);
-                var candidate = solvers.apply("priority:" + priority); var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots);
+                var candidate = solvers.apply("priority:" + priority);
+                if (candidate.getParameters().hasMaxTimeInSeconds())
+                    candidate.getParameters().setMaxTimeInSeconds(candidate.getParameters().getMaxTimeInSeconds() * firstWitnessBudgetScale);
+                var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
                 if (status == CpSolverStatus.INFEASIBLE) {
                     if (!draft.completeExpansion && expand()) return false;
@@ -587,6 +596,13 @@ final class CpSatProductionPlanning {
                 }
                 if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(expression) == 0) {
                     if (witness == null && retained == null) {
+                        // At most 2 s with the production solver's 200 ms base.
+                        // Already useful earlier priorities return immediately;
+                        // they never wait for this escalation of a later goal.
+                        if (firstWitnessBudgetScale < 10) {
+                            firstWitnessBudgetScale = Math.min(10, firstWitnessBudgetScale * 4);
+                            return false;
+                        }
                         incomplete = new ProductionPlanningIncomplete("production search has no useful required-priority witness yet"); draft = null; roots.clear();
                         return true;
                     }
@@ -594,7 +610,7 @@ final class CpSatProductionPlanning {
                     coverageOptimal = false; phase = priorities.size();
                     return false;
                 }
-                witness = candidate; retained = read(candidate, false);
+                witness = candidate; retained = read(candidate, false); firstWitnessBudgetScale = 1;
                 long value = candidate.value(expression);
                 if (status == CpSolverStatus.OPTIMAL && value < upper && !draft.completeExpansion && expand()) return false;
                 coverageOptimal &= status == CpSolverStatus.OPTIMAL && (value == upper || draft.completeExpansion);
