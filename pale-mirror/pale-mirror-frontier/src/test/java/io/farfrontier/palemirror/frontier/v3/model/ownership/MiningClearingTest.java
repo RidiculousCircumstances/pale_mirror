@@ -119,5 +119,22 @@ class MiningClearingTest {
         assertEquals(MiningJob.Phase.DRAIN, cancelled.phase());
         assertTrue(cancelled.work().isEmpty(), "shift cancellation must not restart the retained cut");
 
+        // One long-lived job can deposit several batches. The old batch stays
+        // in the warehouse after its actor account has disappeared.
+        var paidWork = nextWork.labour(new WorkProgress(nextWork.progress().requiredMilliWork(), nextWork.progress().requiredMilliWork(), 20, 0, 20));
+        var firstVisit = resumed.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(paidWork), Optional.of(access), Optional.empty(), Optional.empty(), 20);
+        var firstBatch = OwnedMiningWork.cold(rules, after, firstVisit, grant, used, borrowed, cold).orElseThrow().cargo().orElseThrow();
+        var warehouse = new SubjectId("custody:earlier-mineral-batch");
+        var deposited = FungibleResourceLedger.empty().issue(firstBatch.part(), new CustodyAccount(warehouse,
+                new ResourceCustody.Container(endpoint.containerId()), Map.of(firstBatch.part().id(), firstBatch.part().quantity()), Map.of()));
+        var nextStock = ResourceStockState.fresh(borrowed.owner(), deposited, borrowed.controllers(), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(borrowed.owner(), endpoint.containerId())))).apply(access);
+        var afterDeposit = firstVisit.phase(MiningJob.Phase.DRAIN, 21).phase(MiningJob.Phase.TO_FACE, 22).phase(MiningJob.Phase.WORK, 23);
+        var secondBatch = OwnedMiningWork.cold(rules, after, afterDeposit, grant, used, nextStock, cold).orElseThrow().cargo().orElseThrow();
+        assertNotEquals(firstBatch.part().id(), secondBatch.part().id(), "a delivered lot cannot become the next batch of the same mining job");
+        var secondLedger = nextStock.resources().accrueColdActorExtractionPart(paidWork.extraction().output().getFirst(), secondBatch.part(),
+                secondBatch.account(), actor, Optional.of(secondBatch.slot()));
+        assertEquals(firstBatch.part().quantity(), secondLedger.accounts().get(warehouse).lotQuantities().get(firstBatch.part().id()));
+        assertEquals(firstBatch.part().quantity() + secondBatch.part().quantity(), secondLedger.totalQuantity(home, secondBatch.part().itemKind()));
+
     }
 }

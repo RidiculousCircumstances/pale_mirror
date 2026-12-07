@@ -276,7 +276,7 @@ public final class OwnedMiningWork {
         var output = extraction.output().getFirst(); var cargo = ledger.accounts().get(job.cargoAccount()); ActorItemSlot.Pocket slot; ResourceLot part;
         if (cargo == null) {
             var free = ActorConsumables.freePocket(ledger, job.actor()); if (free.isEmpty()) return Optional.empty(); slot = free.orElseThrow();
-            part = new ResourceLot(new SubjectId("lot:mineral-" + job.id().value().replace(':', '-') ), grant.controller().subject(), output.itemKind(), output.quantity(), "mining", List.of());
+            part = new ResourceLot(new SubjectId("lot:mineral-" + job.id().value().replace(':', '-') + "-" + job.movementRevision()), grant.controller().subject(), output.itemKind(), output.quantity(), "mining", List.of());
         } else {
             if (cargo.lotQuantities().size() != 1 || !cargo.claimQuantities().isEmpty() || !(cargo.actorPresentation().orElse(null) instanceof ActorItemSlot.Pocket pocket)) return Optional.empty();
             slot = pocket; var prior = ledger.lots().get(cargo.lotQuantities().keySet().iterator().next());
