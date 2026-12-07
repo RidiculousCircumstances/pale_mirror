@@ -188,12 +188,25 @@ class ExtractionOwnerSourceTest {
         var areas = new HashMap<>(predecessor.areas()); areas.put(newAreaId, nextArea);
         var site = new ExtractionSite(SITE, HOME, layout, Set.of(), predecessor.deposit().site().origin());
         var proposed = new ExtractionOwnerState.Pending(site, predecessor.operation(), areas, Optional.of(predecessor));
+        var beforeCatalogue = ProductionSourceCatalog.read(Optional.empty(), Optional.empty(), Optional.of(state), List.of());
+        var opportunityCatalogue = new ProductionSourceCatalog(Map.of(), Map.of(), Map.of(), Map.of("next-face",
+                new ProductionSourceCatalog.Opportunity(site, proposed.operation(), areas)));
+        var sourceUse = new ProductionSourceCatalog.SourceUse(Set.of(), false, true, Set.of("next-face"));
         var stalePredecessor = apply(state, new ExtractionOwnerState.SourceCaptured(predecessor, observed, Set.of()));
         var declarationBasis = state.sourceDeclarations();
         assertThrows(IllegalArgumentException.class, () -> stalePredecessor.offer(declarationBasis, proposed, 40), "extension still depends on its exact predecessor");
         state = apply(state, state.offer(declarationBasis, proposed, 40));
         var grants = new HashSet<>(predecessor.grants()); grants.add(new SiteUseState.Grant(newAreaId, SiteUseState.Kind.EXTRACTION, HOME, 3));
         state = apply(state, new ExtractionOwnerState.LandAnswered(proposed, grants, 40)); var extended = state.sources().get(SITE);
+        var admittedCatalogue = ProductionSourceCatalog.read(Optional.empty(), Optional.empty(), Optional.of(state), List.of());
+        assertTrue(beforeCatalogue.retainedBy(admittedCatalogue, sourceUse), "adding a face preserves the previous executable declaration");
+        assertTrue(opportunityCatalogue.retainedBy(admittedCatalogue, sourceUse), "admission fulfils the selected opportunity instead of revoking it");
+        assertFalse(opportunityCatalogue.retainedBy(beforeCatalogue, sourceUse), "the old face alone does not admit the new project");
+        assertFalse(admittedCatalogue.retainedBy(beforeCatalogue, sourceUse), "removing declared cuts remains a real invalidation");
+        var noRights = new ProductionSourceCatalog(Map.of(), Map.of(), Map.of(SITE,
+                new ProductionSourceCatalog.Mine(site, proposed.operation(), areas, Set.of())), Map.of());
+        assertFalse(beforeCatalogue.retainedBy(noRights, sourceUse));
+        assertFalse(opportunityCatalogue.retainedBy(noRights, sourceUse), "a matching blueprint without admitted rights is not a supply source");
         assertEquals(1, state.sources().size()); assertEquals(4, extended.deposit().cells().size());
         assertEquals(cut.cells().get(1L), extended.deposit().cells().get(1L)); assertEquals(cut.cells().get(2L), extended.deposit().cells().get(2L));
         assertEquals(List.of(3L), extended.deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());

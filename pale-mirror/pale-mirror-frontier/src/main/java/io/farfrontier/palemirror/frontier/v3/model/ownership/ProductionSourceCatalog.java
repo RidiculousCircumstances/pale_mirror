@@ -37,9 +37,19 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
     public record Timber(TreeDescriptor declaration, SiteUseState.Operation operation, SiteUseState.Area area, SiteUseState.Grant grant) { }
     public record Mine(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas, Set<SiteUseState.Grant> grants) {
         public Mine { areas = Map.copyOf(areas); grants = Set.copyOf(grants); }
+        boolean retainedBy(Mine next) {
+            return next != null && operation.equals(next.operation) && retainsSite(site, next.site)
+                    && retainsAreas(areas, next.areas) && next.grants.containsAll(grants);
+        }
     }
     public record Opportunity(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas) {
         public Opportunity { areas = Map.copyOf(areas); }
+        boolean admittedBy(Mine next) {
+            return next != null && operation.equals(next.operation) && retainsSite(site, next.site)
+                    && retainsAreas(areas, next.areas) && areas.keySet().stream().allMatch(area -> next.grants.stream()
+                        .anyMatch(grant -> grant.area().equals(area) && grant.kind() == operation.kind()
+                                && grant.holder().equals(site.settlementId())));
+        }
     }
     public ProductionSourceCatalog {
         fields = Map.copyOf(fields); timber = Map.copyOf(timber); mines = Map.copyOf(mines); opportunities = Map.copyOf(opportunities);
@@ -67,8 +77,19 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
         return fields.entrySet().stream().filter(entry -> use.fieldKinds().contains(entry.getValue().declaration().kind()))
                     .allMatch(entry -> entry.getValue().retainedBy(next.fields.get(entry.getKey())))
                 && (!use.timberDomain() || next.timber.entrySet().containsAll(timber.entrySet()))
-                && (!use.mineDomain() || next.mines.entrySet().containsAll(mines.entrySet()))
+                && (!use.mineDomain() || mines.entrySet().stream().allMatch(entry -> entry.getValue().retainedBy(next.mines.get(entry.getKey()))))
                 && opportunities.entrySet().stream().filter(entry -> use.opportunities().contains(entry.getKey()))
-                    .allMatch(entry -> entry.getValue().equals(next.opportunities.get(entry.getKey())));
+                    .allMatch(entry -> entry.getValue().equals(next.opportunities.get(entry.getKey()))
+                            || entry.getValue().admittedBy(next.mines.get(entry.getValue().site().id())));
+    }
+    private static boolean retainsAreas(Map<SubjectId, SiteUseState.Area> before, Map<SubjectId, SiteUseState.Area> next) {
+        return before.entrySet().stream().allMatch(entry -> entry.getValue().equals(next.get(entry.getKey())));
+    }
+    private static boolean retainsSite(ExtractionSite before, ExtractionSite next) {
+        if (!before.id().equals(next.id()) || !before.settlementId().equals(next.settlementId())
+                || !before.origin().equals(next.origin()) || !before.mineralDeposits().equals(next.mineralDeposits())) return false;
+        if (before.layout().equals(next.layout())) return true;
+        try { next.layout().requireExtensionOf(before.layout()); return true; }
+        catch (IllegalArgumentException changed) { return false; }
     }
 }
