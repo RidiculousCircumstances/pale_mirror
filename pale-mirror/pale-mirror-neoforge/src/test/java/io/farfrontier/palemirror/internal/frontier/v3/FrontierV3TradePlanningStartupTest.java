@@ -199,7 +199,8 @@ class FrontierV3TradePlanningStartupTest {
         var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
                 List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of(), List.of())), 0, List.of(home), 0, List.of()));
-        assertTrue(group.complete());
+        assertFalse(group.complete(), "an unfunded ordinary ask still needs physical advice for price discovery");
+        assertTrue(buyer.group().isEmpty(), "advisory eligibility cannot fund a departure");
 
         group.reconcile(new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null,
                 List.of(new FrontierV3OwnedTrade.Seller(seller, store, Map.of(), Map.of(), List.of())), 0, List.of(home), funds.raw(), List.of()));

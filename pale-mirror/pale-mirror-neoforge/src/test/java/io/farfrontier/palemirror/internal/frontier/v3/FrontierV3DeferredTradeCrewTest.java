@@ -48,8 +48,56 @@ class FrontierV3DeferredTradeCrewTest {
                         Optional.empty(), Optional.empty(), false), old.nutrition());
         assertFalse(f.quote(ProcurementSelection.Departure.DEFERRED).current(f.input(List.of(replacement), f.homeStock), 0));
     }
+    @Test void aReadyPhysicalQuoteDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
+        for (boolean expensive : new boolean[]{false, true}) {
+            var f = new Fixture();
+            var initial = f.input(List.of(f.original), f.homeStock);
+            var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(f.boot.worldId(),
+                    CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, f.town.id()), ResidentWorkPermissions.none());
+            var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), f.homeStock,
+                    List.of(), List.of(), null, List.of(), List.of(), null, economy, null,
+                    Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
+            var finance = new FinanceOwnerState(new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.FINANCE,
+                    new SubjectId("world:finance")), 0, EconomicLedger.bootstrap(f.boot), Map.of());
+            var price = expensive ? finance.ledger().availableToReserve(f.town.id()).plus(FixedScalar.whole(1)) : f.ask.limit();
+            var seller = f.seller.quoted(f.seller.participant(), List.of(new GoodsParticipantPolicy.Intent(
+                    "minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, price)), 1000);
+            var input = new FrontierV3OwnedGroupTradePlanning.Input(f.geometry, f.buyer, f.homeStock, f.stores,
+                    finance, manufacturing, List.of(new FrontierV3OwnedTrade.Seller(seller, f.sellerStock, f.sources, Map.of(), List.of())),
+                    0, initial.homes(), 0, List.of());
+            var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
+            group.reconcile(input);
+            var task = ((List<?>) field(group, "tasks")).getFirst();
+            var choice = ((List<?>) field(task, "candidates")).getFirst();
+            var pickup = f.sources.get(f.pickup).container().storage().orElseThrow().endpoint();
+            var receiver = f.stores.get(f.receiver).container().storage().orElseThrow().endpoint();
+            set(task, "pickup", pickup); set(task, "sourceAccount", f.account);
+            var prepare = Arrays.stream(task.getClass().getDeclaredMethods()).filter(m -> m.getName().equals("prepare")).findFirst().orElseThrow();
+            prepare.setAccessible(true);
+            // Road/contact preparation already succeeded. This boundary must publish
+            // the real merchandise even while the buyer has no production assessment.
+            var job = (Optional<?>) prepare.invoke(task, choice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+            var advice = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
+            assertNotNull(advice);
+            assertEquals(ProcurementSelection.Departure.READY, advice.offer().departure());
+            assertEquals(20, advice.offer().quantity());
+            assertTrue(advice.current(input, 0));
+            assertTrue(job.isEmpty(), "a physical quote cannot choose its own purchase or reserve money");
+            assertEquals(expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
+            assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
+            assertEquals(0L, field(task, "purchaseCompletions"));
+        }
+    }
+
+    private static Object field(Object target, String name) throws Exception {
+        var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target);
+    }
+    private static void set(Object target, String name, Object value) throws Exception {
+        var field = target.getClass().getDeclaredField(name); field.setAccessible(true); field.set(target, value);
+    }
     private static final class Fixture {
-        final FrontierBootstrap boot = FrontierBootstrapper.create(new WorldId("test:deferred-crew"), 140);
+        final FrontierBootstrap boot = FrontierBootstrapper.create(new WorldId("test:deferred-crew"), 140,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
         final FrontierWorldState geometry = FrontierWorldState.initial(boot);
         final Settlement town = boot.settlements().getFirst();
         final Settlement neighbour = boot.settlements().get(1);

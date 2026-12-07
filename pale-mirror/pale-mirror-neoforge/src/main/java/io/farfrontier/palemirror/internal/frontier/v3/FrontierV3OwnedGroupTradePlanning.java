@@ -105,7 +105,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         boolean stillUnfunded(Input input, Candidate current) {
             return policy.equals(input.geometry().bootstrap().ruleset().expedition()) && sources.equals(current.seller().sources())
-                    && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.ask().limit().raw(),
+                    && receivers.equals(input.stores()) && FundedCargoLot.quantity(1, current.prospective() ? current.ask().limit().raw() : 1,
                         freightExpense(input, current.home(), journeyTicks, current.crew().size()),
                         current.prospective() ? availableCash(input) : inquiryCash(input)) == 0;
         }
@@ -408,10 +408,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             long inquiry = inquiryCash(input);
             if (inquiry == 0) return List.of();
             var choices = new ArrayList<Candidate>();
-            // The published ask is a lower bound on cash even for self-collection.
-            // Price discovery has its own advisory input and needs no route grant.
+            // An ordinary ask may be negotiated after publishing its physical
+            // lane. Current affordability gates dispatch, not price discovery.
             for (var seller : input.sellers()) if (seller.trade().quoteExpires() > input.tick())
-                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL && ask.limit().raw() <= inquiry
+                for (var ask : seller.trade().intents()) if (ask.side() == GoodsTradeOrder.Side.SELL
                         && input.buyer().permitsPurchaseFrom(seller.trade(), ask.itemKind()))
                     for (var bid : input.buyer().intents()) if (bid.side() == GoodsTradeOrder.Side.BUY && bid.itemKind().equals(ask.itemKind()))
                         for (var home : input.homes()) if (home.transport().job().isEmpty() && (home.transport().owner().subject().equals(seller.trade().owner().subject())
@@ -442,7 +442,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private static void addFreightOptions(List<Candidate> choices, FrontierV3OwnedTrade.Seller seller,
                 GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid, Home home, long cash, boolean prospective) {
-            int quantity = FundedCargoLot.quantity(Math.min(ask.quantity(), bid.quantity()), ask.limit().raw(), 0, cash);
+            int quantity = prospective ? FundedCargoLot.quantity(Math.min(ask.quantity(), bid.quantity()), ask.limit().raw(), 0, cash)
+                    : Math.min(ask.quantity(), bid.quantity());
             int wantedSlots = Math.ceilDiv(quantity, 64), slots = 0;
             for (int count = 1; count <= Math.min(UnitGroup.MAX_MEMBERS, home.people().size()); count++) {
                 slots += Math.max(0, freePockets(home.stock().resources(), home.people().get(count - 1).authority().owner().subject()).size() - 1);
@@ -730,13 +731,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             long freight = freightExpense(input, choice.home(), minimumFreightTicks, workers);
             // A seller delivery charges freight in cash. The buyer-collection
             // option remains independently eligible and prices its own effort.
-            boolean funded = FundedCargoLot.quantity(1, ask.limit().raw(), freight, cash) > 0;
+            long minimumGoods = choice.prospective() ? ask.limit().raw() : 1;
+            boolean funded = FundedCargoLot.quantity(1, minimumGoods, freight, cash) > 0;
             if (!funded) {
                 valuation = Map.of("minimumJourneyTicks", minimumFreightTicks, "minimumFreightRaw", freight, "rationReplacementRaw", choice.home().rationReplacement().raw(),
                         "askRaw", ask.limit().raw(), "availableCashRaw", availableCash(input), "inquiryCashRaw", cash);
                 var independentOfStock = MinimumFreight.forAvailableTopology(input, seller);
                 var broadFreight = freightExpense(input, choice.home(), independentOfStock.journeyTicks(), workers);
-                if (FundedCargoLot.quantity(1, ask.limit().raw(), broadFreight, cash) == 0) rejectedFreight = independentOfStock;
+                if (FundedCargoLot.quantity(1, minimumGoods, broadFreight, cash) == 0) rejectedFreight = independentOfStock;
             }
             return funded;
         }
@@ -1033,32 +1035,44 @@ final class FrontierV3OwnedGroupTradePlanning {
                     provisioned ? ProcurementSelection.Departure.READY : ProcurementSelection.Departure.DEFERRED);
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
             long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
-            var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
-            var calculated = assessPurchase(new SourcingMarket(availableCash,
-                    sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
-            long proposed = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
-            int preparable = fundedQuantity(Math.toIntExact(Math.min(quantity, proposed)), choice.ask().limit().raw(), freightCash,
-                    Math.min(availableCash, calculated.preferredPurchaseSpending().getOrDefault(choice.ask().itemKind(), 0L)));
-            var requirement = calculated.require(choice.ask().itemKind());
-            // Captured need qualifies preparatory spending, not the validity
-            // of an ordinary stock-backed quote. Late recurring replenishment
-            // may still fit the ORIGINAL horizon; purely urgent demand may not.
-            long arrival = Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick));
-            preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(arrival, purchaseHorizon)));
-            long deadline = requirement.purchaseDeadline(preparable, purchaseHorizon);
-            long requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
-            valuation = Map.of("purchaseCapturedTick", purchaseTick, "purchaseHorizon", purchaseHorizon,
-                    "purchase", requirement.purchase(), "urgentPurchase", requirement.urgentPurchase(),
-                    "deadlineTicks", requirement.deadlineTicks(), "arrivalTicks", arrival,
-                    "timelyFundedLot", preparable, "reasons", requirement.reasons().toString());
-            if (choice.prospective()) {
-                if (preparable == 0) return refuse("NO_TIMELY_FUNDED_EXPORT_DEMAND");
-                market = market.lot(preparable);
+            long proposed = 0, requiredBy = Long.MAX_VALUE;
+            SupplyPlanner.Plan calculated = null;
+            // A READY physical quote is an input to the shared economic choice,
+            // not a second independent choice of the buyer's whole production.
+            // Only prospective output or preparing provisions needs the dated
+            // counterfactual before publication. Actual dispatch below still
+            // requires the owner's accepted purchase and exact selected offer.
+            boolean qualifyingPreparation = forecast.foodToLoad() > 0
+                    && (!provisioned || consumption(choice.home()).isPresent());
+            if (choice.prospective() || qualifyingPreparation) {
+                var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
+                calculated = assessPurchase(new SourcingMarket(availableCash,
+                        sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
+                proposed = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
+                int preparable = fundedQuantity(Math.toIntExact(Math.min(quantity, proposed)), choice.ask().limit().raw(), freightCash,
+                        Math.min(availableCash, calculated.preferredPurchaseSpending().getOrDefault(choice.ask().itemKind(), 0L)));
+                var requirement = calculated.require(choice.ask().itemKind());
+                // Captured need qualifies preparatory spending, not the validity
+                // of an ordinary stock-backed quote. Late recurring replenishment
+                // may still fit the ORIGINAL horizon; purely urgent demand may not.
+                long arrival = Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick));
+                preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(arrival, purchaseHorizon)));
+                long deadline = requirement.purchaseDeadline(preparable, purchaseHorizon);
+                requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
+                valuation = Map.of("purchaseCapturedTick", purchaseTick, "purchaseHorizon", purchaseHorizon,
+                        "purchase", requirement.purchase(), "urgentPurchase", requirement.urgentPurchase(),
+                        "deadlineTicks", requirement.deadlineTicks(), "arrivalTicks", arrival,
+                        "timelyFundedLot", preparable, "reasons", requirement.reasons().toString());
+                if (choice.prospective()) {
+                    if (preparable == 0) return refuse("NO_TIMELY_FUNDED_EXPORT_DEMAND");
+                    market = market.lot(preparable);
+                }
+                var candidatePrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(Math.max(1, preparable))));
+                if (preparable > 0 && candidatePrice.compareTo(choice.bid().limit()) <= 0 && forecast.foodToLoad() > 0
+                        && (!provisioned || consumption(choice.home()).isPresent()))
+                    market = market.preparing(preparation(choice, forecast, loading), Math.max(0, requiredBy - input.tick()));
             }
-            var candidatePrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(Math.max(1, preparable))));
-            if (preparable > 0 && candidatePrice.compareTo(choice.bid().limit()) <= 0 && forecast.foodToLoad() > 0
-                    && (!provisioned || consumption(choice.home()).isPresent()))
-                market = market.preparing(preparation(choice, forecast, loading), Math.max(0, requiredBy - input.tick()));
+            if (calculated == null) valuation = Map.of("counterfactualRequired", false);
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
                     choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice);
             if (!provisioned) {
@@ -1083,10 +1097,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             var valued = new HashMap<String, Object>(valuation);
             valued.put("preferredPurchase", demand);
             valued.put("proposedPurchase", proposed);
+            valued.put("counterfactualRequired", calculated != null);
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
             valued.put("offer", market.reference().value());
-            valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
+            if (calculated != null) valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
             valuation = Map.copyOf(valued);
             // The ready route is the source of the portfolio's market input.
             // Preserve it while that owner decides whether to fund this lot.
@@ -1573,7 +1588,7 @@ final class FrontierV3OwnedGroupTradePlanning {
      * existing real pack option a turn without inheriting the walking proof. */
     private void preferPackAlternative(Task pedestrian, List<Candidate> options, Input input) {
         var walking = pedestrian.candidates.getFirst();
-        if (walking.ask().limit().raw() > (walking.prospective() ? availableCash(input) : inquiryCash(input))) return;
+        if (walking.prospective() ? walking.ask().limit().raw() > availableCash(input) : inquiryCash(input) == 0) return;
         var eligible = new HashSet<OptionKey>();
         for (var choice : options) if (choice.asset().isPresent() && choice.prospective() == walking.prospective()
                 && choice.seller().trade().owner().equals(walking.seller().trade().owner())
@@ -1671,7 +1686,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (prior.prospective() && input.homes().stream().anyMatch(home ->
                 home.transport().owner().equals(prior.home().transport().owner()) && !home.people().isEmpty() && !home.minimumProspectiveRation())) return false;
         var ask = currentAsk(input, seller, prior, bid);
-        return ask != null && ask.limit().raw() <= (prior.prospective() ? availableCash(input) : inquiryCash(input));
+        return ask != null && (prior.prospective() ? ask.limit().raw() <= availableCash(input) : inquiryCash(input) > 0);
     }
     private static GoodsParticipantPolicy.Intent currentAsk(Input input, FrontierV3OwnedTrade.Seller seller, Candidate prior,
             GoodsParticipantPolicy.Intent bid) {
