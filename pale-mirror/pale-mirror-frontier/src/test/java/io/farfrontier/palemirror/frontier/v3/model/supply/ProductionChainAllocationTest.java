@@ -5,6 +5,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anAttainableEarlyPortionSurvivesCheaperFutureSupplyWithoutCountingItsStockTwice() {
+        var now = new SupplyPlanner.Process("bake-now", "bread", 1, Map.of("grain", 3, "wood-now", 1),
+                0, Map.of(), 0, 1, 1, 2);
+        var later = new SupplyPlanner.Process("bake-later", "bread", 1, Map.of("grain", 3, "wood-later", 1),
+                0, Map.of(), 0, 1, 1, 10);
+        var stock = Map.of("bread", 0L, "grain", 30L, "wood-now", 2L, "wood-later", 0L);
+        var prices = Map.of("bread", 1L, "grain", 1L, "wood-now", 1000L, "wood-later", 1L);
+        var plan = new ProductionChainAllocation(List.of(now, later), stock, Map.of(), Map.of(), Map.of(), prices)
+                .withArrivals(Map.of("wood-later", List.of(new SupplyPlanner.Arrival(10, 100))));
+        var choices = Set.of("bake-now", "bake-later");
+        var total = List.of(new ProductionChainAllocation.Request("bread", 10, 1000, choices, 0));
+        assertTrue(plan.allocateAll(total).next().plannedProcesses().stream().noneMatch(p -> p.process().equals("bake-now")),
+                "the fixture must expose the cheaper late branch");
+        var due = List.of(new ProductionChainAllocation.Request("bread", 4, 10, choices, 0));
+        var selected = plan.allocateWithDeadlines(total, due);
+        assertEquals(10, selected.quantities().get("bread"));
+        assertEquals(2, selected.next().plannedProcesses().stream().filter(p -> p.process().equals("bake-now"))
+                .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum(), "the attainable two early meals cannot be postponed until all four are possible");
+        assertEquals(8, selected.next().plannedProcesses().stream().filter(p -> p.process().equals("bake-later"))
+                .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum());
+        assertEquals(0, selected.next().allocate("grain", 1, 1000, Set.of()).quantity(),
+                "both deadlines consume the same thirty grain, rather than independent budgets");
+    }
+
     @Test void anUnseededRecipeCycleNeedsNoSolverAndPreservesAnAlreadyUsefulPlan() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var a = new SupplyPlanner.Process("a", "a", 1, Map.of("b", 1), 0, Map.of(), 0, 1, 1, 10);

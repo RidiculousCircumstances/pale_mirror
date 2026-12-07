@@ -60,6 +60,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         fairness.owners(request -> owners.apply(PedestrianDemandKey.of(request)));
     }
     private final Map<PedestrianRouteRequest, Completed> completed = new LinkedHashMap<>();
+    // Geometry waits own no executor slot. Keep a small evictable working set
+    // so receiving a survey can resume its frontier instead of replaying it.
+    // At most one maximum-sized regional search (or four smaller ones).
+    private final LinkedHashMap<PedestrianDemandKey, PedestrianSearchTask> knowledgeWaits = new LinkedHashMap<>();
+    private int knowledgeRegions;
     private PedestrianRoutePlanner completedView;
     private final Map<PedestrianRouteRequest, PedestrianRouteResult> deferred = new LinkedHashMap<>();
     private final Map<PedestrianRouteRequest, PedestrianPlanningChange.Kind> changes = new LinkedHashMap<>();
@@ -192,6 +197,12 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             if (reversed.isPresent()) return reversed.orElseThrow();
         }
         fairness.requested(request, service);
+        var savedKnowledge = knowledgeWaits.remove(PedestrianDemandKey.of(request));
+        if (savedKnowledge != null) {
+            knowledgeRegions -= savedKnowledge.dependencies().revisions().size();
+            if (savedKnowledge.rebase(request)) suspended.put(request, savedKnowledge);
+            else savedKnowledge.cancel();
+        }
         if (service == PedestrianPlanningService.IMMEDIATE_REACTION
                 || service == PedestrianPlanningService.PASSAGE_CLEARANCE
                 || service == PedestrianPlanningService.MOVEMENT_EXECUTION) admissionContended = true;
@@ -390,9 +401,24 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         completedView = null;
         knowledgeDemandCache = null;
         retainedRegions += dependency.revisions().size();
+        if (result.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) retainKnowledge(search);
+        else search.cancel();
         changes.put(request, PedestrianPlanningChange.Kind.RESULT_AVAILABLE);
         if (admit) admitDeferred();
         progressRevision++;
+    }
+    private void retainKnowledge(PedestrianSearchTask search) {
+        var key = PedestrianDemandKey.of(search.request());
+        var prior = knowledgeWaits.remove(key);
+        if (prior != null) { knowledgeRegions -= prior.dependencies().revisions().size(); if (prior != search) prior.cancel(); }
+        int size = search.dependencies().revisions().size();
+        if (size > HierarchicalPedestrianSearch.MAX_REGIONS) { search.cancel(); return; }
+        while (!knowledgeWaits.isEmpty() && (knowledgeWaits.size() >= 4
+                || knowledgeRegions + size > HierarchicalPedestrianSearch.MAX_REGIONS)) {
+            var oldest = knowledgeWaits.entrySet().iterator(); var value = oldest.next().getValue(); oldest.remove();
+            knowledgeRegions -= value.dependencies().revisions().size(); value.cancel();
+        }
+        knowledgeWaits.put(key, search); knowledgeRegions += size;
     }
     private ReservationInventory admitDeferred() { return admitDeferred(() -> true); }
     private ReservationInventory admitDeferred(java.util.function.BooleanSupplier mayContinue) {
@@ -579,6 +605,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var retained = suspended.remove(request); if (retained != null) retained.cancel();
     }
     @Override public synchronized void discardUnobserved(PedestrianRouteRequest request) {
+        var knowledge = knowledgeWaits.remove(PedestrianDemandKey.of(request));
+        if (knowledge != null) { knowledgeRegions -= knowledge.dependencies().revisions().size(); knowledge.cancel(); }
         for (var retained : java.util.List.copyOf(calculationAddresses.getOrDefault(PedestrianDemandKey.of(request), java.util.Set.of())))
             discardExact(retained, "NO_PENDING_CONSUMER");
         retireRetrySurveys(request);
@@ -826,6 +854,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             var search = pending.remove(request); readdress(request, replacement);
             if (search.rebase(replacement)) {
                 pending.put(replacement, search);
+                if (awaitingPublication.containsKey(search) && !search.finished()) {
+                    awaitingPublication.remove(search); ready.add(replacement);
+                }
                 if (traceId != null) traceIds.put(replacement, traceId);
                 // Replacing an immutable view is not a new calculation turn.
                 // Preserve round-robin position: rebuilding views every tick
@@ -1200,6 +1231,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, java.util.List.of(), 0L, 0, reason);
     }
     @Override public synchronized void close() {
+        knowledgeWaits.values().forEach(PedestrianSearchTask::cancel); knowledgeWaits.clear(); knowledgeRegions = 0;
         closed = true; readiness = () -> { }; pending.values().forEach(PedestrianSearchTask::cancel);
         inFlight.forEach(PedestrianSearchTask::cancel);
         suspended.values().forEach(PedestrianSearchTask::cancel); suspended.clear(); fairness.clear();

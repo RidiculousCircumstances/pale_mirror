@@ -111,6 +111,26 @@ public final class ProductionChainAllocation {
     public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
         public JointSelection { quantities = Map.copyOf(quantities); }
     }
+    /** Secure the attainable near-term portion before optimizing the remaining
+     * horizon. Both passes share the same stock, labour, calendars and accepted
+     * dated goals; the early quantity is subtracted, never counted twice. */
+    public JointSelection allocateWithDeadlines(List<Request> total, List<Request> due) {
+        var byItem = total.stream().collect(java.util.stream.Collectors.toMap(Request::item, value -> value));
+        for (var request : due) {
+            var target = byItem.get(request.item());
+            if (target == null || request.maximum() > target.maximum() || request.deadline() > target.deadline()
+                    || !target.allowed().containsAll(request.allowed()))
+                throw new IllegalArgumentException("near-term demand must be a dated subset of its total requirement");
+        }
+        if (due.isEmpty()) return allocateAll(total);
+        var early = allocateAll(due);
+        var remaining = total.stream().map(request -> new Request(request.item(),
+                request.maximum() - early.quantities().getOrDefault(request.item(), 0L),
+                request.deadline(), request.allowed(), request.priority())).filter(request -> request.maximum() > 0).toList();
+        var later = early.next().allocateAll(remaining);
+        var covered = new TreeMap<>(later.quantities()); early.quantities().forEach((item, count) -> covered.merge(item, count, Math::addExact));
+        return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal());
+    }
     public JointSelection allocateAll(List<Request> requests) {
         if (requests.size() > 256 || requests.stream().map(Request::item).distinct().count() != requests.size()
                 || requests.stream().anyMatch(r -> !basis.stock().containsKey(r.item()))) throw new IllegalArgumentException("invalid joint production roots");

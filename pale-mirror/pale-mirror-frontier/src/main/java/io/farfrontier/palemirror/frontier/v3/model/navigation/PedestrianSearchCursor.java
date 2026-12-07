@@ -24,6 +24,9 @@ public interface PedestrianSearchCursor extends AutoCloseable {
     PedestrianRegionDependencies dependencies();
     boolean compatible(PedestrianRouteGeometry geometry);
     boolean rebase(PedestrianRouteGeometry geometry);
+    /** Queue a sliced validation, never rebuild geometry on the publication thread. */
+    default boolean resumeKnowledge(PedestrianRouteGeometry geometry) { return false; }
+    default boolean restartRequired() { return false; }
     Map<String, Object> incompatibility(PedestrianRouteGeometry geometry);
     void prepareReuse(boolean allowHeavy);
     boolean prepareSharedReuse();

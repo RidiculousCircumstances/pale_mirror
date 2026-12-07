@@ -20,6 +20,28 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedProductionDemandTest {
+    @ParameterizedTest @CsvSource({"2000,true", "200,false"})
+    void aSingleLogBacksOnlyTheBatchesThatTheActualWorkerCanFinish(int factor, boolean feasible) {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        worker = worker.withCharacteristics(worker.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:speed"), HumanCapability.INDUSTRY, factor))));
+        var living = List.of(worker);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("single_log", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:wheat", 3, "minecraft:oak_log", 1));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(), household,
+                List.of(oven), living, Map.of(FoodCatalog.BREAD, 1L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        long heat = ProductionFuelPolicy.batchBurnTicks(RULES.workCatalog(), recipe, StationSupplyPlanning.provisioningSpeed(RULES, recipe, living));
+        assertEquals(feasible, heat <= RULES.production().requireFuel("minecraft:oak_log").burnTicks());
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(feasible, proposal.chain().stream().anyMatch(process -> process.product().equals(FoodCatalog.BREAD)), () -> diagnostic(proposal));
+        var projected = OwnedProductionDemand.projectExecution(input, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), held.stock(), held.stores(), List.of(), living,
+                household, List.of(oven), List.of(), projected, 0);
+        assertEquals(feasible, plan.step(oven.owner()).isPresent(), "forecast and actual station admission must agree on this same log");
+    }
+
     @Test void capturedIndexesDoNotHideChangedSourcesOrCompetingSlotOccupants() {
         var oven = station("indexed_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         var slot = new InventoryCustody.ContainerSlot(oven.station().containerId(), oven.station().maintenanceSlot().orElseThrow());

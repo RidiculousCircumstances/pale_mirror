@@ -516,7 +516,9 @@ public final class OwnedProductionDemand {
         if (fuels.keySet().stream().anyMatch(reachable::contains)) fuels.keySet().removeIf(kind -> !reachable.contains(kind));
         int maximum = Math.toIntExact(Math.max(1, Math.ceilDiv(input.rules().goodsTrade().supplyPlanning().maximumOrderItems(), recipe.product().quantity())));
         return new SupplyPlanner.Process(recipe.id().value(), recipe.product().itemKind(), recipe.product().quantity(), materials,
-                recipe.nominalBurnTicksPerBatch(input.rules().workCatalog()), fuels, heat(recipe), duration, duration, maximum,
+                ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe,
+                        StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers())),
+                fuels, heat(recipe), duration, duration, maximum,
                 automatic ? 0 : duration, labour);
     }
     private long heat(ProductionRecipe recipe) {
@@ -839,7 +841,16 @@ public final class OwnedProductionDemand {
             int priority = root.getKey().equals(FoodCatalog.BREAD) ? 0 : restores.containsKey(root.getKey()) ? 1 : 2;
             productionRoots.add(new ProductionChainAllocation.Request(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives), priority));
         }
-        var domestic = shared.allocateAll(productionRoots);
+        var due = new ArrayList<ProductionChainAllocation.Request>();
+        if (input.consumableTargets().containsKey(FoodCatalog.BREAD)) {
+            var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
+            productionRoots.stream().filter(root -> root.item().equals(FoodCatalog.BREAD)).findFirst().ifPresent(root -> {
+                long quantity = Math.min(root.maximum(), food.breadImmediate());
+                long deadline = Math.min(root.deadline(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks());
+                if (quantity > 0) due.add(new ProductionChainAllocation.Request(root.item(), quantity, deadline, root.allowed(), root.priority()));
+            });
+        }
+        var domestic = shared.allocateWithDeadlines(productionRoots, due);
         shared = domestic.next();
         if (!domestic.coverageOptimal()) pendingAssessments.add("DOMESTIC_COVERAGE");
         long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L);

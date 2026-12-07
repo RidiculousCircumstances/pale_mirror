@@ -1,0 +1,90 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianKnowledgeContinuationTest {
+    private static final SurfaceAnchor START = SurfaceAnchor.at(1, 70, 0), TARGET = SurfaceAnchor.at(1400, 70, 0);
+    private static final int BUDGET = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
+    private static PedestrianRouteGeometry corridor(PedestrianGeometryRevision revision, Set<Integer> known, boolean wall) {
+        return new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 1408, 2); }
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public boolean supportColumnKnown(int x, int z) { return x / 16 != 40 && x / 16 != 64 || known.contains(x / 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return supportColumnKnown(x, z) ? SurfaceAnchor.at(x, 70, z) : null; }
+            public boolean blocked(SurfaceAnchor at) { return wall && at.x() == 32; }
+        };
+    }
+    private static PedestrianRouteResult finish(CooperativePedestrianPlanner planner, PedestrianRouteGeometry geometry) {
+        PedestrianRouteResult answer = null;
+        for (int i = 0; i < 512; i++) {
+            answer = planner.query(geometry, START, TARGET, PedestrianRouteExtent.ESTIMATE);
+            if (answer.status() != PedestrianRouteResult.Status.PLANNING) return answer;
+            planner.advance(BUDGET);
+        }
+        fail("finite corridor did not finish: " + answer); return answer;
+    }
+    @Test void successiveObservationsResumeTheKnownPrefixAndReleaseTheNextKnowledgeWait() {
+        var revision = PedestrianGeometryRevision.initial(); var known = new HashSet<Integer>();
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var geometry = corridor(revision, known, false);
+            for (int attempt = 0; attempt < 4; attempt++) {
+                var answer = finish(planner, geometry);
+                if (answer.status() == PedestrianRouteResult.Status.ESTIMATED) {
+                    assertEquals(1399, answer.estimate().orElseThrow().estimatedEdges());
+                    assertTrue(known.containsAll(Set.of(40, 64))); return;
+                }
+                assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, answer.status(), answer.reason());
+                assertFalse(answer.missingGeometry().isEmpty());
+                var observed = answer.missingGeometry().stream().map(PedestrianGeometryRevision.Region::at).collect(java.util.stream.Collectors.toSet());
+                known = new HashSet<>(known); for (var region : observed) known.add(region.x());
+                revision = revision.changed(observed); geometry = corridor(revision, Set.copyOf(known), false);
+                planner.coverageObserved(observed);
+            }
+            fail("receiving two missing chunks must finish, rather than repeat the first wait");
+        }
+    }
+    @Test void observingMissingTerrainDoesNotReplayTheSameJourneysCompletedRegionalWork() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = corridor(revision, Set.of(), false);
+        var task = new PedestrianSearchTask(PedestrianRouteRequest.of(geometry, START, TARGET, PedestrianRouteExtent.ESTIMATE),
+                request -> new HierarchicalPedestrianSearch(request, new PedestrianRegionCache(), new PedestrianCorridorCache(), new PedestrianItineraryCache()));
+        try {
+            PedestrianRouteResult result = null;
+            for (int i = 0; i < 512; i++) {
+                result = task.advance(BUDGET, () -> true).result();
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
+            long completedWork = task.progress().workSinceReset();
+            assertTrue(completedWork > 0);
+            var changed = Set.of(new PedestrianGeometryRevision.Region(40, 0), new PedestrianGeometryRevision.Region(64, 0));
+            var observed = corridor(revision.changed(changed), Set.of(40, 64), false);
+            assertTrue(task.rebase(PedestrianRouteRequest.of(observed, START, TARGET, PedestrianRouteExtent.ESTIMATE)),
+                    "the same journey retains its frontier when only its missing terrain was learned");
+            for (int i = 0; i < 512; i++) {
+                result = task.advance(BUDGET, () -> true).result();
+                assertTrue(task.progress().workSinceReset() >= completedWork, "regional progress cannot return to zero after enrichment");
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status());
+            assertEquals(0, task.restarts(), "only changed traversal, not new knowledge, justifies discarding this prefix");
+        } finally { task.cancel(); }
+    }
+
+    @Test void closingAnAlreadyProvedPassageDuringObservationCannotPublishTheOldPath() {
+        var revision = PedestrianGeometryRevision.initial();
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var answer = finish(planner, corridor(revision, Set.of(), false));
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, answer.status());
+            var changes = new HashSet<>(answer.missingGeometry().stream().map(PedestrianGeometryRevision.Region::at).toList());
+            changes.add(new PedestrianGeometryRevision.Region(2, 0));
+            var current = corridor(revision.changed(changes), Set.of(40, 64), true);
+            planner.coverageObserved(changes);
+            assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(planner, current).status());
+        }
+    }
+}

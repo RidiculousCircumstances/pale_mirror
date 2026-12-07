@@ -81,6 +81,13 @@ final class PedestrianSearchTask {
         stage = "REGIONAL_SURVEY_OBSERVED";
         reset();
     }
+    private boolean resumeKnowledge(PedestrianRouteGeometry geometry) {
+        if (!search.resumeKnowledge(geometry)) return false;
+        searchGeometry = geometry;
+        surveyAhead = null; surveyAdopted = false;
+        stage = "KNOWLEDGE_REFRESH_IN_PROGRESS";
+        return true;
+    }
 
     boolean lightweightRetention() { return lightweight; }
     /** Published phase only: never lock a running worker to classify it. */
@@ -116,7 +123,7 @@ final class PedestrianSearchTask {
         if (flight != null) { request = next; return true; }
         if (!search.finished() && canUseNewSurvey(next.geometry())) {
             request = next;
-            restartWithSurvey();
+            if (!resumeKnowledge(next.geometry())) restartWithSurvey();
             return true;
         }
         if (!search.finished()) {
@@ -129,6 +136,7 @@ final class PedestrianSearchTask {
         // Includes completed results held by result-buffer backpressure: they
         // must not inherit a new request without the full terminal proof.
         if (!search.dependencies().matches(next.geometry()) || !search.rebase(next.geometry())) {
+            if (resumeKnowledge(next.geometry())) { request = next; return true; }
             lastDependencyChange = search.incompatibility(next.geometry()); return false;
         }
         request = next; searchGeometry = next.geometry(); return true;
@@ -191,6 +199,7 @@ final class PedestrianSearchTask {
     }
     /** Nonblocking. New geometry is checked before publication, not in the worker. */
     boolean readyToAdopt() { return flight != null && flight.isDone(); }
+    boolean finished() { return flight == null && search.finished(); }
     int lastFlightQuanta() { return lastFlightQuanta; }
     Step poll() {
         if (flight == null || !flight.isDone()) return null;
@@ -203,8 +212,14 @@ final class PedestrianSearchTask {
         work += step.spent(); stage = step.result().reason(); progress = step.progress(); lightweight = step.lightweight();
         if (lightweight) heavyPermit = false;
         if (cancelled) return step;
+        if (search.restartRequired()) {
+            lastDependencyChange = java.util.Map.of("condition", "CHANGED_DIRECTED_TOPOLOGY");
+            restarts++; stage = "CHANGED_DIRECTED_TOPOLOGY"; reset();
+            return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
+                    java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
+        }
         if (step.result().status() == PedestrianRouteResult.Status.PLANNING && canUseNewSurvey(request.geometry())) {
-            restartWithSurvey();
+            if (!resumeKnowledge(request.geometry())) restartWithSurvey();
             return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
                     java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
         }
@@ -221,6 +236,9 @@ final class PedestrianSearchTask {
                 discarded.put("discardedWork", step.progress().workSinceReset());
                 discarded.put("discardedRegions", step.progress().regions());
                 lastDependencyChange = java.util.Map.copyOf(discarded);
+                if (step.result().status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY && resumeKnowledge(request.geometry()))
+                    return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
+                            java.util.List.of(), 0, 0, stage), step.spent(), progress, lightweight, step.cpuYielded());
                 var surveyRequests = remainingSurveyRequests(step.result(), discarded.get("condition"));
                 restarts++; stage = "CHANGED_WORKER_DEPENDENCY"; reset();
                 return new Step(new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,
