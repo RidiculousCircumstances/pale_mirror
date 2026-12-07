@@ -77,6 +77,51 @@ final class PedestrianSectorSearch {
         if(lookup.image()!=null)retain(lookup.image());
         return lookup.image();
     }
+    /** Passive bounded snapshot of held area graphs, on the calculation lane.
+     * Missing arcs mean unprepared/truncated evidence, never a negative route proof. */
+    Map<String,Object> inspectConnectivity() {
+        var result=new LinkedHashMap<String,Object>();
+        result.put("sectors",images.size());result.put("preparedTiles",preparedTiles.size());
+        result.put("expanded",expanded);result.put("forwardAreas",forward.size());
+        result.put("forwardQueued",left.size());result.put("forwardUnknown",uncertainties.size());
+        result.put("forwardLowerBound",left.isEmpty()?-1:left.peek().estimate());
+        result.put("source",source==null?"":label(source));
+        result.put("goals",goals.keySet().stream().limit(32).map(PedestrianSectorSearch::label).toList());
+        var graph=new org.jgrapht.graph.DefaultDirectedGraph<String,org.jgrapht.graph.DefaultEdge>(org.jgrapht.graph.DefaultEdge.class);
+        int[] inspected={0};boolean[] truncated={false};
+        areas: for(var image:images.values()) for(var entry:image.exits.entrySet()) {
+            var from=label(new Vertex(image.key,entry.getKey()));
+            if(graph.vertexSet().size()>=512&&!graph.containsVertex(from)) {truncated[0]=true;break areas;}
+            graph.addVertex(from);
+            for(var portal:entry.getValue()) {
+                if(++inspected[0]>8192 || graph.edgeSet().size()>=1024) {truncated[0]=true;break areas;}
+                var tail=images.get(PedestrianSectorCache.Sector.at(portal.to().tile()));
+                if(tail==null)continue;var area=tail.area(portal.to());if(area==null)continue;
+                var to=label(new Vertex(tail.key,area));
+                if(!graph.containsVertex(to)&&graph.vertexSet().size()>=512) {truncated[0]=true;continue;}
+                graph.addVertex(to);if(!from.equals(to))graph.addEdge(from,to);
+            }
+        }
+        if(source!=null)graph.addVertex(label(source));
+        boolean connects=source!=null&&goals.keySet().stream().map(PedestrianSectorSearch::label)
+                .filter(graph::containsVertex).anyMatch(goal->org.jgrapht.alg.shortestpath.BFSShortestPath.findPathBetween(graph,label(source),goal)!=null);
+        result.put("knownGraphHasPath",connects);result.put("graphTruncated",truncated[0]);
+        result.put("omittedArcs",Math.max(0,graph.edgeSet().size()-256));
+        result.put("knownArcs",graph.edgeSet().stream().limit(256).map(edge->List.of(graph.getEdgeSource(edge),graph.getEdgeTarget(edge))).toList());
+        boolean acquired=shared!=null&&shared.lease.tryAcquire();
+        result.put("sharedBusy",shared!=null&&!acquired);
+        if(acquired)try {
+            result.put("reverseAreas",shared.distances.size());result.put("reverseUnknown",shared.unknown.size());
+            result.put("reverseLowerBound",shared.lowerBound());result.put("reverseCapacityLimited",shared.capacityLimited);
+            result.put("reverseComplete",shared.complete());
+            var unknown=bestUnknown();result.put("bestUnknownCost",unknown.map(Unknown::cost).orElse(-1L));
+            result.put("bestUnknownPoint",unknown.map(value->value.gap().candidate()).stream().toList());
+        } finally {shared.lease.release();}
+        return Map.copyOf(result);
+    }
+    private static String label(Vertex vertex) {
+        var area=vertex.area();return vertex.key().sector().x()+","+vertex.key().sector().z()+"/"+area.tile().x()+","+area.tile().z()+":"+area.component();
+    }
     private Node contact(SurfaceAnchor point,int budget,BooleanSupplier mayContinue,int[] spent) {
         var prior=contacts.get(point);if(prior!=null)return prior;
         var tile=PedestrianRegion.Tile.at(point);var lookup=regions.topology(geometry,tile,budget,mayContinue);spent[0]+=lookup.work();
@@ -118,6 +163,7 @@ final class PedestrianSectorSearch {
                     reverse=shared.distances;
                     for(var image:shared.images.values())retain(image);
                     spent+=shared.focus(source.key().sector(),budget-spent);
+                    if(spent>=budget || !mayContinue.getAsBoolean())break;
                 }
             }
             if(source==null) {

@@ -253,6 +253,9 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             refined.put("localPlaceStage", "EXACT_REFINEMENT"); refined.put("placePreparationWork", placePreparationWork);
             return Map.copyOf(refined);
         }
+        if (sectorSearch != null) return Map.of("state", "CAPTURED", "phase", progress().phase(),
+                "start", start, "targets", targets.stream().limit(32).toList(), "work", work,
+                "calculationIdentity", System.identityHashCode(this), "sector", sectorSearch.inspectConnectivity());
         var image = new LinkedHashMap<>(PedestrianSearchInspection.capture(geometry, start, targets, regions, distance, reverseDistance,
                 destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
                 expanding == null ? null : expanding.node(), regionCache, work));

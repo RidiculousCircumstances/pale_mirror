@@ -34,6 +34,22 @@ class PedestrianSectorConnectivityTest {
         assertEquals(from,result.route().getFirst());assertEquals(to,result.route().getLast());
         for(int n=1;n<result.route().size();n++)assertTrue(geometry.canTraverse(result.route().get(n-1),result.route().get(n)));
     }
+    @Test void refocusingTheSharedGoalFieldCannotOverrunATinyGrant() {
+        var geometry=floor(PedestrianGeometryRevision.initial(),false);var cache=new PedestrianRegionCache();
+        // The boundary under test is focusing an acquired field, with its
+        // terrain dependencies ready rather than cold image construction.
+        for(int x=0;x<4;x++)for(int z=0;z<2;z++) {
+            PedestrianSectorCache.Image ready=null;
+            for(int turn=0;turn<10000&&ready==null;turn++)ready=cache.sectors.lookup(geometry,new PedestrianSectorCache.Sector(x,z),257,()->true).image();
+            assertNotNull(ready);
+        }
+        var search=new PedestrianSectorSearch(geometry,
+                SurfaceAnchor.at(1,63,1),List.of(SurfaceAnchor.at(200,63,1)),cache);
+        for(int turn=0;turn<10000&&search.result()==null;turn++)
+            assertTrue(search.advance(2,()->true)<=2,"refocusing and generation scan share this same two-unit grant");
+        assertNotNull(search.result());assertEquals(PedestrianRouteResult.Status.FOUND,search.result().status());
+        assertEquals(true,search.inspectConnectivity().get("knownGraphHasPath"));
+    }
     @Test void aLiveImageSurvivesStrongEvictionButCannotSurviveScopeRetirement() {
         var revision=PedestrianGeometryRevision.initial();var geometry=floor(revision,false);
         var cache=new PedestrianSectorCache(new PedestrianRegionCache(),8192);
