@@ -136,6 +136,7 @@ class FrontierV3TradePlanningStartupTest {
         consume.setAccessible(true);
         assertSame(result, consume.invoke(task, current), "completed advice survives changing owners, cash and available lot size");
         assertEquals(0L, read(task, "purchaseTick"), "consuming an old proposal must not renew its demand deadline");
+        assertEquals(captured.window().ticks(), read(task, "purchaseHorizon"), "preparation uses the captured horizon, never a refreshed window");
         assertTrue(buyer.job().isEmpty()); assertTrue(buyer.group().isEmpty(), "advice cannot grant a trip or funding");
         write(task, "purchaseInput", assessment); write(task, "purchaseContinuation", continuation); write(task, "purchaseResult", Optional.of(result));
         var repriced = new SourcingMarket(500, 10, Map.of(), List.of(

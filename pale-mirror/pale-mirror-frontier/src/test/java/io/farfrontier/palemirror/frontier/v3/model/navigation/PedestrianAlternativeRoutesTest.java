@@ -8,6 +8,73 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianAlternativeRoutesTest {
+    @Test void unresolvedEarlySourcesCannotHideAnUncomputedReachableLaterSource() throws Exception {
+        var unknown = java.util.stream.IntStream.rangeClosed(2, 5)
+                .mapToObj(x -> SurfaceAnchor.at(x, 63, 2)).toList();
+        var contacts = new ArrayList<>(unknown); contacts.add(READY);
+        PedestrianRouteGeometry terrain = new PedestrianRouteGeometry() {
+            private final PedestrianGeometryRevision revision = PedestrianGeometryRevision.initial();
+            public WorldBounds bounds() { return GROUND.bounds(); }
+            public SurfaceAnchor supportAt(int x, int z) { return GROUND.supportAt(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return false; }
+            public boolean clearanceKnown(SurfaceAnchor point) { return !unknown.contains(point); }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+        };
+        var routes = PedestrianAlternativeRoutes.sharedSearch(contacts, List::of, 2);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            for (int turn = 0; turn < 100; turn++) {
+                var step = PedestrianRoutePlanning.prepareCursor(planner.readView(), PedestrianCalculationMemory.empty(), () ->
+                        routes.advance((from, targets) -> PedestrianRouteRequest.toAny(terrain, from, targets), START,
+                                ignored -> true, PreparationSliceBudget.bounded(4)));
+                var selected = step.observation().result().flatMap(value -> value);
+                if (selected.isPresent()) {
+                    assertEquals(READY, selected.orElseThrow().value());
+                    KnownPedestrianNavigation.requireRoute(terrain, selected.orElseThrow().route().route());
+                    return;
+                }
+                step.acquire(); planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 8);
+            }
+        }
+        fail("unresolved source contacts occupied the window while the reachable source was never computed");
+    }
+    @Test void mixedQueryFamiliesKeepTheirWholeEligibleCohortWithinTheTargetLimit() {
+        var all = java.util.stream.IntStream.range(0, 5_000).mapToObj(x -> SurfaceAnchor.at(100 + x, 63, 0)).toList();
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of(0, 1),
+                part -> all.subList(part * 2_500, (part + 1) * 2_500), 2, contact -> contact.x() % 2);
+        var queried = new HashSet<List<SurfaceAnchor>>();
+        PedestrianRoutePlanning.prepareCursor(planner(queried), PedestrianCalculationMemory.empty(), () ->
+                routes.advance((from, targets) -> PedestrianRouteRequest.toAny(GROUND, from, targets), START,
+                        ignored -> true, PreparationSliceBudget.bounded(30_000)));
+        assertEquals(2, queried.stream().filter(targets -> targets.size() == 2_500).count(),
+                "each family's complete cohort fits one query instead of hiding its tail behind another family");
+        assertTrue(queried.stream().allMatch(targets -> targets.size() <= PedestrianRouteRequest.MAX_TARGETS
+                && targets.stream().map(contact -> contact.x() % 2).distinct().count() == 1));
+    }
+
+    @Test void aPrefixCompletedAsMetadataEndsStartsWithoutWaitingForAnotherSearch() {
+        var ready = new java.util.concurrent.atomic.AtomicBoolean();
+        var other = SurfaceAnchor.at(3, 63, 0);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(List.of(0, 1), index -> {
+            if (index == 1) ready.set(true);
+            return List.of(index == 0 ? READY : other);
+        }, 1);
+        var queried = new HashSet<List<SurfaceAnchor>>();
+        var planner = new PedestrianRoutePlanner() {
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor target) {
+                return result(other);
+            }
+            public PedestrianRouteResult query(PedestrianRouteRequest request, PedestrianPlanningService service) {
+                queried.add(request.targets());
+                return result(ready.get() && request.targets().equals(List.of(READY)) ? READY : other);
+            }
+        };
+        var prepared = PedestrianRoutePlanning.prepareCursor(planner, PedestrianCalculationMemory.empty(), () ->
+                routes.advance((from, targets) -> PedestrianRouteRequest.toAny(GROUND, from, targets), START,
+                        ignored -> true, PreparationSliceBudget.bounded(64)));
+        assertEquals(0, prepared.observation().result().orElseThrow().orElseThrow().value());
+        assertFalse(queried.contains(List.of(READY, other)), "a completed prefix already proves the visit");
+    }
+
     private static final SurfaceAnchor START = SurfaceAnchor.at(0, 63, 0), READY = SurfaceAnchor.at(10, 63, 0);
     private static final PedestrianRouteGeometry GROUND = new PedestrianRouteGeometry() {
         public WorldBounds bounds() { return new WorldBounds(-1, -1, 16, 16); }

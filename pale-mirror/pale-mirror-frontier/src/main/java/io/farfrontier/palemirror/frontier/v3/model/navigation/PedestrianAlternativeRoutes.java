@@ -28,6 +28,10 @@ public final class PedestrianAlternativeRoutes<T> {
     private PedestrianContactSet contacts;
     private int next;
     private boolean selectionTurn, exhausted, refreshPending;
+    private List<Group<T>> prefixes;
+    private final Map<Integer, Map<SurfaceAnchor, T>> mergedFamilies = new LinkedHashMap<>();
+    private int mergingGroup, mergingContact;
+    private boolean sharedCatalogReady;
 
     public PedestrianAlternativeRoutes(List<T> alternatives, Function<T, List<SurfaceAnchor>> describeContacts, int window) {
         this(alternatives, describeContacts, window, false, ignored -> 0);
@@ -76,6 +80,7 @@ public final class PedestrianAlternativeRoutes<T> {
         contacts = null;
         next = 0;
         selectionTurn = exhausted = refreshPending = false;
+        prefixes = null; mergedFamilies.clear(); mergingGroup = mergingContact = 0; sharedCatalogReady = false;
     }
 
     public Optional<Optional<PedestrianRouteCandidates.Selected<T>>> advance(BiFunction<SurfaceAnchor, List<SurfaceAnchor>, PedestrianRouteRequest> request,
@@ -89,7 +94,11 @@ public final class PedestrianAlternativeRoutes<T> {
         while (budget.hasCapacity()) {
             boolean complete = next == alternatives.size();
             if (complete || (selectionTurn && !groups.isEmpty())) {
-                if (complete) addSharedGroup();
+                if (complete && sharedSearch && !sharedCatalogReady && prefixes == null && !groups.isEmpty()) {
+                    var ready = PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, eligible, budget, proposal));
+                    if (ready.flatMap(value -> value).isPresent()) return ready;
+                }
+                if (complete && !finishSharedCatalog(budget)) return Optional.empty();
                 selectionTurn = false;
                 var selected = complete ? select(request, start, eligible, budget, proposal)
                         : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, eligible, budget, proposal));
@@ -138,16 +147,49 @@ public final class PedestrianAlternativeRoutes<T> {
         routes.extendTo(groups.size());
     }
 
+    /** Early prefixes may start a ready visit while metadata is still being
+     * gathered. Once it is complete, a pending prefix must not monopolize the
+     * acquired window and hide uncomputed later alternatives. Reuse the same
+     * to-any backend with full bounded cohorts of equally eligible contacts. */
+    private boolean finishSharedCatalog(PreparationSliceBudget budget) {
+        if (!sharedSearch || sharedCatalogReady) return true;
+        if (prefixes == null) {
+            addSharedGroup();
+            prefixes = List.copyOf(groups); groups.clear();
+            routes = new PedestrianRouteCandidates<>(0, window);
+            PedestrianRoutePlanning.retireCompletedReadPhase();
+        }
+        while (mergingGroup < prefixes.size()) {
+            var group = prefixes.get(mergingGroup);
+            if (mergingContact == group.targets().size()) { mergingGroup++; mergingContact = 0; continue; }
+            if (!budget.tryAcquire()) return false;
+            var contact = group.targets().get(mergingContact++);
+            var family = mergedFamilies.computeIfAbsent(queryFamily.applyAsInt(contact), ignored -> new LinkedHashMap<>());
+            family.putIfAbsent(contact, group.selected().apply(contact));
+            if (family.size() == PedestrianRouteRequest.MAX_TARGETS) { addSharedFamily(family); family.clear(); }
+        }
+        while (!mergedFamilies.isEmpty()) {
+            if (!budget.tryAcquire()) return false;
+            var entry = mergedFamilies.entrySet().iterator().next();
+            if (!entry.getValue().isEmpty()) addSharedFamily(entry.getValue());
+            mergedFamilies.remove(entry.getKey());
+        }
+        prefixes = null; sharedCatalogReady = true;
+        return true;
+    }
+
     private void addSharedGroup() {
         if (sharedContacts.isEmpty()) return;
         var families = new LinkedHashMap<Integer, Map<SurfaceAnchor, T>>();
         sharedContacts.forEach((contact, value) -> families.computeIfAbsent(queryFamily.applyAsInt(contact), ignored -> new LinkedHashMap<>()).put(contact, value));
-        for (var family : families.values()) {
-            var selected = Map.copyOf(family);
-            groups.add(new Group<>(List.copyOf(family.keySet()), contact ->
-                    Objects.requireNonNull(selected.get(contact), "preparation chose a foreign contact")));
-        }
+        families.values().forEach(this::addSharedFamily);
         sharedContacts.clear();
+    }
+
+    private void addSharedFamily(Map<SurfaceAnchor, T> family) {
+        var selected = Map.copyOf(family);
+        groups.add(new Group<>(List.copyOf(family.keySet()), contact ->
+                Objects.requireNonNull(selected.get(contact), "preparation chose a foreign contact")));
         routes.extendTo(groups.size());
     }
 

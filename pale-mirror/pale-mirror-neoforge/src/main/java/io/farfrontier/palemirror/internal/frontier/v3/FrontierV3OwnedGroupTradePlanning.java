@@ -329,7 +329,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         private EconomicWait economicWait;
         private PurchaseAssessment purchaseInput;
-        private long purchaseTick;
+        private long purchaseTick, purchaseHorizon;
         private long purchaseCompletions, purchaseTermsChanges;
         private static final class EconomicIncomplete extends RuntimeException {
             EconomicIncomplete() { super(null, null, false, false); }
@@ -369,6 +369,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (purchaseResult.isEmpty()) throw ECONOMIC_INCOMPLETE;
             purchaseTick = purchaseInput.manufacturing().tick();
+            purchaseHorizon = purchaseInput.manufacturing().window().ticks();
             purchaseCompletions++;
             var result = purchaseResult.orElseThrow();
             purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
@@ -1039,16 +1040,21 @@ final class FrontierV3OwnedGroupTradePlanning {
             int preparable = fundedQuantity(Math.toIntExact(Math.min(quantity, proposed)), choice.ask().limit().raw(), freightCash,
                     Math.min(availableCash, calculated.preferredPurchaseSpending().getOrDefault(choice.ask().itemKind(), 0L)));
             var requirement = calculated.require(choice.ask().itemKind());
-            long deadline = requirement.deadlineTicks();
+            // Captured need qualifies preparatory spending, not the validity
+            // of an ordinary stock-backed quote. Late recurring replenishment
+            // may still fit the ORIGINAL horizon; purely urgent demand may not.
+            long arrival = Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick));
+            preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(arrival, purchaseHorizon)));
+            long deadline = requirement.purchaseDeadline(preparable, purchaseHorizon);
+            long requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
+            valuation = Map.of("purchaseCapturedTick", purchaseTick, "purchaseHorizon", purchaseHorizon,
+                    "purchase", requirement.purchase(), "urgentPurchase", requirement.urgentPurchase(),
+                    "deadlineTicks", requirement.deadlineTicks(), "arrivalTicks", arrival,
+                    "timelyFundedLot", preparable, "reasons", requirement.reasons().toString());
             if (choice.prospective()) {
-                long horizon = input.manufacturing().window().ticks();
-                preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick)), horizon)));
                 if (preparable == 0) return refuse("NO_TIMELY_FUNDED_EXPORT_DEMAND");
-                deadline = requirement.purchaseDeadline(preparable, horizon);
                 market = market.lot(preparable);
             }
-            long requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
-            if (requiredBy < input.tick()) { advice = null; return refuse("ECONOMIC_DEADLINE_ELAPSED"); }
             var candidatePrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(Math.max(1, preparable))));
             if (preparable > 0 && candidatePrice.compareTo(choice.bid().limit()) <= 0 && forecast.foodToLoad() > 0
                     && (!provisioned || consumption(choice.home()).isPresent()))
