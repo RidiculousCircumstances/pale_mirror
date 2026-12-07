@@ -94,11 +94,11 @@ public final class ForestryWorkReview {
         if (job.toolRequest().orElse(null) instanceof ExactEquipmentChange.Transfer transfer && !tool.nativePending()) {
             var closed = tool.lastClosedTransfer().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed == null) return Optional.empty();
-            return toolFinished(input, job, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED);
+            return toolFinished(state, rules, input, job, transfer.visit().direction(), closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED);
         }
         if (job.toolRequest().orElse(null) instanceof ColdEquipmentUse.Prepared transfer && !tool.nativePending()) {
             var closed = tool.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
-            return closed == null ? Optional.empty() : toolFinished(input, job, transfer.source().direction(), closed.applied());
+            return closed == null ? Optional.empty() : toolFinished(state, rules, input, job, transfer.source().direction(), closed.applied());
         }
         if (job.phase() == ForestryJob.Phase.RESERVING_TOOL && tool.reservation().equals(Optional.of(job.toolClaim())))
             return change(input, job.transition(ForestryJob.Phase.TO_TOOL, Optional.empty(), job.work(), job.stock(), job.delivery(), Optional.empty(), tick));
@@ -170,7 +170,7 @@ public final class ForestryWorkReview {
             if (tool.nativePending() || job.toolRequest().isPresent()) return Optional.empty();
             boolean taking = job.phase() == ForestryJob.Phase.TAKE_TOOL;
             boolean held = !tool.retired() && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()));
-            if (taking && held) return toolFinished(input, job, ActorContainerItemOrder.Direction.TAKE, true);
+            if (taking && held) return toolFinished(state, rules, input, job, ActorContainerItemOrder.Direction.TAKE, true);
             if (!taking && !held && tool.reservation().equals(Optional.of(job.toolClaim()))) return releaseTool(input, job);
             var endpoint = taking ? job.toolClaim().source() : job.toolReturn(); var action = input.toolAction().orElse(null);
             var direction = taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE;
@@ -269,13 +269,25 @@ public final class ForestryWorkReview {
         var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick());
         return change(input, next);
     }
-    private static Optional<ForestryOwnerState.JobChanged> toolFinished(Input input, ForestryJob job, ActorContainerItemOrder.Direction direction, boolean applied) {
+    private static Optional<ForestryOwnerState.JobChanged> toolFinished(ForestryOwnerState state, FrontierRuleset rules, Input input, ForestryJob job, ActorContainerItemOrder.Direction direction, boolean applied) {
         boolean pickedUp = direction == ActorContainerItemOrder.Direction.TAKE && applied;
-        var next = direction == ActorContainerItemOrder.Direction.TAKE ? applied ? ForestryJob.Phase.DRAIN : ForestryJob.Phase.TO_TOOL
+        var retained = pickedUp ? job.work().filter(work -> {
+            var source = state.sources().get(work.felling().tree().id());
+            return source != null && !input.tool().retired() && input.ordinaryWork()
+                    && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
+                    && work.felling().batch().execution().equals(job.admission().successor())
+                    && !work.progress().running() && work.completed().isEmpty() && work.execution().isEmpty()
+                    && work.applied() < work.felling().batch().effects().size()
+                    && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
+                    && TreeFelling.affordableLogs(source.tree(), input.tool().item(), rules)
+                        >= work.felling().batch().effects().size() - work.applied();
+        }) : job.work();
+        var next = direction == ActorContainerItemOrder.Direction.TAKE
+                ? applied ? retained.isPresent() ? ForestryJob.Phase.TO_TREE : ForestryJob.Phase.DRAIN : ForestryJob.Phase.TO_TOOL
                 : applied ? ForestryJob.Phase.RETURN_TOOL : ForestryJob.Phase.TO_RETURN_TOOL;
-        // Tool custody has settled. Select the first executable tree from the
-        // actual pickup contact, as after an ordinary completed tree.
-        return change(input, job.transition(next, Optional.empty(), pickedUp ? Optional.empty() : job.work(),
+        // Pickup completes the first leg of the admitted work. Losing that
+        // intent here forces another whole-forest search before any useful work.
+        return change(input, job.transition(next, Optional.empty(), retained,
                 job.stock(), job.delivery(), job.release(), input.tick()));
     }
     private static Optional<ForestryOwnerState.JobChanged> releaseTool(Input input, ForestryJob job) {

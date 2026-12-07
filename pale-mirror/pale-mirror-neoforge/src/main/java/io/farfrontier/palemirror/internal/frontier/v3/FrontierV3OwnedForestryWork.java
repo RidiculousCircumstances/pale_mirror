@@ -955,8 +955,7 @@ final class FrontierV3OwnedForestryWork {
 
     private static boolean canPrepareNextTree(ForestryJob job) {
         return job != null && switch (job.phase()) {
-            case TO_TOOL, TAKE_TOOL -> true;
-            case TO_STORE, DEPOSIT, DRAIN -> job.work().isEmpty();
+            case TO_TOOL, TAKE_TOOL, TO_STORE, DEPOSIT, DRAIN -> job.work().isEmpty();
             default -> false;
         };
     }
