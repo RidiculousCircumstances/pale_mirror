@@ -16,6 +16,21 @@ class FrontierV3ForestryDiscoveryDemandTest {
     private static final CanonicalOwnerId OWNER = new CanonicalOwnerId(new WorldId("test:timber-discovery"),
             CanonicalOwnerId.Kind.FORESTRY, new SubjectId("settlement:1"));
 
+    @Test void unrequestedTimberIsNotAnExecutableSourceEvenWithAUsableTreeAndAxe() throws Exception {
+        var sources = new HashMap<TreeId, ForestryOwnerState.Source>(); add(sources, "oak", 2);
+        var tool = new ExactItemStack(new SubjectId("item:axe"), OWNER.subject(), "minecraft:iron_axe", 1,
+                new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), 0), new ItemCondition(250, 0));
+        assertTrue(TreeFelling.affordableLogs(sources.values().iterator().next().tree(), tool, RULES) > 0);
+        var stock = ResourceStockState.fresh(new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, OWNER.subject()),
+                FungibleResourceLedger.empty(), Map.of(OWNER, Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
+        var rank = FrontierV3OwnedForestryWork.class.getDeclaredMethod("rankTrees", FrontierRuleset.class, List.class,
+                ExactItemStack.class, boolean.class, SurfaceAnchor.class, SubjectId.class, ResourceStockState.class, List.class);
+        rank.setAccessible(true);
+        assertTrue(((List<?>) rank.invoke(null, RULES, List.copyOf(sources.values()), tool, true,
+                SurfaceAnchor.at(0, 64, 0), OWNER.subject(), stock, List.of())).isEmpty(),
+                "no raw timber need means no source to admit, rather than an axe pickup immediately followed by return");
+    }
+
     @Test void unrelatedAlternativesCannotHideMissingTimberOrMultiplyTheirOwnAdmissions() {
         var sources = new HashMap<TreeId, ForestryOwnerState.Source>();
         for (int i = 0; i < 2 * RULES.forestry().workersPerSettlement() + 1; i++) add(sources, "birch", 2);

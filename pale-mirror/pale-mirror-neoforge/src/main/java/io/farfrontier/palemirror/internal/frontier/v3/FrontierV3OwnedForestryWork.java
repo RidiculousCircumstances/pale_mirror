@@ -93,12 +93,17 @@ final class FrontierV3OwnedForestryWork {
                 || hot && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty();
     }
 
+    private static boolean timberNeeded(ResourceStockState stock, ForestryJob job) {
+        return job.work().filter(work -> stock.allocations().rawRequirements().getOrDefault(
+                work.felling().batch().effects().getFirst().output().getFirst().itemKind(), 0L) > 0).isPresent();
+    }
+
     private static List<ForestryOwnerState.Source> rankTrees(FrontierRuleset rules, List<ForestryOwnerState.Source> sources,
             ExactItemStack tool, boolean hot, SurfaceAnchor start, SubjectId home, ResourceStockState stock,
             List<ContainerRecord> stores) {
         var requested = stock.allocations().rawRequirements();
         var receivers = new HashMap<String, List<BlockPosition>>();
-        record Trip(ForestryOwnerState.Source source, boolean requested, long ticksPerLog) { }
+        record Trip(ForestryOwnerState.Source source, long ticksPerLog) { }
         var trips = new ArrayList<Trip>(sources.size());
         for (var source : sources) {
             var tree = source.tree();
@@ -106,6 +111,7 @@ final class FrontierV3OwnedForestryWork {
             if (logs == 0 || !sourceUsable(source, hot)) continue;
             var descriptor = tree.declaration();
             var profile = rules.forestry().requireHarvest(descriptor.species(), descriptor.logs().block(0).kind());
+            if (requested.getOrDefault(profile.outputItem(), 0L) <= 0) continue;
             var depots = receivers.computeIfAbsent(profile.outputItem(), item -> stores.stream()
                     .filter(store -> ResourceStorageSelection.permits(store, home, item,
                             Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
@@ -118,9 +124,9 @@ final class FrontierV3OwnedForestryWork {
             long effort = Math.multiplyExact(walk, rules.resourceHarvestColdTravelTicksPerEdge());
             long perLog = Math.addExact(Math.ceilDiv(effort, logs),
                     rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT).workUnits());
-            trips.add(new Trip(source, requested.getOrDefault(profile.outputItem(), 0L) > 0, perLog));
+            trips.add(new Trip(source, perLog));
         }
-        return trips.stream().sorted(Comparator.comparing(Trip::requested).reversed().thenComparingLong(Trip::ticksPerLog)
+        return trips.stream().sorted(Comparator.comparingLong(Trip::ticksPerLog)
                 .thenComparing(trip -> trip.source().tree().declaration().id())).map(Trip::source).toList();
     }
 
@@ -186,6 +192,8 @@ final class FrontierV3OwnedForestryWork {
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size());
                 facts.put("trees", trees == null ? -1 : trees.size()); facts.put("personCursor", person); facts.put("toolCursor", tool);
                 facts.put("treeCursor", treeIndex);
+                facts.put("allocationSequence", input.stock().allocations().sequence());
+                facts.put("rawRequirements", input.stock().allocations().rawRequirements());
                 facts.put("routeReason", routeReason); facts.put("source", traceSource); facts.put("tool", traceTool);
                 facts.put("worker", traceWorker); facts.put("workerHot", traceWorkerHot); facts.put("sourceNative", traceSourceNative);
                 facts.put("sourcePermitsCold", traceSourceCold); facts.put("explorationSources", result.map(Result::explorationSources).orElse(Set.of()));
@@ -529,7 +537,21 @@ final class FrontierV3OwnedForestryWork {
                 home.waiting = FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready);
             } else {
                 var result = step.observation().result().orElseThrow();
-                offer = result.job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.FORESTRY, job.actor()));
+                var currentStock = resources.state().orElseThrow();
+                var permissions = economy.state().orElseThrow().permissions();
+                offer = result.job().filter(job -> permissions.permits(ResidentWorkKind.FORESTRY, job.actor())
+                        && timberNeeded(currentStock, job));
+                if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, owner.owner.subject()))) {
+                    var adopted = offer.isPresent();
+                    result.job().ifPresent(job -> ActivityTrace.record(FrontierV3ActivityTrace.scope(level, owner.owner.subject()),
+                            job.admission().successor(), "forestry-admission", ActivityTrace.Kind.DECISION,
+                            adopted ? "ADOPTED" : "WITHDRAWN", adopted ? "CURRENT_TIMBER_DEMAND" : "DEMAND_OR_PERMISSION_CHANGED",
+                            job.id().value(), reviewTick, state.revision(), "", Map.of(
+                                    "allocationSequence", currentStock.allocations().sequence(),
+                                    "rawRequirements", currentStock.allocations().rawRequirements(),
+                                    "output", job.work().orElseThrow().felling().batch().effects().getFirst().output().getFirst().itemKind(),
+                                    "permitted", permissions.permits(ResidentWorkKind.FORESTRY, job.actor()))));
+                }
                 if (!result.explorationSources().isEmpty()) {
                     var observed = new HashMap<TreeId, ForestryOwnerState.Source>();
                     result.explorationSources().forEach(tree -> observed.put(tree, home.preparation.input.forest().sources().get(tree)));
