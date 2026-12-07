@@ -321,7 +321,7 @@ public final class KnownPedestrianNavigation {
         return queryBetween(PedestrianRouteRequest.of(geometry, start, target));
     }
 
-    static PedestrianRouteResult queryBetween(PedestrianRouteRequest request) {
+    public static PedestrianRouteResult queryBetween(PedestrianRouteRequest request) {
         var result = request.extent().equals(PedestrianRouteExtent.COMPLETE) ? completeRoute(request) : PedestrianRoutePlanning.query(request);
         if (result.status() == PedestrianRouteResult.Status.ESTIMATED) {
             var estimate = result.estimate().orElseThrow();
