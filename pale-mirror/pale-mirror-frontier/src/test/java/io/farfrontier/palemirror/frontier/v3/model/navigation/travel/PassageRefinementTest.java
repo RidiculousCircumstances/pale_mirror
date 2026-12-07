@@ -161,7 +161,7 @@ class PassageRefinementTest {
         var bytes = new ByteArrayOutputStream();
         try (var out = new DataOutputStream(bytes)) { NavigationGeometryCodec.writeCheckpoint(out, refreshed); }
         NavigationGeometryState restored;
-        try (var in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))) { restored = NavigationGeometryCodec.readCheckpoint(in); }
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))) { restored = NavigationGeometryCodec.readCheckpoint(in, world.bounds()); }
         assertEquals(Set.of(marker), restored.passages(), "unrelated observations/restart cannot permit COLD to bypass a known local problem");
         assertEquals(refreshed, restored);
         var corridor = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(-2.5, 65, .5), new TravelCorridor.Point(8.5, 65, .5)), List.of(22.0));

@@ -39,11 +39,7 @@ public record NavigationGeometryState(long revision, Map<BlockPosition, Navigati
     public void requireWithin(io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
         for (var passage : passages) if (!bounds.contains(passage.attemptedFrom().support()) || !bounds.contains(passage.attemptedTo().support()))
             throw new IllegalArgumentException("local passage leaves world bounds");
-        for (var region : surveys.keySet()) {
-            if (!bounds.contains(new BlockPosition(region.x() * 16, 0, region.z() * 16))
-                    || !bounds.contains(new BlockPosition(region.x() * 16 + 15, 0, region.z() * 16 + 15)))
-                throw new IllegalArgumentException("terrain sample crosses world bounds");
-        }
+        for (var region : surveys.keySet()) Surveys.requireColumnWithin(region, bounds);
         var indexed = RegionalBlockMap.copyOf(cells);
         for (var region : indexed.regions()) {
             int x = region.x() << 4, z = region.z() << 4;
@@ -90,10 +86,22 @@ public record NavigationGeometryState(long revision, Map<BlockPosition, Navigati
         private Surveys with(Region region, SurveyedTerrain survey) {
             if (survey.tiles().size() != 1 || !survey.tiles().containsKey(region))
                 throw new IllegalArgumentException("runtime terrain sample must describe its exact column");
-            if (size() >= SurveyedTerrain.MAX_TILES && !containsKey(region))
-                throw new IllegalArgumentException("runtime terrain knowledge capacity exceeded");
+            // MAX_TILES bounds one survey payload, not the lifetime union of
+            // independently admitted columns in this world's spatial atlas.
             var next = index.with(Map.of(region, Optional.of(survey)));
             return next == index ? this : new Surveys(next);
+        }
+        public static long columnsWithin(io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
+            long firstX = -Math.floorDiv(-(long) bounds.minX(), 16);
+            long firstZ = -Math.floorDiv(-(long) bounds.minZ(), 16);
+            long endX = Math.floorDiv((long) bounds.maxXExclusive(), 16);
+            long endZ = Math.floorDiv((long) bounds.maxZExclusive(), 16);
+            return Math.multiplyExact(Math.max(0, endX - firstX), Math.max(0, endZ - firstZ));
+        }
+        public static void requireColumnWithin(Region region, io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds) {
+            long x = (long) region.x() * 16, z = (long) region.z() * 16;
+            if (x < bounds.minX() || z < bounds.minZ() || x + 16 > bounds.maxXExclusive() || z + 16 > bounds.maxZExclusive())
+                throw new IllegalArgumentException("terrain sample crosses world bounds");
         }
         @Override public SurveyedTerrain get(Object region) { return index.get(region); }
         @Override public boolean containsKey(Object region) { return index.containsKey(region); }

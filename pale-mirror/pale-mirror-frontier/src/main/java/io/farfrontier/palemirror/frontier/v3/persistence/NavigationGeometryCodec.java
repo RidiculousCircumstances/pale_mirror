@@ -23,7 +23,7 @@ public final class NavigationGeometryCodec {
         out.writeInt(geometry.surveys().size());
         for (var survey : geometry.surveys().values()) SurveyedTerrainCodec.write(out, survey);
     }
-    public static NavigationGeometryState readCheckpoint(DataInputStream in) throws IOException {
+    public static NavigationGeometryState readCheckpoint(DataInputStream in, WorldBounds bounds) throws IOException {
         long revision = in.readLong();
         // A decompressor only reports its buffered bytes. Build the overlay
         // from decoded entries without allocating against an unchecked count.
@@ -31,10 +31,14 @@ public final class NavigationGeometryCodec {
         var definitions = readDefinitions(in, NavigationGeometryState.MAX_DEFINITIONS);
         var passages = readPassages(in);
         int size = in.readInt();
-        if (size < 0 || size > io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.MAX_TILES)
+        if (size < 0 || size > NavigationGeometryState.Surveys.columnsWithin(bounds))
             throw new IllegalArgumentException("unbounded navigation survey checkpoint");
         var surveyed = NavigationGeometryState.empty();
-        for (int i = 0; i < size; i++) surveyed = surveyed.surveyed(SurveyedTerrainCodec.read(in, 1));
+        for (int i = 0; i < size; i++) {
+            var survey = SurveyedTerrainCodec.read(in, 1);
+            NavigationGeometryState.Surveys.requireColumnWithin(survey.tiles().keySet().iterator().next(), bounds);
+            surveyed = surveyed.surveyed(survey);
+        }
         if (surveyed.surveys().size() != size) throw new IllegalArgumentException("duplicate checkpoint survey column");
         return new NavigationGeometryState(revision, cells, definitions, surveyed.surveys(), passages);
     }

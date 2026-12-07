@@ -52,7 +52,7 @@ final class FrontierV3NavigationCheckpoint {
                     || input.readLong() != tick) return NavigationGeometryState.empty();
             // Read the same compressed image the writer can publish. The codec
             // decodes bounded entries directly, without a second uncompressed copy.
-            var image = NavigationGeometryCodec.readCheckpoint(input);
+            var image = NavigationGeometryCodec.readCheckpoint(input, bounds);
             if (input.read() != -1) throw new IllegalArgumentException("trailing navigation checkpoint data");
             image.requireWithin(bounds);
             return image;
