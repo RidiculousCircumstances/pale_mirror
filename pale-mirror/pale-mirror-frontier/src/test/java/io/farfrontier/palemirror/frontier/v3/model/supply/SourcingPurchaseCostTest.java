@@ -5,6 +5,18 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourcingPurchaseCostTest {
+    @Test void lookaheadUsesTheEarliestFundableAlternativeAndIncludesTheActualFreightTariff() {
+        var base = new io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow(96_000);
+        var market = new SourcingMarket(100, 0, Map.of(), List.of(
+                new SourcingMarket.Offer("near", "bread", 10, 2, 2, 120_000, 5, 5),
+                new SourcingMarket.Offer("far", "bread", 10, 2, 2, 400_000, 5, 5),
+                new SourcingMarket.Offer("unfunded", "ore", 10, 2, 2, 900_000, 100, 100)));
+        assertEquals(216_000, market.planningWindow(base).ticks());
+        assertEquals(base, SourcingMarket.none().planningWindow(base));
+        assertEquals(base, new SourcingMarket(0, 0, Map.of(), market.offers()).planningWindow(base));
+        assertEquals(1, market.allocate().preferPurchase("bread", 1, 120_000, Optional.empty()));
+        assertEquals(100, market.availableMoney(), "lookahead must not reserve or spend money");
+    }
     @Test void fixedTripIsPaidOncePerActualLotNotOncePerItemOrForAbsentSupply() {
         var market = new SourcingMarket(100, 0, Map.of(), List.of(
                 new SourcingMarket.Offer("warehouse-a", "ore", 10, 2, 2, 5, 6, 6),

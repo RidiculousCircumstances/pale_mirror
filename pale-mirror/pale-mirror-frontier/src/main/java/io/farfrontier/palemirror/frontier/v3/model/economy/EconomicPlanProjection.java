@@ -10,9 +10,14 @@ public final class EconomicPlanProjection {
     /** Values the scoped decision already made by the settlement's supply
      * planner. This preserves station-local stock, allocations and restart inputs. */
     public static SupplyPlanner.Plan describe(EconomicSnapshot facts, EconomicPlanningRules policy, SupplyPlanner.Assessment assessment) {
+        return describe(facts, policy, assessment, new io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow(
+                Math.multiplyExact(facts.dayTicks(), policy.horizonDays())));
+    }
+    public static SupplyPlanner.Plan describe(EconomicSnapshot facts, EconomicPlanningRules policy, SupplyPlanner.Assessment assessment,
+            io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow window) {
         var targets = new TreeMap<String, Long>();
         facts.stocks().forEach((item, stock) -> targets.put(item, Math.max(stock.target(), facts.reserves().get(item).quantity())));
-        long horizon = Math.max(Math.multiplyExact(facts.dayTicks(), policy.horizonDays()),
+        long horizon = Math.max(window.ticks(),
                 facts.reserves().values().stream().mapToLong(SupplyReservePlanner.Target::horizonTicks).max().orElseThrow());
         return describe(facts, policy, assessment, horizon, targets);
     }

@@ -211,7 +211,7 @@ final class FrontierV3OwnedProductionAllocation {
     private void publishForecast(Home home, FrontierV3SecurityOwners.EconomyHandle economy,
             FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result result, long tick) {
         var prior = economy.forecast(tick);
-        var next = ProductionForecast.read(input.tick(), input.window().ticks(), result);
+        var next = ProductionForecast.read(input.tick(), input.resultHorizon(result), result);
         if (!economy.forecast(next, tick)) return;
         home.forecasts++;
         if (!prior.map(ProductionForecast::food).orElse(IndependentFoodSupply.EMPTY).equals(next.food()))

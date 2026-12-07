@@ -84,8 +84,9 @@ public final class OwnedProductionDemand {
     }
     /** Immutable proposal definition, without the captured ledger, actors or world geometry. */
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
-            List<SupplyPlanner.Process> processes, Map<String, Long> costs) {
+            List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window) {
         public Definition {
+            Objects.requireNonNull(window);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
             processes = List.copyOf(processes); costs = Map.copyOf(costs);
         }
@@ -959,7 +960,7 @@ public final class OwnedProductionDemand {
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs)));
+                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window())));
     }
     private void addStationInputs(Map<String, Long> targets) {
         for (var station : input.stations()) station.supply().ifPresent(order -> {
@@ -1122,7 +1123,7 @@ public final class OwnedProductionDemand {
         stocks.keySet().forEach(item -> valuation.put(item, references.get(item)));
         var snapshot = new EconomicSnapshot(day, stocks, needs, List.of(HouseholdFoodDemand.bakingFlow(input.rules().production().require(BakeryRecipes.BREAD))), reserves, scoped.processes(), List.of(),
                 scoped.market(sourcing), valuation, List.of(), portfolioReceivables.orElseThrow());
-        return EconomicPlanProjection.describe(snapshot, rules.orElseThrow(), assessment);
+        return EconomicPlanProjection.describe(snapshot, rules.orElseThrow(), assessment, input.window());
     }
 
     private Map<String, Long> labour() { return labour(processes); }

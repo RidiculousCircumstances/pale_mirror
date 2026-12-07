@@ -18,6 +18,47 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void aLateFoodDeliveryCanSupplyFutureMealsWithoutClaimingToMeetTheUrgentDeadline() {
+        var input = input(0, 123);
+        long arrival = input.window().ticks() * 2;
+        var sourcing = new SourcingMarket(1000, 0, Map.of(), List.of(
+                new SourcingMarket.Offer("trade:long-food-trip", FoodCatalog.BREAD, 64, 1, 1, arrival, 0)));
+        var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var seller = BOOT.settlements().get(1).id();
+        var lane = new TradeMarketPricing.Offer(new SubjectId("trade:long-food-trip"), HOME, seller, seller,
+                FoodCatalog.BREAD, 64, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(new FixedScalar(0), 0), false,
+                arrival, input.tick(), input.tick() + 1000);
+        var market = new FrontierV3OwnedManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)), List.of(), input.tick(),
+                pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
+        var continuation = new ProductionPlanningContinuation();
+        var captured = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Input>();
+        Optional<OwnedProductionDemand.Result> completed = Optional.empty();
+        for (int slice = 0; slice < 1024 && completed.isEmpty(); slice++) completed = continuation.advance(() -> {
+            var adjusted = input.forMarket(sourcing);
+            if (captured.get() == null) captured.set(adjusted);
+            else assertSame(captured.get(), adjusted, "yielding must reuse the exact prepared input, not retain a new prefix every visit");
+            return market.calculate(input);
+        });
+        var result = completed.orElseThrow();
+        assertTrue(continuation.progress().visits() > 1, "exercise replay after an optimizer yield");
+        long horizon = input.resultHorizon(result);
+        assertEquals(arrival + input.window().ticks(), horizon);
+        assertFalse(result.sourcingSelections().isEmpty(), "the portfolio may fund later recurring meals");
+        var need = result.supply().require(FoodCatalog.BREAD);
+        assertTrue(need.urgentPurchase() > 0);
+        assertTrue(need.purchaseCapacityAt(arrival, horizon) > 0, "the old fixed horizon rejected the entire delivery");
+        assertEquals(need.purchase() - need.urgentPurchase(), need.purchaseCapacityAt(arrival, horizon),
+                "late replenishment does not feed the residents during the earlier shortage");
+        assertEquals(123, input.forMarket(sourcing).tick(), "a longer window must not reset the captured date");
+        assertEquals(input.forMarket(sourcing), input.forMarket(sourcing).forMarket(sourcing), "resumption must not keep adding another journey");
+
+        var execution = market.projectExecution(input, result).demand();
+        assertEquals(horizon, input.resultHorizon(execution), "current execution must retain the accepted capacity/consumption window");
+        var forecast = ProductionForecast.read(input.tick(), input.resultHorizon(execution), execution);
+        assertEquals(input.tick() + horizon, forecast.validUntilTick());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "a funded projection is not physical food");
+    }
     @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
         var initial = input(0, 0);
         assertEquals(initial.economicBasis(), at(initial, 1).economicBasis());

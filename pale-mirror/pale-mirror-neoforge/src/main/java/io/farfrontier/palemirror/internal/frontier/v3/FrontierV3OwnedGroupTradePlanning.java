@@ -346,7 +346,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             // cursor receives newer publications. Exact admission still checks
             // the current quote, stock, cash and participants before effects.
             if (purchaseContinuation == null) {
-                purchaseInput = new PurchaseAssessment(input.manufacturing(), market);
+                purchaseInput = new PurchaseAssessment(input.manufacturing().forMarket(market), market);
                 purchaseContinuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
                 purchaseResult = null;
             }

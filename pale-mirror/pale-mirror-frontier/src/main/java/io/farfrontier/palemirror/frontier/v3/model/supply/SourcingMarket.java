@@ -49,6 +49,20 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
             throw new IllegalArgumentException("invalid bounded sourcing market");
     }
     public static SourcingMarket none() { return new SourcingMarket(0, 0, Map.of(), List.of()); }
+    /** Preserve a full replenishment interval after the earliest fundable
+     * delivery for each required item. Alternatives are not stock or a shared
+     * budget grant; the portfolio still chooses quantities and spends once. */
+    public io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow planningWindow(
+            io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow base) {
+        var earliest = new HashMap<String, Long>();
+        for (var offer : offers) {
+            if (offer.transport().funded(0, new LotTransportCost.Cost(0, 0), offer.quantity(),
+                    offer.cashPerItem(), availableMoney).isPresent())
+                earliest.merge(offer.item(), offer.deliveryTicks(), Math::min);
+        }
+        long lead = earliest.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        return new io.farfrontier.palemirror.frontier.v3.model.SupplyPlanningWindow(Math.addExact(base.ticks(), lead));
+    }
     /** Dated physical projection of selected READY lines. Conditional intent
      * can share an item name, but never borrows a ready line's quantity or ETA. */
     public static Map<String, List<SupplyPlanner.Arrival>> readyArrivals(List<Selection> selections, Map<String, Long> quantities) {
