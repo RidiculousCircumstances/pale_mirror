@@ -45,5 +45,8 @@ public final class RegionalFactVersion {
         return this == other || other instanceof RegionalFactVersion version
                 && representative == version.representative;
     }
-    @Override public int hashCode() { return representative.hashCode(); }
+    // Reader equality is canonical identity. Structural hashes belong only to
+    // the interner: unequal immutable fact maps can have the same structural
+    // hash, and forwarding it here makes reader token maps quadratic.
+    @Override public int hashCode() { return System.identityHashCode(representative); }
 }
