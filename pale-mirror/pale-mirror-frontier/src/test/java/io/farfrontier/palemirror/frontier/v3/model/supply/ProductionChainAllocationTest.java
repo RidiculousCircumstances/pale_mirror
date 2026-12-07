@@ -5,6 +5,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anIncompleteRemainderKeepsOnlyTheDatedFoodAndItsMaterialCommitment() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
+        var stock = Map.of("bread", 0L, "grain", 6L);
+        var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
+        var due = List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0));
+        var total = List.of(new ProductionChainAllocation.Request("bread", 10, 100, Set.of("bake"), 0));
+        java.util.function.BiFunction<ProductionChainAllocation, List<ProductionChainAllocation.Request>, ProductionChainAllocation.JointSelection> expiredRemainder = (next, requests) -> {
+            if (requests.equals(due)) return next.allocateAll(requests);
+            throw new ProductionPlanningIncomplete("later search expired without a witness");
+        };
+        var selected = allocation.allocateWithDeadlines(total, due, expiredRemainder);
+        assertEquals(Map.of("bread", 2L), selected.quantities());
+        assertFalse(selected.coverageOptimal());
+        assertEquals(Map.of("grain", 6L), selected.next().plannedProcesses().getFirst().inputs());
+        assertEquals(0, selected.next().allocateNewOutput("bread", 1, 100, Set.of("bake")).quantity(),
+                "keeping the early output must not release the grain for another use");
+        var empty = new ProductionChainAllocation(List.of(bake), Map.of("bread", 0L, "grain", 0L), Map.of(), Map.of(), Map.of(), stock);
+        assertThrows(ProductionPlanningIncomplete.class, () -> empty.allocateWithDeadlines(total, due, expiredRemainder),
+                "without an early witness the failure must remain explicit");
+    }
     @Test void anExpiredInitialAttemptResumesTheSameModelBeforeRejectingExecutableProduction() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var stock = Map.of("bread", 0L, "grain", 1L);

@@ -13,6 +13,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentDemand;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentWearValuation;
@@ -321,7 +322,14 @@ final class FrontierV3OwnedManufacturing {
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
-            return withTimber.equals(needs) ? result : plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose);
+            if (withTimber.equals(needs)) return result;
+            try { return plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose); }
+            catch (ProductionPlanningIncomplete incomplete) {
+                // Additional tool demand refines the already feasible plan; a
+                // terminal search timeout cannot revoke that plan. Source wear
+                // and actual equipment still bound its original capacities.
+                return result.withPendingAssessment("EQUIPMENT_REFINEMENT");
+            }
         }
         long timberMissing(OwnedProductionDemand.Result result) {
             var rules = rules();

@@ -115,6 +115,10 @@ public final class ProductionChainAllocation {
      * horizon. Both passes share the same stock, labour, calendars and accepted
      * dated goals; the early quantity is subtracted, never counted twice. */
     public JointSelection allocateWithDeadlines(List<Request> total, List<Request> due) {
+        return allocateWithDeadlines(total, due, ProductionChainAllocation::allocateAll);
+    }
+    JointSelection allocateWithDeadlines(List<Request> total, List<Request> due,
+            java.util.function.BiFunction<ProductionChainAllocation, List<Request>, JointSelection> allocate) {
         var byItem = total.stream().collect(java.util.stream.Collectors.toMap(Request::item, value -> value));
         for (var request : due) {
             var target = byItem.get(request.item());
@@ -122,12 +126,20 @@ public final class ProductionChainAllocation {
                     || !target.allowed().containsAll(request.allowed()))
                 throw new IllegalArgumentException("near-term demand must be a dated subset of its total requirement");
         }
-        if (due.isEmpty()) return allocateAll(total);
-        var early = allocateAll(due);
+        if (due.isEmpty()) return allocate.apply(this, total);
+        var early = allocate.apply(this, due);
         var remaining = total.stream().map(request -> new Request(request.item(),
                 request.maximum() - early.quantities().getOrDefault(request.item(), 0L),
                 request.deadline(), request.allowed(), request.priority())).filter(request -> request.maximum() > 0).toList();
-        var later = early.next().allocateAll(remaining);
+        JointSelection later;
+        try { later = allocate.apply(early.next(), remaining); }
+        catch (ProductionPlanningIncomplete incomplete) {
+            // The second optimizer owns no witness of its own, but that must
+            // not erase the already feasible dated prefix. Its stock, work and
+            // calendars stay committed; nothing is granted to the remainder.
+            if (early.quantities().values().stream().noneMatch(quantity -> quantity > 0)) throw incomplete;
+            return new JointSelection(early.next(), early.quantities(), false);
+        }
         var covered = new TreeMap<>(later.quantities()); early.quantities().forEach((item, count) -> covered.merge(item, count, Math::addExact));
         return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal());
     }
