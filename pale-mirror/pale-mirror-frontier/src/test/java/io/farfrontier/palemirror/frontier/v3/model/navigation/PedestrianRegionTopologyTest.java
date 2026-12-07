@@ -7,6 +7,41 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianRegionTopologyTest {
+    @Test @SuppressWarnings("unchecked")
+    void aSmallComponentFindsItsUnknownNeighbourWithoutSpendingGrantsOnUnrelatedFloors() {
+        int count = 1024;
+        var points = new ArrayList<SurfaceAnchor>();
+        List<Integer>[] columns = (List<Integer>[]) new List<?>[PedestrianRegion.CELLS];
+        List<Integer>[] edges = (List<Integer>[]) new List<?>[count];
+        var components = new int[count];
+        for (int i = 0; i < columns.length; i++) columns[i] = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            var point = i < count - 2 ? SurfaceAnchor.at(8, 100 + i * 2, 8) : SurfaceAnchor.at(i - count + 3, 70, 1);
+            points.add(point); columns[point.z() * 16 + point.x()].add(i);
+            edges[i] = i < count - 2 ? List.of() : List.of(i == count - 2 ? count - 1 : count - 2);
+            components[i] = Math.min(i, count - 2);
+        }
+        var raw = new PedestrianRegion(new PedestrianRegion.Tile(0, 0), points, columns, edges, components, new int[count], false);
+        var builder = new PedestrianRegionTopology.Build(raw);
+        for (int i = 0; builder.result() == null && i < 2048; i++) builder.advance(17, () -> true);
+        var region = builder.result(); assertNotNull(region, "component indexing remains sliced with topology construction");
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return z == 1 && (x == 1 || x == 2) ? SurfaceAnchor.at(x, 70, z) : null; }
+            public boolean supportColumnKnown(int x, int z) { return x != 3 || z != 1; }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        for (boolean reverse : new boolean[]{false, true}) {
+            var cursor = new PedestrianRegionFrontiers().cursor(geometry, region, count - 2, reverse);
+            PedestrianRegionFrontiers.Result result = null; int work = 0;
+            for (int i = 0; result == null && i < 16; i++) {
+                var step = cursor.advance(8, () -> true); work += step.work(); result = step.result();
+            }
+            assertNotNull(result, "two member nodes must not spend a thousand work units scanning other components");
+            assertTrue(result.gaps().stream().anyMatch(gap -> gap.column() && gap.candidate().x() == 3 && gap.candidate().z() == 1));
+            assertTrue(work < 128);
+        }
+    }
     @Test void compiledTravelAndEconomicEstimateUseTheSameDetourWithoutReadingTerrainAgain() {
         var reads = new AtomicInteger(); var revision = PedestrianGeometryRevision.initial();
         var geometry = new PedestrianRouteGeometry() {

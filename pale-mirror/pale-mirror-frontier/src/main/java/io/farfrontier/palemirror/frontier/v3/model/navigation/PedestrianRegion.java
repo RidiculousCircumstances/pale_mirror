@@ -30,6 +30,11 @@ final class PedestrianRegion {
         int index(SurfaceAnchor surface);
         int component(int index);
         int componentCount();
+        /** Next scan candidate, or -1. Compiled indices can skip nonmembers;
+         * raw graphs leave each membership check charged to the caller's grant. */
+        default int nextComponentCandidate(int previous, int component) {
+            return previous + 1 < size() ? previous + 1 : -1;
+        }
         List<Integer> outgoing(int index);
         default List<Integer> incoming(int index) { return null; }
         default List<Transition> transitions(int component) { return null; }
@@ -103,6 +108,7 @@ final class PedestrianRegion {
     int size() { return topology.size(); }
     int componentAt(int index) { return topology.component(index); }
     int componentCount() { return topology.componentCount(); }
+    int nextComponentCandidate(int previous, int component) { return topology.nextComponentCandidate(previous, component); }
     boolean certifiedPlane() { return topology instanceof Plane; }
     boolean compiled() { return topology instanceof Plane || topology instanceof PedestrianRegionTopology || topology instanceof PedestrianDepartureTopology; }
     static PedestrianRegion departure(PedestrianRegion source, PedestrianDepartureTopology topology, int[] penalties,

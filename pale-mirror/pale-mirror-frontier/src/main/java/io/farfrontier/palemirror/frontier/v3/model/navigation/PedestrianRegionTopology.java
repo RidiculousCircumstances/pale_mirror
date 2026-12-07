@@ -12,16 +12,18 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     private final int[] heights, boundaryMasks;
     private final short[] components, columnOffsets, columnIndices, edgeOffsets, edges, incomingOffsets, incoming;
     private final int[][] transitions, incomingTransitions;
+    private final short[] componentHeads, componentNext;
     private PedestrianRegionTopology(Build source) {
         tile = source.source.tile; cells = source.cells; heights = source.heights;
         components = source.transitions.length <= 1 ? new short[0] : source.components;
+        componentHeads = source.componentHeads; componentNext = source.componentNext;
         columnOffsets = source.columnOffsets; columnIndices = source.columnIndices; edgeOffsets = source.edgeOffsets;
         edges = source.edges; incomingOffsets = source.incomingOffsets; incoming = source.incoming;
         transitions = source.transitions; incomingTransitions = source.incomingTransitions; boundaryMasks = source.boundaryMasks;
     }
     long retainedBytes() {
         long bytes = cells.length + 4L * (heights.length + boundaryMasks.length) + 2L * (components.length + columnOffsets.length
-                + columnIndices.length + edgeOffsets.length + edges.length + incomingOffsets.length + incoming.length)
+                + columnIndices.length + edgeOffsets.length + edges.length + incomingOffsets.length + incoming.length + componentHeads.length + componentNext.length)
                 + 16L * transitions.length;
         for (var links : transitions) if (links != null) bytes += 16L + 4L * links.length;
         bytes += 16L * incomingTransitions.length;
@@ -47,6 +49,10 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
     private static int unsigned(short value) { return Short.toUnsignedInt(value); }
     public int component(int index) { return components.length == 0 ? 0 : unsigned(components[index]); }
     public int componentCount() { return transitions.length; }
+    public int nextComponentCandidate(int previous, int component) {
+        if (componentHeads.length == 0) return previous + 1 < size() && component == 0 ? previous + 1 : -1;
+        return unsigned(previous < 0 ? componentHeads[component] : componentNext[previous]) - 1;
+    }
     public int boundaryMask(int component) { return boundaryMasks[component]; }
     private static List<Integer> slice(short[] values, short[] offsets, int index) {
         int begin = unsigned(offsets[index]), end = unsigned(offsets[index + 1]);
@@ -90,6 +96,7 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
         private final byte[] cells;
         private final int[] heights, incomingCounts, boundaryMasks;
         private final short[] components, columnOffsets, columnIndices, edgeOffsets, incomingOffsets;
+        private final short[] componentHeads, componentNext, componentTails;
         private final ArrayList<Integer> links = new ArrayList<>();
         private final List<Integer>[] componentLinks, componentIncomingLinks;
         private final int[][] transitions, incomingTransitions;
@@ -106,6 +113,9 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
             componentLinks = (List<Integer>[]) new List<?>[source.componentCount()]; transitions = new int[componentLinks.length][];
             componentIncomingLinks = (List<Integer>[]) new List<?>[componentLinks.length]; incomingTransitions = new int[componentLinks.length][];
             boundaryMasks = new int[componentLinks.length];
+            componentHeads = new short[componentLinks.length > 1 ? componentLinks.length : 0];
+            componentNext = new short[componentHeads.length == 0 ? 0 : count];
+            componentTails = new short[componentHeads.length];
         }
         int advance(int budget, BooleanSupplier mayContinue) {
             int work = 0;
@@ -117,7 +127,15 @@ final class PedestrianRegionTopology implements PedestrianRegion.Topology {
                     cells[cursor] = (byte) ((point.z() - source.tile.z() * PedestrianRegion.SIDE) * PedestrianRegion.SIDE
                             + point.x() - source.tile.x() * PedestrianRegion.SIDE);
                     heights[cursor] = point.y(); components[cursor] = (short) source.component(point);
-                    boundaryMasks[unsigned(components[cursor])] |= PedestrianRegion.boundaryMask(source.tile, point); cursor++;
+                    int component = unsigned(components[cursor]);
+                    boundaryMasks[component] |= PedestrianRegion.boundaryMask(source.tile, point);
+                    if (componentHeads.length != 0) {
+                        int previous = unsigned(componentTails[component]) - 1;
+                        if (previous < 0) componentHeads[component] = (short) (cursor + 1);
+                        else componentNext[previous] = (short) (cursor + 1);
+                        componentTails[component] = (short) (cursor + 1);
+                    }
+                    cursor++;
                 } else if (phase == 1) {
                     if (cursor == cells.length) { edgeOffsets[cursor] = (short) links.size(); phase = 2; continue; }
                     if (edge == 0) edgeOffsets[cursor] = (short) links.size();

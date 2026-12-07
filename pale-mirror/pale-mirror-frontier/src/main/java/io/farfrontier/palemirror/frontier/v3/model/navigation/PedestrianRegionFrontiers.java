@@ -129,7 +129,7 @@ final class PedestrianRegionFrontiers {
         private final boolean reverse;
         private final Map<Long, List<SurfaceAnchor>> columns = new HashMap<>();
         private final LinkedHashSet<Gap> gaps = new LinkedHashSet<>();
-        private int node, direction, level, end;
+        private int node = -1, direction, level, end;
         private boolean checkedPlane;
         private SurfaceAnchor reached;
         private List<SurfaceAnchor> candidates;
@@ -154,12 +154,14 @@ final class PedestrianRegionFrontiers {
                         if (plane.isPresent() && plane.getAsInt() == region.surface(0).y()) { result = new Result(List.of()); continue; }
                     }
                 }
-                if (gaps.size() == MAX_GAPS || node == region.size()) { result = new Result(List.copyOf(gaps)); continue; }
+                if (gaps.size() == MAX_GAPS) { result = new Result(List.copyOf(gaps)); continue; }
                 if (reached == null) {
-                    if (region.componentAt(node) != component) { node++; continue; }
+                    node = region.nextComponentCandidate(node, component);
+                    if (node < 0) { result = new Result(List.copyOf(gaps)); continue; }
+                    if (region.componentAt(node) != component) continue;
                     reached = region.surface(node); direction = 0; candidates = null;
                 }
-                if (direction == 4) { node++; reached = null; continue; }
+                if (direction == 4) { reached = null; continue; }
                 int x = reached.x() + (direction == 0 ? 1 : direction == 2 ? -1 : 0);
                 int z = reached.z() + (direction == 1 ? 1 : direction == 3 ? -1 : 0);
                 if (!geometry.bounds().contains(new BlockPosition(x, reached.y(), z))) { direction++; candidates = null; continue; }
