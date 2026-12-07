@@ -9,6 +9,42 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(30)
 class PedestrianSectorConnectivityTest {
+    @Test void aCapacityStoppedReverseFieldCannotVetoACheaperUnknownConnection() throws Exception {
+        var revision = PedestrianGeometryRevision.initial(); var cache = new PedestrianRegionCache();
+        java.util.function.BiFunction<PedestrianGeometryRevision, Boolean, PedestrianRouteGeometry> terrain = (image, known) -> new PedestrianRouteGeometry() {
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(image); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 256, 2048); }
+            public boolean supportColumnKnown(int x, int z) { return known || x / 16 != 4; }
+            public SurfaceAnchor supportAt(int x, int z) {
+                if (z >= 256) throw new AssertionError("a cheaper nearby unknown connection must precede distant terrain");
+                return supportColumnKnown(x, z) ? SurfaceAnchor.at(x, 63, z) : null;
+            }
+            public boolean blocked(SurfaceAnchor at) { return at.x() == 32 && at.z() < 96; }
+            public OptionalInt uniformSupport(WorldBounds area) {
+                if (area.minZ() >= 256) throw new AssertionError("search flooded a costlier known area behind its knowledge gap");
+                return (!known && area.minX() < 80 && area.maxXExclusive() > 64)
+                        || (area.minX() <= 32 && area.maxXExclusive() > 32 && area.minZ() < 96)
+                        ? OptionalInt.empty() : OptionalInt.of(63);
+            }
+        };
+        var before = terrain.apply(revision, false); var from = SurfaceAnchor.at(1, 63, 1); var goal = SurfaceAnchor.at(200, 63, 1);
+        var tail = image(before, cache, 3, 0);
+        var root = new PedestrianSectorSearch.Vertex(tail.key, tail.area(new PedestrianItineraryCache.Node(PedestrianRegion.Tile.at(goal), 0)));
+        var field = cache.sectors.goals.acquire(before, Map.of(root, List.of(goal)), Map.of(tail.key.sector(), tail));
+        // Exercise exhaustion of the real shared field's retention budget;
+        // its unexpanded root keeps a bound below the known detour's gap.
+        field.capacityLimited = true;
+        var search = new PedestrianSectorSearch(before, from, List.of(goal), cache);
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, finish(search).status());
+        assertTrue(search.queued() > 0, "the cheaper gap is reported before exhausting the unrelated known component");
+        assertTrue(field.lowerBound() < ((Number) search.inspectConnectivity().get("bestUnknownCost")).longValue(),
+                "the fixture must expose a frozen reverse bound below the actual reachable gap");
+        var changes = new HashSet<PedestrianGeometryRevision.Region>();
+        for (int z = 0; z < 128; z++) changes.add(new PedestrianGeometryRevision.Region(4, z));
+        var current = terrain.apply(revision.changed(changes), true);
+        assertEquals(PedestrianRouteResult.Status.FOUND, finish(search.refresh(current)).status());
+        validate(current, from, goal, cache);
+    }
     private static PedestrianRouteGeometry floor(PedestrianGeometryRevision revision, boolean wall) {
         return new PedestrianRouteGeometry() {
             public Optional<PedestrianGeometryRevision> regionalRevision() {return Optional.of(revision);}

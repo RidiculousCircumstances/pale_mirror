@@ -256,7 +256,12 @@ final class PedestrianSectorSearch {
                 if(left.isEmpty()) {if(targetsFinished<targets.size())prepareTurn=true;else exhausted(false);continue;}
                 if(shared.complete()) {if(targetsFinished<targets.size())prepareTurn=true;else exhausted(true);continue;}
                 var unknown=bestUnknown();
-                if(targetsFinished==targets.size()&&unknown.isPresent()&&unknown.orElseThrow().cost()<Math.min(left.peek().estimate(),shared.lowerBound())) {await(unknown.orElseThrow());continue;}
+                // A capacity-stopped reverse field cannot advance its lower
+                // bound. Keeping that frozen value in this comparison would
+                // veto a reachable knowledge gap while the forward search
+                // floods more expensive known areas indefinitely.
+                long activeBound=shared.capacityLimited?left.peek().estimate():Math.min(left.peek().estimate(),shared.lowerBound());
+                if(targetsFinished==targets.size()&&unknown.isPresent()&&unknown.orElseThrow().cost()<activeBound) {await(unknown.orElseThrow());continue;}
                 if(!shared.capacityLimited && shared.lowerBound()<=left.peek().estimate()) {
                     spent+=shared.advance(budget-spent,mayContinue,this::image);
                     if(result!=null)break;
