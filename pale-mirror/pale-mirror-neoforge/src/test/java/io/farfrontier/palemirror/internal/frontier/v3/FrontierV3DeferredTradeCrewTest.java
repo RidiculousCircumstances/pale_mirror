@@ -48,13 +48,18 @@ class FrontierV3DeferredTradeCrewTest {
                         Optional.empty(), Optional.empty(), false), old.nutrition());
         assertFalse(f.quote(ProcurementSelection.Departure.DEFERRED).current(f.input(List.of(replacement), f.homeStock), 0));
     }
-    @Test void aReadyPhysicalQuoteDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
-        for (boolean expensive : new boolean[]{false, true}) {
+    @Test void physicalPriceAdviceDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
+        for (int scenario = 0; scenario < 3; scenario++) {
+            boolean expensive = scenario > 0, hungry = scenario == 2;
             var f = new Fixture();
-            var initial = f.input(List.of(f.original), f.homeStock);
+            var stock = hungry ? new ResourceStockGenesis(f.town.id(), FungibleResourceLedger.empty(),
+                    f.homeSeed.sources(), f.homeSeed.mobile(), f.homeSeed.personal()).initial(f.boot.worldId()) : f.homeStock;
+            var worker = hungry ? new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
+                    Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0))) : f.original;
+            var initial = f.input(List.of(worker), stock);
             var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(f.boot.worldId(),
                     CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, f.town.id()), ResidentWorkPermissions.none());
-            var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), f.homeStock,
+            var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), stock,
                     List.of(), List.of(), null, List.of(), List.of(), null, economy, null,
                     Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
             var finance = new FinanceOwnerState(new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.FINANCE,
@@ -62,7 +67,7 @@ class FrontierV3DeferredTradeCrewTest {
             var price = expensive ? finance.ledger().availableToReserve(f.town.id()).plus(FixedScalar.whole(1)) : f.ask.limit();
             var seller = f.seller.quoted(f.seller.participant(), List.of(new GoodsParticipantPolicy.Intent(
                     "minecraft:wheat", GoodsTradeOrder.Side.SELL, 20, price)), 1000);
-            var input = new FrontierV3OwnedGroupTradePlanning.Input(f.geometry, f.buyer, f.homeStock, f.stores,
+            var input = new FrontierV3OwnedGroupTradePlanning.Input(f.geometry, f.buyer, stock, f.stores,
                     finance, manufacturing, List.of(new FrontierV3OwnedTrade.Seller(seller, f.sellerStock, f.sources, Map.of(), List.of())),
                     0, initial.homes(), 0, List.of());
             var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {});
@@ -79,11 +84,12 @@ class FrontierV3DeferredTradeCrewTest {
             var job = (Optional<?>) prepare.invoke(task, choice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
             var advice = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
             assertNotNull(advice);
-            assertEquals(ProcurementSelection.Departure.READY, advice.offer().departure());
+            assertEquals(hungry ? ProcurementSelection.Departure.DEFERRED : ProcurementSelection.Departure.READY, advice.offer().departure());
+            assertTrue(advice.offer().preparation().isEmpty(), "unfunded advice cannot authorize spending on rations");
             assertEquals(20, advice.offer().quantity());
             assertTrue(advice.current(input, 0));
             assertTrue(job.isEmpty(), "a physical quote cannot choose its own purchase or reserve money");
-            assertEquals(expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
+            assertEquals(hungry ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
             assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
             assertEquals(0L, field(task, "purchaseCompletions"));
         }

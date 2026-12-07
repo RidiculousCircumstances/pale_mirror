@@ -1042,8 +1042,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             // Only prospective output or preparing provisions needs the dated
             // counterfactual before publication. Actual dispatch below still
             // requires the owner's accepted purchase and exact selected offer.
+            int preparationLot = market.affordableQuantity(quantity, availableCash);
             boolean qualifyingPreparation = forecast.foodToLoad() > 0
-                    && (!provisioned || consumption(choice.home()).isPresent());
+                    && (!provisioned || consumption(choice.home()).isPresent())
+                    && preparationLot > 0 && market.invoice(preparationLot) / preparationLot <= choice.bid().limit().raw();
             if (choice.prospective() || qualifyingPreparation) {
                 var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
                 calculated = assessPurchase(new SourcingMarket(availableCash,
