@@ -24,6 +24,16 @@ final class PedestrianSectorSearch {
     private final Map<PedestrianSectorCache.Sector,PedestrianSectorCache.Image> images=new LinkedHashMap<>();
     private final Set<PedestrianRegion.Tile> preparedTiles=new HashSet<>();
     private long retainedBytes;
+    private Iterator<PedestrianSectorCache.Image> seedImages;
+    private long seedBytes;
+    /** Restart only upper connectivity. Validate/transfer each retained image
+     * inside ordinary worker grants; never reuse old component/goal labels. */
+    PedestrianSectorSearch refresh(PedestrianRouteGeometry current) {
+        dependencies.clear();
+        var resumed = new PedestrianSectorSearch(current, start, targets, regions, dependencies);
+        resumed.seedImages = images.values().iterator(); resumed.seedBytes = retainedBytes;
+        return resumed;
+    }
     private final Map<PedestrianRegion.Tile,Object> dependencies;
     private final Map<Vertex,Integer> forward=new HashMap<>();
     private Map<Vertex,Integer> reverse=new HashMap<>();
@@ -65,7 +75,7 @@ final class PedestrianSectorSearch {
     int sectors() {return images.size();}
     int preparedRegions() {return preparedTiles.size();} int expanded() {return expanded;}
     Result result() {return result;}
-    long retainedBytes() {return retainedBytes;}
+    long retainedBytes() {return retainedBytes + seedBytes;}
     long work() {return work;}
     void notePreparedRegions(Collection<PedestrianRegion.Tile> tiles) {preparedTiles.addAll(tiles);}
     int areas() {return forward.size()+reverse.size();}
@@ -154,6 +164,14 @@ final class PedestrianSectorSearch {
         PedestrianSectorGoals.Entry locked=null;
         try {
         while(spent<budget && result==null && mayContinue.getAsBoolean()) {
+            if(seedImages!=null) {
+                spent++;
+                if(seedImages.hasNext()) {
+                    var image=seedImages.next();seedImages.remove();seedBytes-=image.weight();
+                    if(PedestrianSectorCache.matches(image.key,geometry))retain(image);
+                } else {seedImages=null;seedBytes=0;}
+                continue;
+            }
             if(shared!=null && locked==null) {
                 if(!shared.lease.tryAcquire())throw shared.lease.pending();
                 locked=shared;

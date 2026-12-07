@@ -34,6 +34,84 @@ class PedestrianSectorConnectivityTest {
         assertEquals(from,result.route().getFirst());assertEquals(to,result.route().getLast());
         for(int n=1;n<result.route().size();n++)assertTrue(geometry.canTraverse(result.route().get(n-1),result.route().get(n)));
     }
+    @Test void observingAGapReusesHeldUnchangedImagesEvenAfterTheSharedCacheWasEvicted() throws Exception {
+        refreshGap(false);
+    }
+    @Test void observingAGapAndClosingAKnownPassageCannotReuseItsOldSectorWitness() throws Exception {
+        refreshGap(true);
+    }
+    @Test void anUpperKnowledgeWaitResumesItsActualTaskWithoutReplayingTheLocalProbe() {
+        var revision = PedestrianGeometryRevision.initial(); var before = gap(revision, false, false);
+        var cache = new PedestrianRegionCache();
+        image(before, cache, 0, 0); image(before, cache, 3, 0);
+        var from = SurfaceAnchor.at(1, 63, 1);
+        var targets = List.of(SurfaceAnchor.at(200, 63, 1), SurfaceAnchor.at(200, 63, 2));
+        var task = new PedestrianSearchTask(PedestrianRouteRequest.toAny(before, from, targets, PedestrianRouteExtent.ESTIMATE),
+                request -> new HierarchicalPedestrianSearch(request, cache, new PedestrianCorridorCache(), new PedestrianItineraryCache()));
+        try {
+            PedestrianRouteResult result = null;
+            for (int turn = 0; turn < 10000; turn++) {
+                result = task.advance(1024, () -> true).result();
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
+            assertTrue(result.reason().startsWith("SECTOR_"), "fixture must reach the actual upper-stage wait");
+            long retainedWork = task.progress().workSinceReset();
+            var changed = new HashSet<PedestrianGeometryRevision.Region>();
+            for (int z = 0; z < 8; z++) changed.add(new PedestrianGeometryRevision.Region(4, z));
+            var current = gap(revision.changed(changed), true, false);
+            cache.sectors.clear();
+            assertTrue(task.rebase(PedestrianRouteRequest.toAny(current, from, targets, PedestrianRouteExtent.ESTIMATE)));
+            for (int turn = 0; turn < 10000; turn++) {
+                result = task.advance(1024, () -> true).result();
+                assertTrue(task.progress().workSinceReset() >= retainedWork);
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED, result.status(), result.reason());
+            assertEquals(0, task.restarts());
+            assertTrue(targets.contains(result.estimate().orElseThrow().destination()));
+            assertTrue(task.dependencies().matches(current));
+        } finally { task.cancel(); }
+    }
+
+    private static PedestrianRouteGeometry gap(PedestrianGeometryRevision revision, boolean known, boolean wall) {
+        return new PedestrianRouteGeometry() {
+            public Object version() { return revision; }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 256, 128); }
+            public boolean supportColumnKnown(int x, int z) { return known || x / 16 != 4; }
+            public SurfaceAnchor supportAt(int x, int z) { return supportColumnKnown(x, z) ? SurfaceAnchor.at(x, 63, z) : null; }
+            public boolean blocked(SurfaceAnchor at) { return wall && at.x() == 32; }
+            public OptionalInt uniformSupport(WorldBounds area) {
+                return (!known && area.minX() < 80 && area.maxXExclusive() > 64)
+                        || (wall && area.minX() <= 32 && area.maxXExclusive() > 32) ? OptionalInt.empty() : OptionalInt.of(63);
+            }
+        };
+    }
+    private void refreshGap(boolean wall) throws Exception {
+        var revision = PedestrianGeometryRevision.initial(); var before = gap(revision, false, false);
+        var cache = new PedestrianRegionCache();
+        var from = SurfaceAnchor.at(1, 63, 1); var to = SurfaceAnchor.at(200, 63, 1);
+        var search = new PedestrianSectorSearch(before, from, List.of(to, SurfaceAnchor.at(200, 63, 2)), cache);
+        assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, finish(search).status());
+        var changed = new HashSet<PedestrianGeometryRevision.Region>();
+        for (int z = 0; z < 8; z++) {
+            changed.add(new PedestrianGeometryRevision.Region(4, z));
+            if (wall) changed.add(new PedestrianGeometryRevision.Region(2, z));
+        }
+        var current = gap(revision.changed(changed), true, wall);
+        // Active search ownership, rather than cache residency, must retain
+        // valid compiled images. Changed images still require recompilation.
+        cache.sectors.clear();
+        var resumed = search.refresh(current); var result = finish(resumed);
+        assertEquals(wall ? PedestrianRouteResult.Status.NO_PATH : PedestrianRouteResult.Status.FOUND, result.status());
+        assertTrue(cache.sectors.diagnostic().get("sectorBuilds") < resumed.sectors(),
+                "unchanged held images must survive without rebuilding after eviction");
+        assertTrue(resumed.dependencies().entrySet().stream().allMatch(e ->
+                e.getValue().equals(current.regionalRevision().orElseThrow().at(e.getKey().x(), e.getKey().z()))));
+        if (!wall) validate(current, from, result.target(), cache);
+    }
+
     @Test void refocusingTheSharedGoalFieldCannotOverrunATinyGrant() {
         var geometry=floor(PedestrianGeometryRevision.initial(),false);var cache=new PedestrianRegionCache();
         // The boundary under test is focusing an acquired field, with its

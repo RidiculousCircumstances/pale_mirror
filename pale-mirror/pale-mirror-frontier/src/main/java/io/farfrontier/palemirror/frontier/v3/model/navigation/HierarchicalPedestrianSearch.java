@@ -129,6 +129,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private java.util.Optional<PedestrianItineraryCache.Prepared> preparedItinerary = java.util.Optional.empty();
     private Map<PedestrianRegion.Tile, Object> terminalProof, itineraryProof;
     private PedestrianKnowledgeRefresh knowledgeRefresh;
+    private PedestrianRouteGeometry sectorRefresh;
+    private int sectorRefreshes;
     private Iterator<Edge> knowledgeEdges;
     private Iterator<Uncertain> knowledgeGaps;
     private Iterator<Node> knowledgeNodes;
@@ -255,7 +257,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         }
         if (sectorSearch != null) return Map.of("state", "CAPTURED", "phase", progress().phase(),
                 "start", start, "targets", targets.stream().limit(32).toList(), "work", work,
-                "calculationIdentity", System.identityHashCode(this), "sector", sectorSearch.inspectConnectivity());
+                "calculationIdentity", System.identityHashCode(this), "sectorRefreshes", sectorRefreshes, "sector", sectorSearch.inspectConnectivity());
         var image = new LinkedHashMap<>(PedestrianSearchInspection.capture(geometry, start, targets, regions, distance, reverseDistance,
                 destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
                 expanding == null ? null : expanding.node(), regionCache, work));
@@ -391,7 +393,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
 
     /** Rebase only untouched surveyed dependencies. Future expansion consumes the new immutable view. */
     public synchronized boolean rebase(PedestrianRouteGeometry current) {
-        if (knowledgeRefresh != null) return false;
+        if (knowledgeRefresh != null || sectorRefresh != null) return false;
         if (!compatible(current)) return false;
         geometry = current;
         if (placeConnections != null) placeConnections.rebase(((PedestrianPlaceGeometry) current).source());
@@ -409,7 +411,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return knowledgeRestart || exactPlaceFallback != null && exactPlaceFallback.restartRequired();
     }
     @Override public synchronized boolean resumeKnowledge(PedestrianRouteGeometry current) {
-        if (knowledgeRefresh != null || knowledgeRestart) return false;
+        if (knowledgeRefresh != null || sectorRefresh != null || knowledgeRestart) return false;
         var before = geometry.regionalRevision(); var after = current.regionalRevision();
         if (!geometry.bounds().equals(current.bounds()) || before.isEmpty() || after.isEmpty()
                 || !before.orElseThrow().scope().equals(after.orElseThrow().scope())
@@ -418,6 +420,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         if (exactPlaceFallback != null) {
             if (!(current instanceof PedestrianPlaceGeometry places) || !exactPlaceFallback.resumeKnowledge(places.source())) return false;
             geometry = current; terminal = null; preparedRead = null; preparedDependencies = null; terminalProof = null;
+            return true;
+        }
+        if (sectorSearch != null && itinerary == null && rewind == null && suffixCursor == null
+                && (terminal == null || terminal.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY)) {
+            sectorRefresh = current; terminal = null; preparedRead = null; preparedDependencies = null; terminalProof = null;
             return true;
         }
         if (!initialized || sectorSearch != null || itinerary != null || rewind != null || suffixCursor != null || !missingTargets.isEmpty()
@@ -565,6 +572,22 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianRouteResult advanceAvailable(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         currentHeavyPermit = allowHeavy;
+        if (sectorRefresh != null) {
+            // All scratch disposal and image validation belongs to this worker.
+            // Preserve the compiled upper images, not obsolete rooted witnesses.
+            sectorSearch = sectorSearch.refresh(sectorRefresh); geometry = sectorRefresh; sectorRefresh = null; sectorRefreshes++;
+            regions.clear(); dependencies.clear(); forwardFacts.clear(); reverseFacts.clear();
+            distance.clear(); previous.clear(); reverseDistance.clear(); next.clear(); queue.clear(); reverseQueue.clear();
+            regionalTargets.clear(); missingTargets.clear(); nextTarget = 0;
+            expanding = null; expansionExits.clear(); publishingExits = null; expansionLinks = null; expansionKnowledge = null; expansionGaps = null;
+            bestMeeting = null; bestCost = Long.MAX_VALUE; reverseSeeds = null; destination = null;
+            initialized = reverseStarted = sectorWitnessReady = false;
+            forwardUnknown = reverseUnknown = unknown = false; uncertainty.clear(); missingGeometry = Set.of(); frontierSuggestion = Optional.empty();
+            target = multipleTargets() ? null : targets.getFirst();
+            retainedSurfaces = 0; retentionBeforeSectors = 0; retainedTopologyBytes = sectorSearch.retainedBytes();
+            work++;
+            if (--budget == 0 || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "SECTOR_KNOWLEDGE_REFRESH");
+        }
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (knowledgeRefresh != null) {
             long refreshLimit = work + budget;
