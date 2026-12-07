@@ -257,6 +257,11 @@ final class FrontierV3ResidentNavigation {
     static synchronized Map<String, Object> queueDiagnostic() {
         return planner == null ? Map.of("ready", false) : FrontierV3NavigationQueueDiagnostic.snapshot(planner.queueSnapshot(), waits);
     }
+    static synchronized Map<String, Object> queueDiagnostic(io.farfrontier.palemirror.frontier.v3.api.SubjectId home) {
+        return planner == null ? Map.of("ready", false) : FrontierV3NavigationQueueDiagnostic.snapshot(
+                planner.queueSnapshot(home, demand -> waits.pendingConsumers(demand).stream()
+                        .anyMatch(consumer -> consumer.owner().subject().equals(home))), waits);
+    }
 
     /** Bounded read-only queue evidence; no query, preparation or wake. */
     static synchronized Map<String, Object> diagnostic() {

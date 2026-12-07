@@ -50,8 +50,11 @@ final class FrontierV3ServerDiagnostic {
             result = head + ",\"status\":\"ok\",\"mapDimension\":\"" + level.dimension().location() + "\",\"players\":" + players + ",\"truncated\":" + (online.size() > 32) + "}";
         } else if (view.equals("planning")) {
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation\",\"planning\":" + JSON.toJson(FrontierV3ResidentNavigation.diagnostic()) + "}";
-        } else if (view.equals("planning_queue")) {
-            var queue = JSON.toJsonTree(FrontierV3ResidentNavigation.queueDiagnostic()).getAsJsonObject();
+        } else if (view.equals("planning_queue") || view.equals("planning_search")) {
+            var queue = JSON.toJsonTree(view.equals("planning_search")
+                    ? FrontierV3ResidentNavigation.queueDiagnostic(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id))
+                    : FrontierV3ResidentNavigation.queueDiagnostic()).getAsJsonObject();
+            if (view.equals("planning_search")) queue.addProperty("inspectionOwner", id);
             result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":" + queue + "}";
             if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES) {
                 // Optional graph detail must never suppress the ordinary queue counters.

@@ -1107,7 +1107,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                                 long targetSetQueries, long targetSetPoints, long targetSetFound, Map<String,Object> connectivity) { }
     private java.lang.ref.WeakReference<PedestrianSearchTask> inspectionTask = new java.lang.ref.WeakReference<>(null);
     private Map<String,Object> lastInspection = Map.of();
-    private Map<String,Object> inspectRetainedSearch() {
+    private Object inspectionScope;
+    private Map<String,Object> inspectRetainedSearch(Object scope, java.util.function.Predicate<PedestrianDemandKey> selected) {
+        if (!java.util.Objects.equals(inspectionScope, scope)) {
+            inspectionScope = scope; inspectionTask.clear(); lastInspection = Map.of();
+        }
         var current = inspectionTask.get();
         if (current != null) {
             var image = current.takeInspection();
@@ -1118,7 +1122,8 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             } else if (!pending.containsValue(current) && !suspended.containsValue(current)) current = null;
         }
         if (current == null) {
-            current = java.util.stream.Stream.concat(pending.values().stream(), suspended.values().stream())
+            current = java.util.stream.Stream.concat(pending.entrySet().stream(), suspended.entrySet().stream())
+                    .filter(entry -> selected.test(PedestrianDemandKey.of(entry.getKey()))).map(java.util.Map.Entry::getValue)
                     .max(java.util.Comparator.comparingInt(task -> task.progress().regions())).orElse(null);
             inspectionTask = new java.lang.ref.WeakReference<>(current);
             if (current != null) current.requestInspection();
@@ -1128,14 +1133,15 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
 
     /** Operator-only request for one bounded worker image. Never locks a search,
      * runs geometry or starts/wakes a calculation on the reader's thread. */
-    public synchronized QueueSnapshot queueSnapshot() {
+    public synchronized QueueSnapshot queueSnapshot() { return queueSnapshot(null, ignored -> true); }
+    public synchronized QueueSnapshot queueSnapshot(Object inspectionScope, java.util.function.Predicate<PedestrianDemandKey> selected) {
         var entries = new java.util.ArrayList<QueueEntry>(pending.size() + deferred.size());
         pending.forEach((request, task) -> entries.add(new QueueEntry(PedestrianDemandKey.of(request), fairness.lane(request).name(),
                 awaitingPublication.containsKey(task) ? QueueStage.PUBLICATION : QueueStage.ACTIVE)));
         deferred.keySet().forEach(request -> entries.add(new QueueEntry(PedestrianDemandKey.of(request), fairness.lane(request).name(),
                 suspended.containsKey(request) ? QueueStage.SUSPENDED : QueueStage.FIRST_ADMISSION)));
         return new QueueSnapshot(java.util.List.copyOf(entries), newDemandQueries, repeatedDemandQueries,
-                targetSetQueries, targetSetPoints, targetSetFound, inspectRetainedSearch());
+                targetSetQueries, targetSetPoints, targetSetFound, inspectRetainedSearch(inspectionScope, selected));
     }
 
     private static SurfaceAnchor diagnosticTarget(PedestrianRouteRequest request, PedestrianRouteResult result) {

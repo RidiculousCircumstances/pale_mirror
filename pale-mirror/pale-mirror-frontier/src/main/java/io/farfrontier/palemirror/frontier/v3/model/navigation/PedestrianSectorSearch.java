@@ -106,14 +106,14 @@ final class PedestrianSectorSearch {
         int[] inspected={0};boolean[] truncated={false};
         areas: for(var image:images.values()) for(var entry:image.exits.entrySet()) {
             var from=label(new Vertex(image.key,entry.getKey()));
-            if(graph.vertexSet().size()>=512&&!graph.containsVertex(from)) {truncated[0]=true;break areas;}
+            if(graph.vertexSet().size()>=8192&&!graph.containsVertex(from)) {truncated[0]=true;break areas;}
             graph.addVertex(from);
             for(var portal:entry.getValue()) {
-                if(++inspected[0]>8192 || graph.edgeSet().size()>=1024) {truncated[0]=true;break areas;}
+                if(++inspected[0]>65536 || graph.edgeSet().size()>=32768) {truncated[0]=true;break areas;}
                 var tail=images.get(PedestrianSectorCache.Sector.at(portal.to().tile()));
                 if(tail==null)continue;var area=tail.area(portal.to());if(area==null)continue;
                 var to=label(new Vertex(tail.key,area));
-                if(!graph.containsVertex(to)&&graph.vertexSet().size()>=512) {truncated[0]=true;continue;}
+                if(!graph.containsVertex(to)&&graph.vertexSet().size()>=8192) {truncated[0]=true;continue;}
                 graph.addVertex(to);if(!from.equals(to))graph.addEdge(from,to);
             }
         }

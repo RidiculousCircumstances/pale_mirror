@@ -19,6 +19,8 @@ public enum FrontierV3DiagnosticView {
     PLANNING("planning", false),
     /** On-demand join of queued calculations and their current consumers. */
     PLANNING_QUEUE("planning_queue", false),
+    /** One settlement's retained worker search; aggregate counters remain global. */
+    PLANNING_SEARCH("planning_search", true),
     /** Current online native players only; no canonical movement or inventory ownership. */
     PLAYERS("players", false),
     /** One explicitly named online player inventory; read-only and permission-gated. */

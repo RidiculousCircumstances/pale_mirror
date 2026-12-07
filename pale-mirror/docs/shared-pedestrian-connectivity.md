@@ -217,6 +217,17 @@ an improvement. HOT handoff and obstruction checks are separate from COLD load.
 
 ### On-demand connectivity inspection
 
+Use `pale_mirror v3 inspect planning_search settlement:7` to select the widest
+pending calculation subscribed by that settlement. Repeat the same query to
+collect its worker-produced image. `inspectionOwner` identifies this selection;
+queue counters remain global. Switching between global and scoped inspection
+clears the previous image, so another settlement's graph is never presented as
+the selected one. Selection and inspection do not start or wake a route.
+The retained sector graph is checked up to 8,192 vertices / 32,768 edges /
+65,536 inspected portals; only 256 arcs are serialized. `graphTruncated` must
+remain part of interpreting `knownGraphHasPath`: a negative limited snapshot
+cannot prove disconnection. These are diagnostic limits, not search limits.
+
 `pale_mirror v3 inspect planning_queue` also requests one bounded inspection of
 the widest retained calculation. A later read returns `queue.connectivity` from
 the worker's ordinary grant/publication boundary. The operator reader never
