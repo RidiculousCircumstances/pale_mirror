@@ -369,7 +369,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     @Override public EventHandler<ForestryOwnerState, ForestryOwnerState.Change> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ForestryOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<ForestryOwnerState.Change, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(ForestryOwnerState.Change value) { return ForestryOwnerCodec.event(value); }

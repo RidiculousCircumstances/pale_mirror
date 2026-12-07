@@ -45,7 +45,7 @@ public final class PersistentFinance extends EventSourcedBehavior<PersistentFina
     @Override public EventHandler<FinanceOwnerState, FinanceChange> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent(FinanceOwnerState::apply); }
     @Override public SignalHandler<FinanceOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publish).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<FinanceChange, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(FinanceChange value) { return FinanceOwnerCodec.event(value); }

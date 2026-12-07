@@ -382,7 +382,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     @Override public EventHandler<ExtractionOwnerState, ExtractionOwnerState.Change> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ExtractionOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<ExtractionOwnerState.Change, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(ExtractionOwnerState.Change value) { return ExtractionOwnerCodec.event(value); }

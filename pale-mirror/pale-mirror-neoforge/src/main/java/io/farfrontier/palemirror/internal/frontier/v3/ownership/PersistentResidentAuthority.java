@@ -188,7 +188,7 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
         }).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<ResidentAuthorityEvent, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             @Override public byte[] toJournal(ResidentAuthorityEvent event) { return ResidentAuthorityCodec.event(event); }

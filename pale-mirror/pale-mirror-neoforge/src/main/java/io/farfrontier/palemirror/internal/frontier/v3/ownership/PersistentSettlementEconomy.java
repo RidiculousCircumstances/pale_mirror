@@ -160,7 +160,7 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
         return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2).withDeleteEventsOnSnapshot(); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<SettlementEconomyEvent, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(SettlementEconomyEvent event) { return SettlementEconomyCodec.event(event); }

@@ -426,7 +426,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<CultivationOwnerState.Change, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(CultivationOwnerState.Change value) { return CultivationOwnerCodec.event(value); }

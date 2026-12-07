@@ -158,7 +158,7 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
         return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publish).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<ActorBodyOwnerEvent, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             @Override public byte[] toJournal(ActorBodyOwnerEvent event) { return ActorBodyOwnerCodec.event(event); }

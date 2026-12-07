@@ -200,7 +200,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     @Override public EventHandler<ProductionStationOwnerState,ProductionStationOwnerState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ProductionStationOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<ProductionStationOwnerState.Changed,byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(ProductionStationOwnerState.Changed value) { return ProductionStationOwnerCodec.event(value); }

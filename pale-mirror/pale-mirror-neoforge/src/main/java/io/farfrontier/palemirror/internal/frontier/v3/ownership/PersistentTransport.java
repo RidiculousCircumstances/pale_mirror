@@ -159,7 +159,7 @@ public final class PersistentTransport extends EventSourcedBehavior<PersistentTr
     @Override public EventHandler<TransportOwnerState, TransportOwnerState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<TransportOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<TransportOwnerState.Changed, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(TransportOwnerState.Changed value) { return TransportOwnerCodec.event(value); }

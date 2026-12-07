@@ -125,7 +125,7 @@ public final class PersistentResidentBehaviour extends EventSourcedBehavior<Pers
     @Override public EventHandler<ResidentBehaviourState, ResidentBehaviourState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ResidentBehaviourState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<ResidentBehaviourState.Changed, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(ResidentBehaviourState.Changed value) { return ResidentBehaviourCodec.event(value); }

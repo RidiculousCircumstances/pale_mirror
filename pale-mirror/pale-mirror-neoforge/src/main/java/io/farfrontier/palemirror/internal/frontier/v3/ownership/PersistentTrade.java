@@ -172,7 +172,7 @@ public final class PersistentTrade extends EventSourcedBehavior<PersistentTrade.
     @Override public EventHandler<TradeOwnerState, TradeOwnerState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<TradeOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<TradeOwnerState.Changed, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(TradeOwnerState.Changed value) { return TradeOwnerCodec.event(value); }

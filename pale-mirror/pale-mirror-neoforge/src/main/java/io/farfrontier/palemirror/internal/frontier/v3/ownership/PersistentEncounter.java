@@ -126,7 +126,7 @@ public final class PersistentEncounter extends EventSourcedBehavior<PersistentEn
         return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publish).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<OwnedEncounterEvent, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(OwnedEncounterEvent event) { return OwnedEncounterCodec.event(event); }

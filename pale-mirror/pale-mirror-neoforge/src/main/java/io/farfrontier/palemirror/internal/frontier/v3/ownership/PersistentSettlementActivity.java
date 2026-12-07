@@ -307,7 +307,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     @Override public EventHandler<SettlementActivityState, SettlementActivityState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<SettlementActivityState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(64); }
     @Override public EventAdapter<SettlementActivityState.Changed, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(SettlementActivityState.Changed event) { return SettlementActivityCodec.event(event); }

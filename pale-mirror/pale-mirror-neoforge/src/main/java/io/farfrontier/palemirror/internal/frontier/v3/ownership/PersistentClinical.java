@@ -161,7 +161,7 @@ public final class PersistentClinical extends EventSourcedBehavior<PersistentCli
     @Override public EventHandler<ClinicalOwnerState, ClinicalOwnerState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ClinicalOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
+    @Override public RetentionCriteria retentionCriteria() { return OwnerJournalRetention.every(32); }
     @Override public EventAdapter<ClinicalOwnerState.Changed, byte[]> eventAdapter() {
         return new EventAdapter<>() {
             public byte[] toJournal(ClinicalOwnerState.Changed value) { return ClinicalOwnerCodec.event(value); }
