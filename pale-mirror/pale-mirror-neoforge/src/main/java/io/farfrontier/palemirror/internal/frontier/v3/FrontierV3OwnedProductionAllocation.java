@@ -29,7 +29,8 @@ final class FrontierV3OwnedProductionAllocation {
                     && equipment.equals(other.equipment) && living.equals(other.living)
                     && stations.equals(other.stations) && incoming.equals(other.incoming) && foodDemand.equals(other.foodDemand)
                     && bandages == other.bandages && arrows == other.arrows && availableStores.equals(other.availableStores)
-                    && semanticGate(other).equals("READY") && deliveries.equals(other.deliveries);
+                    && semanticGate(other, ProductionSourceCatalog.SourceUse.all(Set.of()), true).equals("READY")
+                    && deliveries.equals(other.deliveries);
         }
         /** Diagnostic differences match the identity/value comparisons used
          * by admission. They are not independently sufficient to permit work. */
@@ -59,10 +60,9 @@ final class FrontierV3OwnedProductionAllocation {
             if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
             return Set.copyOf(changes);
         }
-        String semanticGate(Basis other) { return semanticGate(other, Set.of(), true); }
-        String semanticGate(Basis other, Set<String> selected, boolean usesMarket) {
+        String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
-            if (!catalog.retainedBy(other.catalog, selected)) return "SOURCE_DECLARATION_CHANGED";
+            if (!catalog.retainedBy(other.catalog, sourceUse)) return "SOURCE_DECLARATION_CHANGED";
             for (var worker : living) {
                 var current = other.living.stream().filter(value -> value.id().equals(worker.id())).findFirst();
                 if (current.isEmpty() || worker.capabilities().entrySet().stream().anyMatch(entry -> current.orElseThrow().capability(entry.getKey()) < entry.getValue()))
@@ -78,7 +78,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
-    private record Advice(OwnedProductionDemand.Result demand, long validUntil) { }
+    private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse) { }
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
             ProductionPlanningContinuation continuation, CompletableFuture<Optional<Advice>> future) { }
     private static final class Home {
@@ -156,11 +156,9 @@ final class FrontierV3OwnedProductionAllocation {
         }
         home.incomplete.remove(preparation.purpose());
         var before = preparation.snapshot();
-        var selectedProcesses = selected.orElseThrow().demand().chain().stream().map(ProductionChainAllocation.PlannedProcess::process)
-                .collect(java.util.stream.Collectors.toSet());
         var proposal = selected.orElseThrow().demand();
         boolean usesMarket = !proposal.sourcingSelections().isEmpty() || !proposal.exportOrders().isEmpty();
-        String gate = before.basis().semanticGate(snapshot.basis(), selectedProcesses, usesMarket);
+        String gate = before.basis().semanticGate(snapshot.basis(), selected.orElseThrow().sourceUse(), usesMarket);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
@@ -262,7 +260,8 @@ final class FrontierV3OwnedProductionAllocation {
                     try {
                         var result = snapshot.market().calculate(snapshot.input(), purpose);
                         return Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
-                                ? snapshot.market().validUntil(result) : Long.MAX_VALUE));
+                                ? snapshot.market().validUntil(result) : Long.MAX_VALUE,
+                                snapshot.input().sourceUse(result)));
                     } catch (ProductionPlanningIncomplete incomplete) { return Optional.<Advice>empty(); }
                 })).ifPresent(future -> {
                     home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future));

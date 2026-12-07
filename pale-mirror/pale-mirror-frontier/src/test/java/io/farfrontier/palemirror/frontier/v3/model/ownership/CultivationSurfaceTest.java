@@ -13,23 +13,38 @@ class CultivationSurfaceTest {
     @Test void economicSourceIdentitySurvivesCellProgressAndNewFieldsButNotLostRightsOrLayout() {
         var initial = fixture();
         var before = ProductionSourceCatalog.read(Optional.of(initial), Optional.empty(), Optional.empty(), List.of());
+        var use = new ProductionSourceCatalog.SourceUse(Set.of(ResourceSiteKind.WHEAT_FIELD), false, false, Set.of());
         var cycle = initial.fields().cycle(SITE);
         var fields = initial.fields().replace(initial.fields().site(SITE), cycle.tilled(A));
         var worked = new CultivationOwnerState(initial.owner(), initial.revision() + 1, initial.landRevision(), fields,
                 initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), initial.surfaces(), initial.plantTick());
         var after = ProductionSourceCatalog.read(Optional.of(worked), Optional.empty(), Optional.empty(), List.of());
-        assertTrue(before.retainedBy(after, Set.of()), "ordinary tilling cannot invalidate the source catalogue");
+        assertTrue(before.retainedBy(after, use), "ordinary tilling cannot invalidate the source catalogue");
         var entry = after.fields().get(SITE);
         var extraId = new SubjectId("site:new-field");
         var extra = new ResourceSiteDeclaration(extraId, HOME, entry.declaration().facilityId(), entry.declaration().kind(), entry.declaration().land());
         var expanded = new HashMap<>(after.fields()); expanded.put(extraId,
                 new ProductionSourceCatalog.Field(extra, entry.layout(), entry.rights(), true));
-        assertTrue(before.retainedBy(new ProductionSourceCatalog(expanded, Map.of(), Map.of(), Map.of()), Set.of()),
+        assertTrue(before.retainedBy(new ProductionSourceCatalog(expanded, Map.of(), Map.of(), Map.of()), use),
                 "a newly discovered opportunity does not revoke the already feasible proposal");
         for (var lost : List.of(new ProductionSourceCatalog.Field(entry.declaration(), entry.layout(), Set.of(), true),
                 new ProductionSourceCatalog.Field(entry.declaration(), entry.layout(), entry.rights(), false),
                 new ProductionSourceCatalog.Field(extra, entry.layout(), entry.rights(), true)))
-            assertFalse(before.retainedBy(new ProductionSourceCatalog(Map.of(SITE, lost), Map.of(), Map.of(), Map.of()), Set.of()));
+            assertFalse(before.retainedBy(new ProductionSourceCatalog(Map.of(SITE, lost), Map.of(), Map.of(), Map.of()), use));
+    }
+    @Test void stockBackedRecipesAndWheatHarvestDoNotDependOnAnUnselectedCottonField() {
+        var original = ProductionSourceCatalog.read(Optional.of(fixture()), Optional.empty(), Optional.empty(), List.of());
+        var wheat = original.fields().get(SITE);
+        var id = new SubjectId("site:cotton");
+        var declaration = new ResourceSiteDeclaration(id, HOME, wheat.declaration().facilityId(), ResourceSiteKind.COTTON_FIELD, wheat.declaration().land());
+        var fields = new HashMap<>(original.fields()); fields.put(id,
+                new ProductionSourceCatalog.Field(declaration, wheat.layout(), wheat.rights(), true));
+        var mixed = new ProductionSourceCatalog(fields, Map.of(), Map.of(), Map.of());
+        var useWheat = new ProductionSourceCatalog.SourceUse(Set.of(ResourceSiteKind.WHEAT_FIELD), false, false, Set.of());
+        assertTrue(mixed.retainedBy(original, useWheat), "losing unused cotton cannot cancel a wheat proposal");
+        var empty = new ProductionSourceCatalog(Map.of(), Map.of(), Map.of(), Map.of());
+        assertTrue(mixed.retainedBy(empty, ProductionSourceCatalog.SourceUse.NONE), "recipes using held inputs need no field rights");
+        assertFalse(mixed.retainedBy(empty, useWheat), "selected source rights still fence the proposal");
     }
     @Test void repeatedAccessStillRejectsChangedLayoutsAndForeignSavedCells() {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE);

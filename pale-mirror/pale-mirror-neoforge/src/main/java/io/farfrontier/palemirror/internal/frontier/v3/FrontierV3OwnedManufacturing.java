@@ -210,6 +210,10 @@ final class FrontierV3OwnedManufacturing {
             return result.definition().map(value -> value.window().ticks()).orElseGet(() -> result.supply().economy().map(value -> value.horizonTicks())
                     .orElseGet(() -> result.foodOutlook().map(value -> value.horizonTicks()).orElse(window.ticks())));
         }
+        ProductionSourceCatalog.SourceUse sourceUse(OwnedProductionDemand.Result result) {
+            var dated = withWindow(new SupplyPlanningWindow(resultHorizon(result)));
+            return ProductionPlanningContinuation.prepared(dated).sourceUse(result);
+        }
         long workTicks() { return window().workTicks(SettlementDailySchedule.from(rules().residentLife())); }
         SupplyPlanner.Plan sourceChoice(OwnedProductionDemand.Result projection) { return economy.production().map(SettlementProductionPlan::supply).orElse(projection.supply()); }
         OwnedProductionDemand.Result calculate(SourcingMarket market) { return calculate(market, List.of(), 0); }
@@ -231,10 +235,20 @@ final class FrontierV3OwnedManufacturing {
         }
         record Prepared(HouseholdFoodDemand.Demand food, List<EquipmentDemand> initialNeeds,
                 List<EquipmentDemand> weapons, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
-                long fuel, long burn, boolean continuingTimber, Supplies supplies) {
+                long fuel, long burn, boolean continuingTimber, Supplies supplies,
+                Map<String, ProductionSourceCatalog.SourceUse> sourceUses) {
             Prepared {
                 initialNeeds = List.copyOf(initialNeeds); weapons = List.copyOf(weapons);
-                sources = List.copyOf(sources); expenses = Map.copyOf(expenses);
+                sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses);
+            }
+            ProductionSourceCatalog.SourceUse sourceUse(OwnedProductionDemand.Result result) {
+                var selected = result.chain().stream().map(value -> value.process()).collect(java.util.stream.Collectors.toSet());
+                var use = ProductionSourceCatalog.SourceUse.NONE;
+                for (var source : result.definition().orElseThrow().sources()) if (selected.contains(source.id())) {
+                    var dependency = sourceUses.get(source.id());
+                    use = use.plus(dependency == null ? ProductionSourceCatalog.SourceUse.all(selected) : dependency);
+                }
+                return use;
             }
         }
         /** Pure prefix over this exact captured input, including its real tick.
@@ -247,10 +261,17 @@ final class FrontierV3OwnedManufacturing {
             var wearCosts = EquipmentWearValuation.read(rules, stations.stream().map(ProductionStationOwnerState::station).distinct().toList());
             var expenses = new HashMap<String, Long>();
             var sources = new ArrayList<>(forest.map(value -> timberCapacity(value, wearCosts, expenses)).orElse(List.of()));
+            var sourceUses = new HashMap<String, ProductionSourceCatalog.SourceUse>();
+            // A virtual timber worker's itinerary can cross product kinds;
+            // preserve the contributing domain, not just the final log species.
+            sources.forEach(source -> sourceUses.put(source.id(), new ProductionSourceCatalog.SourceUse(Set.of(), true, false, Set.of())));
             mining.ifPresent(value -> {
                 var capacity = mineralCapacity(value, wearCosts);
                 sources.addAll(capacity.processes());
                 expenses.putAll(capacity.wearExpenses());
+                var proposals = mineralOpportunities.stream().map(MiningSourceOpportunity::processId).collect(java.util.stream.Collectors.toSet());
+                capacity.processes().forEach(source -> sourceUses.put(source.id(), new ProductionSourceCatalog.SourceUse(Set.of(), false, true,
+                        proposals.contains(source.id()) ? Set.of(source.id()) : Set.of())));
             });
             var fieldWorkers = OwnedFieldEquipmentDemand.potentialWorkers(rules, living, economy.permissions());
             var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation().map(reservation -> reservation.operation().producer().kind() == CanonicalOwnerId.Kind.CULTIVATION).orElse(true))
@@ -262,8 +283,12 @@ final class FrontierV3OwnedManufacturing {
             for (var crop : rules.fields().crops()) fieldStores.put(crop.kind(), stores.stream()
                     .filter(store -> ResourceStorageSelection.permits(store, home, crop.kind().resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
                     .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList());
-            sources.addAll(field.map(value -> FieldSupplyCapacity.read(bootstrap, home, value.fields(), fieldWorkers, tools,
-                    fieldStores, Map.of(), window(), surveys, OptionalLong.of(tick))).orElse(List.of()));
+            var fieldSources = field.map(value -> FieldSupplyCapacity.read(bootstrap, home, value.fields(), fieldWorkers, tools,
+                    fieldStores, Map.of(), window(), surveys, OptionalLong.of(tick))).orElse(List.of());
+            sources.addAll(fieldSources);
+            fieldSources.forEach(source -> sourceUses.put(source.id(), new ProductionSourceCatalog.SourceUse(
+                    rules.fields().crops().stream().map(value -> value.kind()).filter(kind -> kind.resourceKind().equals(source.product()))
+                            .collect(java.util.stream.Collectors.toSet()), false, false, Set.of())));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
             long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
             boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()
@@ -272,7 +297,7 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies());
+            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses);
         }
         private OwnedProductionDemand.Result calculate(SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,

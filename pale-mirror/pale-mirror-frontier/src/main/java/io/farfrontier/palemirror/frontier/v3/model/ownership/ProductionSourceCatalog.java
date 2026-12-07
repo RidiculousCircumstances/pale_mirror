@@ -12,6 +12,20 @@ import java.util.*;
  * an executable proposal; actual inventory still needs its separate admission. */
 public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, Timber> timber,
         Map<SubjectId, Mine> mines, Map<String, Opportunity> opportunities) {
+    /** Captured alongside source processes by their adapters. Ordinary recipes
+     * have no source declaration dependency when their inputs are already held. */
+    public record SourceUse(Set<ResourceSiteKind> fieldKinds, boolean timberDomain, boolean mineDomain, Set<String> opportunities) {
+        public static final SourceUse NONE = new SourceUse(Set.of(), false, false, Set.of());
+        public SourceUse { fieldKinds = Set.copyOf(fieldKinds); opportunities = Set.copyOf(opportunities); }
+        public static SourceUse all(Set<String> selected) {
+            return new SourceUse(EnumSet.allOf(ResourceSiteKind.class), true, true, selected);
+        }
+        public SourceUse plus(SourceUse other) {
+            var fields = new HashSet<>(fieldKinds); fields.addAll(other.fieldKinds);
+            var proposals = new HashSet<>(opportunities); proposals.addAll(other.opportunities);
+            return new SourceUse(fields, timberDomain || other.timberDomain, mineDomain || other.mineDomain, proposals);
+        }
+    }
     public record Field(ResourceSiteDeclaration declaration, ResourceFieldLayout layout,
             Set<SiteUseState.Grant> rights, boolean available) {
         public Field { rights = Set.copyOf(rights); }
@@ -49,10 +63,12 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
         proposals.forEach(value -> opportunities.put(value.processId(), new Opportunity(value.proposal().site(), value.proposal().operation(), value.proposal().areas())));
         return new ProductionSourceCatalog(fields, trees, mines, opportunities);
     }
-    public boolean retainedBy(ProductionSourceCatalog next, Set<String> selectedProcesses) {
-        return fields.entrySet().stream().allMatch(entry -> entry.getValue().retainedBy(next.fields.get(entry.getKey())))
-                && next.timber.entrySet().containsAll(timber.entrySet()) && next.mines.entrySet().containsAll(mines.entrySet())
-                && opportunities.entrySet().stream().filter(entry -> selectedProcesses.contains(entry.getKey()))
+    public boolean retainedBy(ProductionSourceCatalog next, SourceUse use) {
+        return fields.entrySet().stream().filter(entry -> use.fieldKinds().contains(entry.getValue().declaration().kind()))
+                    .allMatch(entry -> entry.getValue().retainedBy(next.fields.get(entry.getKey())))
+                && (!use.timberDomain() || next.timber.entrySet().containsAll(timber.entrySet()))
+                && (!use.mineDomain() || next.mines.entrySet().containsAll(mines.entrySet()))
+                && opportunities.entrySet().stream().filter(entry -> use.opportunities().contains(entry.getKey()))
                     .allMatch(entry -> entry.getValue().equals(next.opportunities.get(entry.getKey())));
     }
 }
