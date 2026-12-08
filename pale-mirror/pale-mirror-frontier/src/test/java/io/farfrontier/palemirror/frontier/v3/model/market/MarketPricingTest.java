@@ -165,12 +165,34 @@ class MarketPricingTest {
                 quote.lastSale(), Optional.of(quote), 96001, rules));
     }
     @Test void budgetStockAndAlternativeWarehouseIdentityAreFinite() {
-        assertEquals(FixedScalar.whole(3), SellerPriceDiscovery.ask(FixedScalar.ONE, 100, market(demand(1, 100, 3, 10))),
-                "equal revenue prefers selling one item for three over three items for one");
+        assertEquals(new FixedScalar(30_000), SellerPriceDiscovery.ask(FixedScalar.ONE, 100, market(demand(1, 100, 3, 10))),
+                "the same funded proceeds should move the released surplus rather than just one item");
         var same = demand(1, 100, 3, 10);
         assertThrows(IllegalArgumentException.class, () -> market(same, same));
         assertEquals(FixedScalar.whole(10), SellerPriceDiscovery.ask(FixedScalar.ONE, 1, market(demand(1, 100, 100, 10))));
         assertEquals(FixedScalar.ONE, SellerPriceDiscovery.ask(FixedScalar.ONE, 0, market(demand(1, 100, 100, 10))));
+    }
+    @Test void releasedSurplusFundsAWholeShipmentDespiteIndivisibleUnitQuoteRounding() {
+        var buyer = demand(1, 147, 100, 10);
+        var ask = SellerPriceDiscovery.ask(FixedScalar.whole(9), FixedScalar.ONE, 147, market(buyer), FixedScalar.ZERO);
+        assertEquals(147, SellerPriceDiscovery.sold(ask.raw(), 147, market(buyer)),
+                "sixteen micro-units of quote rounding must not turn the whole load into one expensive item");
+        assertTrue(ask.multiply(147).compareTo(buyer.budget()) <= 0);
+        assertTrue(buyer.budget().raw() - ask.multiply(147).raw() < 147);
+    }
+    @Test void anUnsoldReleasedStockQuoteUsesCurrentReferenceWithoutInventingDemand() {
+        var policy = new MarketPricePolicy();
+        var previous = new MarketPricePolicy.Quote(FixedScalar.whole(40), FixedScalar.whole(50), FixedScalar.ONE,
+                0, 147, Optional.empty(), StockSalePlan.retained());
+        var quote = policy.review(FixedScalar.ONE, FixedScalar.ONE, FixedScalar.ONE, 147, Optional.empty(),
+                Optional.of(previous), 2400, MarketPricingRules.adaptive(), MarketPricePolicy.Context.empty());
+        assertEquals(FixedScalar.ONE, quote.ask());
+        assertEquals(0, SellerPriceDiscovery.sold(quote.ask().raw(), 147, SellerPriceDiscovery.Market.empty()));
+        assertTrue(quote.lastSale().isEmpty());
+        var unfunded = new SellerPriceDiscovery.Demand(new SubjectId("buyer:unfunded"), 147, FixedScalar.whole(100),
+                FixedScalar.whole(10), FixedScalar.ZERO, List.of(), FixedScalar.whole(100));
+        assertEquals(FixedScalar.ONE, SellerPriceDiscovery.ask(previous.ask(), FixedScalar.ONE, 147, market(unfunded), FixedScalar.ZERO),
+                "an unfunded inquiry must neither sustain the old ask nor manufacture a sale");
     }
     @Test void completedVolumeAndRecencySetReferenceWithoutTimeOnlyDriftOrDuplicateSales() {
         var first = sale(1, 100, 1, 10);

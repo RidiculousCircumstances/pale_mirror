@@ -38,7 +38,9 @@ class TradeJourneyTest {
         });
         var supply = new SupplyPlanner.Plan(demands, reserves);
         var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), supply,
-                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+                new GoodsProductionPricing.Assessment(Map.of(coal, FixedScalar.whole(100)), Map.of(), List.of(
+                        new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost("coal", coal, 1,
+                                Map.of(), 0, Map.of(), 10000, 1))), List.of(), Map.of());
         var store = ContainerRecord.storage(SOURCE, SELLER, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
                 f.offer.cargo().pickup(), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
         var economy = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SELLER);
@@ -56,6 +58,8 @@ class TradeJourneyTest {
         var reservedQuote = TradeQuotePlanning.calculate(rules, f.seller, reservedStock, List.of(store), f.finance, needs, 2);
         assertEquals(2, reservedQuote.intents().stream().filter(intent ->
                 intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(coal)).findFirst().orElseThrow().quantity());
+        assertTrue(reservedQuote.participant().prices().get(coal).ask().compareTo(FixedScalar.whole(100)) < 0,
+                "future extraction cost must not block sale of the two released units or release the four protected units");
 
         var releasedPlan = new SettlementProductionPlan(economy, 2, Set.of(SOURCE), Set.of(coal), List.of(), Map.of(),
                 List.of(), supply, Map.of(), List.of());

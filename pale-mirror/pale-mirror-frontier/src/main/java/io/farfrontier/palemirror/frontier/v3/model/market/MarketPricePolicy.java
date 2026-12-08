@@ -54,7 +54,7 @@ public final class MarketPricePolicy {
             if (!rules.enabled() || now - before.reviewedAt() < rules.reviewTicks()) return before;
         }
         var anchor = previous.map(Quote::ask).orElse(seedAsk);
-        var ask = bounded(SellerPriceDiscovery.ask(anchor, surplus, context.market(),
+        var ask = bounded(SellerPriceDiscovery.ask(anchor, reference, surplus, context.market(),
                 context.economics().map(ResourceEconomicValue::retained).orElse(FixedScalar.ZERO)), seedAsk, rules);
         if (rules.seedBounded()) ask = new FixedScalar(Math.max(ask.raw(), context.materialFloor().raw()));
         var referenceBid = rules.seedBounded() ? new FixedScalar(BigInteger.valueOf(reference.raw()).multiply(BigInteger.valueOf(seedBid.raw()))
@@ -73,7 +73,7 @@ public final class MarketPricePolicy {
         return new Quote(ask, bid, reference, now, surplus, lastSale, StockSalePlan.retained());
     }
     public Quote retainStock(Quote proposed, FixedScalar seed, MarketPricingRules rules, Context context) {
-        var ask = bounded(SellerPriceDiscovery.ask(proposed.ask(), proposed.surplus(), context.market(),
+        var ask = bounded(SellerPriceDiscovery.ask(proposed.ask(), proposed.reference(), proposed.surplus(), context.market(),
                 context.economics().map(ResourceEconomicValue::retained).orElse(FixedScalar.ZERO)), seed, rules);
         if (rules.seedBounded()) ask = new FixedScalar(Math.max(ask.raw(), context.materialFloor().raw()));
         return new Quote(ask, proposed.bid(), proposed.reference(), proposed.reviewedAt(), proposed.surplus(), proposed.lastSale(), StockSalePlan.retained());

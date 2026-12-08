@@ -73,21 +73,50 @@ public final class SellerPriceDiscovery {
     /** Retaining stock is worth its owner-declared opportunity value. This is
      * not a seed-price floor, a wage payment or authority to produce more. */
     public static FixedScalar ask(FixedScalar previous, long surplus, Market market, FixedScalar retainedValue) {
+        return ask(previous, previous, surplus, market, retainedValue);
+    }
+    /** Existing released stock is repriced from current facts, rather than
+     * treating its last unsold quotation as evidence of market value. */
+    public static FixedScalar ask(FixedScalar previous, FixedScalar reference, long surplus, Market market, FixedScalar retainedValue) {
         if (retainedValue.raw() < 0 || surplus < 0) throw new IllegalArgumentException("negative sale valuation");
         long minimum = Math.max(1, retainedValue.raw());
         long anchor = Math.max(previous.raw(), minimum);
-        if (surplus == 0 || market.buyers().isEmpty()) return new FixedScalar(anchor);
+        boolean released = retainedValue.raw() == 0 && surplus > 0;
+        long fallback = released ? Math.max(reference.raw(), minimum) : anchor;
+        if (surplus == 0 || market.buyers().isEmpty()) return new FixedScalar(fallback);
         var candidates = candidates(anchor, minimum, surplus, market);
-        long best = anchor; var revenue = gain(best, surplus, market, retainedValue.raw());
+        candidates.add(fallback);
+        if (released) {
+            var lots = new ArrayList<PricedLot>();
+            for (long candidate : candidates) {
+                long quantity = sold(candidate, surplus, market);
+                lots.add(new PricedLot(candidate, quantity, BigInteger.valueOf(candidate).multiply(BigInteger.valueOf(quantity))));
+            }
+            var maximum = lots.stream().map(PricedLot::proceeds).max(Comparator.naturalOrder()).orElseThrow();
+            if (maximum.signum() == 0) return new FixedScalar(fallback);
+            // Compare every lot with the same exact maximum. A chain of near
+            // ties must not accumulate a progressively larger loss of proceeds.
+            // A unit price obtained by dividing a whole budget rounds down by
+            // less than one micro-unit per item; prefer the larger funded load
+            // only within that explicitly bounded quote-division remainder.
+            return new FixedScalar(lots.stream().filter(lot -> lot.proceeds().add(BigInteger.valueOf(Math.max(0, lot.quantity() - 1))).compareTo(maximum) >= 0)
+                    .max(Comparator.comparingLong(PricedLot::quantity).thenComparing(PricedLot::proceeds).thenComparingLong(PricedLot::price))
+                    .orElseThrow().price());
+        }
+        long best = fallback, bestSold = sold(best, surplus, market);
+        var revenue = BigInteger.valueOf(best - retainedValue.raw()).multiply(BigInteger.valueOf(bestSold));
         for (long candidate : candidates) {
             if (candidate < minimum) continue;
-            var value = gain(candidate, surplus, market, retainedValue.raw());
-            // Equal proceeds do not justify giving away more of the owner's stock.
-            if (value.compareTo(revenue) > 0 || value.equals(revenue)
-                    && sold(candidate, surplus, market) < sold(best, surplus, market)) { best = candidate; revenue = value; }
+            long quantity = sold(candidate, surplus, market);
+            var value = BigInteger.valueOf(candidate - retainedValue.raw()).multiply(BigInteger.valueOf(quantity));
+            int comparison = value.compareTo(revenue);
+            if (comparison > 0 || comparison == 0 && quantity < bestSold) {
+                best = candidate; bestSold = quantity; revenue = value;
+            }
         }
         return new FixedScalar(best);
     }
+    private record PricedLot(long price, long quantity, BigInteger proceeds) { }
     static SortedSet<Long> candidates(long anchor, long minimum, long surplus, Market market) {
         var candidates = new TreeSet<Long>(); candidates.add(anchor); candidates.add(minimum);
         for (var buyer : market.buyers()) {
@@ -122,8 +151,5 @@ public final class SellerPriceDiscovery {
         return candidates;
     }
     static long sold(long ask, long surplus, Market market) { return SellerMarketAllocation.sold(ask, surplus, market); }
-    private static BigInteger gain(long ask, long surplus, Market market, long retained) {
-        return BigInteger.valueOf(ask - retained).multiply(BigInteger.valueOf(sold(ask, surplus, market)));
-    }
     private SellerPriceDiscovery() { }
 }

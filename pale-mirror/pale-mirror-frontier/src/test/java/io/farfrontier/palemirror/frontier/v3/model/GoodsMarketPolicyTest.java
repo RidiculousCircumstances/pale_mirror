@@ -26,7 +26,7 @@ class GoodsMarketPolicyTest {
         assertTrue(state.companies().goodsTrade().contracts().isEmpty());
         assertTrue(state.companies().goodsTrade().priceHistory().commodities().isEmpty());
     }
-    @Test void forecastCashShortfallDoesNotEraseTheValueOfUsefulSurplus() {
+    @Test void releasedExistingStockDoesNotInheritTheCostOfReplacementProduction() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:retention"),
                 125L, FrontierRulesets.dynamicFarmingGraybox()));
         var participant = state.companies().goodsTrade().participants().participants().get(new SubjectId("settlement:5"));
@@ -45,8 +45,12 @@ class GoodsMarketPolicyTest {
                 view.purchaseLimits(), Optional.of(plan));
         var references = new TreeMap<String, FixedScalar>(); view.stocks().keySet().forEach(item -> references.put(item, FixedScalar.ONE));
         var production = new GoodsProductionPricing.Assessment(Map.of("minecraft:bread", FixedScalar.whole(4)), Map.of(), List.of());
-        assertEquals(FixedScalar.whole(4), GoodsEconomicPricing.assess(state, stressed, "minecraft:bread",
+        assertTrue(stressed.releasableStock(state.bootstrap().ruleset().goodsTrade().policies().get(participant.policy()).stream()
+                .filter(value -> value.itemKind().equals("minecraft:bread")).findFirst().orElseThrow()) > 0);
+        assertEquals(FixedScalar.ZERO, GoodsEconomicPricing.assess(state, stressed, "minecraft:bread",
                 references, production, Optional.empty(), 2400).retained());
+        assertEquals(FixedScalar.whole(4), production.opportunities().get("minecraft:bread"),
+                "the independent production valuation still constrains newly commissioned output");
     }
     @Test void immediateConsumptionFundingDoesNotLeakIntoInheritedIngredientDeadlines() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:funding-alternative"),

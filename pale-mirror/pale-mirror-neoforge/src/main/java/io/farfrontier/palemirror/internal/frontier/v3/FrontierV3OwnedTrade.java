@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -336,6 +337,19 @@ final class FrontierV3OwnedTrade {
         private void traceQuoteChanges(ActivityTrace.Scope scope, TradeOwnerState state, TradeQuotePlanning.Quote quote,
                 ResourceStockState stock, OwnedProductionDemand.Result needs, Optional<SettlementProductionPlan> accepted, long tick) {
             var plan = quote.view().supplyPlan().orElseThrow();
+            for (var commodity : bootstrap.ruleset().goodsTrade().policies().get(state.participant().policy())) {
+                var item = commodity.itemKind(); var next = quote.participant().prices().get(item);
+                var before = state.participant().prices().get(item);
+                if (before != null && before.ask().equals(next.ask())) continue;
+                var stored = quote.view().stocks().get(item);
+                ActivityTrace.record(scope, null, "trade-price", ActivityTrace.Kind.DECISION, "PROPOSED", "", item,
+                        tick, state.revision(), "EXISTING_STOCK_ADVICE", Map.ofEntries(
+                                Map.entry("askRaw", next.ask().raw()), Map.entry("previousAskRaw", before == null ? 0 : before.ask().raw()),
+                                Map.entry("referenceRaw", next.reference().raw()), Map.entry("replacementCostRaw", needs.valuation().opportunities().getOrDefault(item, FixedScalar.ZERO).raw()),
+                                Map.entry("releasableStock", quote.view().releasableStock(commodity)), Map.entry("unclaimedStorage", stored.unclaimedInStorage()),
+                                Map.entry("protectedStorage", stored.protectedMinimum()), Map.entry("stockAllocation", stock.allocations().sequence()),
+                                Map.entry("cashRecoveryRaw", quote.view().operatingRecoveryCash()), Map.entry("salePurpose", next.salePlan().kind().name())));
+            }
             for (var previous : state.intents()) {
                 var item = previous.itemKind();
                 var itemInterests = quote.intents().stream().filter(intent -> intent.itemKind().equals(item)).toList();
@@ -460,6 +474,11 @@ final class FrontierV3OwnedTrade {
         result.addProperty("active", state.job().isPresent() || state.group().isPresent()); result.addProperty("opportunity", handle.opportunity); result.addProperty("quoteExpires", state.quoteExpires());
         result.addProperty("buyInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY).count());
         result.addProperty("saleInterests", state.intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.SELL).count());
+        var priceQuotes = new TreeMap<String, Object>();
+        state.participant().prices().forEach((item, price) -> priceQuotes.put(item, Map.of(
+                "askRaw", price.ask().raw(), "bidRaw", price.bid().raw(), "referenceRaw", price.reference().raw(),
+                "reviewedAtTick", price.reviewedAt(), "releasableAtReview", price.surplus(), "salePurpose", price.salePlan().kind().name())));
+        result.add("priceQuotes", new com.google.gson.Gson().toJsonTree(priceQuotes));
         var account = finance.ledger().require(home); result.addProperty("balanceRaw", account.balance().raw()); result.addProperty("availableRaw", finance.ledger().availableToReserve(home).raw());
         result.addProperty("hasPaidTrade", account.turnover().paid().raw() > 0); result.addProperty("paidRaw", account.turnover().paid().raw());
         result.addProperty("receivedRaw", account.turnover().received().raw());

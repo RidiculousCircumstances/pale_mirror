@@ -29,6 +29,13 @@ public final class GoodsEconomicPricing {
         var prices = new TreeMap<String, Long>(); references.forEach((key, value) -> prices.put(key, value.raw()));
         var retained = production.opportunities().getOrDefault(item, FixedScalar.ZERO);
         if (retained.raw() > 0 && replacement.isPresent()) retained = new FixedScalar(Math.min(retained.raw(), replacement.orElseThrow().raw()));
+        // Respect the owner's current input/minimum/prefix protection; this
+        // does not prove that every future household need is covered. For the
+        // finite quantity it releases, replacement production is a separate
+        // decision, not a mandatory monetary floor on an existing-stock quote.
+        var commodity = rules.policies().get(view.participant().policy()).stream()
+                .filter(value -> value.itemKind().equals(item)).findFirst().orElseThrow();
+        if (view.releasableStock(commodity) > 0) retained = FixedScalar.ZERO;
         long inputValue = ProductionInputValue.costs(item, production.processes(), prices,
                 rules.supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
         long value = Math.max(references.get(item).raw(), inputValue);
