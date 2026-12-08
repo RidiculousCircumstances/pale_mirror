@@ -1761,6 +1761,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         selected.complete = false; selected.waiting = false; selected.dispatchWaiting = false; selected.commercialWait = null;
         tasks = List.of(selected); task = selected; basis = selected.latestInput; nextInspectionTask = 0;
     }
+    /** Each family is a separate bounded trace event, never a large nested fact. */
+    List<Map<String, Object>> familyObservations() {
+        record Family(SubjectId seller, String item) { }
+        var families = new LinkedHashMap<Family, List<Task>>();
+        for (var cursor : tasks) {
+            var choice = cursor.candidates.getFirst();
+            families.computeIfAbsent(new Family(choice.seller().trade().owner().subject(), choice.ask().itemKind()), ignored -> new ArrayList<>()).add(cursor);
+        }
+        return families.entrySet().stream().limit(64).map(entry -> Map.<String, Object>of(
+                "seller", entry.getKey().seller().value(), "item", entry.getKey().item(), "candidates", entry.getValue().size(),
+                "unstarted", entry.getValue().stream().filter(cursor -> cursor.firstSliceTick < 0).count(),
+                "createdAtTick", entry.getValue().stream().mapToLong(cursor -> cursor.createdAtTick).min().orElseThrow(),
+                "firstSliceTick", entry.getValue().stream().mapToLong(cursor -> cursor.firstSliceTick).filter(value -> value >= 0).min().orElse(-1),
+                "gates", entry.getValue().stream().collect(java.util.stream.Collectors.groupingBy(cursor -> cursor.gate, TreeMap::new, java.util.stream.Collectors.counting())))).toList();
+    }
     Map<String, Object> observation() {
         var current = task;
         var result = new HashMap<String, Object>(Map.of("active", !tasks.isEmpty(), "candidate", current == null ? 0 : tasks.indexOf(current),
@@ -1776,19 +1791,6 @@ final class FrontierV3OwnedGroupTradePlanning {
         result.put("localPreparationSlots", routeSlots(null, Set.of()));
         result.put("geographicWaits", tasks.stream().filter(cursor -> cursor.geographyWait != null).count());
         result.put("unfundedFreightCandidates", tasks.stream().filter(cursor -> cursor.complete && cursor.rejectedFreight != null).count());
-        record Family(SubjectId seller, String item) { }
-        var families = new LinkedHashMap<Family, List<Task>>();
-        for (var cursor : tasks) {
-            var choice = cursor.candidates.getFirst();
-            families.computeIfAbsent(new Family(choice.seller().trade().owner().subject(), choice.ask().itemKind()), ignored -> new ArrayList<>()).add(cursor);
-        }
-        result.put("candidateFamilyCount", families.size());
-        result.put("candidateFamilies", families.entrySet().stream().limit(64).map(entry -> Map.of(
-                "seller", entry.getKey().seller().value(), "item", entry.getKey().item(), "candidates", entry.getValue().size(),
-                "unstarted", entry.getValue().stream().filter(cursor -> cursor.firstSliceTick < 0).count(),
-                "createdAtTick", entry.getValue().stream().mapToLong(cursor -> cursor.createdAtTick).min().orElseThrow(),
-                "firstSliceTick", entry.getValue().stream().mapToLong(cursor -> cursor.firstSliceTick).filter(value -> value >= 0).min().orElse(-1),
-                "gates", entry.getValue().stream().collect(java.util.stream.Collectors.groupingBy(cursor -> cursor.gate, TreeMap::new, java.util.stream.Collectors.counting())))).toList());
         if (current != null) {
             result.put("gate", current.gate); result.put("routeReason", current.routeReason);
             result.put("preparationPending", current.future != null && !current.future.isDone());
