@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -95,6 +96,36 @@ class FrontierV3DeferredTradeCrewTest {
         }
     }
 
+    @Test void finitePriceCompletesWhileIngredientsAndPublishedPricesChangeWithoutAuthorizingDeparture() throws Exception {
+        var f=new Fixture();var input=f.priceInput(100,0);
+        var group=new FrontierV3OwnedGroupTradePlanning(()->{},ignored->{});group.reconcile(input);
+        var task=((List<?>)field(group,"tasks")).getFirst();
+        var pickup=f.sources.get(f.pickup).container().storage().orElseThrow().endpoint();
+        var receiver=f.stores.get(f.receiver).container().storage().orElseThrow().endpoint();
+        set(task,"pickup",pickup);set(task,"sourceAccount",f.account);
+        var prepare=Arrays.stream(task.getClass().getDeclaredMethods()).filter(m->m.getName().equals("prepare")).findFirst().orElseThrow();prepare.setAccessible(true);
+        var choices=task.getClass().getDeclaredMethod("choices",FrontierV3OwnedGroupTradePlanning.Input.class);choices.setAccessible(true);
+        FrontierV3OwnedGroupTradePlanning.Priced advice=null;
+        for(int visit=0;visit<100 && advice==null;visit++) {
+            input=f.priceInput(100+visit,visit);set(task,"input",input);
+            var choice=((List<?>)choices.invoke(null,input)).getFirst();
+            try { prepare.invoke(task,choice,new SurfaceAnchor(f.town.anchor()),receiver,0L,0L); }
+            catch(java.lang.reflect.InvocationTargetException failure) {
+                if(!failure.getCause().getClass().getSimpleName().equals("EconomicYield")) throw failure;
+            }
+            advice=(FrontierV3OwnedGroupTradePlanning.Priced)field(task,"advice");
+        }
+        assertNotNull(advice,"ordinary ingredient changes must not restart a finite price forever");
+        var quote=advice.rationQuote().orElseThrow();
+        assertTrue(quote.quote().quantity()>0);assertEquals(3L*quote.quote().quantity(),advice.offer().delivery().resourceExpense().raw());
+        assertEquals(0,quote.asOfTick());assertEquals(1000,quote.validUntilTick());
+        assertTrue(advice.offer().atTick()>=quote.asOfTick());assertEquals(quote.validUntilTick(),advice.offer().expires());
+        assertTrue(advice.current(f.priceInput(500,20),20),"a dated finite price does not depend on the scalar fallback changing");
+        assertFalse(advice.current(f.priceInput(500,1000),1000),"renewed party quotes cannot extend this captured price");
+        assertEquals(ProcurementSelection.Departure.DEFERRED,advice.offer().departure());
+        assertTrue(advice.offer().preparation().isEmpty(),"a price cannot commission its own provisions");
+    }
+
     private static Object field(Object target, String name) throws Exception {
         var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target);
     }
@@ -135,9 +166,22 @@ class FrontierV3DeferredTradeCrewTest {
             var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport, Set.of(original.authority().owner().subject(), replacement.authority().owner().subject()), Map.of()), null, stock, stores, people, Map.of(), false, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
             return new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, stock, stores, null, null, List.of(new FrontierV3OwnedTrade.Seller(seller, sellerStock, sources, Map.of(), List.of())), 0, List.of(home), 0, List.of());
         }
+        FrontierV3OwnedGroupTradePlanning.Input priceInput(long grain,long tick) {
+            var stock=new ResourceStockGenesis(town.id(),FungibleResourceLedger.empty(),homeSeed.sources(),homeSeed.mobile(),homeSeed.personal()).initial(boot.worldId());
+            var economy=SettlementEconomyState.fresh(new CanonicalOwnerId(boot.worldId(),CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,town.id()),ResidentWorkPermissions.none());
+            var manufacturing=new FrontierV3OwnedManufacturing.Input(boot,town.id(),stock,List.of(),List.of(),null,List.of(),List.of(),null,economy,null,Optional.empty(),Optional.empty(),Optional.empty(),tick,Map.of());
+            var finance=new FinanceOwnerState(new CanonicalOwnerId(boot.worldId(),CanonicalOwnerId.Kind.FINANCE,new SubjectId("world:finance")),0,EconomicLedger.bootstrap(boot),Map.of());
+            var hungry=new FrontierV3OwnedGroupTradePlanning.Participant(original.authority(),original.body(),Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING,0,0,0)));
+            var bake=new SupplyPlanner.Process("bake","minecraft:bread",1,Map.of("minecraft:wheat",1),0,Map.of(),0,1,1,100,1,Map.of("worker",1000L));
+            var basis=new ProductionBatchValuation.Basis(List.of(bake),Map.of("minecraft:wheat",grain,"minecraft:bread",0L),Map.of("minecraft:wheat",2L,"minecraft:bread",100L),Map.of("worker",1000L),1000,new ProductionChainAllocation.Costing(1,Map.of()));
+            var home=new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport,Set.of(original.authority().owner().subject()),Map.of()),economy,stock,stores,List.of(hungry),Map.of(),false,FixedScalar.whole(4+tick),IndependentFoodSupply.EMPTY,Optional.empty(),Optional.of(basis));
+            var expensive=seller.quoted(seller.participant(),List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",GoodsTradeOrder.Side.SELL,20,FixedScalar.whole(101))),1000+tick);
+            var currentBuyer=buyer.quoted(buyer.participant(),buyer.intents(),1000+tick);
+            return new FrontierV3OwnedGroupTradePlanning.Input(geometry,currentBuyer,stock,stores,finance,manufacturing,List.of(new FrontierV3OwnedTrade.Seller(expensive,sellerStock,sources,Map.of(),List.of())),tick,List.of(home),0,List.of());
+        }
         FrontierV3OwnedGroupTradePlanning.Priced quote(ProcurementSelection.Departure departure) {
             var offer = new TradeMarketPricing.Offer(new SubjectId("test:quote"), town.id(), neighbour.id(), town.id(), "minecraft:wheat", 20, ask.limit(), new DeliveryCost(FixedScalar.ZERO, 100), true, 100, 0, 1000, departure);
-            return new FrontierV3OwnedGroupTradePlanning.Priced(offer, ask, bid, List.of(original.authority().owner().subject()), Optional.empty(), account, receiver, List.of(), buyer.sequence(), false, pickup, Optional.empty(), UnitNavigationProfile.VILLAGER, 100, 100, Long.MAX_VALUE, FixedScalar.whole(4));
+            return new FrontierV3OwnedGroupTradePlanning.Priced(offer, ask, bid, List.of(original.authority().owner().subject()), Optional.empty(), account, receiver, List.of(), buyer.sequence(), false, pickup, Optional.empty(), UnitNavigationProfile.VILLAGER, 100, 100, Long.MAX_VALUE, FixedScalar.whole(4),Optional.empty());
         }
         static Map<SubjectId, ResourceStockGenesis.Source> index(ResourceStockGenesis seed) {
             var out = new HashMap<SubjectId, ResourceStockGenesis.Source>(); for (var source : seed.sources()) out.put(source.container().id(), source); return Map.copyOf(out);

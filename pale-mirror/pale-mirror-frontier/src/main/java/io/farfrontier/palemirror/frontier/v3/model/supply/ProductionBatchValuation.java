@@ -60,6 +60,15 @@ public final class ProductionBatchValuation {
             if(quantity<1 || expense<0) throw new IllegalArgumentException("invalid replacement quote");
         }
     }
+    /** A price commitment over captured facts, not a claim that its ingredients
+     * remain free. Admission rechecks resources independently of this price. */
+    public record DatedQuote(Quote quote,long asOfTick,long validUntilTick) {
+        public DatedQuote {
+            Objects.requireNonNull(quote);
+            if(asOfTick<0 || validUntilTick<=asOfTick) throw new IllegalArgumentException("invalid batch quote interval");
+        }
+        public boolean current(long tick) { return asOfTick<=tick && tick<validUntilTick; }
+    }
     /** Uses the existing bounded CP continuation; a caller yields its own task
      * when empty and resumes this same captured query on its next worker slice. */
     public static final class Preparation {
@@ -71,6 +80,16 @@ public final class ProductionBatchValuation {
         public String item() { return item; }
         public boolean completed() { return completed.isPresent(); }
         public boolean sameBasis(Basis current) { return basis.equals(current); }
+        public Set<String> changedInputs(Basis current) {
+            var result=new TreeSet<String>();
+            if(!basis.processes().equals(current.processes())) result.add("PROCESSES");
+            if(!basis.stock().equals(current.stock())) result.add("STOCK");
+            if(!basis.prices().equals(current.prices())) result.add("PRICES");
+            if(!basis.labour().equals(current.labour())) result.add("LABOUR");
+            if(basis.horizon()!=current.horizon()) result.add("HORIZON");
+            if(!basis.costing().equals(current.costing())) result.add("COSTING");
+            return Set.copyOf(result);
+        }
         public ProductionPlanningContinuation.Progress progress() { return continuation.progress(); }
         public Optional<Optional<Quote>> advance() {
             if(completed.isEmpty()) completed=continuation.advance(()->basis.quote(item,quantity));

@@ -32,6 +32,15 @@ acceptance and actual departure still require independently backed provisions.
 An approximate long-run unit price is not a valid finite-lot lower bound for
 rejecting an inquiry before this valuation.
 
+A finite price keeps its captured inputs and `asOfTick` through calculation and
+is valid only until its original commercial expiry. Normal stock, process and
+price publications neither restart that calculation nor extend its price. The
+diagnostic reports which input families changed since capture. This dated price
+does not depend on the scalar estimate used by the fallback. Current provisions,
+capacity, permissions and custody are still checked independently. The offer's
+preparation clock starts when its current itinerary is published; it is not
+backdated to the earlier price capture.
+
 A prospective export may expose provision preparation before ready food exists
 when an independent local food forecast supports it. The shared economic choice
 must still commission the cargo and rations; a quote cannot dispatch a hungry
