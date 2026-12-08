@@ -10,7 +10,13 @@ import java.util.*;
 public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
-        List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions) {
+        List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent) {
+    public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores, Set<String> managedItems,
+            List<Step> steps, Map<String, Long> shortfalls, List<ProductionChainAllocation.PlannedProcess> chain,
+            io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
+            List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions) {
+        this(owner, sequence, stores, managedItems, steps, shortfalls, chain, supply, targets, allocations, consumptions, List.of());
+    }
     public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores,
             Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
             List<ProductionChainAllocation.PlannedProcess> chain,
@@ -57,6 +63,7 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
+        minimumUrgent = List.copyOf(minimumUrgent);
         consumptions = List.copyOf(consumptions);
         targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096

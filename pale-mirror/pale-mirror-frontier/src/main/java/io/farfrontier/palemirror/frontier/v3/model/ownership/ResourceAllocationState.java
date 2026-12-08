@@ -10,12 +10,19 @@ import java.util.*;
  * remains authoritative through observation even if the plan changes. */
 public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         Map<EconomicResourceUse, Long> remaining, Map<String, Long> unassigned, Set<SubjectId> shortfalls,
-        Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions) {
+        Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions, Map<String, Long> householdConsumed) {
+    public ResourceAllocationState(Optional<SettlementProductionPlan> plan, Map<EconomicResourceUse, Long> remaining,
+            Map<String, Long> unassigned, Set<SubjectId> shortfalls, Map<CanonicalOwnerId, ResourceConsumptionReceipt> consumptions) {
+        this(plan, remaining, unassigned, shortfalls, consumptions, Map.of());
+    }
     public ResourceAllocationState(Optional<SettlementProductionPlan> plan, Map<EconomicResourceUse, Long> remaining,
             Map<String, Long> unassigned, Set<SubjectId> shortfalls) {
         this(plan, remaining, unassigned, shortfalls, Map.of());
     }
     public ResourceAllocationState {
+        householdConsumed = Map.copyOf(householdConsumed);
+        if (householdConsumed.size() > 256 || householdConsumed.values().stream().anyMatch(value -> value < 0))
+            throw new IllegalArgumentException("invalid household consumption progress");
         consumptions = Map.copyOf(consumptions);
         Objects.requireNonNull(plan); remaining = Map.copyOf(remaining); unassigned = Map.copyOf(unassigned);
         shortfalls = Set.copyOf(shortfalls);
@@ -93,7 +100,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
             if (shortfalls.contains(group.step())) continue;
             if (!budget.assign(steps.get(group.step()), group) && group.required()) shortfalls.add(group.step());
         }
-        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls, consumptions);
+        return new ResourceAllocationState(Optional.of(decision), budget.grants, budget.free, shortfalls, consumptions, householdConsumed);
     }
 
     /** Actual warehouse residue after commitments, shared by planning and confirmation. */
@@ -189,10 +196,28 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         if (quantity < 1 || available(kind, use) < quantity) throw new IllegalArgumentException("ECONOMIC_ALLOCATION_REQUIRED " + kind);
         if (use.isPresent()) {
             var next = new HashMap<>(remaining); next.put(use.orElseThrow(), next.get(use.orElseThrow()) - quantity);
-            return new ResourceAllocationState(plan, next, unassigned, shortfalls, consumptions);
+            return new ResourceAllocationState(plan, next, unassigned, shortfalls, consumptions, householdConsumed);
         }
         var next = new HashMap<>(unassigned); next.put(kind, next.get(kind) - quantity);
-        return new ResourceAllocationState(plan, remaining, next, shortfalls, consumptions);
+        return new ResourceAllocationState(plan, remaining, next, shortfalls, consumptions, householdConsumed);
+    }
+    public ResourceAllocationState consumedByHousehold(ResourceStockChange.Borrow access, FungibleResourceLedger before, Map<SubjectId, Integer> lots) {
+        if (access.activity().execution().activityKind() != io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL) return this;
+        var totals = new TreeMap<>(householdConsumed);
+        lots.forEach((lot, quantity) -> totals.merge(before.lots().get(lot).itemKind(), (long) quantity, Math::addExact));
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, consumptions, totals);
+    }
+    Map<String, Long> protectedHousehold(SettlementProductionPlan decision, FungibleResourceLedger resources) {
+        var protectedFood = new TreeMap<String, Long>();
+        decision.minimumUrgent().forEach(floor -> protectedFood.merge(floor.item(), floor.remaining(this), Math::max));
+        var expedition = new HashSet<SubjectId>();
+        decision.consumptions().forEach(use -> {
+            var receipt = consumptions.get(use.consumer());
+            if (receipt != null && receipt.use().equals(use.use())) expedition.addAll(receipt.loadedAccounts().keySet());
+        });
+        for (var account : resources.accounts().values()) if (account.custody() instanceof ResourceCustody.Actor && !expedition.contains(account.id()))
+            protectedFood.replaceAll((item, needed) -> Math.max(0, needed - resources.unclaimedQuantity(account.id(), decision.owner().subject(), item)));
+        return protectedFood;
     }
     public void require(StationStockUse use) {
         if (plan.isEmpty()) return;

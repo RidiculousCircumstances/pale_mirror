@@ -151,6 +151,7 @@ class ResourceStockColdRecoveryTest {
         var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), loan(), actor(),
                 state.resources().accounts().get(CARRIED), Map.of(LOT, 3));
         state = persisted(state, consume); assertSame(state, state.apply(consume)); assertEquals(13, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(3L, state.allocations().householdConsumed().get(FoodCatalog.BREAD), "confirmed consumption advances once across recovery and duplicate delivery");
         assertEquals(5, state.resources().accounts().get(CARRIED).lotQuantities().get(LOT));
         state = loaded(begin(state)); assertEquals(8, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
     }

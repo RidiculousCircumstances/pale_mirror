@@ -39,7 +39,7 @@ final class ResourceConsumptionClaims {
     private static ResourceAllocationState receipts(ResourceAllocationState state,
             Map<CanonicalOwnerId, ResourceConsumptionReceipt> receipts) {
         if (state.consumptions().equals(receipts)) return state;
-        return new ResourceAllocationState(state.plan(), state.remaining(), state.unassigned(), state.shortfalls(), receipts);
+        return new ResourceAllocationState(state.plan(), state.remaining(), state.unassigned(), state.shortfalls(), receipts, state.householdConsumed());
     }
 
     /** Resolve actual units after a plan or stock consequence. References point
@@ -54,6 +54,7 @@ final class ResourceConsumptionClaims {
         var selected = new HashMap<CanonicalOwnerId, ResourceConsumptionCommitment>();
         decision.consumptions().forEach(value -> selected.put(value.consumer(), value));
         var next = new HashMap<>(allocations.consumptions());
+        var household = allocations.protectedHousehold(decision, resources);
         // Cancellation never confiscates a fragment already given to a real
         // execution. Its normal unused/applied/release protocol finishes it.
         for (var entry : allocations.consumptions().entrySet()) {
@@ -63,13 +64,22 @@ final class ResourceConsumptionClaims {
                 var claim = resources.claims().get(ref.getKey());
                 if (claim == null) { refs.remove(ref.getKey()); continue; }
                 if (current != null && current.id().equals(previous.use().id())
-                        && current.sources().contains(resources.accounts().get(ref.getValue()).custody())) continue;
+                        && current.sources().contains(resources.accounts().get(ref.getValue()).custody())
+                        && household.getOrDefault(current.item(), 0L) == 0) continue;
                 if (busy.test(ref.getValue())) continue;
                 resources = release(resources, ref.getValue(), ref.getKey()); refs.remove(ref.getKey());
             }
             next.put(entry.getKey(), new ResourceConsumptionReceipt(previous.use(), previous.loadedAccounts(), refs, previous.pending()));
         }
         var warehouseBudget = new HashMap<String, Long>();
+        var householdBudget = new TreeMap<String, Long>();
+        var householdResources = resources;
+        household.forEach((item, needed) -> {
+            long available = householdResources.accounts().values().stream().filter(account -> account.custody() instanceof ResourceCustody.Container container
+                    && Optional.ofNullable(sources.containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent())
+                    .mapToLong(account -> householdResources.unclaimedQuantity(account.id(), stock.subject(), item)).sum();
+            householdBudget.put(item, Math.max(0, available - needed));
+        });
         var managed = decision.consumptions().stream().map(ResourceConsumptionCommitment::item).filter(allocations::manages).distinct().toList();
         boolean needsAssignment = decision.consumptions().stream().anyMatch(value -> {
             var receipt = next.get(value.consumer());
@@ -113,6 +123,7 @@ final class ResourceConsumptionClaims {
                         || Optional.ofNullable(sources.containers().get(container.containerId())).filter(ResourceStockSource::available).isEmpty()
                         || busy.test(original.id())) continue;
                 int available = resources.unclaimedQuantity(original.id(), stock.subject(), commitment.item());
+                if (householdBudget.containsKey(commitment.item())) available = (int) Math.min(available, householdBudget.get(commitment.item()));
                 if (!assigningDecision && allocations.manages(commitment.item()) && container.section().equals(ContainerSectionId.STOCK))
                     available = (int) Math.min(available, warehouseBudget.getOrDefault(commitment.item(), 0L));
                 while (available > 0 && needed > 0) {
@@ -135,6 +146,7 @@ final class ResourceConsumptionClaims {
                     resources = reserve(resources, original.id(), new ClaimAllocation(id, commitment.id(), stock.subject(), commitment.item(),
                             count + (extending == null ? 0 : extending.quantity()), lots, ClaimPurpose.EXTERNAL_RESERVATION));
                     refs.put(id, original.id()); available -= count; needed -= count;
+                    if (householdBudget.containsKey(commitment.item())) householdBudget.compute(commitment.item(), (item, free) -> free - count);
                     if (!assigningDecision && allocations.manages(commitment.item()) && container.section().equals(ContainerSectionId.STOCK))
                         warehouseBudget.compute(commitment.item(), (item, free) -> free - count);
                 }

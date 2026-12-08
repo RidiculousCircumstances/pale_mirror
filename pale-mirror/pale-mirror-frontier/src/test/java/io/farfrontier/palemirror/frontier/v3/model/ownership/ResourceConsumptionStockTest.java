@@ -30,7 +30,10 @@ class ResourceConsumptionStockTest {
                 ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, BOX))));
     }
     static ResourceStockState plan(ResourceStockState stock, long sequence, List<ResourceConsumptionCommitment> consumers) {
-        var plan = new SettlementProductionPlan(ECONOMY, sequence, Set.of(), Set.of(), List.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), consumers);
+        return plan(stock, sequence, consumers, List.of());
+    }
+    static ResourceStockState plan(ResourceStockState stock, long sequence, List<ResourceConsumptionCommitment> consumers, List<EconomicCoverageFloor> minimum) {
+        var plan = new SettlementProductionPlan(ECONOMY, sequence, Set.of(), Set.of(), List.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), consumers, minimum);
         var event = new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, sequence), plan);
         assertEquals(event, ResourceStockCodec.event(ResourceStockCodec.event(event)));
         return recover(stock.apply(event));
@@ -39,6 +42,23 @@ class ResourceConsumptionStockTest {
     private static ProductionStationSpec oven() {
         return new ProductionStationSpec(new SubjectId("test:oven"), new SubjectId("test:bakery"), BOX, ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING,
                 new ProductionStationSpec.WorkplaceId("baking"), END, FacilityFacing.SOUTH.step(END, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.empty());
+    }
+    @Test void urgentMealsRemainFreeUntilConsumedAndRecoveredTripClaimsUseOnlyTheRemainder() {
+        var floor = new EconomicCoverageFloor(FoodCatalog.BREAD, 2, 100, 0);
+        var state = plan(stock(6), 1, List.of(commitment()), List.of(floor));
+        assertEquals(2, state.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertEquals(4, ResourceConsumptionPlanning.quantity(state.resources(), commitment().use(), ACCOUNT, FoodCatalog.BREAD, Map.of()));
+        state = plan(state, 2, List.of(commitment()), List.of(floor));
+        assertEquals(2, state.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertEquals(List.of(floor), state.allocations().plan().orElseThrow().minimumUrgent());
+        // Two earlier household consumptions have been confirmed by stock.
+        // The separate COLD recovery case exercises that actual consequence.
+        var old = state.allocations();
+        var progress = new ResourceAllocationState(old.plan(), old.remaining(), old.unassigned(), old.shortfalls(), old.consumptions(), Map.of(FoodCatalog.BREAD, 2L));
+        var changed = ResourceConsumptionClaims.reconcile(STOCK, state.resources(), progress, old.plan().orElseThrow(), state.sources(), ignored -> false, false);
+        assertEquals(0, changed.resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD));
+        assertEquals(6, ResourceConsumptionPlanning.quantity(changed.resources(), commitment().use(), ACCOUNT, FoodCatalog.BREAD, Map.of()));
+        assertEquals(2L, changed.allocations().householdConsumed().get(FoodCatalog.BREAD));
     }
     @Test void commercialConsentCanWithdrawFoodReservationWithoutDiscardingPriceAdvice() {
         var intent = commitment();

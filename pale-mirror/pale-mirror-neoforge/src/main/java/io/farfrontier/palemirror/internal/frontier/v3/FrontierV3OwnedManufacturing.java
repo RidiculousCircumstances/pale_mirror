@@ -183,6 +183,8 @@ final class FrontierV3OwnedManufacturing {
             if (selected.isPresent()) operations = List.of(selected.orElseThrow().requirements());
             long deadline = selected.map(lane -> lane.preparationTicks(input.tick())).orElse(dated.window().ticks());
             var commitments = dated.commitments(decision.consumptions(), operations, deadline, !activeOperations.isEmpty());
+            var minimumUrgent = decision.definition().map(value -> value.commitments().minimumUrgent()).orElse(List.of());
+            commitments = commitments.protectUrgent(minimumUrgent);
             if (selected.isPresent() && selected.orElseThrow().seller().equals(input.home())) {
                 var original = decision.definition().orElseThrow().commitments();
                 long originalFood = original.addedTargets().getOrDefault(selected.orElseThrow().item(), 0L);
@@ -342,6 +344,14 @@ final class FrontierV3OwnedManufacturing {
             assessment.put("loadWithinTicks", deadline); assessment.put("commitments", resources);
             assessment.put("stage", "PREPARATION_TRIAL"); observe(assessment);
             try {
+                var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
+                var withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
+                        foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
+                long urgentDeadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
+                resources = resources.protectUrgent(withoutOwnTrip.coverage().orElseThrow().urgent().entrySet().stream()
+                        .filter(value -> value.getValue() > 0).map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), urgentDeadline,
+                                input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList());
+                assessment.put("commitments", resources); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow()); observe(assessment);
                 // Only this trial may assume departure after the mandatory
                 // local load has been proved. A deferred offer elsewhere is
                 // still not an arrival, and execution retains its real phase.
@@ -355,9 +365,6 @@ final class FrontierV3OwnedManufacturing {
                 // All participating stocks and workers must actually cover the
                 // operation; a price quote alone is never a physical witness.
                 var coverage = candidate.coverage().orElseThrow();
-                var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
-                var withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
-                        foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
                 int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
 
                 boolean retained = lane.buyer().equals(input.home())
@@ -370,9 +377,13 @@ final class FrontierV3OwnedManufacturing {
                 assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale));
                 assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
                 assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
-                assessment.put("stage", chosen ? "SELECTED" : !retained ? "CARGO_NOT_SELECTED" : !coverage.obligationsCovered() ? "PREPARATION_NOT_COVERED" : "NO_PORTFOLIO_BENEFIT");
+                boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
+                        || coverage.obligationsCovered() && !chosen && !coverage.optimal();
+                assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
+                        : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
                 observe(assessment);
-                if (!chosen) return withoutOwnTrip.consumptions(activeConsumptions);
+                if (!chosen) return unresolved ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
+                        : withoutOwnTrip.consumptions(activeConsumptions);
                 if (lane.departure() == ProcurementSelection.Departure.DEFERRED) candidate = candidate.withSources(candidate.sourcingSelections().stream()
                         .map(selection -> !selection.offer().equals(lane.reference().value()) ? selection : new SourcingMarket.Selection(selection.offer(),
                             selection.item(), selection.quantity(), selection.cash(), lane.deliveryTicks(), lane.departure(), selection.preparationGroup())).toList());
@@ -384,7 +395,7 @@ final class FrontierV3OwnedManufacturing {
                             .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
                 return candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
             } catch (ProductionPlanningIncomplete incomplete) {
-                assessment.put("stage", "ASSESSMENT_INCOMPLETE"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
+                assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
                 // Unknown is not a zero-resource success and cannot authorize a
                 // trip. Keep the already feasible domestic plan and retry via
                 // the existing forecast continuation.

@@ -910,11 +910,14 @@ public final class OwnedProductionDemand {
         input.commitments().loading().forEach(lot -> datedInputs.computeIfAbsent(Math.min(input.window().ticks(), lot.afterTicks()), ignored -> new TreeMap<>())
                 .merge(lot.item(), lot.quantity(), Math::addExact));
         var committedQuantities = new TreeMap<String, Long>(); boolean commitmentsOptimal = true;
+        var constraintStatus = DomesticProductionCoverage.ConstraintStatus.FEASIBLE;
         for (var date : datedInputs.entrySet()) {
             var requiredInputs = date.getValue().entrySet().stream().map(lot -> new ProductionChainAllocation.Request(lot.getKey(), lot.getValue(), date.getKey(),
                     scoped.ids(processes.stream().filter(process -> process.product().equals(lot.getKey())).map(SupplyPlanner.Process::id)
                             .collect(java.util.stream.Collectors.toSet())), 0)).toList();
             var committed = shared.allocateAll(requiredInputs);
+            constraintStatus = constraintStatus.require(requiredInputs.stream().allMatch(required ->
+                    committed.quantities().getOrDefault(required.item(), 0L) >= required.maximum()), committed.coverageOptimal());
             committed.quantities().forEach((item, quantity) -> committedQuantities.merge(item, quantity, Math::addExact));
             commitmentsOptimal &= committed.coverageOptimal(); shared = committed.next();
         }
@@ -939,27 +942,66 @@ public final class OwnedProductionDemand {
                 if (quantity > 0) due.add(new ProductionChainAllocation.Request(root.item(), quantity, deadline, root.allowed(), root.priority()));
             });
         }
-        var domestic = shared.allocateWithDeadlines(productionRoots, due);
+        // These are cumulative household minima, not additional consumption.
+        // Previous dated cargo goals remain hard constraints in the same CP
+        // model; their ingredients and workers may be rearranged to meet both.
+        long carriedBread = Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
+                - timed.arrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
+        var urgentCredits = new TreeMap<>(input.commitments().urgentCoverage());
+        if (carriedBread > 0) urgentCredits.merge(FoodCatalog.BREAD, carriedBread, Math::addExact);
+        var floors = new TreeMap<Long, Map<String, Long>>();
+        for (var minimum : input.commitments().minimumUrgent()) {
+            long date = Math.min(input.window().ticks(), Math.max(0, minimum.deadlineTick() - input.tick()));
+            floors.computeIfAbsent(date, ignored -> new TreeMap<>()).merge(minimum.item(), minimum.remaining(input.stock().allocations()), Math::max);
+        }
+        var protectedDomestic = new TreeMap<String, Long>();
+        boolean floorsOptimal = true;
+        for (var date : floors.entrySet()) {
+            var required = new ArrayList<ProductionChainAllocation.Request>();
+            for (var floor : date.getValue().entrySet()) {
+                var root = productionRoots.stream().filter(value -> value.item().equals(floor.getKey())).findFirst();
+                long credits = urgentCredits.getOrDefault(floor.getKey(), 0L);
+                long need = root.map(ProductionChainAllocation.Request::maximum).orElse(0L) + credits;
+                if (floor.getKey().equals(FoodCatalog.BREAD)) need = Math.min(need,
+                        HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate());
+                long remaining = Math.max(0, Math.min(need, floor.getValue()) - credits - protectedDomestic.getOrDefault(floor.getKey(), 0L));
+                if (remaining > 0) required.add(new ProductionChainAllocation.Request(floor.getKey(), remaining,
+                        date.getKey(), root.orElseThrow().allowed(), 0));
+            }
+            if (required.isEmpty()) continue;
+            var selected = shared.allocateAll(required);
+            constraintStatus = constraintStatus.require(required.stream().allMatch(value ->
+                    selected.quantities().getOrDefault(value.item(), 0L) >= value.maximum()), selected.coverageOptimal());
+            selected.quantities().forEach((item, quantity) -> protectedDomestic.merge(item, quantity, Math::addExact));
+            floorsOptimal &= selected.coverageOptimal(); shared = selected.next();
+        }
+        var remainingRoots = productionRoots.stream().map(root -> new ProductionChainAllocation.Request(root.item(),
+                Math.max(0, root.maximum() - protectedDomestic.getOrDefault(root.item(), 0L)), root.deadline(), root.allowed(), root.priority()))
+                .filter(root -> root.maximum() > 0).toList();
+        var remainingDue = due.stream().map(root -> new ProductionChainAllocation.Request(root.item(),
+                Math.max(0, root.maximum() - protectedDomestic.getOrDefault(root.item(), 0L)), root.deadline(), root.allowed(), root.priority()))
+                .filter(root -> root.maximum() > 0).toList();
+        var domestic = shared.allocateWithDeadlines(remainingRoots, remainingDue);
         shared = domestic.next();
         if (!domestic.coverageOptimal()) pendingAssessments.add("DOMESTIC_COVERAGE");
-        long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L);
+        long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L) + protectedDomestic.getOrDefault(FoodCatalog.BREAD, 0L);
         var coverageTargets = new TreeMap<String, Long>(); var coveragePriorities = new TreeMap<String, Integer>();
         productionRoots.forEach(root -> { coverageTargets.put(root.item(), root.maximum()); coveragePriorities.put(root.item(), root.priority()); });
         var covered = new TreeMap<>(domestic.quantities());
+        protectedDomestic.forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
         backedCoverage.forEach((item, quantity) -> { if (quantity > 0) covered.merge(item, quantity, Math::addExact); });
         input.commitments().coveredDemand().forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
         var urgentCovered = new TreeMap<>(domestic.nearTerm());
+        protectedDomestic.forEach((item, quantity) -> urgentCovered.merge(item, quantity, Math::addExact));
         // Only currently held undated food can meet the immediate need.
-        long carriedBread = Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
-                - timed.arrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         if (carriedBread > 0) urgentCovered.merge(FoodCatalog.BREAD, carriedBread, Math::addExact);
         input.commitments().urgentCoverage().forEach((item, quantity) -> urgentCovered.merge(item, quantity, Math::addExact));
         covered.replaceAll((item, quantity) -> Math.min(quantity, Math.max(0, targets.getOrDefault(item, 0L) - input.commitments().addedTargets().getOrDefault(item, 0L))));
         if (urgentCovered.containsKey(FoodCatalog.BREAD)) urgentCovered.computeIfPresent(FoodCatalog.BREAD, (item, quantity) -> Math.min(quantity,
                 HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()));
         var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
-                coverageTargets, coveragePriorities, obligations.entrySet().stream().allMatch(use -> committedQuantities.getOrDefault(use.getKey(), 0L) >= use.getValue()),
-                commitmentsOptimal && domestic.coverageOptimal());
+                coverageTargets, coveragePriorities, constraintStatus == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
+                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus);
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();

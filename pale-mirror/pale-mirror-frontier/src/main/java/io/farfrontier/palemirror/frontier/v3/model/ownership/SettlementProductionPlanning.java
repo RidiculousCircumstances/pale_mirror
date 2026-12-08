@@ -232,7 +232,8 @@ public final class SettlementProductionPlanning {
             finalSteps.add(step);
         }
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
-                warehouses, managed, finalSteps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions());
+                warehouses, managed, finalSteps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions(),
+                demand.definition().map(value -> value.commitments().minimumUrgent()).orElse(List.of()));
     }
 
     private static boolean retainOrder(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,

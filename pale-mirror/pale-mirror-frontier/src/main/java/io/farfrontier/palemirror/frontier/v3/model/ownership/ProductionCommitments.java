@@ -10,9 +10,14 @@ import java.util.*;
 public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks,
                                     Set<SubjectId> earmarkedAccounts, Map<String, Long> deadlines,
                                     Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
-                                    List<Loading> loading, Map<String, List<Absence>> absences) {
+                                    List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent) {
     public record Loading(String item, long quantity, long afterTicks) {
         public Loading { if (item.isBlank() || quantity < 1 || afterTicks < 0) throw new IllegalArgumentException("invalid dated loading"); }
+    }
+    public ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks, Set<SubjectId> earmarkedAccounts,
+            Map<String, Long> deadlines, Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
+            List<Loading> loading, Map<String, List<Absence>> absences) {
+        this(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences, List.of());
     }
     public ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks, Set<SubjectId> earmarkedAccounts,
             Map<String, Long> deadlines, Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets) {
@@ -21,6 +26,7 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     public static final ProductionCommitments NONE = new ProductionCommitments(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of());
     public ProductionCommitments {
+        minimumUrgent = List.copyOf(minimumUrgent);
         var calendars = new TreeMap<String, List<Absence>>(); absences.forEach((person, dates) -> calendars.put(person, List.copyOf(dates))); absences = Map.copyOf(calendars);
         loading = List.copyOf(loading);
         var total = new TreeMap<String, Long>(); loading.forEach(lot -> total.merge(lot.item(), lot.quantity(), Math::addExact));
@@ -49,10 +55,14 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
             calendars.put(worker, List.copyOf(combined));
         });
         return new ProductionCommitments(sum(inputs, other.inputs), sum(workerTicks, other.workerTicks), accounts, due,
-                sum(coveredDemand, other.coveredDemand), sum(urgentCoverage, other.urgentCoverage), sum(addedTargets, other.addedTargets), lots, calendars);
+                sum(coveredDemand, other.coveredDemand), sum(urgentCoverage, other.urgentCoverage), sum(addedTargets, other.addedTargets), lots, calendars,
+                java.util.stream.Stream.concat(minimumUrgent.stream(), other.minimumUrgent.stream()).distinct().toList());
     }
     public ProductionCommitments away(Map<String, List<Absence>> dates) {
-        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates);
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent);
+    }
+    public ProductionCommitments protectUrgent(List<EconomicCoverageFloor> minimum) {
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences, minimum);
     }
     public ProductionCommitments cargo(String item, long quantity, long afterTicks) {
         var extra = new ProductionCommitments(Map.of(item, quantity), Map.of(), Set.of(), Map.of(item, afterTicks), Map.of(), Map.of(), Map.of());

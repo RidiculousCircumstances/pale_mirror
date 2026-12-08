@@ -7,10 +7,19 @@ import java.util.*;
  * Optional forecasts and unselected capacity estimates are not admission proof. */
 public record DomesticProductionCoverage(long capturedTick, long horizon, Map<String, Long> urgent,
         Map<String, Long> quantities, Map<String, Long> targets, Map<String, Integer> priorities,
-        boolean obligationsCovered, boolean optimal) {
+        boolean obligationsCovered, boolean optimal, ConstraintStatus constraints) {
+    public enum ConstraintStatus {
+        FEASIBLE, INFEASIBLE, UNKNOWN;
+        public ConstraintStatus require(boolean covered, boolean provenMaximum) {
+            if (covered || this == INFEASIBLE) return this;
+            return provenMaximum ? INFEASIBLE : UNKNOWN;
+        }
+    }
     public DomesticProductionCoverage {
         urgent = Map.copyOf(urgent); quantities = Map.copyOf(quantities);
         targets = Map.copyOf(targets); priorities = Map.copyOf(priorities);
+        Objects.requireNonNull(constraints);
+        if (obligationsCovered != (constraints == ConstraintStatus.FEASIBLE)) throw new IllegalArgumentException("coverage and constraint status differ");
         if (capturedTick < 0 || horizon < 1) throw new IllegalArgumentException("invalid domestic coverage window");
     }
     /** Same captured problem; comparison uses its existing food/restoration/other

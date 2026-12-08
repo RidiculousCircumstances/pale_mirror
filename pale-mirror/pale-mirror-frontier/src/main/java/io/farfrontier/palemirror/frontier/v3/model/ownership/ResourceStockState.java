@@ -219,6 +219,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 var retained=pending.get(value.request().access().client());
                 if(retained==null || !retained.accepts(value))throw new IllegalArgumentException("resource outcome changed its request, native identity or resolved result");
                 if(value.outcome()==ResourceStockChange.Outcome.APPLIED) {
+                    if (value.request() instanceof ResourceStockChange.Consume meal)
+                        nextAllocations = nextAllocations.consumedByHousehold(meal.access(), resources, meal.lots());
                     nextResources=applyObserved(value);
                     var order = ResourceAllocationState.transfer(value.request());
                     if (order != null) {
@@ -253,6 +255,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                             || slot(prior.request()).equals(new ActorSlot(value.actor().id(), value.slot()))))
                     throw new IllegalArgumentException("COLD stock consequence has stale access, sequence or competing effects");
                 nextResources = value.apply(resources, sources);
+                if (value instanceof ResourceStockColdChange.Consume meal)
+                    nextAllocations = nextAllocations.consumedByHousehold(meal.access(), resources, meal.lots());
                 if (value instanceof ResourceStockColdChange.Transfer transfer) {
                     var loaded = ResourceConsumptionClaims.loaded(nextResources, nextAllocations, transfer.access(), transfer.order());
                     nextResources = loaded.resources(); nextAllocations = loaded.allocations();
