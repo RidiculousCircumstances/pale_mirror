@@ -63,4 +63,26 @@ public record CargoTrip(ActorContainerItemOrder take, ActorContainerItemOrder pl
         if (!gathered.isEmpty()) throw new IllegalStateException("first stop is already complete");
         return new CargoTrip(take, placeWithLots(material(take).lotQuantities()));
     }
+    /** Resize an unadmitted manifest without discarding a still useful second
+     * stop. Gathered cargo belongs to execution and cannot be resized here. */
+    public CargoTrip limit(int quantity) {
+        if (quantity < 1 || quantity > 64 || !gathered.isEmpty()) throw new IllegalArgumentException("invalid unadmitted cargo limit");
+        if (material(place).quantity() <= quantity) return this;
+        int left = quantity;
+        var stops = new ArrayList<ActorContainerItemOrder>();
+        var delivered = new LinkedHashMap<SubjectId, Integer>();
+        for (var stop : pendingStops()) {
+            var lots = new TreeMap<SubjectId, Integer>();
+            for (var entry : new TreeMap<>(material(stop).lotQuantities()).entrySet()) {
+                int count = Math.min(left, entry.getValue());
+                if (count > 0) { lots.put(entry.getKey(), count); delivered.merge(entry.getKey(), count, Math::addExact); left -= count; }
+            }
+            if (!lots.isEmpty()) {
+                var old = material(stop);
+                stops.add(stop.withPortion(new ActorContainerItemOrder.Portion.Fungible(old.sourceAccountId(), old.sourceCustody(), old.destinationAccountId(),
+                        old.destinationCustody(), old.claimId(), old.itemKind(), lots, old.delegation())));
+            }
+        }
+        return new CargoTrip(stops.getFirst(), placeWithLots(delivered), stops.size() > 1 ? Optional.of(stops.get(1)) : Optional.empty(), Map.of());
+    }
 }

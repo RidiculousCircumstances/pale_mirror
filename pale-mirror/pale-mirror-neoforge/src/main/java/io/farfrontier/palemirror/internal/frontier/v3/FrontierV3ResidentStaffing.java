@@ -18,10 +18,9 @@ final class FrontierV3ResidentStaffing {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Production(SettlementActivityState household, ResourceStockState stock,
             List<ProductionStationOwnerState> stations, List<ContainerRecord> containers,
-            FrontierV3OwnedManufacturing.Input manufacturing, List<LogisticsJob> arrivedSupplies) { }
+            FrontierV3OwnedManufacturing.Input manufacturing, List<LogisticsJob> arrivedSupplies, List<StationSupplyPlanning.Delivery> approaching) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, int
-                    deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
+            List<Person> people, List<GuardStaffingAvailability.Weapon> weapons, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, Optional<ExtractionOwnerState> extraction, LogisticsOwnerState logistics, List<CargoDeliveryNeed> deliveries, TradeOwnerState trade, boolean tradeOpportunity, TransportOwnerState transport, int proposedCrew, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -57,11 +56,16 @@ final class FrontierV3ResidentStaffing {
                                     && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).filter(person -> !retained.contains(person.id())).toList();
                     var positions = new HashMap<SubjectId, SurfaceAnchor>();
-                    input.people().forEach(person -> positions.put(person.authority().owner().subject(), person.body().body().location().supportingSurface()));
+                    var availableAfter = new HashMap<SubjectId, Long>();
+                    input.people().forEach(person -> {
+                        var release = release(input, person);
+                        positions.put(person.authority().owner().subject(), release.position());
+                        availableAfter.put(person.authority().owner().subject(), release.afterTicks());
+                    });
                     var staffing = StationSupplyPlanning.staffing(rules, production.stations(), production.stock(),
                             production.manufacturing().equipment(), candidates, positions, production.household().people().values().stream()
                                     .flatMap(person -> person.production().stream()).filter(HouseholdProductionJob::occupiesStation).map(job -> job.station().id())
-                                    .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick(), production.arrivedSupplies());
+                                    .collect(java.util.stream.Collectors.toSet()), retained.size(), input.tick(), production.arrivedSupplies(), production.approaching(), availableAfter);
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, staffing.target(), staffing.target(),
                             rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained, Set.of(), Optional.of(staffing.timeToOutput())));
                 }
@@ -124,7 +128,7 @@ final class FrontierV3ResidentStaffing {
                 var policy = rules.labour().entries().get(ResidentWorkKind.LOGISTICS);
                 var retained = new HashSet<>(input.logistics().jobs().keySet()); input.trade().job().ifPresent(job -> retained.add(job.actor()));
                 input.transport().job().ifPresent(job -> retained.addAll(job.provisions().members().keySet()));
-                demands.add(logisticsDemand(policy, retained, input.deliveries(), input.tradeOpportunity(), input.proposedCrew()));
+                demands.add(logisticsDemand(input, policy, retained));
                 phase++; return Optional.empty();
             }
             var patients = clinical.map(OwnedClinicalDemand::patients).orElse(Set.of());
@@ -160,13 +164,113 @@ final class FrontierV3ResidentStaffing {
                 .map(FrontierV3OwnedLogisticsPlanning.RequestOrder::of)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
-    static SettlementStaffingPort.Demand logisticsDemand(SettlementLabourRules.Entry policy, Set<SubjectId> retained,
-            int uncoveredDeliveries, boolean tradeOpportunity, int proposedCrew) {
-        // Existing trips may be absent from demand publication after pickup.
-        // They still occupy workers, while only uncovered requests need new ones.
-        int target = Math.min(policy.targetWorkers(), retained.size() + uncoveredDeliveries + (tradeOpportunity ? 1 : 0));
-        target = Math.max(retained.size(), Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, target + proposedCrew));
-        return new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target, policy.priority(), retained);
+    private static SettlementStaffingPort.Demand logisticsDemand(Input input, SettlementLabourRules.Entry policy, Set<SubjectId> retained) {
+        var rules = input.geometry().bootstrap().ruleset();
+        var busy = new HashMap<SubjectId, Long>();
+        for (var actor : retained) busy.put(actor, Long.MAX_VALUE); // Away trade crews do not service local demand.
+        for (var job : input.logistics().jobs().values()) {
+            var person = input.people().stream().filter(value -> value.authority().owner().subject().equals(job.actor())).findFirst().orElseThrow();
+            long distance = person.body().body().location().supportingSurface().manhattanDistance(job.target());
+            if (job.pendingPickup()) distance += job.cargo().source().manhattanDistance(job.cargo().destination());
+            long remaining = person.body().travel().filter(travel -> travel.journey().order().arrivedAt(job.target()))
+                    .map(travel -> Math.max(0, travel.journey().arrivalTick() - input.tick())
+                        + (job.pendingPickup() ? travelTicks(rules, person, job.cargo().source().manhattanDistance(job.cargo().destination())) : 0))
+                    .orElse(Math.max(rules.cadence().strategicReviewInterval(), travelTicks(rules, person, distance))) + 1;
+            if (job.phase() == LogisticsJob.Phase.RELEASING) remaining = 1;
+            busy.put(job.actor(), remaining);
+        }
+        var work = new ArrayList<DeliveryWorkload.Request>();
+        var completion = new HashMap<SubjectId, Long>();
+        var production = input.production().orElse(null);
+        for (var need : input.deliveries()) {
+            var pickup = pickup(input, need);
+            if (pickup.isEmpty()) continue; // No known stock/endpoint is not an executable courier vacancy.
+            SurfaceAnchor source = pickup.orElseThrow().station();
+            SurfaceAnchor receiver = switch (need.route()) {
+                case CargoDeliveryNeed.Supply route -> route.receiving().station();
+                case CargoDeliveryNeed.Relocate route -> route.receiving().station();
+                default -> production == null ? source : production.containers().stream().flatMap(value -> value.storage().stream())
+                        .filter(value -> value.role() == ResourceStorageRole.WAREHOUSE).map(value -> value.endpoint().station())
+                        .min(Comparator.comparingLong(source::manhattanDistance)).orElse(source);
+            };
+            long haul = Math.max(1, source.manhattanDistance(receiver));
+            long service = Math.max(1, rules.residentLife().workTicks());
+            if (need.payload() instanceof CargoDeliveryNeed.Material material) {
+                var commodity = rules.goodsTrade().supplyPlanning().commodities().get(material.kind());
+                if (commodity != null) service = Math.max(1, commodity.leadTicks());
+            }
+            if (need.unblocksWork() && production != null) {
+                var station = production.stations().stream().filter(value -> value.owner().equals(need.requester())).findFirst().orElse(null);
+                if (station != null && station.supply().isPresent()) {
+                    var recipe = rules.production().require(station.supply().orElseThrow().recipe());
+                    service = Math.max(1, rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits());
+                }
+            }
+            // Include deadheading; this is a spatial estimate, not a route proof.
+            long ticks = Math.multiplyExact(2 * haul, rules.resourceHarvestColdTravelTicksPerEdge()) + 2;
+            int trips = pickup.orElseThrow().trips();
+            for (int trip = 0; trip < trips; trip++) work.add(new DeliveryWorkload.Request(ticks, service));
+            for (var person : input.people()) {
+                var id = person.authority().owner().subject();
+                var release = release(input, person);
+                long cost = release.afterTicks() + travelTicks(rules, person, release.position().manhattanDistance(source) + haul);
+                completion.merge(id, cost, Math::min);
+            }
+        }
+        int localTarget = DeliveryWorkload.target(busy.values(), work, policy.targetWorkers());
+        if (input.tradeOpportunity() || input.proposedCrew() > 0) input.people().forEach(person ->
+                completion.putIfAbsent(person.authority().owner().subject(), (long)rules.residentLife().workTicks()));
+        int target = Math.max(retained.size(), Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND,
+                localTarget + (input.tradeOpportunity() ? 1 : 0) + input.proposedCrew()));
+        return new SettlementStaffingPort.Demand(ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS, target, target,
+                policy.priority(), retained, Set.of(), Optional.of(completion));
+    }
+    /** The withdrawing domain still owns its real release. Consumers only use
+     * the resulting availability estimate, shared by production and transport. */
+    private record Release(SurfaceAnchor position, long afterTicks) { }
+    private static Release release(Input input, Person person) {
+        var rules = input.geometry().bootstrap().ruleset();
+        var position = person.body().body().location().supportingSurface();
+        var farmer = input.cultivation().map(value -> value.jobs().get(person.authority().owner().subject())).orElse(null);
+        if (farmer == null) return new Release(position, 0);
+        long delay = 0;
+        if (farmer.stock().isPresent() && farmer.delivery().isPresent()) {
+            var drop = farmer.delivery().orElseThrow().station();
+            delay += travelTicks(rules, person, position.manhattanDistance(drop)); position = drop;
+        }
+        var readyAt = farmer.toolReturn().endpoint().station();
+        delay += travelTicks(rules, person, position.manhattanDistance(readyAt));
+        if (farmer.work().isPresent()) {
+            var clock = farmer.work().orElseThrow().progress();
+            long remaining = clock.requiredMilliWork() - clock.completedAt(Math.max(clock.evaluatedAtTick(), input.tick()));
+            delay += Math.ceilDiv(remaining, clock.ratePermille() > 0 ? clock.ratePermille() : 1000);
+        }
+        return new Release(readyAt, delay);
+    }
+    private static long travelTicks(FrontierRuleset rules, Person person, long distance) {
+        return (long)Math.ceil(distance / ResidentWalkingPace.read(rules, person.authority().profile().orElseThrow(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick());
+    }
+    private record Pickup(SurfaceAnchor station, int trips) { }
+    private static Optional<Pickup> pickup(Input input, CargoDeliveryNeed need) {
+        if (need.route() instanceof CargoDeliveryNeed.Collect route) return Optional.of(new Pickup(route.pickup().station(), 1));
+        if (need.route() instanceof CargoDeliveryNeed.Drain route) return Optional.of(new Pickup(route.pickup().station(), 1));
+        if (need.route() instanceof CargoDeliveryNeed.Relocate route) return Optional.of(new Pickup(route.pickup().station(), 1));
+        var receiver = ((CargoDeliveryNeed.Supply)need.route()).receiving();
+        if (input.production().isEmpty()) return Optional.empty();
+        var production = input.production().orElseThrow();
+        if (need.payload() instanceof CargoDeliveryNeed.Equipment exact) return production.manufacturing().equipment().stream()
+                .filter(value -> value.owner().equals(exact.item())).flatMap(value -> production.containers().stream()
+                    .filter(container -> value.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(container.id())))
+                .flatMap(container -> container.storage().stream()).map(value -> new Pickup(value.endpoint().station(), 1)).findFirst();
+        var material = (CargoDeliveryNeed.Material)need.payload();
+        var sources = OwnedStockAvailability.withdrawable(input.geometry().bootstrap(), receiver.settlementId(), production.stock().resources(),
+                production.containers(), material.kind(), true);
+        return sources.stream().min((left, right) -> FrontierV3OwnedLogisticsPlanning.comparePickupEffort(
+                    receiver.station().manhattanDistance(left.contact()), Math.min(material.quantity(), left.quantity()),
+                    receiver.station().manhattanDistance(right.contact()), Math.min(material.quantity(), right.quantity())))
+                .map(source -> new Pickup(source.contact(), (int)Math.ceilDiv(Math.min(material.quantity(),
+                        sources.stream().mapToLong(ResourceStorageSelection.Source::quantity).sum()), Math.min(64, source.quantity()))));
     }
     private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<FrontierV3OwnedLogisticsPlanning.RequestOrder> deliveries,
             Set<SubjectId> couriers, Set<GuardStaffingAvailability.Weapon> weapons, Set<String> rawNeeds, long timberSources,
@@ -243,16 +347,18 @@ final class FrontierV3ResidentStaffing {
                     && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                 .map(person -> person.authority().profile().orElseThrow()).toList();
         var arrivedSupplies = FrontierV3OwnedProductionStations.arrivedSupplies(level, bindings.logistics().get(home.id()), residents);
+        var approaching = FrontierV3OwnedProductionStations.approachingSupplies(level, rules, bindings.logistics().get(home.id()), residents);
         var readinessStock = resource.state().orElseThrow();
         var supplied = machines.stream().filter(machine -> StationSupplyPlanning.readyForStaffing(rules, machine,
-                    readinessStock, equipment, living, level.getGameTime(), arrivedSupplies))
+                    readinessStock, equipment, living, level.getGameTime(), arrivedSupplies, approaching))
                 .map(machine -> machine.station().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var vacant = people.stream().filter(person -> person.authority().alive() && person.authority().current().isEmpty()
                 && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty())
                 .map(person -> person.authority().owner().subject()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var logistics = bindings.logistics().get(home.id());
         var logisticsState = logistics.state().orElseThrow();
-        var deliveryNeeds = uncoveredDeliveries(logistics.demands, logisticsState.jobs().values(), resource.state().orElseThrow().allocations());
+        var remainingNeeds = logistics.demands.stream().flatMap(need -> need.remainingAfter(logisticsState.jobs().values(), readinessStock.allocations()).stream()).toList();
+        var deliveryNeeds = uncoveredDeliveries(logistics.demands, logisticsState.jobs().values(), readinessStock.allocations());
         var weapons = FrontierV3GuardEquipmentAvailability.capture(level, bootstrap.ruleset(), bindings, state, protection);
         if (weapons.isEmpty()) return;
         var armament = weapons.orElseThrow().stream().map(FrontierV3GuardEquipmentAvailability.Stock::weapon).toList();
@@ -276,7 +382,9 @@ final class FrontierV3ResidentStaffing {
                 var operation = machine.machine().operation();
                 var facts = new LinkedHashMap<String, Object>();
                 facts.put("stockRevision", readinessStock.revision()); facts.put("stockPlan", readinessStock.allocations().sequence());
-                facts.put("ruleset", rules.id()); facts.put("supplied", supplied.contains(machine.station().id()));
+                boolean physicallyReady = StationSupplyPlanning.readyForStaffing(rules, machine, readinessStock, equipment, living, level.getGameTime(), arrivedSupplies);
+                facts.put("ruleset", rules.id()); facts.put("supplied", physicallyReady);
+                facts.put("approachReady", supplied.contains(machine.station().id()));
                 facts.put("order", order == null ? "" : order.output().value());
                 facts.put("batches", order == null ? 0 : order.batches());
                 facts.put("inputBatches", inputBatch.map(StationSupplyOrder.ReadyBatch::batches).orElse(0));
@@ -291,7 +399,7 @@ final class FrontierV3ResidentStaffing {
                 facts.put("completedMilliWork", operation.flatMap(ProductionOperation::progress).map(WorkProgress::completedMilliWork).orElse(0L));
                 io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "station-readiness",
                         io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.STATE,
-                        supplied.contains(machine.station().id()) ? "READY" : "NOT_READY", "ACTUAL_STAFFING_INPUT",
+                        physicallyReady ? "READY" : supplied.contains(machine.station().id()) ? "APPROACH_READY" : "NOT_READY", "ACTUAL_STAFFING_INPUT",
                         machine.station().id().value(), level.getGameTime(), machine.revision(), "BOOKKEEPING", facts);
             }
             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "staffing-review",
@@ -307,13 +415,13 @@ final class FrontierV3ResidentStaffing {
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
             production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), machines, stores,
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
-                        household.state().orElseThrow(), machines, living, level.getGameTime()), arrivedSupplies));
+                        household.state().orElseThrow(), machines, living, level.getGameTime()), arrivedSupplies, approaching));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
                 Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state),
                 Optional.ofNullable(bindings.extractions().get(home.id())).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state),
-                logisticsState, deliveryNeeds.size(), trade.state().orElseThrow(), trade.opportunity,
+                logisticsState, remainingNeeds, trade.state().orElseThrow(), trade.opportunity,
                         bindings.transports().get(home.id()).state().orElseThrow(), proposedCrew,
                         level.getGameTime()), readiness));
     }

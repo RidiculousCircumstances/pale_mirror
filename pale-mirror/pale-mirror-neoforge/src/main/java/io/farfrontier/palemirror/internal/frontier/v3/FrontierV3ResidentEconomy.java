@@ -977,6 +977,7 @@ final class FrontierV3ResidentEconomy {
             if (economy == null) { schedule(actor, level.getGameTime() + 1); return; }
             var state = home.state().orElseThrow(); var job = activity.production().orElse(null);
             var arrivedSupplies = FrontierV3OwnedProductionStations.arrivedSupplies(level, bindings.logistics().get(home.owner.subject()), residents);
+            var approaching = FrontierV3OwnedProductionStations.approachingSupplies(level, bootstrap.ruleset(), bindings.logistics().get(home.owner.subject()), residents);
             var offer = Optional.<HouseholdProductionJob>empty();
             if (job == null) {
                 var living = state.people().keySet().stream().map(residents::get).flatMap(value -> value.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
@@ -985,7 +986,7 @@ final class FrontierV3ResidentEconomy {
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).filter(HouseholdProductionJob::occupiesStation)
                         .map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
-                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy, arrivedSupplies,
+                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy, arrivedSupplies, approaching,
                             FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),
                                 stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime())), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
@@ -1106,7 +1107,7 @@ final class FrontierV3ResidentEconomy {
                     mealReady = meal.isPresent();
                 }
             }
-            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, arrivedSupplies);
+            var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, arrivedSupplies, approaching);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,

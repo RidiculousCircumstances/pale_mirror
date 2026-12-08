@@ -31,8 +31,11 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .filter(job -> job.economicUse().map(allocations::retainsDelivery).orElse(true))
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
-        return committed >= material.quantity() ? java.util.Optional.empty() : java.util.Optional.of(new CargoDeliveryNeed(requester, id, route,
-                new Material(material.kind(), Math.toIntExact(material.quantity() - committed)), priority));
+        if (committed >= material.quantity()) return Optional.empty();
+        int remaining = Math.toIntExact(material.quantity() - committed);
+        int useful = Math.toIntExact(Math.max(1, material.usefulQuantity() - committed));
+        return Optional.of(new CargoDeliveryNeed(requester, id, route, new Material(material.kind(), remaining, useful),
+                committed >= material.usefulQuantity() ? Priority.ROUTINE : priority));
     }
     public boolean fungibleCollection() {
         return route instanceof Collect && payload instanceof Material;
@@ -84,8 +87,12 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         public SubjectId home() { return pickup.settlementId(); }
     }
     public sealed interface Payload permits Material, Equipment { }
-    public record Material(String kind, int quantity) implements Payload {
-        public Material { Objects.requireNonNull(kind); if (kind.isBlank() || quantity < 1 || quantity > 64) throw new IllegalArgumentException("cargo exceeds one stack"); }
+    /** Useful quantity releases the consumer's next step; quantity also includes
+     * its replenishment buffer. Both are advisory, never stock authority. */
+    public record Material(String kind, int quantity, int usefulQuantity) implements Payload {
+        public Material(String kind, int quantity) { this(kind, quantity, quantity); }
+        public Material { Objects.requireNonNull(kind); if (kind.isBlank() || quantity < 1 || quantity > 64
+                || usefulQuantity < 1 || usefulQuantity > quantity) throw new IllegalArgumentException("invalid cargo/useful quantity"); }
     }
     public record Equipment(CanonicalOwnerId item) implements Payload {
         public Equipment { if (item.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY) throw new IllegalArgumentException("cargo is not an exact item"); }

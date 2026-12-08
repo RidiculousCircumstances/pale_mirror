@@ -8,8 +8,9 @@ import java.util.*;
  * meals; waiting for a machine never retains inventory access or a thread. */
 public final class SettlementProductionReview {
     private SettlementProductionReview() { }
-    public record AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers) {
-        public AttendancePlan { Objects.requireNonNull(rules); couriers = List.copyOf(couriers); }
+    public record AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers, List<StationSupplyPlanning.Delivery> approaching) {
+        public AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers) { this(rules, mealReady, couriers, List.of()); }
+        public AttendancePlan { Objects.requireNonNull(rules); couriers = List.copyOf(couriers); approaching = List.copyOf(approaching); }
     }
     public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
@@ -138,6 +139,8 @@ public final class SettlementProductionReview {
             var plan = input.attendancePlan().orElse(null);
             if (station == null || plan == null || !station.supply().equals(job.awaitingSupply()))
                 return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
+            if (!attendanceReady(plan, input, station))
+                return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
             if (plan.mealReady() && arrived(input, job.station().workerStation()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
             int speed = StationSupplyPlanning.attendanceSpeed(plan.rules(), job.recipeId(), input.authority().profile().orElseThrow());
@@ -146,8 +149,9 @@ public final class SettlementProductionReview {
                     || job.awaitingSupply().orElseThrow().maintenance().isPresent()) return Optional.empty();
             var batch = StationSupplyPlanning.suppliedBatch(plan.rules().workCatalog(), plan.rules().production(), station, stock, speed,
                     input.tick(), plan.couriers());
-            if (batch.isEmpty() || !stock.allocations().retains(station.owner(), job.outputId()))
+            if (!stock.allocations().retains(station.owner(), job.outputId()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
+            if (batch.isEmpty()) return Optional.empty();
             return changed(state, actor, person.withProduction(Optional.of(job.supplied(StationSupplyPlanning.bind(plan.rules().production(), station, stock,
                     job.admission().successor().activityOwnerId(), batch.orElseThrow()), input.tick()))), state.stock());
         }
@@ -209,8 +213,8 @@ public final class SettlementProductionReview {
         var rules = plan.rules();
         return station.supply().filter(order -> order.maintenance().isEmpty()
                 && StationSupplyPlanning.requiresWorker(rules.production(), station)
-                && StationSupplyPlanning.ready(rules, station, input.resources(), List.of(),
-                    StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow()), input.tick(), plan.couriers())).isPresent();
+                && StationSupplyPlanning.approachReadyAt(rules, station, input.resources(), List.of(),
+                    StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow()), input.tick(), plan.couriers(), plan.approaching()).isPresent()).isPresent();
     }
     private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
         return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);

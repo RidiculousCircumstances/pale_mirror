@@ -137,6 +137,76 @@ class ProductionStationOwnerTest {
         assertEquals(appointment.admission(), bound.admission());
         assertTrue(station.machine().operation().isEmpty(), "binding a job is not a station Start or a material effect");
     }
+    @Test void loadedSupplyAllowsApproachWithoutManufacturingAndItsLossReleasesTheSameAppointment() {
+        var f = fixture(); var station = promisedStation(f, 1);
+        var courier = new SubjectId("resident:courier");
+        var stock = carryingWheat(f, courier);
+        var delivery = loadedWheat(station, courier);
+        var loaded = List.of(new StationSupplyPlanning.Delivery(delivery, 200));
+        assertFalse(StationSupplyPlanning.ready(RULES, station, stock, List.of(), 1000, 1));
+        assertEquals(200, StationSupplyPlanning.approachReadyAt(RULES, station, stock, List.of(), 1000, 1, List.of(), loaded).orElseThrow());
+        assertTrue(StationSupplyPlanning.approachReadyAt(RULES, station, stock, List.of(), 1000, 1, List.of(), List.of()).isEmpty(),
+                "an order or allocation without a loaded body does not staff a baker");
+        var job = HouseholdProductionJob.approaching(f.attendance().authority().current().orElseThrow().request(), station.station(),
+                station.supply().orElseThrow(), station.station().workerStation(), 0).active(HouseholdProductionJob.Phase.WORK, 0, 1);
+        var home = productionHome(job);
+        assertTrue(productionStep(f, home, station, stock, f.attendance().body(), false, 2, loaded).isEmpty(),
+                "the waiting baker cannot bind or create bread before the actual delivery");
+        assertEquals(0, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        long late = StationSupplyPlanning.approachWaitTicks(RULES, BakeryRecipes.BREAD) + 100;
+        assertTrue(productionStep(f, home, station, stock, f.attendance().body(), false, late,
+                List.of(new StationSupplyPlanning.Delivery(delivery, late + 50))).isEmpty(),
+                "a long approach cannot expire a still-backed arriving supply by the job's acquisition age");
+        var lost = productionStep(f, home, station, stock, f.attendance().body(), false, 3, List.of()).orElseThrow().person().production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.CLEARING, lost.stage());
+        assertEquals(job.admission(), lost.admission(), "backing loss releases the retained activity, not a second job");
+        var output = station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var full = stock.resources().issue(new ResourceLot(new SubjectId("lot:blocked-output"), HOME, FoodCatalog.BREAD, 64, "full", List.of()),
+                new CustodyAccount(ContainerResourceAccounts.id(output), output, Map.of(new SubjectId("lot:blocked-output"), 64), Map.of()));
+        assertTrue(StationSupplyPlanning.approachReadyAt(RULES, station,
+                ResourceStockState.fresh(stock.owner(), full, stock.controllers(), stock.sources()), List.of(), 1000, 1, List.of(), loaded).isEmpty());
+    }
+    @Test void futureSupplyCannotSpendHeatThatExpiresWhileTheCourierTravels() {
+        var f = fixture(); var station = promisedStation(f, 1); var courier = new SubjectId("resident:courier");
+        var stock = carryingWheat(f, courier);
+        var fuelPort = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        stock = ResourceStockState.fresh(stock.owner(), stock.resources().destroy(fuelPort, Map.of(COAL, 2), Map.of()), stock.controllers(), stock.sources());
+        long required = ProductionFuelPolicy.batchBurnTicks(RULES.workCatalog(), RULES.production().require(BakeryRecipes.BREAD), 1000);
+        var fuel = RULES.production().requireFuel("minecraft:coal");
+        assertTrue(fuel.burnTicks() - 1 >= required);
+        var burning = station.machine().ignited(fuel, 0);
+        station = new ProductionStationOwnerState(station.owner(), HOME, station.station(), station.revision(), burning,
+                Optional.empty(), Optional.empty(), station.nextReviewTick(), station.supply());
+        assertTrue(StationSupplyPlanning.approachReadyAt(RULES, station, stock, List.of(), 1000, 1, List.of(),
+                List.of(new StationSupplyPlanning.Delivery(loadedWheat(station, courier), fuel.burnTicks() + 1))).isEmpty(),
+                "an in-flight ingredient does not preserve today's finite combustion");
+    }
+    private static ResourceStockState carryingWheat(Fixture f, SubjectId courier) {
+        var input = f.station().station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var resources = f.stock().resources(); var accounts = new HashMap<>(resources.accounts());
+        var old = accounts.remove(ContainerResourceAccounts.id(input));
+        var custody = new ResourceCustody.Actor(courier);
+        accounts.put(new SubjectId("account:loaded-wheat"), new CustodyAccount(new SubjectId("account:loaded-wheat"), custody, old.lotQuantities(), Map.of(), Optional.of(new ActorItemSlot.Pocket(0))));
+        return ResourceStockState.fresh(f.stock().owner(), new FungibleResourceLedger(resources.lots(), Map.of(), accounts, Map.of()), f.stock().controllers(), f.stock().sources());
+    }
+    private static LogisticsJob loadedWheat(ProductionStationOwnerState station, SubjectId courier) {
+        var log = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.LOGISTICS, HOME);
+        var id = new SubjectId("delivery:loaded-wheat");
+        var request = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, courier),
+                new OwnerOperationId(log, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, id, ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var from = station.station().custody(ActorContainerItemOrder.StationPort.INPUT); var carried = new ResourceCustody.Actor(courier);
+        var carrying = new SubjectId("account:loaded-wheat"); var slot = new ActorItemSlot.Pocket(0);
+        var take = new ActorContainerItemOrder(id, courier, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(from), from, carrying, carried, Optional.empty(), "minecraft:wheat", Map.of(WHEAT, 6)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station.station(), ActorContainerItemOrder.StationPort.INPUT), station.station().workerStation(), slot, 2, 1);
+        var place = new ActorContainerItemOrder(id, courier, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carrying, carried, ContainerResourceAccounts.id(from), from, Optional.empty(), "minecraft:wheat", Map.of(WHEAT, 6)),
+                take.containerEndpoint(), take.station(), slot, 4, 1);
+        return new LogisticsJob(request, station.owner(), id, new LogisticsJob.Materials(new CargoTrip(take, place)), LogisticsJob.Phase.TO_DESTINATION,
+                station.station().workerStation(), Optional.empty(), 1, Optional.of(new EconomicResourceUse(station.supply().orElseThrow().output(), station.owner(), from, "minecraft:wheat")));
+    }
     @Test void cancelledAppointmentReleasesAndCompletedWorkKeepsOnlyAUsableSuccessor() {
         var f = fixture(); var next = promisedStation(f, 1);
         var job = HouseholdProductionJob.approaching(f.attendance().authority().current().orElseThrow().request(), next.station(), next.supply().orElseThrow(), next.station().workerStation(), 0)
@@ -185,6 +255,10 @@ class ProductionStationOwnerTest {
     }
     private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
             ActorBodyOwnerState body, boolean meal, long tick) {
+        return productionStep(f, home, station, stock, body, meal, tick, List.of());
+    }
+    private static Optional<SettlementActivityState.Changed> productionStep(Fixture f, SettlementActivityState home, ProductionStationOwnerState station, ResourceStockState stock,
+            ActorBodyOwnerState body, boolean meal, long tick, List<StationSupplyPlanning.Delivery> approaching) {
         var old = f.attendance().authority();
         var authority = new ResidentAuthorityState(old.owner(), old.death(), old.acceptedSequences(), old.permittedActivities(), old.generation(), old.current(), old.continuations(),
                 old.pending(), old.lastCompleted(), Optional.of(workerProfile()));
@@ -192,7 +266,7 @@ class ProductionStationOwnerTest {
         var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         return SettlementProductionReview.review(home, new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, stock, economy, Optional.of(station),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of()))));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
     }
     @Test void anUnpoweredBatchWritesOneWaitAndResumesOnCurrentFuel() {
         var f = fixture();
@@ -710,6 +784,13 @@ class ProductionStationOwnerTest {
                 List.of(nearDemand));
         assertEquals(Set.of(nearby.id()), next.workers().get(ResidentWorkKind.PRODUCTION),
                 "walk time changes which equally capable worker can serve this supplied order first");
+        var afterRelease = StationSupplyPlanning.staffing(RULES, List.of(station), stock, List.of(), List.of(nearby, fast),
+                Map.of(nearby.id(), contact, fast.id(), contact), Set.of(), 0, 0, List.of(), List.of(), Map.of(nearby.id(), 1000L));
+        var releaseDemand = new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY,
+                afterRelease.target(), afterRelease.target(), 1, Set.of(), Set.of(), Optional.of(afterRelease.timeToOutput()));
+        assertEquals(Set.of(fast.id()), SettlementStaffingPolicy.allocate(HOME, next,
+                List.of(new SettlementStaffingPolicy.Worker(nearby, true, true, true, false), workers.getLast()), List.of(releaseDemand))
+                .workers().get(ResidentWorkKind.PRODUCTION), "tool return is part of completion time even for an apparently nearby worker");
         int speed = 2000;
         long heat = RULES.production().requireFuel("minecraft:oak_log").burnTicks();
         var batch = StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, stock, speed, 0).orElseThrow();

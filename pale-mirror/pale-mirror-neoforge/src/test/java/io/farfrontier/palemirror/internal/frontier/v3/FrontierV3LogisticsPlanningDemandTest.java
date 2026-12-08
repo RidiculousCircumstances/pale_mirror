@@ -133,19 +133,45 @@ class FrontierV3LogisticsPlanningDemandTest {
     }
     @Test void aCoveredManifestAndASettlingTripDoNotHideTheNextUncoveredDeliveryFromStaffing() {
         var hauling = offer(3).advance(LogisticsJob.Phase.TO_DESTINATION);
-        var settling = new SubjectId("resident:clearing-courier");
         var covered = need(3);
         var fuel = new CargoDeliveryNeed(covered.requester(), new SubjectId("delivery:urgent-fuel"), covered.route(),
                 new CargoDeliveryNeed.Material("minecraft:coal", 2), true);
         var requests = FrontierV3ResidentStaffing.uncoveredDeliveries(List.of(covered, fuel), List.of(hauling), ResourceAllocationState.fresh());
         assertEquals(Set.of(FrontierV3OwnedLogisticsPlanning.RequestOrder.of(fuel)), requests);
-        var existing = Set.of(hauling.actor(), settling);
-        var staff = FrontierV3ResidentStaffing.logisticsDemand(new SettlementLabourRules.Entry(64, 0, 4),
-                existing, requests.size(), false, 0);
-        assertEquals(3, staff.minimumLocalStaff(), "both active trips and the separate ready one require workers");
-        assertEquals(existing, staff.retainedWorkers());
-        assertEquals(2, FrontierV3ResidentStaffing.logisticsDemand(new SettlementLabourRules.Entry(2, 0, 4),
-                existing, requests.size(), false, 0).targetWorkers());
+        assertEquals(2, DeliveryWorkload.target(List.of(20L, 10L), List.of(new DeliveryWorkload.Request(100, 1000)), 64),
+                "the retained couriers can serve this next request after clearing, without withdrawing another farmer");
+        assertEquals(3, DeliveryWorkload.target(List.of(2000L, 2000L), List.of(new DeliveryWorkload.Request(100, 1000)), 64),
+                "an urgent request still needs capacity when both couriers remain occupied beyond its deadline");
+        assertEquals(2, DeliveryWorkload.target(List.of(2000L, 2000L), List.of(new DeliveryWorkload.Request(100, 1000)), 2));
+    }
+    @Test void urgencyRefreshRetainsUsefulSecondStopAndOnlyShrinksUnadmittedCargo() {
+        var first = offer(1); var trip = ((LogisticsJob.Materials)first.cargo()).trip();
+        var old = (ActorContainerItemOrder.Portion.Fungible)trip.take().portion();
+        var secondStore = new ResourceCustody.Container(new SubjectId("container:second-buffer"));
+        var extra = new ActorContainerItemOrder(trip.take().ownerId(), trip.take().actorId(), trip.take().direction(),
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(secondStore), secondStore,
+                        old.destinationAccountId(), old.destinationCustody(), Optional.empty(), old.itemKind(), Map.of(new SubjectId("lot:extra"), 4)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(secondStore.containerId()), TO, trip.take().actorSlot(), 3, 1);
+        var grouped = first.cargo(new LogisticsJob.Materials(trip.addPickup(extra)), first.phase());
+        var urgent = new CargoDeliveryNeed(need(3).requester(), need(3).id(), need(3).route(), new CargoDeliveryNeed.Material("minecraft:wheat", 3), true);
+        var kept = FrontierV3OwnedLogisticsPlanning.forCurrentNeed(need(5), urgent, grouped).orElseThrow();
+        var cargo = ((LogisticsJob.Materials)kept.cargo()).trip();
+        assertTrue(cargo.following().isPresent(), "urgency must not discard the two units that complete this batch");
+        assertEquals(1, cargo.take().portion().quantity());
+        assertEquals(2, cargo.following().orElseThrow().portion().quantity());
+        assertEquals(3, cargo.place().portion().quantity());
+        var buffered = new CargoDeliveryNeed(urgent.requester(), urgent.id(), urgent.route(), new CargoDeliveryNeed.Material("minecraft:wheat", 9, 3), true);
+        var covered = buffered.remainingAfter(List.of(offer(3).advance(LogisticsJob.Phase.TO_DESTINATION))).orElseThrow();
+        assertEquals(6, ((CargoDeliveryNeed.Material)covered.payload()).quantity());
+        assertFalse(covered.unblocksWork(), "an in-flight complete first batch leaves routine buffer work");
+    }
+    @Test void routineBacklogCannotHideAnUrgentVacancyOrForceAnotherFarmerForASoonFreeCourier() {
+        assertEquals(2, DeliveryWorkload.target(List.of(1000L), List.of(new DeliveryWorkload.Request(100, 200),
+                new DeliveryWorkload.Request(100, 12000)), 64));
+        assertEquals(1, DeliveryWorkload.target(List.of(20L), List.of(new DeliveryWorkload.Request(100, 200),
+                new DeliveryWorkload.Request(100, 12000)), 64));
+        assertTrue(DeliveryBatching.worthwhile(1, 3, 3, 100, 160), "combine a batch faster than three one-unit trips");
+        assertFalse(DeliveryBatching.worthwhile(3, 4, 3, 100, 180), "do not hold a ready first batch for an expensive crumb");
     }
     @Test void endpointFilteringProgressesWhenThePreparationPrefixHasSpentItsHostGrant() throws Exception {
         var bootstrap = FrontierBootstrapper.create(new WorldId("test:logistics-contact-progress"), 140);

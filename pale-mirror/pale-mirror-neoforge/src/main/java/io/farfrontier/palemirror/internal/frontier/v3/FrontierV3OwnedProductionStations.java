@@ -26,6 +26,36 @@ final class FrontierV3OwnedProductionStations {
                 .filter(job -> job.assignedStationDelivery().filter(port -> port.port() == ActorContainerItemOrder.StationPort.FUEL).isPresent())
                 .filter(job -> courierAtPort(level, residents.get(job.actor()), job)).toList();
     }
+    static List<StationSupplyPlanning.Delivery> approachingSupplies(ServerLevel level, FrontierRuleset rules, FrontierV3SecurityOwners.LogisticsHandle logistics,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents) {
+        if (logistics == null) return List.of();
+        var result = new ArrayList<StationSupplyPlanning.Delivery>();
+        for (var job : logistics.state().stream().flatMap(value -> value.jobs().values().stream()).toList()) {
+            if (job.pendingPickup() || job.assignedStationDelivery().isEmpty()
+                    || job.phase() != LogisticsJob.Phase.TO_DESTINATION && job.phase() != LogisticsJob.Phase.PLACE) continue;
+            var courier = residents.get(job.actor());
+            if (courier == null || courier.authorityView().filter(value -> value.state().permitsActuation(job.admission().successor())).isEmpty()) continue;
+            var body = courier.bodyView().map(value -> value.state()).orElse(null);
+            if (body == null) continue;
+            long arrival = -1;
+            if (courierAtPort(level, courier, job)) arrival = level.getGameTime();
+            else if (body.travel().filter(travel -> travel.grant().execution().equals(job.admission().successor())
+                    && travel.journey().order().arrivedAt(job.target())).isPresent()) arrival = body.travel().orElseThrow().journey().arrivalTick();
+            else if (level.getEntity(ActorBodyId.entityId(body.body().owner().world(), job.actor())) instanceof Villager nativeBody) {
+                var path = nativeBody.getNavigation().getPath();
+                if (path != null && !path.isDone() && path.canReach() && path.getEndNode() != null
+                        && path.getEndNode().x == job.target().x() && path.getEndNode().y == job.target().y() + 1
+                        && path.getEndNode().z == job.target().z()) {
+                    var profile = courier.authorityView().orElseThrow().state().profile().orElseThrow();
+                    double pace = ResidentWalkingPace.read(rules, profile,
+                            io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick();
+                    arrival = level.getGameTime() + (long) Math.ceil((path.getNodeCount() - path.getNextNodeIndex()) / pace);
+                }
+            }
+            if (arrival >= 0) result.add(new StationSupplyPlanning.Delivery(job, arrival));
+        }
+        return List.copyOf(result);
+    }
     private static boolean courierAtPort(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle courier, LogisticsJob job) {
         if (courier == null || courier.authorityView().filter(value -> value.state().permitsActuation(job.admission().successor())).isEmpty())
             return false;

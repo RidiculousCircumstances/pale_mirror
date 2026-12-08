@@ -74,7 +74,8 @@ public final class StationDeliveryNeeds {
                     rank = CargoDeliveryNeed.Priority.LAST_INPUT;
             }
             result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, (target == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + use.item()),
-                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity))), rank));
+                    new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)),
+                        Math.toIntExact(Math.min(Math.min(64, quantity), Math.max(1, urgent)))), rank));
         }
         return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
     }

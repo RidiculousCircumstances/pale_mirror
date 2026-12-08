@@ -6,12 +6,62 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
 import java.util.*;
 
 /** Production stages one economic order. An appointment requires a batch
- * supported by current station inventory. Arrival binds its actual lots. */
+ * supported by current inventory or loaded deliveries. Arrival binds actual lots. */
 public final class StationSupplyPlanning {
     public record Staffing(int target, Map<SubjectId, Long> timeToOutput) {
         public Staffing { timeToOutput = Map.copyOf(timeToOutput); }
     }
     private StationSupplyPlanning() { }
+    /** A current loaded manifest and its body-owned arrival estimate. It is
+     * preparation advice; neither custody nor a station clock is advanced. */
+    public record Delivery(LogisticsJob job, long arrivalTick) {
+        public Delivery { Objects.requireNonNull(job); if (arrivalTick < 0 || job.pendingPickup()) throw new IllegalArgumentException("delivery is not loaded"); }
+    }
+    public static OptionalLong approachReadyAt(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrived, List<Delivery> deliveries) {
+        if (ready(rules, station, stock, equipment, speed, tick, arrived)) return OptionalLong.of(tick);
+        var order = station.supply().orElse(null);
+        if (order == null || order.maintenance().isPresent() || speed <= 0 || !requiresWorker(rules.production(), station)
+                || !stock.allocations().retains(station.owner(), order.output()) || station.pending().isPresent()
+                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()) return OptionalLong.empty();
+        var recipe = rules.production().require(order.recipe());
+        if (recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                ? StationOutputCapacity.remaining(stock.resources(), station.station(), station.home(), recipe.product().itemKind()) < recipe.product().quantity()
+                : stock.resources().accounts().containsKey(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
+            return OptionalLong.empty();
+        var quantities = new TreeMap<String, Integer>();
+        var input = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        order.materials().keySet().forEach(kind -> quantities.put(kind, stock.resources().accounts().containsKey(input)
+                ? Math.toIntExact(stock.resources().unclaimedQuantity(input, station.home(), kind)) : 0));
+        long incomingHeat = 0;
+        long neededHeat = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
+        long grace = approachWaitTicks(rules, order.recipe());
+        var counted = new HashSet<SubjectId>();
+        for (var delivery : deliveries.stream().sorted(Comparator.comparingLong(Delivery::arrivalTick)).toList()) {
+            var job = delivery.job();
+            if (delivery.arrivalTick() + grace < tick || !(job.cargo() instanceof LogisticsJob.Materials material)
+                    || job.economicUse().filter(use -> use.step().equals(order.output()) && stock.allocations().retainsDelivery(use)).isEmpty()) continue;
+            var load = (ActorContainerItemOrder.Portion.Fungible) material.trip().place().portion();
+            if (!job.pendingDestination(station.owner(), load.destinationCustody(), load.itemKind()) || !counted.add(load.sourceAccountId())) continue;
+            var account = stock.resources().accounts().get(load.sourceAccountId());
+            if (account == null || !account.custody().equals(new ResourceCustody.Actor(job.actor()))
+                    || load.lotQuantities().entrySet().stream().anyMatch(entry -> account.lotQuantities().getOrDefault(entry.getKey(), 0) < entry.getValue()
+                        || !stock.resources().lots().get(entry.getKey()).economicOwnerId().equals(station.home()))) continue;
+            int quantity = load.quantity();
+            if (load.destinationCustody().equals(station.station().custody(ActorContainerItemOrder.StationPort.INPUT)) && order.materials().containsKey(load.itemKind()))
+                quantities.merge(load.itemKind(), quantity, Math::addExact);
+            else if (station.station().fuelSlot().isPresent() && load.destinationCustody().equals(station.station().custody(ActorContainerItemOrder.StationPort.FUEL)))
+                incomingHeat += rules.production().fuels().stream().filter(fuel -> fuel.itemKind().equals(load.itemKind())).mapToLong(fuel -> fuel.burnTicks() * quantity).sum();
+            long arrival = Math.max(tick, delivery.arrivalTick());
+            if (heatAtPort(rules.production(), station, stock, arrival) + incomingHeat >= neededHeat
+                    && recipe.allocate(quantities, 1).isPresent()) return OptionalLong.of(arrival);
+        }
+        return OptionalLong.empty();
+    }
+    public static long approachWaitTicks(FrontierRuleset rules, ProductionRecipe.Id recipe) {
+        var policy = rules.goodsTrade().supplyPlanning().commodities().get(rules.production().require(recipe).product().itemKind());
+        return policy == null ? rules.residentLife().workTicks() : Math.max(1, policy.leadTicks());
+    }
     public static boolean requiresWorker(ProductionCatalog recipes, ProductionStationOwnerState station) {
         return station.supply().filter(order -> recipes.require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.ATTENDED).isPresent();
     }
@@ -40,6 +90,18 @@ public final class StationSupplyPlanning {
             ResourceStockState stock, Collection<ExactEquipmentState> equipment,
             Collection<ResidentProfile> candidates, Map<SubjectId, SurfaceAnchor> positions, Set<SubjectId> occupiedStations,
             int retained, long tick, List<LogisticsJob> arrivedSupplies) {
+        return staffing(rules, stations, stock, equipment, candidates, positions, occupiedStations, retained, tick, arrivedSupplies, List.of());
+    }
+    public static Staffing staffing(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
+            ResourceStockState stock, Collection<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> candidates, Map<SubjectId, SurfaceAnchor> positions, Set<SubjectId> occupiedStations,
+            int retained, long tick, List<LogisticsJob> arrivedSupplies, List<Delivery> approaching) {
+        return staffing(rules, stations, stock, equipment, candidates, positions, occupiedStations, retained, tick, arrivedSupplies, approaching, Map.of());
+    }
+    public static Staffing staffing(FrontierRuleset rules, Collection<ProductionStationOwnerState> stations,
+            ResourceStockState stock, Collection<ExactEquipmentState> equipment,
+            Collection<ResidentProfile> candidates, Map<SubjectId, SurfaceAnchor> positions, Set<SubjectId> occupiedStations,
+            int retained, long tick, List<LogisticsJob> arrivedSupplies, List<Delivery> approaching, Map<SubjectId, Long> availableAfter) {
         if (retained < 0 || retained > ResidentWorkPermissions.MAX_WORKERS_PER_KIND || occupiedStations.size() > retained)
             throw new IllegalArgumentException("invalid retained production workforce");
         var waiting = new HashSet<SubjectId>();
@@ -47,7 +109,7 @@ public final class StationSupplyPlanning {
         for (var station : stations) {
             var id = station.station().id();
             if (occupiedStations.contains(id) || waiting.contains(id)
-                    || !readyForStaffing(rules, station, stock, equipment, candidates, tick, arrivedSupplies)) continue;
+                    || !readyForStaffing(rules, station, stock, equipment, candidates, tick, arrivedSupplies, approaching)) continue;
             waiting.add(id);
             var recipe = rules.production().require(station.supply().orElseThrow().recipe());
             var def = rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
@@ -56,11 +118,12 @@ public final class StationSupplyPlanning {
             for (var worker : candidates) {
                 if (worker.capability(HumanCapability.INDUSTRY) == 0) continue;
                 int speed = ResidentWorkStatistics.speedPermille(worker, def, rules.workCatalog());
-                if (!ready(rules, station, stock, equipment, speed, tick, arrivedSupplies)) continue;
+                var suppliedAt = approachReadyAt(rules, station, stock, equipment, speed, tick, arrivedSupplies, approaching);
+                if (suppliedAt.isEmpty()) continue;
                 var position = positions.getOrDefault(worker.id(), target);
                 long edges = Math.abs((long) position.x() - target.x()) + Math.abs((long) position.z() - target.z());
                 long perEdge = (long) Math.ceil(1.0 / ResidentWalkingPace.read(rules, worker, LocomotionMode.WALK).blocksPerTick());
-                long elapsed = Math.addExact(Math.multiplyExact(edges, perEdge), Math.ceilDiv(work, speed));
+                long elapsed = Math.addExact(Math.max(Math.addExact(availableAfter.getOrDefault(worker.id(), 0L), Math.multiplyExact(edges, perEdge)), suppliedAt.orElseThrow() - tick), Math.ceilDiv(work, speed));
                 completion.merge(worker.id(), elapsed, Math::min);
             }
         }
@@ -69,6 +132,10 @@ public final class StationSupplyPlanning {
     }
     public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies) {
+        return readyForStaffing(rules, station, stock, equipment, living, tick, arrivedSupplies, List.of());
+    }
+    public static boolean readyForStaffing(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, Collection<ResidentProfile> living, long tick, List<LogisticsJob> arrivedSupplies, List<Delivery> approaching) {
         return station.supply().filter(order -> {
             var recipe = rules.production().require(order.recipe());
             if (recipe.processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
@@ -76,7 +143,7 @@ public final class StationSupplyPlanning {
             // Conservative purchase reserves still use provisioningSpeed;
             // the exact appointee rechecks their speed before admission.
             int speed = attendanceSpeeds(rules, recipe, living).max().orElse(0);
-            return speed > 0 && ready(rules, station, stock, equipment, speed, tick, arrivedSupplies);
+            return speed > 0 && approachReadyAt(rules, station, stock, equipment, speed, tick, arrivedSupplies, approaching).isPresent();
         }).isPresent();
     }
     public static int attendanceSpeed(FrontierRuleset rules, ProductionRecipe.Id recipe, ResidentProfile worker) {
