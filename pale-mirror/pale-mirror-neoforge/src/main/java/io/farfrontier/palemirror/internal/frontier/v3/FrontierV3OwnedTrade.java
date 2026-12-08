@@ -421,6 +421,15 @@ final class FrontierV3OwnedTrade {
         });
         var selections = new com.google.gson.JsonArray();
         (economic == null ? Optional.<OwnedProductionDemand.Result>empty() : production.flatMap(economic::productionAssessment)).ifPresent(assessment -> {
+            var json = new com.google.gson.Gson();
+            result.add("productionRequests", json.toJsonTree(assessment.requests().stream().map(request -> Map.of(
+                    "recipe", request.recipe().id().value(), "batches", request.batches(), "inputsReady", request.inputsReady(), "maintenance", request.maintenance().isPresent())).toList()));
+            result.add("productionWorkplaces", json.toJsonTree(assessment.workplaces()));
+            var resources = bindings.resources().get(home).state();
+            resources.ifPresent(stock -> {
+                result.addProperty("resourcePlanSequence", stock.allocations().sequence());
+                result.add("resourceUnassigned", json.toJsonTree(stock.allocations().unassigned()));
+            });
             var breadCost = assessment.valuation().opportunities().get(FoodCatalog.BREAD);
             if (breadCost != null) result.addProperty("breadLocalUnitCostRaw", breadCost.raw());
             var breadQuote = state.participant().prices().get(FoodCatalog.BREAD);
