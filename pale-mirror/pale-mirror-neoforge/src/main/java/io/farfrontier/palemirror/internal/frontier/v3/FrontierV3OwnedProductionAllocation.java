@@ -90,6 +90,7 @@ final class FrontierV3OwnedProductionAllocation {
         final EnumMap<OwnedProductionDemand.Purpose, Basis> incomplete = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, String> incompleteReasons = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         final EnumMap<OwnedProductionDemand.Purpose, Long> incompleteCounts = new EnumMap<>(OwnedProductionDemand.Purpose.class);
+        final EnumMap<OwnedProductionDemand.Purpose, Map<String, Object>> marketAssessments = new EnumMap<>(OwnedProductionDemand.Purpose.class);
         CompletableFuture<PersistentSettlementEconomy.Receipt> delivery;
         Prepared delivering;
         Basis acceptedBasis;
@@ -169,6 +170,7 @@ final class FrontierV3OwnedProductionAllocation {
         var snapshot = capture(level, home);
         if (snapshot == null) return;
         home.preparations.remove(preparation.purpose());
+        retainMarketAssessment(home, preparation);
         var calculation = preparation.future().join();
         var selected = calculation.advice();
         if (selected.isEmpty()) {
@@ -226,6 +228,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private static Preparation completed(Home home, OwnedProductionDemand.Purpose purpose) {
         var preparation = home.preparations.get(purpose);
+        if (preparation != null && preparation.future().isDone()) retainMarketAssessment(home, preparation);
         return preparation != null && preparation.future().isDone() ? home.preparations.remove(purpose) : null;
     }
     private static void incomplete(Home home, Preparation preparation, Calculation result) {
@@ -354,6 +357,7 @@ final class FrontierV3OwnedProductionAllocation {
         return new Snapshot(input, sourcing, couriers, basis);
     }
     private static void describe(Home home, FrontierV3SecurityOwners.EconomyHandle economy) {
+        home.preparations.values().forEach(preparation -> retainMarketAssessment(home, preparation));
         var facts = new LinkedHashMap<String, Object>();
         facts.put("invocation", home.invocation); facts.put("lastDomesticTick", home.lastDomesticTick);
         facts.put("outcome", home.outcome); facts.put("rejections", home.rejections); facts.put("admissionGate", home.admissionGate);
@@ -366,6 +370,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));
         facts.put("incompleteCounts", Map.copyOf(home.incompleteCounts));
+        facts.put("marketAssessments", Map.copyOf(home.marketAssessments));
         economy.currentProductionAssessment().ifPresent(decision -> {
             decision.coverage().ifPresent(coverage -> facts.put("domesticCoverage", Map.of(
                     "capturedTick", coverage.capturedTick(), "horizonTicks", coverage.horizon(), "urgent", coverage.urgent(),
@@ -387,5 +392,8 @@ final class FrontierV3OwnedProductionAllocation {
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
                 "capturedTick", preparation.snapshot().input().tick(), "ready", preparation.future().isDone(), "progress", preparation.continuation().progress())));
         facts.put("preparations", active); economy.productionPreparation = Collections.unmodifiableMap(facts);
+    }
+    private static void retainMarketAssessment(Home home, Preparation preparation) {
+        preparation.snapshot().market().publications().ifPresent(value -> home.marketAssessments.put(preparation.purpose(), value.assessment().get()));
     }
 }

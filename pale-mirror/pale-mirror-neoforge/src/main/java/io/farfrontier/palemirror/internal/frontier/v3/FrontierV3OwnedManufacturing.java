@@ -68,7 +68,12 @@ final class FrontierV3OwnedManufacturing {
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
         record Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
-                Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications) {
+                Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications,
+                java.util.concurrent.atomic.AtomicReference<Map<String, Object>> assessment) {
+            Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
+                    Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications) {
+                this(purchases, exports, qualifications, new java.util.concurrent.atomic.AtomicReference<>(Map.of()));
+            }
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { this(purchases, exports, Optional.empty()); }
             Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); }
             Publications qualified(Set<QuoteKey> selected) {
@@ -293,9 +298,17 @@ final class FrontierV3OwnedManufacturing {
             var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
                     Optional.empty(), purpose, fixedResources);
             var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
+            var assessment = new LinkedHashMap<String, Object>();
+            assessment.put("capturedTick", input.tick()); assessment.put("horizonTicks", horizon);
+            assessment.put("purpose", purpose.name()); assessment.put("cashRaw", cash);
+            assessment.put("offers", offered.stream().map(Market::offerFacts).toList());
+            assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
+            assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
             var initial = sources.isEmpty() ? baseline : input.calculateFixed(market, foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
-            if (occupied) return initial.consumptions(activeConsumptions);
+            assessment.put("initialSelections", selectionFacts(initial.sourcingSelections()));
+            assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
+            if (occupied) { assessment.put("stage", "TRANSPORT_OCCUPIED"); observe(assessment); return initial.consumptions(activeConsumptions); }
             var selected = new HashMap<>(peerSelections); selected.put(input.home(), initial.sourcingSelections());
             var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream())
                     .map(ResourceConsumptionCommitment::use).toList();
@@ -303,7 +316,7 @@ final class FrontierV3OwnedManufacturing {
             // Future source production can also require the seller's own crew.
             if (operation.isEmpty()) operation = quotes.stream().map(TradeMarketPricing.ProspectiveExport::lane)
                     .filter(lane -> lane.organizer().equals(input.home())).findFirst();
-            if (operation.isEmpty()) return initial.consumptions(activeConsumptions);
+            if (operation.isEmpty()) { assessment.put("stage", "NO_SELECTED_OPERATION"); observe(assessment); return initial.consumptions(activeConsumptions); }
             var lane = operation.orElseThrow();
             var uses = lane.requirements().consumption().stream().toList();
             var requirements = List.of(lane.requirements());
@@ -322,6 +335,9 @@ final class FrontierV3OwnedManufacturing {
                 resources = resources.cargo(lane.item(), peerSale.orElseThrow().quantity(), 0);
             }
             long provisionTarget = uses.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+            assessment.put("operation", offerFacts(lane)); assessment.put("provisionsRequired", provisionTarget);
+            assessment.put("loadWithinTicks", deadline); assessment.put("commitments", resources);
+            assessment.put("stage", "PREPARATION_TRIAL"); observe(assessment);
             try {
                 // Only this trial may assume departure after the mandatory
                 // local load has been proved. A deferred offer elsewhere is
@@ -345,6 +361,13 @@ final class FrontierV3OwnedManufacturing {
                         : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
                 boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
                         && exchangeValue(input, candidate, lane, peerSale) > exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
+                assessment.put("benefit", benefit); assessment.put("retained", retained);
+                assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale));
+                assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
+                assessment.put("stage", chosen ? "SELECTED" : !retained ? "CARGO_NOT_SELECTED" : !coverage.obligationsCovered() ? "PREPARATION_NOT_COVERED" : "NO_PORTFOLIO_BENEFIT");
+                observe(assessment);
                 if (!chosen) return withoutOwnTrip.consumptions(activeConsumptions);
                 if (lane.departure() == ProcurementSelection.Departure.DEFERRED) candidate = candidate.withSources(candidate.sourcingSelections().stream()
                         .map(selection -> !selection.offer().equals(lane.reference().value()) ? selection : new SourcingMarket.Selection(selection.offer(),
@@ -357,11 +380,31 @@ final class FrontierV3OwnedManufacturing {
                             .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
                 return candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
             } catch (ProductionPlanningIncomplete incomplete) {
+                assessment.put("stage", "ASSESSMENT_INCOMPLETE"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
                 // Unknown is not a zero-resource success and cannot authorize a
                 // trip. Keep the already feasible domestic plan and retry via
                 // the existing forecast continuation.
                 return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
             }
+        }
+        private void observe(Map<String, Object> assessment) {
+            publications.ifPresent(value -> value.assessment().set(Map.copyOf(assessment)));
+        }
+        private static List<Map<String, Object>> selectionFacts(List<SourcingMarket.Selection> selections) {
+            return selections.stream().<Map<String, Object>>map(value -> Map.of("quote", value.offer(), "item", value.item(),
+                    "quantity", value.quantity(), "cashRaw", value.cash(), "departure", value.departure().name())).toList();
+        }
+        private static Map<String, Object> offerFacts(TradeMarketPricing.Offer value) {
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("quote", value.reference().value()); facts.put("buyer", value.buyer().value()); facts.put("seller", value.seller().value());
+            facts.put("organizer", value.organizer().value()); facts.put("item", value.item()); facts.put("quantity", value.quantity());
+            facts.put("goodsUnitPriceRaw", value.goods().raw()); facts.put("invoiceRaw", value.invoice(value.quantity()));
+            facts.put("resourceExpenseRaw", value.delivery().resourceExpense().raw()); facts.put("workerTicks", value.delivery().workerTicks());
+            facts.put("deliveryTicks", value.deliveryTicks()); facts.put("atTick", value.atTick()); facts.put("expires", value.expires());
+            facts.put("departure", value.departure().name()); facts.put("organizerApproved", value.organizerApproved());
+            facts.put("rations", value.requirements().consumption().map(ResourceConsumptionCommitment::quantity).orElse(0));
+            value.preparation().ifPresent(preparation -> facts.put("preparationDeadline", preparation.deadline()));
+            return Map.copyOf(facts);
         }
         private List<TradeMarketPricing.Requirements> activeRequirements(Input input) {
             return activeOperations.stream().map(job -> {
