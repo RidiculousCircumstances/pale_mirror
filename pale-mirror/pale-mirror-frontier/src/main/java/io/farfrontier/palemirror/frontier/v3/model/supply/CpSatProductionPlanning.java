@@ -9,8 +9,8 @@ import java.util.*;
 final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of());
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0);
         Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
@@ -229,7 +229,11 @@ final class CpSatProductionPlanning {
                 labour = integer(p.labourTicks(maximum) - p.labourTicks(prior), "labour-new");
                 model.addEquality(labour, difference(step(total, p.labourLimits(), "labour-prefix"), step(before, p.labourLimits(), "labour-before")));
             }
-            costs.add(labour); costs.add(added); costs.add(end);
+            if(basis.costing().isPresent()) {
+                var valuation=basis.costing().orElseThrow();
+                costs.addTerm(labour,valuation.labourValuePerTick());
+                costs.addTerm(operations,valuation.expenses().getOrDefault(p.id(),0L));
+            } else { costs.add(labour); costs.add(added); costs.add(end); }
             if (scope != null && !relaxed) intervals.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(
                     model.newOptionalIntervalVar(start, service, end, on, "machine:" + id));
             var output = scaled(added, p.outputPerBatch(), maximum - prior, "output");
@@ -394,7 +398,7 @@ final class CpSatProductionPlanning {
                 if (source.process() == null && !need.root()) {
                     long price = basis.prices().getOrDefault(source.item(), 0L);
                     // Objective units are normalized independently from exact physical constraints.
-                    long coefficient = price == Long.MAX_VALUE ? 100_000 : Math.max(1, (long) (100_000.0 * price / maximumPrice));
+                    long coefficient = basis.costing().isPresent()?price:price == Long.MAX_VALUE ? 100_000 : Math.max(1, (long) (100_000.0 * price / maximumPrice));
                     costs.addTerm(amount, coefficient);
                 }
             }
@@ -572,7 +576,7 @@ final class CpSatProductionPlanning {
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events()), value.quantities());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost()), value.quantities());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -643,7 +647,8 @@ final class CpSatProductionPlanning {
                 phase++; upper = null;
                 return false;
             }
-            roots.forEach(root -> draft.costs.add(root.ready())); draft.model.minimize(draft.costs);
+            if(draft.basis.costing().isEmpty()) roots.forEach(root -> draft.costs.add(root.ready()));
+            draft.model.minimize(draft.costs);
             var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
             if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
             result = read(witness, coverageOptimal); draft = null; witness = null; retained = null; roots.clear();
@@ -677,6 +682,7 @@ final class CpSatProductionPlanning {
         }
         carry.replaceAll((item, values) -> List.copyOf(values));
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
-        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events);
+        return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
+                basis.costing().isPresent()?solver.value(costs):0);
     }
 }

@@ -8,6 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionBatchValuation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -171,7 +173,9 @@ final class FrontierV3OwnedGroupTrade {
             var replacement = GoodsTransportValuation.replacement(party, ration, assessment.map(OwnedProductionDemand.Result::valuation));
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
                     minimumProspectiveRation, replacement, independentFood,
-                    assessment.flatMap(OwnedProductionDemand.Result::definition).flatMap(OwnedProductionDemand.Definition::transport)));
+                    assessment.flatMap(OwnedProductionDemand.Result::definition).flatMap(OwnedProductionDemand.Definition::transport),
+                    assessment.flatMap(OwnedProductionDemand.Result::definition).map(definition->replacementBasis(definition,resources,
+                            stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(),rules,party))));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)
                 .filter(value -> value.state().isPresent() && bindings.resources().get(value.owner.subject()).state().isPresent())
@@ -262,6 +266,18 @@ final class FrontierV3OwnedGroupTrade {
             if (authority.pending().isPresent() || !authority.continuations().isEmpty()) return "ACTOR_HANDOFF:" + entry.getKey().value();
         }
         return "READY";
+    }
+    private static ProductionBatchValuation.Basis replacementBasis(OwnedProductionDemand.Definition definition,ResourceStockState stock,
+            List<ContainerRecord> stores,FrontierRuleset rules,GoodsParticipant participant) {
+        var prices=new TreeMap<String,Long>();
+        rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(commodity->prices.put(commodity.itemKind(),commodity.minimumSellPrice().raw()));
+        participant.prices().forEach((item,quote)->prices.computeIfPresent(item,(key,value)->quote.reference().raw()));
+        var available=OwnedStockAvailability.stored(stock,stores);
+        var material=new TreeMap<String,Long>();prices.keySet().forEach(item->material.put(item,(long)available.getOrDefault(item,0)));
+        var labour=new TreeMap<String,Long>();
+        definition.processes().forEach(process->process.labourCapacity().forEach((worker,ticks)->labour.merge(worker,ticks,Math::max)));
+        return new ProductionBatchValuation.Basis(definition.processes(),material,prices,labour,definition.window().ticks(),
+                new ProductionChainAllocation.Costing(rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(),definition.sourceExpenses()));
     }
     void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
     private void clearOffers() {

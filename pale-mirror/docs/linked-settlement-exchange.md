@@ -17,6 +17,21 @@ Transport opportunity cost uses the scheduled WORK overlap at the planned
 departure. Food, delivery time and crew occupancy retain the complete journey,
 including FREE windows. No additional wage or cash debit is created.
 
+Provision expenditure is valued for the required lot by the existing finite
+CP-SAT production model, including prefix labour, full operations, finite owned
+ingredients at published reference prices, tools and shared worker budgets.
+The quote requires new food output but can use existing ingredients; it need not
+regrow grain already in storage. Expensive later land does not price an earlier
+harvest prefix. This is advice for one feasible branch, not a production grant
+or a claim of global minimum cost. The existing bounded continuation retains its
+capture across yields, and a bounded shared cache retains completed equal-input
+quotes only. Diagnostics distinguish `FINITE_BATCH_EXPENDITURE` from
+`PUBLISHED_ESTIMATE_NO_FINITE_BATCH_QUOTE` when a finite quote is unavailable.
+The published estimate can price an inquiry before provisions exist; economic
+acceptance and actual departure still require independently backed provisions.
+An approximate long-run unit price is not a valid finite-lot lower bound for
+rejecting an inquiry before this valuation.
+
 A prospective export may expose provision preparation before ready food exists
 when an independent local food forecast supports it. The shared economic choice
 must still commission the cargo and rations; a quote cannot dispatch a hungry

@@ -37,14 +37,28 @@ public final class ProductionChainAllocation {
     public record Absence(long from, long until) {
         public Absence { if (from < 0 || until <= from) throw new IllegalArgumentException("invalid worker absence"); }
     }
+    /** Monetary batch advice shares the physical model; ordinary allocation keeps its existing refinement. */
+    public record Costing(long labourValuePerTick, Map<String,Long> expenses) {
+        public Costing {
+            expenses=Map.copyOf(expenses);
+            if(labourValuePerTick<1 || expenses.values().stream().anyMatch(value->value<0))
+                throw new IllegalArgumentException("invalid batch costing");
+        }
+    }
     record Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
             Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
-            Map<String, List<Absence>> absences) {
+            Map<String, List<Absence>> absences, Optional<Costing> costing) {
+        Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
+                Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
+                Map<String,List<Absence>> absences) {
+            this(processes,stock,used,labour,heat,prices,local,absences,Optional.empty());
+        }
         Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
                 Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local) {
             this(processes, stock, used, labour, heat, prices, local, Map.of());
         }
         Basis {
+            Objects.requireNonNull(costing);
             absences = Map.copyOf(absences);
             processes = List.copyOf(processes); stock = Map.copyOf(stock); used = Map.copyOf(used);
             labour = Map.copyOf(labour); heat = Map.copyOf(heat); prices = Map.copyOf(prices); local = Map.copyOf(local);
@@ -92,7 +106,7 @@ public final class ProductionChainAllocation {
     public ProductionChainAllocation excludingLabour(Map<String, List<Absence>> absences) {
         if (absences.isEmpty()) return this;
         var copy = new TreeMap<String, List<Absence>>(); absences.forEach((worker, dates) -> copy.put(worker, List.copyOf(dates)));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy,basis.costing()),
                 goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
@@ -111,10 +125,19 @@ public final class ProductionChainAllocation {
         var locals = new HashMap<String, ProcessStock>();
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
                 ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks()) : value));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences()),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing()),
                 goals, arrivals, labourReservations, outcome);
     }
     public Map<String, Long> additionalProduction() { return outcome.produced(); }
+    public ProductionChainAllocation costing(Costing costing) {
+        if(!goals.isEmpty()) throw new IllegalStateException("costing must precede batch selection");
+        return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing)),goals,arrivals,labourReservations,outcome);
+    }
+    /** Cost of this feasible selected branch, not stock, payment or a production grant. */
+    public long monetaryCost() {
+        if(basis.costing().isEmpty()) throw new IllegalStateException("allocation has no monetary costing");
+        return outcome.monetaryCost();
+    }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     /** Lower priority numbers are fulfilled first. Equal-priority roots compete in one solve. */
     public record Request(String item, long maximum, long deadline, Set<String> allowed, int priority) {

@@ -94,13 +94,11 @@ final class FrontierV3OwnedExportStaging {
     }
     private static boolean worthwhile(Input input, Opportunity opportunity, int quantity, long ticks) {
         var rules = input.geometry().bootstrap().ruleset(); var life = rules.residentLife();
-        var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-        var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
-                .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
-        var replacement = GoodsTransportValuation.replacement(input.seller().participant(), commodity, input.valuation());
-        var expense = GoodsTransportValuation.estimate(life, food, replacement, input.tick(), ticks, 1);
-        long cost = Math.addExact(expense.resourceExpense().raw(), Math.multiplyExact(expense.workerTicks(),
-                rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick()));
+        // Staging is only an optimistic study. A long-run ration unit price
+        // cannot reject a potentially cheaper finite batch. The shared trade
+        // planner prices its actual provisions before economic acceptance.
+        long cost = Math.multiplyExact(GoodsTransportValuation.workerTicks(life,input.tick(),ticks,1),
+                rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick());
         return Math.multiplyExact(opportunity.marginPerItem(), quantity) > cost;
     }
     /** Single warehouse study per seller; other trade and production visits

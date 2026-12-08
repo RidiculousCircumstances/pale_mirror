@@ -1,0 +1,80 @@
+package io.farfrontier.palemirror.frontier.v3.model.supply;
+
+import java.util.*;
+
+/** Finite batch expenditure over one captured production model. This neither
+ * reserves materials/workers nor changes the participant's accepted portfolio. */
+public final class ProductionBatchValuation {
+    private ProductionBatchValuation() { }
+    private record Key(Basis basis,String item,int quantity) { }
+    private static final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<Key,Optional<Quote>> COMPLETED=
+            io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(128);
+    public record Basis(List<SupplyPlanner.Process> processes, Map<String,Long> stock,
+            Map<String,Long> prices, Map<String,Long> labour, long horizon,
+            ProductionChainAllocation.Costing costing) {
+        public Basis {
+            processes=List.copyOf(processes);stock=Map.copyOf(stock);prices=Map.copyOf(prices);labour=Map.copyOf(labour);
+            Objects.requireNonNull(costing);
+            if(horizon<1 || !stock.keySet().equals(prices.keySet()) || prices.values().stream().anyMatch(value->value<1 || value==Long.MAX_VALUE))
+                throw new IllegalArgumentException("invalid finite replacement basis");
+        }
+        public Optional<Quote> quote(String item,int quantity) {
+            if(quantity<1 || !stock.containsKey(item)) throw new IllegalArgumentException("invalid replacement quantity");
+            return COMPLETED.get(new Key(this,item,quantity),()->calculate(item,quantity));
+        }
+        /** Only facts reachable from this product can invalidate its costing. */
+        public Basis forProduct(String item) {
+            var items=new HashSet<String>();items.add(item);
+            boolean changed;
+            do {
+                changed=false;
+                for(var process:processes) if(items.contains(process.product())) {
+                    changed|=items.addAll(process.inputs().keySet());changed|=items.addAll(process.fuels().keySet());
+                }
+            } while(changed);
+            var needed=processes.stream().filter(process->items.contains(process.product())).toList();
+            var materials=new TreeMap<String,Long>();var references=new TreeMap<String,Long>();
+            items.forEach(key->{materials.put(key,stock.getOrDefault(key,0L));references.put(key,Objects.requireNonNull(prices.get(key),"unpriced batch input"));});
+            var workers=new TreeMap<String,Long>();var expenses=new TreeMap<String,Long>();
+            needed.forEach(process->{process.labourCapacity().keySet().forEach(worker->workers.put(worker,labour.getOrDefault(worker,0L)));
+                if(costing.expenses().containsKey(process.id())) expenses.put(process.id(),costing.expenses().get(process.id()));});
+            return new Basis(needed,materials,references,workers,horizon,new ProductionChainAllocation.Costing(costing.labourValuePerTick(),expenses));
+        }
+        private Optional<Quote> calculate(String item,int quantity) {
+            var allowed=processes.stream().filter(process->process.product().equals(item)).map(SupplyPlanner.Process::id)
+                    .collect(java.util.stream.Collectors.toSet());
+            if(allowed.isEmpty()) return Optional.empty();
+            // Owned intermediate stocks remain finite usable inputs, valued at
+            // explicit published prices. Preparing food does not require first
+            // reproducing every ingredient; the root itself must be new output.
+            var allocation=new ProductionChainAllocation(processes,stock,Map.of(),labour,Map.of(),prices).costing(costing);
+            var selected=allocation.allocateNewOutput(item,quantity,horizon,allowed);
+            if(selected.quantity()!=quantity) return Optional.empty();
+            return Optional.of(new Quote(item,quantity,selected.next().monetaryCost(),selected.next().plannedProcesses()));
+        }
+    }
+    /** A feasible branch cost; no assertion of current physical availability or global optimality. */
+    public record Quote(String item,int quantity,long expense,List<ProductionChainAllocation.PlannedProcess> branch) {
+        public Quote {
+            branch=List.copyOf(branch);
+            if(quantity<1 || expense<0) throw new IllegalArgumentException("invalid replacement quote");
+        }
+    }
+    /** Uses the existing bounded CP continuation; a caller yields its own task
+     * when empty and resumes this same captured query on its next worker slice. */
+    public static final class Preparation {
+        private final Basis basis;private final String item;private final int quantity;
+        private final ProductionPlanningContinuation continuation=new ProductionPlanningContinuation();
+        private Optional<Optional<Quote>> completed=Optional.empty();
+        public Preparation(Basis basis,String item,int quantity) { this.basis=basis;this.item=item;this.quantity=quantity; }
+        public int quantity() { return quantity; }
+        public String item() { return item; }
+        public boolean completed() { return completed.isPresent(); }
+        public boolean sameBasis(Basis current) { return basis.equals(current); }
+        public ProductionPlanningContinuation.Progress progress() { return continuation.progress(); }
+        public Optional<Optional<Quote>> advance() {
+            if(completed.isEmpty()) completed=continuation.advance(()->basis.quote(item,quantity));
+            return completed;
+        }
+    }
+}
