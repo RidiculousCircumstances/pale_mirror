@@ -205,7 +205,9 @@ final class FrontierV3EconomyGraph {
     private void logistics() {
         var view = snapshot.deliveries(); var facts = row("workCargoSlots", snapshot.rules().goodsTrade().supplyPlanning().workCargoSlots());
         facts.put("requests", view.needs().stream().map(need -> row("id", need.id().value(), "requester", need.requester().subject().value(),
-                "route", need.route().toString(), "payload", need.payload().toString(), "priority", need.priority().name())).toList());
+                "route", need.route().toString(), "payload", need.payload().toString(), "priority", need.priority().name(),
+                "timing", need.timing().map(dates -> row("basis", dates.basis(), "usefulByTick", dates.usefulByTick(),
+                        "milestones", dates.milestones())).orElse(Map.of()))).toList());
         view.state().ifPresent(state -> {
             facts.put("revision", state.revision()); facts.put("stockPending", state.stock().isPresent());
             facts.put("jobs", state.jobs().values().stream().sorted(Comparator.comparing(LogisticsJob::actor)).map(job -> row("actor", job.actor().value(),

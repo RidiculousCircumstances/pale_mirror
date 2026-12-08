@@ -108,6 +108,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         volatile Completion completed;
         volatile Observation observation = new Observation("PREPARING_ENDPOINTS", 0, 0, Optional.empty(), Optional.empty(), 0, 0, 0, 0, new CatalogProgress(0, 0, 0, 0, 0, 0, 0, 0));
         volatile Input latest;
+        long plannedAtTick;
+        int deadlineRejectedDetours;
         boolean waitingForWorker;
         PreparedJob offer;
         Input input;
@@ -543,7 +545,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, worker.authority().profile().orElseThrow(), worker.body(), passages);
             return Optional.of(knowledge.localPlaceRequest(input.owner().owner().subject(), worker.body().location().supportingSurface(), transfer.pickupContacts().contacts(), PedestrianRouteExtent.ACTIVITY_SEGMENT));
         }
-        private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute, SurfaceAnchor workerOrigin) {
+        private CargoTrip extraPickup(Transfer first, CargoTrip trip, CargoDeliveryNeed.Material material, SurfaceAnchor pickup, List<SurfaceAnchor> confirmedRoute, Worker worker) {
             if (!(currentNeed.route() instanceof CargoDeliveryNeed.Supply supply)) return trip;
             var allocations = input.stock().allocations();
             var purpose = allocations.purpose(currentNeed.requester(), supply.receiving().custody(), material.kind());
@@ -551,7 +553,8 @@ final class FrontierV3OwnedLogisticsPlanning {
             int headroom = (int) Math.min(material.quantity(), allocations.pickupLimit(first.pickup().custody(), material.kind(), purpose)) - firstQuantity;
             if (headroom <= 0) return trip;
             var destination = trip.place().station();
-            long approach = workerOrigin.manhattanDistance(pickup);
+            long approach = worker.body().location().supportingSurface().manhattanDistance(pickup);
+            double pace = ResidentWalkingPace.read(input.geometry().bootstrap().ruleset(), worker.authority().profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick();
             long direct = Math.max(1, approach + Math.max(pickup.manhattanDistance(destination), confirmedRoute.size() - 1L));
             record Addition(ShipmentEndpoint endpoint, SurfaceAnchor contact, FungibleResourceCustodySupport.LotSelection portion, long work) { }
             var choices = new ArrayList<Addition>();
@@ -571,7 +574,11 @@ final class FrontierV3OwnedLogisticsPlanning {
                 var contact = confirmedRoute.stream().filter(point -> BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN
                         .contains(point, declaration.surface().position())).findFirst().orElse(alternative.station());
                 long work = Math.max(1, approach + pickup.manhattanDistance(contact) + contact.manhattanDistance(destination));
-                if (DeliveryBatching.worthwhile(firstQuantity, firstQuantity + quantity, material.usefulQuantity(), direct, work))
+                boolean efficient = DeliveryBatching.worthwhile(firstQuantity, firstQuantity + quantity, material.usefulQuantity(), direct, work);
+                boolean timely = currentNeed.timing().map(dates -> DeliveryBatching.keepsUsefulDeadline(firstQuantity, material.usefulQuantity(),
+                        Math.max(1, (long)Math.ceil(direct / pace)), Math.max(1, (long)Math.ceil(work / pace)), dates.usefulByTick() - plannedAtTick)).orElse(true);
+                if (efficient && !timely) deadlineRejectedDetours++;
+                if (efficient && timely)
                     choices.add(new Addition(alternative, contact, portion.orElseThrow(), work));
             }
             choices.sort((a, b) -> {
@@ -602,7 +609,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                     worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, claim,
                         ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.COURIER).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             LogisticsJob.Cargo cargo;
-            if (selected.value().payload() instanceof CargoDeliveryNeed.Material material) {
+            if (currentNeed.payload() instanceof CargoDeliveryNeed.Material material) {
                 var pocket = ActorConsumables.freePocket(input.stock().resources(), actor).orElseThrow(); var portion = transfer.portion().orElseThrow(); var carried = new ResourceCustody.Actor(actor);
                 var take = new ActorContainerItemOrder(claim, actor, ActorContainerItemOrder.Direction.TAKE,
                         new ActorContainerItemOrder.Portion.Fungible(portion.accountId(), transfer.pickup().custody(), cargoAccount, carried, Optional.empty(), material.kind(), portion.lotQuantities()),
@@ -611,7 +618,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                         new ActorContainerItemOrder.Portion.Fungible(cargoAccount, carried, ContainerResourceAccounts.id(container(transfer.receiving())), transfer.receiving().custody(), Optional.empty(), material.kind(), portion.lotQuantities()),
                         transfer.receiving().receivingPort(), destination, pocket, 4, 1);
                 var trip = new CargoTrip(take, place);
-                cargo = new LogisticsJob.Materials(extraPickup(transfer, trip, material, pickup, confirmedRoute, worker.body().location().supportingSurface()));
+                cargo = new LogisticsJob.Materials(extraPickup(transfer, trip, material, pickup, confirmedRoute, worker));
             } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
                     worker.body().location().supportingSurface(), Optional.empty(), 1);
@@ -674,10 +681,21 @@ final class FrontierV3OwnedLogisticsPlanning {
         private final EnumMap<CargoDeliveryNeed.Priority, FrontierV3FairTurn<Key>> turns = new EnumMap<>(CargoDeliveryNeed.Priority.class);
         private boolean ordinaryNext;
         private boolean partialNext;
+        private boolean laterNext;
         FrontierV3FairTurn<Key> turn(List<Need> needs) {
             return turns.computeIfAbsent(needs.getFirst().value().priority(), ignored -> new FrontierV3FairTurn<>());
         }
         List<Need> preferred(List<Need> runnable) {
+            return dated(preferredPriority(runnable));
+        }
+        private List<Need> dated(List<Need> candidates) {
+            long first = candidates.stream().flatMap(need -> need.value().timing().stream()).mapToLong(CargoDeliveryNeed.Timing::usefulByTick).min().orElse(Long.MAX_VALUE);
+            var earliest = candidates.stream().filter(need -> need.value().timing().map(dates -> dates.usefulByTick() == first).orElse(false)).toList();
+            if (earliest.isEmpty() || earliest.size() == candidates.size()) return candidates;
+            boolean later = laterNext; laterNext = !laterNext;
+            return later ? candidates.stream().filter(need -> !earliest.contains(need)).toList() : earliest;
+        }
+        private List<Need> preferredPriority(List<Need> runnable) {
             var blocking = runnable.stream().filter(need -> need.value().unblocksWork()).toList();
             if (blocking.isEmpty()) return runnable;
             if (blocking.size() < runnable.size()) {
@@ -766,6 +784,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (offer.isPresent()) return offer;
         }
         if (tasks.get(cursor.selected.key()) != cursor || !runnable(cursor.selected, tick, canAdmit)) return Optional.empty();
+        cursor.plannedAtTick = tick;
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareAssignedSlices(cursor.key.owner(), cursor.key.command(), ScheduledExecutionUrgency.ORDINARY,
                 () -> PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
@@ -869,10 +888,13 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("catalogProgress", view.catalog());
         facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
+        facts.put("deadlineRejectedDetours", cursor.deadlineRejectedDetours);
         facts.put("workerWaitProven", cursor.waitingForWorker);
         facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 1));
         var current = witness;
         if (current != null) {
+            current.needs().stream().filter(need -> RequestKey.of(need).equals(cursor.selected.key().request())).findFirst()
+                    .flatMap(CargoDeliveryNeed::timing).ifPresent(dates -> facts.put("milestones", dates.milestones()));
             facts.put("workerPoolSize", current.workers().size());
             facts.put("workerPool", current.workers().stream().limit(3).map(worker -> {
                 var actor = worker.body().actorId();

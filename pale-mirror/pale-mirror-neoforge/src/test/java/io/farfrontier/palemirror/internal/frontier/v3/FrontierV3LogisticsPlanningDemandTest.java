@@ -10,6 +10,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3LogisticsPlanningDemandTest {
+    @Test void aDatedBufferDoesNotRequireEveryTripAtTheFirstUsefulDeadline() {
+        var base = need(63);
+        var milestones = new ArrayList<CargoDeliveryNeed.Milestone>();
+        for (int portion = 1; portion <= 21; portion++) milestones.add(new CargoDeliveryNeed.Milestone(portion * 3, 200 + (portion - 1) * 1000));
+        var dated = new CargoDeliveryNeed(base.requester(), base.id(), base.route(), new CargoDeliveryNeed.Material("minecraft:wheat", 63, 3), true)
+                .scheduled(new CargoDeliveryNeed.Timing("batch:finite", milestones));
+        var work = DeliveryWorkload.requests(dated, 100, 21, 3, 0, 320);
+        assertEquals(2, DeliveryWorkload.target(List.of(1000L), work, 64),
+                "one added courier can serve the first portion; the retained courier later helps replenish the buffer");
+        var remainder = dated.remainingAfter(List.of(offer(3).advance(LogisticsJob.Phase.TO_DESTINATION))).orElseThrow();
+        assertEquals(1200, remainder.timing().orElseThrow().usefulByTick());
+        assertEquals(2200, remainder.timing().orElseThrow().byTick(6), "the third portion retains its own date after covering the first");
+        assertEquals(1, DeliveryWorkload.target(List.of(1000L), DeliveryWorkload.requests(remainder, 100, 20, 3, 0, 320), 64),
+                "a confirmed first manifest must not hire another worker for that same urgent portion");
+    }
+    @Test void batchingPreservesTheUsefulDateAndAChangedDatePreservesPreparedWork() {
+        assertFalse(DeliveryBatching.keepsUsefulDeadline(3, 3, 100, 160, 120));
+        assertFalse(DeliveryBatching.keepsUsefulDeadline(3, 3, 100, 160, -10));
+        assertTrue(DeliveryBatching.keepsUsefulDeadline(3, 3, 100, 160, 200));
+        assertTrue(DeliveryBatching.keepsUsefulDeadline(1, 3, 100, 160, 120), "the first stop alone cannot release this consumer");
+        var planned = need(3).scheduled(new CargoDeliveryNeed.Timing("batch:one", List.of(new CargoDeliveryNeed.Milestone(3, 100))));
+        var current = need(3).scheduled(new CargoDeliveryNeed.Timing("batch:one", List.of(new CargoDeliveryNeed.Milestone(3, 80))));
+        var ready = offer(3);
+        assertSame(ready, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, ready).orElseThrow(),
+                "deadline refinement cannot discard a valid prepared route and manifest");
+    }
     @Test void supplyOffersIncludeActualFinishedOutputButNeverAnotherStationsInput() {
         var boot = FrontierBootstrapper.create(new WorldId("test:direct-station-supply"), 140,
                 FrontierRulesets.installed("frontier-v3-clinical-care-r35"));

@@ -199,17 +199,9 @@ final class FrontierV3ResidentStaffing {
                 var commodity = rules.goodsTrade().supplyPlanning().commodities().get(material.kind());
                 if (commodity != null) service = Math.max(1, commodity.leadTicks());
             }
-            if (need.unblocksWork() && production != null) {
-                var station = production.stations().stream().filter(value -> value.owner().equals(need.requester())).findFirst().orElse(null);
-                if (station != null && station.supply().isPresent()) {
-                    var recipe = rules.production().require(station.supply().orElseThrow().recipe());
-                    service = Math.max(1, rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits());
-                }
-            }
             // Include deadheading; this is a spatial estimate, not a route proof.
             long ticks = Math.multiplyExact(2 * haul, rules.resourceHarvestColdTravelTicksPerEdge()) + 2;
-            int trips = pickup.orElseThrow().trips();
-            for (int trip = 0; trip < trips; trip++) work.add(new DeliveryWorkload.Request(ticks, service));
+            work.addAll(DeliveryWorkload.requests(need, ticks, pickup.orElseThrow().trips(), pickup.orElseThrow().unitsPerTrip(), input.tick(), service));
             for (var person : input.people()) {
                 var id = person.authority().owner().subject();
                 var release = release(input, person);
@@ -251,18 +243,18 @@ final class FrontierV3ResidentStaffing {
         return (long)Math.ceil(distance / ResidentWalkingPace.read(rules, person.authority().profile().orElseThrow(),
                 io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode.WALK).blocksPerTick());
     }
-    private record Pickup(SurfaceAnchor station, int trips) { }
+    private record Pickup(SurfaceAnchor station, int trips, int unitsPerTrip) { }
     private static Optional<Pickup> pickup(Input input, CargoDeliveryNeed need) {
-        if (need.route() instanceof CargoDeliveryNeed.Collect route) return Optional.of(new Pickup(route.pickup().station(), 1));
-        if (need.route() instanceof CargoDeliveryNeed.Drain route) return Optional.of(new Pickup(route.pickup().station(), 1));
-        if (need.route() instanceof CargoDeliveryNeed.Relocate route) return Optional.of(new Pickup(route.pickup().station(), 1));
+        if (need.route() instanceof CargoDeliveryNeed.Collect route) return Optional.of(new Pickup(route.pickup().station(), 1, 64));
+        if (need.route() instanceof CargoDeliveryNeed.Drain route) return Optional.of(new Pickup(route.pickup().station(), 1, 64));
+        if (need.route() instanceof CargoDeliveryNeed.Relocate route) return Optional.of(new Pickup(route.pickup().station(), 1, 64));
         var receiver = ((CargoDeliveryNeed.Supply)need.route()).receiving();
         if (input.production().isEmpty()) return Optional.empty();
         var production = input.production().orElseThrow();
         if (need.payload() instanceof CargoDeliveryNeed.Equipment exact) return production.manufacturing().equipment().stream()
                 .filter(value -> value.owner().equals(exact.item())).flatMap(value -> production.containers().stream()
                     .filter(container -> value.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(container.id())))
-                .flatMap(container -> container.storage().stream()).map(value -> new Pickup(value.endpoint().station(), 1)).findFirst();
+                .flatMap(container -> container.storage().stream()).map(value -> new Pickup(value.endpoint().station(), 1, 1)).findFirst();
         var material = (CargoDeliveryNeed.Material)need.payload();
         var sources = OwnedStockAvailability.withdrawable(input.geometry().bootstrap(), receiver.settlementId(), production.stock().resources(),
                 production.containers(), material.kind(), true);
@@ -270,9 +262,9 @@ final class FrontierV3ResidentStaffing {
                     receiver.station().manhattanDistance(left.contact()), Math.min(material.quantity(), left.quantity()),
                     receiver.station().manhattanDistance(right.contact()), Math.min(material.quantity(), right.quantity())))
                 .map(source -> new Pickup(source.contact(), (int)Math.ceilDiv(Math.min(material.quantity(),
-                        sources.stream().mapToLong(ResourceStorageSelection.Source::quantity).sum()), Math.min(64, source.quantity()))));
+                        sources.stream().mapToLong(ResourceStorageSelection.Source::quantity).sum()), Math.min(64, source.quantity())), Math.min(64, source.quantity())));
     }
-    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<FrontierV3OwnedLogisticsPlanning.RequestOrder> deliveries,
+    private record Readiness(Set<SubjectId> suppliedStations, Set<SubjectId> vacantResidents, Set<CargoDeliveryNeed> deliveries,
             Set<SubjectId> couriers, Set<GuardStaffingAvailability.Weapon> weapons, Set<String> rawNeeds, long timberSources,
             boolean tradeOpportunity, int proposedCrew) { }
     private final FrontierBootstrap bootstrap;
@@ -367,7 +359,7 @@ final class FrontierV3ResidentStaffing {
         long timberSources = bindings.forestries().get(home.id()).state().stream().flatMap(forest -> forest.sources().values().stream()).filter(source -> source.tree().remaining() > 0).count();
         int proposedCrew = bindings.transports().get(home.id()).offers.values().stream().mapToInt(Set::size).max().orElse(0);
         var trade = bindings.trades().get(home.id());
-        var readiness = new Readiness(supplied, vacant, deliveryNeeds, logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
+        var readiness = new Readiness(supplied, vacant, Set.copyOf(remainingNeeds), logisticsState.jobs().keySet(), Set.copyOf(armament), rawNeeds,
                 timberSources, trade.opportunity, proposedCrew);
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L) && readiness.equals(reviewedReadiness.get(home.id()))) return;
         var scope = FrontierV3ActivityTrace.scope(level, home.id());

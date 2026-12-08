@@ -10,6 +10,19 @@ public final class DeliveryWorkload {
         public Request { if (workTicks < 1 || withinTicks < 1) throw new IllegalArgumentException("invalid transport workload"); }
     }
     private DeliveryWorkload() { }
+    /** A replenishment buffer is not all due with the first useful portion.
+     * One physical trip may carry both; this is labour admission advice only. */
+    public static List<Request> requests(CargoDeliveryNeed need, long workTicks, int trips, int unitsPerTrip, long tick, long fallbackTicks) {
+        if (trips < 1 || trips > 64 || unitsPerTrip < 1 || unitsPerTrip > 64 || tick < 0 || fallbackTicks < 1)
+            throw new IllegalArgumentException("invalid delivery workload input");
+        var result = new ArrayList<Request>();
+        for (int trip = 0; trip < trips; trip++) {
+            int firstUnit = Math.addExact(Math.multiplyExact(trip, unitsPerTrip), 1);
+            long window = need.timing().map(dates -> Math.max(1, dates.byTick(firstUnit) - tick)).orElse(fallbackTicks);
+            result.add(new Request(workTicks, window));
+        }
+        return List.copyOf(result);
+    }
     public static int target(Collection<Long> busyUntil, List<Request> pending, int maximum) {
         if (maximum < 0 || busyUntil.stream().anyMatch(ticks -> ticks < 0)) throw new IllegalArgumentException("invalid courier capacity");
         int retained = busyUntil.size(), extra = 0;

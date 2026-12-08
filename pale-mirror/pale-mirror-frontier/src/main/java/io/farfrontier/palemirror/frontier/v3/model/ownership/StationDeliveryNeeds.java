@@ -33,7 +33,8 @@ public final class StationDeliveryNeeds {
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
         if (accepted.isEmpty()) {
             reclaimReleasedInputs(state, stock, exterior, result);
-            return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+            return StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
+                    prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous);
         }
         var step = accepted.orElseThrow();
         // A committed first batch can receive its materials and heat together.
@@ -77,7 +78,8 @@ public final class StationDeliveryNeeds {
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)),
                         Math.toIntExact(Math.min(Math.min(64, quantity), Math.max(1, urgent)))), rank));
         }
-        return prioritizeActiveHeat(rules, state, stock, tick, couriers, result);
+        return StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
+                prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous);
     }
     private static boolean completesStationInputs(FrontierRuleset rules, ProductionStationOwnerState station,
             ResourceStockState stock, Optional<Map<String, Integer>> missing, ActorContainerItemOrder.StationPort port,

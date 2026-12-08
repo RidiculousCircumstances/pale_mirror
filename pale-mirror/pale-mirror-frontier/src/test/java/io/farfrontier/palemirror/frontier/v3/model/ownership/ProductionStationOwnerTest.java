@@ -12,6 +12,31 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Material conservation and interrupted attendance; no synthetic native result
  * is used as game evidence. */
 class ProductionStationOwnerTest {
+    @Test void replenishmentDatesUseCurrentWorkAndPortBufferAndDoNotSlideWithReviews() {
+        var f = fixture(); var old = f.station().machine().operation().orElseThrow();
+        var running = old.withProgress(WorkProgress.pending(320, 0).resume(0, 1000, 320));
+        var state = new ProductionStationOwnerState(f.station().owner(), HOME, f.station().station(), f.station().revision(),
+                f.station().machine().replace(old, running), f.station().worker(), Optional.empty(), 320);
+        // Three of the six wheat in INPUT belong to current work; three already
+        // supply the following loaf. The first missing loaf starts at tick640.
+        var needs = StationDeliveryNeeds.read(RULES, state, f.stock(), List.of(), List.of(), state.station().workerStation(), 1000, 100,
+                0, Map.of("minecraft:wheat", 12));
+        var grain = needs.stream().filter(need -> need.payload() instanceof CargoDeliveryNeed.Material material && material.kind().equals("minecraft:wheat")).findFirst().orElseThrow();
+        assertEquals(new CargoDeliveryNeed.Material("minecraft:wheat", 9, 3), grain.payload());
+        assertEquals(640, grain.timing().orElseThrow().usefulByTick());
+        assertEquals(960, grain.timing().orElseThrow().remainderByTick());
+        assertEquals(1280, grain.timing().orElseThrow().byTick(9));
+        var again = StationDeliveryNeeds.read(RULES, state, f.stock(), List.of(), List.of(), state.station().workerStation(), 1000, 200,
+                0, Map.of("minecraft:wheat", 12), needs);
+        assertEquals(grain.timing(), again.stream().filter(need -> need.id().equals(grain.id())).findFirst().orElseThrow().timing());
+        var paused = running.withProgress(running.progress().orElseThrow().pause(100));
+        state = new ProductionStationOwnerState(state.owner(), HOME, state.station(), state.revision() + 1,
+                state.machine().replace(running, paused), state.worker(), Optional.empty(), 200);
+        var delayed = StationDeliveryNeeds.read(RULES, state, f.stock(), List.of(), List.of(), state.station().workerStation(), 1000, 200,
+                0, Map.of("minecraft:wheat", 12), needs);
+        assertEquals(grain.timing(), delayed.stream().filter(need -> need.id().equals(grain.id())).findFirst().orElseThrow().timing(),
+                "a stalled consumer cannot move an already requested replenishment date into the future");
+    }
     @Test void compatibleOutputDoesNotStopTheNextBatchAndBothLotsRemainCollectibleAcrossRecovery() {
         var f = fixture(); var state = f.station(); var stock = f.stock();
         long tick = 0;

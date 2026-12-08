@@ -8,8 +8,35 @@ import java.util.Optional;
 
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
-public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority) {
+public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority,
+                                Optional<Timing> timing) {
     public enum Priority { ROUTINE, BLOCKING, LAST_INPUT }
+    /** Requester-owned consumption dates. They guide service, never promise
+     * arrival or grant access to stock. Basis identifies the consuming step. */
+    public record Milestone(int quantity, long byTick) {
+        public Milestone { if (quantity < 1 || quantity > 64 || byTick < 0) throw new IllegalArgumentException("invalid delivery milestone"); }
+    }
+    public record Timing(String basis, java.util.List<Milestone> milestones) {
+        public Timing {
+            Objects.requireNonNull(basis);
+            milestones = java.util.List.copyOf(milestones);
+            if (basis.isBlank() || basis.length() > 512 || milestones.isEmpty() || milestones.size() > 64) throw new IllegalArgumentException("invalid delivery dates");
+            for (int i = 1; i < milestones.size(); i++)
+                if (milestones.get(i).quantity() <= milestones.get(i - 1).quantity() || milestones.get(i).byTick() < milestones.get(i - 1).byTick())
+                    throw new IllegalArgumentException("delivery milestones must advance quantity and preserve time order");
+        }
+        public long usefulByTick() { return milestones.getFirst().byTick(); }
+        public long remainderByTick() { return milestones.get(Math.min(1, milestones.size() - 1)).byTick(); }
+        public long byTick(int quantity) {
+            return milestones.stream().filter(point -> point.quantity() >= quantity).findFirst().orElseThrow().byTick();
+        }
+        Timing remaining(int committed) { return new Timing(basis, milestones.stream().filter(point -> point.quantity() > committed)
+                .map(point -> new Milestone(point.quantity() - committed, point.byTick())).toList()); }
+    }
+    public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority) {
+        this(requester, id, route, payload, priority, Optional.empty());
+    }
+    public CargoDeliveryNeed scheduled(Timing value) { return new CargoDeliveryNeed(requester, id, route, payload, priority, Optional.of(value)); }
     public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, boolean unblocksWork) {
         this(requester, id, route, payload, unblocksWork ? Priority.BLOCKING : Priority.ROUTINE);
     }
@@ -33,9 +60,12 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
         if (committed >= material.quantity()) return Optional.empty();
         int remaining = Math.toIntExact(material.quantity() - committed);
-        int useful = Math.toIntExact(Math.max(1, material.usefulQuantity() - committed));
+        var dates = timing.map(value -> value.remaining(Math.toIntExact(committed)));
+        int useful = dates.map(value -> value.milestones().getFirst().quantity())
+                .orElseGet(() -> Math.toIntExact(Math.max(1, material.usefulQuantity() - committed)));
         return Optional.of(new CargoDeliveryNeed(requester, id, route, new Material(material.kind(), remaining, useful),
-                committed >= material.usefulQuantity() ? Priority.ROUTINE : priority));
+                committed >= material.usefulQuantity() ? Priority.ROUTINE : priority,
+                dates));
     }
     public boolean fungibleCollection() {
         return route instanceof Collect && payload instanceof Material;
@@ -98,8 +128,13 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         public Equipment { if (item.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY) throw new IllegalArgumentException("cargo is not an exact item"); }
     }
     public CargoDeliveryNeed {
+        Objects.requireNonNull(timing);
         Objects.requireNonNull(priority);
         Objects.requireNonNull(requester); Objects.requireNonNull(id); Objects.requireNonNull(route); Objects.requireNonNull(payload);
+        if (timing.isPresent() && (!(payload instanceof Material material)
+                || timing.orElseThrow().milestones().getFirst().quantity() != material.usefulQuantity()
+                || timing.orElseThrow().milestones().getLast().quantity() != material.quantity()))
+            throw new IllegalArgumentException("delivery dates differ from the requested material quantities");
         if (payload instanceof Equipment item && !item.item().world().equals(requester.world())) throw new IllegalArgumentException("foreign exact cargo");
     }
 }
