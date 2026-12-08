@@ -105,6 +105,12 @@ public final class TradeMarketPricing {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure,
                     Optional.of(new Preparation(consumption, deadline)), new Requirements(Optional.of(consumption), requirements.crewBusyTicks(), requirements.personalLoads(), requirements.sharedAccount(), requirements.sharedLoad()), organizerApproved);
         }
+        /** Remaining local preparation before the quoted transit starts. This
+         * is a conservative loading date, not the quote's admission expiry. */
+        public long preparationTicks(long tick) {
+            return departure == ProcurementSelection.Departure.READY ? 0 : preparation
+                    .map(value -> Math.max(0, value.deadline() - Math.max(0, tick - atTick) - deliveryTicks)).orElse(0L);
+        }
         /** Price discovery may retain an above-bid quote. Reserving provisions
          * still requires a currently affordable lot at the buyer's current limit. */
         public Offer requalifyPreparation(FixedScalar deliveredLimit, long availableCash) {

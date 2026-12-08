@@ -69,10 +69,10 @@ final class FrontierV3OwnedManufacturing {
         record QuoteKey(SubjectId reference, boolean prospective) { }
         record Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
                 Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications,
-                java.util.concurrent.atomic.AtomicReference<Map<String, Object>> assessment) {
+                java.util.concurrent.ConcurrentMap<OwnedProductionDemand.Purpose, Map<String, Object>> assessments) {
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
                     Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications) {
-                this(purchases, exports, qualifications, new java.util.concurrent.atomic.AtomicReference<>(Map.of()));
+                this(purchases, exports, qualifications, new java.util.concurrent.ConcurrentHashMap<>());
             }
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { this(purchases, exports, Optional.empty()); }
             Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); }
@@ -181,8 +181,7 @@ final class FrontierV3OwnedManufacturing {
             var operations = activeRequirements(dated);
             var selected = activeOperations.isEmpty() ? decision.definition().flatMap(OwnedProductionDemand.Definition::transport) : Optional.<TradeMarketPricing.Offer>empty();
             if (selected.isPresent()) operations = List.of(selected.orElseThrow().requirements());
-            long deadline = selected.map(lane -> lane.departure() == ProcurementSelection.Departure.READY ? 0L
-                    : Math.max(0, lane.preparation().orElseThrow().deadline() - Math.max(0, input.tick() - lane.atTick()) - lane.deliveryTicks())).orElse(dated.window().ticks());
+            long deadline = selected.map(lane -> lane.preparationTicks(input.tick())).orElse(dated.window().ticks());
             var commitments = dated.commitments(decision.consumptions(), operations, deadline, !activeOperations.isEmpty());
             if (selected.isPresent() && selected.orElseThrow().seller().equals(input.home())) {
                 var original = decision.definition().orElseThrow().commitments();
@@ -286,8 +285,11 @@ final class FrontierV3OwnedManufacturing {
                     .stream().filter(value -> value.lane().seller().equals(captured.home())).toList();
             // Fix the horizon before either trial. A distant offer cannot win
             // merely by giving its domestic production more simulated time.
+            // Preparation precedes transit: leave the same base replenishment
+            // window after the trial's conservatively dated arrival as well.
             long horizon = captured.window().ticks();
-            if (extendWindow) for (var offer : offered) horizon = Math.max(horizon, Math.addExact(offer.deliveryTicks(), captured.window().ticks()));
+            if (extendWindow) for (var offer : offered) horizon = Math.max(horizon,
+                    Math.addExact(captured.window().ticks(), Math.addExact(offer.preparationTicks(captured.tick()), offer.deliveryTicks())));
             var input = captured.withWindow(new SupplyPlanningWindow(horizon));
             var fixed = activeRequirements(input);
             var fixedResources = input.commitments(activeConsumptions, fixed, input.window().ticks(), true);
@@ -295,13 +297,15 @@ final class FrontierV3OwnedManufacturing {
             boolean occupied = !activeOperations.isEmpty() || !activeConsumptions.isEmpty();
             var foreign = offered.stream().filter(offer -> !offer.organizer().equals(input.home())).toList();
             var foreignExports = quotes.stream().filter(quote -> !quote.lane().organizer().equals(input.home())).toList();
-            var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
-                    Optional.empty(), purpose, fixedResources);
-            var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             var assessment = new LinkedHashMap<String, Object>();
             assessment.put("capturedTick", input.tick()); assessment.put("horizonTicks", horizon);
             assessment.put("purpose", purpose.name()); assessment.put("cashRaw", cash);
+            assessment.put("labourValuePerTickRaw", labour);
             assessment.put("offers", offered.stream().map(Market::offerFacts).toList());
+            assessment.put("stage", "DOMESTIC_BASELINE"); observe(assessment);
+            var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
+                    Optional.empty(), purpose, fixedResources);
+            var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
             assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
@@ -320,8 +324,7 @@ final class FrontierV3OwnedManufacturing {
             var lane = operation.orElseThrow();
             var uses = lane.requirements().consumption().stream().toList();
             var requirements = List.of(lane.requirements());
-            long deadline = lane.departure() == ProcurementSelection.Departure.READY ? 0
-                    : Math.max(0, lane.preparation().orElseThrow().deadline() - Math.max(0, input.tick() - lane.atTick()) - lane.deliveryTicks());
+            long deadline = lane.preparationTicks(input.tick());
             var resources = input.commitments(uses, requirements, deadline);
             var exportSelected = quotes.stream().filter(quote -> !quote.lane().organizer().equals(input.home())
                     || quote.lane().reference().equals(lane.reference())).toList();
@@ -348,6 +351,7 @@ final class FrontierV3OwnedManufacturing {
                             source.transport(), ProcurementSelection.Departure.READY, source.preparationGroup())).toList();
                 var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
                         provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
+                assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
                 // All participating stocks and workers must actually cover the
                 // operation; a price quote alone is never a physical witness.
                 var coverage = candidate.coverage().orElseThrow();
@@ -388,7 +392,7 @@ final class FrontierV3OwnedManufacturing {
             }
         }
         private void observe(Map<String, Object> assessment) {
-            publications.ifPresent(value -> value.assessment().set(Map.copyOf(assessment)));
+            publications.ifPresent(value -> value.assessments().put(OwnedProductionDemand.Purpose.valueOf((String) assessment.get("purpose")), Map.copyOf(assessment)));
         }
         private static List<Map<String, Object>> selectionFacts(List<SourcingMarket.Selection> selections) {
             return selections.stream().<Map<String, Object>>map(value -> Map.of("quote", value.offer(), "item", value.item(),

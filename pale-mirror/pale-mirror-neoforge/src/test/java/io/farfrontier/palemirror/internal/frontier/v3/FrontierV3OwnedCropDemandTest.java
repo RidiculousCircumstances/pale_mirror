@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
@@ -194,6 +195,31 @@ class FrontierV3OwnedCropDemandTest {
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertTrue(before.selectedGate(expired, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
     }
+    @Test void deferredFuelImportIncludesBakingBeforeTravelInTheCommonPlanningWindow() {
+        var input = bakery(256, 4, 0, 4);
+        var inquiry = ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000);
+        // Native inquiries specify delivery by travel + the preparation window.
+        // Merely using the preparation window here hides the missing prefix.
+        var lane = deferred(inquiry, 60_000 + input.window().ticks());
+        var result = runMarket(input, lane);
+        assertTrue(result.sourcingSelections().stream().anyMatch(value -> value.offer().equals(lane.reference().value())),
+                () -> "locally preparable food must leave time to use the imported fuel: " + result.coverage());
+        assertEquals(14L, result.definition().orElseThrow().commitments().inputs().get(FoodCatalog.BREAD));
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "forecasting must not create the rations");
+        assertTrue(result.coverage().orElseThrow().obligationsCovered());
+        assertEquals(List.of(lane.requirements().consumption().orElseThrow()), result.consumptions());
+        var execution = market(input, lane).projectExecution(input, result).demand();
+        assertEquals(14L, execution.definition().orElseThrow().commitments().inputs().get(FoodCatalog.BREAD));
+        assertEquals(lane.reference(), execution.definition().orElseThrow().transport().orElseThrow().reference());
+    }
+    @Test void deferredFuelCannotBakeItsOwnPredepartureRations() {
+        var input = bakery(256, 0, 0, 4);
+        var inquiry = ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000);
+        var lane = deferred(inquiry, 60_000 + input.window().ticks());
+        var result = runMarket(input, lane);
+        assertTrue(result.consumptions().isEmpty());
+        assertTrue(result.definition().orElseThrow().transport().isEmpty(), "future fuel cannot fund the food needed to collect it");
+    }
     @Test void readyLoadCannotBeBackedByBreadThatOnlyAppearsLater() {
         var input = bakery(64, 0, 0, 4);
         var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
@@ -288,6 +314,12 @@ class FrontierV3OwnedCropDemandTest {
                 delivery, input.tick(), input.tick() + 100_000)
                 .requiring(new TradeMarketPricing.Requirements(Optional.of(use), Map.of(PERSON.id(), away), Map.of(PERSON.id(), rations), Optional.empty(), 0))
                 .preparing(use, input.window().ticks());
+    }
+    private static TradeMarketPricing.Offer deferred(TradeMarketPricing.Offer inquiry, long requiredBy) {
+        return new TradeMarketPricing.Offer(inquiry.reference(), inquiry.buyer(), inquiry.seller(), inquiry.organizer(), inquiry.item(), inquiry.quantity(),
+                inquiry.goods(), inquiry.delivery(), inquiry.collection(), inquiry.deliveryTicks(), inquiry.atTick(), inquiry.expires(),
+                ProcurementSelection.Departure.DEFERRED, inquiry.preparation(), inquiry.requirements(), false)
+                .preparing(inquiry.requirements().consumption().orElseThrow(), requiredBy);
     }
     private static FrontierV3OwnedManufacturing.Input bakery(int wheat, int coal, int bread, int count) {
         var base = suppliedBakery(); var depot = base.stores().getFirst().id(); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
