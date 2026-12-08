@@ -447,6 +447,26 @@ final class FrontierV3OwnedTrade {
                         .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> row.put("firstReleaseWitness", release));
                 return row;
             }).toList()));
+            assessment.definition().ifPresent(definition -> {
+                result.addProperty("productionDecisionWindow", definition.window().ticks());
+                assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", json.toJsonTree(coverage)));
+                result.addProperty("productionSourceOptionCount", definition.sources().size());
+                result.add("productionSourceOptions", json.toJsonTree(definition.sources().stream().limit(64).map(option -> {
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("id", option.id()); row.put("product", option.product()); row.put("outputPerBatch", option.outputPerBatch());
+                    row.put("maximumBatches", option.maximumBatches()); row.put("firstOutputDelayTicks", option.firstOutputDelayTicks());
+                    row.put("operationTicks", option.operationTicks()); row.put("releaseCount", option.releases().size());
+                    option.releases().stream().findFirst().ifPresent(release -> row.put("firstRelease", release));
+                    row.put("labourTicksPerOperation", option.labourTicksPerOperation()); row.put("labourCapacity", option.labourCapacity());
+                    option.labourLimits().stream().findFirst().ifPresent(limit -> row.put("firstLabourLimit", limit));
+                    row.put("expensePerOperation", definition.sourceExpenses().getOrDefault(option.id(), 0L));
+                    option.finite().ifPresent(capacity -> row.put("finite", Map.of("maximumRecipes", capacity.maximumRecipes(),
+                            "requirements", capacity.requirements().stream().map(requirement -> Map.of(
+                                    "availableUnits", requirement.available().values().stream().mapToLong(Long::longValue).sum(),
+                                    "resourceCount", requirement.available().size(), "firstLimit", requirement.cumulative().getFirst())).toList())));
+                    return row;
+                }).toList()));
+            });
             var resources = bindings.resources().get(home).state();
             resources.ifPresent(stock -> {
                 result.addProperty("resourcePlanSequence", stock.allocations().sequence());
