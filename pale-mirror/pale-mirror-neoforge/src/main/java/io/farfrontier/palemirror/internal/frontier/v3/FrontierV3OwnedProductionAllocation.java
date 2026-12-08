@@ -73,6 +73,12 @@ final class FrontierV3OwnedProductionAllocation {
             return Set.copyOf(changes);
         }
         String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
+            return semanticGate(other, sourceUse, usesMarket, true);
+        }
+        String continuationGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse) {
+            return semanticGate(other, sourceUse, false, false);
+        }
+        private String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket, boolean selecting) {
             if (other == null) return "NO_CURRENT_FACTS";
             var sourceFailure=catalog.retentionFailure(other.catalog,sourceUse);
             if (sourceFailure.isPresent()) return "SOURCE_DECLARATION_CHANGED/"+sourceFailure.orElseThrow();
@@ -84,7 +90,10 @@ final class FrontierV3OwnedProductionAllocation {
             if (!weapons.equals(other.weapons)) return "GUARD_POLICY_CHANGED";
             if (!other.stationDeclarations.containsAll(stationDeclarations)) return "STATION_DECLARATION_CHANGED";
             if (!consumptions.equals(other.consumptions)) return "CONSUMPTION_INTENT_CHANGED";
-            if (!peerSelections.equals(other.peerSelections)) return "PEER_SELECTION_CHANGED";
+            // Another settlement's provisional selection changes a fresh joint
+            // choice, not permission to finish already accepted local work.
+            // Actual consumption commitments and selected quotes remain fenced.
+            if (selecting && !peerSelections.equals(other.peerSelections)) return "PEER_SELECTION_CHANGED";
             if (usesMarket && !market.equals(other.market)) return "MARKET_CHANGED";
             return "READY";
         }
@@ -387,7 +396,7 @@ final class FrontierV3OwnedProductionAllocation {
                     && OwnedProductionDemand.supports(bootstrap.ruleset().production(), station.station(), request.recipe())));
         if (!open) return;
         home.continuationBasis = snapshot.basis();
-        String gate = choice.basis().semanticGate(snapshot.basis(), choice.advice().sourceUse(), false);
+        String gate = choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse());
         if (gate.equals("READY")) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
         home.continuationGate = gate;
         if (!gate.equals("READY")) return;
