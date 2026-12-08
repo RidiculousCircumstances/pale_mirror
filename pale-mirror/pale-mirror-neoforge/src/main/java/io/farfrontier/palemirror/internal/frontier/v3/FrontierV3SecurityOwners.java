@@ -1184,12 +1184,17 @@ final class FrontierV3SecurityOwners {
             }).onMessage(StationPublished.class, message -> {
                 var state = message.projection().state();
                 var station = stations.get(state.owner().subject());
+                var prior = station.state().orElse(null);
                 boolean recovered = station.state().isEmpty();
                 station.published(message.projection());
                 if (recovered && FrontierV3OwnedProductionStations.hasCurrentDeadline(state))
                     bindings.economicCompletionReady(state.owner());
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
                 bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner());
+                if (ProductionExecutionProgramme.changed(prior, state)) {
+                    var economy = economies.get(state.home());
+                    if (economy != null) bindings.economicClientReady(economy.owner);
+                }
                 bindings.staffingReady(state.home()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {
                 var handle = activities.get(message.projection().state().owner().subject());

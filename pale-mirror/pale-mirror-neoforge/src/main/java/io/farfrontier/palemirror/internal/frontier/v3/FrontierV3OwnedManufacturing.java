@@ -176,6 +176,9 @@ final class FrontierV3OwnedManufacturing {
             return until;
         }
         OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision) {
+            return projectExecution(input, decision, ProductionExecutionProgramme.limits(decision));
+        }
+        OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision, Map<String, Long> remainingBatches) {
             long provisions = decision.consumptions().stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
             var dated = input.withWindow(new SupplyPlanningWindow(input.resultHorizon(decision)));
             var operations = activeRequirements(dated);
@@ -194,7 +197,7 @@ final class FrontierV3OwnedManufacturing {
                             original.deadlines().getOrDefault(selected.orElseThrow().item(), deadline));
                 }
             }
-            return dated.projectExecution(decision, provisions, commitments).consumptions(decision.consumptions());
+            return dated.projectExecution(decision, provisions, commitments, remainingBatches).consumptions(decision.consumptions());
         }
         OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
         OwnedProductionDemand.Result calculate(Input captured, OwnedProductionDemand.Purpose purpose) {
@@ -858,15 +861,16 @@ final class FrontierV3OwnedManufacturing {
                     rules().clinical().bandage(), OwnedClinicalDemand.bandages(rules().clinical(), clinical, living, stock),
                     GuardAmmunition.ARROW, OwnedGuardAmmunitionDemand.read(rules(), economy, security).target());
         }
-        private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions, ProductionCommitments commitments) {
+        private OwnedProductionDemand.Execution projectExecution(OwnedProductionDemand.Result decision, long provisions, ProductionCommitments commitments,
+                Map<String, Long> remainingBatches) {
             var dated = withWindow(new SupplyPlanningWindow(resultHorizon(decision)));
-            if (dated != this) return dated.projectExecution(decision, provisions, commitments);
+            if (dated != this) return dated.projectExecution(decision, provisions, commitments, remainingBatches);
             var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
             var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
                     stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), commitments);
             var supplies = supplies();
-            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed());
+            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), remainingBatches);
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();

@@ -103,6 +103,56 @@ class ProductionStationOwnerTest {
         assertEquals(1, next.batches(), "the completed bread is counted, only the missing loaf is ordered");
         assertNotEquals(state.machine().operation().orElseThrow().outputId(), next.output());
         assertDoesNotThrow(() -> current.stations().getFirst().prepared(next));
+
+        var programme = ProductionExecutionProgramme.open(economy.owner(), 1, tick + 1000, execution.demand());
+        var charged = programme.admit(plan, ProductionExecutionProgramme.existing(economy, List.of(state))).orElseThrow();
+        assertEquals(0L, charged.remaining().get(BakeryRecipes.BREAD.value()));
+        assertEquals(charged, charged.admit(plan, Set.of()).orElseThrow(), "a repeated receipt cannot spend allowance twice");
+        var admittedStock = stock.apply(new ResourceAllocationChanged(stock.owner(),
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var admittedEconomy = new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()).apply(
+                new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(economy));
+        // The canonical order exists, but its station publication is delayed.
+        var duringHandoff = new OwnedProductionDemand.Input(RULES, HOME, admittedStock, stores, List.of(), List.of(), household,
+                List.of(state), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), tick + 3, new SupplyPlanningWindow(24000));
+        var stillPending = OwnedProductionDemand.projectExecution(duringHandoff, execution.demand(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, charged.remaining());
+        assertTrue(stillPending.continuing().contains(next.output()));
+        assertTrue(stillPending.demand().chain().stream().noneMatch(process -> process.product().equals(FoodCatalog.BREAD)));
+        var retained = SettlementProductionPlanning.choose(RULES, admittedEconomy, admittedStock, stores, List.of(), List.of(worker), household,
+                List.of(state), List.of(), stillPending, tick + 3);
+        assertEquals(next, retained.step(state.owner()).orElseThrow().preparation().orElseThrow(),
+                "zero remaining allowance must preserve the already authorized order before station staging");
+    }
+    @Test void partialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot() {
+        var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var programme = new ProductionExecutionProgramme(owner, 3, 1000, Map.of(BakeryRecipes.BREAD.value(), 2L),
+                Map.of(new ProductionExecutionProgramme.OrderId(f.station().owner(), 1, operation.outputId()),
+                        new ProductionExecutionProgramme.Charge(f.station().station().id(), BakeryRecipes.BREAD.value(), 2, false)));
+        var bound = programme.observe(List.of(f.station()), RULES.production());
+        assertEquals(1L, bound.remaining().get(BakeryRecipes.BREAD.value()));
+        assertEquals(bound, bound.observe(List.of(f.station()), RULES.production()));
+        assertEquals(bound, bound.observe(List.of(), RULES.production()), "absence must not return consumed or cancelled capacity");
+        var replacement = new ProductionExecutionProgramme(owner, 4, 2000, programme.limits(), Map.of());
+        assertEquals(replacement, replacement.observe(List.of(f.station()), RULES.production()), "old work cannot refund a new choice");
+        assertTrue(bound.current(3, 999)); assertFalse(bound.current(3, 1000)); assertFalse(bound.current(4, 999));
+    }
+    @Test void repeatedRepairOfTheSameItemIsANewOrderAndCannotReuseSpentAllowance() {
+        var f = repairFixture(); var station = f.world().station(); var target = f.target().item();
+        var recipe = f.complete().recipeId();
+        var order = new StationSupplyOrder(station.owner(), 2, recipe, 1, Map.of("minecraft:cobblestone", 1), Optional.of(target), target.id());
+        var step = new SettlementProductionPlan.Step(order.output(), station.owner(), recipe, SettlementProductionPlan.Phase.SUPPLY,
+                station.station().custody(ActorContainerItemOrder.StationPort.INPUT), Optional.empty(), order.materials(), Optional.of(order),
+                Map.of(), Optional.empty(), 0, 0, Map.of());
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:cobblestone"), List.of(step), Map.of(), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                List.of(new SettlementProductionPlan.Allocation(order.output(), true, Map.of(), Map.of())));
+        var previous = new ProductionExecutionProgramme.OrderId(station.owner(), 1, target.id());
+        var programme = new ProductionExecutionProgramme(owner, 1, 1000, Map.of(recipe.value(), 1L),
+                Map.of(previous, new ProductionExecutionProgramme.Charge(station.station().id(), recipe.value(), 1, false)));
+        assertTrue(programme.admit(plan, Set.of(previous)).isEmpty(), "same item identity does not make a later repair free");
+        assertEquals(programme, programme.observe(List.of(station), RULES.production()), "repair has no partial-batch refund");
     }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();

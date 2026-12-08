@@ -139,6 +139,8 @@ final class FrontierV3ResidentEconomy {
         }
         for (int i = 0; i < bootstrap.settlements().size(); i++) {
             int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(level, index));
+            current.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner,
+                    (level, environment, budget) -> allocations.resumeCurrent(level, index));
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);

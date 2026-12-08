@@ -8,6 +8,14 @@ import java.util.*;
 /** Production stages one economic order. An appointment requires a batch
  * supported by current inventory or loaded deliveries. Arrival binds actual lots. */
 public final class StationSupplyPlanning {
+    /** Resource admission can precede publication of station staging. Preserve
+     * that exact authorized order across this handoff; it already occupies the
+     * programme allowance and cannot become another additional recipe. */
+    public static Optional<StationSupplyOrder> promisedOrder(ProductionStationOwnerState station, ResourceStockState stock) {
+        return station.supply().or(() -> stock.allocations().plan().flatMap(plan -> plan.step(station.owner())
+                .flatMap(SettlementProductionPlan.Step::preparation)
+                .filter(order -> station.canPrepare() && order.sequence() == station.revision() + 1 && plan.authorizesPreparation(order))));
+    }
     public record Staffing(int target, Map<SubjectId, Long> timeToOutput) {
         public Staffing { timeToOutput = Map.copyOf(timeToOutput); }
     }
@@ -208,7 +216,12 @@ public final class StationSupplyPlanning {
     }
     static Optional<StationSupplyOrder.ReadyBatch> suppliedBatch(WorkCatalog work, ProductionCatalog catalog, ProductionStationOwnerState station,
             ResourceStockState stock, int speed, long tick, List<LogisticsJob> couriers) {
-        var order = station.supply().orElseThrow();
+        return suppliedBatch(work, catalog, station, stock, speed, tick, couriers, station.supply().orElseThrow());
+    }
+    /** Read physical backing for an already resource-authorized order before
+     * station publication. This does not stage or start the order. */
+    static Optional<StationSupplyOrder.ReadyBatch> suppliedBatch(WorkCatalog work, ProductionCatalog catalog, ProductionStationOwnerState station,
+            ResourceStockState stock, int speed, long tick, List<LogisticsJob> couriers, StationSupplyOrder order) {
         var recipe = catalog.require(order.recipe());
         long perBatch = ProductionFuelPolicy.batchBurnTicks(work, recipe, speed);
         if (perBatch == 0) return order.readyBatch(recipe, stock, station.station(), station.home());

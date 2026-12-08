@@ -1,0 +1,101 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+
+/** Derived allowance for continuing one accepted economic choice. Canonical
+ * orders, resources and effects remain with their owners. On recovery discard
+ * this allowance and obtain a fresh choice; never replay an old allowance. */
+public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generation, long expiresAt,
+        Map<String, Long> limits, Map<OrderId, Charge> charges) {
+    private static final int MAX_ORDERS = 4096;
+    /** A repaired item keeps its output ID across distinct maintenance orders. */
+    public record OrderId(CanonicalOwnerId producer, long sequence, SubjectId output) {
+        public static OrderId of(StationSupplyOrder order) { return new OrderId(order.producer(), order.sequence(), order.output()); }
+    }
+    public record Charge(SubjectId station, String recipe, long batches, boolean bound) { }
+    public ProductionExecutionProgramme {
+        limits = Map.copyOf(limits); charges = Map.copyOf(charges);
+        if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || generation < 1 || expiresAt < 0
+                || limits.size() > 256 || charges.size() > MAX_ORDERS || limits.values().stream().anyMatch(value -> value < 0))
+            throw new IllegalArgumentException("invalid production execution allowance");
+        var spent = new HashMap<String, Long>();
+        charges.values().forEach(value -> {
+            if (value.batches() < 1) throw new IllegalArgumentException("empty production charge");
+            spent.merge(value.recipe(), value.batches(), Math::addExact);
+        });
+        var ceiling = limits;
+        if (spent.entrySet().stream().anyMatch(value -> value.getValue() > ceiling.getOrDefault(value.getKey(), 0L)))
+            throw new IllegalArgumentException("production allowance exceeded");
+    }
+    public static Map<String, Long> limits(OwnedProductionDemand.Result demand) {
+        var result = new TreeMap<String, Long>();
+        demand.chain().forEach(process -> result.merge(process.process(), process.batches(), Math::addExact));
+        demand.requests().stream().filter(request -> request.maintenance().isPresent())
+                .forEach(request -> result.merge(request.recipe().id().value(), request.batches(), Math::addExact));
+        return Map.copyOf(result);
+    }
+    public static ProductionExecutionProgramme open(CanonicalOwnerId owner, long generation, long expiresAt, OwnedProductionDemand.Result demand) {
+        return new ProductionExecutionProgramme(owner, generation, expiresAt, limits(demand), Map.of());
+    }
+    public boolean current(long expectedGeneration, long tick) { return generation == expectedGeneration && tick < expiresAt; }
+    public Map<String, Long> remaining() {
+        var result = new TreeMap<>(limits);
+        charges.values().forEach(value -> result.merge(value.recipe(), -value.batches(), Math::addExact));
+        return Map.copyOf(result);
+    }
+    /** Charge only new, authorized orders, once. Existing canonical work was
+     * already netted out when the choice was accepted. Failed admission spends
+     * nothing: callers install the returned value only on the owner's receipt. */
+    public Optional<ProductionExecutionProgramme> admit(SettlementProductionPlan plan, Set<OrderId> existing) {
+        if (!plan.owner().equals(owner)) return Optional.empty();
+        var next = new HashMap<>(charges); var remaining = new HashMap<>(remaining());
+        for (var step : plan.steps()) {
+            var order = step.preparation().filter(plan::authorizesPreparation).orElse(null);
+            if (order == null) continue;
+            var id = OrderId.of(order);
+            if (existing.contains(id) || next.containsKey(id)) continue;
+            if (next.size() == MAX_ORDERS || order.batches() > remaining.getOrDefault(order.recipe().value(), 0L)) return Optional.empty();
+            remaining.merge(order.recipe().value(), -(long) order.batches(), Math::addExact);
+            next.put(id, new Charge(order.producer().subject(), order.recipe().value(), order.batches(), false));
+        }
+        return Optional.of(new ProductionExecutionProgramme(owner, generation, expiresAt, limits, next));
+    }
+    /** Binding may use less than a staged cap. Return that unused allowance
+     * once, from the exact operation, not from disappearing orders or eaten
+     * output. If a whole operation was missed, conservatively retain its charge
+     * until a fresh economic choice; absence is not proof of cancellation. */
+    public ProductionExecutionProgramme observe(Collection<ProductionStationOwnerState> stations, ProductionCatalog catalog) {
+        var operations = new HashMap<SubjectId, ProductionOperation>();
+        stations.forEach(station -> station.machine().operation().ifPresent(operation -> operations.put(operation.outputId(), operation)));
+        Map<OrderId, Charge> next = null;
+        for (var entry : charges.entrySet()) {
+            var old = entry.getValue(); if (old.bound()) continue;
+            var operation = operations.get(entry.getKey().output());
+            if (operation == null || !old.station().equals(operation.stationId()) || !old.recipe().equals(operation.recipeId().value())) continue;
+            var recipe = catalog.require(operation.recipeId());
+            // Exact repair identities can be reused. Their cap is always one;
+            // they have no partial-batch allowance to return.
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair) continue;
+            long batches = operation.outputQuantity() / recipe.product().quantity();
+            if (batches < 1 || batches > old.batches()) throw new IllegalStateException("bound operation exceeds its admitted allowance");
+            if (next == null) next = new HashMap<>(charges);
+            next.put(entry.getKey(), new Charge(old.station(), old.recipe(), batches, true));
+        }
+        return next == null ? this : new ProductionExecutionProgramme(owner, generation, expiresAt, limits, next);
+    }
+    public static Set<OrderId> existing(SettlementEconomyState economy, Collection<ProductionStationOwnerState> stations) {
+        var result = new HashSet<OrderId>();
+        stations.forEach(station -> station.supply().ifPresent(order -> result.add(OrderId.of(order))));
+        economy.production().ifPresent(plan -> plan.steps().stream().flatMap(step -> step.preparation().stream())
+                .filter(plan::authorizesPreparation).forEach(order -> result.add(OrderId.of(order))));
+        return Set.copyOf(result);
+    }
+    /** Lifecycle wakeup excludes clock and attendance renewals. */
+    public static boolean changed(ProductionStationOwnerState before, ProductionStationOwnerState after) {
+        if (before == null || !before.supply().equals(after.supply()) || before.pending().isPresent() != after.pending().isPresent()) return true;
+        var old = before.machine().operation().orElse(null); var next = after.machine().operation().orElse(null);
+        return old == null ? next != null : next == null || !old.outputId().equals(next.outputId()) || old.transformed() != next.transformed();
+    }
+}
