@@ -396,18 +396,23 @@ public final class TradeMarketPricing {
      * quantity is useful; this projection grants neither cash nor an arrival. */
     public static List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer> portfolioOffers(
             SubjectId buyer, List<Offer> offered, long labour, long tick, long cash, long horizon) {
-        var groups = offered.stream().filter(offer -> offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick
-                        && (offer.preparation().isPresent() || offer.departure() == ProcurementSelection.Departure.READY && offer.requirements().consumption().isEmpty()))
+        var groups = portfolioLanes(buyer, offered, tick, cash).stream()
                 .collect(java.util.stream.Collectors.groupingBy(offer -> offer.seller().value() + "/" + offer.item(), TreeMap::new, java.util.stream.Collectors.toList()));
         var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer>();
         for (var group : groups.values()) {
-            var funded = group.stream().map(offer -> {
-                int quantity = offer.affordableQuantity(offer.quantity(), cash);
-                return quantity == 0 ? Optional.<Offer>empty() : Optional.of(offer.lot(quantity));
-            }).flatMap(Optional::stream).toList();
-            preferred(group.getFirst().item(), funded, horizon, labour).ifPresent(offer -> result.add(offer.sourcing(labour)));
+            preferred(group.getFirst().item(), group, horizon, labour).ifPresent(offer -> result.add(offer.sourcing(labour)));
         }
         return List.copyOf(result);
+    }
+    /** Keep the qualified departure alternatives for the physical preparation
+     * trial. A preliminary price preference does not prove that its crew and
+     * household can share the available food, fuel and workers. */
+    public static List<Offer> portfolioLanes(SubjectId buyer, List<Offer> offered, long tick, long cash) {
+        return offered.stream().filter(offer -> offer.buyer().equals(buyer) && offer.atTick() <= tick && offer.expires() > tick
+                        && (offer.preparation().isPresent() || offer.departure() == ProcurementSelection.Departure.READY && offer.requirements().consumption().isEmpty()))
+                .map(offer -> { int quantity = offer.affordableQuantity(offer.quantity(), cash);
+                    return quantity == 0 ? Optional.<Offer>empty() : Optional.of(offer.lot(quantity)); })
+                .flatMap(Optional::stream).sorted(Comparator.comparing(Offer::reference)).toList();
     }
     private static Optional<Offer> preferred(String item, List<Offer> options, long deadline, long labour) {
         if (options.isEmpty()) return Optional.empty();

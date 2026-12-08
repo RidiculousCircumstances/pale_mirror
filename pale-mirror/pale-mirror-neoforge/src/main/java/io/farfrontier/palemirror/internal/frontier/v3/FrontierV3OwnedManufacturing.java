@@ -283,7 +283,11 @@ final class FrontierV3OwnedManufacturing {
         private OwnedProductionDemand.Result calculateSingle(Input captured, OwnedProductionDemand.Purpose purpose, boolean extendWindow) {
             var all = prices.stream().flatMap(value -> value.get().stream()).toList();
             var offered = all.stream().filter(offer -> offer.buyer().equals(captured.home())).toList();
-            var quotes = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
+            var allExports = prospective.stream().flatMap(value -> value.get().stream()).toList();
+            var exportAlternatives = allExports.stream()
+                    .filter(quote -> quote.lane().seller().equals(captured.home()) && quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
+                    .sorted(Comparator.comparing(quote -> quote.lane().reference())).toList();
+            var quotes = TradeMarketPricing.preferredProspective(allExports, labour, tick)
                     .stream().filter(value -> value.lane().seller().equals(captured.home())).toList();
             // Fix the horizon before either trial. A distant offer cannot win
             // merely by giving its domestic production more simulated time.
@@ -319,88 +323,118 @@ final class FrontierV3OwnedManufacturing {
             var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream())
                     .map(ResourceConsumptionCommitment::use).toList();
             var operation = TradeMarketPricing.selectedOperation(input.home(), all, selected, previous, labour, tick);
+            var alternatives = new LinkedHashMap<SubjectId, TradeMarketPricing.Offer>();
+            operation.ifPresent(lane -> alternatives.put(lane.reference(), lane));
+            TradeMarketPricing.portfolioLanes(input.home(), offered, tick, cash).stream()
+                    .filter(lane -> lane.organizer().equals(input.home())).forEach(lane -> alternatives.putIfAbsent(lane.reference(), lane));
             // Future source production can also require the seller's own crew.
-            if (operation.isEmpty()) operation = quotes.stream().map(TradeMarketPricing.ProspectiveExport::lane)
-                    .filter(lane -> lane.organizer().equals(input.home())).findFirst();
-            if (operation.isEmpty()) { assessment.put("stage", "NO_SELECTED_OPERATION"); observe(assessment); return initial.consumptions(activeConsumptions); }
-            var lane = operation.orElseThrow();
-            var uses = lane.requirements().consumption().stream().toList();
-            var requirements = List.of(lane.requirements());
-            long deadline = lane.preparationTicks(input.tick());
-            var resources = input.commitments(uses, requirements, deadline);
-            var exportSelected = quotes.stream().filter(quote -> !quote.lane().organizer().equals(input.home())
-                    || quote.lane().reference().equals(lane.reference())).toList();
-            var restricted = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()
-                    || source.id().equals(lane.reference().value())).toList();
-            // Stock-backed seller deliveries also remove their finite cargo
-            // from the same domestic stock, before household roots are solved.
-            var peerSale = selected.getOrDefault(lane.buyer(), List.of()).stream()
-                    .filter(value -> value.offer().equals(lane.reference().value()) && !lane.buyer().equals(input.home())).findFirst();
-            if (peerSale.isPresent()) {
-                resources = resources.cargo(lane.item(), peerSale.orElseThrow().quantity(), 0);
-            }
-            long provisionTarget = uses.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
-            assessment.put("operation", offerFacts(lane)); assessment.put("provisionsRequired", provisionTarget);
-            assessment.put("loadWithinTicks", deadline); assessment.put("commitments", resources);
-            assessment.put("stage", "PREPARATION_TRIAL"); observe(assessment);
+            exportAlternatives.stream().map(TradeMarketPricing.ProspectiveExport::lane).filter(lane -> lane.organizer().equals(input.home()))
+                    .forEach(lane -> alternatives.putIfAbsent(lane.reference(), lane));
+            if (alternatives.isEmpty()) { assessment.put("stage", "NO_SELECTED_OPERATION"); observe(assessment); return initial.consumptions(activeConsumptions); }
+            var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
+            OwnedProductionDemand.Result withoutOwnTrip;
             try {
-                var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
-                var withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
+                withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
                         foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
-                long urgentDeadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
-                resources = resources.protectUrgent(withoutOwnTrip.coverage().orElseThrow().urgent().entrySet().stream()
-                        .filter(value -> value.getValue() > 0).map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), urgentDeadline,
-                                input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList());
-                assessment.put("commitments", resources); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow()); observe(assessment);
-                // Only this trial may assume departure after the mandatory
-                // local load has been proved. A deferred offer elsewhere is
-                // still not an arrival, and execution retains its real phase.
-                var trialSources = lane.departure() == ProcurementSelection.Departure.READY ? restricted : restricted.stream()
-                        .map(source -> !source.id().equals(lane.reference().value()) ? source : new SourcingMarket.Offer(source.id(), source.item(),
-                            source.quantity(), source.cashPerItem(), source.deliveredCostPerItem(), Math.addExact(source.deliveryTicks(), deadline),
-                            source.transport(), ProcurementSelection.Departure.READY, source.preparationGroup())).toList();
-                var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
-                        provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
-                assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
-                // All participating stocks and workers must actually cover the
-                // operation; a price quote alone is never a physical witness.
-                var coverage = candidate.coverage().orElseThrow();
-                int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
-
-                boolean retained = lane.buyer().equals(input.home())
-                        ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
-                        : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
-                boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
-                        && exchangeValue(input, candidate, lane, peerSale) > exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
-                assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
-                assessment.put("benefit", benefit); assessment.put("retained", retained);
-                assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale));
-                assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
-                assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
-                boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
-                        || coverage.obligationsCovered() && !chosen && !coverage.optimal();
-                assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
-                        : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
-                observe(assessment);
-                if (!chosen) return unresolved ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
-                        : withoutOwnTrip.consumptions(activeConsumptions);
-                if (lane.departure() == ProcurementSelection.Departure.DEFERRED) candidate = candidate.withSources(candidate.sourcingSelections().stream()
-                        .map(selection -> !selection.offer().equals(lane.reference().value()) ? selection : new SourcingMarket.Selection(selection.offer(),
-                            selection.item(), selection.quantity(), selection.cash(), lane.deliveryTicks(), lane.departure(), selection.preparationGroup())).toList());
-                var chosenCandidate = candidate;
-                long approvedQuantity = lane.buyer().equals(input.home())
-                        ? candidate.sourcingSelections().stream().filter(selection -> selection.offer().equals(lane.reference().value()))
-                            .mapToLong(SourcingMarket.Selection::quantity).sum()
-                        : peerSale.map(SourcingMarket.Selection::quantity).orElseGet(() -> chosenCandidate.exportOrders().stream()
-                            .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
-                return candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
             } catch (ProductionPlanningIncomplete incomplete) {
                 assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
-                // Unknown is not a zero-resource success and cannot authorize a
-                // trip. Keep the already feasible domestic plan and retry via
-                // the existing forecast continuation.
                 return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
             }
+            long urgentDeadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
+            var minimumUrgent = withoutOwnTrip.coverage().orElseThrow().urgent().entrySet().stream()
+                    .filter(value -> value.getValue() > 0).map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), urgentDeadline,
+                            input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList();
+            var sharedAssessment = Map.copyOf(assessment);
+            var attempts = new ArrayList<Map<String, Object>>();
+            boolean unresolvedAlternatives = false;
+            for (var lane : alternatives.values()) {
+                assessment = new LinkedHashMap<>(sharedAssessment);
+                assessment.put("attempts", List.copyOf(attempts));
+                var uses = lane.requirements().consumption().stream().toList();
+                var requirements = List.of(lane.requirements());
+                long deadline = lane.preparationTicks(input.tick());
+                var resources = input.commitments(uses, requirements, deadline).protectUrgent(minimumUrgent);
+                // One buyer/item denotes one request. Trying another departure
+                // replaces its competing pickup, rather than selling it twice.
+                var exportSelected = new ArrayList<>(foreignExports.stream().filter(quote ->
+                        !quote.lane().buyer().equals(lane.buyer()) || !quote.lane().item().equals(lane.item())).toList());
+                exportAlternatives.stream().filter(quote -> quote.lane().reference().equals(lane.reference())).findFirst().ifPresent(exportSelected::add);
+                var restricted = new ArrayList<>(foreignSources);
+                if (lane.buyer().equals(input.home())) restricted.add(lane.sourcing(labour));
+                // Stock-backed seller deliveries also remove their finite cargo
+                // from the same domestic stock, before household roots are solved.
+                var peerSale = selected.getOrDefault(lane.buyer(), List.of()).stream()
+                        .filter(value -> value.offer().equals(lane.reference().value()) && !lane.buyer().equals(input.home())).findFirst();
+                if (peerSale.isPresent()) {
+                    resources = resources.cargo(lane.item(), peerSale.orElseThrow().quantity(), 0);
+                }
+                long provisionTarget = uses.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+                assessment.put("operation", offerFacts(lane)); assessment.put("provisionsRequired", provisionTarget);
+                assessment.put("loadWithinTicks", deadline); assessment.put("commitments", resources);
+                assessment.put("stage", "PREPARATION_TRIAL"); observe(assessment);
+                try {
+                    assessment.put("commitments", resources); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow()); observe(assessment);
+                    // Only this trial may assume departure after the mandatory
+                    // local load has been proved. A deferred offer elsewhere is
+                    // still not an arrival, and execution retains its real phase.
+                    var trialSources = lane.departure() == ProcurementSelection.Departure.READY ? restricted : restricted.stream()
+                            .map(source -> !source.id().equals(lane.reference().value()) ? source : new SourcingMarket.Offer(source.id(), source.item(),
+                                source.quantity(), source.cashPerItem(), source.deliveredCostPerItem(), Math.addExact(source.deliveryTicks(), deadline),
+                                source.transport(), ProcurementSelection.Departure.READY, source.preparationGroup())).toList();
+                    var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
+                            provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
+                    assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
+                    // All participating stocks and workers must actually cover the
+                    // operation; a price quote alone is never a physical witness.
+                    var coverage = candidate.coverage().orElseThrow();
+                    int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
+
+                    boolean retained = lane.buyer().equals(input.home())
+                            ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
+                            : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
+                    boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
+                            && exchangeValue(input, candidate, lane, peerSale) > exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                    assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
+                    assessment.put("benefit", benefit); assessment.put("retained", retained);
+                    assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale));
+                    assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                    assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
+                    boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
+                            || coverage.obligationsCovered() && !chosen && !coverage.optimal();
+                    assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
+                            : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
+                    observe(assessment);
+                    if (!chosen) {
+                        attempts.add(attempt(assessment)); unresolvedAlternatives |= unresolved;
+                        continue;
+                    }
+                    if (lane.departure() == ProcurementSelection.Departure.DEFERRED) candidate = candidate.withSources(candidate.sourcingSelections().stream()
+                            .map(selection -> !selection.offer().equals(lane.reference().value()) ? selection : new SourcingMarket.Selection(selection.offer(),
+                                selection.item(), selection.quantity(), selection.cash(), lane.deliveryTicks(), lane.departure(), selection.preparationGroup())).toList());
+                    var chosenCandidate = candidate;
+                    long approvedQuantity = lane.buyer().equals(input.home())
+                            ? candidate.sourcingSelections().stream().filter(selection -> selection.offer().equals(lane.reference().value()))
+                                .mapToLong(SourcingMarket.Selection::quantity).sum()
+                            : peerSale.map(SourcingMarket.Selection::quantity).orElseGet(() -> chosenCandidate.exportOrders().stream()
+                                .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
+                    var accepted = candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
+                    return unresolvedAlternatives ? accepted.withPendingAssessment("TRANSPORT_ALTERNATIVES") : accepted;
+                } catch (ProductionPlanningIncomplete incomplete) {
+                    assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
+                    attempts.add(attempt(assessment)); unresolvedAlternatives = true;
+                }
+            }
+            assessment.put("attempts", List.copyOf(attempts)); observe(assessment);
+            // An unresolved alternative remains pending even if another trial
+            // proved its own constraints infeasible. Neither grants a trip.
+            return unresolvedAlternatives ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
+                    : withoutOwnTrip.consumptions(activeConsumptions);
+        }
+        private static Map<String, Object> attempt(Map<String, Object> assessment) {
+            var result = new LinkedHashMap<String, Object>();
+            for (var key : List.of("operation", "stage", "provisionsRequired", "candidateCoverage", "benefit", "retained", "reason"))
+                if (assessment.containsKey(key)) result.put(key, assessment.get(key));
+            return Map.copyOf(result);
         }
         private void observe(Map<String, Object> assessment) {
             publications.ifPresent(value -> value.assessments().put(OwnedProductionDemand.Purpose.valueOf((String) assessment.get("purpose")), Map.copyOf(assessment)));

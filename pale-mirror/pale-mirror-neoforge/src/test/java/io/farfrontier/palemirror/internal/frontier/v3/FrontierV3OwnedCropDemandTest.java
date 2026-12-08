@@ -243,6 +243,26 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(14L, execution.definition().orElseThrow().commitments().inputs().get(FoodCatalog.BREAD));
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
+    @Test void anInfeasiblePreferredTripDoesNotHideAnotherTripThatCanFeedTheHouseholdAndCrew() {
+        var input = at(bakery(256, 3, 0, 8), RULES.residentLife().dayTicks() * 2L);
+        var preferred = deferred(ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000), 60_000 + input.window().ticks());
+        var alternative = deferred(ownTrip(input, "minecraft:coal", 8, 2, 60_000, 120_000, "z-shorter-trip"), 60_000 + input.window().ticks());
+        assertTrue(runMarket(input, alternative).definition().orElseThrow().transport().isPresent(), "the alternative must be independently admissible");
+        var lanes = List.of(preferred, alternative);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> lanes), List.of(), input.tick(),
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
+                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(lanes, List.of())));
+        var result = runMarket(input, market);
+        assertEquals(alternative.reference(), result.definition().orElseThrow().transport().orElseThrow().reference(),
+                "a preliminary price preference cannot exclude an independently feasible departure");
+        var coverage = result.coverage().orElseThrow();
+        assertEquals(DomesticProductionCoverage.ConstraintStatus.FEASIBLE, coverage.constraints());
+        for (var floor : result.definition().orElseThrow().commitments().minimumUrgent())
+            assertTrue(coverage.urgent().getOrDefault(floor.item(), 0L) >= floor.quantity());
+        assertEquals(List.of(alternative.requirements().consumption().orElseThrow()), result.consumptions());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
     @Test void jointTripReportsAProvenShortageBeforeReservingTheHouseholdsUrgentBread() {
         var input = at(bakery(256, 3, 0, 8), RULES.residentLife().dayTicks() * 2L);
         var inquiry = ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000);
@@ -344,8 +364,11 @@ class FrontierV3OwnedCropDemandTest {
                 Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
     }
     private static TradeMarketPricing.Offer ownTrip(FrontierV3OwnedManufacturing.Input input, String item, int quantity, int rations, long delivery, long away) {
-        var quote = new SubjectId("trade:finite-resource-test");
-        var use = new ResourceConsumptionCommitment(new SubjectId("transport:finite-resource-test"), quote,
+        return ownTrip(input, item, quantity, rations, delivery, away, "finite-resource-test");
+    }
+    private static TradeMarketPricing.Offer ownTrip(FrontierV3OwnedManufacturing.Input input, String item, int quantity, int rations, long delivery, long away, String identity) {
+        var quote = new SubjectId("trade:" + identity);
+        var use = new ResourceConsumptionCommitment(new SubjectId("transport:" + identity), quote,
                 owner(CanonicalOwnerId.Kind.TRANSPORT), FoodCatalog.BREAD, rations,
                 Set.of(new ResourceCustody.Container(input.stores().getFirst().id())), ClaimPurpose.EXPEDITION_SUPPLY);
         return new TradeMarketPricing.Offer(quote, HOME, BOOT.settlements().get(1).id(), HOME, item, quantity,
