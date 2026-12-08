@@ -69,20 +69,40 @@ class ProductionStationOwnerTest {
         assertTrue(idle.machine().operation().isEmpty(), "an older lot cannot retain the already collected operation");
         assertEquals(Map.of(old.outputId(), 1), newestCollected.resources().accounts().get(output.id()).lotQuantities());
     }
-    @Test void completionConsumesTheOldReleaseWitnessButFuelAndAttendanceDoNot() {
-        var f = fixture(); var before = f.station(); var state = before; var stock = f.stock();
-        state = review(f, state, stock, 1, true);
-        assertFalse(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(state)), "fuel/attendance of the same operation is ordinary progress");
-        for (long tick = 2; tick < 1000; tick += 10) {
+    @Test void completedOldBatchLeavesOnlyTheUnfilledNeedWithoutAnotherOptimization() {
+        var f = fixture(); var state = f.station(); var stock = f.stock();
+        var worker = workerProfile();
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var stores = List.of(f.installed().container());
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, stores, List.of(), List.of(), household,
+                List.of(state), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.none(),
+                Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        long tick = 0;
+        for (; tick < 1000; tick += 10) {
             state = review(f, state, stock, tick, true);
             if (state.pending().isPresent()) stock = stock.apply(state.pending().orElseThrow().cold().orElseThrow());
             state = review(f, state, stock, tick + 1, true);
             if (state.machine().operation().orElseThrow().transformed() && state.pending().isEmpty()) break;
         }
         assertTrue(state.machine().operation().orElseThrow().transformed());
-        assertTrue(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(state)), "the completed prefix requires a new dated solve even after its bread was eaten");
-        assertTrue(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(promisedStation(f, 1))), "collection/replacement cannot hide completion of the captured operation");
-        assertFalse(ProductionPlanningProgress.manufactureCompleted(List.of(state), List.of(state)));
+        assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        var current = new OwnedProductionDemand.Input(RULES, HOME, stock, stores, List.of(), List.of(), household,
+                List.of(state), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(), tick + 2, new SupplyPlanningWindow(24000));
+        var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
+        assertEquals(0, scope.progress().uniqueQueries(), "completion must not require another CP-SAT calculation");
+        assertTrue(execution.demand().workplaces().stream().allMatch(value -> value.releases().isEmpty()),
+                "old dates cannot become new delivery promises after reconciliation");
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
+        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, stores, List.of(), List.of(worker), household,
+                List.of(state), List.of(), execution, tick + 2);
+        var next = plan.steps().stream().filter(step -> step.phase() == SettlementProductionPlan.Phase.SUPPLY)
+                .findFirst().orElseThrow().preparation().orElseThrow();
+        assertEquals(1, next.batches(), "the completed bread is counted, only the missing loaf is ordered");
+        assertNotEquals(state.machine().operation().orElseThrow().outputId(), next.output());
+        assertDoesNotThrow(() -> current.stations().getFirst().prepared(next));
     }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();

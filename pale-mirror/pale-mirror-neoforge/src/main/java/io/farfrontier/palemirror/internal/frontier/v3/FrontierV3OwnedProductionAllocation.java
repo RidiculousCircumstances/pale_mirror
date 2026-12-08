@@ -213,13 +213,6 @@ final class FrontierV3OwnedProductionAllocation {
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
-        var releaseStations = proposal.workplaces().stream().filter(value -> !value.releases().isEmpty())
-                .map(OwnedProductionDemand.Workplace::station).collect(java.util.stream.Collectors.toSet());
-        if (gate.equals("READY") && !releaseStations.isEmpty()
-                && ProductionPlanningProgress.manufactureCompleted(
-                    before.input().stations().stream().filter(station -> releaseStations.contains(station.station().id())).toList(),
-                    snapshot.input().stations().stream().filter(station -> releaseStations.contains(station.station().id())).toList()))
-            gate = "PRODUCTION_RELEASE_CONSUMED";
         home.admissionGate = gate;
         if (!gate.equals("READY")) {
             home.acceptedBasis = null; home.nextAudit = 0; home.rejections++;
@@ -229,6 +222,9 @@ final class FrontierV3OwnedProductionAllocation {
         }
         var input = snapshot.input();
         var progress = ProductionPlanningProgress.compare(before.input().stock().resources(), before.couriers(), input.stock().resources(), snapshot.couriers());
+        // These are effects of the previously admitted plan, not execution of
+        // this pending proposal. Reconcile its remaining work against current
+        // stock and station obligations instead of restarting optimization.
         boolean reproject = progress != ProductionPlanningProgress.Result.UNCHANGED
                 || !before.basis().stations().equals(snapshot.basis().stations()) || !before.basis().foodDemand().equals(snapshot.basis().foodDemand())
                 || !before.basis().equipment().equals(snapshot.basis().equipment()) || !before.basis().incoming().equals(snapshot.basis().incoming())

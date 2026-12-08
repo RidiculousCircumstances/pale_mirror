@@ -1340,7 +1340,7 @@ class OwnedProductionDemandTest {
         var originalWorkplace = proposal.workplaces().stream().filter(value -> value.station().equals(oven.station().id()) && value.recipe().equals(BakeryRecipes.BREAD.value())).findFirst().orElseThrow();
         assertFalse(originalWorkplace.releases().isEmpty());
         var projectedWorkplace = workplaces.stream().filter(value -> value.station().equals(oven.station().id())).findFirst().orElseThrow();
-        assertEquals(originalWorkplace.releases(), projectedWorkplace.releases(), "reconciliation cannot discard or rebase the captured release partition");
+        assertTrue(projectedWorkplace.releases().isEmpty(), "a changed fuel mix has no proof of the captured completion dates");
         assertTrue(projectedWorkplace.nextOperationBatches() <= originalWorkplace.nextOperationBatches());
         workplaces.stream().filter(value -> value.station().equals(second.station().id())).forEach(value -> {
             assertTrue(value.releases().isEmpty(), "an added workplace cannot inherit another station's completion date");

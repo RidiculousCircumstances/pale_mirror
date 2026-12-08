@@ -412,17 +412,16 @@ public final class OwnedProductionDemand {
             }).toList();
         }
         List<Workplace> workplaces(List<ProductionChainAllocation.PlannedProcess> processes, List<Workplace> witness) {
-            // Reconciliation changes nearest stock quantities, not the witness's
-            // capture date or operation boundary. Completion invalidates that
-            // witness at adoption, before another order can be admitted.
+            // Reconciliation preserves the operation boundary, not a dated
+            // capacity proof: completed old work, different fuel and current
+            // obligations can change the schedule. A fresh forecast may prove
+            // dates again without blocking this physical continuation.
             return workplaces(processes).stream().map(current -> {
                 var old = witness.stream().filter(value -> value.station().equals(current.station()) && value.recipe().equals(current.recipe())).findFirst();
                 long limit = old.map(Workplace::nextOperationBatches).orElseGet(() -> witness.stream()
                         .filter(value -> value.recipe().equals(current.recipe())).mapToLong(Workplace::nextOperationBatches).min().orElse(1));
-                // A newly available workplace inherits the recipe partition,
-                // never another workplace's conditional completion date.
                 return new Workplace(current.station(), current.recipe(), current.batches(), current.materials(), current.fuels(),
-                        old.map(Workplace::releases).orElseGet(List::of), limit);
+                        List.of(), limit);
             }).toList();
         }
         List<Workplace> workplaces(List<ProductionChainAllocation.PlannedProcess> processes) {
