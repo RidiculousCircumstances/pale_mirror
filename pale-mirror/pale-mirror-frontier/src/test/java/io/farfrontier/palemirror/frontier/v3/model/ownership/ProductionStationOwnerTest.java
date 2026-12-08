@@ -12,6 +12,41 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Material conservation and interrupted attendance; no synthetic native result
  * is used as game evidence. */
 class ProductionStationOwnerTest {
+    @Test void replenishmentWaitsForStationAcknowledgementAfterStockConsumesTheBoundLot() {
+        var f = fixture(); var state = f.station();
+        var input = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        var stock = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(input, Map.of(WHEAT, 3), Map.of()),
+                f.stock().controllers(), f.stock().sources());
+        for (long tick = 0; tick < 1000; tick += 10) {
+            state = review(f, state, stock, tick, true);
+            if (state.pending().isEmpty()) continue;
+            var effect = state.pending().orElseThrow();
+            var requests = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(),
+                    1000, tick, 0, Map.of("minecraft:wheat", 6)).stream()
+                    .map(need -> new CargoDeliveryNeed(need.requester(), need.id(), need.route(), need.payload(), need.priority())).toList();
+            stock = stock.apply(effect.cold().orElseThrow());
+            if (effect.use() instanceof StationStockUse.Recipe) {
+                assertFalse(stock.resources().lots().containsKey(WHEAT));
+                assertFalse(state.machine().operation().orElseThrow().transformed());
+                assertFalse(requests.isEmpty(), "a nonempty admitted supply can outlive the consumed bound lot");
+                var inFlight = StationReplenishmentSchedule.date(RULES, state, stock, 1000, tick, requests, requests);
+                assertTrue(inFlight.stream().allMatch(need -> need.timing().isEmpty()), "different publication phases cannot establish a replenishment date");
+                assertEquals(requests.stream().map(CargoDeliveryNeed::payload).toList(), inFlight.stream().map(CargoDeliveryNeed::payload).toList(),
+                        "advisory timing cannot discard the ordinary supply request");
+                state = review(f, state, stock, tick + 1, true);
+                assertTrue(state.machine().operation().orElseThrow().transformed());
+                var next = new StationSupplyOrder(state.owner(), state.revision() + 1, state.machine().operation().orElseThrow().recipeId(),
+                        2, Map.of("minecraft:wheat", 6), Optional.empty(), new SubjectId("lot:after-acknowledgement"));
+                state = state.prepared(next).apply(state);
+                assertTrue(StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick + 2)
+                        .stream().anyMatch(need -> need.route() instanceof CargoDeliveryNeed.Supply && need.timing().isPresent()),
+                        "the next confirmed station state resumes dated supply normally");
+                return;
+            }
+            state = review(f, state, stock, tick + 1, true);
+        }
+        fail("fixture never reached its real stock transformation");
+    }
     @Test void replenishmentDatesUseCurrentWorkAndPortBufferAndDoNotSlideWithReviews() {
         var f = fixture(); var old = f.station().machine().operation().orElseThrow();
         var running = old.withProgress(WorkProgress.pending(320, 0).resume(0, 1000, 320));

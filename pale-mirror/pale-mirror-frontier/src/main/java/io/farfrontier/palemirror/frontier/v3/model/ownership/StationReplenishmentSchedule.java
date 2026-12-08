@@ -12,6 +12,10 @@ final class StationReplenishmentSchedule {
             int speed, long tick, List<CargoDeliveryNeed> needs, Collection<CargoDeliveryNeed> previous) {
         if (needs.isEmpty()) return needs;
         var operation = station.machine().operation().filter(value -> !value.transformed()).orElse(null);
+        // Stock may publish consumption before the station acknowledges it.
+        // Do not infer a consumption schedule from those different phases;
+        // keep ordinary delivery requests until the station publishes its next state.
+        if (operation != null && !operation.materialsPresent(stock.resources())) return needs;
         var order = station.supply().orElse(null);
         var recipe = operation != null ? rules.production().require(operation.recipeId())
                 : order == null ? null : rules.production().require(order.recipe());
