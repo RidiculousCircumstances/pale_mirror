@@ -957,10 +957,10 @@ final class FrontierV3OwnedManufacturing {
                     rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
                     .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0);
-            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, tools);
+            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, tools, tick);
             var processes = new ArrayList<>(known.processes()); var expenses = new HashMap<>(known.wearExpenses());
             for (var opportunity : mineralOpportunities) {
-                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, tools);
+                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, tools, tick);
                 processes.addAll(candidate.processes()); expenses.putAll(candidate.wearExpenses());
             }
             return new OwnedMiningWork.Capacity(processes, expenses);

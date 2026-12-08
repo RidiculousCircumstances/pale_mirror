@@ -107,7 +107,7 @@ class OwnedMiningSourceSelectionTest {
         var owner = ExtractionOwnerState.fresh(new CanonicalOwnerId(WORLD.bootstrap().worldId(), CanonicalOwnerId.Kind.EXTRACTION, home));
         var second = new MiningSourceOpportunity(first.product(), first.target(), first.opening(), first.proposal(), Map.of(), 10_001);
         var labour = Map.of("worker", 1_000_000L);
-        var process = OwnedMiningWork.opportunityCapacity(WORLD.bootstrap().ruleset(), owner, first, labour, c -> 0, t -> 0, forecastTools())
+        var process = OwnedMiningWork.opportunityCapacity(WORLD.bootstrap().ruleset(), owner, first, labour, c -> 0, t -> 0, forecastTools(), 0)
                 .processes().getFirst();
         // A second distinct quotation still represents the same limited admission.
         var alternative = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Process("other:" + second.processId(),

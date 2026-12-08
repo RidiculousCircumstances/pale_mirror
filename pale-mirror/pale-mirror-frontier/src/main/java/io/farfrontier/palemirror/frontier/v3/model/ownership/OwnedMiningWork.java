@@ -70,7 +70,8 @@ public final class OwnedMiningWork {
     }
     private static void releaseBatch(int first, int completed, long labour,
             Map<String, Long> consumed, List<Map<String, Long>> prefixes,
-            List<FiniteProductionCapacity.Limit> limits, List<SupplyPlanner.OutputRelease> releases) {
+            List<FiniteProductionCapacity.Limit> limits, List<SupplyPlanner.OutputRelease> releases,
+            SettlementDailySchedule calendar, long tick) {
         if (first >= completed) return;
         var wear = Map.copyOf(consumed);
         // Even a request for one unit waits for this whole executable contact
@@ -78,7 +79,9 @@ public final class OwnedMiningWork {
         for (int i = first; i < completed; i++) {
             prefixes.set(i, wear); limits.set(i, new FiniteProductionCapacity.Limit(i + 1, labour));
         }
-        releases.add(new SupplyPlanner.OutputRelease(labour, completed));
+        // Labour and wear remain active-work prefixes. Only availability is
+        // projected onto the same WORK/FREE calendar used by execution.
+        releases.add(new SupplyPlanner.OutputRelease(Math.subtractExact(calendar.workCompletionTick(tick, labour), tick), completed));
     }
 
     public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) {
@@ -89,16 +92,16 @@ public final class OwnedMiningWork {
      * The first receipt still allows for all the work needed to reach its ore. */
     public static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            List<ExactItemStack> tools) {
+            List<ExactItemStack> tools, long tick) {
         return capacity(rules, state.owner().subject(), state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
-                labour, travel, wearPrice, tools, cell -> true);
+                labour, travel, wearPrice, tools, cell -> true, tick);
     }
     public static Capacity opportunityCapacity(FrontierRuleset rules, ExtractionOwnerState state, MiningSourceOpportunity opportunity,
             Map<String, Long> labour, ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            List<ExactItemStack> tools) {
+            List<ExactItemStack> tools, long tick) {
         var outputs = opportunity.addedOutputCells();
         var value = capacity(rules, state.owner().subject(), List.of(opportunity.projected(state)), labour, travel, wearPrice,
-                tools, cell -> outputs.contains(cell.id()));
+                tools, cell -> outputs.contains(cell.id()), tick);
         var processes = value.processes().stream().map(p -> new SupplyPlanner.Process(opportunity.processId(), p.product(),
                 p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(),
                 p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
@@ -112,7 +115,9 @@ public final class OwnedMiningWork {
     }
     private static Capacity capacity(FrontierRuleset rules, SubjectId home, List<ExtractionDeposit> deposits, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            List<ExactItemStack> tools, Predicate<ExtractionLayout.Cell> outputAllowed) {
+            List<ExactItemStack> tools, Predicate<ExtractionLayout.Cell> outputAllowed, long tick) {
+        if (tick < 0) throw new IllegalArgumentException("negative mining forecast tick");
+        var calendar = SettlementDailySchedule.from(rules.residentLife());
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
         var planning = rules.goodsTrade().supplyPlanning();
         var durations = new HashMap<BlockExtraction.Definition, Long>();
@@ -209,7 +214,7 @@ public final class OwnedMiningWork {
                 // Finish its at-most-64-item cargo, then stop before a new visit.
                 if (!joins && completed >= planning.maximumOrderItems()) break;
                 if (!joins) {
-                    releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases);
+                    releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases, calendar, tick);
                     batchStart = completed; batchItems = 0; batchFront = prospect.front();
                 }
                 remaining = trial;
@@ -231,7 +236,7 @@ public final class OwnedMiningWork {
                 labourLimits.add(new FiniteProductionCapacity.Limit(completed, labourCost));
             }
             if (completed == 0) continue;
-            releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases);
+            releaseBatch(batchStart, completed, labourCost, consumed, prefixes, labourLimits, releases, calendar, tick);
             var requirements = new ArrayList<FiniteProductionCapacity.Requirement>();
             for (var id : consumed.keySet()) {
                 var curve = new ArrayList<FiniteProductionCapacity.Limit>();

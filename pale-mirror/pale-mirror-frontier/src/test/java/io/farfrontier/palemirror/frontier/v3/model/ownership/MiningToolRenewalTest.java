@@ -62,9 +62,27 @@ class MiningToolRenewalTest {
     private static List<EquipmentDemand> demands(int sources) {
         return OwnedMiningEquipmentDemand.read(RULES, mines(sources), LIVING, Map.of("minecraft:raw_iron", 2L));
     }
+    @Test void oreReleaseWaitsForWorkingTimeWithoutChargingRestAsLabourOrWear() {
+        var state = mines(1, true); var labour = Map.of("worker", 100_000L); var tools = healthyTools();
+        var calendar = SettlementDailySchedule.from(RULES.residentLife());
+        var initial = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, tool -> 0, tools, 0).processes();
+        for (long tick : List.of((long) RULES.residentLife().workTicks() - 1, (long) RULES.residentLife().workTicks() + 1)) {
+            var dated = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, tool -> 0, tools, tick).processes();
+            for (var source : initial) {
+                var current = dated.stream().filter(value -> value.id().equals(source.id())).findFirst().orElseThrow();
+                long first = current.releases().getFirst().afterTicks();
+                assertEquals(0, current.recipesAvailableBy(calendar.nextWindowBoundaryAfter(RULES.residentLife().workTicks()) - tick - 1),
+                        "a release cannot jump the non-working interval even when the cut began just before it");
+                assertTrue(first > source.releases().getFirst().afterTicks());
+                assertEquals(source.labourLimits(), current.labourLimits(), "waiting uses no worker budget");
+                assertEquals(source.finite(), current.finite(), "waiting uses no tool wear");
+                assertEquals(source.maximumBatches(), current.maximumBatches());
+            }
+        }
+    }
     @Test void aToolThatCanCutStoneCannotAlsoPromiseTheCoalBehindItWithoutRemainingWear() {
         var tools = List.of(exactTool("pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100));
-        var forecast = OwnedMiningWork.capacity(RULES, mines(1, true), Map.of("worker", 100_000L), c -> 0, t -> 0, tools);
+        var forecast = OwnedMiningWork.capacity(RULES, mines(1, true), Map.of("worker", 100_000L), c -> 0, t -> 0, tools, 0);
         assertTrue(forecast.processes().stream().noneMatch(process -> process.product().equals("minecraft:coal")),
                 "a serviceable first cut is not capacity for the complete opening and ore");
     }
@@ -75,7 +93,7 @@ class MiningToolRenewalTest {
                 source.operation(), source.areas(), source.grants(), source.surface())));
         var opened = new ExtractionOwnerState(initial.owner(), 1, sources, Optional.empty(), 0, 0, Map.of());
         var forecast = OwnedMiningWork.capacity(RULES, opened, Map.of("worker", 100_000L), c -> 0, t -> 0,
-                List.of(exactTool("pick-a", "stone_pickaxe", 3), exactTool("pick-b", "stone_pickaxe", 3)));
+                List.of(exactTool("pick-a", "stone_pickaxe", 3), exactTool("pick-b", "stone_pickaxe", 3)), 0);
         assertEquals(2, forecast.processes().stream().filter(p -> p.product().equals("minecraft:raw_iron"))
                 .mapToInt(p -> p.maximumBatches()).sum());
         assertTrue(initial.sources().values().stream().allMatch(source -> source.deposit().cells().values().stream()
@@ -92,14 +110,14 @@ class MiningToolRenewalTest {
         var source = new ExtractionOwnerState.Source(deposit, original.operation(), original.areas(), original.grants(), original.surface());
         var owner = new ExtractionOwnerState(initial.owner(), 1, Map.of(site.id(), source), Optional.empty(), 0, 0, Map.of());
         var forecast = OwnedMiningWork.capacity(RULES, owner, Map.of("worker", 100_000L), cell -> cell.id() == 5 ? 10_000 : 0, t -> 0,
-                List.of(exactTool("pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100)));
+                List.of(exactTool("pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100)), 0);
         assertEquals(1, forecast.processes().stream().filter(p -> p.product().equals("minecraft:coal")).mapToInt(p -> p.maximumBatches()).sum(),
                 "after rejecting the cheaper opening, the intact pick must still cover the exposed ore");
     }
     @Test void coalAndIronCannotBothSpendTheSameExactPickEvenWhenEachSourceFitsAlone() {
         var tools = List.of(exactTool("pick", "stone_pickaxe", 2), exactTool("shovel", "stone_shovel", 100));
         var labour = Map.of("worker", 100_000L);
-        var processes = OwnedMiningWork.capacity(RULES, mines(1, true), labour, c -> 0, t -> 0, tools).processes();
+        var processes = OwnedMiningWork.capacity(RULES, mines(1, true), labour, c -> 0, t -> 0, tools, 0).processes();
         var coal = processes.stream().filter(p -> p.product().equals("minecraft:coal")).findFirst().orElseThrow();
         var iron = processes.stream().filter(p -> p.product().equals("minecraft:raw_iron")).findFirst().orElseThrow();
         var allocation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(List.of(coal, iron),
@@ -132,14 +150,14 @@ class MiningToolRenewalTest {
         assertFalse(current.permitsOpening(depleted.site().layout()), "the same declared ore cannot be offered by a second project");
         var projected = opportunity.projected(current);
         assertEquals(ExtractionDeposit.Disposition.EXTRACTED, projected.cells().get(1L).disposition());
-        var forecast = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, healthyTools());
+        var forecast = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, healthyTools(), 0);
         assertEquals(1, forecast.processes().size());
         assertEquals(1, forecast.processes().getFirst().maximumBatches(), "the old coal is already accounted for by the admitted source");
         assertEquals(depleted, current.sources().get(site.id()).deposit(), "a hypothetical extension cannot change the owner");
         var tools = List.of(exactTool("pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100));
-        var known = OwnedMiningWork.capacity(RULES, current, Map.of("worker", 100_000L), c -> 0, t -> 0, tools)
+        var known = OwnedMiningWork.capacity(RULES, current, Map.of("worker", 100_000L), c -> 0, t -> 0, tools, 0)
                 .processes().stream().filter(p -> p.product().equals("minecraft:coal")).findFirst().orElseThrow();
-        var prospective = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, tools)
+        var prospective = OwnedMiningWork.opportunityCapacity(RULES, current, opportunity, Map.of("worker", 100_000L), c -> 0, t -> 0, tools, 0)
                 .processes().getFirst();
         var allocation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(List.of(known, prospective),
                 Map.of("minecraft:coal", 0L), Map.of(), Map.of("worker", 100_000L), Map.of(), Map.of("minecraft:coal", 1L));
@@ -164,7 +182,7 @@ class MiningToolRenewalTest {
         var deposit = ExtractionDeposit.initial(site, Set.of(1L, 2L, 3L, 4L, 5L));
         var source = new ExtractionOwnerState.Source(deposit, original.operation(), original.areas(), original.grants(), Optional.empty());
         var state = new ExtractionOwnerState(before.owner(), 0, Map.of(site.id(), source), Optional.empty(), 0, 0, Map.of());
-        var process = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 1, healthyTools())
+        var process = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 1, healthyTools(), 0)
                 .processes().stream().filter(v -> v.product().equals("minecraft:coal")).findFirst().orElseThrow();
         long opening = List.of(1L, 2L, 3L).stream().map(layout::require)
                 .mapToLong(c -> RULES.workCatalog().require(c.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
@@ -174,7 +192,7 @@ class MiningToolRenewalTest {
         assertEquals(second, process.labourTicks(1), "even one delivered output must pay the complete contact visit");
         assertEquals(second, process.labourTicks(2));
         var worn = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 1,
-                List.of(exactTool("pick", "stone_pickaxe", 2), exactTool("shovel", "stone_shovel", 100)))
+                List.of(exactTool("pick", "stone_pickaxe", 2), exactTool("shovel", "stone_shovel", 100)), 0)
                 .processes().stream().filter(v -> v.product().equals("minecraft:coal")).findFirst().orElseThrow();
         assertEquals(1, worn.recipesAvailableBy(opening), "a worn-out tool releases its actual positive prefix");
         assertEquals(1, worn.maximumBatches());
@@ -195,7 +213,7 @@ class MiningToolRenewalTest {
         var coal = Map.of("minecraft:coal", 1L);
         var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);
         assertEquals(List.of(1L, 4L), deposit.available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
-        var capacity = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, healthyTools()).processes().stream()
+        var capacity = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, healthyTools(), 0).processes().stream()
                 .filter(process -> process.product().equals("minecraft:coal")).findFirst().orElseThrow();
         long opening = List.of(1L, 2L, 3L).stream().map(deposit.site().layout()::require).mapToLong(cell ->
                 RULES.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
@@ -211,7 +229,7 @@ class MiningToolRenewalTest {
         for (var unavailable : List.of(closed, blocked)) {
             var unavailableSource = new ExtractionOwnerState.Source(unavailable, source.operation(), source.areas(), source.grants(), Optional.empty());
             var unavailableState = new ExtractionOwnerState(state.owner(), 1, Map.of(deposit.site().id(), unavailableSource), Optional.empty(), 0, 0, Map.of());
-            var forecast = OwnedMiningWork.capacity(RULES, unavailableState, labour, cell -> 0, requirement -> 0, healthyTools())
+            var forecast = OwnedMiningWork.capacity(RULES, unavailableState, labour, cell -> 0, requirement -> 0, healthyTools(), 0)
                     .processes().stream().anyMatch(process -> process.product().equals("minecraft:coal"));
             assertEquals(unavailable == closed, forecast, "known undeveloped work can be planned, a bedrock substitution cannot");
             if (unavailable == closed) {
@@ -226,12 +244,12 @@ class MiningToolRenewalTest {
         var labour = Map.of(LIVING.getFirst().id().value(), 2_000L);
         var pick = RULES.tools().require("minecraft:stone_pickaxe");
         var shovel = RULES.tools().require("minecraft:stone_shovel");
-        var missingShovel = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, List.of(exactTool("pick", "stone_pickaxe", 100)));
+        var missingShovel = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0, List.of(exactTool("pick", "stone_pickaxe", 100)), 0);
         assertTrue(missingShovel.processes().stream().noneMatch(process -> process.product().equals("minecraft:coal")));
         assertTrue(missingShovel.processes().stream().anyMatch(process -> process.product().equals("minecraft:raw_iron")),
                 "independent exposed ore remains a local option");
         var equipped = OwnedMiningWork.capacity(RULES, state, labour, cell -> 0, requirement -> 0,
-                healthyTools());
+                healthyTools(), 0);
         assertTrue(equipped.processes().stream().anyMatch(process -> process.product().equals("minecraft:coal")));
     }
     @Test void independentSourcesStillNeedIndependentUsablePicks() {
