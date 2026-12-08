@@ -31,6 +31,13 @@ class FrontierV3DeferredTradeCrewTest {
                 current.finance(), current.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repriced, reducedStock, f.sources, Map.of(), List.of())),
                 0, current.homes(), 0, List.of());
         assertTrue(quote.qualified(changedTerms, 0).isEmpty(), "capacity refinement cannot retain a changed goods price");
+        var cheaperSeller = reducedSeller.quoted(reducedSeller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
+                GoodsTradeOrder.Side.SELL, 19, new FixedScalar(f.ask.limit().raw() / 2))), 1000);
+        var cheaperInput = new FrontierV3OwnedGroupTradePlanning.Input(current.geometry(), current.buyer(), current.destination(), current.stores(),
+                current.finance(), current.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(cheaperSeller, reducedStock, f.sources, Map.of(), List.of())),
+                0, current.homes(), 0, List.of());
+        assertEquals(15, quote.qualified(cheaperInput, 0).orElseThrow().quantity(),
+                "a lower current ask does not withdraw an otherwise backed collection before refreshed publication");
         var refreshed = quote.refreshGoodsPrice(changedTerms);
         var lot = refreshed.qualified(changedTerms, 0).orElseThrow();
         assertEquals(FixedScalar.whole(2), lot.goods(), "current seller terms must be visible without another route slice");
@@ -152,18 +159,21 @@ class FrontierV3DeferredTradeCrewTest {
                 var h = input.homes().getFirst();
                 var approvedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
                         h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(advice.offer()), h.replacementBasis());
-                var repricedSeller = seller.quoted(seller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
-                        GoodsTradeOrder.Side.SELL, 20, FixedScalar.whole(2))), 1000);
-                var repricedInput = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(),
-                        input.finance(), input.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repricedSeller, f.sellerStock, f.sources, Map.of(), List.of())),
-                        0, List.of(approvedHome), 0, List.of());
-                var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
-                var freshChoice = ((List<?>) choices.invoke(null, repricedInput)).getFirst();
-                set(task, "input", repricedInput);
-                prepare.invoke(task, freshChoice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
-                var refreshed = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
-                assertEquals(FixedScalar.whole(2), refreshed.offer().goods());
-                assertFalse(refreshed.offer().organizerApproved(), "full route finalization cannot restore approval for old economic terms");
+                for (long nextPrice : List.of(FixedScalar.whole(2).raw(), advice.offer().goods().raw() / 2)) {
+                    var repricedSeller = seller.quoted(seller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
+                            GoodsTradeOrder.Side.SELL, 20, new FixedScalar(nextPrice))), 1000);
+                    var repricedInput = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(),
+                            input.finance(), input.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repricedSeller, f.sellerStock, f.sources, Map.of(), List.of())),
+                            0, List.of(approvedHome), 0, List.of());
+                    var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+                    var freshChoice = ((List<?>) choices.invoke(null, repricedInput)).getFirst();
+                    set(task, "input", repricedInput);
+                    prepare.invoke(task, freshChoice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+                    var refreshed = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
+                    assertEquals(new FixedScalar(nextPrice), refreshed.offer().goods());
+                    assertEquals(nextPrice < advice.offer().goods().raw(), refreshed.offer().organizerApproved(),
+                            "only a cheaper own collection retains the previously approved physical and labour terms");
+                }
             }
         }
     }

@@ -172,7 +172,11 @@ class FrontierV3OwnedCropDemandTest {
     }
     @Test void finiteFuelImportCanWinAndItsCommitmentSurvivesExecutionProjection() {
         var input = bakery(64, 0, 2, 4);
-        var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var originalLane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var lane = new TradeMarketPricing.Offer(originalLane.reference(), originalLane.buyer(), originalLane.seller(), originalLane.organizer(),
+                originalLane.item(), originalLane.quantity(), new FixedScalar(2), originalLane.delivery(), originalLane.collection(),
+                originalLane.deliveryTicks(), originalLane.atTick(), originalLane.expires(), originalLane.departure(),
+                originalLane.preparation(), originalLane.requirements(), originalLane.organizerApproved());
         var result = runMarket(input, lane);
         assertTrue(result.sourcingSelections().stream().anyMatch(value -> value.offer().equals(lane.reference().value())), () -> result.coverage() + " coal=" + result.supply().require("minecraft:coal") + " roots=" + result.targets());
         assertEquals(List.of(lane.requirements().consumption().orElseThrow()), result.consumptions());
@@ -222,6 +226,20 @@ class FrontierV3OwnedCropDemandTest {
         capacity.decrementAndGet();
         assertTrue(before.selectedGate(reduced, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"),
                 "a shortage in the selected lot itself must still reject the proposal");
+
+        var cheaper = new TradeMarketPricing.Offer(lane.reference(), lane.buyer(), lane.seller(), lane.organizer(), lane.item(), lane.quantity(),
+                new FixedScalar(lane.goods().raw() - 1), lane.delivery(), lane.collection(), lane.deliveryTicks(), lane.atTick(), lane.expires(),
+                lane.departure(), lane.preparation(), lane.requirements(), false);
+        assertEquals("READY", before.selectedGate(market(input, cheaper), result, true),
+                "a cheaper own collection preserves its funded purchase and transport preparation");
+        assertEquals(cheaper.reference(), TradeMarketPricing.selectedOperation(lane.buyer(), List.of(cheaper),
+                Map.of(lane.buyer(), result.sourcingSelections()), List.of(), before.labour(), 1).orElseThrow().reference(),
+                "the accepted cash ceiling must still start provisioning after the price falls");
+        var slower = new TradeMarketPricing.Offer(cheaper.reference(), cheaper.buyer(), cheaper.seller(), cheaper.organizer(), cheaper.item(), cheaper.quantity(),
+                cheaper.goods(), cheaper.delivery(), true, cheaper.deliveryTicks() + 1, cheaper.atTick(), cheaper.expires(),
+                cheaper.departure(), cheaper.preparation(), cheaper.requirements(), cheaper.organizerApproved());
+        assertTrue(before.selectedGate(market(input, slower), result, true).endsWith("JOURNEY_COST_OR_DURATION_CHANGED"),
+                "a discount cannot hide changed physical requirements");
 
         var expensive = new TradeMarketPricing.Offer(lane.reference(), lane.buyer(), lane.seller(), lane.organizer(), lane.item(), lane.quantity(),
                 new FixedScalar(lane.goods().raw() + 1), lane.delivery(), lane.collection(), lane.deliveryTicks(), lane.atTick(), lane.expires(),

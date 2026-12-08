@@ -65,6 +65,16 @@ class ConditionalProcurementTest {
         assertEquals(4L, readyChoice.plan().preferredPurchaseQuantities().get(COAL));
         assertTrue(TradeMarketPricing.selectedPreparation(HOME, List.of(ready), Map.of(OTHER, readyChoice.sourcingSelections()), List.of(), 0, 1).isPresent());
     }
+    @Test void foreignOrganizersCannotUseTheBuyersUnusedCashAsTheirNewApproval() {
+        var original = offer();
+        var cheaper = new TradeMarketPricing.Offer(original.reference(), original.buyer(), original.seller(), original.organizer(), original.item(),
+                original.quantity(), new FixedScalar(9), original.delivery(), false, original.deliveryTicks(), original.atTick(), original.expires(),
+                original.departure(), original.preparation(), original.requirements(), false);
+        var selection = new SourcingMarket.Selection(original.reference().value(), COAL, 4, 60, 100,
+                ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        assertFalse(cheaper.purchasePriceCoveredBy(original), "a smaller seller invoice reduces the foreign organizer's income");
+        assertTrue(TradeMarketPricing.selectedOperation(HOME, List.of(cheaper), Map.of(OTHER, List.of(selection)), List.of(), 0, 1).isEmpty());
+    }
     @Test void movingSixFoodIntoAnIncompleteTwelveFoodHoldCannotCountItTwice() {
         var old = commitment();
         var twelve = new ResourceConsumptionCommitment(old.id(), old.justification(), old.consumer(), old.item(),

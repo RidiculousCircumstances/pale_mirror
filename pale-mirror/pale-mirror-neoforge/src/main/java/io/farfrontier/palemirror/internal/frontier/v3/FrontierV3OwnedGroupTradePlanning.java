@@ -193,7 +193,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROSPECTIVE_SOURCE_CHANGED");
                 quantity = Math.min(quantity, seller.sourceCapacity().getOrDefault(offer.item(), 0));
             } else quantity = Math.min(quantity, seller.trade().intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
-                    && intent.itemKind().equals(offer.item()) && intent.limit().equals(offer.goods()))
+                    && intent.itemKind().equals(offer.item()) && (intent.limit().equals(offer.goods())
+                        || offer.collection() && intent.limit().compareTo(offer.goods()) < 0))
                     .mapToInt(GoodsParticipantPolicy.Intent::quantity).max().orElse(0));
             if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused(seller.trade().intents().stream()
                     .anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(offer.item()))
@@ -1065,7 +1066,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var declaredQuote = market;
             var approval = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(declaredQuote.reference())
                     && operation.requirements().equals(declaredQuote.requirements()) && operation.expires() > input.tick()
-                    && operation.goods().equals(declaredQuote.goods()) && operation.delivery().equals(declaredQuote.delivery())
+                    && declaredQuote.purchasePriceCoveredBy(operation) && operation.delivery().equals(declaredQuote.delivery())
                     && operation.deliveryTicks() == declaredQuote.deliveryTicks());
             market = market.organizationApproved(approval.isPresent());
             if (approval.isPresent()) market = market.lot(Math.min(market.quantity(), approval.orElseThrow().quantity()));

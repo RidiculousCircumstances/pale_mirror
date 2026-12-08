@@ -147,7 +147,7 @@ final class FrontierV3OwnedManufacturing {
             for (var selected : decision.sourcingSelections()) {
                 var original = before.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
                 var latest = now.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
-                if (original.isEmpty() || latest.isEmpty() || !sameSelected(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick)) {
+                if (original.isEmpty() || latest.isEmpty() || !sameSelected(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick, true)) {
                     String gate = original.isEmpty() ? "ORIGINAL_QUOTE_ABSENT" : latest.isEmpty()
                             ? now.refusals().getOrDefault(new QuoteKey(new SubjectId(selected.offer()), false), "CURRENT_QUOTE_ABSENT")
                             : selectedDifference(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick);
@@ -157,14 +157,14 @@ final class FrontierV3OwnedManufacturing {
             }
             if (spending > current.cash) return "SELECTED_BUDGET_CHANGED";
             for (var sale : decision.exportOrders()) {
-                if (now.exports().stream().noneMatch(value -> sameSelected(sale.order().lane(), value.lane(), sale.quantity(), current.tick)
+                if (now.exports().stream().noneMatch(value -> sameSelected(sale.order().lane(), value.lane(), sale.quantity(), current.tick, false)
                         && value.requiredByTick() == sale.order().requiredByTick() && value.returnTicks() == sale.order().returnTicks()
                         && value.supports(sale.quantity(), current.labour))) return "SELECTED_EXPORT_CHANGED/" + sale.order().lane().reference().value();
             }
             if (transport.isPresent()) {
                 var selected = transport.orElseThrow();
                 if (java.util.stream.Stream.concat(now.purchases().stream(), now.exports().stream().map(TradeMarketPricing.ProspectiveExport::lane))
-                        .noneMatch(value -> sameSelected(selected, value, selected.quantity(), current.tick)))
+                        .noneMatch(value -> sameSelected(selected, value, selected.quantity(), current.tick, selected.organizer().equals(selected.buyer()))))
                     return "SELECTED_TRANSPORT_CHANGED/" + selected.reference().value();
             }
             return "READY";
@@ -172,19 +172,23 @@ final class FrontierV3OwnedManufacturing {
         private static String selectedDifference(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
             if (quantity > now.quantity()) return "SELECTED_QUANTITY_SHORTFALL";
             if (before.expires() <= tick || now.expires() <= tick) return "QUOTE_EXPIRED";
-            if (!before.goods().equals(now.goods())) return "GOODS_PRICE_CHANGED";
+            if (!now.purchasePriceCoveredBy(before)) return "GOODS_PRICE_CHANGED";
             if (!before.delivery().equals(now.delivery()) || before.deliveryTicks() != now.deliveryTicks()) return "JOURNEY_COST_OR_DURATION_CHANGED";
             if (before.departure() != now.departure()) return "DEPARTURE_READINESS_CHANGED";
             if (!before.requirements().equals(now.requirements())) return "CREW_OR_PROVISION_REQUIREMENTS_CHANGED";
-            if (before.organizerApproved() != now.organizerApproved()) return "ORGANIZER_APPROVAL_CHANGED";
+            if (before.goods().equals(now.goods()) && before.organizerApproved() != now.organizerApproved()) return "ORGANIZER_APPROVAL_CHANGED";
             return "QUOTE_TERMS_CHANGED";
         }
-        private static boolean sameSelected(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
+        private static boolean sameSelected(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick, boolean purchase) {
+            // A cheaper local collection preserves its already funded plan. A
+            // sale or a foreign organizer's margin cannot inherit this rule.
+            boolean discount = purchase && !now.goods().equals(before.goods()) && now.purchasePriceCoveredBy(before);
             return quantity <= before.quantity() && quantity <= now.quantity() && before.expires() > tick && now.atTick() <= tick && now.expires() > tick
                     && before.reference().equals(now.reference()) && before.buyer().equals(now.buyer()) && before.seller().equals(now.seller())
-                    && before.organizer().equals(now.organizer()) && before.item().equals(now.item()) && before.goods().equals(now.goods())
+                    && before.organizer().equals(now.organizer()) && before.item().equals(now.item()) && (before.goods().equals(now.goods()) || discount)
                     && before.delivery().equals(now.delivery()) && before.collection() == now.collection() && before.deliveryTicks() == now.deliveryTicks()
-                    && before.departure() == now.departure() && before.requirements().equals(now.requirements()) && before.organizerApproved() == now.organizerApproved()
+                    && before.departure() == now.departure() && before.requirements().equals(now.requirements())
+                    && (before.organizerApproved() == now.organizerApproved() || discount)
                     && before.preparation().map(value -> List.of(value.consumption(), Math.addExact(before.atTick(), value.deadline())))
                         .equals(now.preparation().map(value -> List.of(value.consumption(), Math.addExact(now.atTick(), value.deadline()))));
         }

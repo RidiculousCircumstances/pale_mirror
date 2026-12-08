@@ -90,6 +90,13 @@ public final class TradeMarketPricing {
             return new Offer(reference, buyer, seller, organizer, item, items, goods, delivery, collection,
                     deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved);
         }
+        /** The buyer's own collection may cost less than its admitted goods budget.
+         * This compares price only; route, stock, crew, dates and approvals stay separate. */
+        public boolean purchasePriceCoveredBy(Offer accepted) {
+            return goods.equals(accepted.goods()) || collection && accepted.collection()
+                    && organizer.equals(buyer) && accepted.organizer().equals(accepted.buyer())
+                    && goods.compareTo(accepted.goods()) < 0;
+        }
         public Offer organizationApproved(boolean approved) {
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection,
                     deliveryTicks, atTick, expires, departure, preparation, requirements, approved);
@@ -146,7 +153,9 @@ public final class TradeMarketPricing {
                     && offer.atTick() <= tick && offer.expires() > tick)
                 .filter(offer -> selections.getOrDefault(offer.buyer(), List.of()).stream().anyMatch(selected ->
                     selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item())
-                        && selected.quantity() <= offer.quantity() && selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight())
+                        && selected.quantity() <= offer.quantity()
+                        && (offer.collection() ? selected.cash() >= offer.invoice(Math.toIntExact(selected.quantity()))
+                            : selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight()))
                         && selected.preparationGroup().filter(organizer::equals).isPresent()))
                 .min(Comparator.<Offer>comparingInt(offer -> offer.preparation().map(value -> previous.contains(value.consumption().use())).orElse(false) ? 0 : 1)
                         .thenComparingLong(offer -> offer.preparation().map(Preparation::deadline).orElse(Long.MAX_VALUE))
