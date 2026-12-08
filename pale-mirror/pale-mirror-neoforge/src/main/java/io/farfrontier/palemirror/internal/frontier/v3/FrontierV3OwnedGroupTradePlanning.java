@@ -140,6 +140,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         Priced { crew = List.copyOf(crew); supplies = List.copyOf(supplies); }
         String key() { return offer.seller().value() + "/" + offer.item() + "/" + offer.organizer().value() + "/" + crew.size()
                 + "/" + asset.map(SubjectId::value).orElse("foot") + "/" + prospective; }
+        /** A seller price is independent of an already prepared physical lane.
+         * Refresh advisory terms without repeating routes or extending their lease. */
+        Priced refreshGoodsPrice(Input input) {
+            if (prospective || offer.expires() <= input.tick()) return this;
+            var seller = input.sellers().stream().filter(value -> value.trade().owner().subject().equals(offer.seller())
+                    && value.trade().quoteExpires() > input.tick()).findFirst();
+            var currentAsk = seller.stream().flatMap(value -> value.trade().intents().stream()).filter(value ->
+                    value.side() == GoodsTradeOrder.Side.SELL && value.itemKind().equals(offer.item())).findFirst();
+            if (currentAsk.isEmpty() || currentAsk.orElseThrow().limit().equals(offer.goods())) return this;
+            var current = new TradeMarketPricing.Offer(offer.reference(), offer.buyer(), offer.seller(), offer.organizer(), offer.item(),
+                    offer.quantity(), currentAsk.orElseThrow().limit(), offer.delivery(), offer.collection(), offer.deliveryTicks(),
+                    offer.atTick(), offer.expires(), offer.departure(), offer.preparation(), offer.requirements(), false);
+            return new Priced(current, currentAsk.orElseThrow(), bid, crew, asset, account, receiver, supplies, buyerSequence,
+                    prospective, pickup, potentialPreparation, profile, outbound, returning, requiredByTick, rationReplacement, rationQuote);
+        }
         Priced requalifyPreparation(Input input) {
             if (potentialPreparation.isEmpty()) return this;
             var limit = input.buyer().intents().stream().filter(value -> value.side() == GoodsTradeOrder.Side.BUY
@@ -1049,7 +1064,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     choice.asset().map(asset -> ContainerResourceAccounts.id(new ResourceCustody.Container(asset.containerId()))), forecast.sharedFoodItems()));
             var declaredQuote = market;
             var approval = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(declaredQuote.reference())
-                    && operation.requirements().equals(declaredQuote.requirements()));
+                    && operation.requirements().equals(declaredQuote.requirements()) && operation.expires() > input.tick()
+                    && operation.goods().equals(declaredQuote.goods()) && operation.delivery().equals(declaredQuote.delivery())
+                    && operation.deliveryTicks() == declaredQuote.deliveryTicks());
             market = market.organizationApproved(approval.isPresent());
             if (approval.isPresent()) market = market.lot(Math.min(market.quantity(), approval.orElseThrow().quantity()));
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
@@ -1101,9 +1118,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             valued.put("counterfactualRequired", false);
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
-            var currentQuote = market;
-            var approved = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(currentQuote.reference())
-                    && operation.quantity() >= accepted && operation.requirements().equals(currentQuote.requirements()));
+            var approved = approval.filter(operation -> operation.quantity() >= accepted);
             valued.put("portfolioGate", accepted == 0 ? "PURCHASE_NOT_SELECTED"
                     : approved.isEmpty() ? "ORGANIZER_NOT_ACCEPTED"
                     : forecast.foodToLoad() > 0 && consumption(choice.home()).isEmpty() ? "PROVISIONS_NOT_ALLOCATED" : "ACCEPTED");
@@ -1118,9 +1133,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             valuation = Map.copyOf(valued);
             // The ready route is the source of the portfolio's market input.
             // Preserve it while that owner decides whether to fund this lot.
-            var dispatchQuote = market;
-            if (accepted == 0 || choice.home().acceptedOperation().filter(operation -> operation.reference().equals(dispatchQuote.reference()) && operation.quantity() >= accepted
-                    && operation.requirements().equals(dispatchQuote.requirements())).isEmpty()
+            if (accepted == 0 || approved.isEmpty()
                     || forecast.foodToLoad() > 0 && consumption(choice.home()).isEmpty())
                 return refuse("WAITING_PRODUCTION_PORTFOLIO");
             quantity = Math.toIntExact(Math.min(quantity, demand));
@@ -1375,7 +1388,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         currentInput = null;
     }
     private void price(Priced next, Input input, long tick) {
-        next = next.requalifyPreparation(input);
+        next = next.refreshGoodsPrice(input).requalifyPreparation(input);
         if (next.availableQuantity(input, tick) < 1) return;
         prices.values().removeIf(value -> value.offer().expires() <= tick);
         var old = prices.put(next.key(), next);
@@ -1392,7 +1405,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private void refreshPreparations(Input input) {
         for (var previous : List.copyOf(prices.values())) {
-            var current = previous.requalifyPreparation(input);
+            var current = previous.refreshGoodsPrice(input).requalifyPreparation(input);
             if (current == previous) continue;
             prices.put(current.key(), current);
             priceRevision++;

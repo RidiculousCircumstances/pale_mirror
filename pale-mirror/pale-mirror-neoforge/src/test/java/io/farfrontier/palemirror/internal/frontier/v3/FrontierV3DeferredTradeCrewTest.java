@@ -31,6 +31,15 @@ class FrontierV3DeferredTradeCrewTest {
                 current.finance(), current.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repriced, reducedStock, f.sources, Map.of(), List.of())),
                 0, current.homes(), 0, List.of());
         assertTrue(quote.qualified(changedTerms, 0).isEmpty(), "capacity refinement cannot retain a changed goods price");
+        var refreshed = quote.refreshGoodsPrice(changedTerms);
+        var lot = refreshed.qualified(changedTerms, 0).orElseThrow();
+        assertEquals(FixedScalar.whole(2), lot.goods(), "current seller terms must be visible without another route slice");
+        assertEquals(15, lot.quantity(), "repricing cannot invent capacity");
+        assertEquals(quote.offer().expires(), lot.expires(), "repricing cannot extend the captured physical/cost lease");
+        assertEquals(quote.offer().delivery(), lot.delivery());
+        assertEquals(quote.offer().requirements(), lot.requirements());
+        assertFalse(lot.organizerApproved(), "a new price must not inherit an old economic approval");
+        assertSame(refreshed, refreshed.refreshGoodsPrice(changedTerms), "unchanged terms must not republish every tick");
     }
     @Test void theSingleOverflowInspectionPreservesNewUrgentSupplyAndTheFairTurn() throws Exception {
         var f = new Fixture(); var base = f.priceInput(100, 0);
@@ -139,6 +148,23 @@ class FrontierV3DeferredTradeCrewTest {
             assertTrue(job.isEmpty(), "a physical quote cannot choose its own purchase or reserve money");
             assertEquals(hungry ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
             assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
+            if (scenario == 0) {
+                var h = input.homes().getFirst();
+                var approvedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
+                        h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(advice.offer()), h.replacementBasis());
+                var repricedSeller = seller.quoted(seller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
+                        GoodsTradeOrder.Side.SELL, 20, FixedScalar.whole(2))), 1000);
+                var repricedInput = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(),
+                        input.finance(), input.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repricedSeller, f.sellerStock, f.sources, Map.of(), List.of())),
+                        0, List.of(approvedHome), 0, List.of());
+                var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+                var freshChoice = ((List<?>) choices.invoke(null, repricedInput)).getFirst();
+                set(task, "input", repricedInput);
+                prepare.invoke(task, freshChoice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+                var refreshed = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
+                assertEquals(FixedScalar.whole(2), refreshed.offer().goods());
+                assertFalse(refreshed.offer().organizerApproved(), "full route finalization cannot restore approval for old economic terms");
+            }
         }
     }
 
