@@ -1324,6 +1324,21 @@ final class FrontierV3OwnedGroupTradePlanning {
         // crew validation and market valuation stay in the existing worker task.
         return () -> input == null ? List.of() : published.stream().filter(value -> value.current(input, tick)).map(Priced::offer).toList();
     }
+    /** Cheap publication image for selected-term admission; full stock/crew
+     * qualification remains in pricing/prospectiveExports on the worker. */
+    FrontierV3OwnedManufacturing.Market.Publications productionPublications(long tick) {
+        var input = currentInput;
+        if (input == null) return new FrontierV3OwnedManufacturing.Market.Publications(List.of(), List.of());
+        var offers = prices.values().stream().filter(value -> !value.prospective() && value.offer().expires() > tick).map(Priced::offer).toList();
+        var exports = prices.values().stream().filter(value -> value.prospective() && value.offer().expires() > tick && value.requiredByTick() > tick
+                && (value.offer().departure() == ProcurementSelection.Departure.READY || value.offer().preparation().isPresent()))
+                .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
+                        input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
+                        input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks())).toList();
+        var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.BooleanSupplier>();
+        prices.values().forEach(value -> qualifications.put(new FrontierV3OwnedManufacturing.Market.QuoteKey(value.offer().reference(), value.prospective()), () -> value.current(input, tick)));
+        return new FrontierV3OwnedManufacturing.Market.Publications(offers, exports, Optional.of(qualifications));
+    }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {
         var input = currentInput;
         var published = prices.values().stream().filter(value -> value.prospective()

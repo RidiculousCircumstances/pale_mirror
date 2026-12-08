@@ -53,6 +53,16 @@ aggregate market. An inquiry's delivery-plus-base-window bound gives the owner
 time to assess local loading; it does not assert that an urgent demand can wait.
 That bound is captured once and cannot slide on continuation.
 
+Production admission validates the market dependencies selected by its proposal,
+not the revision of every published quote. The final worker visit qualifies the
+selected purchases, exports and transport against the latest immutable capture.
+The native drain checks their published terms, expiry and shared cash budget,
+then reprojects the selected production against current stock. An unrelated quote
+cannot veto local baking. A changed selected price, physical requirement, deadline
+or withdrawn qualification still requires a new choice. Republication time and
+unused lot capacity alone do not change the selected terms. This validation grants
+neither inventory nor a trade departure; the ordinary owners admit those effects.
+
 A deferred prospective lane is visible to its producer only with independently
 qualified provision preparation. It may commission compatible source work and
 provisions in the owner's shared allocation. Its `SourceSale.receiptTick` is

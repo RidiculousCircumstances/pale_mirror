@@ -52,10 +52,15 @@ final class FrontierV3OwnedTrade {
         long cash = finance.map(value -> value.ledger().availableToReserve(home).raw()).orElse(0L);
         long receivables = finance.flatMap(value -> bindings.trades().get(home).state()
                 .map(trade -> trade.fundedReceivables(value).raw())).orElse(0L);
+        var publications = homes.stream().map(value -> value.group.productionPublications(tick)).toList();
+        var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.BooleanSupplier>();
+        publications.forEach(value -> value.qualifications().ifPresent(qualifications::putAll));
         return new FrontierV3OwnedManufacturing.Market(cash, receivables, homes.stream().map(value -> value.group.productionPriceRevision(home, tick)).toList(),
                 homes.stream().map(value -> value.group.pricing(tick)).toList(),
                 homes.stream().map(value -> value.group.prospectiveExports(tick)).toList(), tick, policy.switchingSavingsPermille(), policy.labourValuePerTick(),
-                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home), FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange));
+                FrontierV3OwnedManufacturing.activeConsumptions(bindings, home), FrontierV3OwnedManufacturing.peerSelections(bindings, home), FrontierV3OwnedManufacturing.activeOperations(bindings, home), bindings.trades().get(home).state().flatMap(TradeOwnerState::exchange),
+                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(publications.stream().flatMap(value -> value.purchases().stream()).toList(),
+                        publications.stream().flatMap(value -> value.exports().stream()).toList(), Optional.of(qualifications))));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) { homes.get(index).advance(level, environment); }
     void preparationCapacityChanged(SubjectId organizer) {

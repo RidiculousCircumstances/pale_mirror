@@ -64,7 +64,27 @@ final class FrontierV3OwnedManufacturing {
     record Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
             List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
             long tick, int switchingSavings, long labour, List<ResourceConsumptionCommitment> activeConsumptions,
-            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange) {
+            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
+            Optional<Publications> publications) {
+        record QuoteKey(SubjectId reference, boolean prospective) { }
+        record Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
+                Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications) {
+            Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { this(purchases, exports, Optional.empty()); }
+            Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); }
+            Publications qualified(Set<QuoteKey> selected) {
+                var accepted = new HashSet<QuoteKey>();
+                var checks = qualifications.orElseThrow();
+                for (var key : selected) if (checks.containsKey(key) && checks.get(key).getAsBoolean()) accepted.add(key);
+                return new Publications(purchases.stream().filter(value -> accepted.contains(new QuoteKey(value.reference(), false))).toList(),
+                        exports.stream().filter(value -> accepted.contains(new QuoteKey(value.lane().reference(), true))).toList());
+            }
+        }
+        Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
+                List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective,
+                long tick, int switchingSavings, long labour, List<ResourceConsumptionCommitment> activeConsumptions,
+                Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange) {
+            this(cash, receivables, revisions, prices, prospective, tick, switchingSavings, labour, activeConsumptions, peerSelections, activeOperations, exchange, Optional.empty());
+        }
         Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
                 List<java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>>> prospective, long tick, int switchingSavings, long labour,
                 List<ResourceConsumptionCommitment> activeConsumptions, Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations) {
@@ -75,9 +95,57 @@ final class FrontierV3OwnedManufacturing {
                 List<ResourceConsumptionCommitment> activeConsumptions, Map<SubjectId, List<SourcingMarket.Selection>> peerSelections) {
             this(cash, receivables, revisions, prices, prospective, tick, switchingSavings, labour, activeConsumptions, peerSelections, List.of());
         }
-        Market { Objects.requireNonNull(exchange); activeOperations = List.copyOf(activeOperations); peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
-        Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections, exchange, activeOperations.stream()
-                .map(job -> List.of(job.id(), job.provisions(), job.asset(), job.consumption())).toList()); }
+        Market { Objects.requireNonNull(exchange); Objects.requireNonNull(publications); activeOperations = List.copyOf(activeOperations); peerSelections = Map.copyOf(peerSelections); revisions = List.copyOf(revisions); prices = List.copyOf(prices); prospective = List.copyOf(prospective); activeConsumptions = List.copyOf(activeConsumptions); }
+        private Object operationBasis() { return activeOperations.stream().map(job -> List.of(job.id(), job.provisions(), job.asset(), job.consumption())).toList(); }
+        Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections, exchange, operationBasis()); }
+        private Publications qualified() {
+            return new Publications(prices.stream().flatMap(value -> value.get().stream()).toList(),
+                    prospective.stream().flatMap(value -> value.get().stream()).toList());
+        }
+        /** Validate only dependencies chosen by this proposal. Qualification runs
+         * on the existing worker; the native drain reads immutable publications. */
+        String selectedGate(Market current, OwnedProductionDemand.Result decision, boolean qualify) {
+            if (!exchange.equals(current.exchange)) return "EXCHANGE_INTENT_CHANGED";
+            if (!operationBasis().equals(current.operationBasis())) return "ACTIVE_TRANSPORT_CHANGED";
+            var transport = decision.definition().flatMap(OwnedProductionDemand.Definition::transport);
+            if (decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty() && transport.isEmpty()) return "READY";
+            var keys = new HashSet<QuoteKey>();
+            decision.sourcingSelections().forEach(value -> keys.add(new QuoteKey(new SubjectId(value.offer()), false)));
+            decision.exportOrders().forEach(value -> keys.add(new QuoteKey(value.order().lane().reference(), true)));
+            transport.ifPresent(value -> { keys.add(new QuoteKey(value.reference(), false)); keys.add(new QuoteKey(value.reference(), true)); });
+            var before = publications.orElseGet(this::qualified);
+            var now = qualify ? current.publications.filter(value -> value.qualifications().isPresent()).map(value -> value.qualified(keys)).orElseGet(current::qualified)
+                    : current.publications.orElseGet(current::qualified);
+            long spending = 0;
+            for (var selected : decision.sourcingSelections()) {
+                var original = before.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
+                if (original.isEmpty() || now.purchases().stream().noneMatch(value -> sameSelected(original.orElseThrow(), value, selected.quantity(), current.tick)))
+                    return "SELECTED_PURCHASE_CHANGED/" + selected.offer();
+                spending = Math.addExact(spending, selected.cash());
+            }
+            if (spending > current.cash) return "SELECTED_BUDGET_CHANGED";
+            for (var sale : decision.exportOrders()) {
+                if (now.exports().stream().noneMatch(value -> sameSelected(sale.order().lane(), value.lane(), sale.quantity(), current.tick)
+                        && value.requiredByTick() == sale.order().requiredByTick() && value.returnTicks() == sale.order().returnTicks()
+                        && value.supports(sale.quantity(), current.labour))) return "SELECTED_EXPORT_CHANGED/" + sale.order().lane().reference().value();
+            }
+            if (transport.isPresent()) {
+                var selected = transport.orElseThrow();
+                if (java.util.stream.Stream.concat(now.purchases().stream(), now.exports().stream().map(TradeMarketPricing.ProspectiveExport::lane))
+                        .noneMatch(value -> sameSelected(selected, value, selected.quantity(), current.tick)))
+                    return "SELECTED_TRANSPORT_CHANGED/" + selected.reference().value();
+            }
+            return "READY";
+        }
+        private static boolean sameSelected(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
+            return quantity <= before.quantity() && quantity <= now.quantity() && before.expires() > tick && now.atTick() <= tick && now.expires() > tick
+                    && before.reference().equals(now.reference()) && before.buyer().equals(now.buyer()) && before.seller().equals(now.seller())
+                    && before.organizer().equals(now.organizer()) && before.item().equals(now.item()) && before.goods().equals(now.goods())
+                    && before.delivery().equals(now.delivery()) && before.collection() == now.collection() && before.deliveryTicks() == now.deliveryTicks()
+                    && before.departure() == now.departure() && before.requirements().equals(now.requirements()) && before.organizerApproved() == now.organizerApproved()
+                    && before.preparation().map(value -> List.of(value.consumption(), Math.addExact(before.atTick(), value.deadline())))
+                        .equals(now.preparation().map(value -> List.of(value.consumption(), Math.addExact(now.atTick(), value.deadline()))));
+        }
         /** Time is not an invalidation revision. Only the selected, still
          * hypothetical intents impose a quote deadline on this proposal. */
         long validUntil(OwnedProductionDemand.Result decision) {

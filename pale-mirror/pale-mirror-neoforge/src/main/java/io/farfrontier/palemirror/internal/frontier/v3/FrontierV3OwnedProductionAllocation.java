@@ -100,6 +100,7 @@ final class FrontierV3OwnedProductionAllocation {
         final Map<String, Long> rejectionReasons = new TreeMap<>();
         final Map<String, Long> startReasons = new TreeMap<>();
         final Map<String, Long> basisChanges = new TreeMap<>();
+        final java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market> latestMarket = new java.util.concurrent.atomic.AtomicReference<>();
         Home(SubjectId id) { this.id = id; }
     }
     private final FrontierBootstrap bootstrap;
@@ -178,9 +179,8 @@ final class FrontierV3OwnedProductionAllocation {
         home.incompleteReasons.remove(preparation.purpose());
         var before = preparation.snapshot();
         var proposal = selected.orElseThrow().demand();
-        boolean usesMarket = !proposal.sourcingSelections().isEmpty() || !proposal.exportOrders().isEmpty()
-                || proposal.definition().flatMap(OwnedProductionDemand.Definition::transport).isPresent();
-        String gate = before.basis().semanticGate(snapshot.basis(), selected.orElseThrow().sourceUse(), usesMarket);
+        String gate = before.basis().semanticGate(snapshot.basis(), selected.orElseThrow().sourceUse(), false);
+        if (gate.equals("READY")) gate = before.market().selectedGate(snapshot.market(), proposal, false);
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
@@ -273,6 +273,7 @@ final class FrontierV3OwnedProductionAllocation {
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
         if (economy == null || !admitted(economy)) return;
         var snapshot = capture(level, home); if (snapshot == null) return;
+        home.latestMarket.set(snapshot.market());
         long tick = level.getGameTime();
         if (home.delivery == null && !home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC)
                 && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.DOMESTIC))) {
@@ -300,6 +301,14 @@ final class FrontierV3OwnedProductionAllocation {
                 () -> continuation.advance(() -> {
                     try {
                         var result = snapshot.market().calculate(snapshot.input(), purpose);
+                        // A new quote elsewhere must not restart this pure
+                        // invocation. Qualify only its chosen dependencies using
+                        // the latest immutable capture on this same worker.
+                        var current = home.latestMarket.get();
+                        if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && current != null) {
+                            String gate = snapshot.market().selectedGate(current, result, true);
+                            if (!gate.equals("READY")) return new Calculation(Optional.empty(), gate);
+                        }
                         return new Calculation(Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
                                 ? snapshot.market().validUntil(result) : Long.MAX_VALUE,
                                 snapshot.input().sourceUse(result))), "");

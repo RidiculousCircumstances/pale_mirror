@@ -49,6 +49,7 @@ final class FrontierV3OwnedGroupTrade {
     long productionPriceRevision(SubjectId home, long tick) { return planning.productionPriceRevision(home, tick); }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) { return planning.prospectiveExports(tick); }
     java.util.function.Supplier<List<TradeMarketPricing.Offer>> pricing(long tick) { return planning.pricing(tick); }
+    FrontierV3OwnedManufacturing.Market.Publications productionPublications(long tick) { return planning.productionPublications(tick); }
     /** True means this continuation owns the trade adapter visit. */
     boolean advance(ServerLevel level, TradeOwnerState state) {
         if (reply != null) {

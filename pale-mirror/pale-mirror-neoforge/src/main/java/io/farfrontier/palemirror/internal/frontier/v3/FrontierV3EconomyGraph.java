@@ -152,7 +152,7 @@ final class FrontierV3EconomyGraph {
     }
     private void nutrition() {
         var facts = row("livingResidents", snapshot.living().size(), "demandKnown", food != null);
-        if (food != null) facts.putAll(row("breadTarget", food.breadTarget(), "breadMissing", food.breadMissing(), "wheatTarget", food.wheatTarget(), "wheatMissing", food.wheatMissing(),
+        if (food != null) facts.putAll(row("breadTarget", food.breadTarget(), "breadImmediate", food.breadImmediate(), "breadMissing", food.breadMissing(), "wheatTarget", food.wheatTarget(), "wheatMissing", food.wheatMissing(),
                 "bakingWorkplaces", HouseholdFoodDemand.attendedBakeries(snapshot.rules(), snapshot.stations()),
                 "dailyBreadMaintenance", HouseholdFoodDemand.breadConsumption(snapshot.rules(), snapshot.living(), snapshot.tick()).over(snapshot.rules().residentLife().dayTicks())));
         if (!demandProblem.isEmpty()) facts.put("demandReadFailure", demandProblem);

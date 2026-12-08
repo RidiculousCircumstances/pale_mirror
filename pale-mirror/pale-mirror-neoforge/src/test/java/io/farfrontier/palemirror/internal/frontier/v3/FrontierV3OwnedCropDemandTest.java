@@ -151,6 +151,48 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(2L, commitments.inputs().get(FoodCatalog.BREAD));
         assertTrue(commitments.workerTicks().get(PERSON.id().value()) > 0);
         assertEquals(approved, execution.definition().orElseThrow().transport().orElseThrow());
+
+        var before = market(input, lane);
+        var unrelated = new TradeMarketPricing.Offer(new SubjectId("trade:unselected-iron"), lane.buyer(), lane.seller(), lane.organizer(),
+                "minecraft:iron_ingot", 10, new FixedScalar(50), lane.delivery(), lane.collection(), lane.deliveryTicks(), 0, lane.expires());
+        var checked = new java.util.concurrent.atomic.AtomicInteger();
+        var published = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane, unrelated), List.of(), Optional.of(Map.of(
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> { checked.incrementAndGet(); return true; },
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(unrelated.reference(), false), () -> { throw new AssertionError("unselected qualification"); })));
+        // Native admission must not re-run the lazy stock/crew qualification.
+        Supplier<List<TradeMarketPricing.Offer>> forbidden = () -> { throw new AssertionError("qualification on the native drain"); };
+        var changed = new FrontierV3OwnedManufacturing.Market(before.cash(), before.receivables(), List.of(999L), List.of(forbidden), List.of(), 1,
+                before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(published));
+        assertNotEquals(before.basis(), changed.basis());
+        assertEquals("READY", before.selectedGate(changed, result, false), "unselected quote revisions cannot veto the selected food chain");
+        assertEquals(0, checked.get(), "native admission only reads published terms");
+        assertEquals("READY", before.selectedGate(changed, result, true));
+        assertEquals(1, checked.get(), "the worker qualifies only the selected key, once");
+        assertFalse(changed.projectExecution(input, result).demand().requests().isEmpty(), "current-stock projection still produces an executable plan");
+        var receivable = new FrontierV3OwnedManufacturing.Market(before.cash() - 10, 10, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+                before.switchingSavings(), before.labour(), List.of(), Map.of());
+        assertEquals("READY", receivable.selectedGate(changed, result, false), "payment of a receivable into cash cannot revoke a funded selection");
+
+        var renewed = new TradeMarketPricing.Offer(lane.reference(), lane.buyer(), lane.seller(), lane.organizer(), lane.item(), lane.quantity() + 1,
+                lane.goods(), lane.delivery(), lane.collection(), lane.deliveryTicks(), 1, lane.expires(), lane.departure(),
+                lane.preparation().map(value -> new TradeMarketPricing.Preparation(value.consumption(), value.deadline() - 1)), lane.requirements(), lane.organizerApproved());
+        assertEquals("READY", before.selectedGate(market(at(input, 1), renewed), result, true), "a new timestamp and unused capacity do not change the selected lot or absolute deadline");
+
+        var expensive = new TradeMarketPricing.Offer(lane.reference(), lane.buyer(), lane.seller(), lane.organizer(), lane.item(), lane.quantity(),
+                new FixedScalar(lane.goods().raw() + 1), lane.delivery(), lane.collection(), lane.deliveryTicks(), lane.atTick(), lane.expires(),
+                lane.departure(), lane.preparation(), lane.requirements(), lane.organizerApproved());
+        assertTrue(before.selectedGate(market(input, expensive), result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
+        var unavailablePublication = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of(), Optional.of(Map.of(
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> false)));
+        var unavailable = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of()), List.of(), 1,
+                before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(unavailablePublication));
+        assertTrue(before.selectedGate(unavailable, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"), "withdrawn stock/crew qualification must still reject");
+        var poor = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 1,
+                before.switchingSavings(), before.labour(), List.of(), Map.of());
+        assertEquals("SELECTED_BUDGET_CHANGED", before.selectedGate(poor, result, true));
+        var expired = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of(lane)), List.of(), lane.expires(),
+                before.switchingSavings(), before.labour(), List.of(), Map.of());
+        assertTrue(before.selectedGate(expired, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
     }
     @Test void readyLoadCannotBeBackedByBreadThatOnlyAppearsLater() {
         var input = bakery(64, 0, 0, 4);
