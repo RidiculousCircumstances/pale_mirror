@@ -16,7 +16,7 @@ import org.apache.pekko.actor.typed.ActorSystem;
  * bounded forecast service, charged to their settlement at their own urgency. */
 final class FrontierV3OwnedProductionAllocation {
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected) { }
-    private record StationBasis(SubjectId station, Object supply, Object output, boolean transformed, boolean needsFuel, long idleRevision) { }
+    private record StationBasis(SubjectId station, Optional<StationSupplyOrder> supply, Optional<SubjectId> output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
             List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, List<ProductionStationSpec> stationDeclarations, Object incoming, Object market,
@@ -124,6 +124,30 @@ final class FrontierV3OwnedProductionAllocation {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bootstrap.settlements().stream().map(settlement -> new Home(settlement.id())).toList();
     }
+    private static void traceReleases(ServerLevel level, Prepared prepared, long tick) {
+        var scope = FrontierV3ActivityTrace.scope(level, prepared.plan().owner().subject());
+        if (!io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) return;
+        for (var step : prepared.plan().steps()) {
+            var order = step.preparation().orElse(null); if (order == null || order.maintenance().isPresent()) continue;
+            var workplace = prepared.demand().workplaces().stream().filter(value -> value.station().equals(step.producer().subject())
+                    && value.recipe().equals(step.recipe().value())).findFirst().orElse(null);
+            if (workplace == null) continue;
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("station", workplace.station().value()); facts.put("recipe", workplace.recipe());
+            facts.put("planSequence", prepared.plan().sequence()); facts.put("orderBatches", order.batches());
+            facts.put("programmeBatches", workplace.batches()); facts.put("operationLimit", workplace.nextOperationBatches());
+            facts.put("preexistingPhysicalOrder", prepared.basis().stations().stream().filter(value -> value.station().equals(workplace.station()))
+                    .flatMap(value -> value.supply().stream()).anyMatch(value -> value.output().equals(order.output())));
+            workplace.releases().stream().min(Comparator.comparingLong(OwnedProductionDemand.WorkplaceRelease::releasedAtTick)
+                    .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> {
+                        facts.put("witnessStartsAt", release.startsAtTick()); facts.put("witnessReleasedAt", release.releasedAtTick());
+                    });
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "production-release",
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "ACCEPTED",
+                    prepared.reprojected() ? "CURRENT_STOCK_PROJECTION" : "CAPTURED_WITNESS", order.output().value(), tick,
+                    prepared.plan().sequence(), "ADVISORY", facts);
+        }
+    }
     /** Completion never launches another optimization or waits for a future. */
     void adoptCompleted(ServerLevel level, int index) {
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
@@ -151,6 +175,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.delivering.basis(); home.lastDomesticTick = tick;
                 home.outcome = "ACCEPTED_DOMESTIC";
+                traceReleases(level, home.delivering, tick);
                 home.nextAudit = home.delivering.reprojected() ? tick : tick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 selectionsChanged(home, home.delivering.demand().sourcingSelections());
                 var acceptedTransport = home.delivering.demand().definition().flatMap(OwnedProductionDemand.Definition::transport);
@@ -188,6 +213,13 @@ final class FrontierV3OwnedProductionAllocation {
         long sequence = before.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
         if (sequence != snapshot.input().economy().production().map(SettlementProductionPlan::sequence).orElse(0L)) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
+        var releaseStations = proposal.workplaces().stream().filter(value -> !value.releases().isEmpty())
+                .map(OwnedProductionDemand.Workplace::station).collect(java.util.stream.Collectors.toSet());
+        if (gate.equals("READY") && !releaseStations.isEmpty()
+                && ProductionPlanningProgress.manufactureCompleted(
+                    before.input().stations().stream().filter(station -> releaseStations.contains(station.station().id())).toList(),
+                    snapshot.input().stations().stream().filter(station -> releaseStations.contains(station.station().id())).toList()))
+            gate = "PRODUCTION_RELEASE_CONSUMED";
         home.admissionGate = gate;
         if (!gate.equals("READY")) {
             home.acceptedBasis = null; home.nextAudit = 0; home.rejections++;

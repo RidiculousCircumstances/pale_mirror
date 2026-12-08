@@ -21,19 +21,20 @@ public final class FrontierV3Observatory implements AutoCloseable {
     private final Path directory;
     private final String name;
     private final UUID world, session = UUID.randomUUID();
-    private final ArrayBlockingQueue<Object> events = new ArrayBlockingQueue<>(128);
+    private final FrontierV3ObservatoryStream flows, snapshots;
+    private final ScheduledExecutorService flowWriter;
     private final AtomicReference<Cut> pending = new AtomicReference<>();
-    private final AtomicLong dropped = new AtomicLong();
     private final AtomicLong skippedSnapshots = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final ScheduledExecutorService writer;
     private final FrontierV3TerrainAtlas atlas;
     private final List<FrontierV3OwnerEconomyProjection.Home> capturing = new ArrayList<>();
     private volatile long observedTick;
-    private long nextTick, sampledTick = -1, sequence = System.currentTimeMillis();
+    private long nextTick, sampledTick = -1;
     private Cut lastCut;
-    private boolean first = true, stopped;
-    private String lastError;
+    private boolean stopped;
+    private String lastError, lastFlowError;
+    private final AtomicLong sequence = new AtomicLong(System.currentTimeMillis());
     static FrontierV3Observatory start(FrontierV3PersistentHost host, ServerLevel level) {
         if (!Boolean.getBoolean("pale_mirror.frontier_v3.economy_analytics")) return null;
         try { return new FrontierV3Observatory(host, level); }
@@ -46,8 +47,13 @@ public final class FrontierV3Observatory implements AutoCloseable {
         name = level.getServer().getWorldData().getLevelName();
         writer = Executors.newSingleThreadScheduledExecutor(task -> { var thread = new Thread(task, "PM-Observatory"); thread.setDaemon(true); return thread; });
         if (ACTIVE.putIfAbsent(world, this) != null) { writer.shutdownNow(); throw new IllegalStateException("analytical observer already owns this runtime"); }
+        flows = new FrontierV3ObservatoryStream(directory, world, name, session, sequence, 4096);
+        snapshots = new FrontierV3ObservatoryStream(directory, world, name, session, sequence, 1);
+        flows.event(row("id", "session:" + session, "kind", "gap", "tick", observedTick, "revision", sequence.get(), "reason", "observer_session_start_no_history_backfill"));
+        flowWriter = Executors.newSingleThreadScheduledExecutor(task -> { var thread = new Thread(task, "PM-Observatory-Flows"); thread.setDaemon(true); return thread; });
         atlas = FrontierV3TerrainAtlas.start(world, level);
         writer.scheduleWithFixedDelay(this::drainSafely, 100, 100, TimeUnit.MILLISECONDS);
+        flowWriter.scheduleWithFixedDelay(this::drainFlowsSafely, 100, 100, TimeUnit.MILLISECONDS);
     }
     void tick(long tick) {
         observedTick = tick;
@@ -95,7 +101,12 @@ public final class FrontierV3Observatory implements AutoCloseable {
     }
     public static void stock(UUID world, ResourceStockChange change, ResourceStockState before, ResourceStockState after) {
         var observer = ACTIVE.get(world);
-        if (observer != null && FrontierV3ObservatoryEvents.relevant(change)) observer.offer(new FrontierV3ObservatoryEvents.Stock(change, before, after.revision(), observer.observedTick));
+        if (observer != null && FrontierV3ObservatoryEvents.relevant(change)) {
+            // Resolve the finite input lot kinds while this preimage exists;
+            // never retain an entire stock graph behind diagnostic I/O.
+            try { FrontierV3ObservatoryEvents.stock(new FrontierV3ObservatoryEvents.Stock(change, before, after.revision(), observer.observedTick)).forEach(observer.flows::event); }
+            catch (RuntimeException invalid) { observer.flows.invalid(); }
+        }
     }
     public static void trade(UUID world, TradeOwnerState before, TradeOwnerState next) {
         var observer = ACTIVE.get(world); if (observer == null) return;
@@ -113,11 +124,18 @@ public final class FrontierV3Observatory implements AutoCloseable {
         next.job().flatMap(TransportJob::purchase).filter(p -> p.agreement().equals(purchase.agreement()) && p.phase() == TransportPurchase.Phase.RETIRING_PAID)
                 .ifPresent(p -> observer.offer(new FrontierV3ObservatoryEvents.Sale(p.agreement(), p.agreement().quantity(), next.revision(), observer.observedTick)));
     }
-    private void offer(Object event) { if (!events.offer(event)) dropped.incrementAndGet(); }
+    private void offer(FrontierV3ObservatoryEvents.Sale event) { flows.event(FrontierV3ObservatoryEvents.sale(event)); }
+    private void drainFlowsSafely() {
+        try { flows.drain(observedTick); lastFlowError = null; }
+        catch (Exception error) {
+            String message = error.toString();
+            if (!message.equals(lastFlowError)) PaleMirrorMod.LOGGER.warn("PMV3_OBSERVATORY flow publication deferred: {}", message);
+            lastFlowError = message;
+        }
+    }
     private void drainSafely() {
         try { drain(); lastError = null; }
         catch (Exception error) {
-            dropped.incrementAndGet();
             String message = error.getClass().getSimpleName() + ":" + error.getMessage();
             if (!message.equals(lastError)) PaleMirrorMod.LOGGER.warn("PMV3_OBSERVATORY unavailable: {}", message);
             lastError = message;
@@ -126,41 +144,25 @@ public final class FrontierV3Observatory implements AutoCloseable {
     private void drain() throws java.io.IOException {
         var cut = pending.getAndSet(null); if (cut != null) lastCut = cut;
         if (lastCut == null) return;
-        Files.createDirectories(directory);
-        try (var paths = Files.list(directory)) {
-            long bytes = 0; int count = 0;
-            for (var path : paths.filter(p -> p.getFileName().toString().endsWith(".json")).limit(129).toList()) {
-                try { bytes += Files.size(path); count++; } catch (NoSuchFileException collected) { /* Collector already committed it. */ }
-            }
-            if (count >= 128 || bytes >= 56L * 1024 * 1024) { if (cut != null) skippedSnapshots.incrementAndGet(); return; }
+        snapshots.drain(observedTick);
+        long skipped = skippedSnapshots.getAndSet(0);
+        if (skipped > 0) flows.event(row("id", "snapshot-gap:" + session + ":" + System.nanoTime(), "kind", "gap", "tick", observedTick,
+                "revision", System.currentTimeMillis(), "reason", "snapshot_skipped", "dropped", skipped));
+        if (cut != null || stopped) {
+            var snapshot = FrontierV3OwnerEconomyProjection.snapshot(lastCut.homes(), host.bootstrap().bounds(), sequence.updateAndGet(before -> Math.max(before + 1, System.currentTimeMillis())), lastCut.tick(), stopped ? "STOPPED" : "REGISTERED");
+            if (!snapshots.offer(snapshot)) skippedSnapshots.incrementAndGet();
+            snapshots.drain(observedTick);
         }
-        var records = new ArrayList<Map<String, Object>>(); Object event;
-        while ((event = events.poll()) != null) {
-            try {
-                if (event instanceof FrontierV3ObservatoryEvents.Stock stock) records.addAll(FrontierV3ObservatoryEvents.stock(stock));
-                else records.add(FrontierV3ObservatoryEvents.sale((FrontierV3ObservatoryEvents.Sale) event));
-            } catch (RuntimeException invalid) { dropped.incrementAndGet(); }
-        }
-        long id = sequence = Math.max(sequence + 1, System.currentTimeMillis());
-        if (first) { records.add(row("id", "session:" + session, "kind", "gap", "tick", lastCut.tick(), "revision", id, "reason", "observer_session_start_no_history_backfill")); first = false; }
-        long missedCuts = skippedSnapshots.getAndSet(0);
-        if (missedCuts > 0) records.add(row("id", "snapshot-gap:" + session + ":" + id, "kind", "gap", "tick", observedTick, "revision", id, "reason", "snapshot_skipped", "dropped", missedCuts));
-        long missing = dropped.getAndSet(0);
-        if (missing > 0) records.add(row("id", "gap:" + session + ":" + id, "kind", "gap", "tick", observedTick, "revision", id, "reason", "observer_overrun", "dropped", missing));
-        if (cut != null || stopped) records.add(FrontierV3OwnerEconomyProjection.snapshot(lastCut.homes(), host.bootstrap().bounds(), id, lastCut.tick(), stopped ? "STOPPED" : "REGISTERED"));
-        if (records.isEmpty()) return;
-        var data = new com.google.gson.Gson().toJson(row("schema", 1, "world", world.toString(), "name", name, "session", session.toString(), "records", records)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        if (data.length > 8 * 1024 * 1024) { dropped.addAndGet(records.size()); return; }
-        var target = directory.resolve("batch-" + session + "-" + id + ".json"); var temporary = directory.resolve(target.getFileName() + ".tmp");
-        Files.write(temporary, data); Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
     }
     @Override public void close() {
         if (!closed.compareAndSet(false, true)) return;
         ACTIVE.remove(world, this);
         if (atlas != null) atlas.close();
         writer.execute(() -> { stopped = true; drainSafely(); }); writer.shutdown();
+        flowWriter.execute(this::drainFlowsSafely); flowWriter.shutdown();
         try {
             if (!writer.awaitTermination(5, TimeUnit.SECONDS)) writer.shutdownNow();
-        } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            if (!flowWriter.awaitTermination(5, TimeUnit.SECONDS)) flowWriter.shutdownNow();
+        } catch (InterruptedException interrupted) { writer.shutdownNow(); flowWriter.shutdownNow(); Thread.currentThread().interrupt(); }
     }
 }

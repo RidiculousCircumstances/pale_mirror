@@ -12,6 +12,21 @@ public final class ProductionPlanningProgress {
     private record Portion(SubjectId account, SubjectId lot) { }
     private ProductionPlanningProgress() { }
 
+    /** A completed/replaced manufacture consumes a release prefix. Its old
+     * witness cannot be re-netted into another next order. Fuel and attendance
+     * revisions of the same untransformed operation do not consume a prefix. */
+    public static boolean manufactureCompleted(Collection<ProductionStationOwnerState> before, Collection<ProductionStationOwnerState> after) {
+        var current = new HashMap<CanonicalOwnerId, ProductionStationOwnerState>();
+        after.forEach(station -> current.put(station.owner(), station));
+        for (var station : before) {
+            var next = current.get(station.owner()); if (next == null) return true;
+            var old = station.machine().operation().orElse(null); var now = next.machine().operation().orElse(null);
+            if (old != null && !old.transformed() && (now == null || !old.id().equals(now.id()) || now.transformed())) return true;
+            if (old == null && now != null && now.transformed()) return true;
+            if (old == null && now == null && station.revision() != next.revision()) return true;
+        }
+        return false;
+    }
     public static Result compare(FungibleResourceLedger before, Collection<LogisticsJob> jobs,
             FungibleResourceLedger after, Collection<LogisticsJob> current) {
         if (!before.lots().equals(after.lots()) || !before.claims().equals(after.claims())) return Result.MATERIAL_CHANGED;

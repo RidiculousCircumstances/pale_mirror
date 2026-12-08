@@ -12,6 +12,15 @@ public final class ProductionChainAllocation {
             Map<String, Long> inputs, Map<String, Long> fuels) {
         public PlannedProcess { inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels); }
     }
+    /** One indivisible operation in the solver's conditional witness. Dates are
+     * relative to its capture; execution must not merge distinct releases. */
+    public record Release(String process, long batches, long startsAt, long releasedAt,
+            Map<String, Long> inputs, Map<String, Long> fuels) {
+        public Release {
+            inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
+            if (batches < 1 || startsAt < 0 || releasedAt < startsAt) throw new IllegalArgumentException("invalid production release");
+        }
+    }
     /** Material is usable only by processes bound to this physical scope. Two
      * recipe alternatives at one workplace share the same finite local stock. */
     public record ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat, long operatingTicks) {
@@ -139,6 +148,7 @@ public final class ProductionChainAllocation {
         return outcome.monetaryCost();
     }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
+    public List<Release> releases() { return outcome.releases(); }
     /** Lower priority numbers are fulfilled first. Equal-priority roots compete in one solve. */
     public record Request(String item, long maximum, long deadline, Set<String> allowed, int priority) {
         public Request {

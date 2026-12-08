@@ -658,6 +658,33 @@ class OwnedProductionDemandTest {
         }
         return new BatchStock(OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), stores);
     }
+    @Test void firstDatedReleaseCapsManufactureWithoutTurningTheHorizonIntoOneAtomicBatch() {
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var process = new SupplyPlanner.Process(recipe.id().value(), FoodCatalog.BREAD, 1, Map.of("minecraft:wheat", 3),
+                0, Map.of(), 0, 0, 10, 20);
+        var totals = Map.of(FoodCatalog.BREAD, 0L, "minecraft:wheat", 60L);
+        var chain = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(List.of(process), totals, Map.of(), Map.of(), Map.of(),
+                Map.of(FoodCatalog.BREAD, 1L, "minecraft:wheat", 1L));
+        var selected = chain.allocateWithDeadlines(List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Request(FoodCatalog.BREAD, 20, 1000, Set.of(process.id()), 0)),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Request(FoodCatalog.BREAD, 2, 30, Set.of(process.id()), 0))).next();
+        var releases = selected.releases();
+        assertEquals(20, releases.stream().mapToLong(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Release::batches).sum());
+        assertTrue(releases.stream().filter(release -> release.releasedAt() <= 30).mapToLong(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Release::batches).sum() >= 2);
+        var oven = station("dated_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var dated = releases.stream().map(release -> new OwnedProductionDemand.WorkplaceRelease(release.batches(), 1000 + release.startsAt(), 1000 + release.releasedAt(), release.inputs(), release.fuels())).toList();
+        var workplace = new OwnedProductionDemand.Workplace(oven.station().id(), recipe.id().value(), 20, Map.of("minecraft:wheat", 60L), Map.of("minecraft:coal", 20L), dated);
+        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), selected.plannedProcesses(), Map.of(FoodCatalog.BREAD, 20L),
+                Map.of(), List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(), List.of(workplace), Set.of());
+        var f = batchStock(Map.of("minecraft:wheat", 60, "minecraft:coal", 40));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var order = StationSupplyPlanning.prepare(RULES, oven, f.stock(), f.stores(), List.of(), List.of(worker), demand, 5000).orElseThrow();
+        assertEquals(workplace.nextOperationBatches(), order.batches(), "an overdue prefix is still the next operation, never skipped");
+        assertTrue(order.batches() <= 3, "twenty future loaves must not delay the first two already covered by the early solve");
+        assertEquals(order.batches() * 3, order.materials().get("minecraft:wheat"));
+        assertEquals(60L, workplace.materials().get("minecraft:wheat"), "the total raw-material programme remains separate");
+        assertEquals(60, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "forecasting grants no physical effect");
+    }
     @Test void splitWarehouseStockCanProvisionAWholeBatchButCannotStartBeforeItsPortReceivesIt() {
         var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -1310,6 +1337,15 @@ class OwnedProductionDemandTest {
         assertTrue(bread.batches() <= original.batches(), "a second station and increased demand cannot multiply the selected recipe budget");
         var workplaces = execution.demand().workplaces().stream().filter(value -> value.recipe().equals(BakeryRecipes.BREAD.value())).toList();
         assertEquals(bread.batches(), workplaces.stream().mapToLong(OwnedProductionDemand.Workplace::batches).sum());
+        var originalWorkplace = proposal.workplaces().stream().filter(value -> value.station().equals(oven.station().id()) && value.recipe().equals(BakeryRecipes.BREAD.value())).findFirst().orElseThrow();
+        assertFalse(originalWorkplace.releases().isEmpty());
+        var projectedWorkplace = workplaces.stream().filter(value -> value.station().equals(oven.station().id())).findFirst().orElseThrow();
+        assertEquals(originalWorkplace.releases(), projectedWorkplace.releases(), "reconciliation cannot discard or rebase the captured release partition");
+        assertTrue(projectedWorkplace.nextOperationBatches() <= originalWorkplace.nextOperationBatches());
+        workplaces.stream().filter(value -> value.station().equals(second.station().id())).forEach(value -> {
+            assertTrue(value.releases().isEmpty(), "an added workplace cannot inherit another station's completion date");
+            assertTrue(value.nextOperationBatches() <= originalWorkplace.nextOperationBatches(), "an undated alternative still respects the recipe partition");
+        });
         assertEquals(bread.fuels().get("minecraft:coal"), workplaces.stream().mapToLong(value -> value.fuels().getOrDefault("minecraft:coal", 0L)).sum());
         var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), after.stock(), after.stores(), List.of(), List.of(worker), household,
                 List.of(oven, second), List.of(), execution, 1);

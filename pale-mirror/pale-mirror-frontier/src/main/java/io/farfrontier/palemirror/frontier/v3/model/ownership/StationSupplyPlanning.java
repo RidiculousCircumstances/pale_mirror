@@ -299,7 +299,7 @@ public final class StationSupplyPlanning {
             var workplace = demand.workplaces().stream().filter(value -> value.station().equals(station.station().id())
                     && value.recipe().equals(recipe.id().value())).findFirst();
             if (request.maintenance().isEmpty() && !demand.workplaces().isEmpty() && workplace.isEmpty()) continue;
-            long selectedBatches = workplace.map(OwnedProductionDemand.Workplace::batches).orElse(request.batches());
+            long selectedBatches = workplace.map(OwnedProductionDemand.Workplace::nextOperationBatches).orElse(request.batches());
             boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
             // Aggregate warehouse readiness is only a hint: this station may
             // already hold all ingredients in its INPUT port. executableBatches

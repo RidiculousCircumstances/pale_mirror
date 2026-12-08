@@ -9,9 +9,9 @@ import java.util.*;
 final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0);
-        Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); }
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost, List<ProductionChainAllocation.Release> releases) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of());
+        Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); releases = List.copyOf(releases); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
     private record Source(String item, LinearArgument quantity, long maximum, LinearArgument date,
@@ -576,7 +576,7 @@ final class CpSatProductionPlanning {
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost()), value.quantities());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases()), value.quantities());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -663,6 +663,7 @@ final class CpSatProductionPlanning {
     }
     private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal) {
         var produced = new TreeMap<String, Long>();
+        var releases = new ArrayList<ProductionChainAllocation.Release>();
         var grouped = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
         var carry = new TreeMap<String, List<ProductionChainAllocation.Carry>>();
         var events = new TreeMap<String, Integer>();
@@ -674,6 +675,10 @@ final class CpSatProductionPlanning {
             if (previous != null) { materials.putAll(previous.inputs()); fuels.putAll(previous.fuels()); }
             p.inputs().forEach((item, count) -> materials.merge(item, Math.multiplyExact(batches, count), Math::addExact));
             work.fuels().forEach((item, value) -> { if (solver.value(value) > 0) fuels.merge(item, solver.value(value), Math::addExact); });
+            var eventInputs = new TreeMap<String, Long>(); var eventFuels = new TreeMap<String, Long>();
+            p.inputs().forEach((item, count) -> eventInputs.put(item, Math.multiplyExact(batches, count)));
+            work.fuels().forEach((item, value) -> { if (solver.value(value) > 0) eventFuels.put(item, solver.value(value)); });
+            releases.add(new ProductionChainAllocation.Release(p.id(), batches, solver.value(work.start()), solver.value(work.end()), eventInputs, eventFuels));
             long output = Math.multiplyExact(batches, p.outputPerBatch());
             produced.merge(p.product(), output, Math::addExact);
             grouped.put(p.id(), new ProductionChainAllocation.PlannedProcess(p.id(), p.product(), batches + (previous == null ? 0 : previous.batches()), materials, fuels));
@@ -683,6 +688,6 @@ final class CpSatProductionPlanning {
         carry.replaceAll((item, values) -> List.copyOf(values));
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
         return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
-                basis.costing().isPresent()?solver.value(costs):0);
+                basis.costing().isPresent()?solver.value(costs):0, releases);
     }
 }

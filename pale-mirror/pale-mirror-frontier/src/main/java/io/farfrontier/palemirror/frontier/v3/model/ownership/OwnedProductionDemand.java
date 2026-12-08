@@ -87,8 +87,31 @@ public final class OwnedProductionDemand {
         }
     }
     /** Derived station-specific witness, consumed while constructing the accepted physical steps. */
-    public record Workplace(SubjectId station, String recipe, long batches, Map<String, Long> materials, Map<String, Long> fuels) {
-        public Workplace { materials = Map.copyOf(materials); fuels = Map.copyOf(fuels); }
+    public record WorkplaceRelease(long batches, long startsAtTick, long releasedAtTick,
+            Map<String, Long> materials, Map<String, Long> fuels) {
+        public WorkplaceRelease {
+            materials = Map.copyOf(materials); fuels = Map.copyOf(fuels);
+            if (batches < 1 || startsAtTick < 0 || releasedAtTick < startsAtTick) throw new IllegalArgumentException("invalid workplace release");
+        }
+    }
+    public record Workplace(SubjectId station, String recipe, long batches, Map<String, Long> materials, Map<String, Long> fuels,
+            List<WorkplaceRelease> releases, long operationBatches) {
+        public Workplace(SubjectId station, String recipe, long batches, Map<String, Long> materials, Map<String, Long> fuels) {
+            this(station, recipe, batches, materials, fuels, List.of());
+        }
+        public Workplace(SubjectId station, String recipe, long batches, Map<String, Long> materials, Map<String, Long> fuels, List<WorkplaceRelease> releases) {
+            this(station, recipe, batches, materials, fuels, releases, releases.stream().min(Comparator.comparingLong(WorkplaceRelease::releasedAtTick)
+                    .thenComparingLong(WorkplaceRelease::startsAtTick)).map(WorkplaceRelease::batches).orElse(batches));
+        }
+        public Workplace {
+            materials = Map.copyOf(materials); fuels = Map.copyOf(fuels); releases = List.copyOf(releases);
+            if (operationBatches < 1) throw new IllegalArgumentException("empty next production operation");
+        }
+        /** The earliest unfinished witnessed operation, including an overdue
+         * one. End time is a release estimate, never permission to wait. */
+        public long nextOperationBatches() {
+            return Math.min(batches, operationBatches);
+        }
     }
     /** Immutable proposal definition, without the captured ledger, actors or world geometry. */
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
@@ -378,8 +401,29 @@ public final class OwnedProductionDemand {
             return new SupplyPlanner.Plan(demands, plan.reserves(), plan.preferredPurchaseSpending(), plan.preferredPurchaseQuantities(),
                     plan.inputRequirements(), plan.economy(), backed);
         }
-        List<Workplace> workplaces(ProductionChainAllocation allocation) {
-            return workplaces(allocation.plannedProcesses());
+        List<Workplace> workplaces(ProductionChainAllocation allocation, long capturedAt) {
+            return workplaces(allocation.plannedProcesses()).stream().map(workplace -> {
+                var releases = allocation.releases().stream().filter(release -> {
+                    var scope = local.get(release.process());
+                    return scope != null && scope.scope().equals(workplace.station().value()) && recipes.get(release.process()).equals(workplace.recipe());
+                }).map(release -> new WorkplaceRelease(release.batches(), Math.addExact(capturedAt, release.startsAt()),
+                        Math.addExact(capturedAt, release.releasedAt()), release.inputs(), release.fuels())).toList();
+                return new Workplace(workplace.station(), workplace.recipe(), workplace.batches(), workplace.materials(), workplace.fuels(), releases);
+            }).toList();
+        }
+        List<Workplace> workplaces(List<ProductionChainAllocation.PlannedProcess> processes, List<Workplace> witness) {
+            // Reconciliation changes nearest stock quantities, not the witness's
+            // capture date or operation boundary. Completion invalidates that
+            // witness at adoption, before another order can be admitted.
+            return workplaces(processes).stream().map(current -> {
+                var old = witness.stream().filter(value -> value.station().equals(current.station()) && value.recipe().equals(current.recipe())).findFirst();
+                long limit = old.map(Workplace::nextOperationBatches).orElseGet(() -> witness.stream()
+                        .filter(value -> value.recipe().equals(current.recipe())).mapToLong(Workplace::nextOperationBatches).min().orElse(1));
+                // A newly available workplace inherits the recipe partition,
+                // never another workplace's conditional completion date.
+                return new Workplace(current.station(), current.recipe(), current.batches(), current.materials(), current.fuels(),
+                        old.map(Workplace::releases).orElseGet(List::of), limit);
+            }).toList();
         }
         List<Workplace> workplaces(List<ProductionChainAllocation.PlannedProcess> processes) {
             var result = new ArrayList<Workplace>();
@@ -722,7 +766,7 @@ public final class OwnedProductionDemand {
         var pending = new TreeSet<>(proposal.pendingAssessments()); pending.add("EXECUTION_REPROJECTED");
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
-                Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), scoped.workplaces(assessment.processes()), pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
+                Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), scoped.workplaces(assessment.processes(), proposal.workplaces()), pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
                         processes, costs, input.window(), input.commitments(), old.transport(), old.exchange()))), continuing);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
@@ -1120,7 +1164,7 @@ public final class OwnedProductionDemand {
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage));
+                independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage));
     }
     private void addStationInputs(Map<String, Long> targets) {
         for (var station : input.stations()) station.supply().ifPresent(order -> {

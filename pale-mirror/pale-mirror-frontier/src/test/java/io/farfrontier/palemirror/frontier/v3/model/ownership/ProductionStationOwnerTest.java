@@ -69,6 +69,21 @@ class ProductionStationOwnerTest {
         assertTrue(idle.machine().operation().isEmpty(), "an older lot cannot retain the already collected operation");
         assertEquals(Map.of(old.outputId(), 1), newestCollected.resources().accounts().get(output.id()).lotQuantities());
     }
+    @Test void completionConsumesTheOldReleaseWitnessButFuelAndAttendanceDoNot() {
+        var f = fixture(); var before = f.station(); var state = before; var stock = f.stock();
+        state = review(f, state, stock, 1, true);
+        assertFalse(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(state)), "fuel/attendance of the same operation is ordinary progress");
+        for (long tick = 2; tick < 1000; tick += 10) {
+            state = review(f, state, stock, tick, true);
+            if (state.pending().isPresent()) stock = stock.apply(state.pending().orElseThrow().cold().orElseThrow());
+            state = review(f, state, stock, tick + 1, true);
+            if (state.machine().operation().orElseThrow().transformed() && state.pending().isEmpty()) break;
+        }
+        assertTrue(state.machine().operation().orElseThrow().transformed());
+        assertTrue(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(state)), "the completed prefix requires a new dated solve even after its bread was eaten");
+        assertTrue(ProductionPlanningProgress.manufactureCompleted(List.of(before), List.of(promisedStation(f, 1))), "collection/replacement cannot hide completion of the captured operation");
+        assertFalse(ProductionPlanningProgress.manufactureCompleted(List.of(state), List.of(state)));
+    }
     @Test void completedAttendanceReleasesAtWorkplaceWithoutAnEmptyReturnJourney() {
         var f = fixture(); var machine = f.station(); var stock = f.stock();
         for (long tick = 0; tick < 1000; tick += 10) {

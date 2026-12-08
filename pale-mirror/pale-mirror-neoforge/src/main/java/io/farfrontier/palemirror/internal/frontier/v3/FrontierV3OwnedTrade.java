@@ -438,7 +438,15 @@ final class FrontierV3OwnedTrade {
             var json = new com.google.gson.Gson();
             result.add("productionRequests", json.toJsonTree(assessment.requests().stream().map(request -> Map.of(
                     "recipe", request.recipe().id().value(), "batches", request.batches(), "inputsReady", request.inputsReady(), "maintenance", request.maintenance().isPresent())).toList()));
-            result.add("productionWorkplaces", json.toJsonTree(assessment.workplaces()));
+            result.add("productionWorkplaces", json.toJsonTree(assessment.workplaces().stream().map(workplace -> {
+                var row = new LinkedHashMap<String, Object>();
+                row.put("station", workplace.station()); row.put("recipe", workplace.recipe()); row.put("batches", workplace.batches());
+                row.put("materials", workplace.materials()); row.put("fuels", workplace.fuels());
+                row.put("nextOperationBatches", workplace.nextOperationBatches()); row.put("releaseCount", workplace.releases().size());
+                workplace.releases().stream().min(Comparator.comparingLong(OwnedProductionDemand.WorkplaceRelease::releasedAtTick)
+                        .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> row.put("firstReleaseWitness", release));
+                return row;
+            }).toList()));
             var resources = bindings.resources().get(home).state();
             resources.ifPresent(stock -> {
                 result.addProperty("resourcePlanSequence", stock.allocations().sequence());
