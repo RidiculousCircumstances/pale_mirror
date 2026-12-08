@@ -13,6 +13,20 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    @Test void aNewDryObservationCannotFallBackToTheOldWetClimate() {
+        var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:wet", 700, 700, true, false));
+        var boot = geometry.bootstrap();
+        var initial = boot.terrain().surveyedTerrain().orElseThrow().data();
+        var region = initial.tiles().keySet().iterator().next();
+        var crop = new BlockPosition(region.x() * 16, 64, region.z() * 16);
+        assertTrue(FieldAgronomy.yield(boot, ResourceSiteKind.WHEAT_FIELD, crop) > 0);
+        var dry = new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain(initial.minY(), initial.maxY(), initial.palette(),
+                List.of(new SurfaceClimate("test:desert", 1600, 0, false, false)), Map.of(region, initial.tiles().get(region)));
+        assertEquals(0, FieldAgronomy.yield(boot, ResourceSiteKind.WHEAT_FIELD, crop, Map.of(region, dry)));
+        assertThrows(IllegalArgumentException.class, () -> FieldAgronomy.growthPeriods(boot, crop, Map.of(region, dry)));
+        assertTrue(FieldAgronomy.yield(boot, ResourceSiteKind.WHEAT_FIELD, crop, Map.of()) > 0);
+    }
+
     @Test void independentFieldCapacityUsesTheActualToolHolderAndNoFutureLandOrEquipment() {
         var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:field-capacity", 700, 700, true, false));
         var boot = geometry.bootstrap(); var home = boot.settlements().getFirst(); var rules = boot.ruleset();

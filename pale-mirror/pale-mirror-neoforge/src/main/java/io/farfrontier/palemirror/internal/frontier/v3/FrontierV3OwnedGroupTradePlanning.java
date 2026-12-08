@@ -123,7 +123,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var life = input.geometry().bootstrap().ruleset().residentLife();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
         var price = home.rationReplacement();
-        return GoodsTransportValuation.estimate(life, food, price, duration, crew).resourceExpense().raw();
+        return GoodsTransportValuation.estimate(life, food, price, input.tick(), duration, crew).resourceExpense().raw();
     }
     record Priced(TradeMarketPricing.Offer offer, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             List<SubjectId> crew, Optional<SubjectId> asset, SubjectId account, SubjectId receiver,
@@ -970,7 +970,13 @@ final class FrontierV3OwnedGroupTradePlanning {
          * is being produced. The quote retains no cargo or resource authority. */
         private boolean canPriceWithoutProvisions(Candidate choice, ProvisioningFacts facts,
                 ExpeditionProvisioning.Plan plan, long outward, long returning) {
-            return !choice.prospective() && plan.refusal() == ExpeditionProvisioning.Refusal.FOOD_STOCK
+            // Independent local food capacity may prepare the first export's
+            // rations too. Requiring ready food before exposing that proposal
+            // prevents the economic owner from ever commissioning its preparation.
+            // Neither this quote nor the capacity checkpoint permits dispatch.
+            return plan.refusal() == ExpeditionProvisioning.Refusal.FOOD_STOCK
+                    && (!choice.prospective() || choice.home().independentFoodSupply().capacity()
+                        .getOrDefault(plan.foodKind(), 0L) >= plan.foodToLoad())
                     && input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw() > 0
                     && forecast(input, choice, facts, outward, returning, plan.foodToLoad()).feasible();
         }
@@ -1028,7 +1034,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (quantity < 1) return refuse("NO_CARGO_CAPACITY");
             boolean collection = choice.home().transport().owner().subject().equals(input.buyer().owner().subject());
             var foodPrice = choice.home().rationReplacement();
-            var expense = GoodsTransportValuation.estimate(life, food, foodPrice, forecast.durationTicks(), roster.size());
+            var expense = GoodsTransportValuation.estimate(life, food, foodPrice, input.tick(), forecast.durationTicks(), roster.size());
             // Both owned itineraries include pickup and delivery in outbound.
             // The crew's return still consumes provisions and labour.
             long deliveryTicks = policy.plannedDuration(outbound, 0);
@@ -1128,6 +1134,15 @@ final class FrontierV3OwnedGroupTradePlanning {
             valued.put("counterfactualRequired", calculated != null);
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
+            var currentQuote = market;
+            var approved = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(currentQuote.reference())
+                    && operation.quantity() >= accepted && operation.requirements().equals(currentQuote.requirements()));
+            valued.put("portfolioGate", accepted == 0 ? "PURCHASE_NOT_SELECTED"
+                    : approved.isEmpty() ? "ORGANIZER_NOT_ACCEPTED"
+                    : forecast.foodToLoad() > 0 && consumption(choice.home()).isEmpty() ? "PROVISIONS_NOT_ALLOCATED" : "ACCEPTED");
+            valued.put("productionPlanSequence", input.manufacturing().economy().production().map(SettlementProductionPlan::sequence).orElse(0L));
+            valued.put("selectedQuantity", selected.quantity());
+            valued.put("selectedSpendingRaw", selected.spending());
             valued.put("offer", market.reference().value());
             if (calculated != null) valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
             valuation = Map.copyOf(valued);

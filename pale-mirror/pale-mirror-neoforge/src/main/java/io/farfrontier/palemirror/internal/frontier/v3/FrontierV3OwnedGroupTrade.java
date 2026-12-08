@@ -156,10 +156,12 @@ final class FrontierV3OwnedGroupTrade {
             // Publish current dispatch facts even while its people/transport
             // are busy. Availability admits a new crew, not a terrain study.
             int minimumFood = people.isEmpty() ? 0 : provisions.get(people.getFirst().authority().owner().subject());
-            // Total titled stock is an upper bound on withdrawable provisions.
-            // Only speculative single-person studies can be filtered here.
+            // Optimistic study filter only: independent capacity already
+            // includes its stock, so use the maximum, never their sum.
+            var independentFood = bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick);
             boolean minimumProspectiveRation = !people.isEmpty() && (minimumFood == 0
-                    || resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()) >= minimumFood);
+                    || Math.max(resources.resources().totalQuantity(handle.owner.subject(), food.itemKind()),
+                        independentFood.capacity().getOrDefault(food.itemKind(), 0L)) >= minimumFood);
             var organizer = bindings.trades().get(dispatcher);
             if (organizer == null || organizer.state().isEmpty()) continue;
             var party = organizer.state().orElseThrow().participant();
@@ -168,7 +170,7 @@ final class FrontierV3OwnedGroupTrade {
             var assessment = bindings.economies().get(dispatcher).currentProductionAssessment();
             var replacement = GoodsTransportValuation.replacement(party, ration, assessment.map(OwnedProductionDemand.Result::valuation));
             homes.add(new FrontierV3OwnedGroupTradePlanning.Home(transport, economy, resources, stock.sources, people, assets,
-                    minimumProspectiveRation, replacement, bindings.economies().get(handle.owner.subject()).independentFoodSupply(tick),
+                    minimumProspectiveRation, replacement, independentFood,
                     assessment.flatMap(OwnedProductionDemand.Result::definition).flatMap(OwnedProductionDemand.Definition::transport)));
         }
         var sellers = state.participant().known().stream().map(peer -> bindings.trades().get(peer.settlementId())).filter(Objects::nonNull)

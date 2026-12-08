@@ -69,15 +69,16 @@ public final class FieldAgronomy {
         if (tile == null || bootstrap.ruleset().fields().agronomySource() != FieldBalance.AgronomySource.SURVEYED_RAINFED)
             return FieldAgronomy.yield(bootstrap, kind, crop);
         var rules = bootstrap.ruleset().fields().rainfed().orElseThrow();
-        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0))).filter(rules::suitable)
-                .map(climate -> rules.yield(kind)).orElseGet(() -> FieldAgronomy.yield(bootstrap, kind, crop));
+        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0)))
+                .map(climate -> rules.suitable(climate) ? rules.yield(kind) : 0)
+                .orElseGet(() -> FieldAgronomy.yield(bootstrap, kind, crop));
     }
     public static int growthPeriods(FrontierBootstrap bootstrap, BlockPosition crop, Map<Region, SurveyedTerrain> surveys) {
         var tile = surveys.get(new Region(crop.x() >> 4, crop.z() >> 4));
         if (tile == null || bootstrap.ruleset().fields().agronomySource() != FieldBalance.AgronomySource.SURVEYED_RAINFED)
             return growthPeriods(bootstrap, crop);
         var rules = bootstrap.ruleset().fields().rainfed().orElseThrow();
-        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0))).filter(rules::suitable)
+        return tile.climateAt(new SurfaceAnchor(crop.offset(0, -1, 0)))
                 .map(rules::growthPeriods).orElseGet(() -> growthPeriods(bootstrap, crop));
     }
     public static int maximumYield(FrontierBootstrap bootstrap) {return maximumYield(bootstrap,ResourceSiteKind.WHEAT_FIELD);}

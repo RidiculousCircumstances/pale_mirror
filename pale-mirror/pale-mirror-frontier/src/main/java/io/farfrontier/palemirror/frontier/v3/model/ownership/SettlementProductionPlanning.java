@@ -133,8 +133,7 @@ public final class SettlementProductionPlanning {
         rules.production().recipes().forEach(recipe -> {
             managed.add(recipe.product().itemKind()); recipe.ingredients().forEach(input -> managed.addAll(input.acceptedItems()));
         });
-        var warehouses = stores.stream().filter(store -> ResourceStorageSelection.permitsWithdrawal(store, economy.owner().subject(),
-                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id)
+        var warehouses = OwnedStockAvailability.supplyCustodies(economy.owner().subject(), stores).stream().map(ResourceCustody.Container::containerId)
                 .collect(java.util.stream.Collectors.toSet());
         var commitments = pickupCommitments(couriers);
         var fuelsToProduce = demand.chain().stream().flatMap(process -> process.fuels().keySet().stream())

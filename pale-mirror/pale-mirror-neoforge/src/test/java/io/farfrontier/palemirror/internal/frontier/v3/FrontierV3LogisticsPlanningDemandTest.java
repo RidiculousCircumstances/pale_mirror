@@ -10,6 +10,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3LogisticsPlanningDemandTest {
+    @Test void supplyOffersIncludeActualFinishedOutputButNeverAnotherStationsInput() {
+        var boot = FrontierBootstrapper.create(new WorldId("test:direct-station-supply"), 140,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"));
+        var geometry = FrontierWorldState.initial(boot);
+        var home = boot.settlements().getFirst();
+        var seed = FrontierV3InitialResources.from(boot, geometry.inventory()).stock().stream()
+                .filter(value -> value.settlement().equals(home.id())).findFirst().orElseThrow();
+        var source = seed.sources().stream().filter(value -> value.container().productionStation().isPresent()).findFirst().orElseThrow();
+        var spec = source.container().productionStation().orElseThrow();
+        var output = spec.custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var input = spec.custody(ActorContainerItemOrder.StationPort.INPUT);
+        var finished = new ResourceLot(new SubjectId("lot:finished"), home.id(), "minecraft:oak_planks", 8, "actual-output", List.of());
+        var privateInput = new ResourceLot(new SubjectId("lot:private-input"), home.id(), "minecraft:oak_planks", 7, "actual-input", List.of());
+        var ledger = seed.resources().issue(finished, new CustodyAccount(ContainerResourceAccounts.id(output), output, Map.of(finished.id(), 8), Map.of()))
+                .issue(privateInput, new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(privateInput.id(), 7), Map.of()));
+        var stock = new ResourceStockGenesis(home.id(), ledger, seed.sources(), seed.mobile(), seed.personal()).initial(boot.worldId());
+        var sources = seed.sources().stream().collect(java.util.stream.Collectors.toMap(value -> value.container().id(), value -> value));
+        var owner = LogisticsOwnerState.fresh(new CanonicalOwnerId(boot.worldId(), CanonicalOwnerId.Kind.LOGISTICS, home.id()), List.of(home.residents().getFirst().id()));
+        var captured = new FrontierV3OwnedLogisticsPlanning.Input(geometry, owner, stock, sources, List.of(), List.of(), List.of());
+        var options = FrontierV3OwnedLogisticsPlanning.supplySources(captured, "minecraft:oak_planks");
+        var direct = options.stream().filter(value -> value.accountId().equals(ContainerResourceAccounts.id(output))).findFirst().orElseThrow();
+        assertEquals(8, direct.quantity());
+        assertEquals(ActorContainerItemOrder.StationPort.OUTPUT, ((ShipmentEndpoint.ProductionPort) direct.endpoint()).port());
+        assertTrue(options.stream().noneMatch(value -> value.accountId().equals(ContainerResourceAccounts.id(input))));
+    }
+
     @org.junit.jupiter.api.Test
     void aNearbyCrumbDoesNotBeatAUsefulLoadButAFullStackCannotJustifyAnyDetour() {
         assertTrue(FrontierV3OwnedLogisticsPlanning.comparePickupEffort(86, 2, 160, 63) > 0,
@@ -86,8 +112,10 @@ class FrontierV3LogisticsPlanningDemandTest {
         assertTrue(delivery.pendingDestination(before.requester(), destination, "minecraft:wheat"));
         assertFalse(delivery.advance(LogisticsJob.Phase.CLEARING).pendingDestination(before.requester(), destination, "minecraft:wheat"));
         assertFalse(delivery.pendingDestination(before.requester(), destination, "minecraft:coal"));
-        assertFalse(original.pendingDestination(before.requester(), new ResourceCustody.Container(DESTINATION), "minecraft:wheat"),
-                "independent OUTPUT collections must not serialize on an ordinary receiving warehouse");
+        var collection = new CargoDeliveryNeed(before.requester(), new SubjectId("delivery:collect-output"),
+                new CargoDeliveryNeed.Collect(new ShipmentEndpoint.Storage(HOME, SOURCE, FROM, Optional.empty(), FROM)), before.payload());
+        assertEquals(6, ((CargoDeliveryNeed.Material) collection.remainingAfter(List.of(original)).orElseThrow().payload()).quantity(),
+                "incoming warehouse cargo does not reduce an independent producer collection");
         var batch = new SubjectId("lot:current-batch");
         var input = (ResourceCustody.Container) destination;
         var step = new SettlementProductionPlan.Step(batch, before.requester(), BakeryRecipes.BREAD, SettlementProductionPlan.Phase.WORK,

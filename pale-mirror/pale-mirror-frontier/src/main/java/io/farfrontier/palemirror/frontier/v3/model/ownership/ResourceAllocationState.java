@@ -36,7 +36,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
         return use.map(value -> remaining.getOrDefault(value, 0L)).orElseGet(() -> unassigned.getOrDefault(kind, 0L));
     }
     public long pickupLimit(ResourceCustody source, String kind, Optional<EconomicResourceUse> use) {
-        return warehouse(source) ? available(kind, use) : Long.MAX_VALUE;
+        return warehouse(source) || output(source) && use.isPresent() ? available(kind, use) : Long.MAX_VALUE;
     }
     public Optional<EconomicResourceUse> purpose(CanonicalOwnerId producer, ResourceCustody destination, String item) {
         if (!(destination instanceof ResourceCustody.Container container)) return Optional.empty();
@@ -116,7 +116,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
                 var order = transfer(retained.request());
                 if (order == null || order.direction() != ActorContainerItemOrder.Direction.TAKE
                         || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
-                        || !warehouse(portion.sourceCustody()) || !stores.contains(((ResourceCustody.Container) portion.sourceCustody()).containerId())
+                        || !(warehouse(portion.sourceCustody()) || output(portion.sourceCustody())) || !stores.contains(((ResourceCustody.Container) portion.sourceCustody()).containerId())
                         || portion.claimId().isPresent()) continue;
                 long units = quantity(portion);
                 subtract(free, portion.itemKind(), units);
@@ -172,7 +172,12 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
                         && !station.spec().id().equals(purpose.producer().subject()))
                 throw new IllegalArgumentException("economic delivery changed its admitted destination");
         }
-        if (order.direction() != ActorContainerItemOrder.Direction.TAKE || !warehouse(portion.sourceCustody()) || portion.claimId().isPresent()) return this;
+        // Collecting OUTPUT into storage only relocates free stock. A direct
+        // supply to another station spends that station's exact allocation,
+        // just as a pickup from the warehouse does.
+        if (order.direction() != ActorContainerItemOrder.Direction.TAKE
+                || !(warehouse(portion.sourceCustody()) || output(portion.sourceCustody()) && access.economicUse().isPresent())
+                || portion.claimId().isPresent()) return this;
         var use = access.economicUse();
         use.ifPresent(value -> {
             if (!value.item().equals(portion.itemKind())) throw new IllegalArgumentException("withdrawal changed its allocated material");
@@ -208,7 +213,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     private static Map<String, Long> stored(FungibleResourceLedger resources, SubjectId owner, Set<SubjectId> stores, Set<String> managed) {
         var result = new TreeMap<String, Long>(); managed.forEach(kind -> result.put(kind, 0L));
         for (var account : resources.accounts().values()) if (account.custody() instanceof ResourceCustody.Container container
-                && warehouse(container) && stores.contains(container.containerId())) {
+                && (warehouse(container) || output(container)) && stores.contains(container.containerId())) {
             var kinds = account.lotQuantities().keySet().stream().map(id -> resources.lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
             for (var kind : kinds) if (managed.contains(kind))
                 result.merge(kind, (long) resources.unclaimedQuantity(account.id(), owner, kind), Math::addExact);
@@ -221,6 +226,9 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     }
     private static boolean warehouse(ResourceCustody custody) {
         return custody instanceof ResourceCustody.Container container && container.section().equals(ContainerSectionId.STOCK);
+    }
+    private static boolean output(ResourceCustody custody) {
+        return custody instanceof ResourceCustody.Container container && container.section().equals(ContainerSectionId.OUTPUT);
     }
     private static long quantity(ActorContainerItemOrder.Portion.Fungible portion) { return portion.lotQuantities().values().stream().mapToLong(Integer::longValue).sum(); }
     private static void subtract(Map<String, Long> quantities, String kind, long count) { quantities.computeIfPresent(kind, (ignored, value) -> Math.max(0, value - count)); }

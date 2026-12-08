@@ -172,7 +172,7 @@ public final class TradeQuotePlanning {
             if (supply.isEmpty()) continue;
             var source = FrontierWorldStateSupport.settlement(bootstrap, seller.owner().subject()).anchor();
             var trip = ProcurementTravelForecast.provisional(rules, source, origin, TransportOrganization.Itinerary.DESTINATION_COLLECTION);
-            long provisions = GoodsTransportValuation.estimate(life, food, foodPrice, trip.journeyTicks(), 1).resourceExpense().raw();
+            long provisions = GoodsTransportValuation.estimate(life, food, foodPrice, tick, trip.journeyTicks(), 1).resourceExpense().raw();
             for (var offer : supply) {
                 var demand = needs.require(offer.itemKind());
                 long uncovered = Math.addExact(demand.production(), Math.max(demand.purchase(), demand.recoveryProduction()));

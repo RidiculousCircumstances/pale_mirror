@@ -99,6 +99,38 @@ class EconomicResourceAllocationTest {
         assertEquals(4, moved.allocations().available(LOG, Optional.of(purpose())));
         assertEquals(moved, moved.apply(event));
     }
+    @Test void finishedOutputCanSupplyAnotherStationWithoutAStockDetourAndSpendsItsAllocationOnce() {
+        var seed = initial(false);
+        var output = new ResourceCustody.Container(STORE, ContainerSectionId.OUTPUT);
+        var upstream = new ProductionStationSpec(new SubjectId("station:upstream"), new SubjectId("facility:upstream"), STORE,
+                ProductionEquipment.BENCH, ProductionStationSpec.Capability.WOODWORKING, new ProductionStationSpec.WorkplaceId("work"),
+                FLOOR, FLOOR.offset(0, 0, 1), FacilityFacing.NORTH, List.of(0), 1, OptionalInt.empty(), OptionalInt.of(2));
+        var ledger = new FungibleResourceLedger(seed.resources().lots(), Map.of(),
+                Map.of(ACCOUNT, new CustodyAccount(ACCOUNT, output, Map.of(LOGS, 8), Map.of())), Map.of());
+        var record = new ContainerRecord(STORE, HOME, 3, ContainerPurpose.PRODUCTION_STATION, Optional.of(upstream));
+        var raw = ResourceStockState.fresh(STOCK, ledger, seed.controllers(), seed.sources());
+        assertEquals(Map.of(LOG, 8), OwnedStockAvailability.stored(raw, List.of(record)), "finished units are current finite supply");
+        var allocated = admit(raw, decision(1, List.of(mill())));
+        assertTrue(allocated.allocations().shortfalls().isEmpty());
+        var selected = allocated.apply(borrow(Optional.of(purpose())));
+        var instruction = new ActorContainerItemOrder(new SubjectId("work:courier"), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ACCOUNT, output, CARRIED, new ResourceCustody.Actor(ACTOR),
+                        Optional.empty(), LOG, Map.of(LOGS, 4)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(upstream, ActorContainerItemOrder.StationPort.OUTPUT),
+                FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var transfer = new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 1),
+                selected.access().get(COURIER), actor(), instruction, selected.sources().containers().get(STORE));
+        var moved = recovered(selected.apply(transfer));
+        assertEquals(4, moved.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
+        assertEquals(4, moved.allocations().available(LOG, Optional.of(purpose())));
+        assertEquals(moved, moved.apply(transfer));
+        assertEquals(Map.of(LOG, 4), OwnedStockAvailability.stored(moved, List.of(record)), "cargo is not a second copy of available output");
+        var privateInput = new FungibleResourceLedger(ledger.lots(), Map.of(), Map.of(ACCOUNT,
+                new CustodyAccount(ACCOUNT, upstream.custody(ActorContainerItemOrder.StationPort.INPUT), Map.of(LOGS, 8), Map.of())), Map.of());
+        var privateStock = ResourceStockState.fresh(STOCK, privateInput, seed.controllers(), seed.sources());
+        assertTrue(OwnedStockAvailability.stored(privateStock, List.of(record)).isEmpty(), "station inputs are not free supply");
+    }
+
     @Test void cancellingUnstartedDecisionReleasesOnlyPermissionsNotInventories() {
         var allocated = admit(initial(false), decision(1, List.of(mill())));
         var cancelled = admit(allocated, decision(2, List.of()));

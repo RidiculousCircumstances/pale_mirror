@@ -11,6 +11,14 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeo
 
 /** Agriculture's suitability predicate over shared geometry and reachable-area discovery. No mutation or forced chunks. */
 public final class FieldDevelopmentLand {
+    /** Probe counts, not distinct land area; cached advice retains the same
+     * search evidence. A bounded empty search is never proof of barren land. */
+    public record SearchObservation(int radius, int availableParcels, int sampled, int walkExamined,
+            boolean walkLimitReached, boolean surveyLimitReached, Map<String, Long> checks,
+            List<SurfaceAnchor> suitableExamples) {
+        public SearchObservation { checks = Map.copyOf(checks); suitableExamples = List.copyOf(suitableExamples); }
+        static SearchObservation absent() { return new SearchObservation(0, 0, 0, 0, false, false, Map.of(), List.of()); }
+    }
     /** Current land owners supply their own declarations and shared rights.
      * Geometry is read only; its historical economic projection is not consulted. */
     public record Input(FrontierWorldState geometry, ResourceSiteState resourceSites,
@@ -80,7 +88,7 @@ public final class FieldDevelopmentLand {
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
-            KnownBlockReadWitness<NavigationBlockState> blocks, List<FieldDevelopmentCell> cells) { }
+            KnownBlockReadWitness<NavigationBlockState> blocks, List<FieldDevelopmentCell> cells, SearchObservation observation) { }
     private static final int MAX_ENTRIES = SimulationCapacity.MAX_SETTLEMENTS * 2, MAX_QUERY_READS = 16_384, MAX_RETAINED_READS = 131_072;
     private static final Map<Query, Facts> LAND = new LinkedHashMap<>(16, .75f, true);
     private static int retainedReads;
@@ -117,6 +125,7 @@ public final class FieldDevelopmentLand {
         public ResourceSiteKind crop() { return crop; }
         public List<FieldDevelopmentCell> cells() { return cells; }
         public int originStartCount() { return origin.map(value -> value.starts().size()).orElse(0); }
+        public SearchObservation searchObservation() { return evidence.map(Facts::observation).orElseGet(SearchObservation::absent); }
         String emptyReason() {
             if (limit == 0) return "NO_LAND_EXPANSION_DEMAND";
             if (origin.isEmpty()) return "NO_REACHABLE_FARM_APPROACH";
@@ -259,7 +268,7 @@ public final class FieldDevelopmentLand {
                 var complete = regionalBlocks.or(reads::completed);
                 if (complete.isPresent()) {
                     var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, search, currentRegional.isPresent() ? null : geometry.version(),
-                            currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
+                            currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells, discovery.observation());
                     evidence=Optional.of(facts);
                     synchronized (LAND) {
                         var old = LAND.put(query, facts);
@@ -315,6 +324,14 @@ public final class FieldDevelopmentLand {
         private final NavigableSet<SurfaceAnchor> observedCandidates;
         private ReachableSurfaceArea.Search flood;
         private List<FieldDevelopmentCell> completed;
+        private final Map<String, Long> checks = new TreeMap<>();
+        private final LinkedHashSet<SurfaceAnchor> suitableExamples = new LinkedHashSet<>();
+        private int walkExamined;
+        private boolean walkLimitReached;
+        private SearchObservation observation() {
+            return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
+                    samples >= SAMPLE_LIMIT, checks, List.copyOf(suitableExamples));
+        }
         private Discovery(Input state,ResourceSiteKind crop,Origin source,SearchArea search,int limit,
                 KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry) {
             this.state=state;this.crop=crop;starts=source.starts();this.search=search;this.limit=limit;
@@ -333,6 +350,8 @@ public final class FieldDevelopmentLand {
                     var result=flood.advance(workBudget);
                     if(result.isEmpty())return Optional.empty();
                     var finished = result.orElseThrow();
+                    walkExamined += finished.examined();
+                    walkLimitReached |= finished.exhausted();
                     if (search.extended() && finished.exhausted() && finished.selected().isEmpty() && pendingParcels == null) {
                         beginParcelSurvey();
                         return Optional.empty();
@@ -427,7 +446,25 @@ public final class FieldDevelopmentLand {
                     }, guide);
         }
         private Optional<FieldDevelopmentCell> candidateInParcel(SurfaceAnchor surface) {
-            return search.permits(surface.support().offset(0, 1, 0)) ? candidate(state, crop, knowledge, surface) : Optional.empty();
+            if (!search.permits(surface.support().offset(0, 1, 0))) {
+                checks.merge("OUTSIDE_AVAILABLE_PARCEL", 1L, Long::sum);
+                return Optional.empty();
+            }
+            if (state.yield(crop, surface.support().offset(0, 1, 0)) <= 0) {
+                checks.merge("CLIMATE_UNSUITABLE_OR_UNKNOWN", 1L, Long::sum);
+                return Optional.empty();
+            }
+            var soil = knowledge.at(surface.support());
+            var space = knowledge.at(surface.support().offset(0, 1, 0));
+            String reason = soil.isEmpty() || space.isEmpty() ? "GROUND_UNKNOWN"
+                    : soil.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC
+                        || space.orElseThrow().permission() != KnownBlockGeometry.Sample.Permission.PUBLIC ? "PROTECTED"
+                    : ResourceFieldCycle.Soil.fromBlock(soil.orElseThrow().block().kind()) == null ? "SOIL_UNSUITABLE"
+                    : !space.orElseThrow().block().kind().equals("minecraft:air") ? "CROP_SPACE_OCCUPIED" : "SUITABLE";
+            checks.merge(reason, 1L, Long::sum);
+            if (!reason.equals("SUITABLE")) return Optional.empty();
+            if (suitableExamples.size() < 16) suitableExamples.add(surface);
+            return Optional.of(new FieldDevelopmentCell(surface, soil.orElseThrow(), space.orElseThrow()));
         }
     }
     private static Optional<FieldDevelopmentCell> candidate(Input state,ResourceSiteKind cropKind,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {

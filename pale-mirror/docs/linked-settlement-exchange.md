@@ -13,6 +13,22 @@ retain separate dates. Household coverage is compared at existing economic
 checkpoints and before the conditional import arrives. Hypothetical trials do
 not publish food-capacity checkpoints to independent owners.
 
+Transport opportunity cost uses the scheduled WORK overlap at the planned
+departure. Food, delivery time and crew occupancy retain the complete journey,
+including FREE windows. No additional wage or cash debit is created.
+
+A prospective export may expose provision preparation before ready food exists
+when an independent local food forecast supports it. The shared economic choice
+must still commission the cargo and rations; a quote cannot dispatch a hungry
+crew or use its own conditional import as independent provision capacity.
+
+Own finished station OUTPUT participates in the same finite supply budget as
+warehouse stock. A downstream station may receive it directly through the
+ordinary courier and custody owners. Machine INPUT/FUEL are excluded. Collecting
+OUTPUT into storage remains an alternative relocation; direct station supply
+spends the destination's allocation once. Moving that output does not create
+another copy of its forecast coverage.
+
 The accepted current plan contains only the first physical step. Future proceeds
 are not money and the second cargo is not an arrival or stock reservation. A
 bounded inquiry ceiling can discover prices before a city has cash; it is the

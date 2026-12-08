@@ -60,11 +60,16 @@ final class FrontierV3OwnedLogisticsPlanning {
     record PreparationEvent(String phase, String reason, java.util.function.Supplier<Map<String, Object>> facts) { }
     private record Completion(Object future, long atNanos) { }
     private static final java.util.concurrent.atomic.AtomicLong LIFETIMES = new java.util.concurrent.atomic.AtomicLong();
-    private record PickupEffort(int quantity, long distance) { }
     static int comparePickupEffort(long leftDistance, int leftQuantity, long rightDistance, int rightQuantity) {
         if (leftDistance < 0 || rightDistance < 0 || leftQuantity < 1 || rightQuantity < 1 || leftQuantity > 64 || rightQuantity > 64)
             throw new IllegalArgumentException("invalid bounded pickup offer");
         return Long.compare(Math.multiplyExact(Math.max(1L, leftDistance), rightQuantity), Math.multiplyExact(Math.max(1L, rightDistance), leftQuantity));
+    }
+    /** The consumer can collect finite finished output directly. A separate
+     * producer collection into storage is an alternative, not a prerequisite. */
+    static List<ResourceStorageSelection.Source> supplySources(Input input, String item) {
+        return OwnedStockAvailability.withdrawable(input.geometry().bootstrap(), input.owner().owner().subject(),
+                input.stock().resources(), input.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), item, true);
     }
     private record Endpoint(ShipmentEndpoint value, List<SurfaceAnchor> contacts,
                             List<PedestrianContactComponents.Component> groups) {
@@ -186,25 +191,26 @@ final class FrontierV3OwnedLogisticsPlanning {
                 case CargoDeliveryNeed.Drain drain -> drain.pickup().station().support();
                 case CargoDeliveryNeed.Relocate relocate -> relocate.pickup().station().support();
             };
-            var effort = new HashMap<SubjectId, PickupEffort>();
-            if (source && need.payload() instanceof CargoDeliveryNeed.Material material) for (var value : input.sources().values()) {
-                if (!ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)) continue;
-                int available = FungibleResourceCustodySupport.accountsAt(input.stock().resources(), value.container().storage().orElseThrow().endpoint().custody()).stream()
-                        .mapToInt(account -> pickupQuantity(account, kind)).max().orElse(0);
-                if (available > 0) effort.put(value.container().id(), new PickupEffort(Math.min(material.quantity(), available),
-                        origin.manhattanDistance(value.container().storage().orElseThrow().endpoint().station().support())));
+            if (source && need.payload() instanceof CargoDeliveryNeed.Material material) {
+                var quantities = new HashMap<ShipmentEndpoint, Integer>();
+                for (var supply : supplySources(input, kind)) {
+                    var account = input.stock().resources().accounts().get(supply.accountId());
+                    int quantity = pickupQuantity(account, kind);
+                    if (quantity > 0) quantities.merge(supply.endpoint(), Math.min(material.quantity(), quantity), Math::max);
+                }
+                return quantities.keySet().stream().sorted((left, right) -> {
+                    int order = comparePickupEffort(origin.manhattanDistance(left.station().support()), quantities.get(left),
+                            origin.manhattanDistance(right.station().support()), quantities.get(right));
+                    return order != 0 ? order : left.containerId().compareTo(right.containerId());
+                }).toList();
             }
             return input.sources().values().stream().filter(value -> source ? ResourceStorageSelection.permitsWithdrawal(value.container(), input.owner().owner().subject(), roles)
                         : ResourceStorageSelection.permits(value.container(), input.owner().owner().subject(), kind, roles))
                     .filter(value -> !draining || LocalBufferDeliveries.isWarehouse(value.container(), buffers))
                     .filter(value -> !(need.payload() instanceof CargoDeliveryNeed.Material) || (source
-                            ? effort.containsKey(value.container().id())
+                            ? true
                             : receivingRoom(value.container().storage().orElseThrow().endpoint(), kind) > 0))
                     .sorted((left, right) -> {
-                        if (source && need.payload() instanceof CargoDeliveryNeed.Material) {
-                            var a = effort.get(left.container().id()); var b = effort.get(right.container().id());
-                            int compared = comparePickupEffort(a.distance(), a.quantity(), b.distance(), b.quantity()); if (compared != 0) return compared;
-                        }
                         int compared = Long.compare(left.surface().position().manhattanDistance(origin), right.surface().position().manhattanDistance(origin));
                         return compared != 0 ? compared : left.container().id().compareTo(right.container().id());
                     }).map(value -> value.container().storage().orElseThrow().endpoint()).toList();

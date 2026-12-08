@@ -19,12 +19,18 @@ public final class GoodsTransportValuation {
     public static DeliveryCost estimate(FrontierWorldState state, GoodsParticipant organizer, long duration, int workers, long now) {
         var life = state.bootstrap().ruleset().residentLife();
         var food = life.foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
-        return estimate(life, food, GoodsResourceValuation.replacement(state, organizer, food.itemKind(), now), duration, workers);
+        return estimate(life, food, GoodsResourceValuation.replacement(state, organizer, food.itemKind(), now), now, duration, workers);
     }
-    public static DeliveryCost estimate(FrontierRuleset.ResidentLife life, FoodCatalog.Food food, FixedScalar replacement, long duration, int workers) {
-        if (duration < 0 || workers < 1 || replacement.raw() < 0) throw new IllegalArgumentException("invalid transport valuation inputs");
+    public static DeliveryCost estimate(FrontierRuleset.ResidentLife life, FoodCatalog.Food food, FixedScalar replacement, long departureTick, long duration, int workers) {
+        if (departureTick < 0 || duration < 0 || workers < 1 || replacement.raw() < 0) throw new IllegalArgumentException("invalid transport valuation inputs");
         int items = ExpeditionProvisioning.requiredFoodItems(duration, life.mealTargetUnits(), life.metabolismDefaultPermille(), food, life);
-        return new DeliveryCost(replacement.multiply(Math.multiplyExact(items, workers)), Math.multiplyExact(duration, workers));
+        return new DeliveryCost(replacement.multiply(Math.multiplyExact(items, workers)), workerTicks(life, departureTick, duration, workers));
+    }
+    /** Lost production uses the same WORK calendar as crew absence budgets.
+     * Full journey time still determines provisions and transport occupancy. */
+    public static long workerTicks(FrontierRuleset.ResidentLife life, long departureTick, long duration, int workers) {
+        if (workers < 1) throw new IllegalArgumentException("empty transport crew");
+        return Math.multiplyExact(SettlementDailySchedule.from(life).workTicksBetween(departureTick, duration), workers);
     }
     /** Optimistic duration of a collection that must visit pickup and return to
      * origin. Receiver choice, obstacles and vertical travel can only add work.
@@ -55,6 +61,6 @@ public final class GoodsTransportValuation {
         var carriedCost = GoodsResourceValuation.replacement(state, organizer, load.foodKind(), now)
                 .multiply(Math.max(0, items - planned.map(p -> p.quantity()).orElse(0)));
         return new DeliveryCost(carriedCost.plus(planned.map(p -> p.amount()).orElse(FixedScalar.ZERO)),
-                Math.multiplyExact(load.forecastDurationTicks(), load.foodTargets().size()));
+                workerTicks(life, load.calculatedAtTick(), load.forecastDurationTicks(), load.foodTargets().size()));
     }
 }

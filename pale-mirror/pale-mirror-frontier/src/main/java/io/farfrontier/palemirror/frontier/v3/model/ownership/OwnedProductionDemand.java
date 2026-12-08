@@ -505,14 +505,13 @@ public final class OwnedProductionDemand {
                 input.stations(), input.stock(), input.workers(), input.tick());
         coverage.projected().forEach(unit -> equipment.put(unit.id(), unit));
         actualEquipment = coverage.physical();
-        var stored = input.stores().stream().filter(value -> ResourceStorageSelection.permitsWithdrawal(value, input.home(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                .map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+        var stored = OwnedStockAvailability.supplyCustodies(input.home(), input.stores());
         var livingActors = input.workers().stream().map(ResidentProfile::id).collect(java.util.stream.Collectors.toSet());
         for (var account : input.stock().resources().accounts().values()) {
             if (timed.accounts().contains(account.id()) || input.commitments().earmarkedAccounts().contains(account.id())) continue;
             if (account.custody() instanceof ResourceCustody.Actor carrier && !livingActors.contains(carrier.actorId())) continue;
             if (!(account.custody() instanceof ResourceCustody.Actor) && !(account.custody() instanceof ResourceCustody.Container container
-                    && container.section().equals(ContainerSectionId.OUTPUT) && !stored.contains(container.containerId()))) continue;
+                    && container.section().equals(ContainerSectionId.OUTPUT) && !stored.contains(container))) continue;
             var kinds = account.lotQuantities().keySet().stream().map(id -> input.stock().resources().lots().get(id).itemKind()).collect(java.util.stream.Collectors.toSet());
             for (var kind : kinds) incoming.merge(kind, (long) input.stock().resources().unclaimedQuantity(account.id(), input.home(), kind), Math::addExact);
         }

@@ -12,7 +12,8 @@ public final class CultivationLandPlanning {
     /** Last computed advice only; neither an admission nor a second land authority. */
     public record Observation(ResourceSiteKind crop, long missingOutput, int workers, int stores, int newCellLimit,
             int originStarts, int surveyedCells, int candidateCells, long minimumHarvestTicks, long horizonTicks,
-            int sowCells, CultivationAreaPlanner.Reason selection, String outcome, Rate consumption, Rate requiredRenewal, Rate selectedRenewal) { }
+            int sowCells, CultivationAreaPlanner.Reason selection, String outcome, Rate consumption, Rate requiredRenewal, Rate selectedRenewal,
+            FieldDevelopmentLand.SearchObservation search) { }
     public record Result(ResourceSiteState fields, Optional<LandUseOwnerState.Admit> request, Observation observation) { }
     private final FieldDevelopmentLand.Input input;
     private final CultivationOwnerState owner;
@@ -109,7 +110,8 @@ public final class CultivationLandPlanning {
         return new Observation(crop, missing, workerCount, storeCount, newCellLimit, survey.originStartCount(),
                 survey.cells().size(), candidates.size(), candidates.stream().mapToLong(CultivationAreaPlanner.Cell::harvestAfterTicks).min().orElse(-1),
                 horizon, decision.sow().size(), decision.reason(), outcome, consumption, requiredRenewal,
-                candidates.stream().filter(cell -> decision.sow().contains(cell.position())).map(CultivationAreaPlanner.Cell::renewal).reduce(Rate.ZERO, Rate::plus));
+                candidates.stream().filter(cell -> decision.sow().contains(cell.position())).map(CultivationAreaPlanner.Cell::renewal).reduce(Rate.ZERO, Rate::plus),
+                survey.searchObservation());
     }
 
 }

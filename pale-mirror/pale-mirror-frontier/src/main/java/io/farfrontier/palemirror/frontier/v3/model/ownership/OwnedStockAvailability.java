@@ -63,6 +63,20 @@ public final class OwnedStockAvailability {
     public static Map<String, Integer> singlePickup(ResourceStockState stock, Collection<ContainerRecord> containers) {
         return projection(stock, containers, true);
     }
+    /** Finite free sources shared by economic budgeting and physical supply.
+     * INPUT/FUEL remain committed to their station; only finished OUTPUT is
+     * interchangeable with warehouse stock. This grants no withdrawal. */
+    public static Set<ResourceCustody.Container> supplyCustodies(SubjectId home, Collection<ContainerRecord> containers) {
+        var result = new HashSet<ResourceCustody.Container>();
+        for (var container : containers) {
+            if (ResourceStorageSelection.permitsWithdrawal(container, home,
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                result.add((ResourceCustody.Container) container.storage().orElseThrow().endpoint().custody());
+            if (container.ownerId().equals(home)) container.productionStation()
+                    .map(station -> station.custody(ActorContainerItemOrder.StationPort.OUTPUT)).ifPresent(result::add);
+        }
+        return Set.copyOf(result);
+    }
     private static Map<String, Integer> projection(ResourceStockState stock, Collection<ContainerRecord> containers, boolean pickup) {
         if (!ProductionPlanningContinuation.active()) return project(stock, containers, pickup);
         var captured = List.copyOf(containers);
@@ -70,10 +84,9 @@ public final class OwnedStockAvailability {
     }
     private static Map<String, Integer> project(ResourceStockState stock, Collection<ContainerRecord> containers, boolean pickup) {
         var home = stock.owner().subject();
-        var stores = containers.stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, home,
-                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+        var stores = supplyCustodies(home, containers);
         var result = new TreeMap<String, Integer>();
-        for (var account : stock.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && stores.contains(container.containerId())) {
+        for (var account : stock.resources().accounts().values()) if (stores.contains(account.custody())) {
             var kinds = new TreeSet<String>();
             account.lotQuantities().keySet().forEach(id -> kinds.add(stock.resources().lots().get(id).itemKind()));
             for (var kind : kinds) {

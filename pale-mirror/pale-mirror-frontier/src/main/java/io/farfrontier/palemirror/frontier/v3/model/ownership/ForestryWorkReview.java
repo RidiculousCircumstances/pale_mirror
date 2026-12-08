@@ -194,12 +194,14 @@ public final class ForestryWorkReview {
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
                 return change(input, job.transition(ForestryJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
             }
-            if (job.stock().isEmpty() && job.work().filter(ForestryWorkReview::unworked).isPresent()) return drain(input, job);
             if (job.work().isPresent() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())) {
                 var work = job.work().orElseThrow();
                 var source = state.sources().get(work.felling().tree().id());
                 if (source != null && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
-                        && !tool.retired() && rules.tools().serviceable(tool.item(), rules.forestry().tool()))
+                        && !tool.retired() && rules.tools().serviceable(tool.item(), rules.forestry().tool())
+                        && !(unworked(work) && (tool.nativePending()
+                            || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
+                            || StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject()))))
                     return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
             }
             if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
@@ -222,7 +224,9 @@ public final class ForestryWorkReview {
                 || tool.retired() || !rules.tools().serviceable(tool.item(), rules.forestry().tool())) return drain(input, job);
         if (!work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())) return drain(input, job);
         if (!input.ordinaryWork()) {
-            if (job.phase() == ForestryJob.Phase.TO_TREE && job.stock().isEmpty() && unworked(work)) return drain(input, job);
+            // DRAIN has no movement goal. Keep the admitted source and axe so
+            // the next work window resumes this visit instead of paying the
+            // whole pickup/approach again. Meals retain the same continuation.
             var paused = work.labour(work.progress().pause(tick));
             return change(input, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.of(paused),
                     job.stock().flatMap(ForestryWorkReview::release), Optional.empty(), Optional.empty(), tick));
@@ -285,7 +289,7 @@ public final class ForestryWorkReview {
         boolean pickedUp = direction == ActorContainerItemOrder.Direction.TAKE && applied;
         var retained = pickedUp ? job.work().filter(work -> {
             var source = state.sources().get(work.felling().tree().id());
-            return source != null && !input.tool().retired() && input.ordinaryWork()
+            return source != null && !input.tool().retired()
                     && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
                     && work.felling().batch().execution().equals(job.admission().successor())
                     && !work.progress().running() && work.completed().isEmpty() && work.execution().isEmpty()
@@ -295,7 +299,7 @@ public final class ForestryWorkReview {
                         >= work.felling().batch().effects().size() - work.applied();
         }) : job.work();
         var next = direction == ActorContainerItemOrder.Direction.TAKE
-                ? applied ? retained.isPresent() ? ForestryJob.Phase.TO_TREE : ForestryJob.Phase.DRAIN : ForestryJob.Phase.TO_TOOL
+                ? applied ? retained.isPresent() && input.ordinaryWork() ? ForestryJob.Phase.TO_TREE : ForestryJob.Phase.DRAIN : ForestryJob.Phase.TO_TOOL
                 : applied ? ForestryJob.Phase.RETURN_TOOL : ForestryJob.Phase.TO_RETURN_TOOL;
         // Pickup completes the first leg of the admitted work. Losing that
         // intent here forces another whole-forest search before any useful work.

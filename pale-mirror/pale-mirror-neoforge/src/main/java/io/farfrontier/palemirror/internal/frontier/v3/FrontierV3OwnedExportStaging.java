@@ -98,7 +98,7 @@ final class FrontierV3OwnedExportStaging {
         var commodity = rules.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
                 .filter(value -> value.itemKind().equals(food.itemKind())).findFirst().orElseThrow();
         var replacement = GoodsTransportValuation.replacement(input.seller().participant(), commodity, input.valuation());
-        var expense = GoodsTransportValuation.estimate(life, food, replacement, ticks, 1);
+        var expense = GoodsTransportValuation.estimate(life, food, replacement, input.tick(), ticks, 1);
         long cost = Math.addExact(expense.resourceExpense().raw(), Math.multiplyExact(expense.workerTicks(),
                 rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick()));
         return Math.multiplyExact(opportunity.marginPerItem(), quantity) > cost;
