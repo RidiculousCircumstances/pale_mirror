@@ -159,44 +159,45 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         /** Current finite capacity, separate from the original quote ceiling.
          * A smaller unused remainder must not revoke a still-feasible selected lot. */
-        int availableQuantity(Input input, long tick) {
-            if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return 0;
+        int availableQuantity(Input input, long tick) { return capacity(input, tick).quantity(); }
+        FrontierV3OwnedManufacturing.Market.QuoteCapacity capacity(Input input, long tick) {
+            if (offer.expires() <= tick || input.buyer().sequence() != buyerSequence || !input.buyer().owner().subject().equals(offer.buyer())) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("QUOTE_EXPIRED_OR_BUYER_CHANGED");
             int quantity = Math.min(offer.quantity(), input.buyer().intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.BUY
                     && intent.itemKind().equals(offer.item()) && (!prospective || intent.limit().equals(bid.limit())))
                     .mapToInt(GoodsParticipantPolicy.Intent::quantity).max().orElse(0));
-            if (quantity < 1) return 0;
+            if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("BUY_VOLUME_WITHDRAWN");
             var seller = input.sellers().stream().filter(value -> value.trade().owner().subject().equals(offer.seller()) && value.trade().quoteExpires() > tick).findFirst().orElse(null);
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer()) && value.transport().job().isEmpty()).findFirst().orElse(null);
             if (seller == null || home == null || !rationQuote.map(value->value.current(tick)).orElseGet(()->home.rationReplacement().equals(rationReplacement)) || !input.stores().containsKey(receiver)
-                    || !input.buyer().permitsPurchaseFrom(seller.trade(), offer.item())) return 0;
+                    || !input.buyer().permitsPurchaseFrom(seller.trade(), offer.item())) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("ORGANIZER_OR_RATION_PRICE_UNAVAILABLE");
             if (prospective) {
                 var source = seller.sources().get(pickup);
                 if (seller.sourceCapacity().getOrDefault(offer.item(), 0) < 1 || source == null
                         || !GoodsParticipantPricing.ask(seller.trade().participant(), commodity(input, offer.item())).equals(offer.goods())
                         || !ResourceStorageSelection.permits(source.container(), offer.seller(), offer.item(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
-                    return 0;
+                    return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROSPECTIVE_SOURCE_CHANGED");
                 quantity = Math.min(quantity, seller.sourceCapacity().getOrDefault(offer.item(), 0));
             } else quantity = Math.min(quantity, seller.trade().intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
                     && intent.itemKind().equals(offer.item()) && intent.limit().equals(offer.goods()))
                     .mapToInt(GoodsParticipantPolicy.Intent::quantity).max().orElse(0));
-            if (quantity < 1) return 0;
+            if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("SELL_PRICE_OR_VOLUME_CHANGED");
             boolean deferred = offer.departure() == ProcurementSelection.Departure.DEFERRED;
             var people = home.people().stream().map(value -> value.authority().owner().subject()).collect(java.util.stream.Collectors.toSet());
             if ((deferred ? home.people().size() < crew.size() : crew.stream().anyMatch(person -> !people.contains(person)))
                     || asset.filter(id -> !home.transport().assets().containsKey(id)
-                        || home.transport().assets().get(id).missionId().isPresent() || !home.assets().containsKey(id)).isPresent()) return 0;
+                        || home.transport().assets().get(id).missionId().isPresent() || !home.assets().containsKey(id)).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_OR_ASSET_UNAVAILABLE");
             // This is future price/capacity advice, not custody or departure.
             // Refresh uses the same current ranked crew before acquiring anyone.
             if (deferred) {
                 var replacement = new Candidate(seller, ask, bid, home, currentCrew(home, crew.size()),
                         asset.map(home.transport().assets()::get), prospective);
-                if (!profile.equals(groupProfile(replacement))) return 0;
+                if (!profile.equals(groupProfile(replacement))) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_PROFILE_CHANGED");
                 var facts = crewFacts(input, replacement, 0);
                 var provision = forecast(input, replacement, facts, outbound, returning, Integer.MAX_VALUE);
-                if (!provision.feasible() || provision.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && asset.isEmpty()) return 0;
+                if (!provision.feasible() || provision.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && asset.isEmpty()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_TRANSPORT_CAPACITY_CHANGED");
                 // A changed metabolism/satiety may require a new priced forecast;
                 // never keep an insufficient old commitment just to retain intent.
-                if (potentialPreparation.filter(value -> value.consumption().quantity() < provision.foodToLoad()).isPresent()) return 0;
+                if (potentialPreparation.filter(value -> value.consumption().quantity() < provision.foodToLoad()).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_LOAD_INCREASED");
                 int slots;
                 if (asset.isPresent()) {
                     var declaration = replacement.asset().orElseThrow();
@@ -208,7 +209,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     return facts.free().get(actor).size() - Math.ceilDiv(provision.members().get(actor).loadFoodItems(), 64);
                 }).sum();
                 quantity = Math.min(quantity, Math.max(0, slots) * 64);
-                if (quantity < 1) return 0;
+                if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("DEFERRED_CARGO_CAPACITY_SHORTFALL");
             }
             record Food(SubjectId account, String kind) { }
             var food = new HashMap<Food, Integer>(); var occupied = new HashMap<SubjectId, Set<ActorItemSlot.Pocket>>();
@@ -216,32 +217,32 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
                 food.merge(new Food(portion.sourceAccountId(), portion.itemKind()), portion.quantity(), Math::addExact);
                 if (order.actorSlot() instanceof ActorItemSlot.Pocket pocket) {
-                    if (!freePockets(home.stock().resources(), order.actorId()).contains(pocket)) return 0;
+                    if (!freePockets(home.stock().resources(), order.actorId()).contains(pocket)) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_POCKET_OCCUPIED");
                     occupied.computeIfAbsent(order.actorId(), ignored -> new HashSet<>()).add(pocket);
                 }
             }
             for (var entry : food.entrySet()) {
                 var held = home.stock().resources().accounts().get(entry.getKey().account());
-                if (held == null) return 0;
+                if (held == null) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_ACCOUNT_MISSING");
                 int available = ResourceConsumptionPlanning.adviceQuantity(home.stock().resources(),
                         offer.requirements().consumption().map(ResourceConsumptionCommitment::use), entry.getKey().account(), offer.organizer(), entry.getKey().kind());
-                if (available < entry.getValue()) return 0;
+                if (available < entry.getValue()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_STOCK_SHORTFALL");
                 if (held.custody() instanceof ResourceCustody.Container container
-                        && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return 0;
+                        && !Optional.ofNullable(home.stock().sources().containers().get(container.containerId())).filter(ResourceStockSource::available).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_SOURCE_UNAVAILABLE");
             }
             int sharedFood = offer.organizer().equals(offer.seller()) ? food.getOrDefault(new Food(account, offer.item()), 0) : 0;
             if (!prospective) {
                 var source = seller.stock().resources().accounts().get(account);
-                if (source == null) return 0;
+                if (source == null) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CARGO_ACCOUNT_MISSING");
                 int assignedFood = offer.requirements().consumption().map(use -> ResourceConsumptionPlanning.quantity(home.stock().resources(),
                         use.use(), account, offer.item(), Map.of())).orElse(0);
                 quantity = Math.min(quantity, Math.max(0, seller.stock().resources().unclaimedQuantity(account, offer.seller(), offer.item())
                         - Math.max(0, sharedFood - assignedFood)));
-                if (quantity < 1) return 0;
+                if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CARGO_STOCK_SHORTFALL");
                 if (source.custody() instanceof ResourceCustody.Container container && !Optional.ofNullable(seller.stock().sources().containers().get(container.containerId()))
-                        .filter(ResourceStockSource::available).isPresent()) return 0;
+                        .filter(ResourceStockSource::available).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CARGO_SOURCE_UNAVAILABLE");
             }
-            if (deferred) return quantity;
+            if (deferred) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(quantity);
             int slots;
             if (asset.isPresent()) {
                 var declaration = home.transport().assets().get(asset.orElseThrow());
@@ -251,7 +252,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                         - ExpeditionSupplyPlanning.stackSlots(supplies, declaration.actorId());
             } else slots = crew.stream().mapToInt(person -> freePockets(home.stock().resources(), person).size()
                     - occupied.getOrDefault(person, Set.of()).size()).sum();
-            return Math.min(quantity, Math.max(0, slots) * 64);
+            return FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(Math.min(quantity, Math.max(0, slots) * 64));
         }
     }
     private static List<Participant> currentCrew(Home home, int count) { return home.people().subList(0, count); }
@@ -1351,8 +1352,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
                         input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
                         input.geometry().bootstrap().ruleset().expedition().plannedDuration(value.outbound(), value.returning()) - value.offer().deliveryTicks())).toList();
-        var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.IntSupplier>();
-        prices.values().forEach(value -> qualifications.put(new FrontierV3OwnedManufacturing.Market.QuoteKey(value.offer().reference(), value.prospective()), () -> value.availableQuantity(input, tick)));
+        var qualifications = new HashMap<FrontierV3OwnedManufacturing.Market.QuoteKey, java.util.function.Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>>();
+        prices.values().forEach(value -> qualifications.put(new FrontierV3OwnedManufacturing.Market.QuoteKey(value.offer().reference(), value.prospective()), () -> value.capacity(input, tick)));
         return new FrontierV3OwnedManufacturing.Market.Publications(offers, exports, Optional.of(qualifications));
     }
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {

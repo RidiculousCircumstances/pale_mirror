@@ -158,7 +158,7 @@ class FrontierV3OwnedCropDemandTest {
                 "minecraft:iron_ingot", 10, new FixedScalar(50), lane.delivery(), lane.collection(), lane.deliveryTicks(), 0, lane.expires());
         var checked = new java.util.concurrent.atomic.AtomicInteger();
         var published = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane, unrelated), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> { checked.incrementAndGet(); return lane.quantity(); },
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> { checked.incrementAndGet(); return FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(lane.quantity()); },
                 new FrontierV3OwnedManufacturing.Market.QuoteKey(unrelated.reference(), false), () -> { throw new AssertionError("unselected qualification"); })));
         // Native admission must not re-run the lazy stock/crew qualification.
         Supplier<List<TradeMarketPricing.Offer>> forbidden = () -> { throw new AssertionError("qualification on the native drain"); };
@@ -181,7 +181,7 @@ class FrontierV3OwnedCropDemandTest {
 
         var capacity = new java.util.concurrent.atomic.AtomicInteger(approved.quantity());
         var currentCapacity = new FrontierV3OwnedManufacturing.Market.Publications(List.of(renewed), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), capacity::get)));
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(capacity.get()))));
         var reduced = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(forbidden), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(currentCapacity));
         assertEquals("READY", market(at(input, 1), renewed).selectedGate(reduced, result, true),
@@ -195,10 +195,11 @@ class FrontierV3OwnedCropDemandTest {
                 lane.departure(), lane.preparation(), lane.requirements(), lane.organizerApproved());
         assertTrue(before.selectedGate(market(input, expensive), result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
         var unavailablePublication = new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of(), Optional.of(Map.of(
-                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> 0)));
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("TEST_STOCK_UNAVAILABLE"))));
         var unavailable = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), List.of(() -> List.of()), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(), List.of(), Optional.empty(), Optional.of(unavailablePublication));
         assertTrue(before.selectedGate(unavailable, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"), "withdrawn stock/crew qualification must still reject");
+        assertTrue(before.selectedGate(unavailable, result, true).endsWith("/TEST_STOCK_UNAVAILABLE"), "the actual qualification cause must survive the market boundary");
         var poor = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 1,
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertEquals("SELECTED_BUDGET_CHANGED", before.selectedGate(poor, result, true));

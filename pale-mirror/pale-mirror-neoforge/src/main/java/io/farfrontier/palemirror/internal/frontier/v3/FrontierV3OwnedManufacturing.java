@@ -67,28 +67,35 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
+        record QuoteCapacity(int quantity, String gate) {
+            static QuoteCapacity available(int quantity) { return new QuoteCapacity(quantity, quantity > 0 ? "AVAILABLE" : "UNAVAILABLE"); }
+            static QuoteCapacity refused(String gate) { return new QuoteCapacity(0, gate); }
+        }
         record Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
-                Optional<Map<QuoteKey, java.util.function.IntSupplier>> qualifications,
-                java.util.concurrent.ConcurrentMap<OwnedProductionDemand.Purpose, Map<String, Object>> assessments) {
+                Optional<Map<QuoteKey, java.util.function.Supplier<QuoteCapacity>>> qualifications,
+                java.util.concurrent.ConcurrentMap<OwnedProductionDemand.Purpose, Map<String, Object>> assessments,
+                Map<QuoteKey, String> refusals) {
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
-                    Optional<Map<QuoteKey, java.util.function.IntSupplier>> qualifications) {
-                this(purchases, exports, qualifications, new java.util.concurrent.ConcurrentHashMap<>());
+                    Optional<Map<QuoteKey, java.util.function.Supplier<QuoteCapacity>>> qualifications) {
+                this(purchases, exports, qualifications, new java.util.concurrent.ConcurrentHashMap<>(), Map.of());
             }
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { this(purchases, exports, Optional.empty()); }
-            Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); }
+            Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); refusals = Map.copyOf(refusals); }
             Publications qualified(Set<QuoteKey> selected) {
                 var accepted = new HashMap<QuoteKey, Integer>();
                 var checks = qualifications.orElseThrow();
+                var declined = new HashMap<QuoteKey, String>();
                 for (var key : selected) if (checks.containsKey(key)) {
-                    int quantity = checks.get(key).getAsInt();
-                    if (quantity > 0) accepted.put(key, quantity);
+                    var capacity = checks.get(key).get();
+                    if (capacity.quantity() > 0) accepted.put(key, capacity.quantity());
+                    else declined.put(key, capacity.gate());
                 }
                 return new Publications(purchases.stream().filter(value -> accepted.containsKey(new QuoteKey(value.reference(), false)))
                                 .map(value -> value.lot(Math.min(value.quantity(), accepted.get(new QuoteKey(value.reference(), false))))).toList(),
                         exports.stream().filter(value -> accepted.containsKey(new QuoteKey(value.lane().reference(), true)))
                                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.lane().lot(Math.min(value.lane().quantity(),
                                         accepted.get(new QuoteKey(value.lane().reference(), true)))), value.deliveredCeiling(), value.buyerCash(),
-                                        value.requiredByTick(), value.returnTicks())).toList());
+                                        value.requiredByTick(), value.returnTicks())).toList(), Optional.empty(), new java.util.concurrent.ConcurrentHashMap<>(), declined);
             }
         }
         Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
@@ -131,8 +138,13 @@ final class FrontierV3OwnedManufacturing {
             long spending = 0;
             for (var selected : decision.sourcingSelections()) {
                 var original = before.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
-                if (original.isEmpty() || now.purchases().stream().noneMatch(value -> sameSelected(original.orElseThrow(), value, selected.quantity(), current.tick)))
-                    return "SELECTED_PURCHASE_CHANGED/" + selected.offer();
+                var latest = now.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
+                if (original.isEmpty() || latest.isEmpty() || !sameSelected(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick)) {
+                    String gate = original.isEmpty() ? "ORIGINAL_QUOTE_ABSENT" : latest.isEmpty()
+                            ? now.refusals().getOrDefault(new QuoteKey(new SubjectId(selected.offer()), false), "CURRENT_QUOTE_ABSENT")
+                            : selectedDifference(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick);
+                    return "SELECTED_PURCHASE_CHANGED/" + selected.offer() + "/" + gate;
+                }
                 spending = Math.addExact(spending, selected.cash());
             }
             if (spending > current.cash) return "SELECTED_BUDGET_CHANGED";
@@ -148,6 +160,16 @@ final class FrontierV3OwnedManufacturing {
                     return "SELECTED_TRANSPORT_CHANGED/" + selected.reference().value();
             }
             return "READY";
+        }
+        private static String selectedDifference(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
+            if (quantity > now.quantity()) return "SELECTED_QUANTITY_SHORTFALL";
+            if (before.expires() <= tick || now.expires() <= tick) return "QUOTE_EXPIRED";
+            if (!before.goods().equals(now.goods())) return "GOODS_PRICE_CHANGED";
+            if (!before.delivery().equals(now.delivery()) || before.deliveryTicks() != now.deliveryTicks()) return "JOURNEY_COST_OR_DURATION_CHANGED";
+            if (before.departure() != now.departure()) return "DEPARTURE_READINESS_CHANGED";
+            if (!before.requirements().equals(now.requirements())) return "CREW_OR_PROVISION_REQUIREMENTS_CHANGED";
+            if (before.organizerApproved() != now.organizerApproved()) return "ORGANIZER_APPROVAL_CHANGED";
+            return "QUOTE_TERMS_CHANGED";
         }
         private static boolean sameSelected(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
             return quantity <= before.quantity() && quantity <= now.quantity() && before.expires() > tick && now.atTick() <= tick && now.expires() > tick
