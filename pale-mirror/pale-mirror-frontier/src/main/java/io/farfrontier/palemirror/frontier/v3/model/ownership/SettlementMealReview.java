@@ -209,7 +209,7 @@ public final class SettlementMealReview {
                         return Optional.empty();
                 }
                 if (offer.storageSupply().isPresent() && (!sourcePortionAvailable(input.resources().resources(), offer.supply())
-                        || !portionUnpromised(input.resources().resources(), offer.supply(), pendingStoragePortions(state)))) return Optional.empty();
+                        || !portionUnpromised(input.resources().resources(), offer.supply(), pendingStoragePortions(state, input.resources().resources())))) return Optional.empty();
                 var admitted = new SettlementActivityState.Meal(offer.admission(), offer.meal(), offer.storageSupply(), SettlementActivityState.Stage.ADMITTING, input.tick(), offer.dining(), offer.returnTo(), Optional.empty());
                 return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.of(admitted), before.mealsConsumed()), state.stock());
             }
@@ -344,19 +344,22 @@ public final class SettlementMealReview {
                 || meal.activity().phase() != ResidentMeal.Phase.MOVE && meal.activity().phase() != ResidentMeal.Phase.TAKE) return Optional.empty();
         try { resources.requireActorOrderSource(meal.supply()); }
         catch (IllegalArgumentException unavailable) { return Optional.of("RESOURCE_ORDER/" + unavailable.getMessage()); }
-        var pending = pendingStoragePortions(state, earlier -> earlier.activity().startedAtTick() < meal.activity().startedAtTick()
+        var pending = pendingStoragePortions(state, resources, earlier -> earlier.activity().startedAtTick() < meal.activity().startedAtTick()
                 || earlier.activity().startedAtTick() == meal.activity().startedAtTick()
                     && earlier.activity().residentId().compareTo(meal.activity().residentId()) < 0);
         return portionUnpromised(resources, meal.supply(), pending) ? Optional.empty() : Optional.of("EARLIER_MEAL_INTENTS");
     }
     /** Derived from current household intentions only; no reservation or physical stock mutation. */
-    public static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state) {
-        return pendingStoragePortions(state, ignored -> true);
+    public static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state, FungibleResourceLedger resources) {
+        return pendingStoragePortions(state, resources, ignored -> true);
     }
-    private static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state,
+    private static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state, FungibleResourceLedger resources,
             java.util.function.Predicate<SettlementActivityState.Meal> include) {
         var totals = new HashMap<SubjectId, Map<SubjectId, Integer>>();
-        for (var person : state.people().values()) person.meal().filter(include).filter(meal -> meal.storageSupply().isPresent()
+        // Stock publishes the atomic transfer before this owner receives its
+        // acknowledgement. An already carried portion is no longer a promise
+        // against the source, even while the meal still says TAKE.
+        for (var person : state.people().values()) person.meal().filter(include).filter(meal -> !carriesPortion(resources, meal.activity())).filter(meal -> meal.storageSupply().isPresent()
                 && (meal.stage() == SettlementActivityState.Stage.ADMITTING || meal.stage() == SettlementActivityState.Stage.ACTIVE)
                 && (meal.activity().phase() == ResidentMeal.Phase.MOVE || meal.activity().phase() == ResidentMeal.Phase.TAKE)).ifPresent(meal -> {
             var portion = (ActorContainerItemOrder.Portion.Fungible) meal.supply().portion();

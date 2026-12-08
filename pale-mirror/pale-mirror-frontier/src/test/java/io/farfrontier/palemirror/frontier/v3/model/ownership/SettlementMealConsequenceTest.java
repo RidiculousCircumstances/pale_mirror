@@ -155,6 +155,24 @@ class SettlementMealConsequenceTest {
                 "cancellation releases only the intent allowance, without waiting for a stock revision");
         assertEquals(PORTION, f.stock().resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
         assertEquals(0, admitted.people().get(actor).mealsConsumed());
+
+        // Stock has committed A's take, but its acknowledgement is still in
+        // flight to the household. B's already admitted portion must survive.
+        var lot = portion.lotQuantities().keySet().iterator().next();
+        var twoPortions = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, HOME.id(), FoodCatalog.BREAD, 2 * PORTION, "two-real-portions", List.of())), Map.of(),
+                Map.of(portion.sourceAccountId(), new CustodyAccount(portion.sourceAccountId(), portion.sourceCustody(), Map.of(lot, 2 * PORTION), Map.of())), Map.of());
+        var awaitingAcknowledgement = new SettlementActivityState(HOUSEHOLD, state.revision(),
+                Map.of(firstActor, first, actor, secondPerson), f.home().stock());
+        assertTrue(SettlementMealReview.supplyFailure(awaitingAcknowledgement, activeSecond, twoPortions).isEmpty());
+        var taken = twoPortions.transferActorOrderCold(previous.supply());
+        var afterStock = ResourceStockState.fresh(STOCK, taken, f.stock().controllers(), f.stock().sources()).apply(f.access());
+        var afterInput = new SettlementMealReview.Input(awaitingAcknowledgement.revision(), secondPerson, authority.opened(admission).completed(), body, afterStock,
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+        var afterTake = SettlementMealReview.review(awaitingAcknowledgement, afterInput, LIFE).map(change -> change.apply(awaitingAcknowledgement)).orElse(awaitingAcknowledgement);
+        assertEquals(SettlementActivityState.Stage.ACTIVE, afterTake.people().get(actor).meal().orElseThrow().stage(), "issued food cannot be subtracted again as an earlier pending take");
+        assertEquals(PORTION, taken.accounts().get(portion.sourceAccountId()).lotQuantities().get(lot));
+        assertEquals(PORTION, taken.accounts().get(previous.activity().actorAccountId()).lotQuantities().get(lot));
+        assertEquals(2 * PORTION, taken.totalQuantity(HOME.id(), FoodCatalog.BREAD));
     }
     @Test void absentDinerNativePickupAdvancesToEatingWithoutCreditingNutritionAtPickup() {
         var f=fixture(ResidentMeal.Phase.TAKE);var actor=f.authority().owner().subject();var before=f.home().people().get(actor);var meal=before.meal().orElseThrow();

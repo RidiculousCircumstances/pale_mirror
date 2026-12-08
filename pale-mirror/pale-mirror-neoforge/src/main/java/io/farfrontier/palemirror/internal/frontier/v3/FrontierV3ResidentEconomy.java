@@ -674,9 +674,6 @@ final class FrontierV3ResidentEconomy {
             });
         }
         void schedule(SubjectId actor, long tick) { due.schedule(actor, tick); }
-        private Map<SubjectId, Map<SubjectId, Integer>> unavailableMealPortions(SettlementActivityState state) {
-            return SettlementMealReview.pendingStoragePortions(state);
-        }
         void sync(long tick) {
             var state = home.state().orElse(null); if (state == null || state == previous) return;
             var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
@@ -793,9 +790,12 @@ final class FrontierV3ResidentEconomy {
                     offer = SettlementMealReview.personal(home.owner, authority, stock.state().orElseThrow(), body.body().location().supportingSurface(), nutrition, bootstrap.ruleset().residentLife(), level.getGameTime());
                     // Eligible retained work can be suspended for a storage meal,
                     // just as for carried food. The planner carries the exact predecessor.
-                    if (offer.isEmpty() && homeFood) offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
-                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, Set.of(),
-                                    unavailableMealPortions(state)), level.getGameTime());
+                    if (offer.isEmpty() && homeFood) {
+                        var foodStock = stock.read().orElseThrow();
+                        offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor))).advance(environment,
+                            new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, foodStock, stock.sources, nutrition, Set.of(),
+                                    SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources())), level.getGameTime());
+                    }
                     if (offer.isPresent() && offer.orElseThrow().meal().source() instanceof ResidentFoodSource.Storage && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
                         var selected = offer.orElseThrow(); var planner = plans.get(actor);
                         if (loadedContact(level, selected.supply().station())
@@ -960,7 +960,7 @@ final class FrontierV3ResidentEconomy {
                             Map.of("requestedLots", portion.lotQuantities(), "sourceLots", source == null ? Map.of() : source.lotQuantities(),
                                     "sourceClaims", source == null ? Map.of() : source.claimQuantities(), "destinationLots", destination == null ? Map.of() : destination.lotQuantities(),
                                     "destinationSlot", destination == null ? "NONE" : destination.actorPresentation().map(Object::toString).orElse("NONE"),
-                                    "pendingMeals", SettlementMealReview.pendingStoragePortions(state).getOrDefault(portion.sourceAccountId(), Map.of())));
+                                    "pendingMeals", SettlementMealReview.pendingStoragePortions(state, resources).getOrDefault(portion.sourceAccountId(), Map.of())));
                 });
             });
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
@@ -1099,8 +1099,9 @@ final class FrontierV3ResidentEconomy {
                             bootstrap.ruleset().residentLife(), level.getGameTime());
                     if (meal.isEmpty()) {
                         var mealPlan = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(() -> wake(actor)));
-                        meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition,
-                                        Set.of(), unavailableMealPortions(state)), level.getGameTime());
+                        var foodStock = stock.read().orElseThrow();
+                        meal = mealPlan.advance(environment, new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, foodStock, stock.sources, nutrition,
+                                        Set.of(), SettlementMealReview.pendingStoragePortions(state, foodStock.state().resources())), level.getGameTime());
                     }
                     mealReady = meal.isPresent();
                 }
