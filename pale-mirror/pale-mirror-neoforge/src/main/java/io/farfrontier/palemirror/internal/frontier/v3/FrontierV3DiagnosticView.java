@@ -58,6 +58,8 @@ public enum FrontierV3DiagnosticView {
     MARKET_ORDER("market_order", true),
     /** Current independent settlement commerce, actual cargo and treasury receipts. */
     TRADE("trade", true),
+    /** Admitted source alternatives and their first dated release, separate from commerce counters. */
+    PRODUCTION_MODEL("production_model", true),
     ROUTE_CONSTRUCTION("route_construction", true),
     ROUTE_MAINTENANCE("route_maintenance", true),
     ROUTE_TOPOLOGY("route_topology", true),

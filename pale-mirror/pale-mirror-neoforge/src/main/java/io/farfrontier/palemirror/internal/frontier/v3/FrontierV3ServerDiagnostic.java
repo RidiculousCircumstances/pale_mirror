@@ -61,12 +61,15 @@ final class FrontierV3ServerDiagnostic {
                 queue.add("connectivity", JSON.toJsonTree(java.util.Map.of("state", "OMITTED_BYTE_LIMIT")));
                 result = head + ",\"status\":\"ok\",\"scope\":\"resident_navigation_queue\",\"queue\":" + queue + "}";
             }
-        } else if (view.equals("trade")) {
+        } else if (view.equals("trade") || view.equals("production_model")) {
             var owners = host.diagnosticOwners().orElse(null);
             if (owners == null) result = head + ",\"status\":\"pending\"}";
             else {
-                var facts = FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime());
-                var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue())); result = JSON.toJson(value);
+                var facts = view.equals("production_model")
+                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id))
+                        : FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime());
+                var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue()));
+                result = view.equals("trade") ? encodeTrade(value) : JSON.toJson(value);
             }
         } else if (view.equals("settlement_layout") && host.playerInformation() != null) {
             var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject();
@@ -83,6 +86,22 @@ final class FrontierV3ServerDiagnostic {
         if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > FrontierV3ServerDiagnostic.MAX_BYTES)
             result = head + ",\"status\":\"response_too_large\"}";
         return FrontierV3ServerDiagnostic.PREFIX + result;
+    }
+    /** Optional market detail must not hide accepted work, stock, money or active cargo. */
+    static String encodeTrade(com.google.gson.JsonObject value) {
+        String result = JSON.toJson(value);
+        var preparation = value.getAsJsonObject("productionPreparation");
+        if (preparation == null) return result;
+        var omitted = new com.google.gson.JsonArray();
+        for (String key : java.util.List.of("completedMarketAssessments", "marketAssessments")) {
+            if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= MAX_BYTES) break;
+            if (!preparation.has(key)) continue;
+            preparation.add(key, new com.google.gson.JsonObject());
+            omitted.add("productionPreparation." + key);
+            value.add("omittedDetails", omitted);
+            result = JSON.toJson(value);
+        }
+        return result;
     }
     /** Current exact equipment publication only; inspecting never reconciles or acquires the item. */
     private static String item(FrontierV3PersistentHost host, String head, String id) {

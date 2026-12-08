@@ -447,26 +447,6 @@ final class FrontierV3OwnedTrade {
                         .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> row.put("firstReleaseWitness", release));
                 return row;
             }).toList()));
-            assessment.definition().ifPresent(definition -> {
-                result.addProperty("productionDecisionWindow", definition.window().ticks());
-                assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", json.toJsonTree(coverage)));
-                result.addProperty("productionSourceOptionCount", definition.sources().size());
-                result.add("productionSourceOptions", json.toJsonTree(definition.sources().stream().limit(64).map(option -> {
-                    var row = new LinkedHashMap<String, Object>();
-                    row.put("id", option.id()); row.put("product", option.product()); row.put("outputPerBatch", option.outputPerBatch());
-                    row.put("maximumBatches", option.maximumBatches()); row.put("firstOutputDelayTicks", option.firstOutputDelayTicks());
-                    row.put("operationTicks", option.operationTicks()); row.put("releaseCount", option.releases().size());
-                    option.releases().stream().findFirst().ifPresent(release -> row.put("firstRelease", release));
-                    row.put("labourTicksPerOperation", option.labourTicksPerOperation()); row.put("labourCapacity", option.labourCapacity());
-                    option.labourLimits().stream().findFirst().ifPresent(limit -> row.put("firstLabourLimit", limit));
-                    row.put("expensePerOperation", definition.sourceExpenses().getOrDefault(option.id(), 0L));
-                    option.finite().ifPresent(capacity -> row.put("finite", Map.of("maximumRecipes", capacity.maximumRecipes(),
-                            "requirements", capacity.requirements().stream().map(requirement -> Map.of(
-                                    "availableUnits", requirement.available().values().stream().mapToLong(Long::longValue).sum(),
-                                    "resourceCount", requirement.available().size(), "firstLimit", requirement.cumulative().getFirst())).toList())));
-                    return row;
-                }).toList()));
-            });
             var resources = bindings.resources().get(home).state();
             resources.ifPresent(stock -> {
                 result.addProperty("resourcePlanSequence", stock.allocations().sequence());
@@ -547,6 +527,45 @@ final class FrontierV3OwnedTrade {
                 var entry = bindings.resources().get(stock.subject()).state().map(value -> value.cargo().entry(handle.owner, job.agreement().id())).orElse(null);
                 result.addProperty(stock.equals(job.cargo().source()) ? "sourceCargo" : "destinationCargo", entry == null ? "NONE" : entry.phase().name());
             }
+        });
+        return result;
+    }
+    /** Already admitted planning facts; inspecting never starts a forecast or changes a plan. */
+    static com.google.gson.JsonObject productionModel(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+        var result = new com.google.gson.JsonObject();
+        var economic = bindings.economies().get(home);
+        if (economic == null) { result.addProperty("status", "unknown_settlement"); return result; }
+        var production = economic.state().flatMap(SettlementEconomyState::production);
+        result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
+        var current = production.flatMap(economic::productionAssessment);
+        result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
+        current.ifPresent(assessment -> {
+            var json = new com.google.gson.Gson();
+            assessment.definition().ifPresent(definition -> {
+                result.addProperty("productionDecisionWindow", definition.window().ticks());
+                assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", json.toJsonTree(coverage)));
+                result.addProperty("productionSourceOptionCount", definition.sources().size());
+                result.addProperty("productionSourceOptionsTruncated", definition.sources().size() > 64);
+                result.add("productionSourceOptions", json.toJsonTree(definition.sources().stream().limit(64).map(option -> {
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("id", option.id()); row.put("product", option.product()); row.put("outputPerBatch", option.outputPerBatch());
+                    row.put("maximumBatches", option.maximumBatches()); row.put("firstOutputDelayTicks", option.firstOutputDelayTicks());
+                    row.put("operationTicks", option.operationTicks()); row.put("releaseCount", option.releases().size());
+                    option.releases().stream().findFirst().ifPresent(release -> row.put("firstRelease", release));
+                    row.put("labourTicksPerOperation", option.labourTicksPerOperation());
+                    row.put("eligibleWorkers", option.labourCapacity().size());
+                    row.put("minimumWorkerCapacity", option.labourCapacity().values().stream().mapToLong(Long::longValue).min().orElse(0));
+                    row.put("maximumWorkerCapacity", option.labourCapacity().values().stream().mapToLong(Long::longValue).max().orElse(0));
+                    option.labourLimits().stream().findFirst().ifPresent(limit -> row.put("firstLabourLimit", limit));
+                    row.put("expensePerOperation", definition.sourceExpenses().getOrDefault(option.id(), 0L));
+                    option.finite().ifPresent(capacity -> row.put("finite", Map.of("maximumRecipes", capacity.maximumRecipes(),
+                            "requirementCount", capacity.requirements().size(), "requirementsTruncated", capacity.requirements().size() > 4,
+                            "requirements", capacity.requirements().stream().limit(4).map(requirement -> Map.of(
+                                    "availableUnits", requirement.available().values().stream().mapToLong(Long::longValue).sum(),
+                                    "resourceCount", requirement.available().size(), "firstLimit", requirement.cumulative().getFirst())).toList())));
+                    return row;
+                }).toList()));
+            });
         });
         return result;
     }
