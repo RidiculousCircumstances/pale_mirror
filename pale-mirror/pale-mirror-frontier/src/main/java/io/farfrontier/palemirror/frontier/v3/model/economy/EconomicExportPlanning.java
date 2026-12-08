@@ -80,7 +80,14 @@ public final class EconomicExportPlanning {
     /** Adds a conditional direct-source branch to the already scoped domestic allocation.
      * Local reserve, tool-limited output dates and labour share that allocation.
      * Neither application nor prices treat the result as physical saleable stock. */
-    public record SourceSale(TradeMarketPricing.ProspectiveExport order, int quantity, long receiptTick) { }
+    public record SourceSale(TradeMarketPricing.ProspectiveExport order,int quantity,OptionalLong receiptTick) {
+        public SourceSale(TradeMarketPricing.ProspectiveExport order,int quantity,long receiptTick) { this(order,quantity,OptionalLong.of(receiptTick)); }
+        public SourceSale {
+            Objects.requireNonNull(order);Objects.requireNonNull(receiptTick);
+            if(quantity<1 || quantity>order.lane().quantity() || receiptTick.isPresent() && receiptTick.getAsLong()<0)
+                throw new IllegalArgumentException("invalid source sale outlook");
+        }
+    }
     public record SourceOutlook(ProductionChainAllocation allocation, List<EconomicPlan.Export> sales, List<SourceSale> orders) {
         public SourceOutlook { sales = List.copyOf(sales); orders = List.copyOf(orders); }
     }
@@ -140,7 +147,12 @@ public final class EconomicExportPlanning {
                 ready = candidate.sourceReleaseTick(item, sale, deadline);
             }
             accepted = sale.next();
-            orders.add(new SourceSale(quote, actual, Math.addExact(tick, Math.addExact(ready, route.deliveryTicks()))));
+            // A deferred crew has no dated departure witness yet. Cargo can
+            // be commissioned with its mandatory provisions, but these proceeds
+            // cannot fund a linked purchase until the loading date is known.
+            var receipt=route.departure()==io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY
+                    ? OptionalLong.of(Math.addExact(tick,Math.addExact(ready,route.deliveryTicks()))) : OptionalLong.empty();
+            orders.add(new SourceSale(quote,actual,receipt));
             reserved.add(item);
             var previous = sales.getOrDefault(item, new EconomicPlan.Export(item, 0, 0, 0));
             sales.put(item, new EconomicPlan.Export(item, Math.addExact(previous.existingStock(), sale.existingStock()),

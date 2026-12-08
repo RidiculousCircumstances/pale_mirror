@@ -20,7 +20,7 @@ public final class EconomicExchangePlanning {
             long purchaseDeparture, long arrivalTick, long expectedProceeds, long invoice) {
         public Cycle {
             Objects.requireNonNull(sale); Objects.requireNonNull(purchase);
-            if (quantity < 1 || quantity > purchase.quantity() || purchaseDeparture < sale.receiptTick()
+            if (quantity < 1 || quantity > purchase.quantity() || sale.receiptTick().isEmpty() || purchaseDeparture < sale.receiptTick().orElseThrow()
                     || arrivalTick != Math.addExact(purchaseDeparture, purchase.deliveryTicks()) || expectedProceeds < 1 || invoice < 1)
                 throw new IllegalArgumentException("invalid linked exchange");
         }
@@ -30,9 +30,10 @@ public final class EconomicExchangePlanning {
         if (supply.economy().isEmpty()) return List.of();
         var result = new ArrayList<Cycle>();
         for (var sale : sales) {
+            if(sale.receiptTick().isEmpty()) continue;
             var lane = sale.order().lane();
-            if (!lane.seller().equals(home) || lane.expires() <= now || sale.receiptTick() < now
-                    || sale.receiptTick() - lane.deliveryTicks() >= lane.expires()) continue;
+            if (!lane.seller().equals(home) || lane.expires() <= now || sale.receiptTick().orElseThrow() < now
+                    || sale.receiptTick().orElseThrow() - lane.deliveryTicks() >= lane.expires()) continue;
             long proceeds = lane.invoice(sale.quantity());
             for (var purchase : imports) {
                 if (!purchase.buyer().equals(home) || purchase.expires() <= now || purchase.atTick() > now
@@ -40,10 +41,10 @@ public final class EconomicExchangePlanning {
                         || !purchase.organizer().equals(home) && !purchase.organizerApproved()) continue;
                 var need = supply.demands().get(purchase.item());
                 if (need == null || need.purchase() == 0) continue;
-                long departure = sale.receiptTick();
+                long departure = sale.receiptTick().orElseThrow();
                 if (lane.organizer().equals(purchase.organizer())) {
                     long away = lane.requirements().crewBusyTicks().values().stream().mapToLong(Long::longValue).max().orElse(0);
-                    long release = sale.receiptTick() - lane.deliveryTicks();
+                    long release = sale.receiptTick().orElseThrow() - lane.deliveryTicks();
                     departure = Math.max(Math.addExact(departure, sale.order().returnTicks()), Math.addExact(release, away));
                 }
                 long arrival = Math.addExact(departure, purchase.deliveryTicks());
@@ -63,16 +64,17 @@ public final class EconomicExchangePlanning {
         var domestic = supply.economy().orElseThrow();
         Exchange best = null;
         for (var sale : sales) {
+            if(sale.receiptTick().isEmpty()) continue;
             var lane = sale.order().lane();
-            if (!home.equals(lane.seller()) || lane.expires() <= now || sale.receiptTick() < now
-                    || lane.expires() <= sale.receiptTick() - lane.deliveryTicks()) continue;
+            if (!home.equals(lane.seller()) || lane.expires() <= now || sale.receiptTick().orElseThrow() < now
+                    || lane.expires() <= sale.receiptTick().orElseThrow() - lane.deliveryTicks()) continue;
             long revenue = Math.multiplyExact(lane.goods().raw(), sale.quantity());
             for (var offer : imports) {
                 if (!home.equals(offer.buyer()) || offer.departure() != ProcurementSelection.Departure.READY
                         || offer.expires() <= now || offer.atTick() > now || lane.item().equals(offer.item())) continue;
                 var need = supply.demands().get(offer.item());
                 if (need == null || need.purchase() == 0) continue;
-                long departure = sale.receiptTick();
+                long departure = sale.receiptTick().orElseThrow();
                 if (lane.organizer().equals(offer.organizer())) departure = Math.addExact(departure, sale.order().returnTicks());
                 long arrival = Math.addExact(departure, offer.deliveryTicks());
                 int wanted = (int) Math.min(offer.quantity(), need.purchaseCapacityAt(arrival - now, domestic.horizonTicks()));
@@ -82,7 +84,7 @@ public final class EconomicExchangePlanning {
                 int after = offer.affordableQuantity(wanted, Math.addExact(money, revenue));
                 if (after <= before) continue;
                 var candidate = new Exchange(lane.reference(), offer.reference(), offer.item(), after - before, after,
-                        revenue, offer.invoice(after), sale.receiptTick(), arrival,
+                        revenue, offer.invoice(after), sale.receiptTick().orElseThrow(), arrival,
                         offer.expires() <= departure);
                 if (best == null || prefer(candidate, best, supply)) best = candidate;
             }
@@ -99,17 +101,18 @@ public final class EconomicExchangePlanning {
         long currentUnit = deliveredUnitCost(current, fundedNow, labour);
         long earliest = Long.MAX_VALUE;
         for (var sale : sales) {
+            if(sale.receiptTick().isEmpty()) continue;
             var consent = sale.order();
             var future = consent.lane();
             if (!current.buyer().equals(future.buyer()) || !current.seller().equals(future.seller())
                     || !current.organizer().equals(future.organizer()) || !current.item().equals(future.item())
                     || future.atTick() > now || future.goods().compareTo(current.goods()) > 0) continue;
-            long release = sale.receiptTick() - future.deliveryTicks();
-            if (release <= now || release >= Math.min(current.expires(), future.expires()) || sale.receiptTick() > consent.requiredByTick()) continue;
+            long release = sale.receiptTick().orElseThrow() - future.deliveryTicks();
+            if (release <= now || release >= Math.min(current.expires(), future.expires()) || sale.receiptTick().orElseThrow() > consent.requiredByTick()) continue;
             int lot = future.affordableQuantity(Math.min(capacity, sale.quantity()), cash);
-            lot = (int) Math.min(lot, need.purchaseCapacityAt(sale.receiptTick() - now, horizon));
+            lot = (int) Math.min(lot, need.purchaseCapacityAt(sale.receiptTick().orElseThrow() - now, horizon));
             if (lot <= fundedNow || !consent.supports(lot, labour)) continue;
-            long laterCycle = Math.addExact(sale.receiptTick() - now, consent.returnTicks());
+            long laterCycle = Math.addExact(sale.receiptTick().orElseThrow() - now, consent.returnTicks());
             // Both a cheaper delivered unit and more useful units per elapsed crew cycle.
             long futureUnit = deliveredUnitCost(future, lot, labour);
             if (futureUnit < currentUnit && java.math.BigInteger.valueOf(lot).multiply(java.math.BigInteger.valueOf(roundTrip))

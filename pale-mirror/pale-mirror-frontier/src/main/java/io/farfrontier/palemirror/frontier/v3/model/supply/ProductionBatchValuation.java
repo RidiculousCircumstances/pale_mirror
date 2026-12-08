@@ -92,7 +92,10 @@ public final class ProductionBatchValuation {
         }
         public ProductionPlanningContinuation.Progress progress() { return continuation.progress(); }
         public Optional<Optional<Quote>> advance() {
-            if(completed.isEmpty()) completed=continuation.advance(()->basis.quote(item,quantity));
+            if(completed.isEmpty()) completed=continuation.advance(()->{
+                try { return basis.quote(item,quantity); }
+                catch(ProductionPlanningIncomplete unavailable) { return Optional.empty(); }
+            });
             return completed;
         }
     }

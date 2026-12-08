@@ -21,7 +21,7 @@ public record TradeExchangeIntent(SubjectId saleBuyer, String saleItem, int sale
     public static TradeExchangeIntent planned(EconomicExchangePlanning.Cycle cycle, long now, long horizon) {
         var lane = cycle.sale().order().lane();
         return new TradeExchangeIntent(lane.buyer(), lane.item(), cycle.sale().quantity(), cycle.purchase().seller(), cycle.purchase().item(),
-                cycle.quantity(), now, Math.max(now + horizon, cycle.arrivalTick()), cycle.sale().receiptTick(), cycle.arrivalTick(),
+                cycle.quantity(), now, Math.max(now + horizon, cycle.arrivalTick()), cycle.sale().receiptTick().orElseThrow(), cycle.arrivalTick(),
                 Optional.empty(), false, Optional.empty(), 0, 0);
     }
     public boolean awaitingSale() { return !settled; }

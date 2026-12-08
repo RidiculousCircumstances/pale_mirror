@@ -150,8 +150,9 @@ public final class TradeMarketPricing {
     public record Preparation(ResourceConsumptionCommitment consumption, long deadline) {
         public Preparation { Objects.requireNonNull(consumption); if (deadline < 0) throw new IllegalArgumentException("negative trade need deadline"); }
     }
-    /** A provisioned lane and a current bid for future source output. It
-     * cannot be used as a stock-backed purchase or counted as incoming. */
+    /** A qualified lane and current bid for future source output. A deferred
+     * lane requires independent provision preparation. This is neither a
+     * stock-backed purchase, a dated sale receipt nor incoming material. */
     public record ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash, long requiredByTick, long returnTicks) {
         public ProspectiveExport(Offer lane, FixedScalar deliveredCeiling, long buyerCash, long requiredByTick) {
             this(lane, deliveredCeiling, buyerCash, requiredByTick, 0);
@@ -161,7 +162,7 @@ public final class TradeMarketPricing {
         }
         public ProspectiveExport {
             Objects.requireNonNull(lane); Objects.requireNonNull(deliveredCeiling);
-            if (deliveredCeiling.raw() < 1 || buyerCash < 0 || requiredByTick < 0 || returnTicks < 0 || lane.departure() != ProcurementSelection.Departure.READY)
+            if (deliveredCeiling.raw() < 1 || buyerCash < 0 || requiredByTick < 0 || returnTicks < 0 || lane.departure() != ProcurementSelection.Departure.READY && lane.preparation().isEmpty())
                 throw new IllegalArgumentException("invalid prospective purchase consent");
         }
         /** Time left for producing this cargo before the buyer needs it delivered. */

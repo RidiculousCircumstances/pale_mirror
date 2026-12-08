@@ -46,6 +46,21 @@ when an independent local food forecast supports it. The shared economic choice
 must still commission the cargo and rations; a quote cannot dispatch a hungry
 crew or use its own conditional import as independent provision capacity.
 
+Price discovery publishes the finite lot, cost and physical requirements before
+the buyer chooses its portfolio. It never runs a private copy of the buyer's
+whole manufacturing calculation per candidate. The economic owner compares the
+aggregate market. An inquiry's delivery-plus-base-window bound gives the owner
+time to assess local loading; it does not assert that an urgent demand can wait.
+That bound is captured once and cannot slide on continuation.
+
+A deferred prospective lane is visible to its producer only with independently
+qualified provision preparation. It may commission compatible source work and
+provisions in the owner's shared allocation. Its `SourceSale.receiptTick` is
+absent until a departure date is known; cargo readiness alone cannot date the
+sale. Undated outlooks cannot finance linked purchases, schedule a return or
+postpone an already ready shipment. Diagnostics expose `timingKnown`. A READY
+lane retains its ordinary dated receipt. Neither kind creates actual money.
+
 Own finished station OUTPUT participates in the same finite supply budget as
 warehouse stock. A downstream station may receive it directly through the
 ordinary courier and custody owners. Machine INPUT/FUEL are excluded. Collecting

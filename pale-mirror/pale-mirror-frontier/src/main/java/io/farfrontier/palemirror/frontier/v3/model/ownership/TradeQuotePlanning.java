@@ -104,7 +104,7 @@ public final class TradeQuotePlanning {
                     Math.toIntExact(Math.min(rules.goodsTrade().supplyPlanning().maximumOrderItems(), amount)), GoodsParticipantPricing.bid(reviewed, commodity)));
         }
         var exchange = needs.definition().flatMap(OwnedProductionDemand.Definition::exchange)
-                .filter(cycle -> cycle.sale().order().lane().expires() > tick && cycle.sale().receiptTick() >= tick)
+                .filter(cycle -> cycle.sale().order().lane().expires() > tick && cycle.sale().receiptTick().orElseThrow() >= tick)
                 .map(cycle -> TradeExchangeIntent.planned(cycle, needs.coverage().orElseThrow().capturedTick(), needs.definition().orElseThrow().window().ticks()));
         // The current owner-approved exchange may expose its first finite lot,
         // even when the ordinary reserve policy protects that commodity. Actual

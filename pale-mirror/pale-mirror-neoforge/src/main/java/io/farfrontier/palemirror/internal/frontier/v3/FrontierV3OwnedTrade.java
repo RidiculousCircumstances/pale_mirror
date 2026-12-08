@@ -427,7 +427,8 @@ final class FrontierV3OwnedTrade {
                 planned.addProperty("buyer", sale.order().lane().buyer().value());
                 planned.addProperty("item", sale.order().lane().item());
                 planned.addProperty("quantity", sale.quantity());
-                planned.addProperty("receiptTick", sale.receiptTick());
+                planned.addProperty("timingKnown",sale.receiptTick().isPresent());
+                sale.receiptTick().ifPresent(receipt->planned.addProperty("receiptTick",receipt));
                 orders.add(planned);
             }
             result.add("conditionalSales", orders);

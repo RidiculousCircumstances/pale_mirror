@@ -324,6 +324,24 @@ class OwnedProductionDemandTest {
         assertTrue(EconomicExchangePlanning.consolidationRelease(immediate, 2, 8, 20_000_000, 30,
                 regular, 1_000, 0, release, 1).isEmpty(), "no gain if only today's two units can be funded");
         var exchange = EconomicExchangePlanning.next(HOME, production.supply(), production.exportOrders(), List.of(wheat), 0).orElseThrow();
+        var load=new ResourceConsumptionCommitment(new SubjectId("use:export-food"),timber.reference(),
+                new CanonicalOwnerId(BOOTSTRAP.worldId(),CanonicalOwnerId.Kind.TRANSPORT,timber.organizer()),FoodCatalog.BREAD,2,
+                Set.of(new ResourceCustody.Container(new SubjectId("container:export-food"))),ClaimPurpose.EXPEDITION_SUPPLY);
+        var deferred=new TradeMarketPricing.Offer(timber.reference(),timber.buyer(),timber.seller(),timber.organizer(),
+                timber.item(),timber.quantity(),timber.goods(),timber.delivery(),timber.collection(),timber.deliveryTicks(),0,timber.expires(),
+                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED).preparing(load,100);
+        var deferredOrder=new TradeMarketPricing.ProspectiveExport(deferred,order.deliveredCeiling(),order.buyerCash(),order.requiredByTick());
+        var beforeLoading=OwnedProductionDemand.calculatePortfolio(input,SourcingMarket.none(),Map.of(),
+                OwnedProductionDemand.TimedSupply.EMPTY,List.of(deferredOrder),0);
+        assertFalse(beforeLoading.exportOrders().isEmpty(),"qualified future dispatch must expose its finite source work");
+        assertTrue(beforeLoading.exportOrders().stream().allMatch(sale->sale.receiptTick().isEmpty()),
+                "cargo readiness alone cannot date a sale before provisions are ready");
+        assertTrue(EconomicExchangePlanning.next(HOME,production.supply(),beforeLoading.exportOrders(),List.of(wheat),0).isEmpty());
+        assertTrue(EconomicExchangePlanning.cycles(HOME,production.supply(),beforeLoading.exportOrders(),List.of(wheat),0,0).isEmpty());
+        assertTrue(EconomicExchangePlanning.consolidationRelease(immediate,2,8,80_000_000,30,
+                regular,1_000,0,beforeLoading.exportOrders(),1).isEmpty(),"an undated lot cannot postpone a ready shipment");
+        assertThrows(IllegalArgumentException.class,()->new TradeMarketPricing.ProspectiveExport(
+                deferred.withoutPreparation(),order.deliveredCeiling(),order.buyerCash(),order.requiredByTick()));
         assertEquals(80_000_000, production.supply().economy().orElseThrow().inquiryCash(0));
         assertEquals(0, production.supply().economy().orElseThrow().withExportOutlook(List.of()).inquiryCash(0));
         var later = new SupplyPlanner.Demand(32, 0, 0, 0, 0, Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE,

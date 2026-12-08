@@ -319,49 +319,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         long minimumFreightTicks;
         MinimumFreight rejectedFreight;
         Input provisionedInput;
-        private record PurchaseTerms(String id, String item, long cashPerItem, long deliveredCostPerItem,
-                long deliveryTicks, long tripCost, long tripCashCost,
-                io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure departure,
-                Optional<SubjectId> preparationGroup) {
-            static PurchaseTerms of(SourcingMarket.Offer offer) {
-                return new PurchaseTerms(offer.id(), offer.item(), offer.cashPerItem(), offer.deliveredCostPerItem(),
-                        offer.deliveryTicks(), offer.tripCost(), offer.tripCashCost(), offer.departure(), offer.preparationGroup());
-            }
-        }
-        private record PurchaseAssessment(FrontierV3OwnedManufacturing.Input manufacturing, SourcingMarket market) {
-            boolean sameTerms(SourcingMarket current) {
-                // This task quotes one fixed-cost trip. Cash and the available
-                // load cap actual admission; neither cancels completed advice.
-                return market.switchingSavingsPermille() == current.switchingSavingsPermille()
-                        && market.processUnitCosts().equals(current.processUnitCosts())
-                        && market.offers().stream().map(PurchaseTerms::of).toList()
-                            .equals(current.offers().stream().map(PurchaseTerms::of).toList());
-            }
-        }
-        private record EconomicWait(FrontierV3OwnedManufacturing.Input.EconomicBasis manufacturing,
-                long cash, GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid, CanonicalOwnerId organizer,long organizerPlan) {
-            boolean current(Input input, Candidate option) {
-                return manufacturing.equals(input.manufacturing().economicBasis()) && cash == availableCash(input)
-                        && ask.equals(option.ask()) && bid.equals(option.bid())
-                        && organizer.equals(option.home().transport().owner())
-                        && organizerPlan==option.home().economy().production().map(SettlementProductionPlan::sequence).orElse(0L);
-            }
-        }
-        private EconomicWait economicWait;
-        private PurchaseAssessment purchaseInput;
-        private long purchaseTick, purchaseHorizon;
-        private long purchaseCompletions, purchaseTermsChanges;
-        private static final class EconomicIncomplete extends RuntimeException {
-            EconomicIncomplete() { super(null, null, false, false); }
-        }
-        private static final EconomicIncomplete ECONOMIC_INCOMPLETE = new EconomicIncomplete();
-        private io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation purchaseContinuation;
         private ProductionBatchValuation.Preparation rationPreparation;
         private CanonicalOwnerId rationOwner;
         private String rationCostBasis="NOT_VALUED";
         private long rationAsOfTick, rationValidUntilTick;
         private Optional<ProductionBatchValuation.DatedQuote> rationQuote=Optional.empty();
         private Set<String> rationChangedInputs=Set.of();
+        private long inquiryCapturedTick=-1, inquiryRequiredByTick;
         private DeliveryCost publishedRationExpense(Candidate choice,ExpeditionProvisioning.Plan plan) {
             // A physical offer can still carry an explicitly estimated price
             // when no finite local costing is available. Neither that estimate
@@ -377,7 +341,6 @@ final class FrontierV3OwnedGroupTradePlanning {
             long labour=GoodsTransportValuation.workerTicks(geometry.bootstrap().ruleset().residentLife(),input.tick(),plan.durationTicks(),choice.crew().size());
             if(quantity==0) { rationQuote=Optional.empty();rationCostBasis="NO_PROVISIONS";return new DeliveryCost(FixedScalar.ZERO,labour); }
             var basis=choice.home().replacementBasis().map(value->value.forProduct(plan.foodKind()));
-            if(basis.isEmpty()) { rationPreparation=null;return publishedRationExpense(choice,plan); }
             // This is dated price advice. Ordinary stock/model changes must not
             // starve its calculation. Resource authority remains with canPrepare
             // and the actual owner admissions. Do not extend a captured quote's
@@ -385,13 +348,14 @@ final class FrontierV3OwnedGroupTradePlanning {
             if(rationPreparation==null || rationPreparation.quantity()!=quantity || !rationPreparation.item().equals(plan.foodKind())
                     || !choice.home().transport().owner().equals(rationOwner)
                     || input.tick()>=rationValidUntilTick) {
+                if(basis.isEmpty()) { rationPreparation=null;return publishedRationExpense(choice,plan); }
                 rationPreparation=new ProductionBatchValuation.Preparation(basis.orElseThrow(),plan.foodKind(),quantity);
                 rationOwner=choice.home().transport().owner();
                 rationAsOfTick=input.tick();
                 rationValidUntilTick=Math.min(input.buyer().quoteExpires(),choice.seller().trade().quoteExpires());
                 rationQuote=Optional.empty();
             }
-            rationChangedInputs=rationPreparation.changedInputs(basis.orElseThrow());
+            rationChangedInputs=basis.map(rationPreparation::changedInputs).orElse(Set.of("CURRENT_MODEL_UNAVAILABLE"));
             var result=rationPreparation.advance();
             if(result.isEmpty()) throw ECONOMIC_YIELD;
             if(result.orElseThrow().isEmpty()) { rationPreparation=null;return publishedRationExpense(choice,plan); }
@@ -400,45 +364,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             rationCostBasis="FINITE_BATCH_EXPENDITURE";
             return new DeliveryCost(new FixedScalar(quote.expense()),labour);
         }
-        private Optional<OwnedProductionDemand.Result> purchaseResult;
         private static final class EconomicYield extends RuntimeException {
             EconomicYield() { super(null, null, false, false); }
         }
         private static final EconomicYield ECONOMIC_YIELD = new EconomicYield();
-        private OwnedProductionDemand.Result assessPurchase(SourcingMarket market) {
-            // Keep one captured pure invocation while the surrounding route
-            // cursor receives newer publications. Exact admission still checks
-            // the current quote, stock, cash and participants before effects.
-            if (purchaseContinuation == null) {
-                purchaseInput = new PurchaseAssessment(input.manufacturing().forMarket(market), market);
-                purchaseContinuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
-                purchaseResult = null;
-            }
-            if (purchaseResult == null) {
-                var completed = purchaseContinuation.advance(() -> {
-                    try { return Optional.of(purchaseInput.manufacturing().calculate(purchaseInput.market())); }
-                    catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) { return Optional.<OwnedProductionDemand.Result>empty(); }
-                });
-                if (completed.isEmpty()) throw ECONOMIC_YIELD;
-                purchaseResult = completed.orElseThrow();
-            }
-            // This is nonbinding offer advice, not an executable economic plan.
-            // Ordinary stock/work/owner progress must not discard every solve
-            // that spans a publication. Current portfolio, cash, merchandise,
-            // crew and provisioning are still checked before any job is offered.
-            if (!purchaseInput.sameTerms(market)) {
-                purchaseTermsChanges++;
-                purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
-                throw ECONOMIC_YIELD;
-            }
-            if (purchaseResult.isEmpty()) throw ECONOMIC_INCOMPLETE;
-            purchaseTick = purchaseInput.manufacturing().tick();
-            purchaseHorizon = purchaseInput.manufacturing().window().ticks();
-            purchaseCompletions++;
-            var result = purchaseResult.orElseThrow();
-            purchaseContinuation = null; purchaseInput = null; purchaseResult = null;
-            return result;
-        }
         String lastRefusal = "NONE", gate = "CREATED", routeReason = "NONE";
         Map<String, Object> provisionObservation = Map.of();
         Map<String, Object> valuation = Map.of();
@@ -564,23 +493,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         Optional<Step> one() {
             try { return onePrepared(); }
-            catch (EconomicIncomplete incomplete) {
-                gate = "WAITING_ECONOMIC_INPUT"; lastRefusal = "ECONOMIC_SEARCH_PENDING";
-                var option = candidates.get(Math.min(candidate, candidates.size() - 1));
-                economicWait = new EconomicWait(input.manufacturing().economicBasis(), availableCash(input), option.ask(), option.bid(),
-                        option.home().transport().owner(),option.home().economy().production().map(SettlementProductionPlan::sequence).orElse(0L));
-                return Optional.of(new Step(Optional.empty(), false, Optional.empty(), false, false, Optional.empty(), true));
-            }
             catch (EconomicYield yielded) {
                 gate = "WAITING_ECONOMIC_SEARCH";
-                return Optional.empty();
-            }
-            catch (io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete incomplete) {
-                // This is the same pure preparation cursor. No quote or stock
-                // effect was published: retain its contact/route work and yield
-                // rather than failing the whole simulation or refusing a supply.
-                gate = "WAITING_ECONOMIC_SEARCH";
-                lastRefusal = "ECONOMIC_SEARCH_PENDING";
                 return Optional.empty();
             }
             catch (FrontierV3GeographicTravel.Waiting wait) {
@@ -1120,50 +1034,22 @@ final class FrontierV3OwnedGroupTradePlanning {
             market = market.organizationApproved(approval.isPresent());
             if (approval.isPresent()) market = market.lot(Math.min(market.quantity(), approval.orElseThrow().quantity()));
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-            long tripCost = Math.addExact(expense.resourceExpense().raw(), labour);
-            long proposed = 0, requiredBy = Long.MAX_VALUE;
-            SupplyPlanner.Plan calculated = null;
-            // A READY physical quote is an input to the shared economic choice,
-            // not a second independent choice of the buyer's whole production.
-            // Only prospective output or preparing provisions needs the dated
-            // counterfactual before publication. Actual dispatch below still
-            // requires the owner's accepted purchase and exact selected offer.
-            int preparationLot = market.affordableQuantity(quantity, availableCash);
-            boolean qualifyingPreparation = forecast.foodToLoad() > 0
-                    && !provisioned
-                    && preparationLot > 0 && market.invoice(preparationLot) / preparationLot <= choice.bid().limit().raw();
-            if (provisioned && forecast.foodToLoad() > 0 && preparationLot > 0
-                    && market.invoice(preparationLot) / preparationLot <= choice.bid().limit().raw())
-                market = market.preparing(preparation(choice, forecast, loading), input.manufacturing().window().ticks());
-            if (choice.prospective() || qualifyingPreparation) {
-                var offered = new SourcingMarket.Offer(tradeId.value(), choice.ask().itemKind(), quantity, choice.ask().limit().raw(), choice.ask().limit().raw(), deliveryTicks, tripCost, freightCash);
-                calculated = assessPurchase(new SourcingMarket(availableCash,
-                        sourcing.switchingSavingsPermille(), Map.of(), List.of(offered))).supply();
-                proposed = calculated.preferredPurchaseQuantities().getOrDefault(choice.ask().itemKind(), 0L);
-                int preparable = fundedQuantity(Math.toIntExact(Math.min(quantity, proposed)), choice.ask().limit().raw(), freightCash,
-                        Math.min(availableCash, calculated.preferredPurchaseSpending().getOrDefault(choice.ask().itemKind(), 0L)));
-                var requirement = calculated.require(choice.ask().itemKind());
-                // Captured need qualifies preparatory spending, not the validity
-                // of an ordinary stock-backed quote. Late recurring replenishment
-                // may still fit the ORIGINAL horizon; purely urgent demand may not.
-                long arrival = Math.addExact(deliveryTicks, Math.max(0, input.tick() - purchaseTick));
-                preparable = Math.toIntExact(Math.min(preparable, requirement.purchaseCapacityAt(arrival, purchaseHorizon)));
-                long deadline = requirement.purchaseDeadline(preparable, purchaseHorizon);
-                requiredBy = purchaseTick + Math.min(Long.MAX_VALUE - purchaseTick, deadline);
-                valuation = Map.of("purchaseCapturedTick", purchaseTick, "purchaseHorizon", purchaseHorizon,
-                        "purchase", requirement.purchase(), "urgentPurchase", requirement.urgentPurchase(),
-                        "deadlineTicks", requirement.deadlineTicks(), "arrivalTicks", arrival,
-                        "timelyFundedLot", preparable, "reasons", requirement.reasons().toString());
-                if (choice.prospective()) {
-                    if (preparable == 0) return refuse("NO_TIMELY_FUNDED_EXPORT_DEMAND");
-                    market = market.lot(preparable);
-                }
-                var candidatePrice = collection ? choice.ask().limit() : choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(Math.max(1, preparable))));
-                if (preparable > 0 && candidatePrice.compareTo(choice.bid().limit()) <= 0 && forecast.foodToLoad() > 0
-                        && (!provisioned || consumption(choice.home()).isPresent()))
-                    market = market.preparing(preparation(choice, forecast, loading), Math.max(0, requiredBy - input.tick()));
+            long tripCost=Math.addExact(expense.resourceExpense().raw(),labour);
+            // Publish the finite inquiry before the buyer chooses its portfolio.
+            // Re-solving the entire buyer here duplicates its owner and hides
+            // this very offer from that owner's aggregate market.
+            if(inquiryCapturedTick<0) {
+                inquiryCapturedTick=input.tick();
+                inquiryRequiredByTick=Math.addExact(input.tick(),Math.addExact(deliveryTicks,input.manufacturing().window().ticks()));
             }
-            if (calculated == null) valuation = Map.of("counterfactualRequired", false);
+            long requiredBy=inquiryRequiredByTick;
+            if(requiredBy<=input.tick()) return refuse("INQUIRY_HORIZON_EXPIRED");
+            int preparationLot=market.affordableQuantity(quantity,availableCash);
+            if(forecast.foodToLoad()>0 && preparationLot>0
+                    && market.invoice(preparationLot)/preparationLot<=choice.bid().limit().raw())
+                market=market.preparing(preparation(choice,forecast,loading),requiredBy-input.tick());
+            valuation=Map.of("counterfactualRequired",false,"inquiryCapturedTick",inquiryCapturedTick,
+                    "inquiryRequiredByTick",requiredBy);
             var pricedFacts=new HashMap<String,Object>(valuation);
             pricedFacts.put("resourceExpenseRaw",expense.resourceExpense().raw());
             pricedFacts.put("rationQuantity",forecast.foodItems());pricedFacts.put("rationCostBasis",rationCostBasis);
@@ -1171,7 +1057,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             rationQuote.ifPresent(quote->{pricedFacts.put("rationAsOfTick",quote.asOfTick());pricedFacts.put("rationValidUntilTick",quote.validUntilTick());});
             valuation=Map.copyOf(pricedFacts);
             advice = new Priced(market, choice.ask(), choice.bid(), choice.crew().stream().map(person -> person.authority().owner().subject()).toList(),
-                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice,rationQuote);
+                    choice.asset().map(TransportAsset::actorId), sourceAccount, endpoint.containerId(), supplies, input.buyer().sequence(), choice.prospective(), pickup.containerId(), market.preparation(), groupProfile(choice), outbound, returning, requiredBy, foodPrice,rationQuote).requalifyPreparation(input);
             if (!provisioned) {
                 return refuse("PROVISIONING_" + forecast.refusal());
             }
@@ -1193,8 +1079,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             long demand = accepted;
             var valued = new HashMap<String, Object>(valuation);
             valued.put("preferredPurchase", demand);
-            valued.put("proposedPurchase", proposed);
-            valued.put("counterfactualRequired", calculated != null);
+            valued.put("counterfactualRequired", false);
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
             var currentQuote = market;
@@ -1211,7 +1096,6 @@ final class FrontierV3OwnedGroupTradePlanning {
             valued.put("rationCostBasis",rationCostBasis);
             rationQuote.ifPresent(quote->{valued.put("rationAsOfTick",quote.asOfTick());valued.put("rationValidUntilTick",quote.validUntilTick());});
             valued.put("rationChangedInputs",rationChangedInputs);
-            if (calculated != null) valued.put("deadlineTicks", calculated.require(item).deadlineTicks());
             valuation = Map.copyOf(valued);
             // The ready route is the source of the portfolio's market input.
             // Preserve it while that owner decides whether to fund this lot.
@@ -1410,7 +1294,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             return loads;
         }
         private static boolean supported(SurfaceAnchor point, KnownPedestrianRouteKnowledge knowledge) { return knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point); }
-        void next() { rationQuote=Optional.empty(); rationChangedInputs=Set.of(); rationAsOfTick=0; rationValidUntilTick=0; rationPreparation=null; rationOwner=null; rationCostBasis="NOT_VALUED"; economicWait = null; purchaseContinuation = null; purchaseInput = null; purchaseResult = null; geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
+        void next() { rationQuote=Optional.empty(); rationChangedInputs=Set.of(); rationAsOfTick=0; rationValidUntilTick=0; rationPreparation=null; rationOwner=null; rationCostBasis="NOT_VALUED"; inquiryCapturedTick=-1; inquiryRequiredByTick=0; geographicReads = new io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<>(4); PedestrianRoutePlanning.retireCompletedReadPhase(); candidate++; minimumFreightTicks = 0; source = 0; sourcePoint = 0; receiving = 0; receivingPoint = 0; sources = null; receivers = null; sourcePoints = null; receivingPoints = null; pickup = null; receivingContact = null; departure = null; }
         Optional<Step> empty() { return Optional.of(new Step(Optional.empty(), false)); }
     }
     private final Runnable ready;
@@ -1443,7 +1327,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     java.util.function.Supplier<List<TradeMarketPricing.ProspectiveExport>> prospectiveExports(long tick) {
         var input = currentInput;
         var published = prices.values().stream().filter(value -> value.prospective()
-                && value.offer().departure() == ProcurementSelection.Departure.READY).toList();
+                && (value.offer().departure()==ProcurementSelection.Departure.READY || value.offer().preparation().isPresent())).toList();
         return () -> input == null ? List.of() : published.stream().filter(value -> value.requiredByTick() > tick && value.current(input, tick))
                 .map(value -> new TradeMarketPricing.ProspectiveExport(value.offer(), value.bid().limit(),
                         input.finance().ledger().availableToReserve(input.buyer().owner().subject()).raw(), value.requiredByTick(),
@@ -1581,11 +1465,6 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (active >= MAX_LOCAL_PREPARATIONS && !cursor.waiting && cursor.future == null
                     && (inspection != null || tick < cursor.nextInspection)) continue;
             task = cursor;
-            if (cursor.economicWait != null) {
-                var option = currentOptions.stream().filter(value -> sameOption(cursor.candidates.getFirst(), value)).findFirst();
-                if (option.isEmpty() || cursor.economicWait.current(input, option.orElseThrow())) continue;
-                cursor.economicWait = null; cursor.purchaseContinuation = null; cursor.purchaseInput = null; cursor.purchaseResult = null;
-            }
             if (cursor.dispatchWaiting) {
                 if (tick < cursor.retryAt && !cursor.dispatchAvailable(input)) continue;
                 cursor.dispatchWaiting = false;
@@ -1857,19 +1736,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             result.put("source", current.source); result.put("sourceContact", current.sourcePoint);
             result.put("receiver", current.receiving); result.put("receiverContact", current.receivingPoint);
             result.put("lastValuation", current.valuation);
-            result.put("purchaseCompletions", current.purchaseCompletions);
-            result.put("purchaseTermsChanges", current.purchaseTermsChanges);
+            result.put("inquiryCapturedTick",current.inquiryCapturedTick);
+            result.put("inquiryRequiredByTick",current.inquiryRequiredByTick);
             if(current.rationPreparation!=null) result.put("rationProgress",current.rationPreparation.progress());
             result.put("rationCostBasis",current.rationCostBasis);
             result.put("rationAsOfTick",current.rationAsOfTick);
             result.put("rationValidUntilTick",current.rationValidUntilTick);
             result.put("rationChangedInputs",current.rationChangedInputs);
-            var purchase = current.purchaseInput;
-            var continuation = current.purchaseContinuation;
-            if (purchase != null && continuation != null) {
-                result.put("purchaseCapturedTick", purchase.manufacturing().tick());
-                result.put("purchaseProgress", continuation.progress());
-            }
             result.put("provisioning", current.provisionObservation);
             result.put("routeWait", FrontierV3ResidentNavigation.diagnostic(current.key));
             var choice = current.candidates.getFirst();

@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.market.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionProvisioning;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -50,8 +51,8 @@ class FrontierV3DeferredTradeCrewTest {
         assertFalse(f.quote(ProcurementSelection.Departure.DEFERRED).current(f.input(List.of(replacement), f.homeStock), 0));
     }
     @Test void physicalPriceAdviceDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
-        for (int scenario = 0; scenario < 3; scenario++) {
-            boolean expensive = scenario > 0, hungry = scenario == 2;
+        for (int scenario = 0; scenario < 4; scenario++) {
+            boolean expensive = scenario == 1 || scenario == 2, hungry = scenario >= 2;
             var f = new Fixture();
             var stock = hungry ? new ResourceStockGenesis(f.town.id(), FungibleResourceLedger.empty(),
                     f.homeSeed.sources(), f.homeSeed.mobile(), f.homeSeed.personal()).initial(f.boot.worldId()) : f.homeStock;
@@ -92,7 +93,6 @@ class FrontierV3DeferredTradeCrewTest {
             assertTrue(job.isEmpty(), "a physical quote cannot choose its own purchase or reserve money");
             assertEquals(hungry ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
             assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
-            assertEquals(0L, field(task, "purchaseCompletions"));
         }
     }
 
@@ -124,6 +124,31 @@ class FrontierV3DeferredTradeCrewTest {
         assertFalse(advice.current(f.priceInput(500,1000),1000),"renewed party quotes cannot extend this captured price");
         assertEquals(ProcurementSelection.Departure.DEFERRED,advice.offer().departure());
         assertTrue(advice.offer().preparation().isEmpty(),"a price cannot commission its own provisions");
+        var oldQuantity=quote.quote().quantity();
+        var life=f.boot.ruleset().residentLife();var policy=f.boot.ruleset().expedition();
+        var member=new ExpeditionProvisioning.Member(f.original.authority().owner().subject(),0,
+                f.original.authority().profile().orElseThrow().characteristics().effectiveMetabolismPermille(22),0,0);
+        long changedEdges=1;
+        while(ExpeditionProvisioning.plan(List.of(member),changedEdges,0,0,Integer.MAX_VALUE,false,
+                life.foods().require(FoodCatalog.BREAD),life,policy).foodItems()<=oldQuantity)
+            changedEdges=Math.multiplyExact(changedEdges,2);
+        assertTrue(ExpeditionProvisioning.plan(List.of(member),changedEdges,0,0,Integer.MAX_VALUE,false,
+                life.foods().require(FoodCatalog.BREAD),life,policy).feasible(),"the changed trip must fit the real walking carrier");
+        advice=null;
+        for(int visit=0;visit<100 && advice==null;visit++) {
+            input=f.priceInput(500+visit,22+visit);set(task,"input",input);set(task,"advice",null);
+            var choice=((List<?>)choices.invoke(null,input)).getFirst();
+            try { prepare.invoke(task,choice,new SurfaceAnchor(f.town.anchor()),receiver,changedEdges,0L); }
+            catch(java.lang.reflect.InvocationTargetException failure) {
+                if(!failure.getCause().getClass().getSimpleName().equals("EconomicYield")) throw failure;
+            }
+            advice=(FrontierV3OwnedGroupTradePlanning.Priced)field(task,"advice");
+        }
+        assertNotNull(advice,String.valueOf(field(task,"lastRefusal")));
+        var changed=advice.rationQuote().orElseThrow();
+        assertTrue(changed.quote().quantity()>oldQuantity,"a longer trip cannot reuse the smaller priced ration lot");
+        assertEquals(3L*changed.quote().quantity(),advice.offer().delivery().resourceExpense().raw());
+        assertEquals(22,changed.asOfTick());
     }
 
     private static Object field(Object target, String name) throws Exception {
@@ -144,8 +169,10 @@ class FrontierV3DeferredTradeCrewTest {
         final ResourceStockState homeStock = homeSeed.initial(boot.worldId());
         final Map<SubjectId, ResourceStockGenesis.Source> stores = index(homeSeed), sources = index(sellerSeed);
         final SubjectId account = new SubjectId("test:merchandise"), lot = new SubjectId("test:grain");
-        final SubjectId receiver = stores.keySet().iterator().next();
-        final SubjectId pickup = sellerSeed.sources().stream().filter(v -> v.container().storage().isPresent()).findFirst().orElseThrow().container().id();
+        final SubjectId receiver = stores.values().stream().filter(v->ResourceStorageSelection.permits(v.container(),town.id(),"minecraft:wheat",
+                Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))).map(v->v.container().id()).sorted().findFirst().orElseThrow();
+        final SubjectId pickup = sellerSeed.sources().stream().filter(v->ResourceStorageSelection.permitsWithdrawal(v.container(),neighbour.id(),
+                Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))).map(v->v.container().id()).sorted().findFirst().orElseThrow();
         final ResourceStockState sellerStock = new ResourceStockGenesis(neighbour.id(), sellerSeed.resources().issue(
                 new ResourceLot(lot, neighbour.id(), "minecraft:wheat", 20, "test:merchandise", List.of()),
                 new CustodyAccount(account, new ResourceCustody.Container(pickup), Map.of(lot, 20), Map.of())),
@@ -174,7 +201,7 @@ class FrontierV3DeferredTradeCrewTest {
             var hungry=new FrontierV3OwnedGroupTradePlanning.Participant(original.authority(),original.body(),Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING,0,0,0)));
             var bake=new SupplyPlanner.Process("bake","minecraft:bread",1,Map.of("minecraft:wheat",1),0,Map.of(),0,1,1,100,1,Map.of("worker",1000L));
             var basis=new ProductionBatchValuation.Basis(List.of(bake),Map.of("minecraft:wheat",grain,"minecraft:bread",0L),Map.of("minecraft:wheat",2L,"minecraft:bread",100L),Map.of("worker",1000L),1000,new ProductionChainAllocation.Costing(1,Map.of()));
-            var home=new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport,Set.of(original.authority().owner().subject()),Map.of()),economy,stock,stores,List.of(hungry),Map.of(),false,FixedScalar.whole(4+tick),IndependentFoodSupply.EMPTY,Optional.empty(),Optional.of(basis));
+            var home=new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(transport,Set.of(original.authority().owner().subject()),Map.of()),economy,stock,stores,List.of(hungry),Map.of(),false,FixedScalar.whole(4+tick),IndependentFoodSupply.EMPTY,Optional.empty(),grain%2==0?Optional.of(basis):Optional.empty());
             var expensive=seller.quoted(seller.participant(),List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",GoodsTradeOrder.Side.SELL,20,FixedScalar.whole(101))),1000+tick);
             var currentBuyer=buyer.quoted(buyer.participant(),buyer.intents(),1000+tick);
             return new FrontierV3OwnedGroupTradePlanning.Input(geometry,currentBuyer,stock,stores,finance,manufacturing,List.of(new FrontierV3OwnedTrade.Seller(expensive,sellerStock,sources,Map.of(),List.of())),tick,List.of(home),0,List.of());

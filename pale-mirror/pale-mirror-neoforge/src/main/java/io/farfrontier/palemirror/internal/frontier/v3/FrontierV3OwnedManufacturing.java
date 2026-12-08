@@ -99,7 +99,7 @@ final class FrontierV3OwnedManufacturing {
                 until = Math.min(until, decision.definition().orElseThrow().transport().orElseThrow().expires());
             for (var sale : decision.exportOrders()) until = Math.min(until, sale.order().lane().expires());
             if (decision.definition().flatMap(OwnedProductionDemand.Definition::exchange).isPresent())
-                until = Math.min(until, decision.definition().orElseThrow().exchange().orElseThrow().sale().receiptTick());
+                until = Math.min(until, decision.definition().orElseThrow().exchange().orElseThrow().sale().receiptTick().orElseThrow());
             return until;
         }
         OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision) {
@@ -164,7 +164,7 @@ final class FrontierV3OwnedManufacturing {
                 var sales = input.exchangeSales(quotes, labour);
                 for (var cycle : EconomicExchangePlanning.cycles(input.home(), best.supply(), sales, offered, cash, tick)) {
                     var sale = cycle.sale(); var lane = sale.order().lane();
-                    long loading = sale.receiptTick() - lane.deliveryTicks() - tick;
+                    long loading = sale.receiptTick().orElseThrow() - lane.deliveryTicks() - tick;
                     if (loading < 0 || cycle.arrivalTick() - tick >= horizon) continue;
                     var firstUses = lane.organizer().equals(input.home()) ? lane.requirements().consumption().stream().toList() : List.<ResourceConsumptionCommitment>of();
                     var first = input.commitments(firstUses, lane.organizer().equals(input.home()) ? List.of(lane.requirements()) : List.of(), loading)
