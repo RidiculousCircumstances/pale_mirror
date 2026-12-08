@@ -180,7 +180,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             } else quantity = Math.min(quantity, seller.trade().intents().stream().filter(intent -> intent.side() == GoodsTradeOrder.Side.SELL
                     && intent.itemKind().equals(offer.item()) && intent.limit().equals(offer.goods()))
                     .mapToInt(GoodsParticipantPolicy.Intent::quantity).max().orElse(0));
-            if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("SELL_PRICE_OR_VOLUME_CHANGED");
+            if (quantity < 1) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused(seller.trade().intents().stream()
+                    .anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(offer.item()))
+                    ? "SELL_PRICE_CHANGED" : "SELL_VOLUME_WITHDRAWN");
             boolean deferred = offer.departure() == ProcurementSelection.Departure.DEFERRED;
             var people = home.people().stream().map(value -> value.authority().owner().subject()).collect(java.util.stream.Collectors.toSet());
             if ((deferred ? home.people().size() < crew.size() : crew.stream().anyMatch(person -> !people.contains(person)))

@@ -22,7 +22,10 @@ final class FrontierV3OwnedProductionAllocation {
         }
     }
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
-            Choice choice, boolean continuation) { }
+            Choice choice, boolean continuation, Preparation refining) {
+        Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
+                Choice choice, boolean continuation) { this(plan, demand, basis, reprojected, choice, continuation, null); }
+    }
     private record StationBasis(SubjectId station, Optional<StationSupplyOrder> supply, Optional<SubjectId> output, boolean transformed, boolean needsFuel, long idleRevision) { }
     private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
             List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
@@ -102,9 +105,12 @@ final class FrontierV3OwnedProductionAllocation {
             List<LogisticsJob> couriers, Basis basis) { }
     private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse) { }
     private record Calculation(Optional<Advice> advice, String incompleteReason) { }
+    // The owner advances this invocation's generation only after admitting its
+    // own prefix; publication alone cannot supersede another economic choice.
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
             ProductionPlanningContinuation continuation, CompletableFuture<Calculation> future,
-            java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity> foodCapacity, long choiceGeneration) { }
+            java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity> foodCapacity,
+            java.util.concurrent.atomic.AtomicReference<Calculation> prefix, java.util.concurrent.atomic.AtomicLong choiceGeneration) { }
     private static final class Home {
         final SubjectId id;
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
@@ -120,7 +126,7 @@ final class FrontierV3OwnedProductionAllocation {
         Choice choice;
         long choiceGeneration, continuations, lastContinuationTick;
         String continuationGate = "NONE";
-        long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
+        long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, prefixPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         Optional<TradeMarketPricing.Offer> acceptedTransport = Optional.empty();
@@ -205,10 +211,14 @@ final class FrontierV3OwnedProductionAllocation {
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
                 home.acceptedBasis = home.delivering.basis(); home.choice = home.delivering.choice();
                 home.choiceGeneration = home.choice.programme().generation();
+                var refining = home.delivering.refining();
+                if (refining != null && home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC) == refining)
+                    refining.choiceGeneration().set(home.choiceGeneration);
                 if (home.delivering.continuation()) {
                     home.continuations++; home.lastContinuationTick = tick; home.outcome = "ACCEPTED_CONTINUATION";
                 } else {
-                    home.lastDomesticTick = tick; home.outcome = "ACCEPTED_DOMESTIC"; home.continuationBasis = null;
+                    home.lastDomesticTick = tick; home.outcome = refining == null ? "ACCEPTED_DOMESTIC" : "ACCEPTED_DOMESTIC_PREFIX"; home.continuationBasis = null;
+                    if (refining != null) home.prefixPublications++;
                     home.nextAudit = home.delivering.reprojected() ? tick : tick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 }
                 traceReleases(level, home, home.delivering, tick);
@@ -227,17 +237,21 @@ final class FrontierV3OwnedProductionAllocation {
         }
         if (home.delivery != null || !admitted(economy)) { describe(home, economy); return; }
         var preparation = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
-        if (preparation == null || !preparation.future().isDone()) { describe(home, economy); return; }
+        if (preparation == null) { describe(home, economy); return; }
+        boolean prefix = !preparation.future().isDone();
+        var calculation = prefix ? preparation.prefix().getAndSet(null) : preparation.future().join();
+        if (calculation == null) { describe(home, economy); return; }
         var snapshot = capture(level, home);
-        if (snapshot == null) return;
-        home.preparations.remove(preparation.purpose());
-        retainMarketAssessment(home, preparation);
-        home.completedMarketAssessments.put(preparation.purpose(), home.marketAssessments.getOrDefault(preparation.purpose(), Map.of()));
-        var calculation = preparation.future().join();
+        if (snapshot == null) { if (prefix) preparation.prefix().compareAndSet(null, calculation); return; }
+        if (!prefix) {
+            home.preparations.remove(preparation.purpose());
+            retainMarketAssessment(home, preparation);
+            home.completedMarketAssessments.put(preparation.purpose(), home.marketAssessments.getOrDefault(preparation.purpose(), Map.of()));
+        }
         var selected = calculation.advice();
         if (selected.isEmpty()) {
-            incomplete(home, preparation, calculation);
-            home.outcome = "INCOMPLETE_DOMESTIC"; describe(home, economy); return;
+            if (!prefix) incomplete(home, preparation, calculation);
+            home.outcome = prefix ? "PREFIX_REVIEW_REQUIRED" : "INCOMPLETE_DOMESTIC"; describe(home, economy); return;
         }
         home.incomplete.remove(preparation.purpose());
         home.incompleteReasons.remove(preparation.purpose());
@@ -248,7 +262,7 @@ final class FrontierV3OwnedProductionAllocation {
         // Physical continuations advance the canonical allocation sequence but
         // do not replace this calculation's economic choice. Only a newer
         // accepted choice supersedes it; Plan still fences the current sequence.
-        if (preparation.choiceGeneration() != home.choiceGeneration) gate = "DECISION_GENERATION_CHANGED";
+        if (preparation.choiceGeneration().get() != home.choiceGeneration) gate = "DECISION_GENERATION_CHANGED";
         if (gate.equals("READY") && tick >= selected.orElseThrow().validUntil()) gate = "INTENT_EXPIRED";
         home.admissionGate = gate;
         if (!gate.equals("READY")) {
@@ -289,7 +303,7 @@ final class FrontierV3OwnedProductionAllocation {
             bindings.economicClientReady(economy.owner); describe(home, economy); return;
         }
         var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse()), snapshot.basis(), snapshot.market(), allowance.orElseThrow());
-        submit(home, economy, new Prepared(plan, result, snapshot.basis(), reproject, choice, false));
+        submit(home, economy, new Prepared(plan, result, snapshot.basis(), reproject, choice, false, prefix ? preparation : null));
         describe(home, economy);
     }
     private void submit(Home home, FrontierV3SecurityOwners.EconomyHandle economy, Prepared prepared) {
@@ -417,34 +431,38 @@ final class FrontierV3OwnedProductionAllocation {
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {
         return economy.state().filter(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L) == state.productionAdmitted()).isPresent();
     }
+    /** Worker-only qualification of an immutable proposal, including early prefixes. */
+    private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result, OwnedProductionDemand.Purpose purpose) {
+        var current = home.latestMarket.get();
+        if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && current != null) {
+            String gate = snapshot.market().selectedGate(current, result, true);
+            if (!gate.equals("READY")) return new Calculation(Optional.empty(), gate);
+        }
+        return new Calculation(Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
+                ? snapshot.market().validUntil(result) : Long.MAX_VALUE, snapshot.input().sourceUse(result))), "");
+    }
     private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason) {
         long choiceGeneration = home.choiceGeneration;
         var foodCapacity = new java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity>();
+        var prefix = new java.util.concurrent.atomic.AtomicReference<Calculation>();
         var continuation = purpose == OwnedProductionDemand.Purpose.PORTFOLIO
                 ? new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, value -> {
                     foodCapacity.set(value); bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
-                }) : new ProductionPlanningContinuation();
+                }) : new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, value -> {
+                    prefix.set(qualify(home, snapshot, value.demand(), purpose));
+                    bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
+                });
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
                 () -> continuation.advance(() -> {
                     try {
                         var result = snapshot.market().calculate(snapshot.input(), purpose);
-                        // A new quote elsewhere must not restart this pure
-                        // invocation. Qualify only its chosen dependencies using
-                        // the latest immutable capture on this same worker.
-                        var current = home.latestMarket.get();
-                        if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && current != null) {
-                            String gate = snapshot.market().selectedGate(current, result, true);
-                            if (!gate.equals("READY")) return new Calculation(Optional.empty(), gate);
-                        }
-                        return new Calculation(Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
-                                ? snapshot.market().validUntil(result) : Long.MAX_VALUE,
-                                snapshot.input().sourceUse(result))), "");
+                        return qualify(home, snapshot, result, purpose);
                     } catch (ProductionPlanningIncomplete incomplete) {
                         return new Calculation(Optional.empty(), Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
                     }
                 })).ifPresent(future -> {
-                    home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future, foodCapacity, choiceGeneration));
+                    home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration)));
                     home.invocation++; home.outcome = "PREPARING";
                     home.startReasons.merge(purpose.name() + "/" + reason, 1L, Math::addExact);
                     if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && reason.equals("BASIS_CHANGED"))
@@ -487,7 +505,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("invocation", home.invocation); facts.put("lastDomesticTick", home.lastDomesticTick);
         facts.put("outcome", home.outcome); facts.put("rejections", home.rejections); facts.put("admissionGate", home.admissionGate);
         facts.put("pickupAdoptions", home.pickupAdoptions); facts.put("forecasts", home.forecasts);
-        facts.put("foodPublications", home.foodPublications);
+        facts.put("foodPublications", home.foodPublications); facts.put("prefixPublications", home.prefixPublications);
         facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
         facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));

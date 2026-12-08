@@ -67,6 +67,7 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
+        record DomesticPrefix(OwnedProductionDemand.Result demand) { }
         record QuoteCapacity(int quantity, String gate) {
             static QuoteCapacity available(int quantity) { return new QuoteCapacity(quantity, quantity > 0 ? "AVAILABLE" : "UNAVAILABLE"); }
             static QuoteCapacity refused(String gate) { return new QuoteCapacity(0, gate); }
@@ -118,6 +119,13 @@ final class FrontierV3OwnedManufacturing {
         private Object operationBasis() { return activeOperations.stream().map(job -> List.of(job.id(), job.provisions(), job.asset(), job.consumption())).toList(); }
         Object basis() { return List.of(cash, receivables, revisions, activeConsumptions, peerSelections, exchange, operationBasis()); }
         private Publications qualified() {
+            if (publications.filter(value -> value.qualifications().isPresent()).isPresent()) {
+                var declared = publications.orElseThrow();
+                var keys = new HashSet<QuoteKey>();
+                declared.purchases().forEach(value -> keys.add(new QuoteKey(value.reference(), false)));
+                declared.exports().forEach(value -> keys.add(new QuoteKey(value.lane().reference(), true)));
+                return declared.qualified(keys);
+            }
             return new Publications(prices.stream().flatMap(value -> value.get().stream()).toList(),
                     prospective.stream().flatMap(value -> value.get().stream()).toList());
         }
@@ -313,9 +321,10 @@ final class FrontierV3OwnedManufacturing {
             } catch (ProductionPlanningIncomplete incomplete) { return best.withPendingAssessment("LINKED_EXCHANGE"); }
         }
         private OwnedProductionDemand.Result calculateSingle(Input captured, OwnedProductionDemand.Purpose purpose, boolean extendWindow) {
-            var all = prices.stream().flatMap(value -> value.get().stream()).toList();
+            var publication = qualified();
+            var all = publication.purchases();
             var offered = all.stream().filter(offer -> offer.buyer().equals(captured.home())).toList();
-            var allExports = prospective.stream().flatMap(value -> value.get().stream()).toList();
+            var allExports = publication.exports();
             var exportAlternatives = allExports.stream()
                     .filter(quote -> quote.lane().seller().equals(captured.home()) && quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
                     .sorted(Comparator.comparing(quote -> quote.lane().reference())).toList();
@@ -340,6 +349,10 @@ final class FrontierV3OwnedManufacturing {
             assessment.put("purpose", purpose.name()); assessment.put("cashRaw", cash);
             assessment.put("labourValuePerTickRaw", labour);
             assessment.put("offers", offered.stream().map(Market::offerFacts).toList());
+            assessment.put("withdrawnOffers", publications.stream().flatMap(value -> value.purchases().stream())
+                    .filter(offer -> offer.buyer().equals(captured.home()) && publication.refusals().containsKey(new QuoteKey(offer.reference(), false)))
+                    .limit(64).map(offer -> Map.of("quote", offer.reference().value(), "item", offer.item(), "seller", offer.seller().value(),
+                            "expires", offer.expires(), "atTick", offer.atTick(), "gate", publication.refusals().get(new QuoteKey(offer.reference(), false)))).toList());
             assessment.put("stage", "DOMESTIC_BASELINE"); observe(assessment);
             var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
                     Optional.empty(), purpose, fixedResources);
@@ -372,6 +385,14 @@ final class FrontierV3OwnedManufacturing {
                 assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
                 return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
             }
+            // A selected foreign supply can enter the ordinary owner protocol
+            // while optional uses of our own crew are still being compared.
+            // This is a proposal, not stock, consent or permission to depart.
+            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
+                    && withoutOwnTrip.coverage().orElseThrow().compareBenefit(baseline.coverage().orElseThrow()) > 0
+                    && withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY))
+                ProductionPlanningContinuation.publish(DomesticPrefix.class, new DomesticPrefix(
+                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES")));
             long urgentDeadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
             var minimumUrgent = withoutOwnTrip.coverage().orElseThrow().urgent().entrySet().stream()
                     .filter(value -> value.getValue() > 0).map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), urgentDeadline,

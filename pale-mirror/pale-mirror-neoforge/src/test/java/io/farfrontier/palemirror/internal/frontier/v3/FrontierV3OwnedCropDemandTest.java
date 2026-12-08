@@ -60,6 +60,39 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(input.tick() + horizon, forecast.validUntilTick());
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "a funded projection is not physical food");
     }
+    @Test void foreignFoodCanBeHandedOffBeforeOptionalOwnTripTrialsButUnapprovedFoodCannot() {
+        var input = bakery(0, 1, 0, 4); var peer = BOOT.settlements().get(1).id();
+        var own = ownTrip(input, "minecraft:wheat", 2, 16, 1000, input.window().ticks());
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        for (boolean approved : List.of(true, false)) {
+            var foreign = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-prefix-food"), HOME, peer, peer,
+                    FoodCatalog.BREAD, 64, new FixedScalar(1),
+                    new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                    100, 0, 100_000).organizationApproved(approved);
+            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(foreign, own)),
+                    List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+            var prefixes = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+            var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, prefixes::add);
+            Optional<OwnedProductionDemand.Result> completed = Optional.empty(); boolean early = false;
+            for (int visit = 0; visit < 2048 && completed.isEmpty(); visit++) {
+                completed = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+                if (!prefixes.isEmpty() && completed.isEmpty()) early = true;
+            }
+            assertTrue(completed.isPresent());
+            if (!approved) { assertTrue(prefixes.isEmpty(), "a physical quote without organizer consent is still conditional"); continue; }
+            assertTrue(early, "an unrelated unfinished own-trip trial must not hide qualified food");
+            assertEquals(1, prefixes.size(), "replay must not deliver the same prefix repeatedly");
+            var prefix = prefixes.getFirst().demand();
+            assertTrue(prefix.sourcingSelections().stream().anyMatch(value -> value.offer().equals(foreign.reference().value())
+                    && value.departure() == ProcurementSelection.Departure.READY));
+            assertTrue(prefix.coverage().orElseThrow().obligationsCovered());
+            assertTrue(prefix.definition().orElseThrow().transport().isEmpty(), "early foreign supply cannot allocate our crew");
+            assertTrue(prefix.consumptions().isEmpty(), "the optional own trip cannot acquire rations through the prefix");
+            assertTrue(prefix.pendingAssessments().contains("TRANSPORT_ALTERNATIVES"));
+            assertEquals("READY", market.selectedGate(market, prefix, true));
+            assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        }
+    }
     @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
         var initial = input(0, 0);
         assertEquals(initial.economicBasis(), at(initial, 1).economicBasis());
