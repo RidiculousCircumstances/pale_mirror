@@ -13,6 +13,52 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DeferredTradeCrewTest {
+    @Test void aReducedOfferKeepsItsFeasibleLotButCannotAuthorizeTheOriginalCeiling() {
+        var f = new Fixture(); var before = f.input(List.of(f.original), f.homeStock);
+        var reducedStock = new ResourceStockGenesis(f.neighbour.id(), f.sellerStock.resources().destroy(f.account,
+                Map.of(f.lot, 5), Map.of()), f.sellerSeed.sources(), f.sellerSeed.mobile(), f.sellerSeed.personal()).initial(f.boot.worldId());
+        var reducedSeller = f.seller.quoted(f.seller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
+                GoodsTradeOrder.Side.SELL, 19, f.ask.limit())), 1000);
+        var current = new FrontierV3OwnedGroupTradePlanning.Input(before.geometry(), before.buyer(), before.destination(), before.stores(),
+                before.finance(), before.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(reducedSeller, reducedStock, f.sources, Map.of(), List.of())),
+                0, before.homes(), 0, List.of());
+        var quote = f.quote(ProcurementSelection.Departure.READY);
+        assertEquals(15, quote.qualified(current, 0).orElseThrow().quantity());
+        assertFalse(quote.current(current, 0), "the original twenty-unit dispatch is no longer backed");
+        var repriced = reducedSeller.quoted(reducedSeller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
+                GoodsTradeOrder.Side.SELL, 19, FixedScalar.whole(2))), 1000);
+        var changedTerms = new FrontierV3OwnedGroupTradePlanning.Input(current.geometry(), current.buyer(), current.destination(), current.stores(),
+                current.finance(), current.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(repriced, reducedStock, f.sources, Map.of(), List.of())),
+                0, current.homes(), 0, List.of());
+        assertTrue(quote.qualified(changedTerms, 0).isEmpty(), "capacity refinement cannot retain a changed goods price");
+    }
+    @Test void theSingleOverflowInspectionPreservesNewUrgentSupplyAndTheFairTurn() throws Exception {
+        var f = new Fixture(); var base = f.priceInput(100, 0);
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(base);
+        var oldTask = ((List<?>) field(group, "tasks")).getFirst();
+        var economy = base.manufacturing().economy();
+        var supply = new SupplyPlanner.Plan(Map.of("minecraft:bread", new SupplyPlanner.Demand(20, 0, 0, 1,
+                Set.of(SupplyPlanner.Reason.CONSUMPTION_DEADLINE), Optional.empty())));
+        var plan = new SettlementProductionPlan(economy.owner(), 1, Set.of(), Set.of("minecraft:bread"), List.of(), Map.of(), List.of(),
+                supply, Map.of("minecraft:bread", 20L), List.of());
+        economy = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(economy);
+        var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), base.destination(), List.of(), List.of(), null,
+                List.of(), List.of(), null, economy, null, Optional.empty(), Optional.empty(), Optional.empty(), 0, Map.of());
+        var bids = new ArrayList<>(base.buyer().intents()); bids.add(new GoodsParticipantPolicy.Intent("minecraft:bread", GoodsTradeOrder.Side.BUY, 20, FixedScalar.whole(20)));
+        var seller = base.sellers().getFirst(); var asks = new ArrayList<>(seller.trade().intents());
+        asks.add(new GoodsParticipantPolicy.Intent("minecraft:bread", GoodsTradeOrder.Side.SELL, 20, FixedScalar.whole(1)));
+        var current = new FrontierV3OwnedGroupTradePlanning.Input(base.geometry(), base.buyer().quoted(base.buyer().participant(), bids, 1000),
+                base.destination(), base.stores(), base.finance(), manufacturing,
+                List.of(new FrontierV3OwnedTrade.Seller(seller.trade().quoted(seller.trade().participant(), asks, 1000), seller.stock(), seller.sources(), Map.of(), List.of())),
+                0, base.homes(), 0, List.of());
+        var options = group.reconcile(current);
+        var tasks = (List<?>) field(group, "tasks"); assertSame(oldTask, tasks.getFirst(), "an admitted old cursor stays retained");
+        var select = group.getClass().getDeclaredMethod("inspectionTaskIndex", FrontierV3OwnedGroupTradePlanning.Input.class, List.class); select.setAccessible(true);
+        int urgent = (int) select.invoke(group, current, options);
+        assertNotSame(oldTask, tasks.get(urgent), "a full route window must still inspect newly urgent supply before the retained backlog");
+        set(group, "preferInspectionSupply", false); // The existing overflow grant has been consumed.
+        assertSame(oldTask, tasks.get((int) select.invoke(group, current, options)), "ordinary work retains its fair inspection turn");
+    }
     @Test void futurePurchaseSurvivesCrewReplacementButReadyDepartureCannotBorrowThatReplacement() {
         var f = new Fixture();
         var deferred = f.quote(ProcurementSelection.Departure.DEFERRED);

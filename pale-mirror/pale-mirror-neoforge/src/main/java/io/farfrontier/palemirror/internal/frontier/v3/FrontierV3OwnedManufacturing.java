@@ -68,20 +68,27 @@ final class FrontierV3OwnedManufacturing {
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
         record Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
-                Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications,
+                Optional<Map<QuoteKey, java.util.function.IntSupplier>> qualifications,
                 java.util.concurrent.ConcurrentMap<OwnedProductionDemand.Purpose, Map<String, Object>> assessments) {
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports,
-                    Optional<Map<QuoteKey, java.util.function.BooleanSupplier>> qualifications) {
+                    Optional<Map<QuoteKey, java.util.function.IntSupplier>> qualifications) {
                 this(purchases, exports, qualifications, new java.util.concurrent.ConcurrentHashMap<>());
             }
             Publications(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) { this(purchases, exports, Optional.empty()); }
             Publications { purchases = List.copyOf(purchases); exports = List.copyOf(exports); qualifications = qualifications.map(Map::copyOf); }
             Publications qualified(Set<QuoteKey> selected) {
-                var accepted = new HashSet<QuoteKey>();
+                var accepted = new HashMap<QuoteKey, Integer>();
                 var checks = qualifications.orElseThrow();
-                for (var key : selected) if (checks.containsKey(key) && checks.get(key).getAsBoolean()) accepted.add(key);
-                return new Publications(purchases.stream().filter(value -> accepted.contains(new QuoteKey(value.reference(), false))).toList(),
-                        exports.stream().filter(value -> accepted.contains(new QuoteKey(value.lane().reference(), true))).toList());
+                for (var key : selected) if (checks.containsKey(key)) {
+                    int quantity = checks.get(key).getAsInt();
+                    if (quantity > 0) accepted.put(key, quantity);
+                }
+                return new Publications(purchases.stream().filter(value -> accepted.containsKey(new QuoteKey(value.reference(), false)))
+                                .map(value -> value.lot(Math.min(value.quantity(), accepted.get(new QuoteKey(value.reference(), false))))).toList(),
+                        exports.stream().filter(value -> accepted.containsKey(new QuoteKey(value.lane().reference(), true)))
+                                .map(value -> new TradeMarketPricing.ProspectiveExport(value.lane().lot(Math.min(value.lane().quantity(),
+                                        accepted.get(new QuoteKey(value.lane().reference(), true)))), value.deliveredCeiling(), value.buyerCash(),
+                                        value.requiredByTick(), value.returnTicks())).toList());
             }
         }
         Market(long cash, long receivables, List<Long> revisions, List<java.util.function.Supplier<List<TradeMarketPricing.Offer>>> prices,
