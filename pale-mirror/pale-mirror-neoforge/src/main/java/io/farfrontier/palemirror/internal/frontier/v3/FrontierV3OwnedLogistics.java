@@ -24,8 +24,27 @@ final class FrontierV3OwnedLogistics {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final List<Home> homes;
+    private record StationDemand(SubjectId id, Optional<StationSupplyOrder> supply, Optional<ProductionOperation.Id> operation,
+            boolean transformed, boolean burning, List<Optional<CustodyAccount>> ports) { }
+    /** Demand depends on orders and physical ports, not attendance/clock churn.
+     * Keep the captured basis with the result: a change during preparation must
+     * still bypass the periodic fallback after that older result is adopted. */
+    private record DemandBasis(long allocation, List<StationDemand> stations, List<CargoDeliveryNeed> exports) {
+        static DemandBasis read(ResourceStockState stock, List<ProductionStationOwnerState> stations, List<CargoDeliveryNeed> exports, long tick) {
+            return new DemandBasis(stock.allocations().sequence(), stations.stream().map(station -> {
+                var operation = station.machine().operation();
+                var ports = new ArrayList<Optional<CustodyAccount>>();
+                for (var port : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.OUTPUT, ActorContainerItemOrder.StationPort.FUEL)) {
+                    if (port == ActorContainerItemOrder.StationPort.FUEL && station.station().fuelSlot().isEmpty()) continue;
+                    ports.add(Optional.ofNullable(stock.resources().accounts().get(ContainerResourceAccounts.id(station.station().custody(port)))));
+                }
+                return new StationDemand(station.station().id(), station.supply(), operation.map(ProductionOperation::id),
+                        operation.filter(ProductionOperation::transformed).isPresent(), station.machine().burnRemaining(tick) > 0, List.copyOf(ports));
+            }).toList(), List.copyOf(exports));
+        }
+    }
     private record DemandPreparation(List<CargoDeliveryNeed> deliveries, Map<SubjectId, StationFuelReceiving.Requirement> fuel,
-            Set<SubjectId> buffers, long plannedAtTick, long completedAtNanos) {
+            Set<SubjectId> buffers, DemandBasis basis, String trigger, long plannedAtTick, long completedAtNanos) {
         DemandPreparation { deliveries = List.copyOf(deliveries); fuel = Map.copyOf(fuel); buffers = Set.copyOf(buffers); }
     }
     FrontierV3OwnedLogistics(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
@@ -68,6 +87,7 @@ final class FrontierV3OwnedLogistics {
         final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
         boolean suppressReview;
         CompletableFuture<DemandPreparation> demands;
+        DemandBasis demandedBasis;
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
         long nextDemands;
         Set<SubjectId> buffers = Set.of();
@@ -650,18 +670,21 @@ final class FrontierV3OwnedLogistics {
             owner.demands = selected.deliveries();
             fuelRequirements = selected.fuel();
             buffers = selected.buffers();
+            demandedBasis = selected.basis();
             nextDemands = tick + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval());
             if (changed) {
                 bindings.staffingReady(owner.owner.subject());
-                ready.run();
             }
+            // Recheck after the asynchronous handoff even when the old result
+            // equals the published demands: its captured basis may be stale.
+            ready.run();
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(scope)) {
                 ActivityTrace.record(scope, null, "logistics-demand", ActivityTrace.Kind.DECISION,
                         "PUBLISHED", "", owner.owner.subject().value(), tick, owner.state().orElseThrow().revision(), "ADVISORY",
                         Map.of("plannedAtTick", selected.plannedAtTick(), "publicationWaitMillis",
                                 Math.max(0L, (System.nanoTime() - selected.completedAtNanos()) / 1_000_000),
-                                "requests", selected.deliveries().size(), "changed", changed));
+                                "requests", selected.deliveries().size(), "changed", changed, "trigger", selected.trigger()));
             }
         }
 
@@ -670,9 +693,14 @@ final class FrontierV3OwnedLogistics {
                 adoptDemands(level);
                 return;
             }
-            if (level.getGameTime() < nextDemands) return;
             var stations = bindings.homeStations(owner.owner.subject()).stream().flatMap(value -> value.state().stream()).toList();
-            var resources = stock.state().orElseThrow(); var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
+            var resources = stock.state().orElseThrow();
+            var exportDemands = Optional.ofNullable(bindings.trades().get(owner.owner.subject())).map(value -> value.exportDemands).orElse(List.of());
+            var basis = DemandBasis.read(resources, stations, exportDemands, level.getGameTime());
+            boolean basisChanged = !basis.equals(demandedBasis);
+            if (!basisChanged && level.getGameTime() < nextDemands) return;
+            var trigger = basisChanged ? "EXECUTABLE_INPUT_CHANGED" : "REVIEW_DEADLINE";
+            var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
             var household = Optional.ofNullable(bindings.activities().get(owner.owner.subject())).flatMap(value -> value.state());
             var economy = Optional.ofNullable(bindings.economies().get(owner.owner.subject())).flatMap(value -> value.state()).flatMap(SettlementEconomyState::production);
             var fields = Optional.ofNullable(bindings.cultivations().get(owner.owner.subject())).flatMap(value -> value.state())
@@ -681,7 +709,6 @@ final class FrontierV3OwnedLogistics {
             long tick = level.getGameTime();
             var previousDemands = List.copyOf(owner.demands);
             var courierManifests = owner.state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
-            var exportDemands = Optional.ofNullable(bindings.trades().get(owner.owner.subject())).map(value -> value.exportDemands).orElse(List.of());
             var speeds = new HashMap<SubjectId, Integer>();
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
@@ -729,7 +756,7 @@ final class FrontierV3OwnedLogistics {
                     result.addAll(LocalBufferDeliveries.read(owner.owner, resources, stores, localBuffers, items, courierManifests, result, crops));
                 }
                 return Optional.of(new DemandPreparation(ConsumptionStagingNeeds.coordinateCollections(result, staging, courierManifests,
-                        resources.allocations()), heat, localBuffers, tick, System.nanoTime()));
+                        resources.allocations()), heat, localBuffers, basis, trigger, tick, System.nanoTime()));
             }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> signalCurrent()); });
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {

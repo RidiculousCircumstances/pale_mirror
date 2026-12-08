@@ -20,6 +20,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OwnedProductionDemandTest {
+    @Test void anOlderFungibleOutputStillBlocksAnAdmittedIndividualSuccessor() {
+        var held = batchStock(Map.of("minecraft:oak_planks", 1));
+        var forge = station("switching_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var recipe = RULES.production().recipes().stream().filter(value -> value.product().itemKind().equals("minecraft:stone_hoe")).findFirst().orElseThrow();
+        var source = held.stock().resources().accounts().values().stream().filter(account -> !account.lotQuantities().isEmpty()).findFirst().orElseThrow();
+        var output = forge.station().custody(ActorContainerItemOrder.StationPort.OUTPUT);
+        var ledger = held.stock().resources().transferToNewAccount(source.id(), new CustodyAccount(ContainerResourceAccounts.id(output), output, source.lotQuantities(), Map.of()));
+        var stock = OwnedStockFixtures.fresh(STOCK, ledger, held.stock().controllers());
+        forge = forge.prepared(new StationSupplyOrder(forge.owner(), forge.revision() + 1, recipe.id(), 1,
+                Map.of("minecraft:cobblestone", 2, "minecraft:stick", 2), Optional.empty(), new SubjectId("lot:next-hoe"))).apply(forge);
+        assertTrue(StationDeliveryNeeds.read(RULES, forge, stock, held.stores(), List.of(), FLOOR, 1000, 0).stream()
+                .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).anyMatch(CargoDeliveryNeed::unblocksWork),
+                "an individual result needs the whole output slot even when the older material occupies only one unit");
+    }
     @ParameterizedTest @CsvSource({"2000,true", "200,false"})
     void aSingleLogBacksOnlyTheBatchesThatTheActualWorkerCanFinish(int factor, boolean feasible) {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);

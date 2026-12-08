@@ -42,6 +42,9 @@ class ProductionStationOwnerTest {
             accounts.put(occupiedId, occupied.withQuantities(Map.of(old.outputId(), count), Map.of()));
             var blocked = OwnedStockFixtures.fresh(stock.owner(), new FungibleResourceLedger(lots, stock.resources().claims(), accounts, Map.of()), stock.controllers());
             assertFalse(StationSupplyPlanning.ready(RULES, state, blocked, List.of(), 1000, tick), "full or incompatible output waits without consuming more inputs");
+            assertTrue(StationDeliveryNeeds.read(RULES, state, blocked, List.of(), List.of(), state.station().workerStation(), 1000, tick)
+                    .stream().filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).anyMatch(CargoDeliveryNeed::unblocksWork),
+                    "full or incompatible output really blocks the admitted successor");
         }
         var operation = StationSupplyPlanning.bind(RULES, state, stock, old.orderId());
         state = state.started(operation, state.worker().orElseThrow(), ++tick).apply(state);
@@ -63,7 +66,7 @@ class ProductionStationOwnerTest {
         var dispatch = StationDeliveryNeeds.read(RULES, state, stock, List.of(), List.of(), state.station().workerStation(), 1000, tick).stream()
                 .filter(need -> need.route() instanceof CargoDeliveryNeed.Collect).findFirst().orElseThrow();
         assertEquals(2, ((CargoDeliveryNeed.Material) dispatch.payload()).quantity());
-        assertTrue(dispatch.unblocksWork());
+        assertFalse(dispatch.unblocksWork(), "compatible output remains collectible without competing with genuinely blocked inputs");
         var newestCollected = OwnedStockFixtures.fresh(stock.owner(), stock.resources().destroy(output.id(), Map.of(next.output(), 1), Map.of()), stock.controllers());
         var idle = review(f, state, newestCollected, tick + 2, true);
         assertTrue(idle.machine().operation().isEmpty(), "an older lot cannot retain the already collected operation");

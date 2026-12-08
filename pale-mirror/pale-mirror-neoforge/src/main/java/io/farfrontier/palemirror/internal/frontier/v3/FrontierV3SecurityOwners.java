@@ -1194,6 +1194,8 @@ final class FrontierV3SecurityOwners {
                 if (ProductionExecutionProgramme.changed(prior, state)) {
                     var economy = economies.get(state.home());
                     if (economy != null) bindings.economicClientReady(economy.owner);
+                    var courier = logistics.get(state.home());
+                    if (courier != null) bindings.economicClientReady(courier.owner);
                 }
                 bindings.staffingReady(state.home()); ready.run(); return this;
             }).onMessage(ActivityPublished.class, message -> {

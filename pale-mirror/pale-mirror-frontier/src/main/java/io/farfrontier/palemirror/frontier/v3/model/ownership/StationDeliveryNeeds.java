@@ -229,9 +229,7 @@ public final class StationDeliveryNeeds {
             });
             for (var kind : kinds) {
                 int present = stock.resources().unclaimedQuantity(output.id(), state.home(), kind);
-                boolean unblocksWork = operation != null && operation.transformed()
-                        && output.lotQuantities().containsKey(operation.outputId())
-                        && rules.production().require(operation.recipeId()).product().itemKind().equals(kind);
+                boolean unblocksWork = outputBlocksProduction(rules.production(), state, stock);
                 if (present > 0) result.add(new CargoDeliveryNeed(state.owner(), id(state, 0, "output-" + kind),
                         new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Material(kind, Math.min(64, present)), unblocksWork));
             }
@@ -243,6 +241,21 @@ public final class StationDeliveryNeeds {
                     .forEach(value -> result.add(new CargoDeliveryNeed(state.owner(), operationId(state, operation, "exact-output"), new CargoDeliveryNeed.Collect(outputPort), new CargoDeliveryNeed.Equipment(value.owner()))));
         }
         return List.copyOf(result);
+    }
+    /** Dispatch and production have independent lifetimes. A compatible old
+     * lot does not block rollover; only insufficient room for the next actual
+     * result (or one batch of the staged successor) makes collection blocking.
+     * Consumer loading urgency is declared separately by its consumption need. */
+    private static boolean outputBlocksProduction(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock) {
+        var operation = state.machine().operation().orElse(null);
+        var recipe = operation != null && !operation.transformed() ? recipes.require(operation.recipeId())
+                : state.supply().map(order -> recipes.require(order.recipe()))
+                    .orElseGet(() -> operation == null ? null : recipes.require(operation.recipeId()));
+        if (recipe == null) return false;
+        if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible))
+            return stock.resources().accounts().containsKey(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)));
+        int required = operation != null && !operation.transformed() ? operation.outputQuantity() : recipe.product().quantity();
+        return StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) < required;
     }
     private static ShipmentEndpoint.ProductionPort port(ProductionStationOwnerState state, ActorContainerItemOrder.StationPort port, SurfaceAnchor exterior) {
         return new ShipmentEndpoint.ProductionPort(state.home(), state.station(), port, exterior);
