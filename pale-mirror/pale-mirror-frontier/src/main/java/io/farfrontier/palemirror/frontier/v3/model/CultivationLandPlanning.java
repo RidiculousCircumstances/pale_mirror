@@ -60,7 +60,8 @@ public final class CultivationLandPlanning {
             var cycle = owner.fields().cycle(field.id());
             for (var cell : field.layout().cells()) {
                 var value = cycle.cell(cell.id());
-                if (!value.soil().cultivable() || value.crop() == ResourceFieldCycle.Crop.OBSTRUCTED || value.workAccessBlocked()) continue;
+                if (!value.soil().cultivable() || value.crop() == ResourceFieldCycle.Crop.OBSTRUCTED || value.workAccessBlocked()
+                        || input.yield(crop,cell.crop())<=0) continue;
                 boolean planted = value.crop() == ResourceFieldCycle.Crop.GROWING || value.crop() == ResourceFieldCycle.Crop.MATURE;
                 var source = new FieldSupplyCapacity.Cell(cell.crop(), value, true, crop);
                 candidates.add(new CultivationAreaPlanner.Cell(cell.crop(), planted ? CultivationAreaPlanner.Land.PLANTED : CultivationAreaPlanner.Land.RESERVE,

@@ -90,6 +90,8 @@ public final class FieldAgronomy {
     public static long growthStagesBetween(FrontierBootstrap bootstrap, BlockPosition crop, long afterTick, long throughTick,
             Map<Region, SurveyedTerrain> surveys) {
         if (afterTick < 0 || throughTick < afterTick) throw new IllegalArgumentException("invalid plant clock interval");
+        if (bootstrap.ruleset().fields().agronomySource()==FieldBalance.AgronomySource.SURVEYED_RAINFED
+                && FieldAgronomy.yield(bootstrap,ResourceSiteKind.WHEAT_FIELD,crop,surveys)<=0) return 0;
         long period = Math.multiplyExact(bootstrap.ruleset().cadence().resourceGrowthStageInterval(), growthPeriods(bootstrap, crop, surveys));
         return Math.floorDiv(throughTick, period) - Math.floorDiv(afterTick, period);
     }

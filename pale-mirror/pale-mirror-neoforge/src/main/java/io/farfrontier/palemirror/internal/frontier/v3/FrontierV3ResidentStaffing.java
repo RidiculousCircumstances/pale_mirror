@@ -78,7 +78,7 @@ final class FrontierV3ResidentStaffing {
                             : OwnedCropDemand.read(rules, food, accepted.shortfalls(), accepted.supply());
                     var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
                             field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
-                                    .map(storage -> storage.endpoint().station().support()).toList());
+                                    .map(storage -> storage.endpoint().station().support()).toList(),production.manufacturing().surveys());
                     var policy = rules.labour().entries().get(ResidentWorkKind.AGRICULTURE);
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
                             workload.targetWorkers(), Math.min(workload.targetWorkers(), policy.minimumLocalStaff()), policy.priority(), field.jobs().keySet(), field.jobs().keySet()));

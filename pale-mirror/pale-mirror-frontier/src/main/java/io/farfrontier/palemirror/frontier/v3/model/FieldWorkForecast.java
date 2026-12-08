@@ -123,6 +123,9 @@ final class FieldWorkForecast {
             return SupplyLabourCapacity.potential(state, home, ResidentWorkKind.AGRICULTURE, definition.capability());
         });
     }
+    boolean productive(FieldSupplyCapacity.Cell cell) {
+        return FieldAgronomy.yield(bootstrap,cell.kind(),cell.crop(),surveys)>0;
+    }
     RenewableWorkForecast.Source source(FieldSupplyCapacity.Cell cell) {
         if (cell.kind() != kind) throw new IllegalArgumentException("crop forecast received a different field crop");
         var condition = cell.condition();

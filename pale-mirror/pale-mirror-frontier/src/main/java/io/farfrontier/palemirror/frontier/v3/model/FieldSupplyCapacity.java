@@ -192,7 +192,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                 releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits));
     }
     private static List<RenewableWorkForecast.Source> sources(List<Cell> cells, FieldWorkForecast estimate) {
-        return cells.stream().filter(FieldSupplyCapacity::productive).sorted(Comparator.comparingInt((Cell c) -> c.condition().crop() == ResourceFieldCycle.Crop.MATURE ? 0
+        return cells.stream().filter(FieldSupplyCapacity::productive).filter(estimate::productive).sorted(Comparator.comparingInt((Cell c) -> c.condition().crop() == ResourceFieldCycle.Crop.MATURE ? 0
                 : c.condition().crop() == ResourceFieldCycle.Crop.GROWING ? 1 : 2)
                 .thenComparingInt(c -> c.crop().x()).thenComparingInt(c -> c.crop().z()).thenComparingInt(c -> c.crop().y()))
                 .map(estimate::source).toList();

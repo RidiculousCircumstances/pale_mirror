@@ -33,6 +33,14 @@ public final class FieldWorkDemand {
             ResourceSiteState fields, io.farfrontier.palemirror.frontier.v3.api.SubjectId home,
             java.util.List<ResidentProfile> living, java.util.Map<ResourceSiteKind, Long> missing,
             java.util.List<BlockPosition> stores) {
+        return staffing(bootstrap,schedule,fields,home,living,missing,stores,java.util.Map.of());
+    }
+    public static Staffing staffing(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, io.farfrontier.palemirror.frontier.v3.api.SubjectId home,
+            java.util.List<ResidentProfile> living, java.util.Map<ResourceSiteKind, Long> missing,
+            java.util.List<BlockPosition> stores,
+            java.util.Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+                    io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
         var workers = living.stream().filter(worker -> worker.settlementId().equals(home)
                 && worker.capability(HumanCapability.AGRICULTURE) > 0).toList();
         long dailyWork = SupplyPlanningWindow.dailyWork(schedule);
@@ -46,7 +54,8 @@ public final class FieldWorkDemand {
             var cycle = fields.cycle(declaration.id()); var kind = declaration.kind();
             for (var cell : cycle.layout().cells()) {
                 if (!allowed(cycle, cell.id(), missing.getOrDefault(kind, 0L) > 0)) continue;
-                var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule, workers, crop, stores));
+                if (FieldAgronomy.yield(bootstrap,kind,cell.crop(),surveys)<=0) continue;
+                var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule, workers, crop, java.util.Optional.empty(),stores,surveys));
                 var condition = cycle.cell(cell.id());
                 var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition, cycle.sowing().cells().contains(cell.id()), kind));
                 long effort = condition.crop() == ResourceFieldCycle.Crop.MATURE

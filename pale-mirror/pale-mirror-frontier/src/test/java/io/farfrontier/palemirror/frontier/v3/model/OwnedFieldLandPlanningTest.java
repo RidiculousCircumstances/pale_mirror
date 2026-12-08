@@ -13,6 +13,37 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    @Test void aFieldOutsideGenesisUsesItsObservedClimateForStaffingCapacityAndGrowth() {
+        var state=NaturalFirstFieldTest.world(new SurfaceClimate("test:wet",700,700,true,false));
+        var boot=state.bootstrap();var home=boot.settlements().getFirst();var data=boot.terrain().surveyedTerrain().orElseThrow().data();
+        int baseX=(boot.bounds().minX()+15)>>4,baseZ=(boot.bounds().minZ()+15)>>4;
+        var region=java.util.stream.IntStream.range(baseX,baseX+32).mapToObj(x->new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x,baseZ))
+                .filter(value->!data.tiles().containsKey(value)).findFirst().orElseThrow();
+        var wet=new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain(data.minY(),data.maxY(),data.palette(),data.climates(),Map.of(region,data.tiles().values().iterator().next()));
+        var surveys=Map.of(region,wet);var soil=SurfaceAnchor.at(region.x()*16,63,region.z()*16);
+        var id=new SubjectId("site:survey-only-staffing");var cell=new ResourceFieldLayout.CellId(1);
+        var layout=new ResourceFieldLayout(1,2,List.of(new ResourceFieldLayout.Cell(cell,soil.support().offset(0,1,0),soil,soil)),List.of());
+        var farm=home.structures().stream().filter(building->building.kind()==StructureKind.FARM).findFirst().orElseThrow();
+        var declaration=new ResourceSiteDeclaration(id,home.id(),farm.id(),ResourceSiteKind.WHEAT_FIELD,new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED,Map.of(cell,ResourceFieldCycle.Soil.DIRT)));
+        var ground=ResourceFieldCycle.restore(id,layout,1,Map.of(cell,new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT,ResourceFieldCycle.Crop.ABSENT,0,false,false)));
+        var fields=state.resourceSites().declare(declaration,ground).planSowing(id,Set.of(cell));
+        var worker=HumanPopulation.initialProfile(boot,home.residents().getFirst(),0);var workers=List.of(worker);
+        var schedule=SettlementDailySchedule.from(boot.ruleset().residentLife());var stores=List.of(soil.support());var need=Map.of(ResourceSiteKind.WHEAT_FIELD,1L);
+        assertEquals(0,FieldAgronomy.yield(boot,ResourceSiteKind.WHEAT_FIELD,layout.cells().getFirst().crop()));
+        assertEquals(0,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores).targetWorkers());
+        assertEquals(1,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores,surveys).targetWorkers());
+        var tool=boot.ruleset().tools().require("minecraft:wooden_hoe");
+        var held=new ExactItemStack(new SubjectId("item:survey-only-hoe"),home.id(),tool.itemKind(),1,new InventoryCustody.Actor(worker.id()),tool.pristine());
+        var window=new SupplyPlanningWindow(96_000);var ports=Map.of(ResourceSiteKind.WHEAT_FIELD,stores);
+        assertTrue(FieldSupplyCapacity.read(boot,home.id(),fields,workers,List.of(held),ports,Map.of(),window).isEmpty());
+        assertFalse(FieldSupplyCapacity.read(boot,home.id(),fields,workers,List.of(held),ports,Map.of(),window,surveys,OptionalLong.of(0)).isEmpty());
+        var crop=layout.cells().getFirst().crop();
+        assertEquals(0,FieldAgronomy.growthStagesBetween(boot,crop,0,24_000));
+        assertTrue(FieldAgronomy.growthStagesBetween(boot,crop,0,24_000,surveys)>0);
+        var dry=new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain(data.minY(),data.maxY(),data.palette(),List.of(new SurfaceClimate("test:dry",1600,0,false,false)),wet.tiles());
+        assertEquals(0,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores,Map.of(region,dry)).targetWorkers());
+        assertEquals(0,FieldAgronomy.growthStagesBetween(boot,crop,0,24_000,Map.of(region,dry)));
+    }
     @Test void observedDryParcelDoesNotSpendTheWalkingBudgetOrMasqueradeAsAnUnreachableField() {
         var state=NaturalFirstFieldTest.world(new SurfaceClimate("test:dry",1600,0,false,false));
         var home=state.bootstrap().settlements().getFirst();
