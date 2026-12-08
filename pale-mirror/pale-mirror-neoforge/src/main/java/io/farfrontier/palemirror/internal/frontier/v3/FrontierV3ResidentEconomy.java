@@ -947,6 +947,22 @@ final class FrontierV3ResidentEconomy {
                 }
             }
             var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, sourceAction, offer, step, unavailable, level.getGameTime(), publicClearance, dining);
+            var traceScope = FrontierV3ActivityTrace.scope(level, home.owner.subject());
+            if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(traceScope)
+                    && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) activity.meal().ifPresent(meal -> {
+                var resources = input.resources().resources();
+                SettlementMealReview.supplyFailure(state, meal, resources).ifPresent(cause -> {
+                    var portion = (ActorContainerItemOrder.Portion.Fungible) meal.supply().portion();
+                    var source = resources.accounts().get(portion.sourceAccountId()); var destination = resources.accounts().get(portion.destinationAccountId());
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(traceScope,
+                            meal.activity().executionId(), "meal-supply-refusal", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                            meal.activity().phase().name(), cause, portion.sourceAccountId().value(), level.getGameTime(), state.revision(), "",
+                            Map.of("requestedLots", portion.lotQuantities(), "sourceLots", source == null ? Map.of() : source.lotQuantities(),
+                                    "sourceClaims", source == null ? Map.of() : source.claimQuantities(), "destinationLots", destination == null ? Map.of() : destination.lotQuantities(),
+                                    "destinationSlot", destination == null ? "NONE" : destination.actorPresentation().map(Object::toString).orElse("NONE"),
+                                    "pendingMeals", SettlementMealReview.pendingStoragePortions(state).getOrDefault(portion.sourceAccountId(), Map.of())));
+                });
+            });
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, reviewing);

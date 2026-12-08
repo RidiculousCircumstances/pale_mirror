@@ -264,12 +264,7 @@ public final class SettlementMealReview {
         // Meal offers do not reserve food. Another actual diner/player may
         // consume the selected lots before arrival. With no retained effect,
         // stop this attempt and let the ordinary authority handoff resume work.
-        if ((phase == ResidentMeal.Phase.MOVE || phase == ResidentMeal.Phase.TAKE)
-                && (!sourcePortionAvailable(input.resources().resources(), meal.supply())
-                    || !portionUnpromised(input.resources().resources(), meal.supply(), pendingStoragePortions(state, earlier ->
-                        earlier.activity().startedAtTick() < meal.activity().startedAtTick()
-                            || earlier.activity().startedAtTick() == meal.activity().startedAtTick()
-                                && earlier.activity().residentId().compareTo(meal.activity().residentId()) < 0))))
+        if (supplyFailure(state, meal, input.resources().resources()).isPresent())
             return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
         var safe = input.publicClearance().filter(point -> arrived(input, point));
         if (input.dining().orElse(null) instanceof DiningUpdate.Rejected rejected && phase == ResidentMeal.Phase.MOVE_TO_DINING
@@ -342,6 +337,17 @@ public final class SettlementMealReview {
     private static boolean sourcePortionAvailable(FungibleResourceLedger resources, ActorContainerItemOrder order) {
         try { resources.requireActorOrderSource(order); return true; }
         catch (IllegalArgumentException unavailable) { return false; }
+    }
+    /** Same read-only cause used by the owner transition and activity tracing. */
+    public static Optional<String> supplyFailure(SettlementActivityState state, SettlementActivityState.Meal meal, FungibleResourceLedger resources) {
+        if (meal.stage() != SettlementActivityState.Stage.ACTIVE || meal.storageSupply().isEmpty()
+                || meal.activity().phase() != ResidentMeal.Phase.MOVE && meal.activity().phase() != ResidentMeal.Phase.TAKE) return Optional.empty();
+        try { resources.requireActorOrderSource(meal.supply()); }
+        catch (IllegalArgumentException unavailable) { return Optional.of("RESOURCE_ORDER/" + unavailable.getMessage()); }
+        var pending = pendingStoragePortions(state, earlier -> earlier.activity().startedAtTick() < meal.activity().startedAtTick()
+                || earlier.activity().startedAtTick() == meal.activity().startedAtTick()
+                    && earlier.activity().residentId().compareTo(meal.activity().residentId()) < 0);
+        return portionUnpromised(resources, meal.supply(), pending) ? Optional.empty() : Optional.of("EARLIER_MEAL_INTENTS");
     }
     /** Derived from current household intentions only; no reservation or physical stock mutation. */
     public static Map<SubjectId, Map<SubjectId, Integer>> pendingStoragePortions(SettlementActivityState state) {
