@@ -10,6 +10,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Saved-source race and before-exposure conflict tests, not native evidence. */
 class CultivationSurfaceTest {
+    @Test void extendingAFieldPreservesItsPreviousSupplyButRewritingItsCellsDoesNot() {
+        var original=ProductionSourceCatalog.read(Optional.of(fixture()),Optional.empty(),Optional.empty(),List.of());
+        var field=original.fields().get(SITE);var layout=field.layout();var old=layout.cells().getLast();
+        var id=new ResourceFieldLayout.CellId(layout.nextCellId());var soil=SurfaceAnchor.at(old.soil().x()+32,old.soil().y(),old.soil().z());
+        var added=new ResourceFieldLayout.Cell(id,soil.support().offset(0,1,0),soil,soil);
+        var extended=layout.extend(List.of(added),id.value()+1,Map.of(id,ResourceFieldCycle.Soil.GRASS));
+        var use=new ProductionSourceCatalog.SourceUse(Set.of(ResourceSiteKind.WHEAT_FIELD),false,false,Set.of());
+        var grown=new ProductionSourceCatalog(Map.of(SITE,new ProductionSourceCatalog.Field(field.declaration(),extended,field.rights(),true)),Map.of(),Map.of(),Map.of());
+        assertTrue(original.retainedBy(grown,use),"adding workable land cannot discard a feasible existing supply plan");
+        var rewritten=new ResourceFieldLayout(extended.revision(),extended.nextCellId(),List.of(added),List.of());
+        var lost=new ProductionSourceCatalog(Map.of(SITE,new ProductionSourceCatalog.Field(field.declaration(),rewritten,field.rights(),true)),Map.of(),Map.of(),Map.of());
+        assertFalse(original.retainedBy(lost,use));
+        assertEquals(Optional.of("FIELD/"+SITE.value()),original.retentionFailure(lost,use));
+    }
     @Test void economicSourceIdentitySurvivesCellProgressAndNewFieldsButNotLostRightsOrLayout() {
         var initial = fixture();
         var before = ProductionSourceCatalog.read(Optional.of(initial), Optional.empty(), Optional.empty(), List.of());

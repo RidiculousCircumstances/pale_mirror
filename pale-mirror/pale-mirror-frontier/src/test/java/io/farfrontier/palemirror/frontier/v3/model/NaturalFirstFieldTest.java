@@ -160,13 +160,15 @@ class NaturalFirstFieldTest {
         var near = new SubjectId("test:protected-cropland");
         var centre = approaches.getFirst().support();
         var protectedArea = new SiteUseState.Area(near, SiteUseState.Kind.CULTIVATION,
-                new BlockVolume(centre.offset(-56, -32, -56), centre.offset(56, 32, 56)), Set.of(home.id()));
+                new BlockVolume(centre.offset(-95, -32, -95), centre.offset(95, 32, 95)), Set.of(home.id()));
         var rights = new SiteUseState(0, Map.of(id, area, near, protectedArea), Map.of());
         var protectedColumns = new ArrayList<BlockPosition>();
-        for (int dx = -56; dx <= 56; dx++)
-            for (int dz = -56; dz <= 56; dz++) protectedColumns.add(centre.offset(dx, 0, dz));
+        for (int dx = -95; dx <= 95; dx++)
+            for (int dz = -95; dz <= 95; dz++) protectedColumns.add(centre.offset(dx, 0, dz));
         var input = new FieldDevelopmentLand.Input(state, state.resourceSites(), rights, RegionalColumnSet.fromPositions(protectedColumns));
         var survey = FieldDevelopmentLand.survey(input, home.id(), List.of(), 8);
+        assertTrue(survey.searchObservation().sampled()>65_536,"nearby unavailable land must not permanently hide the later parcel behind a repeated sampling prefix");
+        assertFalse(survey.searchObservation().surveyLimitReached());
         var admitted = FieldLandAdmission.admit(input, state.resourceSites(), home.id(), ResourceSiteKind.WHEAT_FIELD, List.of(), survey,
                 state.bootstrap().ruleset().fields().cultivation().orElseThrow());
         assertFalse(admitted.declared().isEmpty(), "search must find usable soil beyond a closer parcel that cannot be cultivated");

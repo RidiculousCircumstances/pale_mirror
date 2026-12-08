@@ -13,6 +13,23 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    @Test void observedDryParcelDoesNotSpendTheWalkingBudgetOrMasqueradeAsAnUnreachableField() {
+        var state=NaturalFirstFieldTest.world(new SurfaceClimate("test:dry",1600,0,false,false));
+        var home=state.bootstrap().settlements().getFirst();
+        var farm=home.structures().stream().filter(building->building.kind()==StructureKind.FARM).findFirst().orElseThrow();
+        var start=FrontierTraversalPlan.facilityPorts(farm).stream().flatMap(port->port.exteriorApproach().stream()).findFirst().orElseThrow();
+        var id=new SubjectId("test:dry-parcel");
+        var area=new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area(id,
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,
+                new BlockVolume(start.support().offset(-32,-16,-8),start.support().offset(-17,16,7)),Set.of(home.id()));
+        var rights=new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState(0,Map.of(id,area),Map.of());
+        var input=new FieldDevelopmentLand.Input(state,state.resourceSites(),rights,RegionalColumnSet.fromPositions(List.of()));
+        var survey=FieldDevelopmentLand.survey(input,home.id(),List.of(),8);
+        assertTrue(survey.cells().isEmpty());
+        assertEquals(0,survey.searchObservation().walkExamined());
+        assertTrue(survey.searchObservation().checks().getOrDefault("CLIMATE_UNSUITABLE_OR_UNKNOWN",0L)>0);
+        assertEquals("NO_SUITABLE_CONFIRMED_CELLS",survey.emptyReason());
+    }
     @Test void aNewDryObservationCannotFallBackToTheOldWetClimate() {
         var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:wet", 700, 700, true, false));
         var boot = geometry.bootstrap();

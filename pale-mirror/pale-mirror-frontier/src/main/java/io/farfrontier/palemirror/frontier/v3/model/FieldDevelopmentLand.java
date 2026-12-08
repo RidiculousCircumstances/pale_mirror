@@ -130,6 +130,12 @@ public final class FieldDevelopmentLand {
             if (limit == 0) return "NO_LAND_EXPANSION_DEMAND";
             if (origin.isEmpty()) return "NO_REACHABLE_FARM_APPROACH";
             if (limit < 0) return "NO_REGISTERED_PARCEL_IN_RANGE";
+            if (cells.isEmpty() && evidence.isPresent()) {
+                var search = searchObservation();
+                if (search.walkLimitReached() || search.surveyLimitReached()) return "SEARCH_LIMIT_REACHED";
+                if (search.checks().getOrDefault("SUITABLE", 0L) == 0) return "NO_SUITABLE_CONFIRMED_CELLS";
+                if (search.walkExamined() == 0) return "UNCONFIRMED_APPROACHES";
+            }
             return cells.isEmpty() ? "NO_REACHABLE_CELLS_FOUND" : "NO_NEW_CELLS_SELECTED";
         }
         public SubjectId facilityId() { return origin.orElseThrow(()->new IllegalArgumentException("land survey lacks a facility origin")).facilityId(); }
@@ -302,8 +308,8 @@ public final class FieldDevelopmentLand {
     static List<FieldDevelopmentCell> read(Input state,SubjectId home,ResourceSiteKind crop,List<ResourceSite> fields,int limit) {
         return survey(state,home,crop,fields,limit).cells();
     }
-    /** Suitability precheck, optional complete grid and walking flood share the
-     * same finite work allowance. Exhausting the grid is unknown, not barren. */
+    /** Each survey and walking continuation uses the caller's slice budget.
+     * The legacy unobserved grid also has a total sampling ceiling. */
     private static final class Discovery {
         private static final int[][] OFFSETS={{-1,0},{0,-1},{0,1},{1,0}};
         private static final int SAMPLE_LIMIT = 65_536;
@@ -327,10 +333,10 @@ public final class FieldDevelopmentLand {
         private final Map<String, Long> checks = new TreeMap<>();
         private final LinkedHashSet<SurfaceAnchor> suitableExamples = new LinkedHashSet<>();
         private int walkExamined;
-        private boolean walkLimitReached;
+        private boolean walkLimitReached, surveyLimitReached;
         private SearchObservation observation() {
             return new SearchObservation(radius, search.parcels().size(), samples, walkExamined, walkLimitReached,
-                    samples >= SAMPLE_LIMIT, checks, List.copyOf(suitableExamples));
+                    surveyLimitReached, checks, List.copyOf(suitableExamples));
         }
         private Discovery(Input state,ResourceSiteKind crop,Origin source,SearchArea search,int limit,
                 KnownBlockGeometry<NavigationBlockState> knowledge,PedestrianRouteGeometry geometry) {
@@ -341,7 +347,10 @@ public final class FieldDevelopmentLand {
             x=search.origin().x()-radius;z=search.origin().z()-radius;
             observedCandidates = new TreeSet<>(Comparator.comparingLong(search.origin()::manhattanDistance)
                     .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y));
-            if (search.extended()) { nearby = true; beginFlood(); }
+            // Natural parcels already carry observed surface/climate columns.
+            // Find actual agricultural targets before paying for reachability
+            // across dry or occupied ground around the farm.
+            if (search.extended()) { nearby = true; beginParcelSurvey(); }
         }
         Optional<List<FieldDevelopmentCell>> advance(int workBudget) {
             if(completed!=null)return Optional.of(completed);
@@ -361,20 +370,22 @@ public final class FieldDevelopmentLand {
                 }
                 workBudget--;
                 if (surveyingParcels) {
-                    if (samples >= SAMPLE_LIMIT || !surfaces.hasNext() && !hasParcelColumn()) {
+                    if (!surfaces.hasNext() && !hasParcelColumn()) {
                         if (observedCandidates.isEmpty()) { completed=List.of(); return Optional.of(completed); }
                         surveyingParcels = false;
                         beginFlood();
                     } else if (surfaces.hasNext()) {
                         samples++;
                         var surface = surfaces.next();
-                        if (candidateInParcel(surface).isPresent() && geometry.clearStation(surface)) {
-                            observedCandidates.add(surface);
-                            if (observedCandidates.size() > limit) observedCandidates.pollLast();
+                        if (candidateInParcel(surface).isPresent()) {
+                            if (geometry.knowsSupport(surface) && geometry.clearStation(surface)) {
+                                observedCandidates.add(surface);
+                                if (observedCandidates.size() > limit) observedCandidates.pollLast();
+                            } else checks.merge("WORK_CONTACT_UNKNOWN_OR_BLOCKED", 1L, Long::sum);
                         }
                     } else {
                         samples++;
-                        surfaces = geometry.surfacesAt(x, z).iterator();
+                        surfaces = surveyedGround(x, z).iterator();
                         if (++z > parcelMaxZ) { z = parcelMinZ; parcelColumnsRemain = ++x <= parcelMaxX; }
                     }
                 } else if(!grid) {
@@ -389,14 +400,14 @@ public final class FieldDevelopmentLand {
                     else if(++startIndex<starts.size())offset=0;
                     else grid=true;
                 } else if(surfaces.hasNext()) {
-                    if(++samples>SAMPLE_LIMIT) { nearby=true;beginFlood();continue; }
+                    if(++samples>SAMPLE_LIMIT) { surveyLimitReached=true;nearby=true;beginFlood();continue; }
                     var surface=surfaces.next();
                     candidateInParcel(surface).ifPresent(cell->accepted.put(surface,cell));
                 } else if(x>search.origin().x()+radius) {
                     if(accepted.isEmpty()) { completed=List.of();return Optional.of(completed); }
                     beginFlood();
                 } else if(!gridColumn) {
-                    if(++samples>SAMPLE_LIMIT) { nearby=true;beginFlood();continue; }
+                    if(++samples>SAMPLE_LIMIT) { surveyLimitReached=true;nearby=true;beginFlood();continue; }
                     surfaces=geometry.surfacesAt(x,z).iterator();gridColumn=true;
                 } else {
                     gridColumn=false;
@@ -411,6 +422,16 @@ public final class FieldDevelopmentLand {
             surfaces = Collections.emptyIterator();
             pendingParcels = search.parcels().stream()
                     .sorted(Comparator.comparingLong(area -> SearchArea.distance(area, search.origin()))).iterator();
+        }
+        private List<SurfaceAnchor> surveyedGround(int x, int z) {
+            var supplement = state.surveys().get(new Region(x >> 4, z >> 4));
+            var ground = supplement != null ? supplement.groundAt(x, z)
+                    : state.bootstrap().terrain().surveyedTerrain().orElseThrow().groundAt(x, z);
+            if (ground.isEmpty()) {
+                checks.merge("GROUND_COLUMN_UNKNOWN", 1L, Long::sum);
+                return List.of();
+            }
+            return List.of(SurfaceAnchor.at(x, ground.getAsInt(), z));
         }
         private boolean hasParcelColumn() {
             if (parcelColumnsRemain) return true;
@@ -430,9 +451,8 @@ public final class FieldDevelopmentLand {
             var hints = List.copyOf(observedCandidates);
             Comparator<SurfaceAnchor> guide = null;
             if (search.extended()) {
-                // A nearby authorised rectangle can contain no plantable
-                // soil. After the first bounded search, guide the next search
-                // by actual observed candidates, keeping the farm as origin.
+                // Guide reachability by observed agricultural candidates,
+                // keeping the real farm approaches as origins.
                 var distances = new HashMap<SurfaceAnchor, Long>();
                 guide = Comparator.<SurfaceAnchor>comparingLong(surface -> hints.isEmpty() ? search.distance(surface)
                         : distances.computeIfAbsent(surface, from -> hints.stream().mapToLong(from::manhattanDistance).min().orElseThrow()))

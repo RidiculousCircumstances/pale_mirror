@@ -30,7 +30,8 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
             Set<SiteUseState.Grant> rights, boolean available) {
         public Field { rights = Set.copyOf(rights); }
         boolean retainedBy(Field next) {
-            return next != null && declaration.equals(next.declaration) && layout.equals(next.layout)
+            return next != null && declaration.equals(next.declaration)
+                    && next.layout.predecessor(layout.revision(), layout.fingerprint()).filter(layout::equals).isPresent()
                     && next.rights.containsAll(rights) && (!available || next.available);
         }
     }
@@ -74,13 +75,20 @@ public record ProductionSourceCatalog(Map<SubjectId, Field> fields, Map<TreeId, 
         return new ProductionSourceCatalog(fields, trees, mines, opportunities);
     }
     public boolean retainedBy(ProductionSourceCatalog next, SourceUse use) {
-        return fields.entrySet().stream().filter(entry -> use.fieldKinds().contains(entry.getValue().declaration().kind()))
-                    .allMatch(entry -> entry.getValue().retainedBy(next.fields.get(entry.getKey())))
-                && (!use.timberDomain() || next.timber.entrySet().containsAll(timber.entrySet()))
-                && (!use.mineDomain() || mines.entrySet().stream().allMatch(entry -> entry.getValue().retainedBy(next.mines.get(entry.getKey()))))
-                && opportunities.entrySet().stream().filter(entry -> use.opportunities().contains(entry.getKey()))
-                    .allMatch(entry -> entry.getValue().equals(next.opportunities.get(entry.getKey()))
-                            || entry.getValue().admittedBy(next.mines.get(entry.getValue().site().id())));
+        return retentionFailure(next,use).isEmpty();
+    }
+    /** Exact first lost declaration; ordinary progress is not a revocation. */
+    public Optional<String> retentionFailure(ProductionSourceCatalog next, SourceUse use) {
+        for(var entry:fields.entrySet()) if(use.fieldKinds().contains(entry.getValue().declaration().kind())
+                && !entry.getValue().retainedBy(next.fields.get(entry.getKey()))) return Optional.of("FIELD/"+entry.getKey().value());
+        if(use.timberDomain()) for(var entry:timber.entrySet())
+            if(!entry.getValue().equals(next.timber.get(entry.getKey()))) return Optional.of("TIMBER/"+entry.getKey().value());
+        if(use.mineDomain()) for(var entry:mines.entrySet())
+            if(!entry.getValue().retainedBy(next.mines.get(entry.getKey()))) return Optional.of("MINE/"+entry.getKey().value());
+        for(var entry:opportunities.entrySet()) if(use.opportunities().contains(entry.getKey())
+                && !entry.getValue().equals(next.opportunities.get(entry.getKey()))
+                && !entry.getValue().admittedBy(next.mines.get(entry.getValue().site().id()))) return Optional.of("OPPORTUNITY/"+entry.getKey());
+        return Optional.empty();
     }
     private static boolean retainsAreas(Map<SubjectId, SiteUseState.Area> before, Map<SubjectId, SiteUseState.Area> next) {
         return before.entrySet().stream().allMatch(entry -> entry.getValue().equals(next.get(entry.getKey())));

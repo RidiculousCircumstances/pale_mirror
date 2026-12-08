@@ -62,7 +62,8 @@ final class FrontierV3OwnedProductionAllocation {
         }
         String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
-            if (!catalog.retainedBy(other.catalog, sourceUse)) return "SOURCE_DECLARATION_CHANGED";
+            var sourceFailure=catalog.retentionFailure(other.catalog,sourceUse);
+            if (sourceFailure.isPresent()) return "SOURCE_DECLARATION_CHANGED/"+sourceFailure.orElseThrow();
             for (var worker : living) {
                 var current = other.living.stream().filter(value -> value.id().equals(worker.id())).findFirst();
                 if (current.isEmpty() || worker.capabilities().entrySet().stream().anyMatch(entry -> current.orElseThrow().capability(entry.getKey()) < entry.getValue()))
