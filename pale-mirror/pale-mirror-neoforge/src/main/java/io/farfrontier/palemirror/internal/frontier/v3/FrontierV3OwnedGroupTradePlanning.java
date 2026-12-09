@@ -726,10 +726,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             // The original quote/crew may be old after asynchronous route waits.
             // Build the agreement only through refreshSelected on today's inputs.
             selectedPath = new SelectedPath(choice, pickup, endpoint, departure, sourcePoints, receivingPoints);
-            // Completion rechecks these same route queries against current geometry.
-            // Keep their receipts through the commercial review.
+            // Publish the completed route phase before finite economic valuation.
+            // Its continuation owns no new navigation grant; receipts are retained.
             candidate++;
-            return empty();
+            return Optional.of(new Step(Optional.empty(), false, Optional.empty(), false, false, Optional.empty(), true));
         }
         private boolean canFundMinimumFreight(Candidate choice) {
             if (!homeStockIsSeller(choice)) return true;
@@ -1564,6 +1564,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                     if (step.waitingEconomicDecision()) {
                         FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+                        ready.run();
                         continue;
                     }
                     if (step.waitingDispatch()) {
