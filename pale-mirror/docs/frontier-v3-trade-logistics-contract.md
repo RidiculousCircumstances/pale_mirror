@@ -306,6 +306,26 @@ without worse urgent coverage or checkpoint cash flow. This is not an exhaustive
 portfolio optimizer or an equilibrium guarantee; conditional sales/receivables
 remain non-spendable until their actual financial settlement.
 
+The organizer now compares complete captured portfolios with and without its
+journey over one common horizon: preparation, full crew absence through return,
+then the base replenishment window. Dated household floors and finite stock,
+tools and calendars remain physical constraints. Nominal journey labour is a
+diagnostic/ranking estimate, not an additional hard profitability deduction.
+The tie-break uses forecast receipts minus actual purchase invoices and the
+selected cumulative production witness's owned-input use, productive labour and
+operating/wear expense. Labour comes from actual batch prefixes; shared opening
+work is charged once. New purchased inputs retain separate provenance and are
+paid by their invoice, not again as owned inputs. Existing finished cargo is not
+charged a hypothetical replacement unless the counterfactual requires production.
+A foreign carrier's labour is not the buyer's displaced domestic production;
+agreed freight remains in the cash invoice. Source export candidates use actual
+batch costs instead of a hard mean-unit-cost gate; foreign pickups still require
+a positive production margin. Currency and release-time objectives are refined
+separately, preserving the retained monetary witness on a bounded search timeout.
+These are feasible, possibly nonoptimal captured alternatives, not a proof of
+globally best investment or future income. Cash forecasts never grant spending
+authority. Diagnostics expose both costs, their difference and optimality.
+
 For reproducible stock, retention uses the cheaper of current production
 opportunity cost and an available delivered replacement. This is a participant
 reservation value, not a global commodity minimum or a debit for fictional
