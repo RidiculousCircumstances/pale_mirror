@@ -340,9 +340,18 @@ advice, not a proof of globally optimal counterfactual or investment selection.
 
 Foreign DEFERRED selections are conditional preparation intentions in the
 buyer/organizer handshake, not dated stock or an executable import. Applying the
-common rule to READY foreign supplies must preserve those separate intentions.
-Linked exchanges also require explicit purchase provenance and dated cash; this
-integration remains the next boundary after the organizer trial.
+common rule to READY foreign supplies preserves those separate intentions.
+READY purchases compare actual invoice and dated goods without allocating the
+foreign carrier's labour or rations to the buyer. DEFERRED intentions use only a
+private conditional valuation, remain funded within residual current cash and
+never publish hypothetical stock, production or food capacity. UNKNOWN preserves
+a qualified intention; only a proved refusal withdraws it.
+Linked and resumed exchanges use the same finite comparison. Prospective paid
+cargo retains purchase provenance, so its invoice and raw input value cannot both
+be charged. Common existing receivables do not improve only one alternative.
+Linked pre-arrival household food floors constrain the same full dated programme;
+only its first physically executable obligation is published. Later purchase
+still needs actual settlement, fresh quotation and ordinary owner admission.
 
 For reproducible stock, retention uses the cheaper of current production
 opportunity cost and an available delivered replacement. This is a participant

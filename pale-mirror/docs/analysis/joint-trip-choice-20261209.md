@@ -54,24 +54,36 @@ Both selected cases remain nonoptimal. Neither advisory choice proves shipment,
 settlement or regional sustainability. The old25/22 quotation expired; controlled
 regression evidence is not a full immutable-input replay of that old native model.
 
-## Remaining integration boundary
+## Connected follow-up
 
-Foreign DEFERRED selections are conditional preparation intentions. Buyer accepted
-assessment→peerSelections→organizer selectedOperation→joint trial/transport approval
-is a real handshake. DEFERRED goods do not enter readyArrivals. Scoring an invoice
-without its unconfirmed goods and erasing the intention would break preparation.
-Apply the common physical choice to READY foreign supplies, retaining unrelated
-fundable DEFERRED intentions separately. Linked/resumed exchanges need the same
-rule with dated cash and distinct purchase provenance; current conditional
-TimedSupply is mixed into owned arrivals and would double-price raw imports if
-full purchase cash were added without separating it.
+The READY foreign purchaser, organizer trial, linked sale/purchase and resumed
+exchange now use the same captured finite comparison. Foreign DEFERRED selections
+remain preparation intentions: buyer→peerSelections→organizer trial→approval.
+Their private conditional goods/cash valuation never becomes current stock,
+production advice or independent food capacity. Residual current cash limits
+intent lots; UNKNOWN preserves a qualified funded intention rather than implying
+a proved rejection. READY foreign imports charge no local crew/rations.
 
-Native fallback diagnostics should explicitly distinguish no common solver
-witness from a compared refusal, and quote caps from actual selected lots. These
-follow-ups remain part of the accepted work. Broader autonomous regional balance
-and investment enumeration are not completed by this slice.
+TimedSupply separates owned arrivals and prospective paid purchases. Additional
+selected purchases are subtracted only against their own dated arrivals; combining
+previously paid arrivals there would falsely increase household roots. Linked
+scores exclude common funded receivables on both sides. Pre-arrival food floors
+are retained cumulatively and imposed on the same full dated programme, replacing
+independently feasible prefix comparisons. Current execution publishes only the
+first obligation; payment/receipt owners still control subsequent purchase.
 
-Raw proof: implementation `build/joint-trip-choice-20261209/`, including map,
-checks, deployment receipts, native-joint.json and observe-joint.log. Observer
-closed;20TPS. Source and pack tracked trees clean; preexisting .f0v-baseline
-untouched. No push.
+Diagnostics distinguish commonWitness=false from an economic refusal and include
+actual selected lots (quote quantities are caps). externalSupplyChoices exposes
+foreign/linked/resumed comparisons even without a local carrier candidate pair.
+
+Follow-up a12adc7ad passes135 connected checks and packaged/isolated runtime
+verification, and is installed in the same warm world. SHA256
+ dbaf178bbe24180f654f438e0644bfbd8678f6a5e79d703130903a8045a10598;
+process496c0f25-c7c3-4d78-a2b5-4dee7b2980b3. The bounded120second follow-up
+observer saw no completed new comparison, so live choice arithmetic and physical
+trade are not claimed for it. Deployment/status verified; no state intervention.
+The older native comparison above remains evidence for98cc5a1b1, not this follow-up. Broader
+autonomous regional balance and investment enumeration remain outside this slice.
+
+Raw proof: implementation build/joint-trip-choice-20261209/ and the follow-up
+build/joint-trip-followup-20261209/. No push.
