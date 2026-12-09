@@ -460,7 +460,12 @@ final class CpSatProductionPlanning {
         String query, phase, protobufBase64;
         int variables, constraints;
     }
-    private static final java.util.concurrent.atomic.AtomicBoolean problemCaptured = new java.util.concurrent.atomic.AtomicBoolean();
+    // Bounded distinct hard failures in the observed enabled period. Solver
+    // calls made while recording is disabled reset this diagnostic budget.
+    private static final Set<String> problemCaptured = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static boolean captureProblem(String query) {
+        synchronized (problemCaptured) { return problemCaptured.size() < 8 && problemCaptured.add(query); }
+    }
     private static CpSolverStatus run(CpSolver solver, CpModel model, String phase, String query) {
         var event = new SolveEvent(); event.phase = phase; event.query = query;
         event.variables = model.getBuilder().getVariablesCount(); event.constraints = model.getBuilder().getConstraintsCount();
@@ -469,8 +474,9 @@ final class CpSatProductionPlanning {
         event.status = status.name(); event.branches = solver.numBranches(); event.conflicts = solver.numConflicts();
         event.objective = solver.objectiveValue(); event.bound = solver.bestObjectiveBound(); event.commit();
         var problem = new ProblemEvent();
-        if (!problem.isEnabled()) problemCaptured.set(false);
-        else if (status == CpSolverStatus.UNKNOWN && problemCaptured.compareAndSet(false, true)) {
+        if (!problem.isEnabled()) problemCaptured.clear();
+        else if (status == CpSolverStatus.UNKNOWN && phase.startsWith("joint-value")
+                && solver.getParameters().getMaxTimeInSeconds() >= 1 && captureProblem(query)) {
             byte[] bytes = model.getBuilder().build().toByteArray();
             if (bytes.length <= 2 * 1024 * 1024) {
                 problem.query = query; problem.phase = phase; problem.variables = event.variables; problem.constraints = event.constraints;
@@ -773,20 +779,29 @@ final class CpSatProductionPlanning {
             if (relaxed || Double.isFinite(upper)) phase = 0;
             for (var alternative : query.alternatives()) frames.add(build(alternative));
             choice = model.newIntVar(0, frames.size() - 1, "portfolio-selected");
+            var scores = new ArrayList<IntVar>();
+            long scoreLower = Long.MIN_VALUE, scoreUpper = Long.MIN_VALUE;
             for (var frame : frames) {
-                var expression = frame.score();
-                // CP-SAT's exact domains bound every possible monetary score.
-                var variable = model.newIntVar(Long.MIN_VALUE / 8, Long.MAX_VALUE / 8, "portfolio-score");
-                model.addEquality(variable, expression);
                 long incumbent = incumbent(frame).score();
-                model.addGreaterOrEqual(variable, incumbent);
+                // Every service quantity is capped and expenditure is
+                // nonnegative. Reuse the same frozen values as the objective;
+                // a technical Long.MAX_VALUE domain obscures these bounds.
+                var ceiling = java.math.BigInteger.valueOf(frame.alternative().cash());
+                for (var limit : frame.alternative().serviceLimits().entrySet())
+                    ceiling = ceiling.add(java.math.BigInteger.valueOf(limit.getValue())
+                            .multiply(java.math.BigInteger.valueOf(query.values().getOrDefault(limit.getKey(), 0L))));
+                long maximum = ceiling.min(java.math.BigInteger.valueOf(Long.MAX_VALUE / 8)).longValueExact();
+                if (incumbent > maximum) throw new IllegalArgumentException("portfolio incumbent exceeds finite monetary score capacity");
+                var variable = model.newIntVar(incumbent, maximum, "portfolio-score");
+                model.addEquality(variable, frame.score()); scores.add(variable);
+                scoreLower = Math.max(scoreLower, incumbent); scoreUpper = Math.max(scoreUpper, maximum);
             }
-            selectedScore = model.newIntVar(Long.MIN_VALUE / 8, Long.MAX_VALUE / 8, "portfolio-value");
-            if (frames.size() == 1) model.addEquality(selectedScore, frames.getFirst().score());
+            selectedScore = model.newIntVar(scoreLower, scoreUpper, "portfolio-value");
+            if (frames.size() == 1) model.addEquality(selectedScore, scores.getFirst());
             else {
                 var trip = model.newBoolVar("portfolio-trip"); model.addEquality(choice, trip);
-                model.addEquality(selectedScore, frames.get(0).score()).onlyEnforceIf(trip.not());
-                model.addEquality(selectedScore, frames.get(1).score()).onlyEnforceIf(trip);
+                model.addEquality(selectedScore, scores.get(0)).onlyEnforceIf(trip.not());
+                model.addEquality(selectedScore, scores.get(1)).onlyEnforceIf(trip);
             }
             // A useful already captured plan never regresses after another
             // short search. Equal values prefer staying home.
@@ -796,6 +811,13 @@ final class CpSatProductionPlanning {
             long prior = Math.subtractExact(Math.multiplyExact(incumbent(frames.get(preferred)).score(), 2), preferred);
             model.addGreaterOrEqual(objective, prior);
             model.addHint(choice, preferred);
+            constrainUpperBound();
+        }
+        private void constrainUpperBound() {
+            // The relaxed material model already bounds this same objective.
+            // Apply it to search, rather than using it only after a solution.
+            if (Double.isFinite(upper) && Math.abs(upper) < 0x1.0p53)
+                model.addLessOrEqual(objective, (long) Math.ceil(upper));
         }
         private Frame build(ProductionPortfolioChoice.Alternative alternative) {
             var problem = alternative.production();
@@ -854,6 +876,7 @@ final class CpSatProductionPlanning {
                 var solver = solver(); var status = run(solver, bound.model, "portfolio-material-bound", id);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio bound: " + bound.model.validate());
                 if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) upper = Math.ceil(solver.bestObjectiveBound());
+                constrainUpperBound();
                 phase = 0; return false;
             }
             if (phase == 0) model.maximize(objective);
