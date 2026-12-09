@@ -19,6 +19,27 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void independentCapacityCompletesWhileSpeculativeTradePreparationIsUnavailable() {
+        var input = bakery(12, 4, 0, 4);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        Supplier<List<TradeMarketPricing.Offer>> unavailable = () -> {
+            throw new AssertionError("local capacity cannot wait for hypothetical trade routes");
+        };
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
+                List.of(), input.tick(), policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var publications = new ArrayList<ProductionForecast.FoodCapacity>();
+        var continuation = new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, publications::add);
+        Optional<ProductionForecast> completed = Optional.empty();
+        for (int visit = 0; visit < 1024 && completed.isEmpty(); visit++)
+            completed = continuation.advance(() -> market.forecast(input));
+        var forecast = completed.orElseThrow();
+        assertEquals(input.tick() + input.window().ticks(), forecast.validUntilTick());
+        assertTrue(forecast.food().capacity().getOrDefault(FoodCatalog.BREAD, 0L) > 0,
+                "actual local wheat and heat must publish their attainable food capacity");
+        assertEquals(List.of(forecast.foodCapacity()), publications,
+                "the early publication and completed forecast must describe the same independent supply");
+        assertFalse(forecast.pendingAssessments().contains("PORTFOLIO_OUTLOOK"));
+    }
     @Test void aLateFoodDeliveryCanSupplyFutureMealsWithoutClaimingToMeetTheUrgentDeadline() {
         var input = input(0, 123);
         long arrival = input.window().ticks() * 2;

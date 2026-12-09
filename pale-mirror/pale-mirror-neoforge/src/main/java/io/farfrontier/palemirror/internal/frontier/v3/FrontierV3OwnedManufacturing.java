@@ -273,6 +273,15 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Result calculate(Input captured, OwnedProductionDemand.Purpose purpose) {
             return calculatePortfolio(captured, purpose).withoutPortfolio();
         }
+        /** Capacity discovery has its own result type. It does not select
+         * speculative purchases, voyages or commercial exchanges. */
+        ProductionForecast forecast(Input input) {
+            var resources = input.commitments(activeConsumptions, activeRequirements(input), input.window().ticks(), true);
+            long load = activeConsumptions.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+            var result = input.calculateFixed(SourcingMarket.none(), List.of(), load, OptionalLong.of(receivables),
+                    Optional.empty(), OwnedProductionDemand.Purpose.PORTFOLIO, resources);
+            return ProductionForecast.read(input.tick(), input.resultHorizon(result), result);
+        }
         private OwnedProductionDemand.Result calculatePortfolio(Input captured, OwnedProductionDemand.Purpose purpose) {
             var single = calculateSingle(captured, purpose, true);
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC || !activeOperations.isEmpty() || !activeConsumptions.isEmpty()) return single;

@@ -101,7 +101,10 @@ final class FrontierV3OwnedProductionAllocation {
     private record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
     private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse) { }
-    private record Calculation(Optional<Advice> advice, String incompleteReason) { }
+    private sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
+    private record ExecutionCalculated(Advice advice) implements Calculation { }
+    private record ForecastCalculated(ProductionForecast forecast) implements Calculation { }
+    private record IncompleteCalculation(String reason) implements Calculation { }
     // The owner advances this invocation's generation only after admitting its
     // own prefix; publication alone cannot supersede another economic choice.
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
@@ -194,10 +197,10 @@ final class FrontierV3OwnedProductionAllocation {
             // The worker may have published between the first drain and its
             // completion. Once joined, this final drain cannot miss a tail.
             publishFood(home, economy, forecast, tick);
-            if (result.advice().isPresent()) {
+            if (result instanceof ForecastCalculated calculated) {
                 home.incomplete.remove(forecast.purpose());
                 home.incompleteReasons.remove(forecast.purpose());
-                publishForecast(home, economy, forecast.snapshot().input(), result.advice().orElseThrow().demand(), tick);
+                publishForecast(home, economy, calculated.forecast(), tick);
             } else incomplete(home, forecast, result);
             home.nextForecast = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
         }
@@ -245,7 +248,7 @@ final class FrontierV3OwnedProductionAllocation {
             retainMarketAssessment(home, preparation);
             home.completedMarketAssessments.put(preparation.purpose(), home.marketAssessments.getOrDefault(preparation.purpose(), Map.of()));
         }
-        var selected = calculation.advice();
+        var selected = calculation instanceof ExecutionCalculated calculated ? Optional.of(calculated.advice()) : Optional.<Advice>empty();
         if (selected.isEmpty()) {
             if (!prefix) incomplete(home, preparation, calculation);
             home.outcome = prefix ? "PREFIX_REVIEW_REQUIRED" : "INCOMPLETE_DOMESTIC"; describe(home, economy); return;
@@ -325,7 +328,8 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private static void incomplete(Home home, Preparation preparation, Calculation result) {
         home.incomplete.put(preparation.purpose(), preparation.snapshot().basis());
-        home.incompleteReasons.put(preparation.purpose(), result.incompleteReason());
+        home.incompleteReasons.put(preparation.purpose(), result instanceof IncompleteCalculation incomplete
+                ? incomplete.reason() : "UNEXPECTED_PREPARATION_RESULT:" + result.getClass().getSimpleName());
         home.incompleteCounts.merge(preparation.purpose(), 1L, Math::addExact);
     }
     private void publishFood(Home home, FrontierV3SecurityOwners.EconomyHandle economy, Preparation preparation, long tick) {
@@ -338,10 +342,9 @@ final class FrontierV3OwnedProductionAllocation {
         if (trade != null) bindings.economicClientReady(trade.owner);
     }
     private void publishForecast(Home home, FrontierV3SecurityOwners.EconomyHandle economy,
-            FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result result, long tick) {
+            ProductionForecast next, long tick) {
         var prior = economy.forecast(tick);
         var priorFood = economy.independentFoodSupply(tick);
-        var next = ProductionForecast.read(input.tick(), input.resultHorizon(result), result);
         if (!economy.forecast(next, tick)) return;
         home.forecasts++;
         if (!priorFood.equals(next.food()))
@@ -429,15 +432,14 @@ final class FrontierV3OwnedProductionAllocation {
         return economy.state().filter(state -> state.production().map(SettlementProductionPlan::sequence).orElse(0L) == state.productionAdmitted()).isPresent();
     }
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
-    private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result, OwnedProductionDemand.Purpose purpose) {
+    private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result) {
         var current = home.latestMarket.get();
         if (current != null) result = snapshot.market().refreshForeignIntents(home.id, current, result, true);
-        if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && current != null) {
+        if (current != null) {
             String gate = snapshot.market().selectedGate(current, result, true);
-            if (!gate.equals("READY")) return new Calculation(Optional.empty(), gate);
+            if (!gate.equals("READY")) return new IncompleteCalculation(gate);
         }
-        return new Calculation(Optional.of(new Advice(result, purpose == OwnedProductionDemand.Purpose.DOMESTIC
-                ? snapshot.market().validUntil(result) : Long.MAX_VALUE, snapshot.input().sourceUse(result))), "");
+        return new ExecutionCalculated(new Advice(result, snapshot.market().validUntil(result), snapshot.input().sourceUse(result)));
     }
     private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason) {
         long choiceGeneration = home.choiceGeneration;
@@ -447,17 +449,19 @@ final class FrontierV3OwnedProductionAllocation {
                 ? new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, value -> {
                     foodCapacity.set(value); bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                 }) : new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, value -> {
-                    prefix.set(qualify(home, snapshot, value.demand(), purpose));
+                    prefix.set(qualify(home, snapshot, value.demand()));
                     bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                 });
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
                 purpose == OwnedProductionDemand.Purpose.DOMESTIC ? ScheduledExecutionUrgency.ORDINARY : ScheduledExecutionUrgency.BACKGROUND,
                 () -> continuation.advance(() -> {
                     try {
+                        if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO)
+                            return new ForecastCalculated(snapshot.market().forecast(snapshot.input()));
                         var result = snapshot.market().calculate(snapshot.input(), purpose);
-                        return qualify(home, snapshot, result, purpose);
+                        return qualify(home, snapshot, result);
                     } catch (ProductionPlanningIncomplete incomplete) {
-                        return new Calculation(Optional.empty(), Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
+                        return new IncompleteCalculation(Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
                     }
                 })).ifPresent(future -> {
                     home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration)));
