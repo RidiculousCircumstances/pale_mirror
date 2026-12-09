@@ -457,7 +457,11 @@ final class FrontierV3OwnedProductionAllocation {
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
         if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()) { home.continuationGate = "NO_BACKED_NEXT_STEP"; return; }
         home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";
-        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), input.sourceUse(execution.demand())) : choice.advice();
+        // The local remainder uses a subset of the validated source budget.
+        // Cleanup-only admits no new source work. Do not rediscover capacities
+        // on the native thread just to rebuild this dependency descriptor.
+        var sources = physicalBasisCurrent ? choice.advice().sourceUse() : ProductionSourceCatalog.SourceUse.NONE;
+        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources) : choice.advice();
         if (withdraw) home.nextAudit = 0;
         submit(home, economy, new Prepared(plan, execution.demand(), snapshot.basis(), true,
                 new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow()), true));
