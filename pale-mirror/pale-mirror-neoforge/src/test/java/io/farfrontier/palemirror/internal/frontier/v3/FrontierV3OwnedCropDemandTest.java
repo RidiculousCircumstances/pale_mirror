@@ -294,6 +294,21 @@ class FrontierV3OwnedCropDemandTest {
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertTrue(before.selectedGate(expired, result, true).startsWith("SELECTED_PURCHASE_CHANGED/"));
     }
+    @Test void anUnrelatedDistantQuoteCannotEnlargeTheUsefulNearbyTripsProductionProblem() {
+        var input = bakery(64, 0, 2, 4);
+        var near = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000, "near-fuel");
+        var far = ownTrip(input, "minecraft:wheat", 2, 100, input.window().ticks() * 4, input.window().ticks() * 8, "far-unusable-grain");
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var offers = List.of(far, near);
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
+                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, List.of())));
+        var result = runMarket(input, market);
+        assertEquals(near.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
+        assertEquals(input.window().ticks() + near.preparationTicks(input.tick()) + 1000, input.resultHorizon(result),
+                "compare this journey with staying home over its own equal window; the unused far quotation cannot add eight days of production");
+        assertTrue(result.sourcingSelections().stream().noneMatch(value -> value.offer().equals(far.reference().value())));
+    }
     @Test void deferredFuelImportIncludesBakingBeforeTravelInTheCommonPlanningWindow() {
         var input = bakery(256, 4, 0, 4);
         var inquiry = ownTrip(input, "minecraft:coal", 8, 14, 60_000, 120_000);

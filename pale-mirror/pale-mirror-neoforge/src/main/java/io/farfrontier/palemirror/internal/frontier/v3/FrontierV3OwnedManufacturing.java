@@ -346,6 +346,16 @@ final class FrontierV3OwnedManufacturing {
         private OwnedProductionDemand.Result calculateSingle(Input captured, OwnedProductionDemand.Purpose purpose, boolean extendWindow) {
             var publication = qualified();
             var all = publication.purchases();
+            if (extendWindow && activeOperations.isEmpty() && activeConsumptions.isEmpty()) {
+                var own = new LinkedHashMap<SubjectId, TradeMarketPricing.Offer>();
+                TradeMarketPricing.portfolioLanes(captured.home(), all.stream().filter(lane -> lane.buyer().equals(captured.home())).toList(), tick, cash)
+                        .stream().filter(lane -> lane.organizer().equals(captured.home())).forEach(lane -> own.put(lane.reference(), lane));
+                TradeMarketPricing.selectedOperation(captured.home(), all, peerSelections, List.of(), labour, tick)
+                        .filter(lane -> lane.organizer().equals(captured.home())).ifPresent(lane -> own.putIfAbsent(lane.reference(), lane));
+                publication.exports().stream().filter(quote -> quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
+                        .map(TradeMarketPricing.ProspectiveExport::lane).filter(lane -> lane.organizer().equals(captured.home())).forEach(lane -> own.putIfAbsent(lane.reference(), lane));
+                if (own.size() > 1) return calculateAlternatives(captured, purpose, publication, own.values());
+            }
             var offered = all.stream().filter(offer -> offer.buyer().equals(captured.home())).toList();
             var allExports = publication.exports();
             var exportAlternatives = allExports.stream()
@@ -556,6 +566,50 @@ final class FrontierV3OwnedManufacturing {
             // proved its own constraints infeasible. Neither grants a trip.
             return finishSingle(foreignContext, unresolvedAlternatives ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
                     : withoutOwnTrip.consumptions(activeConsumptions), assessment);
+        }
+        /** A quotation extends only its own counterfactual pair. Unrelated
+         * journeys cannot enlarge every household problem or hide nearby work.
+         * Each pair retains equal capture/window, and uses the existing bounded
+         * continuation; no new scheduler or speculative spending authority. */
+        private OwnedProductionDemand.Result calculateAlternatives(Input captured, OwnedProductionDemand.Purpose purpose,
+                Publications publication, Collection<TradeMarketPricing.Offer> lanes) {
+            var foreign = publication.purchases().stream().filter(lane -> !lane.organizer().equals(captured.home())).toList();
+            var foreignExports = publication.exports().stream().filter(quote -> !quote.lane().organizer().equals(captured.home())).toList();
+            var domestic = restricted(foreign, foreignExports).calculateSingle(captured, purpose, true);
+            boolean unresolved = false;
+            for (var lane : lanes.stream().sorted(Comparator.<TradeMarketPricing.Offer>comparingLong(value -> pairHorizon(captured, value))
+                    .thenComparing(value -> value.reference().value())).toList()) {
+                var purchases = new ArrayList<>(foreign);
+                publication.purchases().stream().filter(value -> value.reference().equals(lane.reference())).forEach(purchases::add);
+                var exports = new ArrayList<>(foreignExports);
+                publication.exports().stream().filter(quote -> quote.lane().reference().equals(lane.reference())).forEach(exports::add);
+                long horizon = Math.max(captured.resultHorizon(domestic), pairHorizon(captured, lane));
+                var input = captured.withWindow(new SupplyPlanningWindow(horizon));
+                // Standalone export-capacity discovery belongs to the one
+                // background outlook, not every physical trade alternative.
+                var trial = restricted(purchases, exports).calculateSingle(input, OwnedProductionDemand.Purpose.DOMESTIC, false);
+                if (purpose != OwnedProductionDemand.Purpose.DOMESTIC) publications.ifPresent(value -> {
+                    var facts = new LinkedHashMap<>(value.assessments().getOrDefault(OwnedProductionDemand.Purpose.DOMESTIC, Map.of()));
+                    if (!facts.isEmpty()) {
+                        facts.put("purpose", purpose.name()); facts.put("evaluationPurpose", OwnedProductionDemand.Purpose.DOMESTIC.name());
+                        value.assessments().put(purpose, Map.copyOf(facts));
+                    }
+                });
+                if (trial.definition().flatMap(OwnedProductionDemand.Definition::transport)
+                        .filter(value -> value.reference().equals(lane.reference())).isPresent()) return trial;
+                unresolved |= trial.pendingAssessments().stream().anyMatch(value -> value.startsWith("TRANSPORT_") || value.startsWith("FOREIGN_"));
+            }
+            return unresolved ? domestic.withPendingAssessment("TRANSPORT_ALTERNATIVES") : domestic;
+        }
+        private static long pairHorizon(Input captured, TradeMarketPricing.Offer lane) {
+            long busy = lane.requirements().crewBusyTicks().values().stream().mapToLong(Long::longValue).max().orElse(lane.deliveryTicks());
+            return Math.addExact(captured.window().ticks(), Math.addExact(lane.preparationTicks(captured.tick()), Math.max(busy, lane.deliveryTicks())));
+        }
+        private Market restricted(List<TradeMarketPricing.Offer> purchases, List<TradeMarketPricing.ProspectiveExport> exports) {
+            var captured = new Publications(purchases, exports, Optional.empty(),
+                    publications.map(Publications::assessments).orElseGet(java.util.concurrent.ConcurrentHashMap::new), Map.of());
+            return new Market(cash, receivables, revisions, List.of(() -> purchases), List.of(() -> exports), tick, switchingSavings, labour,
+                    activeConsumptions, peerSelections, activeOperations, exchange, Optional.of(captured));
         }
         private static List<EconomicCoverageFloor> urgentFloors(Input input, OwnedProductionDemand.Result decision) {
             long deadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
@@ -1022,6 +1076,22 @@ final class FrontierV3OwnedManufacturing {
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
                 Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
                 OwnedProductionDemand.TimedSupply conditional) {
+            return ProductionPlanningContinuation.prepared(new FixedPlanKey(this, market, List.copyOf(exports), provisionTarget,
+                    portfolioReceivables, decision, purpose, commitments, conditional), () ->
+                    calculatePrepared(market, exports, provisionTarget, portfolioReceivables, decision, purpose, commitments, conditional));
+        }
+        private record FixedPlanKey(Input captured, SourcingMarket market, List<TradeMarketPricing.ProspectiveExport> exports,
+                long provisions, OptionalLong receivables, Optional<OwnedProductionDemand.Result> decision,
+                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional)
+                implements ProductionPlanningContinuation.ValueKey<OwnedProductionDemand.Result> {
+            @Override public int hashCode() { return 31 * System.identityHashCode(captured) + Objects.hash(market, exports, provisions, receivables, purpose, commitments, conditional); }
+            @Override public boolean equals(Object other) { return other instanceof FixedPlanKey key && captured == key.captured
+                    && provisions == key.provisions && market.equals(key.market) && exports.equals(key.exports) && receivables.equals(key.receivables)
+                    && decision.equals(key.decision) && purpose == key.purpose && commitments.equals(key.commitments) && conditional.equals(key.conditional); }
+        }
+        private OwnedProductionDemand.Result calculatePrepared(SourcingMarket market, List<TradeMarketPricing.ProspectiveExport> exports,
+                long provisionTarget, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision,
+                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional) {
             var rules = rules();
             var prepared = ProductionPlanningContinuation.prepared(this);
             var food = prepared.food(); var needs = prepared.initialNeeds();
