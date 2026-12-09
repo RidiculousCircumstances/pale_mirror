@@ -95,6 +95,18 @@ obligations continue under their retained contract, without re-running pricing.
 Prospective output remains a separately bounded commercial proposal; this
 amendment does not promise its production or waive its explicit price ceiling.
 
+An unexpired supplier-approved delivery keeps its agreed goods price when the
+public minimum ask falls. Republishing must retain the approved finite lot and
+expiry; it cannot expand either. A higher minimum ask, changed participants,
+physical requirements or trip expense requires fresh economic consent. Buyer
+funding and the eventual invoice use the same firm terms. Stock-owner admission
+and revocation of the exact provision commitment wake its waiting continuation
+through the existing ready-work mechanism; an unrelated market tick is not a
+required dependency. Exact finite-lot consent is not permission to dispatch any
+smaller lot: fixed journey costs require reassessment after a quantity change.
+Sourcing, money allocation and the per-unit contract use one rounded invoice,
+including indivisible raw-unit freight; no monetary tolerance bypasses consent.
+
 
 ### Multi-storage participant boundary — R169, 2026-10-16
 

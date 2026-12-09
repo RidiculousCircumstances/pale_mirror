@@ -342,3 +342,49 @@ Remaining mapped wake edge to check before completion: Task.prepare waits when f
 Separate solverlimit measured, not currentroutingcause: buyer4 foreignREADY query05a37817 from1099JFR had7,093vars/13,543constraints, UNKNOWN at0.226/0.812/2.016seconds,38,297brancheslast. SubsequentforeignREADYquery commonWitness=true selected1 didsucceed. Retainedmodels andquerycut under build/trade-ready-lane-20261209/redwillow; no CPsolver rewrite underway.
 
 866fc26e0 closes connected multi-request starvation before deployment: a stable pending turn reserves free headroom in normal preparation and route admission until its whole request bundle fits existing cap4. Others cannot refill every single opening ahead of accepted2. After completion ordinary/accepted RR rotates.13focusedchecksPASS with correctedinterleaving;4150neverdeployedalone. Existing selection helperfiltersREADY; no added filterneeded. Nativeoriginalrequestcountunknownuntilnewdiagnostic, currentcallersfirstawaitable/stock+staging max2. Checkdeliverynext.
+
+### All requested supplier operations (5813d9fc2)
+
+866 watch69926 completed148cuts18choices without activeGROUP. This pass did not reach the new route admission phase: source6 repeatedly rejected buyer5 bread134 at1m/unit+24mfreight, losing domestic food coverage (baseline350 versuscandidate250) for158mreceipt; buyer4 meanwhile selected25oak_planks/94.96m, with source6 spareplanks. Market only considered selectedOperation(firstmatchingrequest), suppressing other requests after that refusal.5813 uses requestedOperations(allmatched, samefilters/order) in both upfront own alternatives and inner physical trials. Existing finite comparison still selects one compatibleoperation; no forcedacceptance.31cropchecks incl cheapfood refusal→profitablecoalotherbuyer PASS;11crew/calendar/scope PASS;ConditionalProcurement PASS;cleanpackagePASS. ExplicitTRADING_SCOPE_CHANGED alsofences reusedordinal differentbuyer/seller/organizer/item. Deployed35141/sameworldDB/process2c8cc300-b742-41af-989f-1cff47f135c0 registered2172164. Global12-town watcher59205 (trace4) pins firstactualGROUPjob; jobactive isnotdeparture. No acceleration/injection. Nativeoutcome pending.
+
+### Firm shipment terms and stock-admission wake (0db00c07f)
+
+5813 watch59205 finished normally:792town cuts/59choices, no activeGROUP. Supplier6 had positive selected calculation for buyer4 candidate30 while retained buyer continuation repeatedly recorded only GOODS_PRICE_CHANGED at2183454..2184683. Latest completed calculation is not the accepted-operation publication; added exact acceptedGoodsRaw/currentAskRaw diagnostic rather than equating them. Public ask was falling while strict approved delivery-price equality restarted negotiation.
+
+0db keeps an unexpired supplier-approved goods invoice when the current public minimum falls. Scope, physical requirements, resource/labour costs and duration must still match; rising ask and expiry require fresh consent. Both money funding and final agreement use the firm market.goods, not raw candidate ask. Refresh/validation share the same rule. Returned approved lot and expiry are capped by the supplier's finite approval (RO reviewer caught missing refresh quantity clamp; corrected before delivery). No reduction of supplier's approved income, added money or forced economic choice.
+
+Connected source-proven wake gap closed: CommercialWait tracks its exact requested/admitted resource consumption. ResourcePublished compares last NOTIFIED consumption image (handle may already contain early native publication), enqueues RESOURCE_CUSTODY through the existing ready queue. Neutral composition's main-thread stock adapter compares last DELIVERED image and calls trade.preparationCapacityChanged; periodic audit does not repeatedly reset search. Actor does not mutate trade preparation, and production allocation does not own the cross-domain relay. Appearing/changing/revoked grants wake; physical stock/custody checks remain separate.
+
+15focused checksPASS(13crew+2nativephase), clean jar/verifyPackagedJar PASS. Initial new wait test used mismatched raw seller ask; corrected fixture and reran successfully. Source clean0db, graph current/Java covered; package-deployment proof build/trade-firm-approval-20261209. Normal compatible warm deployment54608 underway; no new shipment/receipt/use claim yet.
+
+
+### Exact finite lot and rounded invoice (2e059e43d)
+
+RO static review exposed reachable smaller-lot inheritance: supplier Market
+already saves withTransport(lane.lot(actual peerSale/selection quantity)), but
+Task allowed approved.quantity>=accepted and then silently reduced via funding.
+Fixed crew/provision expense makes that economically unsafe.2e requires exact
+approved/buyer/agreement quantity; a qualified partial remainder loses approval,
+and APPROVED_LOT_UNAVAILABLE names the reduced-capacity boundary. Prepared routes
+and their leases remain reusable for the next owner's actual lot decision.
+
+Connected monetary contradiction: foreign matchesSelection required
+q*goods+freight while Offer.invoice/TradeAgreement use q*(goods+ceil(freight/q)).
+For nondivisible freight no exact consent can pass; prior finalization shrank q.
+Use existing per-unit contract (no codec/save change) and a bounded rounded fixed
+cash tariff in sourcing. Matches, refreshed intents and selections use the same
+Offer.invoice. Ordinary tariffs retain binary funding search; per-unit cash is
+not monotone, so its <=4096 group lot uses an unrounded upper bound plus exact
+bounded descending scan. Economic cost includes only the same raw rounding delta.
+Replenishment uses actual funded tariff, allocation availability/fuel recovery
+consult funding rather than assuming zero cash excludes a free bulk extension.
+
+21focusedchecksPASS(13crew/7conditional/1fullgroupjourney); 7conditional rerunPASS
+after the zero-cash extension correction. Regressioncovers q4invoice16 vsq5invoice15,
+exact cash/underfunded consent, incremental q3→q5 atsame15, changed fixedcostlot,
+and full existing custody/dispatch/payment/receipt journey. CleanpackagePASS;
+normaldeploymentinprogress build/trade-exact-delivery-20261209. Source2e059e43d.
+Prior0db nativewatch84387 completed720towncuts/20choices, noactiveGROUP. Some
+buyers selected foreign intent, but no shipment/use. This pass did not establish
+approval/wake repair's native terminal success. Tests/build ran concurrently;
+no wall-latency/performance claim from that functional observation.
