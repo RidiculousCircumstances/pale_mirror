@@ -249,6 +249,13 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision) {
             return projectExecution(input, decision, ProductionExecutionProgramme.limits(decision));
         }
+        /** An accepted group also protects the handoff before TransportJob is
+         * published. Only advisory preparation can be withdrawn here. */
+        boolean canWithdrawTradePreparation(OwnedProductionDemand.Result decision) {
+            return activeOperations.isEmpty() && activeConsumptions.isEmpty()
+                    && decision.definition().flatMap(OwnedProductionDemand.Definition::transport).isPresent()
+                    && decision.definition().flatMap(OwnedProductionDemand.Definition::exchange).isEmpty();
+        }
         OwnedProductionDemand.Execution projectExecution(Input input, OwnedProductionDemand.Result decision, Map<String, Long> remainingBatches) {
             long provisions = decision.consumptions().stream().mapToLong(value -> uncovered(input.stock(), value)).sum();
             var dated = input.withWindow(new SupplyPlanningWindow(input.resultHorizon(decision)));

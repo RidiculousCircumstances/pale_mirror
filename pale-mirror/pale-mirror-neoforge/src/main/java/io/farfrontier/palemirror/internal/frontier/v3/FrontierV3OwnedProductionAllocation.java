@@ -425,32 +425,42 @@ final class FrontierV3OwnedProductionAllocation {
         var input = snapshot.input();
         home.choice = home.choice.observed(input.stations(), bootstrap.ruleset().production());
         var choice = home.choice; var programme = choice.programme();
-        if (!programme.current(home.choiceGeneration, tick)) { home.continuationGate = "CHOICE_EXPIRED"; return; }
-        if (snapshot.basis().sameExecution(home.continuationBasis)) return;
-        var remaining = programme.remaining();
+        boolean current = programme.current(home.choiceGeneration, tick);
+        String gate = choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse());
+        boolean physicalBasisCurrent = gate.equals("READY");
+        if (physicalBasisCurrent) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
+        boolean withdraw = !gate.equals("READY") && snapshot.market().canWithdrawTradePreparation(choice.advice().demand());
+        home.continuationGate = gate;
+        if (!gate.equals("READY") && !withdraw) return;
+        if (!current && !withdraw) { home.continuationGate = "CHOICE_EXPIRED"; return; }
+        // A peer withdrawal alone must release its unused preparation, even
+        // without stock/station changes or another newly admitted recipe.
+        if (!withdraw && snapshot.basis().sameExecution(home.continuationBasis)) return;
+        // Changed physical prerequisites prohibit new work, but do not make an
+        // unused advisory reservation irrevocable. Reconcile cleanup only.
+        var remaining = current && physicalBasisCurrent ? programme.remaining() : Map.<String, Long>of();
         var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
         boolean open = input.stations().stream().anyMatch(station -> station.canPrepare()
                 && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                 && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
                     && OwnedProductionDemand.supports(bootstrap.ruleset().production(), station.station(), request.recipe())));
-        if (!open) return;
+        if (!open && !withdraw) return;
         home.continuationBasis = snapshot.basis();
-        String gate = choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse());
-        if (gate.equals("READY")) gate = choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false);
-        home.continuationGate = gate;
-        if (!gate.equals("READY")) return;
         long began = FrontierV3CpuTime.read();
-        var execution = snapshot.market().projectExecution(input, choice.advice().demand(), remaining);
+        var proposal = withdraw ? choice.advice().demand().withoutTradeAdvice() : choice.advice().demand();
+        var execution = snapshot.market().projectExecution(input, proposal, remaining);
         home.projections++; long cpu = FrontierV3CpuTime.read() - began;
         home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
         var next = programme.admit(plan, existing);
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
-        if (next.orElseThrow().charges().size() == programme.charges().size()) { home.continuationGate = "NO_BACKED_NEXT_STEP"; return; }
-        home.continuationGate = "READY";
+        if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()) { home.continuationGate = "NO_BACKED_NEXT_STEP"; return; }
+        home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";
+        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), input.sourceUse(execution.demand())) : choice.advice();
+        if (withdraw) home.nextAudit = 0;
         submit(home, economy, new Prepared(plan, execution.demand(), snapshot.basis(), true,
-                new Choice(choice.advice(), choice.basis(), choice.market(), next.orElseThrow()), true));
+                new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow()), true));
         describe(home, economy);
     }
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {

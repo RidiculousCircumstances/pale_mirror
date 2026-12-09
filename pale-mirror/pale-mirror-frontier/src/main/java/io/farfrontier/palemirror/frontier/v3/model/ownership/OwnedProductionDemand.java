@@ -270,6 +270,20 @@ public final class OwnedProductionDemand {
                     capacityRestoration, consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders,
                     foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage);
         }
+        /** Withdraw nonbinding commerce before reconciling local execution.
+         * The caller must retain real accepted activities through their owners;
+         * this value neither cancels a mission nor releases physical custody. */
+        public Result withoutTradeAdvice() {
+            var local = definition.map(old -> new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
+                    ProductionCommitments.NONE.protectUrgent(old.commitments().minimumUrgent()), Optional.empty()));
+            var pending = new TreeSet<>(pendingAssessments); pending.add("TRADE_REVIEW_REQUIRED");
+            // Reconciliation retains the selected purchase quantities as well
+            // as the named selections. Neither may survive a withdrawn quote.
+            var localSupply = new SupplyPlanner.Plan(supply.demands(), supply.reserves(), Map.of(), Map.of(), supply.inputRequirements(), Optional.empty());
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, localSupply, valuation, chain, targets,
+                    capacityRestoration, List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(),
+                    Optional.empty(), workplaces, pending, equipmentNeeds, local, Optional.empty());
+        }
         public Result {
             Objects.requireNonNull(definition); Objects.requireNonNull(coverage); Objects.requireNonNull(portfolio);
             equipmentNeeds = List.copyOf(equipmentNeeds);

@@ -254,7 +254,7 @@ class FrontierV3OwnedCropDemandTest {
                 "withdrawn wishes disappear without cancelling an unrelated physical purchase");
     }
     @Test void onlyTheChosenBuyersRequestCanRevokeAStockDelivery() {
-        var input = bakery(64, 8, 8, 1); var peer = BOOT.settlements().get(1).id();
+        var input = bakery(64, 8, 0, 4); var peer = BOOT.settlements().get(1).id();
         var sale = new TradeMarketPricing.Offer(new SubjectId("trade:selected-stock-sale"), peer, HOME, HOME, "minecraft:coal", 1,
                 new FixedScalar(50_000_000), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                 100, 0, 100_000);
@@ -268,10 +268,38 @@ class FrontierV3OwnedCropDemandTest {
         var withdrawn = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
                 before.switchingSavings(), before.labour(), List.of(), Map.of());
         assertTrue(before.selectedGate(withdrawn, result, true).startsWith("SELECTED_BUYER_INTENT_CHANGED/"));
+        assertTrue(withdrawn.canWithdrawTradePreparation(result));
+        var local = withdrawn.projectExecution(input, result.withoutTradeAdvice()).demand();
+        assertTrue(local.definition().orElseThrow().transport().isEmpty());
+        assertTrue(local.definition().orElseThrow().commitments().inputs().isEmpty());
+        assertTrue(local.definition().orElseThrow().commitments().absences().isEmpty());
+        assertTrue(local.consumptions().isEmpty());
+        assertTrue(local.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals(FoodCatalog.BREAD)),
+                "withdrawing a buyer cannot veto locally backed bread production");
+        var cleanupOnly = withdrawn.projectExecution(input, result.withoutTradeAdvice(), Map.of()).demand();
+        assertTrue(cleanupOnly.requests().isEmpty(), "cleanup must not require or authorize another production batch");
+        assertTrue(cleanupOnly.definition().orElseThrow().transport().isEmpty());
         var other = BOOT.settlements().get(2).id();
         var unrelated = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
                 before.switchingSavings(), before.labour(), List.of(), Map.of(peer, List.of(wish), other, List.of(wish)));
         assertEquals("READY", before.selectedGate(unrelated, result, true));
+    }
+    @Test void withdrawingAnUnstartedCollectionCannotKeepItsUnreceivedFuelOrEraseAcceptedGroupProvisions() {
+        var input = bakery(64, 0, 2, 4);
+        var original = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var result = runMarket(input, original);
+        assertTrue(result.definition().orElseThrow().transport().isPresent());
+        var before = market(input, original);
+        assertTrue(before.canWithdrawTradePreparation(result));
+        var local = before.projectExecution(input, result.withoutTradeAdvice()).demand();
+        assertTrue(local.sourcingSelections().isEmpty());
+        assertTrue(local.supply().preferredPurchaseQuantities().isEmpty(), "an unreceived coal purchase cannot back local execution");
+        assertTrue(local.consumptions().isEmpty());
+        assertTrue(local.definition().orElseThrow().commitments().workerTicks().isEmpty());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, "minecraft:coal"));
+        var acceptedGroup = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), input.tick(),
+                before.switchingSavings(), before.labour(), List.of(original.requirements().consumption().orElseThrow()), Map.of());
+        assertFalse(acceptedGroup.canWithdrawTradePreparation(result), "the accepted-group handoff precedes TransportJob publication");
     }
     @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
         var initial = input(0, 0);
