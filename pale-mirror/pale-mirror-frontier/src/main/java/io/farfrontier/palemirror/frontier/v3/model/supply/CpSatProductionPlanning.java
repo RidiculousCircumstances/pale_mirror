@@ -752,6 +752,21 @@ final class CpSatProductionPlanning {
             var variable = model.getIntVarFromProtoIndex(i); model.addHint(variable, solver.value(variable));
         }
     }
+    private void hintSchedule(ProductionChainAllocation incumbent) {
+        var releases = new HashMap<String, ArrayDeque<ProductionChainAllocation.Release>>();
+        // Active events form a prefix within each process. Preserve that order:
+        // sorting by dates would lose the event associated with each batch.
+        for (var release : incumbent.releases()) releases.computeIfAbsent(release.process(), ignored -> new ArrayDeque<>()).add(release);
+        for (var work : works) {
+            var sequence = releases.get(work.process().id());
+            var release = sequence == null ? null : sequence.poll();
+            model.addHint(work.active(), release == null ? 0 : 1);
+            model.addHint(work.added(), release == null ? 0 : release.batches());
+            model.addHint(work.start(), release == null ? 0 : release.startsAt());
+            model.addHint(work.end(), release == null ? 0 : release.releasedAt());
+            work.fuels().forEach((item, variable) -> model.addHint(variable, release == null ? 0 : release.fuels().getOrDefault(item, 0L)));
+        }
+    }
     /** Independent resource copies describe alternative worlds in one objective.
      * Only the selected witness can be projected into ordinary owner advice. */
     static final class PortfolioCalculation implements ProductionPlanningContinuation.Calculation<ProductionPortfolioChoice.Result> {
@@ -854,6 +869,9 @@ final class CpSatProductionPlanning {
                 var count = draft.counts.get(process.process());
                 if (count != null) model.addHint(count, Math.addExact(problem.basis.used().getOrDefault(process.process(), 0L), process.batches()));
             }
+            // Reuse the same frame's complete captured release schedule, not
+            // just its totals. These are hints; all physical constraints remain.
+            draft.hintSchedule(problem.incumbent.next());
             return new Frame(alternative, draft, List.copyOf(roots), service.build(), score, model.newConstant(0));
         }
         private ProductionPortfolioChoice.Evaluation incumbent(Frame frame) {
