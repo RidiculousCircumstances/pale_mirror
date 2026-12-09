@@ -200,3 +200,39 @@ failed on a non-final local lambda capture in the diagnostic, corrected before
 deployment; failed log retained separately (no mixed packaging stamp).
 Evidence: implementation build/trade-common-frame-20261209/baseline-focused.log
 and build/trade-baseline-objective-20261209/. No new delivery/use/balance claim.
+
+
+## Readiness ordering and forecast result boundary
+
+Native396 buyer5 remained on an unprovisioned pickup (8road loaves,0owned), while
+stocked seller6's independent delivery was CREATED without route preparation.
+b0b121db9 orders same-urgency alternatives by actual existing provisions and
+includes organizer in the first representative family. It preserves both
+organizers, later crew/asset variants and all exact admission checks. No new pool.
+
+At12:46:45UTC396 stopped with IllegalArgumentException: domestic preparation is
+not a capacity forecast, in OwnedProductionAllocation.publishForecast. The shared
+Market.calculate(PORTFOLIO) can return a DOMESTIC trial; the native consumer then
+blindly converted it. This is a product regression, separate from the earlier
+operator SIGQUIT and not OOM. Exact pre-trade-baseline-objective paired rollback
+passed16.7s; trusted checkpoint after-stop recertified the restored pair.
+
+b3d9d68ba gives background capacity a dedicated Market.forecast entry using only
+actual stock/commitments, local source catalogue and existing forecast dispatcher.
+It returns ProductionForecast on the worker. Sealed Calculation variants separate
+forecast and execution advice; no business result can be cast during native drain.
+The PORTFOLIO_OUTLOOK guard is retained.37focused tests passed, including local
+capacity/early publication when speculative quote suppliers are unavailable.
+Clean jar/packaged-JAR verification passed. Deployment from restored pair underway;
+no completed new trade, consumption or regional sustainability claimed.
+
+Separate source-proven integration gap: linked exchange calculation runs after
+the DOMESTIC early return, but background PORTFOLIO results only publish forecast;
+TradeQuotePlanning reads exchange from accepted economic assessment. Thus linked
+sell/settle/buy intent lacks an execution producer. Do not move expensive exchange
+planning into execution merely to fix the typed forecast crash; direct funded
+stock delivery does not depend on a linked cycle. Scope this as a subsequent
+connected slice if needed for the remaining unsupported trade cases.
+
+Evidence: build/trade-dispatch-readiness-20261209/ and
+build/trade-forecast-boundary-20261209/ (source checkout).
