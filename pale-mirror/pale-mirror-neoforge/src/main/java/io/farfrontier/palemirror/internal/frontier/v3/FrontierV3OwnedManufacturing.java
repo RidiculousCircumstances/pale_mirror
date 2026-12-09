@@ -289,7 +289,12 @@ final class FrontierV3OwnedManufacturing {
                 TradeMarketPricing.Requirements requirements, Optional<CurrentPreparation> preparation) { }
         record CurrentPreparation(ResourceConsumptionCommitment consumption, long requiredBy) { }
         record CurrentSupply(List<CurrentSupplyTerms> terms, Map<SubjectId, List<SourcingMarket.Selection>> peerRequests,
-                long cash, List<ResourceConsumptionCommitment> commitments, Object activeOperations) { }
+                long cash, List<ResourceConsumptionCommitment> commitments, Object activeOperations) {
+            boolean readyIncomingFor(SubjectId home) {
+                return terms.stream().anyMatch(term -> term.buyer().equals(home) && !term.organizer().equals(home)
+                        && term.organizerApproved() && term.departure() == ProcurementSelection.Departure.READY);
+            }
+        }
         /** Native-thread invalidation image, excluding review clocks and optional
          * future production. Qualification still runs on the worker. */
         Optional<CurrentSupply> currentSupply(SubjectId home) {
@@ -474,13 +479,6 @@ final class FrontierV3OwnedManufacturing {
             if (baselineAdvice.choice().isPresent()) assessment.put("baselineChoice", choiceFacts(baselineAdvice.choice().orElseThrow()));
             var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
-            assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
-            var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
-            // Only sourcing hints cross this boundary. A separately maximized
-            // household witness is unused: the common objective chooses work.
-            var initial = sources.isEmpty() ? baseline : input.prepareComparisonFixed(market, foreignExports, fixedLoad,
-                    OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
-            assessment.put("initialSelections", selectionFacts(initial.sourcingSelections()));
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
             var serviceValues = baselineAdvice.values();
             var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
@@ -496,6 +494,19 @@ final class FrontierV3OwnedManufacturing {
                     assessment.put("foreignReadyChoice", choiceFacts(trial.choice()));
                 } else withoutOwnTrip = baseline.withPendingAssessment("FOREIGN_READY_COMPARISON");
             }
+            // A confirmed supplier can hand off its finite selected programme
+            // before all-source hints and optional uses of our crew are searched.
+            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
+                    && withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY))
+                ProductionPlanningContinuation.publishFirst(DomesticPrefix.class, new DomesticPrefix(
+                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES").withoutPortfolio()));
+            assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
+            var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
+            // Only sourcing hints cross this boundary. A separately maximized
+            // household witness is unused: the common objective chooses work.
+            var initial = sources.isEmpty() ? baseline : input.prepareComparisonFixed(market, foreignExports, fixedLoad,
+                    OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
+            assessment.put("initialSelections", selectionFacts(initial.sourcingSelections()));
             var foreignContext = new ForeignContext(input, all, foreignSources, initial.sourcingSelections(), serviceValues, currentSupply);
             if (occupied) {
                 assessment.put("stage", "TRANSPORT_OCCUPIED");
@@ -517,13 +528,6 @@ final class FrontierV3OwnedManufacturing {
                 return finishSingle(foreignContext, withoutOwnTrip.consumptions(activeConsumptions), assessment);
             }
             var withoutTripValue = portfolioValue(input, withoutOwnTrip, null, Optional.empty());
-            // A selected foreign supply can enter the ordinary owner protocol
-            // while optional uses of our own crew are still being compared.
-            // This is a proposal, not stock, consent or permission to depart.
-            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
-                    && withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY))
-                ProductionPlanningContinuation.publish(DomesticPrefix.class, new DomesticPrefix(
-                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES").withoutPortfolio()));
             var minimumUrgent = urgentFloors(input, withoutOwnTrip);
             var sharedAssessment = Map.copyOf(assessment);
             var attempts = new ArrayList<Map<String, Object>>();

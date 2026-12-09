@@ -54,6 +54,12 @@ public final class ProductionPlanningContinuation {
         scope.lastPublication = value;
         scope.observer.accept(value);
     }
+    /** Hand off the first admissible checkpoint of this invocation. Optional
+     * counterfactual branches finish through the result, not repeated handoffs. */
+    public static <T> void publishFirst(Class<T> type, T value) {
+        var scope = ACTIVE.get();
+        if (scope != null && scope.observedType == type && scope.publishedCursor == 0) publish(type, value);
+    }
     private boolean visited, complete;
     private volatile int visits, unique, finished;
     private volatile long reused;

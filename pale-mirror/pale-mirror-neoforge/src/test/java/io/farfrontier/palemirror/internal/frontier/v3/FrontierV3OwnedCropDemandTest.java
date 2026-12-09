@@ -115,7 +115,7 @@ class FrontierV3OwnedCropDemandTest {
         var input = bakery(0, 1, 0, 4); var peer = BOOT.settlements().get(1).id();
         var own = ownTrip(input, "minecraft:wheat", 2, 16, 1000, input.window().ticks());
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        for (boolean approved : List.of(true, false)) {
+        for (boolean currentSupply : List.of(false, true)) for (boolean approved : List.of(true, false)) {
             var foreign = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-prefix-food"), HOME, peer, peer,
                     FoodCatalog.BREAD, 64, new FixedScalar(1),
                     new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
@@ -126,7 +126,8 @@ class FrontierV3OwnedCropDemandTest {
             var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, prefixes::add);
             Optional<OwnedProductionDemand.Result> completed = Optional.empty(); boolean early = false;
             for (int visit = 0; visit < 2048 && completed.isEmpty(); visit++) {
-                completed = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+                completed = continuation.advance(() -> currentSupply ? market.calculateCurrentSupply(input)
+                        : market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
                 if (!prefixes.isEmpty() && completed.isEmpty()) early = true;
             }
             assertTrue(completed.isPresent());
