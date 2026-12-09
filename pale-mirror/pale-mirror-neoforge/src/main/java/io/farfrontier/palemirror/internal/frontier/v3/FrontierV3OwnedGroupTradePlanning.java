@@ -216,18 +216,27 @@ final class FrontierV3OwnedGroupTradePlanning {
             if ((deferred ? home.people().size() < crew.size() : crew.stream().anyMatch(person -> !people.contains(person)))
                     || asset.filter(id -> !home.transport().assets().containsKey(id)
                         || home.transport().assets().get(id).missionId().isPresent() || !home.assets().containsKey(id)).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_OR_ASSET_UNAVAILABLE");
-            // This is future price/capacity advice, not custody or departure.
-            // Keep a still-available accepted crew before ranking replacements.
+            // READY belongs to its exact crew; a conditional quotation may
+            // qualify a replacement before any physical reservation exists.
+            var actualCrew = deferred ? currentCrew(home, crew.size(), offer.reference(), tick)
+                    : crew.stream().map(id -> home.people().stream().filter(person -> person.authority().owner().subject().equals(id))
+                        .findFirst().orElseThrow()).toList();
+            var replacement = new Candidate(seller, ask, bid, home, actualCrew,
+                    asset.map(home.transport().assets()::get), prospective);
+            if (!profile.equals(groupProfile(replacement))) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_PROFILE_CHANGED");
+            var facts = crewFacts(input, replacement, 0);
+            var provision = forecast(input, replacement, facts, outbound, returning, Integer.MAX_VALUE);
+            if (!provision.feasible() || provision.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && asset.isEmpty())
+                return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_TRANSPORT_CAPACITY_CHANGED");
+            if (!deferred && (provision.sharedFoodItems() > offer.requirements().sharedLoad()
+                    || provision.members().values().stream().anyMatch(member -> member.loadFoodItems()
+                        > offer.requirements().personalLoads().getOrDefault(member.actorId(), 0))))
+                return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_LOAD_INCREASED");
             if (deferred) {
-                var replacement = new Candidate(seller, ask, bid, home, currentCrew(home, crew.size(), offer.reference(), tick),
-                        asset.map(home.transport().assets()::get), prospective);
-                if (!profile.equals(groupProfile(replacement))) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_PROFILE_CHANGED");
-                var facts = crewFacts(input, replacement, 0);
-                var provision = forecast(input, replacement, facts, outbound, returning, Integer.MAX_VALUE);
-                if (!provision.feasible() || provision.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && asset.isEmpty()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_TRANSPORT_CAPACITY_CHANGED");
-                // A changed metabolism/satiety may require a new priced forecast;
-                // never keep an insufficient old commitment just to retain intent.
-                if (potentialPreparation.filter(value -> value.consumption().quantity() < provision.foodToLoad()).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_LOAD_INCREASED");
+                // Never keep an insufficient old preparation merely to retain
+                // interest; new loads still need their own economic consent.
+                if (potentialPreparation.filter(value -> value.consumption().quantity() < provision.foodToLoad()).isPresent())
+                    return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("PROVISION_LOAD_INCREASED");
                 int slots;
                 if (asset.isPresent()) {
                     var declaration = replacement.asset().orElseThrow();
@@ -1526,7 +1535,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private void price(Priced next, Input input, long tick) {
         next = next.refreshGoodsPrice(input).requalifyPreparation(input);
-        if (next.availableQuantity(input, tick) < 1) return;
+        if (next.availableQuantity(input, tick) < 1) { withdraw(next.offer().reference()); return; }
         prices.values().removeIf(value -> value.offer().expires() <= tick);
         var old = prices.put(next.key(), next);
         if (old == null || !old.offer().reference().equals(next.offer().reference()) || old.offer().expires() <= tick || !old.offer().goods().equals(next.offer().goods())
@@ -1551,8 +1560,9 @@ final class FrontierV3OwnedGroupTradePlanning {
             ready.run();
         }
     }
-    private void withdraw(Task retired) {
-        var removed = prices.values().stream().filter(value -> value.offer().reference().value().equals(retired.key.command().value())).toList();
+    private void withdraw(Task retired) { withdraw(new SubjectId(retired.key.command().value())); }
+    private void withdraw(SubjectId reference) {
+        var removed = prices.values().stream().filter(value -> value.offer().reference().equals(reference)).toList();
         if (removed.isEmpty()) return;
         removed.forEach(value -> prices.remove(value.key()));
         priceRevision++;
@@ -1735,6 +1745,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                         cursor.complete = true; cursor.retryAt = tick + retryInterval(input); FrontierV3ResidentNavigation.releaseNative(cursor.key);
                         var selected = step.job().filter(value -> value.agreement().expiresAt() > tick);
                         if (selected.isPresent()) { clear(cursor); selectedTask = cursor; return selected; }
+                        // A terminal physical refusal revokes old readiness now,
+                        // not when unrelated discovery eventually retries it.
+                        // Only a newly qualified future/prospective quotation
+                        // can survive without a current dispatch programme.
+                        if (cursor.advice == null || !cursor.advice.prospective()
+                                && cursor.advice.offer().departure() == ProcurementSelection.Departure.READY)
+                            withdraw(cursor);
                         if (cursor.lastRefusal.equals(PACK_ANIMAL_REQUIRED)) preferPackAlternative(cursor, currentOptions, input);
                         continue;
                     }

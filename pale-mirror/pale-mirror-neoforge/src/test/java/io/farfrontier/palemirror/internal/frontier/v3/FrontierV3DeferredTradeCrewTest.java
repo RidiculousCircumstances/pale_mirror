@@ -190,6 +190,23 @@ class FrontierV3DeferredTradeCrewTest {
         group.clear();
         assertNull(field(tasks.get(5), "pendingRouteAdmission"), "retirement releases the captured request without acquiring it");
     }
+    @Test void readyAdviceIsWithdrawnWhenTheSameCrewNeedsMoreProvisions() throws Exception {
+        var f = new Fixture(); var fed = f.input(List.of(f.original), f.homeStock);
+        var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
+                Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
+        var hungry = f.input(List.of(starving), f.homeStock); var quote = f.quote(ProcurementSelection.Departure.READY);
+        assertTrue(quote.current(fed, 0));
+        assertFalse(quote.current(hungry, 0), "historical READY with no food cannot authorize a now-hungry crew");
+        var notified = new HashSet<SubjectId>(); var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, notified::add);
+        set(group, "currentInput", fed);
+        var publish = group.getClass().getDeclaredMethod("price", FrontierV3OwnedGroupTradePlanning.Priced.class,
+                FrontierV3OwnedGroupTradePlanning.Input.class, long.class); publish.setAccessible(true);
+        publish.invoke(group, quote, fed, 0L);
+        assertEquals(1, group.productionPublications(0).purchases().size()); notified.clear();
+        publish.invoke(group, quote, hungry, 0L);
+        assertTrue(group.productionPublications(0).purchases().isEmpty(), "failed replacement must revoke the old published ready offer");
+        assertTrue(notified.contains(f.town.id()), "withdrawal must wake the consumer choosing another route/organizer");
+    }
     @Test void futurePurchaseSurvivesCrewReplacementButReadyDepartureCannotBorrowThatReplacement() {
         var f = new Fixture();
         var deferred = f.quote(ProcurementSelection.Departure.DEFERRED);
