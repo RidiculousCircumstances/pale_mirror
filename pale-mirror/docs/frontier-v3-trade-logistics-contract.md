@@ -78,6 +78,24 @@ cut does not promise an endless trading loop or implement a fake consumption sin
 
 ## Single owners and dependency boundaries
 
+### Owner-planned group purchases — 2026-12-09
+
+For existing-stock group trade, the indicative BUY unit bid is price-discovery
+advice, not a second veto over the accepted economic portfolio. A physically
+qualified inquiry may enter comparison when some lot and its entire cash freight
+are affordable. An inquiry alone grants no money, provisions or incoming goods.
+
+Initial group admission requires the current exact selected offer and its
+quantity/invoice, buyer/seller/organizer identities, transit duration, quote
+validity and organizer approval, plus the accepted aggregate purchase budget.
+Current buyer interest, independent seller consent, actual funds and ordinary
+crew/cargo/provision admission remain required. Another seller's selection or
+an item-level budget alone cannot authorize the proposed trip. Existing admitted
+obligations continue under their retained contract, without re-running pricing.
+Prospective output remains a separately bounded commercial proposal; this
+amendment does not promise its production or waive its explicit price ceiling.
+
+
 ### Multi-storage participant boundary — R169, 2026-10-16
 
 Economic identity is a legal party and its declared settlement, not a bootstrap

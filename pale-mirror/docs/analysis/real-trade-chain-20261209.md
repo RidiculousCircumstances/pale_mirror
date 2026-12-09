@@ -77,3 +77,33 @@ of completed new shipment, consumption or autonomous regional balance.
 Evidence: implementation build/real-trade-chain-20261209/ and
 build/trade-wish-handoff-20261209/. Native world natural-joint-food-seed140-20261208,
 DBpm_main_joint_food_20261208, namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed.
+
+
+## Next barrier: indicative price versus exact portfolio consent
+
+134f378d8 made provision valuation ready-stock-aware. Seven valuation and27
+existing native allocation checks passed, clean package deployed to the same
+warm pair, process2b17364f-0cab-4aa5-989b-765f1db5f552, ready1961774.
+Native180s observation finished44cuts/0new joint choices/0new active shipment.
+Trace confirms OWNED_PROVISIONS costing8m for two carried loaves, rather than
+costing a fictional fresh batch. This correction alone did not prove commerce.
+
+Source: native Priced.requalifyPreparation and initial preparation publication
+removed above-bid inquiries; Step rejected ready quotes before MAKE_OR_BUY and
+again after accepted quantity selection; GroupTradeReview also required the
+indicative BUY limit after checking the accepted item budget. Quotes can change
+with estimated lot cost (Ashcross bread bid2.365486m then6.841132m; seller4m),
+so a preliminary estimate could prevent the finite owner comparison altogether.
+These sampled prices are not constant market parameters.
+
+Connected correction in progress: financially feasible stock-backed inquiries
+reach owner comparison without granting a hold. Group admission consumes exact
+Offer+Selection consent as well as aggregate budget, current interest, seller
+consent, cash and physical authority. The adviser identified aggregate budget
+alone as an unsafe replacement; the correction passes exact consent explicitly
+through the existing actor input. No persisted second authority or new service.
+Prospective output price ceilings stay separate and have not been removed.
+
+Evidence: implementation build/ready-provision-trade-20261209/ and
+build/trade-price-consent-20261209/. No new shipment/use or regional sustainability
+claim until the actual runtime chain completes.
