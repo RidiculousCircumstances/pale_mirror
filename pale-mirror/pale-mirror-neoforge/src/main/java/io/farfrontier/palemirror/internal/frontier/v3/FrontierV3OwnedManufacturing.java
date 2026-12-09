@@ -551,7 +551,13 @@ final class FrontierV3OwnedManufacturing {
                 var exportSelected = new ArrayList<>(foreignExports.stream().filter(quote ->
                         !quote.lane().buyer().equals(lane.buyer()) || !quote.lane().item().equals(lane.item())).toList());
                 exportAlternatives.stream().filter(quote -> quote.lane().reference().equals(lane.reference())).findFirst().ifPresent(exportSelected::add);
-                var restricted = new ArrayList<>(readySources);
+                var competingDepartures = all.stream().filter(other -> other.buyer().equals(lane.buyer())
+                        && other.seller().equals(lane.seller()) && other.item().equals(lane.item()))
+                        .map(other -> other.reference().value()).collect(java.util.stream.Collectors.toSet());
+                // Collection and seller delivery are alternatives over the same
+                // finite seller/item lot, even though their organizers differ.
+                var restricted = new ArrayList<>(readySources.stream().filter(source ->
+                        !lane.buyer().equals(input.home()) || !competingDepartures.contains(source.id())).toList());
                 if (lane.buyer().equals(input.home())) restricted.add(lane.sourcing(labour));
                 // Stock-backed seller deliveries also remove their finite cargo
                 // from the same domestic stock, before household roots are solved.

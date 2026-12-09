@@ -151,6 +151,21 @@ class FrontierV3OwnedCropDemandTest {
             assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
         }
     }
+    @Test void alternateDeparturesCannotDoubleOneSellersFiniteFoodLot() {
+        var input = bakery(0, 0, 2, 4); var peer = BOOT.settlements().get(1).id();
+        var delivery = new TradeMarketPricing.Offer(new SubjectId("trade:one-finite-seller-lot"), HOME, peer, peer,
+                FoodCatalog.BREAD, 4, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false, 100, 0, 100_000);
+        var collection = ownTrip(input, FoodCatalog.BREAD, 4, 1, 100, 100, "alternative-collection");
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(delivery, collection)),
+                List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var result = market.calculateCurrentSupply(input);
+        assertTrue(result.definition().orElseThrow().transport().isEmpty(),
+                "collection cannot improve on free seller delivery by counting their shared stock twice");
+        assertTrue(result.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::quantity).sum() <= 4,
+                "one finite lot cannot arrive once per organizer");
+    }
     @Test void foreignSupplyUsesFiniteValueAndChargesOnlyOurActualObligations() {
         var peer = BOOT.settlements().get(1).id();
         var scarce = bakery(1, 0, 0, 4);
