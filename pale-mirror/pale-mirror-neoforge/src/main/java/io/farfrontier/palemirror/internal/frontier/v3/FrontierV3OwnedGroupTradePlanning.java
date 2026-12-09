@@ -382,6 +382,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         SurfaceAnchor receivingContact, departure;
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
+        PedestrianRoutePlanning.Prepared<Optional<Step>> pendingRouteAdmission;
         boolean waiting, complete, dispatchWaiting;
         boolean retainedFinalization, routeSlotRequired;
         Set<PedestrianDemandKey> waitingRoutes = Set.of();
@@ -1530,6 +1531,8 @@ final class FrontierV3OwnedGroupTradePlanning {
     private int nextFinalization;
     private boolean preferFinalization = true;
     private long finalizationResumptions;
+    private int nextPendingRoute;
+    private boolean preferAcceptedRoute = true;
     private List<Candidate> currentChoices = List.of();
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
@@ -1557,6 +1560,13 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
+        int pendingIndex = pendingRouteIndex(input);
+        if (pendingIndex >= 0) {
+            var cursor = tasks.get(pendingIndex);
+            admitPendingRoute(cursor, input, tick);
+            nextPendingRoute = (pendingIndex + 1) % tasks.size();
+            preferAcceptedRoute = !preferAcceptedRoute;
+        }
         var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
         Iterator<Integer> rankedOpenRoutes = null;
         boolean finalizationAllowed = preferFinalization;
@@ -1621,6 +1631,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             var cursor = chosen;
+            if (cursor.pendingRouteAdmission != null) continue;
             if (cursor.geographyWait != null) {
                 if (cursor.geographyWait.dependency.filter(value -> !value.isDone()).isPresent()) continue;
                 cursor.geographyWait = null;
@@ -1694,22 +1705,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
                 } else {
-                    var needed = result.observation().requests().stream().map(PedestrianDemandKey::of)
-                            .collect(java.util.stream.Collectors.toUnmodifiableSet());
-                    if (routeSlots(cursor, needed) > MAX_LOCAL_PREPARATIONS) {
-                        // A detached step may attach to an existing calculation.
-                        // A new physical leg waits for a free slot, even when
-                        // the previous leg shared its grant with another quote.
-                        cursor.nextInspection = tick + retryInterval(input);
-                        cursor.routeSlotRequired = true;
-                        continue;
-                    }
-                    try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
-                            input.buyer().revision())) {
-                        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
-                        cursor.routeSlotRequired = false;
-                        cursor.waitingRoutes = cursor.waiting ? needed : Set.of();
-                    }
+                    cursor.pendingRouteAdmission = result;
+                    cursor.routeSlotRequired = true;
+                    if (routeSlots(cursor, routeDemands(result)) <= MAX_LOCAL_PREPARATIONS)
+                        admitPendingRoute(cursor, input, tick);
                     continue;
                 }
             }
@@ -1743,7 +1742,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         // Completion callbacks can coalesce into the visit just consumed. A
         // bounded drain must arrange another visit for its remaining results.
         if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.future.isDone()
-                || cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key))) ready.run();
+                || cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key)) || pendingRouteIndex(input) >= 0) ready.run();
         if (tasks.stream().allMatch(cursor -> cursor.complete && !cursor.deferredQuote() && cursor.rejectedFreight == null)) {
             clear(); retryAfter = tick + retryInterval(input);
         }
@@ -1776,7 +1775,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var available = new HashMap<OptionKey, Integer>();
         for (int index = 0; index < tasks.size(); index++) {
             var cursor = tasks.get(index);
-            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.commercialWait == null
+            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.pendingRouteAdmission == null && cursor.commercialWait == null
                     && (!inspection || input.tick() >= cursor.nextInspection)
                     && (cursor.geographyWait == null || cursor.geographyWait.dependency.map(CompletableFuture::isDone).orElse(true))
                     && (!cursor.dispatchWaiting || input.tick() >= cursor.retryAt || cursor.dispatchAvailable(input)))
@@ -1798,6 +1797,44 @@ final class FrontierV3OwnedGroupTradePlanning {
         int selected = nextInspectionTask;
         nextInspectionTask = (nextInspectionTask + 1) % tasks.size();
         return selected;
+    }
+    private static Set<PedestrianDemandKey> routeDemands(PedestrianRoutePlanning.Prepared<?> prepared) {
+        return prepared.observation().requests().stream().map(PedestrianDemandKey::of)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+    /** One already computed dependency envelope per task. A denied grant is
+     * waiting for admission, not a reason to replay business preparation. */
+    private int pendingRouteIndex(Input input) {
+        if (tasks.stream().noneMatch(cursor -> cursor.pendingRouteAdmission != null)) return -1;
+        int occupied = routeSlots(null, Set.of());
+        var activeRequests = tasks.stream().filter(cursor -> cursor.waiting).flatMap(cursor -> cursor.waitingRoutes.stream())
+                .collect(java.util.stream.Collectors.toSet());
+        for (boolean acceptedTurn : List.of(preferAcceptedRoute, !preferAcceptedRoute)) {
+            for (int offset = 0; offset < tasks.size(); offset++) {
+                int index = (nextPendingRoute + offset) % tasks.size(); var cursor = tasks.get(index);
+                var prepared = cursor.pendingRouteAdmission;
+                if (prepared == null || cursor.complete || cursor.future != null || cursor.waiting) continue;
+                boolean accepted = selection(input.selections(), cursor.key.command().value()).isPresent();
+                if (accepted != acceptedTurn) continue;
+                if (!prepared.inspectionsCurrent() || occupied + routeDemands(prepared).stream().filter(request -> !activeRequests.contains(request)).count()
+                        <= MAX_LOCAL_PREPARATIONS) return index;
+            }
+        }
+        return -1;
+    }
+    private void admitPendingRoute(Task cursor, Input input, long tick) {
+        var prepared = cursor.pendingRouteAdmission;
+        if (prepared == null) return;
+        if (!prepared.inspectionsCurrent()) {
+            cursor.pendingRouteAdmission = null; cursor.routeSlotRequired = false; ready.run(); return;
+        }
+        var needed = routeDemands(prepared);
+        if (routeSlots(cursor, needed) > MAX_LOCAL_PREPARATIONS) return;
+        try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick, input.buyer().revision())) {
+            cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, ready);
+            cursor.waitingRoutes = cursor.waiting ? needed : Set.of();
+            cursor.pendingRouteAdmission = null; cursor.routeSlotRequired = false;
+        }
     }
     private int routeSlots(Task excluded, Set<PedestrianDemandKey> prospective) {
         var routes = new HashSet<>(prospective);
@@ -1860,6 +1897,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (cursor.future != null || cursor.waiting || cursor.commercialWait != null || cursor.dispatchWaiting)
                     outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RETIRED", interestLost(input, cursor))));
                 if (cursor.future != null) cursor.future.cancel(false);
+                cursor.pendingRouteAdmission = null;
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
                 withdraw(cursor);
             }
@@ -1955,6 +1993,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 facts.put("gate", cursor.gate); facts.put("lastRefusal", cursor.lastRefusal);
                 facts.put("routeComplete", cursor.selectedPath != null && cursor.candidate >= cursor.candidates.size());
                 facts.put("routeSlotRequired", cursor.routeSlotRequired); facts.put("complete", cursor.complete);
+                facts.put("pendingRouteRequests", cursor.pendingRouteAdmission == null ? 0 : routeDemands(cursor.pendingRouteAdmission).size());
                 facts.put("commercialWait", cursor.commercialWait != null); facts.put("dispatchWait", cursor.dispatchWaiting);
                 facts.put("future", cursor.future == null ? "NONE" : cursor.future.isDone() ? "READY" : "RUNNING");
                 facts.put("finalizing", cursor.retainedFinalization); facts.put("createdAtTick", cursor.createdAtTick);
@@ -1973,6 +2012,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "complete", complete(), "lastRefusal", current == null ? "NONE" : current.lastRefusal));
         result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
+        result.put("pendingRouteAdmissions", tasks.stream().filter(cursor -> cursor.pendingRouteAdmission != null).count());
         result.put("dispatchWaits", tasks.stream().filter(cursor -> cursor.dispatchWaiting).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
         result.put("retainedFinalizations", tasks.stream().filter(cursor -> cursor.retainedFinalization).count());
@@ -2022,6 +2062,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private void clear(Task retained) {
         for (var cursor : tasks) {
             if (cursor.future != null) cursor.future.cancel(false);
+            cursor.pendingRouteAdmission = null;
             FrontierV3ResidentNavigation.releaseNative(cursor.key);
             if (cursor != retained) withdraw(cursor);
         }

@@ -151,6 +151,40 @@ class FrontierV3DeferredTradeCrewTest {
         set(retained, "future", null); set(retained, "retainedFinalization", false); set(retained, "routeSlotRequired", true);
         assertEquals(-1, select.invoke(group, current, options), "a newly discovered route dependency must return to ordinary route admission");
     }
+    @Test void computedRouteRequestsWaitForEnoughCapacityWithoutLosingTheAcceptedTurnOrStarvingDiscovery() throws Exception {
+        var f = new Fixture(); var input = f.priceInput(100, 0);
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(input);
+        var seed = ((List<?>) field(group, "tasks")).getFirst(); var choice = ((List<?>) field(seed, "candidates")).getFirst();
+        var constructor = seed.getClass().getDeclaredConstructors()[0]; constructor.setAccessible(true);
+        var tasks = new ArrayList<Object>(); for (int i = 0; i < 6; i++) tasks.add(constructor.newInstance(input, choice, i, null));
+        for (int i = 0; i < 3; i++) set(tasks.get(i), "future", new java.util.concurrent.CompletableFuture<>());
+        var ground = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 16, 16); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor at) { return false; }
+        };
+        var from = SurfaceAnchor.at(1, 63, 1);
+        var first = PedestrianRouteRequest.of(ground, from, SurfaceAnchor.at(2, 63, 1));
+        var second = PedestrianRouteRequest.of(ground, from, SurfaceAnchor.at(3, 63, 1));
+        var ordinary = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(Optional.empty(), List.of(first)), Map.of());
+        var accepted = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(Optional.empty(), List.of(first, second)), Map.of());
+        set(tasks.get(4), "pendingRouteAdmission", ordinary); set(tasks.get(5), "pendingRouteAdmission", accepted);
+        set(group, "tasks", List.copyOf(tasks));
+        var key = (PedestrianPreparationWaitIndex.Key) field(tasks.get(5), "key");
+        var selected = new SourcingMarket.Selection(key.command().value(), "minecraft:wheat", 20, 20_000_000L, 100,
+                ProcurementSelection.Departure.READY, Optional.of(f.town.id()));
+        var current = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(),
+                input.finance(), input.manufacturing(), input.sellers(), 0, input.homes(), 0, List.of(selected));
+        var next = group.getClass().getDeclaredMethod("pendingRouteIndex", FrontierV3OwnedGroupTradePlanning.Input.class); next.setAccessible(true);
+        assertEquals(4, next.invoke(group, current), "two accepted requests cannot borrow the sole remaining route slot");
+        assertSame(accepted, field(tasks.get(5), "pendingRouteAdmission"), "denied admission must retain the computed request envelope");
+        set(tasks.get(0), "future", null);
+        assertEquals(5, next.invoke(group, current), "the accepted order gets the next sufficient opening");
+        set(group, "preferAcceptedRoute", false);
+        assertEquals(4, next.invoke(group, current), "ordinary discovery keeps a turn between accepted admissions");
+        group.clear();
+        assertNull(field(tasks.get(5), "pendingRouteAdmission"), "retirement releases the captured request without acquiring it");
+    }
     @Test void futurePurchaseSurvivesCrewReplacementButReadyDepartureCannotBorrowThatReplacement() {
         var f = new Fixture();
         var deferred = f.quote(ProcurementSelection.Departure.DEFERRED);
