@@ -747,6 +747,14 @@ public final class OwnedProductionDemand {
         return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed,
                 exports, OptionalLong.empty(), Purpose.DOMESTIC).calculate();
     }
+    /** Physical comparison advice, not an executable production decision.
+     * Mandatory loads, attainable near-term meals and equipment remain backed;
+     * free household roots are left to the shared portfolio objective. The
+     * consumer must project the common solver's witness before adoption. */
+    public static Result prepareComparison(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
+        return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed,
+                List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate(true);
+    }
     public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
         return reconcileDomestic(input, decision, incoming, timed, List.of());
     }
@@ -888,6 +896,9 @@ public final class OwnedProductionDemand {
         return List.copyOf(result);
     }
     private Result calculate() {
+        return calculate(false);
+    }
+    private Result calculate(boolean comparisonFrame) {
         var units = equipment.values().stream().sorted(Comparator.comparingInt((EquipmentStockProjection.Unit value) -> value.condition().remaining()).reversed()
                 .thenComparing(EquipmentStockProjection.Unit::id)).toList();
         var deficits = EquipmentStockProjection.deficits(input.rules().tools(), units, input.equipmentNeeds());
@@ -1266,6 +1277,11 @@ public final class OwnedProductionDemand {
                     .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits));
         }
         };
+        if (comparisonFrame) {
+            var early = prefix.allocateAll(remainingDue);
+            return project.project(new ProductionChainAllocation.JointSelection(early.next(), early.quantities(),
+                    early.coverageOptimal(), early.quantities()), Optional.empty());
+        }
         return project.project(prefix.allocateWithDeadlines(remainingRoots, remainingDue), Optional.empty());
     }
     private void addStationInputs(Map<String, Long> targets) {

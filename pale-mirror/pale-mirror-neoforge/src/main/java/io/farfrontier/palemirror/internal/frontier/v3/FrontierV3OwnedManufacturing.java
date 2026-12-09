@@ -521,7 +521,9 @@ final class FrontierV3OwnedManufacturing {
                                 io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(source.quantity(), 0, 0),
                                 ProcurementSelection.Departure.READY, source.preparationGroup());
                     }).toList();
-                    var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
+                    assessment.put("candidatePreparation", exportSelected.isEmpty() ? "COMMON_OBJECTIVE_FRAME" : "DATED_EXPORT_PLAN");
+                    observe(assessment);
+                    var candidate = input.prepareComparisonFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
                             provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
                     assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
                     assessment.put("withoutTripProcesses", withoutOwnTrip.chain());
@@ -1113,22 +1115,35 @@ final class FrontierV3OwnedManufacturing {
                 List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
                 Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
                 OwnedProductionDemand.TimedSupply conditional) {
+            return fixedPlan(market, exports, provisionTarget, portfolioReceivables, decision, purpose, commitments, conditional, false);
+        }
+        private OwnedProductionDemand.Result prepareComparisonFixed(SourcingMarket market,
+                List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
+                Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments) {
+            // Source-production exports still need their dated production extension.
+            return fixedPlan(market, exports, provisionTarget, portfolioReceivables, decision, purpose, commitments,
+                    OwnedProductionDemand.TimedSupply.EMPTY, exports.isEmpty() && decision.isEmpty());
+        }
+        private OwnedProductionDemand.Result fixedPlan(SourcingMarket market,
+                List<TradeMarketPricing.ProspectiveExport> exports, long provisionTarget, OptionalLong portfolioReceivables,
+                Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
+                OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             return ProductionPlanningContinuation.prepared(new FixedPlanKey(this, market, List.copyOf(exports), provisionTarget,
-                    portfolioReceivables, decision, purpose, commitments, conditional), () ->
-                    calculatePrepared(market, exports, provisionTarget, portfolioReceivables, decision, purpose, commitments, conditional));
+                    portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame), () ->
+                    calculatePrepared(market, exports, provisionTarget, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame));
         }
         private record FixedPlanKey(Input captured, SourcingMarket market, List<TradeMarketPricing.ProspectiveExport> exports,
                 long provisions, OptionalLong receivables, Optional<OwnedProductionDemand.Result> decision,
-                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional)
+                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame)
                 implements ProductionPlanningContinuation.ValueKey<OwnedProductionDemand.Result> {
-            @Override public int hashCode() { return 31 * System.identityHashCode(captured) + Objects.hash(market, exports, provisions, receivables, purpose, commitments, conditional); }
+            @Override public int hashCode() { return 31 * System.identityHashCode(captured) + Objects.hash(market, exports, provisions, receivables, purpose, commitments, conditional, comparisonFrame); }
             @Override public boolean equals(Object other) { return other instanceof FixedPlanKey key && captured == key.captured
                     && provisions == key.provisions && market.equals(key.market) && exports.equals(key.exports) && receivables.equals(key.receivables)
-                    && decision.equals(key.decision) && purpose == key.purpose && commitments.equals(key.commitments) && conditional.equals(key.conditional); }
+                    && decision.equals(key.decision) && purpose == key.purpose && commitments.equals(key.commitments) && conditional.equals(key.conditional) && comparisonFrame == key.comparisonFrame; }
         }
         private OwnedProductionDemand.Result calculatePrepared(SourcingMarket market, List<TradeMarketPricing.ProspectiveExport> exports,
                 long provisionTarget, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision,
-                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional) {
+                OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments, OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var prepared = ProductionPlanningContinuation.prepared(this);
             var food = prepared.food(); var needs = prepared.initialNeeds();
@@ -1138,7 +1153,7 @@ final class FrontierV3OwnedManufacturing {
             // replenishment reserve alone is not this window's consumption.
             // Provisioning is a separate one-time root, added exactly once.
             long breadTarget = breadTarget(food, provisionTarget);
-            var result = plan(prepared, breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional);
+            var result = plan(prepared, breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             var fields = field.map(value -> OwnedFieldEquipmentDemand.read(rules, value, living, cropNeeds, economy.permissions())).orElse(List.of());
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
@@ -1147,7 +1162,7 @@ final class FrontierV3OwnedManufacturing {
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
             if (withTimber.equals(needs)) return result;
-            try { return plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional); }
+            try { return plan(prepared, breadTarget, withTimber, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame); }
             catch (ProductionPlanningIncomplete incomplete) {
                 // Additional tool demand refines the already feasible plan; a
                 // terminal search timeout cannot revoke that plan. Source wear
@@ -1161,7 +1176,7 @@ final class FrontierV3OwnedManufacturing {
         }
         private OwnedProductionDemand.Result plan(Prepared prepared, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
-                OwnedProductionDemand.TimedSupply conditional) {
+                OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
                     living, consumableTargets(breadTarget), sources, tick, window(), expenses, commitments);
@@ -1175,6 +1190,7 @@ final class FrontierV3OwnedManufacturing {
                 });
                 timber = new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), purchases);
             }
+            if (comparisonFrame) return OwnedProductionDemand.prepareComparison(input, market, undated, timber);
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
                 return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)
                         : OwnedProductionDemand.calculateDomestic(input, market, undated, timber, exports);
