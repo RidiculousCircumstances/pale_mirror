@@ -598,7 +598,10 @@ risk. Cost can reach3s per monetary phase per event expansion, not whole query.
 RO found no substantive correctness defect; requested first-score assertion added.
 Seven portfolio tests PASS, including real interrupted weak native witness and
 strict final economic improvement/32bread; prior semantic patch33CropDemand PASS.
-Packaging/deployment pending. Accidentally broad NeoForge build interrupted after
+Focused jar/verifyPackagedJar PASS and7ccf deployed with normal joint save/resume.
+Process9dc0ccdc-59fc-4c30-8967-e2b400060b7b/330registered2387029; exactSHA/world/DB
+verified in build/economy-value-refinement-20261209/deployment.json.
+Accidentally broad NeoForge build interrupted after
 fixture failures (harvest missing jobs etc); not a full-suite pass. Focused jar/
 verifyPackagedJar chosen for diagnostic delivery. Proof:
 build/food-frozen-value-20261209/{matched.json,frozen-events.json,*.pb,source6-*.log},
@@ -611,3 +614,35 @@ production_model dereference of empty pending view and exposes full accepted
 transport terms/chosen processes. 8e5c40fa8 captures bounded pre-floor household
 models only under enabled JFR. All delivered/8e installed; capture stopped normally.
 No new GROUP dispatch/receipt/use or regional food sustainability established.
+
+
+Native after7ccf: source6 query36443876-ca9f-4eff-97df-8809c0c2aec6 capture2388667
+selects household159bread,85newbakebatches/9woodshopbatches. Plan7518 accepted by
+economy and stock; later7519 shows woodshop inputsReady. Actual two bakery jobs
+WORK, input/fuel delivery and forestry retained. Follow2389422..2394179 (four
+minutes20TPS/noinjection) outputs26bread,consumes78wheat/21planksfuel,12breadMEAL.
+Warm jobs already existed: this proves current programme acceptance and actual
+baking, not that every observed output originated from a newly created job.
+Same-state causal comparison remains the frozen44→128 result above, not live159
+versus old44 (different captured state). Follow trace closed normally. MeanJVM
+CPU6.41cores over251.973s; not a controlled before/after speedup claim.
+Region snapshot afterdeploy shows breadoutput in9towns/218hungry/0contracts/0missions.
+No autonomous regionalbalance or successful trade established. Source6releasable
+bread0 remains. Full actual-chain evidence stillneeded.
+
+Field-idle discriminator: tracefields0jobs/956cells, two stonehoe repairs awaiting
+cobblestone, manywornhoes DO NOT establish a farmdefect. Tracephase13426..18276
+was entirely FREE (WORK0..12000); nextWORK2400000. ROconfirmed this staticgate.
+field-demand291events WHEAT/COTTONmissing0: matureharvest excluded deliberately;
+sowingstillpossible only eligibleABSENTcells. Do not add tools/diagnostics or
+claim broken renewal without actual WORK readiness. Existingfield-selection trace
+contains neededfilters androutingwaits. Firsttwo observers failed on collectorlag
+start>end and optionalfootprint omitted in boundedtradeview; correctedobservation,
+tracesfinallyclosed, failures retained separately. No productfailure inferred.
+
+WORK2400252 ordinaryfarmjobs appeared (4–5TO_TOOL/TO_CELL) without changes;
+workday-graph.json corroborates. Boundedfunctional60TPS workday99036 then stopped
+after two cuts on8newwheatEXTRACTION+1log, multiplefarmjobsWORK; restored20TPS,
+tracefinallysaved. Thus no instrumentalfarmfix justified by the earlier nightidle.
+Currentincrement closes the premature economic-witness defect, not autonomous
+regionalbalance ortrade. No active capture/acceleration remains.
