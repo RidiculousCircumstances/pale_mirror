@@ -5,6 +5,41 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void anUnfinishedOptionalEstimateCannotPoisonRequiredFeasibilityForTheSameInputs() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
+        var stock = Map.of("bread", 0L, "grain", 1L);
+        var basis = new ProductionChainAllocation.Basis(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock, Map.of());
+        var goals = List.of(new ProductionChainAllocation.Goal("bread", 1, 10, Set.of("bake"), false));
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> expired = phase -> {
+            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setMaxTimeInSeconds(0); return solver;
+        };
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> available = phase -> {
+            var solver = new com.google.ortools.sat.CpSolver(); solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(1); return solver;
+        };
+        var continuation = new ProductionPlanningContinuation();
+        Optional<CpSatProductionPlanning.JointOutcome> result = Optional.empty();
+        for (int visit = 0; visit < 24 && result.isEmpty(); visit++) {
+            result = continuation.advance(() -> {
+                try {
+                    CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0), Map.of(), Map.of(), expired, false);
+                    fail("an expired estimate cannot establish production");
+                } catch (ProductionPlanningIncomplete expected) { }
+                return CpSatProductionPlanning.optimize(basis, List.of(), goals, List.of(0), Map.of(), Map.of(), available, true);
+            });
+        }
+        assertEquals(1, result.orElseThrow().quantities().get("bread"));
+        assertEquals(Map.of("grain", 1L), result.orElseThrow().outcome().planned().getFirst().inputs());
+    }
+    @Test void requiredFeasibilityCannotPromiseFoodBeyondTheAvailableGrain() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
+        var stock = Map.of("bread", 0L, "grain", 3L);
+        var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
+        var selected = allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0)));
+        assertEquals(1, selected.quantities().get("bread"));
+        assertTrue(selected.coverageOptimal(), "the finite material bound proves the shortage rather than a time limit");
+        assertEquals(0, selected.next().allocateNewOutput("bread", 1, 10, Set.of("bake")).quantity(),
+                "the partial result still consumes the same finite grain");
+    }
     @Test void labourAfterReturnCannotPrepareCargoBeforeReturnButAnotherAvailableWorkerCan() {
         var absent = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("courier", 2L));
         var stock = Map.of("grain", 1L, "bread", 0L);

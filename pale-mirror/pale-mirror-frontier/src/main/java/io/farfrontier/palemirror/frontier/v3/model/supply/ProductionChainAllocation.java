@@ -199,10 +199,17 @@ public final class ProductionChainAllocation {
         return new JointSelection(later.next(), covered, early.coverageOptimal() && later.coverageOptimal(), early.quantities());
     }
     public JointSelection allocateAll(List<Request> requests) {
+        return allocateAll(requests, false);
+    }
+    /** Admission needs the complete dated group, not merely useful output. */
+    public JointSelection allocateRequiredAll(List<Request> requests) {
+        return allocateAll(requests, true);
+    }
+    private JointSelection allocateAll(List<Request> requests, boolean required) {
         if (requests.size() > 256 || requests.stream().map(Request::item).distinct().count() != requests.size()
                 || requests.stream().anyMatch(r -> !basis.stock().containsKey(r.item()))) throw new IllegalArgumentException("invalid joint production roots");
         if (requests.isEmpty()) return new JointSelection(this, Map.of(), true);
-        var result = CpSatProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations, outcome.carry());
+        var result = CpSatProductionPlanning.solveAll(basis, goals, requests, arrivals, labourReservations, outcome.carry(), required);
         var accepted = new ArrayList<>(goals);
         requests.forEach(r -> {
             long amount = result.quantities().getOrDefault(r.item(), 0L);

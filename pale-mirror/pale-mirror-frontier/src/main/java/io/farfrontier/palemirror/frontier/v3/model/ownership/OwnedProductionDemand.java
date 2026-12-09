@@ -966,7 +966,7 @@ public final class OwnedProductionDemand {
             var requiredInputs = date.getValue().entrySet().stream().map(lot -> new ProductionChainAllocation.Request(lot.getKey(), lot.getValue(), date.getKey(),
                     scoped.ids(processes.stream().filter(process -> process.product().equals(lot.getKey())).map(SupplyPlanner.Process::id)
                             .collect(java.util.stream.Collectors.toSet())), 0)).toList();
-            var committed = shared.allocateAll(requiredInputs);
+            var committed = shared.allocateRequiredAll(requiredInputs);
             for (var required : requiredInputs) {
                 long allocated = committed.quantities().getOrDefault(required.item(), 0L);
                 obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.LOADING,
@@ -1027,7 +1027,7 @@ public final class OwnedProductionDemand {
                         date.getKey(), root.orElseThrow().allowed(), 0));
             }
             if (required.isEmpty()) continue;
-            var selected = shared.allocateAll(required);
+            var selected = shared.allocateRequiredAll(required);
             for (var minimum : required) {
                 long allocated = selected.quantities().getOrDefault(minimum.item(), 0L);
                 obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.HOUSEHOLD_MINIMUM,

@@ -467,9 +467,9 @@ final class CpSatProductionPlanning {
     record JointOutcome(Outcome outcome, Map<String, Long> quantities, String query) { }
     private record Root(ProductionChainAllocation.Goal goal, IntVar quantity, IntVar ready, Need need, int priority) { }
     static JointOutcome solveAll(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
-            List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Map<String, List<ProductionChainAllocation.Carry>> carry) {
+            List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Map<String, List<ProductionChainAllocation.Carry>> carry, boolean required) {
         return optimize(basis, accepted, requests.stream().map(r -> new ProductionChainAllocation.Goal(r.item(), r.maximum(), r.deadline(), r.allowed(), false, -1, carry.getOrDefault(r.item(), List.of()))).toList(),
-                requests.stream().map(ProductionChainAllocation.Request::priority).toList(), arrivals, reservations);
+                requests.stream().map(ProductionChainAllocation.Request::priority).toList(), arrivals, reservations, ignored -> solver(), required);
     }
     static Outcome solve(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
@@ -488,7 +488,7 @@ final class CpSatProductionPlanning {
     }
     record Query(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
-            Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations) {
+            Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, boolean required) {
         Query {
             accepted = List.copyOf(accepted); requests = List.copyOf(requests); priorities = List.copyOf(priorities);
             var copied = new TreeMap<String, List<SupplyPlanner.Arrival>>();
@@ -505,7 +505,13 @@ final class CpSatProductionPlanning {
             List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
             Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
             java.util.function.Function<String, CpSolver> solvers) {
-        var query = new Query(basis, accepted, requests, priorities, arrivals, reservations);
+        return optimize(basis, accepted, requests, priorities, arrivals, reservations, solvers, false);
+    }
+    static JointOutcome optimize(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
+            List<ProductionChainAllocation.Goal> requests, List<Integer> priorities,
+            Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations,
+            java.util.function.Function<String, CpSolver> solvers, boolean required) {
+        var query = new Query(basis, accepted, requests, priorities, arrivals, reservations, required);
         return ProductionPlanningContinuation.evaluate(query, () -> new Calculation(query, solvers));
     }
     /** One retained optimizer, never shared between independent invocations.
@@ -522,6 +528,7 @@ final class CpSatProductionPlanning {
         private List<Root> roots;
         private final List<Integer> priorities;
         private final Map<Integer, Long> achieved = new TreeMap<>();
+        private final Map<Integer, Long> lowerBounds = new TreeMap<>();
         private int phase, slots = 1;
         private Long upper;
         private boolean coverageOptimal = true;
@@ -552,6 +559,7 @@ final class CpSatProductionPlanning {
             for (int i = 0; i < query.requests().size(); i++) newRoots.add(model.root(query.requests().get(i), query.priorities().get(i), query.arrivals()));
             model.connect();
             achieved.forEach((priority, value) -> model.model.addEquality(objective(newRoots, priority), value));
+            lowerBounds.forEach((priority, value) -> model.model.addGreaterOrEqual(objective(newRoots, priority), value));
             return new Frame(model, newRoots);
         }
         private static LinearExpr objective(List<Root> roots, int priority) {
@@ -559,6 +567,10 @@ final class CpSatProductionPlanning {
             roots.stream().filter(root -> root.priority() == priority).forEach(root -> expression.addTerm(root.quantity(),
                     Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity()))));
             return expression.build();
+        }
+        private long requestedObjective(int priority) {
+            return roots.stream().filter(root -> root.priority() == priority)
+                    .mapToLong(root -> Math.multiplyExact(root.goal().quantity(), Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity())))).sum();
         }
         String nextPhase() {
             return phase < priorities.size() ? "priority:" + priorities.get(phase) + (upper == null ? "/material-bound" : "/events:" + slots
@@ -599,8 +611,7 @@ final class CpSatProductionPlanning {
                     // Ignore calendars/dates and allow fuel mixtures only for
                     // an optimistic resource bound. This is never an executable
                     // witness. Matching it proves a compact event model enough.
-                    upper = roots.stream().filter(root -> root.priority() == priority)
-                            .mapToLong(root -> Math.multiplyExact(root.goal().quantity(), Math.max(1, 1_000_000L / Math.max(1, root.goal().quantity())))).sum();
+                    upper = requestedObjective(priority);
                     try {
                         var bound = build(true); var expression = objective(bound.roots(), priority);
                         bound.model().model.maximize(expression);
@@ -625,6 +636,21 @@ final class CpSatProductionPlanning {
                     incomplete = new ProductionPlanningIncomplete("accepted production needs a larger event model or changed obligations");
                     draft = null; roots.clear(); return true;
                 }
+                // A positive prefix is useful for ordinary production, but an
+                // obligation still needs the whole group. Retain that prefix
+                // while giving this exact captured model a bounded retry.
+                if (query.required() && upper >= requestedObjective(priority) && firstWitnessBudgetScale < 10
+                        && (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE
+                            && candidate.value(expression) < requestedObjective(priority))) {
+                    if (status == CpSolverStatus.FEASIBLE && candidate.value(expression) > 0) {
+                        witness = candidate; retained = read(candidate, false);
+                        long value = candidate.value(expression);
+                        lowerBounds.merge(priority, value, Math::max);
+                        draft.model.addGreaterOrEqual(expression, value); draft.hint(candidate);
+                    }
+                    firstWitnessBudgetScale = Math.min(10, firstWitnessBudgetScale * 4);
+                    return false;
+                }
                 if (status == CpSolverStatus.UNKNOWN || status == CpSolverStatus.FEASIBLE && candidate.value(expression) == 0) {
                     if (witness == null && retained == null) {
                         // At most 2 s with the production solver's 200 ms base.
@@ -643,6 +669,10 @@ final class CpSatProductionPlanning {
                 }
                 witness = candidate; retained = read(candidate, false); firstWitnessBudgetScale = 1;
                 long value = candidate.value(expression);
+                // Expanded event models are supersets of the previous model.
+                // A short search there must not discard an already feasible
+                // quantity (native trace: optimal33 became feasible16).
+                lowerBounds.merge(priority, value, Math::max);
                 if (status == CpSolverStatus.OPTIMAL && value < upper && !draft.completeExpansion && expand()) return false;
                 coverageOptimal &= status == CpSolverStatus.OPTIMAL && (value == upper || draft.completeExpansion);
                 achieved.put(priority, value); draft.model.addEquality(expression, value); draft.hint(candidate);
