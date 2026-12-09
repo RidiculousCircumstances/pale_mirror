@@ -467,3 +467,111 @@ CropSourceGraphTest alongside valid Crewfilter, so only14 ran; actual class was
 thenrun explicitly and31passed. No45claim fromthe firstcommand alone.
 CleanpackagePASS/sourcefd0552d39;normalcompatibledeliveryinprogress in
 build/trade-live-readiness-20261209. Actualdispatch/receipt/use stillunproved.
+
+### Unowned nutrition credit → unstable provision authority (5a3048372)
+
+fd watch96624 finished804cuts/82choices/noGROUP. Withdrawal worked: old foot
+candidate12 stopped being READY; buyer4 switched to packcandidate58 (14bread,
+97,333,334) then ownconditionalcollection59 (21bread/97,999,986), requiring10road
+bread by91,181ticks. Source6 separately selected otherbuyers; do notcall anyofthese
+a shipment. Fresh endpoints afterwatch retainedin fresh-trade-N.json, no restart
+between staleREADY detection and alternative selection.
+
+Exact fd trace earlier exposes the next temporal mismatch: candidate12 crew6-12
+at2266420 satiety1423/metabolism1069/2occupiedslots, planned6food/WALKING,
+duration74788,foodstock219. At2267671 satiety1368/still6. At2268077 satiety1350,
+onlyown6reservedunitsavailable. At2268539 normal plan became FOOD_STOCK; fallback
+zero-satietyforecast required10/PACK while reservationstill6. Thus pre-contract
+pricing credited transient nutrition not owned during independent approval.
+
+5a3048372 uses the existing unowned departure envelope consistently for initial
+provisioning and after loading-source filtering, including conditional capacity.
+No credit for unowned satiety or pocketfood; metadata UNOWNED_DEPARTURE_ENVELOPE.
+Use exactchosencrewmetabolism, not unrelated Home.people maximum; replacing crew
+requires requalification. Actual nutrition/inventory unchanged. TransportJob
+retains exact physical load; OwnedTransport recomputes real departure need and
+TransportReview accepts sufficiency, so conservative extras are legal. Unused
+food remains in personal/asset accounts afterrelease; no automatic warehouse
+return is claimed. Same expense/resource consents and per-person/shared checks.
+
+15crewchecksPASS including sameactualready128foodstock withfed→starving crew:
+unowned trip's food/load mode staysstable whileactualnutritiondiffers. Initial
+failure was the old diagnosticlabel expectation, updated then15repassed; further
+conditional-capacity consistency rerun15PASS. No broadnativeclaim. CleanpackagePASS,
+source5a3048372 committed;normalcompatibledeliveryinprogress under
+build/trade-unowned-provisions-20261209. No artificial resources/player/clock
+changes in liveworld. Exact shipment/receipt/use and autonomousregionstillopen.
+
+
+## Retain common witnesses and seed real release schedules
+
+5a watch stopped deliberately after420cuts/9choices,ticks2300382..2306508,noGROUP.
+Exact source6 query69b99941-036c-4300-8c1e-0a43989cac80 at2302019 was UNKNOWN
+.225/.828/2.022s,joint/events4,11590vars21325constraints. Source/adviser: a
+successful common comparison expanded, then discarded its complete witness when
+the optional descendant timed out. a541d4139 retains immutable allocations,
+material balances, query ID and non-optimal status across failed descendants.
+It never promotes independent incumbents or claims that a trip is unprofitable.
+Six existing portfolio cases+cleanpackage PASS. Normal warmdeploy verified
+330residents,process e34261c2-2324-4f7d-8a3e-ded0c3e305c7,registered2313146.
+
+Offline exact models: query1a1af6cc-e685-4966-9348-05f9f4fe67c3,3881vars33hints,
+UNKNOWN2s but FEASIBLE15s. repair_hint1000 helped69b(~1.55s) but failed1a;
+LP0 failedboth. Separate physical copies solved both69b frames2s each but only
+1a baseline; no broad solver parameter or architecture rewrite follows.
+
+A controlled1a replay uses the same known solution to populate equal root/count
+hints in both variants:33hints UNKNOWN2s vs229hints including batch/active/dates/
+fuels FEASIBLE2s. This justifies transferring existing per-frame releases as
+hints, not a performance claim for live admission. WIP uses only that frame's
+incumbent.next.releases, process order, added batches, relative dates, actual
+fuels and zero inactive tails. Existing cumulative count hint kept once. No
+constraints relaxed, no added authority, no worker/material-flow completeness
+claim.6portfolio cases PASS; native effect remains to verify. Proof in
+build/trade-unowned-provisions-20261209/{solver-early.json,*.pb,replay-*.log}.
+a541 livewatch in build/trade-retained-witness-20261209. Still no new
+shipment/receipt/use or regional sustainability proof.
+
+
+## Unstarted trade withdrawal must not veto the local programme
+
+a541 watcher finished804cuts/64choices normally, noGROUP. Several actual
+common-positive comparisons/selected intents appeared; none prove dispatch.
+Pinned source6 plan7298 still held24bread (22rations+2cargo) and crew
+resident6-12 absence0..207763 after buyer10 withdrew candidate26. Native
+continuationGate SELECTED_BUYER_INTENT_CHANGED persisted at least until2322965
+vs lastDomesticTick2316452.27bread requests had inputsReady=true; this does not
+prove enough heat/all supplies for all27. Pinned6/10 snapshots and fullwatch
+in build/trade-retained-witness-20261209.
+
+Source resumeCurrent checked the whole selected market gate before any current
+local projection, so the lost optional buyer vetoed unrelated continuation.
+The correction checks that no real activeOperations/activeConsumptions exist
+(including accepted GroupTrade before TransportJob publication), removes
+nonbinding commerce/consumption/cargo/absence/food-credit advice, and performs
+ordinary current-stock projection under the SAME finite recipe allowance.
+Preserve household floors. If physical basis changed or allowance expired,
+remainingbudget={} permits cleanup only. Cleanup does not require open station
+or another charge. Source dependencies reuse the validated superset; zero-new-
+work cleanup uses NONE rather than rediscovering capacities on the main thread.
+Normal Plan→resource reconciliation frees only unused reservations; loaded/busy
+fragments retain custody. New Choice/acceptedTransport change on owner receipt.
+
+New negative check found an adjacent real issue: clearing sourcingSelections
+alone left SupplyPlanner.Plan.preferredPurchaseQuantities/spending; retained
+sourcing would still use the old unreceived coal. withoutTradeAdvice now
+clears these projections as well before reconciliation. One initially failing
+local-production assertion was invalid setup (8bread already covered1person),
+changed to0bread/4people with actualgrain+fuel. Final32CropDemand+6ResourceStock
+PASS; existing cleanup-only and accepted-group prepublication protections checked.
+Final physical-veto empty-budget branch/source-descriptor reuse were source
+reviewed and package-compiled after that run, not another test run claim.
+
+Source dfd20586d releasehints,c214f1c31 withdrawal,b7f703c0e native-thread source
+reuse,3da01acee receipt diagnostics. Clean finalpackage PASS. Delivery in progress
+build/trade-withdrawal-continuation-20261209/deploy.log. Diagnostics
+acceptedTradeWithdrawals/lastTradeWithdrawal prove only economy acceptance;
+correlate planSequence with resourcePlanSequence and actual claims before
+claiming stock release. Startup loses derived Choice, so disappearance after a
+restart alone does NOT prove this withdrawal branch: seek a fresh recurrence.
+Still no new dispatch/receipt/use or regional balance confirmation.
