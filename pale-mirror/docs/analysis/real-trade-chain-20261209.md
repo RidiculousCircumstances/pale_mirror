@@ -143,3 +143,29 @@ hard loads/urgent minima and actual equipment/source constraints, optimize free
 roots once under common objective. Initial hints and current assembler still
 consume independently solved sourcing facts, so simply dropping their solve is
 not sound.
+
+
+## Common candidate frame and single-operation isolation
+
+72d4d8726 prepares the candidate's physical frame after mandatory loads and
+household minima, solves its attainable near-term portion only, then leaves
+ordinary household roots to ProductionPortfolioChoice. The common assembler
+projects actual quantities before admission. Frame/full mode is in fixed memo
+identity. Future-production export extensions retain the full path; baseline,
+initial sourcing and equipment preparation still exist. This is a narrow real
+consumer of frame preparation, not a claim that all repeated solves are gone.
+32focused cases passed; reviewer found no concrete new blocker. The first compile
+missed the new private signature argument; corrected exit0/XML0fail retained in
+frame-focused-result.json. Reused redirection was polluted by the earlier failed
+Gradle finishing; mixed frame-focused.log is not a packaging/test stamp.
+
+81d's native300s/74cuts did not observe new choice or shipment in5/6. Source
+still dispatched the pair isolation only when own.size>1; seller6 could have one
+own candidate plus far foreign offers.5a411f867 changes this to any nonempty own
+set. The distant foreign/own regression now exercises both one and two own
+candidates;27native cases pass. Clean package deployed same warm pair with
+SHA25658662554e85938a1cc3b8d47e1fb9d58a2c9c4a3ed9d02cf8d8cff060d206364,
+process063cf2dc-0bad-4dca-8568-6779ab61e7ef, registered2012771.
+Current five-minute supplier trace in build/trade-common-frame-20261209/ includes
+candidatePreparation diagnostics and all three comparison kinds. No injection,
+HOT/client or acceleration. New shipment/use and regional balance still unproved.
