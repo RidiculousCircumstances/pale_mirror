@@ -108,6 +108,17 @@ final class FrontierV3ResidentEconomy {
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> {
                 allocations.advance(level, environment, index); staffing.advance(level, environment, index);
             }); }
+        // Stock admission is a neutral publication boundary. Resume the
+        // waiting transport organizer on the main thread, not from its actor
+        // and not through the production domain's allocation adapter.
+        var deliveredConsumptions = new HashMap<SubjectId, List<ResourceConsumptionCommitment>>();
+        for (var stock : bindings.resources().values()) register(registered, stock.owner, (level, environment, budget) -> {
+            stock.state().ifPresent(state -> {
+                var image = state.allocations().plan().map(SettlementProductionPlan::consumptions).orElseGet(List::of);
+                if (!image.equals(deliveredConsumptions.put(state.owner().subject(), image)))
+                    trade.preparationCapacityChanged(state.owner().subject());
+            });
+        });
         steps = registered.values().stream().map(RegisteredStep::step).toList();
         stepsByOwner = registered.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().step()));
         var completed = new HashMap<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>>();

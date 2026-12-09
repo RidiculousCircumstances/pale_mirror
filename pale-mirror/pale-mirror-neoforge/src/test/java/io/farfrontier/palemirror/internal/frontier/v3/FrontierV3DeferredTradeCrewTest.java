@@ -412,6 +412,62 @@ class FrontierV3DeferredTradeCrewTest {
                 "a reused candidate address cannot approve another commodity with otherwise identical terms");
     }
 
+    @Test void aFallingPublicAskCannotWithdrawAnUnexpiredSupplierApprovedShipment() {
+        var f = new Fixture(); var base = f.quote(ProcurementSelection.Departure.READY).offer();
+        var approved = new TradeMarketPricing.Offer(base.reference(), base.buyer(), base.seller(), base.seller(), base.item(),
+                20, FixedScalar.whole(10), base.delivery(), false, 100, 0, 500);
+        var current = new TradeMarketPricing.Offer(approved.reference(), approved.buyer(), approved.seller(), approved.organizer(), approved.item(),
+                20, FixedScalar.whole(8), approved.delivery(), false, 100, 20, 1000);
+        var firm = FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), current, 20);
+        assertEquals(approved.invoice(20), firm.invoice(20), "the buyer must compare and fund the supplier's actual accepted invoice");
+        assertEquals(500, firm.expires(), "republication cannot extend the supplier consent");
+        assertTrue(firm.organizerApproved());
+        assertEquals(7, FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved.lot(7)), current, 20).quantity(),
+                "a refreshed physical ceiling cannot exceed the supplier-approved finite lot");
+        assertEquals(current, FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), current, 500),
+                "expired consent cannot hold an old price");
+        var raised = new TradeMarketPricing.Offer(current.reference(), current.buyer(), current.seller(), current.organizer(), current.item(),
+                20, FixedScalar.whole(11), current.delivery(), false, 100, 20, 1000);
+        assertEquals(raised, FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), raised, 20));
+        var costly = new TradeMarketPricing.Offer(current.reference(), current.buyer(), current.seller(), current.organizer(), current.item(),
+                20, current.goods(), new DeliveryCost(FixedScalar.whole(1), 101), false, 100, 20, 1000);
+        assertEquals(costly, FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), costly, 20),
+                "a changed trip expense still requires economic reassessment");
+    }
+    @Test void stockAdmissionAndRevocationWakeTheSameWaitingProvisionedOperation() throws Exception {
+        var f = new Fixture(); var before = f.priceInput(100, 0); var h = before.homes().getFirst();
+        var quote = f.quote(ProcurementSelection.Departure.READY);
+        var use = new ResourceConsumptionCommitment(new SubjectId("test:trip"), quote.offer().reference(), h.transport().owner(),
+                FoodCatalog.BREAD, 4, Set.of(new ResourceCustody.Container(f.receiver)), ClaimPurpose.GOODS_TRADE);
+        var offer = quote.offer().requiring(new TradeMarketPricing.Requirements(Optional.of(use), Map.of()));
+        var priced = new FrontierV3OwnedGroupTradePlanning.Priced(offer, before.sellers().getFirst().trade().intents().getFirst(), quote.bid(), quote.crew(), quote.asset(), quote.account(),
+                quote.receiver(), quote.supplies(), quote.buyerSequence(), quote.prospective(), quote.pickup(), quote.potentialPreparation(),
+                quote.profile(), quote.outbound(), quote.returning(), quote.requiredByTick(), quote.rationReplacement(), quote.rationQuote());
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(before);
+        var task = ((List<?>) field(group, "tasks")).getFirst(); var option = ((List<?>) field(task, "candidates")).getFirst();
+        var waitType = Arrays.stream(group.getClass().getDeclaredClasses()).filter(t -> t.getSimpleName().equals("CommercialWait")).findFirst().orElseThrow();
+        var captured = waitType.getDeclaredMethod("captured", FrontierV3OwnedGroupTradePlanning.Priced.class, FrontierV3OwnedGroupTradePlanning.Input.class);
+        captured.setAccessible(true);
+        var waiting = waitType.getDeclaredMethod("stillWaiting", option.getClass(), FrontierV3OwnedGroupTradePlanning.Input.class); waiting.setAccessible(true);
+        var sleep = captured.invoke(null, priced, before);
+        assertEquals(true, waiting.invoke(sleep, option, before));
+        var owner = before.manufacturing().economy().owner();
+        var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of(), List.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(use), List.of());
+        var admitted = h.stock().apply(new ResourceAllocationChanged(h.stock().owner(),
+                new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var changedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), admitted, h.sources(), h.people(), h.assets(),
+                h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), h.acceptedOperation(), h.replacementBasis());
+        var after = new FrontierV3OwnedGroupTradePlanning.Input(before.geometry(), before.buyer(), before.destination(), before.stores(), before.finance(),
+                before.manufacturing(), before.sellers(), 0, List.of(changedHome), 0, before.selections());
+        var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+        var changedOption = ((List<?>) choices.invoke(null, after)).getFirst();
+        assertEquals(false, waiting.invoke(sleep, changedOption, after), "stock owner's admission must wake without any price or buyer change");
+        var fundedSleep = captured.invoke(null, priced, after);
+        assertEquals(true, waiting.invoke(fundedSleep, changedOption, after));
+        assertEquals(false, waiting.invoke(fundedSleep, option, before), "revocation must also invalidate the retained wait");
+    }
+
     private static Object field(Object target, String name) throws Exception {
         var field = target.getClass().getDeclaredField(name); field.setAccessible(true); return field.get(target);
     }
