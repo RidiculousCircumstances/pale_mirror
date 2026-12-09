@@ -306,25 +306,43 @@ without worse urgent coverage or checkpoint cash flow. This is not an exhaustive
 portfolio optimizer or an equilibrium guarantee; conditional sales/receivables
 remain non-spendable until their actual financial settlement.
 
-The organizer now compares complete captured portfolios with and without its
-journey over one common horizon: preparation, full crew absence through return,
-then the base replenishment window. Dated household floors and finite stock,
-tools and calendars remain physical constraints. Nominal journey labour is a
-diagnostic/ranking estimate, not an additional hard profitability deduction.
-The tie-break uses forecast receipts minus actual purchase invoices and the
-selected cumulative production witness's owned-input use, productive labour and
-operating/wear expense. Labour comes from actual batch prefixes; shared opening
-work is charged once. New purchased inputs retain separate provenance and are
-paid by their invoice, not again as owned inputs. Existing finished cargo is not
-charged a hypothetical replacement unless the counterfactual requires production.
-A foreign carrier's labour is not the buyer's displaced domestic production;
-agreed freight remains in the cash invoice. Source export candidates use actual
-batch costs instead of a hard mean-unit-cost gate; foreign pickups still require
-a positive production margin. Currency and release-time objectives are refined
-separately, preserving the retained monetary witness on a bounded search timeout.
-These are feasible, possibly nonoptimal captured alternatives, not a proof of
-globally best investment or future income. Cash forecasts never grant spending
-authority. Diagnostics expose both costs, their difference and optimality.
+The organizer compares captured stay-home/trip alternatives in one CP-SAT model
+with separate physical frames and one finite economic objective. Both use the
+same capture and horizon through preparation, crew return and replenishment.
+Loading, protected meal deadlines and backing for quoted export receipts stay
+hard; ordinary household quantities remain variables. Incumbents supply hints
+and value lower bounds, never a frozen arbitrary domestic production programme.
+A household quantity improvement no longer bypasses economic costs.
+
+Finite service values are explicit initial policy: at least catalogue reference,
+with catalogue recipe ingredients/heat plus declared productive labour as the
+technology anchor; proportional unmet demand adds at most one more anchor.
+Freeze the values before comparing alternatives and cap service by real need.
+Treasury, current supplier asks and speculative mining opening costs do not set
+these values. This policy is not a claim of calibrated equilibrium prices.
+The objective adds capped service and forecast cash, then subtracts selected
+cumulative owned production-input use, productive labour and operating/wear
+expense. Prefixes charge shared opening work once. New purchase sources retain
+provenance and are paid by invoice, not again as owned inputs. Finished surplus
+requires no fictional replacement. Foreign carrier labour is not buyer labour;
+agreed freight remains in the invoice. Nominal journey estimates stay diagnostic.
+
+Time refinement is separate from value; all work uses the existing bounded
+forecast continuation. A compact event-model optimum is not a global refusal:
+use an optimistic material bound and retained bounded expansion, preserving useful
+plans when incomplete. Project the selected witness through ordinary workplace
+assembly, retaining export backing; do not run a second household maximization.
+Material diagnostics conserve owned/purchased/produced flows against production
+use, consumer allocations and remainder. Consumer allocation and provision LOAD
+are not proof of actual eating/destruction. Do not fabricate returning unused food.
+Forecast cash never grants spending authority. FEASIBLE comparisons are executable
+advice, not a proof of globally optimal counterfactual or investment selection.
+
+Foreign DEFERRED selections are conditional preparation intentions in the
+buyer/organizer handshake, not dated stock or an executable import. Applying the
+common rule to READY foreign supplies must preserve those separate intentions.
+Linked exchanges also require explicit purchase provenance and dated cash; this
+integration remains the next boundary after the organizer trial.
 
 For reproducible stock, retention uses the cheaper of current production
 opportunity cost and an available delivered replacement. This is a participant
