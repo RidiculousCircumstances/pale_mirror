@@ -180,6 +180,15 @@ class FrontierV3DeferredTradeCrewTest {
                         ActorLocation.standingOn(new SurfaceAnchor(f.town.anchor()), ActorKind.RESIDENT, wide),
                         Optional.empty(), Optional.empty(), false), old.nutrition());
         assertFalse(f.quote(ProcurementSelection.Departure.DEFERRED).current(f.input(List.of(replacement), f.homeStock), 0));
+        var ranked = f.input(List.of(replacement, f.original), f.homeStock); var h = ranked.homes().getFirst();
+        var oldQuote = f.quote(ProcurementSelection.Departure.DEFERRED);
+        var accepted = oldQuote.offer().requiring(new TradeMarketPricing.Requirements(Optional.empty(),
+                Map.of(f.original.authority().owner().subject(), 100L)));
+        var home = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
+                h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(accepted), h.replacementBasis());
+        var current = new FrontierV3OwnedGroupTradePlanning.Input(ranked.geometry(), ranked.buyer(), ranked.destination(), ranked.stores(),
+                ranked.finance(), ranked.manufacturing(), ranked.sellers(), 0, List.of(home), 0, List.of());
+        assertTrue(oldQuote.current(current, 0), "a different first-ranked worker cannot hide the still-available approved crew");
     }
     @Test void physicalPriceAdviceDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
         for (int scenario = 0; scenario < 5; scenario++) {
@@ -314,6 +323,37 @@ class FrontierV3DeferredTradeCrewTest {
         assertTrue(changed.quote().quantity()>oldQuantity,"a longer trip cannot reuse the smaller priced ration lot");
         assertEquals(3L*changed.quote().quantity(),advice.offer().delivery().resourceExpense().raw());
         assertEquals(22,changed.asOfTick());
+    }
+
+    @Test void anAcceptedDatedQuoteSurvivesAWorkCalendarBoundaryWithoutChangingItsCrewOrSupplies() throws Exception {
+        var f = new Fixture(); long firstTick = f.boot.ruleset().residentLife().workTicks() - 1L;
+        var input = f.priceInput(100, firstTick);
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(input);
+        var task = ((List<?>) field(group, "tasks")).getFirst();
+        var receiver = f.stores.get(f.receiver).container().storage().orElseThrow().endpoint();
+        set(task, "pickup", f.sources.get(f.pickup).container().storage().orElseThrow().endpoint()); set(task, "sourceAccount", f.account);
+        var prepare = Arrays.stream(task.getClass().getDeclaredMethods()).filter(m -> m.getName().equals("prepare")).findFirst().orElseThrow(); prepare.setAccessible(true);
+        var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+        var choice = ((List<?>) choices.invoke(null, input)).getFirst();
+        for (int visit = 0; visit < 100 && field(task, "advice") == null; visit++) {
+            try { prepare.invoke(task, choice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L); }
+            catch (java.lang.reflect.InvocationTargetException failure) {
+                if (!failure.getCause().getClass().getSimpleName().equals("EconomicYield")) throw failure;
+            }
+        }
+        var first = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice"); assertNotNull(first);
+        var h = input.homes().getFirst();
+        var approved = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
+                h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(first.offer()), h.replacementBasis());
+        var later = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(), input.finance(),
+                input.manufacturing(), input.sellers(), firstTick + 1, List.of(approved), input.expectedProceeds(), input.selections());
+        set(task, "input", later);
+        prepare.invoke(task, ((List<?>) choices.invoke(null, later)).getFirst(), new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+        var refreshed = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
+        assertEquals(first.offer().requirements(), refreshed.offer().requirements());
+        assertEquals(first.offer().delivery(), refreshed.offer().delivery(), "one dated quote cannot acquire a different labour price during owner handoff");
+        assertTrue(refreshed.offer().organizerApproved(), "a pure clock change cannot revoke the unchanged accepted quotation");
+        assertEquals(first.offer().expires(), refreshed.offer().expires(), "calendar stability cannot renew its lease");
     }
 
     private static Object field(Object target, String name) throws Exception {

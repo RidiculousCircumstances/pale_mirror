@@ -206,9 +206,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     || asset.filter(id -> !home.transport().assets().containsKey(id)
                         || home.transport().assets().get(id).missionId().isPresent() || !home.assets().containsKey(id)).isPresent()) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_OR_ASSET_UNAVAILABLE");
             // This is future price/capacity advice, not custody or departure.
-            // Refresh uses the same current ranked crew before acquiring anyone.
+            // Keep a still-available accepted crew before ranking replacements.
             if (deferred) {
-                var replacement = new Candidate(seller, ask, bid, home, currentCrew(home, crew.size()),
+                var replacement = new Candidate(seller, ask, bid, home, currentCrew(home, crew.size(), offer.reference(), tick),
                         asset.map(home.transport().assets()::get), prospective);
                 if (!profile.equals(groupProfile(replacement))) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_PROFILE_CHANGED");
                 var facts = crewFacts(input, replacement, 0);
@@ -275,6 +275,28 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
     }
     private static List<Participant> currentCrew(Home home, int count) { return home.people().subList(0, count); }
+    private static List<Participant> currentCrew(Home home, int count, SubjectId reference, long tick) {
+        var approved = home.acceptedOperation().filter(operation -> operation.reference().equals(reference)
+                && operation.expires() > tick && operation.requirements().crewBusyTicks().size() == count);
+        if (approved.isPresent()) {
+            var ids = approved.orElseThrow().requirements().crewBusyTicks().keySet();
+            var retained = home.people().stream().filter(person -> ids.contains(person.authority().owner().subject())).toList();
+            if (retained.size() == count) return retained;
+        }
+        return currentCrew(home, count);
+    }
+    private static List<String> approvalChanges(Optional<TradeMarketPricing.Offer> accepted, TradeMarketPricing.Offer current, long tick) {
+        if (accepted.isEmpty()) return List.of("NO_ACCEPTED_OPERATION");
+        var before = accepted.orElseThrow(); var changes = new ArrayList<String>();
+        if (!before.reference().equals(current.reference())) changes.add("REFERENCE_CHANGED");
+        if (!before.requirements().equals(current.requirements())) changes.add("PHYSICAL_REQUIREMENTS_CHANGED");
+        if (before.expires() <= tick) changes.add("APPROVAL_EXPIRED");
+        if (!current.purchasePriceCoveredBy(before)) changes.add("GOODS_PRICE_CHANGED");
+        if (!before.delivery().resourceExpense().equals(current.delivery().resourceExpense())) changes.add("PROVISION_COST_CHANGED");
+        if (before.delivery().workerTicks() != current.delivery().workerTicks()) changes.add("LABOUR_QUOTE_CHANGED");
+        if (before.deliveryTicks() != current.deliveryTicks()) changes.add("DELIVERY_DURATION_CHANGED");
+        return List.copyOf(changes);
+    }
     private static UnitNavigationProfile groupProfile(Candidate choice) {
         var profiles = new ArrayList<>(choice.crew().stream().map(person -> person.body().location().navigationProfile()).toList());
         choice.asset().ifPresent(value -> profiles.add(choice.home().assets().get(value.actorId()).body().location().navigationProfile()));
@@ -380,11 +402,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             rationQuote=Optional.empty();
             var life=geometry.bootstrap().ruleset().residentLife();
             var food=life.foods().foods().get(plan.foodKind());
-            return GoodsTransportValuation.estimate(life,food,choice.home().rationReplacement(),input.tick(),plan.durationTicks(),choice.crew().size());
+            return GoodsTransportValuation.estimate(life,food,choice.home().rationReplacement(),
+                    inquiryCapturedTick < 0 ? input.tick() : inquiryCapturedTick,plan.durationTicks(),choice.crew().size());
         }
         private DeliveryCost rationExpense(Candidate choice, ExpeditionProvisioning.Plan plan) {
             int quantity=plan.foodItems();
-            long labour=GoodsTransportValuation.workerTicks(geometry.bootstrap().ruleset().residentLife(),input.tick(),plan.durationTicks(),choice.crew().size());
+            long labour=GoodsTransportValuation.workerTicks(geometry.bootstrap().ruleset().residentLife(),
+                    inquiryCapturedTick < 0 ? input.tick() : inquiryCapturedTick,plan.durationTicks(),choice.crew().size());
             if(quantity==0) { rationQuote=Optional.empty();rationCostBasis="NO_PROVISIONS";return new DeliveryCost(FixedScalar.ZERO,labour); }
             var basis=choice.home().replacementBasis().map(value->value.forProduct(plan.foodKind()));
             // Personal supplies belong to this selected crew and are outside
@@ -416,6 +440,11 @@ final class FrontierV3OwnedGroupTradePlanning {
             rationQuote=Optional.of(new ProductionBatchValuation.DatedQuote(quote,rationAsOfTick,rationValidUntilTick));
             rationCostBasis=quote.fromStock()==0 ? "FINITE_BATCH_EXPENDITURE"
                     : quote.fromStock()==quote.quantity() ? "OWNED_PROVISIONS" : "OWNED_AND_FINITE_NEW_PROVISIONS";
+            // Resource price and calendar labour belong to the same dated
+            // quote. Re-evaluating only labour at every retry makes an accepted
+            // offer disagree with itself after an ordinary tick boundary.
+            labour=GoodsTransportValuation.workerTicks(geometry.bootstrap().ruleset().residentLife(),
+                    rationAsOfTick,plan.durationTicks(),choice.crew().size());
             return new DeliveryCost(new FixedScalar(quote.expense()),labour);
         }
         private static final class EconomicYield extends RuntimeException {
@@ -854,11 +883,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && value.trade().quoteExpires() > input.tick()).findFirst().orElse(null);
             if (seller == null || input.buyer().quoteExpires() <= input.tick()) return refuse("TRADING_PARTIES_CHANGED");
             if (home == null) return refuse("DISPATCH_HOME_UNAVAILABLE");
-            // No participant has been acquired yet. Use today's ranked available
-            // workers; a person taking another real job does not invalidate the
-            // route or authorize taking them back from that job.
+            // Retain a still-available approved crew before ranking replacements.
+            // An actually busy person is never taken from their current job.
             if (home.people().size() < prior.crew().size()) return refuse("DISPATCH_CREW_UNAVAILABLE");
-            var crew = currentCrew(home, prior.crew().size());
+            var crew = currentCrew(home, prior.crew().size(), new SubjectId(key.command().value()), input.tick());
             var asset = prior.asset().map(value -> home.transport().assets().get(value.actorId()));
             if (prior.asset().isPresent() && asset.isEmpty()) return refuse("PACK_ASSET_UNAVAILABLE");
             if (asset.isPresent() && (asset.orElseThrow().missionId().isPresent()
@@ -1131,10 +1159,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     : Optional.of(preparation(choice, forecast, loading)), occupancy, personalLoads,
                     choice.asset().map(asset -> ContainerResourceAccounts.id(new ResourceCustody.Container(asset.containerId()))), forecast.sharedFoodItems()));
             var declaredQuote = market;
-            var approval = choice.home().acceptedOperation().filter(operation -> operation.reference().equals(declaredQuote.reference())
-                    && operation.requirements().equals(declaredQuote.requirements()) && operation.expires() > input.tick()
-                    && declaredQuote.purchasePriceCoveredBy(operation) && operation.delivery().equals(declaredQuote.delivery())
-                    && operation.deliveryTicks() == declaredQuote.deliveryTicks());
+            var approvalChanges = approvalChanges(choice.home().acceptedOperation(), declaredQuote, input.tick());
+            var approval = choice.home().acceptedOperation().filter(operation -> approvalChanges.isEmpty());
             market = market.organizationApproved(approval.isPresent());
             if (approval.isPresent()) market = market.lot(Math.min(market.quantity(), approval.orElseThrow().quantity()));
             var sourcing = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow();
@@ -1156,6 +1182,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     "inquiryRequiredByTick",requiredBy);
             var pricedFacts=new HashMap<String,Object>(valuation);
             pricedFacts.put("resourceExpenseRaw",expense.resourceExpense().raw());
+            pricedFacts.put("organizerApprovalChanged",approvalChanges);
             pricedFacts.put("rationQuantity",forecast.foodItems());pricedFacts.put("rationCostBasis",rationCostBasis);
             rationQuote.ifPresent(quote -> pricedFacts.put("rationFromStock",quote.quote().fromStock()));
             pricedFacts.put("rationChangedInputs",rationChangedInputs);
@@ -1185,6 +1212,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var valued = new HashMap<String, Object>(valuation);
             valued.put("preferredPurchase", demand);
             valued.put("counterfactualRequired", false);
+            valued.put("organizerApprovalChanged",approvalChanges);
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
             var approved = approval.filter(operation -> operation.quantity() >= accepted);
