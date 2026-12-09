@@ -135,7 +135,11 @@ class FrontierV3OwnedCropDemandTest {
                 if (!prefixes.isEmpty() && completed.isEmpty()) early = true;
             }
             assertTrue(completed.isPresent());
-            if (!approved) { assertTrue(prefixes.isEmpty(), "a physical quote without organizer consent is still conditional"); continue; }
+            if (!approved) {
+                assertTrue(prefixes.stream().allMatch(prefix -> prefix.demand().sourcingSelections().isEmpty()),
+                        "unapproved food cannot enter early work; independently backed local work may proceed");
+                continue;
+            }
             assertTrue(early, "an unrelated unfinished own-trip trial must not hide qualified food");
             assertEquals(1, prefixes.size(), "replay must not deliver the same prefix repeatedly");
             var prefix = prefixes.getFirst().demand();
@@ -320,6 +324,25 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(result.chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
         assertTrue(result.workplaces().stream().anyMatch(work -> work.station().equals(input.stations().getFirst().station().id()) && work.batches() > 0));
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "preparing a plan never produces physical bread");
+    }
+    @Test void backedLocalBreadIsPublishedWhileOptionalTradeComparisonIsStillUnfinished() {
+        var input = bakery(64, 8, 0, 4);
+        var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var market = market(input, optional);
+        var first = new java.util.concurrent.atomic.AtomicReference<OwnedProductionDemand.Result>();
+        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+                prefix -> first.set(prefix.demand()));
+        Optional<OwnedProductionDemand.Result> complete = Optional.empty();
+        for (int visit = 0; visit < 512 && first.get() == null && complete.isEmpty(); visit++)
+            complete = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+        var ready = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
+        assertTrue(complete.isEmpty(), "the prefix crosses the real continuation before the optional calculation finishes");
+        assertTrue(ready.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals(FoodCatalog.BREAD)));
+        assertTrue(ready.sourcingSelections().isEmpty());
+        assertTrue(ready.exportOrders().isEmpty());
+        assertTrue(ready.consumptions().isEmpty());
+        assertTrue(ready.definition().orElseThrow().transport().isEmpty());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
 
     @Test void productionTargetCoversActualMealsThroughoutItsCapacityWindow() {

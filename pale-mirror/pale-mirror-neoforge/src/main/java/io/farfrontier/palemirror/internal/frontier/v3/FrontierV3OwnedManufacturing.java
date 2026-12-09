@@ -508,10 +508,12 @@ final class FrontierV3OwnedManufacturing {
                     assessment.put("foreignReadyChoice", choiceFacts(trial.choice()));
                 } else withoutOwnTrip = baseline.withPendingAssessment("FOREIGN_READY_COMPARISON");
             }
-            // A confirmed supplier can hand off its finite selected programme
-            // before all-source hints and optional uses of our crew are searched.
+            // Independent local work and confirmed supplier deliveries can
+            // hand off their finite programme before optional trade searches.
+            boolean localWork = withoutOwnTrip.sourcingSelections().isEmpty() && withoutOwnTrip.exportOrders().isEmpty()
+                    && (!withoutOwnTrip.requests().isEmpty() || !withoutOwnTrip.chain().isEmpty());
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
-                    && withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY))
+                    && (localWork || withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY)))
                 ProductionPlanningContinuation.publishFirst(DomesticPrefix.class, new DomesticPrefix(
                         withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES").withoutPortfolio()));
             assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
