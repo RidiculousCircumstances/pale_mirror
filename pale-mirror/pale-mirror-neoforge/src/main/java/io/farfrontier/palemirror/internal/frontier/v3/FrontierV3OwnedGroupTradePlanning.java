@@ -346,6 +346,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         SelectedPath selectedPath;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
         boolean waiting, complete, dispatchWaiting;
+        boolean retainedFinalization, routeSlotRequired;
         Set<PedestrianDemandKey> waitingRoutes = Set.of();
         long retryAt;
         long provisioningReviewAfter;
@@ -1428,6 +1429,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         ready.run();
     }
     private int nextTask;
+    private int nextFinalization;
+    private boolean preferFinalization = true;
+    private long finalizationResumptions;
     private List<Candidate> currentChoices = List.of();
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
@@ -1457,6 +1461,9 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (tasks.isEmpty()) return Optional.empty();
         var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
         Iterator<Integer> rankedOpenRoutes = null;
+        boolean finalizationAllowed = preferFinalization;
+        // A normal turn counts even when every new route is externally blocked.
+        preferFinalization = true;
         // The acquired route window may all be waiting for terrain. Let one
         // additional candidate use completed reads without acquiring another
         // route. Both kinds of work still use the same settlement dispatcher.
@@ -1465,7 +1472,16 @@ final class FrontierV3OwnedGroupTradePlanning {
             int selectedIndex = nextTask;
             boolean inspectionTurn = false;
             boolean priorityTurn = false;
-            if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
+            boolean finalizationTurn = false;
+            int resumed = finalizationAllowed ? finalizationTaskIndex(input, currentOptions) : -1;
+            if (resumed >= 0) {
+                selectedIndex = resumed; finalizationTurn = true;
+                // A denied queue admission also consumes this turn. Leave the
+                // rest of this visit free to drain ordinary ready results.
+                finalizationAllowed = false; preferFinalization = false;
+                nextFinalization = (selectedIndex + 1) % tasks.size();
+            }
+            else if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
             else if (active < MAX_LOCAL_PREPARATIONS) {
                 int readyIndex = readyTaskIndex();
                 if (readyIndex >= 0) selectedIndex = readyIndex;
@@ -1488,7 +1504,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 }
             }
             var chosen = tasks.get(selectedIndex);
-            if (!inspectionTurn && !priorityTurn && chosen != inspection) nextTask = (selectedIndex + 1) % tasks.size();
+            if (!inspectionTurn && !priorityTurn && !finalizationTurn && chosen != inspection) nextTask = (selectedIndex + 1) % tasks.size();
             if (chosen.complete) {
                 if (tick < chosen.retryAt) continue;
                 var previous = chosen.candidates.getFirst();
@@ -1511,7 +1527,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (cursor.geographyWait.dependency.filter(value -> !value.isDone()).isPresent()) continue;
                 cursor.geographyWait = null;
             }
-            if (active >= MAX_LOCAL_PREPARATIONS && !cursor.waiting && cursor.future == null
+            if (active >= MAX_LOCAL_PREPARATIONS && !cursor.waiting && cursor.future == null && !finalizationTurn
                     && (inspection != null || tick < cursor.nextInspection)) continue;
             task = cursor;
             if (cursor.dispatchWaiting) {
@@ -1534,9 +1550,10 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor.future != null) {
                 if (!cursor.future.isDone()) continue;
                 FrontierV3DelayTrace.observed(cursor.future);
-                var result = cursor.future.join(); cursor.future = null;
+                var result = cursor.future.join(); cursor.future = null; cursor.retainedFinalization = false;
                 if (cursor.inspecting) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
+                    cursor.routeSlotRequired = false;
                     var step = result.observation().result().orElseThrow();
                     if (step.geographyWait().isPresent()) {
                         cursor.geographyWait = step.geographyWait().orElseThrow();
@@ -1585,17 +1602,19 @@ final class FrontierV3OwnedGroupTradePlanning {
                         // A new physical leg waits for a free slot, even when
                         // the previous leg shared its grant with another quote.
                         cursor.nextInspection = tick + retryInterval(input);
+                        cursor.routeSlotRequired = true;
                         continue;
                     }
                     try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
                             input.buyer().revision())) {
                         cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, result, ready);
+                        cursor.routeSlotRequired = false;
                         cursor.waitingRoutes = cursor.waiting ? needed : Set.of();
                     }
                     continue;
                 }
             }
-            boolean inspect = routeSlots(cursor, Set.of()) >= MAX_LOCAL_PREPARATIONS;
+            boolean inspect = !finalizationTurn && routeSlots(cursor, Set.of()) >= MAX_LOCAL_PREPARATIONS;
             if (inspect && inspection != null) continue;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
@@ -1613,6 +1632,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                 cursor.waiting = false;
                 cursor.waitingRoutes = Set.of();
                 cursor.inspecting = inspect;
+                cursor.retainedFinalization = finalizationTurn;
+                if (finalizationTurn) finalizationResumptions++;
+                preferFinalization = !finalizationTurn;
                 preferRouteContinuation = inspect;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
                 if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
@@ -1683,9 +1705,33 @@ final class FrontierV3OwnedGroupTradePlanning {
         int preparations = 0;
         for (var cursor : tasks) if (cursor != excluded) {
             if (cursor.waiting) routes.addAll(cursor.waitingRoutes);
-            if (cursor.future != null && !cursor.inspecting) preparations++;
+            if (cursor.future != null && !cursor.inspecting && !cursor.retainedFinalization) preparations++;
         }
         return routes.size() + preparations;
+    }
+    /** A woken agreement/dispatch continuation owns no new route yet. Give one
+     * retained finalization a fair turn independently of the route window and
+     * its single speculative inspection. Any actual new demand is gated below. */
+    private int finalizationTaskIndex(Input input, List<Candidate> options) {
+        if (tasks.stream().anyMatch(cursor -> cursor.future != null && cursor.retainedFinalization)) return -1;
+        var current = new HashMap<OptionKey, Candidate>();
+        options.forEach(option -> current.put(OptionKey.of(option), option));
+        for (int offset = 0; offset < tasks.size(); offset++) {
+            int index = (nextFinalization + offset) % tasks.size();
+            var cursor = tasks.get(index);
+            if (cursor.complete || cursor.future != null || cursor.waiting || cursor.routeSlotRequired
+                    || cursor.selectedPath == null || cursor.candidate < cursor.candidates.size()) continue;
+            if (cursor.geographyWait != null && cursor.geographyWait.dependency.filter(value -> !value.isDone()).isPresent()) continue;
+            if (cursor.dispatchWaiting && input.tick() < cursor.retryAt && !cursor.dispatchAvailable(input)) continue;
+            if (cursor.commercialWait != null) {
+                var option = current.get(OptionKey.of(cursor.candidates.getFirst()));
+                if (option == null || cursor.advice.offer().expires() > input.tick()
+                        && cursor.commercialWait.stillWaiting(option, input)
+                        && !cursor.accumulationChanged(input, option, input.tick())) continue;
+            }
+            return index;
+        }
+        return -1;
     }
     private int readyTaskIndex() {
         for (int offset = 0; offset < tasks.size(); offset++) {
@@ -1723,6 +1769,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         tasks = List.copyOf(retained); if (task != null && !tasks.contains(task)) task = null;
         nextTask = tasks.isEmpty() ? 0 : nextTask % tasks.size();
         nextInspectionTask = tasks.isEmpty() ? 0 : nextInspectionTask % tasks.size();
+        nextFinalization = tasks.isEmpty() ? 0 : nextFinalization % tasks.size();
         return current;
     }
     private static String interestLost(Input input, Task cursor) {
@@ -1793,6 +1840,27 @@ final class FrontierV3OwnedGroupTradePlanning {
                 "firstSliceTick", entry.getValue().stream().mapToLong(cursor -> cursor.firstSliceTick).filter(value -> value >= 0).min().orElse(-1),
                 "gates", entry.getValue().stream().collect(java.util.stream.Collectors.groupingBy(cursor -> cursor.gate, TreeMap::new, java.util.stream.Collectors.counting())))).toList();
     }
+    /** Exact accepted keys are separate small trace events, not aggregate family guesses. */
+    List<Map<String, Object>> acceptedObservations() {
+        if (currentInput == null) return List.of();
+        return currentInput.selections().stream().limit(8).map(selected -> {
+            var facts = new LinkedHashMap<String, Object>();
+            facts.put("quote", selected.offer()); facts.put("item", selected.item());
+            facts.put("quantity", selected.quantity()); facts.put("cashRaw", selected.cash());
+            var retained = tasks.stream().filter(cursor -> cursor.key.command().value().equals(selected.offer())).findFirst();
+            facts.put("retained", retained.isPresent());
+            retained.ifPresent(cursor -> {
+                facts.put("gate", cursor.gate); facts.put("lastRefusal", cursor.lastRefusal);
+                facts.put("routeComplete", cursor.selectedPath != null && cursor.candidate >= cursor.candidates.size());
+                facts.put("routeSlotRequired", cursor.routeSlotRequired); facts.put("complete", cursor.complete);
+                facts.put("commercialWait", cursor.commercialWait != null); facts.put("dispatchWait", cursor.dispatchWaiting);
+                facts.put("future", cursor.future == null ? "NONE" : cursor.future.isDone() ? "READY" : "RUNNING");
+                facts.put("finalizing", cursor.retainedFinalization); facts.put("createdAtTick", cursor.createdAtTick);
+                if (cursor.advice != null) { facts.put("expires", cursor.advice.offer().expires()); facts.put("goodsRaw", cursor.advice.offer().goods().raw()); }
+            });
+            return Map.<String, Object>copyOf(facts);
+        }).toList();
+    }
     Map<String, Object> observation() {
         var current = task;
         var result = new HashMap<String, Object>(Map.of("active", !tasks.isEmpty(), "candidate", current == null ? 0 : tasks.indexOf(current),
@@ -1805,6 +1873,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
         result.put("dispatchWaits", tasks.stream().filter(cursor -> cursor.dispatchWaiting).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
+        result.put("retainedFinalizations", tasks.stream().filter(cursor -> cursor.retainedFinalization).count());
+        result.put("finalizationResumptions", finalizationResumptions);
         result.put("localPreparationSlots", routeSlots(null, Set.of()));
         result.put("geographicWaits", tasks.stream().filter(cursor -> cursor.geographyWait != null).count());
         result.put("unfundedFreightCandidates", tasks.stream().filter(cursor -> cursor.complete && cursor.rejectedFreight != null).count());

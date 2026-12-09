@@ -221,6 +221,9 @@ final class FrontierV3OwnedGroupTrade {
             details.put("dispatcher", prepared.proposal().controller().subject().value()); details.put("pack", prepared.proposal().asset().isPresent());
         }
         ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, phase, "", owner.owner.subject().value(), level.getGameTime(), state.revision(), gate, details);
+        for (var accepted : planning.acceptedObservations())
+            ActivityTrace.record(scope, null, "group-trade-accepted", ActivityTrace.Kind.STATE, phase, "",
+                    accepted.get("quote").toString(), level.getGameTime(), state.revision(), "ADMITTED_SELECTION", accepted);
         for (var family : planning.familyObservations())
             ActivityTrace.record(scope, null, "group-trade-family", ActivityTrace.Kind.STATE, phase, "",
                     family.get("seller") + "/" + family.get("item"), level.getGameTime(), state.revision(), "ADVISORY", family);

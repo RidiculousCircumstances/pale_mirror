@@ -75,6 +75,48 @@ class FrontierV3DeferredTradeCrewTest {
         set(group, "preferInspectionSupply", false); // The existing overflow grant has been consumed.
         assertSame(oldTask, tasks.get((int) select.invoke(group, current, options)), "ordinary work retains its fair inspection turn");
     }
+    @Test void acceptedAgreementResumesWithFullRouteWindowAndBusyInspectionButCannotBorrowANewRouteSlot() throws Exception {
+        var f = new Fixture(); var priced = f.priceInput(100, 0);
+        var before = new FrontierV3OwnedGroupTradePlanning.Input(priced.geometry(), priced.buyer(), priced.destination(), priced.stores(),
+                priced.finance(), priced.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(f.seller, f.sellerStock, f.sources, Map.of(), List.of())),
+                0, priced.homes(), 0, List.of());
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(before);
+        var seed = ((List<?>) field(group, "tasks")).getFirst();
+        var choice = ((List<?>) field(seed, "candidates")).getFirst();
+        var constructor = seed.getClass().getDeclaredConstructors()[0]; constructor.setAccessible(true);
+        var tasks = new ArrayList<Object>();
+        for (int i = 0; i < 6; i++) tasks.add(constructor.newInstance(before, choice, i, null));
+        for (int i = 0; i < 5; i++) set(tasks.get(i), "future", new java.util.concurrent.CompletableFuture<>());
+        var inspection = tasks.get(4); set(inspection, "inspecting", true);
+        var retained = tasks.get(5);
+        var pathType = Arrays.stream(group.getClass().getDeclaredClasses()).filter(type -> type.getSimpleName().equals("SelectedPath")).findFirst().orElseThrow();
+        var path = pathType.getDeclaredConstructors()[0]; path.setAccessible(true);
+        set(retained, "selectedPath", path.newInstance(choice, f.sources.get(f.pickup).container().storage().orElseThrow().endpoint(),
+                f.stores.get(f.receiver).container().storage().orElseThrow().endpoint(), new SurfaceAnchor(f.town.anchor()), List.of(), List.of()));
+        set(retained, "candidate", ((List<?>) field(retained, "candidates")).size());
+        var quote = f.quote(ProcurementSelection.Departure.READY);
+        set(retained, "advice", quote);
+        var waitType = Arrays.stream(group.getClass().getDeclaredClasses()).filter(type -> type.getSimpleName().equals("CommercialWait")).findFirst().orElseThrow();
+        var captured = waitType.getDeclaredMethod("captured", FrontierV3OwnedGroupTradePlanning.Priced.class, FrontierV3OwnedGroupTradePlanning.Input.class);
+        captured.setAccessible(true); set(retained, "commercialWait", captured.invoke(null, quote, before));
+        set(group, "tasks", List.copyOf(tasks));
+        var select = group.getClass().getDeclaredMethod("finalizationTaskIndex", FrontierV3OwnedGroupTradePlanning.Input.class, List.class); select.setAccessible(true);
+        var choices = seed.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+        var options = (List<?>) choices.invoke(null, before);
+        assertEquals(-1, select.invoke(group, before, options), "an unchanged agreement wait must stay asleep");
+        var selected = new SourcingMarket.Selection(quote.offer().reference().value(), quote.offer().item(), 20,
+                quote.offer().invoice(20), quote.offer().deliveryTicks(), ProcurementSelection.Departure.READY, Optional.of(f.town.id()));
+        var current = new FrontierV3OwnedGroupTradePlanning.Input(before.geometry(), before.buyer(), before.destination(), before.stores(),
+                before.finance(), before.manufacturing(), before.sellers(), 0, before.homes(), 0, List.of(selected));
+        assertEquals(5, select.invoke(group, current, options), "accepted agreement must wake despite four unrelated routes and a running inspection");
+        assertFalse(((java.util.concurrent.CompletableFuture<?>) field(inspection, "future")).isDone(), "the existing inspection must remain admitted");
+        var slots = group.getClass().getDeclaredMethod("routeSlots", seed.getClass(), Set.class); slots.setAccessible(true);
+        set(retained, "future", new java.util.concurrent.CompletableFuture<>()); set(retained, "retainedFinalization", true);
+        assertEquals(4, slots.invoke(group, null, Set.of()), "finalizing a retained route acquires no new navigation grant");
+        assertEquals(-1, select.invoke(group, current, options), "only one extra retained finalization may run at once");
+        set(retained, "future", null); set(retained, "retainedFinalization", false); set(retained, "routeSlotRequired", true);
+        assertEquals(-1, select.invoke(group, current, options), "a newly discovered route dependency must return to ordinary route admission");
+    }
     @Test void futurePurchaseSurvivesCrewReplacementButReadyDepartureCannotBorrowThatReplacement() {
         var f = new Fixture();
         var deferred = f.quote(ProcurementSelection.Departure.DEFERRED);
