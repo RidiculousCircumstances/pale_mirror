@@ -6,7 +6,7 @@ import java.util.*;
  * reserves materials/workers nor changes the participant's accepted portfolio. */
 public final class ProductionBatchValuation {
     private ProductionBatchValuation() { }
-    private record Key(Basis basis,String item,int quantity) { }
+    private record Key(Basis basis,String item,int quantity,boolean availableSupply) { }
     private static final io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo<Key,Optional<Quote>> COMPLETED=
             io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(128);
     public record Basis(List<SupplyPlanner.Process> processes, Map<String,Long> stock,
@@ -20,7 +20,21 @@ public final class ProductionBatchValuation {
         }
         public Optional<Quote> quote(String item,int quantity) {
             if(quantity<1 || !stock.containsKey(item)) throw new IllegalArgumentException("invalid replacement quantity");
-            return COMPLETED.get(new Key(this,item,quantity),()->calculate(item,quantity));
+            return COMPLETED.get(new Key(this,item,quantity,false),()->calculate(item,quantity));
+        }
+        /** Value on-hand supply once at its captured reference, and manufacture
+         * only the missing part. This is a feasible ready-first quote, not a
+         * globally cheapest policy or permission to withdraw these materials. */
+        public Optional<Quote> supplyQuote(String item, int quantity) {
+            if (quantity < 1 || !stock.containsKey(item)) throw new IllegalArgumentException("invalid supply quantity");
+            return COMPLETED.get(new Key(this, item, quantity, true), () -> {
+                int owned = Math.toIntExact(Math.min(quantity, stock.get(item)));
+                long cost = Math.multiplyExact(owned, prices.get(item));
+                if (owned == quantity) return Optional.of(new Quote(item, quantity, cost, List.of(), owned));
+                var remaining = new TreeMap<>(stock); remaining.merge(item, -(long) owned, Math::addExact);
+                return new Basis(processes, remaining, prices, labour, horizon, costing).quote(item, quantity - owned)
+                        .map(fresh -> new Quote(item, quantity, Math.addExact(cost, fresh.expense()), fresh.branch(), owned));
+            });
         }
         /** Only facts reachable from this product can invalidate its costing. */
         public Basis forProduct(String item) {
@@ -54,10 +68,11 @@ public final class ProductionBatchValuation {
         }
     }
     /** A feasible branch cost; no assertion of current physical availability or global optimality. */
-    public record Quote(String item,int quantity,long expense,List<ProductionChainAllocation.PlannedProcess> branch) {
+    public record Quote(String item,int quantity,long expense,List<ProductionChainAllocation.PlannedProcess> branch,int fromStock) {
+        public Quote(String item,int quantity,long expense,List<ProductionChainAllocation.PlannedProcess> branch) { this(item,quantity,expense,branch,0); }
         public Quote {
             branch=List.copyOf(branch);
-            if(quantity<1 || expense<0) throw new IllegalArgumentException("invalid replacement quote");
+            if(quantity<1 || expense<0 || fromStock<0 || fromStock>quantity) throw new IllegalArgumentException("invalid replacement quote");
         }
     }
     /** A price commitment over captured facts, not a claim that its ingredients
@@ -72,10 +87,12 @@ public final class ProductionBatchValuation {
     /** Uses the existing bounded CP continuation; a caller yields its own task
      * when empty and resumes this same captured query on its next worker slice. */
     public static final class Preparation {
-        private final Basis basis;private final String item;private final int quantity;
+        private final Basis basis;private final String item;private final int quantity;private final boolean availableSupply;
         private final ProductionPlanningContinuation continuation=new ProductionPlanningContinuation();
         private Optional<Optional<Quote>> completed=Optional.empty();
-        public Preparation(Basis basis,String item,int quantity) { this.basis=basis;this.item=item;this.quantity=quantity; }
+        public Preparation(Basis basis,String item,int quantity) { this(basis,item,quantity,false); }
+        private Preparation(Basis basis,String item,int quantity,boolean availableSupply) { this.basis=basis;this.item=item;this.quantity=quantity;this.availableSupply=availableSupply; }
+        public static Preparation forSupply(Basis basis,String item,int quantity) { return new Preparation(basis,item,quantity,true); }
         public int quantity() { return quantity; }
         public String item() { return item; }
         public boolean completed() { return completed.isPresent(); }
@@ -93,7 +110,7 @@ public final class ProductionBatchValuation {
         public ProductionPlanningContinuation.Progress progress() { return continuation.progress(); }
         public Optional<Optional<Quote>> advance() {
             if(completed.isEmpty()) completed=continuation.advance(()->{
-                try { return basis.quote(item,quantity); }
+                try { return availableSupply ? basis.supplyQuote(item,quantity) : basis.quote(item,quantity); }
                 catch(ProductionPlanningIncomplete unavailable) { return Optional.empty(); }
             });
             return completed;

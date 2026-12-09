@@ -59,6 +59,23 @@ class ProductionBatchValuationTest {
         assertEquals(10,stocked.quote("bread",2).orElseThrow().expense(),"existing grain can prepare food without first being harvested again");
         assertFalse(new ProductionBatchValuation.Preparation(prices,"bread",2).sameBasis(stocked));
     }
+    @Test void onHandProvisionsNeedNoNewBakeryAndNeverCreateTheMissingUnits() {
+        var prices=basis(List.of(),Map.of("grain",0L,"bread",4L),Map.of());
+        var owned=prices.supplyQuote("bread",3).orElseThrow();
+        assertEquals(3,owned.fromStock()); assertEquals(300,owned.expense());
+        assertTrue(owned.branch().isEmpty(),"existing provisions must not fabricate replacement production");
+        assertTrue(prices.quote("bread",1).isEmpty(),"replacement costing still specifically requires fresh output");
+        assertTrue(prices.supplyQuote("bread",5).isEmpty(),"an unavailable fifth ration is not invented");
+    }
+    @Test void aMixedSupplyPaysForOwnedStockAndManufacturesOnlyTheDeficit() {
+        var bake=new SupplyPlanner.Process("bake","bread",1,Map.of("grain",1),0,Map.of(),0,1,1,8,3,Map.of("worker",500L));
+        var prices=new ProductionBatchValuation.Basis(List.of(bake),Map.of("grain",10L,"bread",2L),Map.of("grain",2L,"bread",1L),
+                Map.of("worker",500L),500,new ProductionChainAllocation.Costing(1,Map.of()));
+        var supply=prices.supplyQuote("bread",3).orElseThrow();
+        assertEquals(2,supply.fromStock()); assertEquals(7,supply.expense());
+        assertEquals(1,supply.branch().stream().filter(value->value.product().equals("bread")).mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum());
+        assertEquals(15,prices.quote("bread",3).orElseThrow().expense(),"stock-aware supply must not pollute the fresh-output cache");
+    }
     private static SupplyPlanner.Process source(int count,Optional<FiniteProductionCapacity> finite) {
         var curve=count==1?List.of(new FiniteProductionCapacity.Limit(1,2)):List.of(new FiniteProductionCapacity.Limit(1,2),new FiniteProductionCapacity.Limit(2,102));
         var releases=count==1?List.of(new SupplyPlanner.OutputRelease(1,1)):List.of(new SupplyPlanner.OutputRelease(1,1),new SupplyPlanner.OutputRelease(2,2));

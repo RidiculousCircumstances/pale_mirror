@@ -386,6 +386,13 @@ final class FrontierV3OwnedGroupTradePlanning {
             long labour=GoodsTransportValuation.workerTicks(geometry.bootstrap().ruleset().residentLife(),input.tick(),plan.durationTicks(),choice.crew().size());
             if(quantity==0) { rationQuote=Optional.empty();rationCostBasis="NO_PROVISIONS";return new DeliveryCost(FixedScalar.ZERO,labour); }
             var basis=choice.home().replacementBasis().map(value->value.forProduct(plan.foodKind()));
+            // Personal supplies belong to this selected crew and are outside
+            // the stored-material basis. Credit only its actual carried food.
+            int personal = plan.members().values().stream().mapToInt(ExpeditionProvisioning.PersonalSupply::existingFoodItems).sum();
+            if (personal > 0) basis = basis.map(value -> {
+                var stock = new TreeMap<>(value.stock()); stock.merge(plan.foodKind(), (long) personal, Math::addExact);
+                return new ProductionBatchValuation.Basis(value.processes(), stock, value.prices(), value.labour(), value.horizon(), value.costing());
+            });
             // This is dated price advice. Ordinary stock/model changes must not
             // starve its calculation. Resource authority remains with canPrepare
             // and the actual owner admissions. Do not extend a captured quote's
@@ -394,7 +401,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     || !choice.home().transport().owner().equals(rationOwner)
                     || input.tick()>=rationValidUntilTick) {
                 if(basis.isEmpty()) { rationPreparation=null;return publishedRationExpense(choice,plan); }
-                rationPreparation=new ProductionBatchValuation.Preparation(basis.orElseThrow(),plan.foodKind(),quantity);
+                rationPreparation=ProductionBatchValuation.Preparation.forSupply(basis.orElseThrow(),plan.foodKind(),quantity);
                 rationOwner=choice.home().transport().owner();
                 rationAsOfTick=input.tick();
                 rationValidUntilTick=Math.min(input.buyer().quoteExpires(),choice.seller().trade().quoteExpires());
@@ -406,7 +413,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             if(result.orElseThrow().isEmpty()) { rationPreparation=null;return publishedRationExpense(choice,plan); }
             var quote=result.orElseThrow().orElseThrow();
             rationQuote=Optional.of(new ProductionBatchValuation.DatedQuote(quote,rationAsOfTick,rationValidUntilTick));
-            rationCostBasis="FINITE_BATCH_EXPENDITURE";
+            rationCostBasis=quote.fromStock()==0 ? "FINITE_BATCH_EXPENDITURE"
+                    : quote.fromStock()==quote.quantity() ? "OWNED_PROVISIONS" : "OWNED_AND_FINITE_NEW_PROVISIONS";
             return new DeliveryCost(new FixedScalar(quote.expense()),labour);
         }
         private static final class EconomicYield extends RuntimeException {
@@ -1122,6 +1130,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var pricedFacts=new HashMap<String,Object>(valuation);
             pricedFacts.put("resourceExpenseRaw",expense.resourceExpense().raw());
             pricedFacts.put("rationQuantity",forecast.foodItems());pricedFacts.put("rationCostBasis",rationCostBasis);
+            rationQuote.ifPresent(quote -> pricedFacts.put("rationFromStock",quote.quote().fromStock()));
             pricedFacts.put("rationChangedInputs",rationChangedInputs);
             rationQuote.ifPresent(quote->{pricedFacts.put("rationAsOfTick",quote.asOfTick());pricedFacts.put("rationValidUntilTick",quote.validUntilTick());});
             valuation=Map.copyOf(pricedFacts);
