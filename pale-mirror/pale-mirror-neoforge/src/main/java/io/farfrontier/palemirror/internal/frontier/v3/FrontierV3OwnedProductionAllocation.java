@@ -110,7 +110,8 @@ final class FrontierV3OwnedProductionAllocation {
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
             ProductionPlanningContinuation continuation, CompletableFuture<Calculation> future,
             java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity> foodCapacity,
-            java.util.concurrent.atomic.AtomicReference<Calculation> prefix, java.util.concurrent.atomic.AtomicLong choiceGeneration) { }
+            java.util.concurrent.atomic.AtomicReference<Calculation> prefix, java.util.concurrent.atomic.AtomicLong choiceGeneration,
+            boolean currentSupplyStage) { }
     private static final class Home {
         final SubjectId id;
         final EnumMap<OwnedProductionDemand.Purpose, Preparation> preparations = new EnumMap<>(OwnedProductionDemand.Purpose.class);
@@ -130,6 +131,8 @@ final class FrontierV3OwnedProductionAllocation {
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
         Optional<TradeMarketPricing.Offer> acceptedTransport = Optional.empty();
+        Optional<FrontierV3OwnedManufacturing.Market.CurrentSupply> consideredSupply = Optional.empty();
+        boolean fullReviewPending;
         final Map<String, Long> rejectionReasons = new TreeMap<>();
         final Map<String, Long> startReasons = new TreeMap<>();
         final Map<String, Long> basisChanges = new TreeMap<>();
@@ -327,7 +330,9 @@ final class FrontierV3OwnedProductionAllocation {
         return preparation != null && preparation.future().isDone() ? home.preparations.remove(purpose) : null;
     }
     private static void incomplete(Home home, Preparation preparation, Calculation result) {
-        home.incomplete.put(preparation.purpose(), preparation.snapshot().basis());
+        // A bounded current-window search may be unresolved while the full
+        // future-production problem is feasible. Do not fence that successor.
+        if (!preparation.currentSupplyStage()) home.incomplete.put(preparation.purpose(), preparation.snapshot().basis());
         home.incompleteReasons.put(preparation.purpose(), result instanceof IncompleteCalculation incomplete
                 ? incomplete.reason() : "UNEXPECTED_PREPARATION_RESULT:" + result.getClass().getSimpleName());
         home.incompleteCounts.merge(preparation.purpose(), 1L, Math::addExact);
@@ -373,9 +378,24 @@ final class FrontierV3OwnedProductionAllocation {
         var snapshot = capture(level, home); if (snapshot == null) return;
         home.latestMarket.set(snapshot.market());
         long tick = level.getGameTime();
+        var currentSupply = snapshot.market().currentSupply(home.id);
+        if (currentSupply.isEmpty()) home.consideredSupply = Optional.empty();
+        if (home.delivery == null && currentSupply.isPresent() && !currentSupply.equals(home.consideredSupply)) {
+            var tail = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
+            // A current-supply search keeps its own immutable capture through
+            // yields. Coalesce later changes; only optional full-market work
+            // may be replaced. The admitted execution programme keeps running.
+            if (tail != null && !tail.currentSupplyStage() && !tail.future().isDone() && tail.prefix().get() == null) {
+                home.preparations.remove(OwnedProductionDemand.Purpose.DOMESTIC);
+                tail.future().cancel(false);
+            }
+            if (!home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC))
+                start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, "CURRENT_SUPPLY_CHANGED", true);
+        }
         if (home.delivery == null && !home.preparations.containsKey(OwnedProductionDemand.Purpose.DOMESTIC)
                 && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.DOMESTIC))) {
-            String reason = !snapshot.basis().same(home.choice == null ? home.acceptedBasis : home.choice.basis()) ? "BASIS_CHANGED"
+            String reason = home.fullReviewPending ? "OPTIONAL_REFINEMENT"
+                    : !snapshot.basis().same(home.choice == null ? home.acceptedBasis : home.choice.basis()) ? "BASIS_CHANGED"
                     : tick >= home.nextAudit ? "AUDIT_DUE"
                     : economy.currentProductionAssessment().isEmpty() ? "NO_ASSESSMENT" : null;
             if (reason != null) start(environment, home, snapshot, OwnedProductionDemand.Purpose.DOMESTIC, reason);
@@ -442,6 +462,9 @@ final class FrontierV3OwnedProductionAllocation {
         return new ExecutionCalculated(new Advice(result, snapshot.market().validUntil(result), snapshot.input().sourceUse(result)));
     }
     private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason) {
+        start(environment, home, snapshot, purpose, reason, false);
+    }
+    private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason, boolean currentSupplyStage) {
         long choiceGeneration = home.choiceGeneration;
         var foodCapacity = new java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity>();
         var prefix = new java.util.concurrent.atomic.AtomicReference<Calculation>();
@@ -458,13 +481,18 @@ final class FrontierV3OwnedProductionAllocation {
                     try {
                         if (purpose == OwnedProductionDemand.Purpose.PORTFOLIO)
                             return new ForecastCalculated(snapshot.market().forecast(snapshot.input()));
-                        var result = snapshot.market().calculate(snapshot.input(), purpose);
+                        var result = currentSupplyStage ? snapshot.market().calculateCurrentSupply(snapshot.input())
+                                : snapshot.market().calculate(snapshot.input(), purpose);
                         return qualify(home, snapshot, result);
                     } catch (ProductionPlanningIncomplete incomplete) {
                         return new IncompleteCalculation(Objects.toString(incomplete.getMessage(), incomplete.getClass().getSimpleName()));
                     }
                 })).ifPresent(future -> {
-                    home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration)));
+                    home.preparations.put(purpose, new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, new java.util.concurrent.atomic.AtomicLong(choiceGeneration), currentSupplyStage));
+                    if (purpose == OwnedProductionDemand.Purpose.DOMESTIC) {
+                        home.fullReviewPending = currentSupplyStage;
+                        if (currentSupplyStage) home.consideredSupply = snapshot.market().currentSupply(home.id);
+                    }
                     home.invocation++; home.outcome = "PREPARING";
                     home.startReasons.merge(purpose.name() + "/" + reason, 1L, Math::addExact);
                     if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && reason.equals("BASIS_CHANGED"))
@@ -541,7 +569,9 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
         var active = new TreeMap<String, Object>();
         home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
-                "capturedTick", preparation.snapshot().input().tick(), "ready", preparation.future().isDone(), "progress", preparation.continuation().progress())));
+                "capturedTick", preparation.snapshot().input().tick(), "ready", preparation.future().isDone(),
+                "decisionScope", preparation.currentSupplyStage() ? "CURRENT_SUPPLY" : preparation.purpose().name(),
+                "progress", preparation.continuation().progress())));
         facts.put("preparations", active); economy.productionPreparation = Collections.unmodifiableMap(facts);
     }
     private static void retainMarketAssessment(Home home, Preparation preparation) {

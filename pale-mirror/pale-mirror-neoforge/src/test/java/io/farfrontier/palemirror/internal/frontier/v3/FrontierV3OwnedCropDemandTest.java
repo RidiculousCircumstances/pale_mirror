@@ -40,6 +40,36 @@ class FrontierV3OwnedCropDemandTest {
                 "the early publication and completed forecast must describe the same independent supply");
         assertFalse(forecast.pendingAssessments().contains("PORTFOLIO_OUTLOOK"));
     }
+    @Test void currentSupplyCanNegotiateRealFoodBeforeOptionalFutureExportsAreReady() {
+        var input = bakery(0, 8, 0, 4); var peer = BOOT.settlements().get(1).id();
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var lane = new TradeMarketPricing.Offer(new SubjectId("trade:current-food"), HOME, peer, peer,
+                FoodCatalog.BREAD, 64, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(false);
+        Supplier<List<TradeMarketPricing.ProspectiveExport>> unavailable = () -> {
+            throw new AssertionError("current supply cannot depend on optional future production exports");
+        };
+        var futureLane = new TradeMarketPricing.Offer(new SubjectId("trade:optional-produced-coal"), peer, HOME, peer,
+                "minecraft:coal", 4, new FixedScalar(1), lane.delivery(), true, 100, 0, 100_000);
+        var future = new TradeMarketPricing.ProspectiveExport(futureLane, new FixedScalar(1000), 1000, 90_000, 100);
+        Map<FrontierV3OwnedManufacturing.Market.QuoteKey, Supplier<FrontierV3OwnedManufacturing.Market.QuoteCapacity>> checks = Map.of(
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(lane.reference(), false), () -> FrontierV3OwnedManufacturing.Market.QuoteCapacity.available(64),
+                new FrontierV3OwnedManufacturing.Market.QuoteKey(futureLane.reference(), true), () -> {
+                    throw new AssertionError("future source qualification is still pending independently");
+                });
+        var market = new FrontierV3OwnedManufacturing.Market(1000, 0, List.of(), List.of(() -> List.of(lane)),
+                List.of(unavailable), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(),
+                Optional.empty(), Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of(future), Optional.of(checks))));
+        var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> completed = Optional.empty();
+        for (int visit = 0; visit < 1024 && completed.isEmpty(); visit++) completed = continuation.advance(() -> market.calculateCurrentSupply(input));
+        var decision = completed.orElseThrow();
+        assertTrue(decision.sourcingSelections().stream().anyMatch(value -> value.offer().equals(lane.reference().value())
+                && value.quantity() > 0 && value.departure() == ProcurementSelection.Departure.DEFERRED));
+        assertTrue(decision.definition().orElseThrow().transport().isEmpty());
+        assertTrue(decision.chain().isEmpty(), "a conditional food wish cannot start imaginary production");
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
     @Test void aLateFoodDeliveryCanSupplyFutureMealsWithoutClaimingToMeetTheUrgentDeadline() {
         var input = input(0, 123);
         long arrival = input.window().ticks() * 2;
@@ -498,7 +528,7 @@ class FrontierV3OwnedCropDemandTest {
     }
     @Test void unusedCrewTimeDoesNotInventAProductionLossForReleasedStock() {
         var input = bakery(0, 8, 2, 4); var peer = BOOT.settlements().get(1).id();
-        for (long travelWork : List.of(0L, 1L)) {
+        for (boolean currentSupply : List.of(false, true)) for (long travelWork : List.of(0L, 1L)) {
             var lane = new TradeMarketPricing.Offer(new SubjectId("trade:released-coal"), peer, HOME, HOME, "minecraft:coal", 1,
                     new FixedScalar(1), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, travelWork),
                     false, 100, 0, 100_000).requiring(new TradeMarketPricing.Requirements(Optional.empty(), Map.of(PERSON.id(), 100L)));
@@ -508,13 +538,18 @@ class FrontierV3OwnedCropDemandTest {
             var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
                     policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(selection)), List.of(), Optional.empty(),
                     Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
-            var result = runMarket(input, market);
+            var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> completed = Optional.empty();
+            for (int visit = 0; visit < 1024 && completed.isEmpty(); visit++)
+                completed = continuation.advance(() -> currentSupply ? market.calculateCurrentSupply(input)
+                        : market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+            var result = completed.orElseThrow();
             assertEquals(0, market.cash(), "the seller needs the proceeds from finite released stock");
             assertTrue(result.definition().orElseThrow().transport().isPresent(), "nominal journey time is not proof of displaced production");
             var facts = market.publications().orElseThrow().assessments().get(OwnedProductionDemand.Purpose.DOMESTIC);
             var difference = (io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPortfolioValue.Difference) facts.get("valueDifference");
             assertTrue(difference.contribution() > 0);
-            assertTrue(result.coverage().orElseThrow().horizon() >= input.window().ticks() + 100, "compare through return and another replenishment window");
+            assertTrue(result.coverage().orElseThrow().horizon() >= input.window().ticks() + 100,
+                    "every dispatch compares through return and another replenishment window");
             assertEquals(8, input.stock().resources().totalQuantity(HOME, "minecraft:coal"), "advice never transfers the cargo");
         }
     }
