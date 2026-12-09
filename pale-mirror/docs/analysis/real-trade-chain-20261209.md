@@ -426,3 +426,44 @@ normal compatible deploy underway in build/trade-solver-domains-20261209.
 No new shipment/receipt/use or regional balance yet. Next native pass targets
 actual shared solver result; missing witness leads to replay of newly captured
 hard model, not another blind waiting run.
+
+### Native shared witness → exact READY purchase → false physical readiness (fd0552d39)
+
+578 native reached source6 capture2247355 SELECTED commonWitness=true,
+queryfd53170d-5a76-43d4-8e16-19933c3d89de, buyer4 candidate12:18bread,
+goods4m,freight24m,invoice96,000,012,6rations,37,100deliveryticks. Buyer4 accepted
+same exact quantity/invoice READY at2249090. This proves these native boundaries,
+not general solver speedup or shipment. First broad watcher78430 deliberately
+SIGINTstopped to pin this exact chain; finallysaved source6trace,stopreasonfile.
+Existing ActivityTrace explicitly enables Solve/Witness/Problem JFR events at
+trace/ActivityTrace.java65–67; no separate profiler was required.
+
+Sameprocess targeted buyer4 follow65902: candidate12 complete=true,
+PROVISIONING/PACK_ANIMAL_REQUIRED,routeComplete=true,futureNONE,retained=true,
+commercialWait=false,pendingRouteRequests0. Old READY quote stillrepeatedlypublished
+through2251802 despite consumer/supplier agreement. Sourceplan+stockplan7222stable.
+This is a separate technical refusal, not economic rejection or queuecapacity.
+Proof build/trade-solver-domains-20261209/{pinned-supplier-choice.json,pinned-early.events.jsonl,
+pinned-buyer4.events.jsonl,follow.json,watch-stop-reason.json,follow-stop-reason.json}.
+Follow deliberatelySIGINTstopped after156cuts,finallytrace saved; no newserverreset
+between observed choice and false readiness.
+
+Source: Priced.capacity recomputed provisioning onlyforDEFERRED. READY kept old
+supplies without checking current exactcrew transport fit/neededloads. Onterminal
+refreshSelected clearedadvice and refusedbefore replacement; completion markedtask
+complete without withdrawingoldprice. Acceptedfinalization skippedcomplete tasks,
+ordinaryretry competedbehind unrelateddiscovery. price(next) invalidcapacity also
+silentlyleftoldprice. Thus the market could select an already refused programme.
+
+fd0552d39 shares currentprofile/transport qualification forREADY+DEFERRED, using
+exactREADYcrew and per-person/shared quotedload ceilings. Real existing food/claims
+still checked,unlimitedfood here onlytestsphysicaltransportmode. Invalidprice
+replacement revokesoldref. Terminalnojob revokesoldREADY immediately; onlynewly
+qualifiedconditional/prospectiveadvice survives. Existing withdraw wakeseconomic
+consumers; no personalcapacityrule loosened/no newqueue/repricingCPonmainthread.
+ROreview no furtherconcretehole.14crewchecksPASS incl new samecrewfed→starving
+withdrawal/consumerwake;31OwnedCropDemandchecksPASS. Initial command used nonexistent
+CropSourceGraphTest alongside valid Crewfilter, so only14 ran; actual class was
+thenrun explicitly and31passed. No45claim fromthe firstcommand alone.
+CleanpackagePASS/sourcefd0552d39;normalcompatibledeliveryinprogress in
+build/trade-live-readiness-20261209. Actualdispatch/receipt/use stillunproved.

@@ -6,11 +6,11 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 User «приступай»: align trade admission with actual economic choice; follow one real need → choice → preparation → dispatch → receipt → use, then regional food/trade sustainability. Continue autonomously. No new goal or push; broader old goal stays paused. Main implements; sole authorized RO adviser /root/db_retention_review, GPT-6.1-Sol/high, reused. Protocol/Serena/server+release skills read. No SSH edits. Rules/maps in this governance repo; preserve implementation/pack/governance histories separately.
 
 ## Source and delivery
-Source clean HEAD578bd2442163422c6126df6bb24d56ba2178575b. Graphcurrent578, Java covered,7non-Java partial/0unusable. Pack trackedclean; preexisting .f0v-baseline untracked untouched. Governance cbe4f5c11 before current ledger rewrite; commit separately. No push.
+Source clean HEADfd0552d3954c27d42411e376721b3d7771316a5c. Graphcurrentfd, Java covered,7non-Java partial/0unusable. Pack trackedclean; preexisting .f0v-baseline untracked untouched. Governance cbe4f5c11 before current ledger rewrite; commit separately. No push.
 
-Installed578,deploy74537PASS: build/trade-solver-domains-20261209/deployment.json. Main/home/rd/far-frontier-server,far-frontier-v3-live.service,25565/admin8093/host8092. World natural-joint-food-seed140-20261208;DBpm_main_joint_food_20261208;PGcontainerpm-persistent-owner-combined-20261112/userprobe. Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed;process46b6577a-6af6-4549-b1e1-d851044fa3ea registered2241067,330residents/12towns/9060chunks. Java22/RustABI6/GenZGC12G MemoryHigh18G/Max20G. Normal paired warm restart,no migrations/reset/injections/player/HOT/acceleration.
+Installedfd,deploy31928PASS:build/trade-live-readiness-20261209/deployment.json. Main/home/rd/far-frontier-server,far-frontier-v3-live.service,25565/admin8093/host8092. World natural-joint-food-seed140-20261208;DBpm_main_joint_food_20261208;PGcontainerpm-persistent-owner-combined-20261112/userprobe. Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed;process60f37ba5-fc01-43c6-9af8-52110842939a registered2264245,330residents/12towns/9060chunks. Java22/RustABI6/GenZGC12G MemoryHigh18G/Max20G. Normal paired warmrestart,no reset/injection/player/HOT/acceleration.
 
-Previous2e watcher84648 completed780cuts/28choices,noGROUP,trace6saved. Current578 observer ACTIVE build/trade-solver-domains-20261209/watch.py/log/watch.json: all12townsnapshots~8s,supplier6trace10min32MiB, stopsfirstactiveGROUPor600s/finallystoptrace. ActualnewsessionIDinchat. No paralleltest/build/profiler/client/acceleration. Bind newhardquerytoProblemEvent protobufifUNKNOWN persists; source6commonquery6fbaa's exactoldmodelwasnotcaptured. Jobactivealone≠departure. No shipment/receipt/use proof.
+578 broadwatch78430 stopped deliberately afterexact source6→buyer4agreement;finallysource6tracesaved. Follow65902 deliberatelystoppedafter156cuts/pinnedfalseREADY;finallybuyer4tracesaved.Bothstopreasonjson inbuild/trade-solver-domains-20261209. Currentfd observerACTIVE build/trade-live-readiness-20261209/watch.py/log/watch.json,all12snapshots8s/trace4/10min32MiB,stopsfirstGROUPor600s/finallystoptrace. NewsessionIDinchat.No paralleltests/build/profiler/client/acceleration.No shipment/receipt/useproof.
 
 Town IDs:1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater8Ironmeadow9Southgate10Mossbrook11Westhaven12Sunreach.
 
@@ -31,7 +31,7 @@ Reusable native helper build/hunger-live-20261127/observe.py via runpy; set save
 Separate measured solver limitation: earlier query05a37817 had7093vars/13543constraints, UNKNOWN0.226/0.812/2.016s; later common-witness foreignREADY succeeded. Models/querycuts in build/trade-ready-lane-20261209/redwillow; no CP rewrite underway.
 
 ## Capacity / reports
-Free160GiB/RAM14GiB available/swap8GiBfull at15:57UTC; leave64GiB free/rawproof64cap. Project-local tmp build/trade-current-supply-20261209/tmp. Checkpoint root /home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208 (~8–10GiB); manual pre-* captures escape stop-* rotation, retain current paired points without unbounded accumulation. No unrelated StreamMiner cleanup. Never attach jcmd to systemd shell MainPID; validate actual owned Java/cwd via async_profile.py.java_process.
+Free184GiB/RAM24GiBavailable/swap7.8GiB at16:40UTC; leave64GiB free/rawproof64cap. Project-local tmp build/trade-current-supply-20261209/tmp. Checkpoint root /home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208 (~8–10GiB); manual pre-* captures escape stop-* rotation, retain current paired points without unbounded accumulation. No unrelated StreamMiner cleanup. Never attach jcmd to systemd shell MainPID; validate actual owned Java/cwd via async_profile.py.java_process.
 
 Older substantive report15:52UTC: price+wake verified, exactquantity+invoice completing; nearest actualshipment10–20min estimate inclrestart; fullgoalunestimated until receipt/use/regionbalance.15:59UTC2e installed, watchstarted. Continue updates ≤60s and substantive every10min with nearest estimate/actual uncertainty.
 
@@ -40,3 +40,9 @@ Latest578 correction: native source6 common query6fbaa28c-0ed7-4506-a588-947736d
 Latest substantive report16:16UTC: tradeconsent fixesdeployed; commonCPwitnessbarriermeasured;finiteboundfixverifying;nearestexactsolveroutcome10–15min,fullgoalunestimated.
 
 16:19UTC578deploymentverified,sameworldDB,newwatchstarted. Governancependingmap+ledgercommit.
+
+Native578 crossed common-witness/ownerapproval/buyerREADY: source6capture2247355 SELECTEDqueryfd53170d-5a76-43d4-8e16-19933c3d89de, buyer4candidate12 q18bread/cash96000012,source4m/unit+24mfreight,6rations,delivery37100. BuyeracceptedexactREADY2249090. Thenpinnedtrace2251157..2251802 showscomplete=true PROVISIONING/PACK_ANIMAL_REQUIRED,routeComplete,futureNONE,noPendingRoutes,oldpublishedREADYstillselected. Sourceplan+stock7222stable. Newfd READYcurrentcrew/profile/transport+perperson/sharedrationqualification; invalidprice replacementwithdrawsref;terminalphysicalnojobrevokesoldREADY whilevalidnewconditional/prospectiveadvice remains. Consumerwakeviaexistingwithdraw.14Crew+31OwnedCropDemandPASS;ROreview/packagePASS. InitialtypoCropSourceGraphTest meantfirstcommandonly14;actual31explicitlyrerunPASS. No rootclaimbeyondexactfalseREADY;whycrewfitoriginallychangednotfullyestablished. Newdeploymentpending, followactualvalidalternative→dispatch.
+
+Latest substantive report16:38UTC: actualagreementconfirmed,falseREADYrepairverified,deploying;nearestvaliddispatchafterfewmindeployment+boundedownerdecision,fullgoalstillreceipt/use/regionbalanceunproved.
+
+16:40UTCfd deploymentverified, newobserverstarted;graphcurrent,source+packtrackedclean.
