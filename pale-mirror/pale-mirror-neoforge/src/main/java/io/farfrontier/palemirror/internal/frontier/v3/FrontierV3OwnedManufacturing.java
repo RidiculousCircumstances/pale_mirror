@@ -419,16 +419,20 @@ final class FrontierV3OwnedManufacturing {
                     .limit(64).map(offer -> Map.of("quote", offer.reference().value(), "item", offer.item(), "seller", offer.seller().value(),
                             "expires", offer.expires(), "atTick", offer.atTick(), "gate", publication.refusals().get(new QuoteKey(offer.reference(), false)))).toList());
             assessment.put("stage", "DOMESTIC_BASELINE"); observe(assessment);
-            var baseline = input.calculateFixed(SourcingMarket.none(), foreignExports, fixedLoad, OptionalLong.of(receivables),
-                    Optional.empty(), purpose, fixedResources);
+            var baselineAdvice = domesticBaseline(input, foreignExports, fixedLoad, purpose, fixedResources);
+            var baseline = baselineAdvice.decision();
+            if (baselineAdvice.choice().isPresent()) assessment.put("baselineChoice", choiceFacts(baselineAdvice.choice().orElseThrow()));
             var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
             assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
-            var initial = sources.isEmpty() ? baseline : input.calculateFixed(market, foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
+            // Only sourcing hints cross this boundary. A separately maximized
+            // household witness is unused: the common objective chooses work.
+            var initial = sources.isEmpty() ? baseline : input.prepareComparisonFixed(market, foreignExports, fixedLoad,
+                    OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
             assessment.put("initialSelections", selectionFacts(initial.sourcingSelections()));
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
-            var serviceValues = HouseholdServiceValuation.read(input.rules(), baseline.definition().orElseThrow().processes(), baseline.coverage().orElseThrow());
+            var serviceValues = baselineAdvice.values();
             var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
             var readySources = foreignSources.stream().filter(source -> source.departure() == ProcurementSelection.Departure.READY).toList();
             OwnedProductionDemand.Result withoutOwnTrip = baseline;
@@ -655,6 +659,33 @@ final class FrontierV3OwnedManufacturing {
             return decision.coverage().orElseThrow().urgent().entrySet().stream().filter(value -> value.getValue() > 0)
                     .map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), deadline,
                             input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList();
+        }
+        private record DomesticBaseline(OwnedProductionDemand.Result decision, HouseholdServiceValuation values,
+                Optional<ProductionPortfolioChoice.Result> choice) { }
+        private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
+                long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
+            if (purpose != OwnedProductionDemand.Purpose.DOMESTIC || !exports.isEmpty()) {
+                var decision = input.calculateFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables),
+                        Optional.empty(), purpose, resources);
+                return new DomesticBaseline(decision, HouseholdServiceValuation.read(input.rules(),
+                        decision.definition().orElseThrow().processes(), decision.coverage().orElseThrow()), Optional.empty());
+            }
+            var frame = input.prepareComparisonFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables),
+                    Optional.empty(), purpose, resources);
+            // Scarcity is captured before solving, not recalculated from the
+            // optimizer's output. The same values govern the later trip pair.
+            var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
+            if (frame.coverage().orElseThrow().obligationsCovered()) {
+                var advice = frame.portfolio().orElseThrow();
+                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame));
+                // Reuse the existing bounded common-objective engine. Its two
+                // identical physical options select the best actual witness.
+                var choice = ProductionPortfolioChoice.choose(alternative, alternative, values.unitValues());
+                if (choice.commonWitness()) return new DomesticBaseline(advice.project(choice.alternatives().get(choice.selected()).allocation()), values, Optional.of(choice));
+            }
+            var feasible = input.calculateFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables),
+                    Optional.empty(), purpose, resources).withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE");
+            return new DomesticBaseline(feasible, values, Optional.empty());
         }
         private record ForeignContext(Input input, List<TradeMarketPricing.Offer> lanes, List<SourcingMarket.Offer> offers,
                 List<SourcingMarket.Selection> hints, HouseholdServiceValuation values) { }
