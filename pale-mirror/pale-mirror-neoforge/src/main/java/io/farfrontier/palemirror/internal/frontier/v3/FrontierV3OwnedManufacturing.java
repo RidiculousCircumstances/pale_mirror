@@ -421,7 +421,11 @@ final class FrontierV3OwnedManufacturing {
                 // Stock-backed seller deliveries also remove their finite cargo
                 // from the same domestic stock, before household roots are solved.
                 var peerSale = selected.getOrDefault(lane.buyer(), List.of()).stream()
-                        .filter(value -> value.offer().equals(lane.reference().value()) && !lane.buyer().equals(input.home())).findFirst();
+                        .filter(value -> value.offer().equals(lane.reference().value()) && !lane.buyer().equals(input.home())
+                                && value.item().equals(lane.item()) && all.stream().anyMatch(stockOffer ->
+                                    stockOffer.reference().equals(lane.reference()) && stockOffer.item().equals(value.item())
+                                            && stockOffer.seller().equals(input.home()) && stockOffer.buyer().equals(lane.buyer())
+                                            && value.quantity() <= stockOffer.quantity())).findFirst();
                 if (peerSale.isPresent()) {
                     resources = resources.cargo(lane.item(), peerSale.orElseThrow().quantity(), 0);
                 }
@@ -528,8 +532,11 @@ final class FrontierV3OwnedManufacturing {
             for (var sale : decision.exportOrders()) value = Math.addExact(value,
                     Math.subtractExact(sale.order().lane().invoice(sale.quantity()),
                             Math.multiplyExact(sale.quantity(), replacement(decision, input, sale.order().lane().item()))));
-            if (stockSale.isPresent()) value = Math.addExact(value, Math.subtractExact(operation.invoice(Math.toIntExact(stockSale.orElseThrow().quantity())),
-                    Math.multiplyExact(stockSale.orElseThrow().quantity(), replacement(decision, input, operation.item()))));
+            // This finite lot was released by the stock owner and is already
+            // removed from the joint household/material budget. Do not impose
+            // hypothetical replacement production on that same release. New
+            // export production above retains its ordinary profitability cost.
+            if (stockSale.isPresent()) value = Math.addExact(value, operation.invoice(Math.toIntExact(stockSale.orElseThrow().quantity())));
             if (operation != null) value = Math.subtractExact(value,
                     Math.addExact(operation.delivery().resourceExpense().raw(), Math.multiplyExact(operation.delivery().workerTicks(), labour)));
             return value;
