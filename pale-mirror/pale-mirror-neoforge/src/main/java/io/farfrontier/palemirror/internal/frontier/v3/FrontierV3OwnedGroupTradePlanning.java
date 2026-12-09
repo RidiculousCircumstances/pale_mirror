@@ -224,7 +224,8 @@ final class FrontierV3OwnedGroupTradePlanning {
             var replacement = new Candidate(seller, ask, bid, home, actualCrew,
                     asset.map(home.transport().assets()::get), prospective);
             if (!profile.equals(groupProfile(replacement))) return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_PROFILE_CHANGED");
-            var facts = crewFacts(input, replacement, 0);
+            var currentFacts = crewFacts(input, replacement, 0);
+            var facts = deferred ? futureDepartureFacts(currentFacts) : currentFacts;
             var provision = forecast(input, replacement, facts, outbound, returning, Integer.MAX_VALUE);
             if (!provision.feasible() || provision.transport() == ExpeditionProvisioning.Transport.PACK_ANIMAL && asset.isEmpty())
                 return FrontierV3OwnedManufacturing.Market.QuoteCapacity.refused("CREW_TRANSPORT_CAPACITY_CHANGED");
@@ -374,14 +375,11 @@ final class FrontierV3OwnedGroupTradePlanning {
         }
         return new ProvisioningFacts(free, List.copyOf(roster), foodAvailable, false);
     }
-    /** Departure time and crew are not owned while food is being prepared.
-     * Do not credit today's satiety or unreserved pocket food to that future
-     * load. Replacements outside this captured pool still need qualification. */
-    private static ProvisioningFacts futureDepartureFacts(Input input, Candidate choice, ProvisioningFacts actual) {
-        int metabolism = choice.home().people().stream().mapToInt(person -> person.authority().profile().orElseThrow()
-                .characteristics().effectiveMetabolismPermille(input.tick())).max().orElseThrow();
+    /** Approval has not acquired this crew's transient nutrition or pocket
+     * food. A different, more demanding crew still needs fresh qualification. */
+    private static ProvisioningFacts futureDepartureFacts(ProvisioningFacts actual) {
         var roster = actual.roster().stream().map(member -> new ExpeditionProvisioning.Member(member.actorId(), 0,
-                Math.max(metabolism, member.metabolismPermille()), member.occupiedStackSlots(), member.cargoStackSlots(), 0, 0)).toList();
+                member.metabolismPermille(), member.occupiedStackSlots(), member.cargoStackSlots(), 0, 0)).toList();
         return new ProvisioningFacts(actual.free(), roster, actual.foodAvailable(), true);
     }
     private static int sharedFood(Candidate choice, String food) {
@@ -1004,7 +1002,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                     .min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
             int available = provisionSources(choice.home(), choice.home().stock().resources(), food.itemKind()).stream()
                     .mapToInt(ResourceStorageSelection.Source::quantity).reduce(0, Math::addExact);
-            return crewFacts(input, choice, available);
+            return departureFacts(choice, available);
+        }
+        private ProvisioningFacts departureFacts(Candidate choice, int available) {
+            // The quote has not acquired these people or their pocket food.
+            // They keep living while independent owners approve the programme.
+            // Reserve a load that remains sufficient through that wait.
+            return futureDepartureFacts(crewFacts(input, choice, available));
         }
         private Optional<ResourceConsumptionCommitment> consumption(Home home) {
             return ResourceConsumptionPlanning.accepted(home.stock(), missionId)
@@ -1091,7 +1095,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     "foodToLoad", plan.foodToLoad(), "members", facts.roster(), "durationTicks", plan.durationTicks(),
                     "transport", plan.transport(), "refusal", plan.refusal());
             var bounded = new HashMap<String, Object>(provisionObservation);
-            bounded.put("basis", facts.preparing() ? "DEFERRED_DEPARTURE_ENVELOPE" : "CURRENT_DEPARTURE_FACTS");
+            bounded.put("basis", facts.preparing() ? "UNOWNED_DEPARTURE_ENVELOPE" : "CURRENT_DEPARTURE_FACTS");
             provisionObservation = Map.copyOf(bounded);
         }
         /** Price discovery can use a known road and stock while the crew food
@@ -1120,7 +1124,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             var initialLoading = loading;
             int readyFood = provisionSources(choice.home(), choice.home().stock().resources(), preliminary.foodKind()).stream()
                     .filter(source -> initialLoading.contains(source.endpoint().custody())).mapToInt(ResourceStorageSelection.Source::quantity).sum();
-            facts = crewFacts(input, choice, readyFood);
+            facts = departureFacts(choice, readyFood);
             var ledger = choice.home().stock().resources();
             gate = "PROVISIONING";
             var planned = forecast(input, choice, facts, outbound, returning, facts.foodAvailable());
@@ -1134,7 +1138,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 return refuse(PACK_ANIMAL_REQUIRED);
             boolean provisioned = planned.feasible();
             if (!provisioned && planned.refusal() == ExpeditionProvisioning.Refusal.FOOD_STOCK) {
-                facts = futureDepartureFacts(input, choice, facts);
+                facts = futureDepartureFacts(facts);
                 planned = forecast(input, choice, facts, outbound, returning, facts.foodAvailable());
                 if (planned.foodToLoad() > 0) {
                     loading = loadingStocks(choice, endpoint, choice.asset().isPresent() && planned.sharedFoodItems() > 0, planned.foodToLoad());

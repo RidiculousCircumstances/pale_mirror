@@ -190,6 +190,39 @@ class FrontierV3DeferredTradeCrewTest {
         group.clear();
         assertNull(field(tasks.get(5), "pendingRouteAdmission"), "retirement releases the captured request without acquiring it");
     }
+    @Test void unownedProvisionPlanningDoesNotSpendSatietyThatCanDisappearDuringApproval() throws Exception {
+        var f = new Fixture(); var base = f.priceInput(100, 0); var h = base.homes().getFirst();
+        var foodLot = new SubjectId("test:ready-journey-food");
+        var ledger = h.stock().resources().issue(new ResourceLot(foodLot, f.town.id(), FoodCatalog.BREAD, 128, "actual ready food", List.of()),
+                new CustodyAccount(new SubjectId("test:journey-food-store"), new ResourceCustody.Container(f.receiver), Map.of(foodLot, 128), Map.of()));
+        var stock = new ResourceStockGenesis(f.town.id(), ledger, f.homeSeed.sources(), f.homeSeed.mobile(), f.homeSeed.personal()).initial(f.boot.worldId());
+        var fedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), stock, h.sources(), List.of(f.original), h.assets(),
+                h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), h.acceptedOperation(), h.replacementBasis());
+        var fed = new FrontierV3OwnedGroupTradePlanning.Input(base.geometry(), base.buyer(), base.destination(), base.stores(), base.finance(),
+                base.manufacturing(), base.sellers(), 0, List.of(fedHome), 0, List.of());
+        var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
+                Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
+        var hungryHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), stock, h.sources(), List.of(starving), h.assets(),
+                h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), h.acceptedOperation(), h.replacementBasis());
+        var hungry = new FrontierV3OwnedGroupTradePlanning.Input(fed.geometry(), fed.buyer(), fed.destination(), fed.stores(), fed.finance(),
+                fed.manufacturing(), fed.sellers(), 0, List.of(hungryHome), 0, List.of());
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(fed);
+        var task = ((List<?>) field(group, "tasks")).getFirst();
+        var choices = task.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
+        var first = ((List<?>) choices.invoke(null, fed)).getFirst();
+        var facts = task.getClass().getDeclaredMethod("provisioning", first.getClass()); facts.setAccessible(true);
+        var before = facts.invoke(task, first); set(task, "input", hungry);
+        var after = facts.invoke(task, ((List<?>) choices.invoke(null, hungry)).getFirst());
+        @SuppressWarnings("unchecked") var firstCrew = (List<ExpeditionProvisioning.Member>) field(before, "roster");
+        @SuppressWarnings("unchecked") var nextCrew = (List<ExpeditionProvisioning.Member>) field(after, "roster");
+        var life = f.boot.ruleset().residentLife(); var food = life.foods().require(FoodCatalog.BREAD); var policy = f.boot.ruleset().expedition();
+        var planned = ExpeditionProvisioning.plan(firstCrew, 1500, 1500, 0, 128, false, food, life, policy);
+        var resumed = ExpeditionProvisioning.plan(nextCrew, 1500, 1500, 0, 128, false, food, life, policy);
+        assertEquals(resumed.foodToLoad(), planned.foodToLoad(), "approval wait cannot change a dated shipment's food/transport budget merely by draining unowned satiety");
+        assertEquals(resumed.transport(), planned.transport());
+        assertTrue(f.original.nutrition().orElseThrow().satietyUnits() > starving.nutrition().orElseThrow().satietyUnits(),
+                "the forecast must not alter actual nutrition to make the comparison pass");
+    }
     @Test void readyAdviceIsWithdrawnWhenTheSameCrewNeedsMoreProvisions() throws Exception {
         var f = new Fixture(); var fed = f.input(List.of(f.original), f.homeStock);
         var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
@@ -300,7 +333,7 @@ class FrontierV3DeferredTradeCrewTest {
             assertEquals(foodShortage ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
             assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
             if (scenario == 4) {
-                assertEquals("DEFERRED_DEPARTURE_ENVELOPE", ((Map<?, ?>) field(task, "provisionObservation")).get("basis"));
+                assertEquals("UNOWNED_DEPARTURE_ENVELOPE", ((Map<?, ?>) field(task, "provisionObservation")).get("basis"));
                 var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.replacement.authority(), f.replacement.body(),
                         Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
                 var laterHome = new FrontierV3OwnedGroupTradePlanning.Home(initial.homes().getFirst().transport(), economy, stock, f.stores,
