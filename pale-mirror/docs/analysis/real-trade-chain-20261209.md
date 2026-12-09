@@ -521,8 +521,9 @@ LP0 failedboth. Separate physical copies solved both69b frames2s each but only
 1a baseline; no broad solver parameter or architecture rewrite follows.
 
 A controlled1a replay uses the same known solution to populate equal root/count
-hints in both variants:33hints UNKNOWN2s vs229hints including batch/active/dates/
-fuels FEASIBLE2s. This justifies transferring existing per-frame releases as
+hints in both variants:33hints UNKNOWN2s vs229hints including batch/active/dates
+FEASIBLE2s. That replay used the wrong fuel-name prefix, so it did not test
+fuel hints; production hintSchedule uses the correct actual fuel variables. This justifies transferring existing per-frame releases as
 hints, not a performance claim for live admission. WIP uses only that frame's
 incumbent.next.releases, process order, added batches, relative dates, actual
 fuels and zero inactive tails. Existing cumulative count hint kept once. No
@@ -575,3 +576,38 @@ correlate planSequence with resourcePlanSequence and actual claims before
 claiming stock release. Startup loses derived Choice, so disappearance after a
 restart alone does NOT prove this withdrawal branch: seek a fresh recurrence.
 Still no new dispatch/receipt/use or regional balance confirmation.
+
+
+## First feasible economic witness prematurely became the final programme
+
+Exact frozen native household query4e61199e-0633-4f24-8aaa-c13ecaa77794,
+Hearthvale6 capture2368375 horizon96000,1515vars2337constraints. Native economic
+pass .2027s FEASIBLE objective2568074324/bound6792135276 immediately switched
+to date minimization. Final baseline44bread/score1285979176 had no production.
+The UNMODIFIED exact same PB solves OPTIMAL in2.866s objective4627437024,
+score2313718512. Independent forced>=78bread solve (only technical score floors
+removed) reaches128bread,forestry9batches,woodshop9,baking52 and SAME optimal
+score. Thus profitable physically feasible production was missed; neither
+food-value policy nor a mandatory expensive mine is established as this cause.
+
+7ccf82778 keeps improving FEASIBLE economic objectives within existing .2/.8/2s
+per-phase allowances, with full witness hints/non-regression floors across yields.
+UNKNOWN retains prior witness; optional date refinement resets scale. Applies
+to household and pair PortfolioCalculation, not unproved ordinary Calculation
+risk. Cost can reach3s per monetary phase per event expansion, not whole query.
+RO found no substantive correctness defect; requested first-score assertion added.
+Seven portfolio tests PASS, including real interrupted weak native witness and
+strict final economic improvement/32bread; prior semantic patch33CropDemand PASS.
+Packaging/deployment pending. Accidentally broad NeoForge build interrupted after
+fixture failures (harvest missing jobs etc); not a full-suite pass. Focused jar/
+verifyPackagedJar chosen for diagnostic delivery. Proof:
+build/food-frozen-value-20261209/{matched.json,frozen-events.json,*.pb,source6-*.log},
+build/economy-value-refinement-20261209/{regression.log,focused.log}.
+
+Earlier c9c3e77b8 publishes independent backed local prefix before optional trade,
+33CropDemand PASS. Native source6 prefix3/owner+stockplan7412 agreed while market
+search unfinished but requests empty, so no production proof. 98905f89d repairs
+production_model dereference of empty pending view and exposes full accepted
+transport terms/chosen processes. 8e5c40fa8 captures bounded pre-floor household
+models only under enabled JFR. All delivered/8e installed; capture stopped normally.
+No new GROUP dispatch/receipt/use or regional food sustainability established.
