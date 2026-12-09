@@ -19,6 +19,31 @@ class ProductionPortfolioChoiceTest {
         return new ProductionPortfolioChoice.Alternative(prefix.portfolioProblem(NEED, List.of(), incumbent, incumbent.next()),
                 Map.of(), Map.of("bread", 32L), cash);
     }
+    @Test void aTruncatedFirstWitnessCannotEndEconomicSearchBeforeProfitableProductionIsConsidered() {
+        var local = kitchen(false);
+        var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));
+        var first = new java.util.concurrent.atomic.AtomicReference<com.google.ortools.sat.CpSolver>();
+        var query = new ProductionPortfolioChoice.Query(List.of(alternative(local, weak, 0)), Map.of("bread", 10L));
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(query, phase -> {
+            var solver = new com.google.ortools.sat.CpSolver();
+            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(.2).setRandomSeed(1).setCpModelProbingLevel(0);
+            if (phase.startsWith("joint-value") && first.compareAndSet(null, solver)) {
+                // Interrupt on the real weak hinted solution, without a timing
+                // race or fabrication of a solver response/physical witness.
+                solver.getParameters().setCpModelPresolve(false).setLinearizationLevel(0)
+                        .setSearchBranching(com.google.ortools.sat.SatParameters.SearchBranching.HINT_SEARCH)
+                        .setStopAfterFirstSolution(true);
+            }
+            return solver;
+        });
+        for (int visit = 0; visit < 32 && !calculation.complete(); visit++) calculation.advance();
+        assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
+        var result = calculation.result();
+        assertTrue(first.get().objectiveValue() < 2.0 * result.alternatives().getFirst().score(),
+                "the interrupted first witness must actually be economically worse than the refined programme");
+        assertEquals(32, result.alternatives().getFirst().allocation().quantities().get("bread"),
+                "date refinement must not lock the household to the first one-loaf witness");
+    }
     @Test void aSingleProgrammeCanImproveThenRemainAnIncumbentOfTheRealTradeComparison() {
         var local = kitchen(false);
         var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));

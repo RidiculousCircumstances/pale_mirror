@@ -774,6 +774,7 @@ final class CpSatProductionPlanning {
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
                 List<Root> roots, LinearExpr service, LinearExpr score, IntVar zero) { }
         private final ProductionPortfolioChoice.Query query;
+        private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
         private final CpModel model = new CpModel();
         private final List<Frame> frames = new ArrayList<>();
@@ -789,10 +790,15 @@ final class CpSatProductionPlanning {
         private double scale = 1, upper = Double.POSITIVE_INFINITY;
         private boolean optimal;
         PortfolioCalculation(ProductionPortfolioChoice.Query query) {
-            this(query, false, 1, Double.POSITIVE_INFINITY);
+            this(query, ignored -> solver());
         }
-        private PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean relaxed, int eventSlots, double upper) {
-            Native.load(); this.query = query; this.relaxed = relaxed; this.eventSlots = eventSlots; this.upper = upper;
+        PortfolioCalculation(ProductionPortfolioChoice.Query query, java.util.function.Function<String, CpSolver> solvers) {
+            this(query, false, 1, Double.POSITIVE_INFINITY, solvers);
+        }
+        private PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean relaxed, int eventSlots, double upper,
+                java.util.function.Function<String, CpSolver> solvers) {
+            Native.load(); this.query = query; this.solvers = Objects.requireNonNull(solvers);
+            this.relaxed = relaxed; this.eventSlots = eventSlots; this.upper = upper;
             if (relaxed || Double.isFinite(upper)) phase = 0;
             for (var alternative : query.alternatives()) frames.add(build(alternative));
             choice = model.newIntVar(0, frames.size() - 1, "portfolio-selected");
@@ -898,15 +904,18 @@ final class CpSatProductionPlanning {
             if (complete()) return true;
             if (expanded != null) return expanded.advance();
             if (phase == -1) {
-                var bound = new PortfolioCalculation(query, true, 1, upper); bound.model.maximize(bound.objective);
-                var solver = solver(); var status = run(solver, bound.model, "portfolio-material-bound", id);
+                var bound = new PortfolioCalculation(query, true, 1, upper, solvers); bound.model.maximize(bound.objective);
+                var solver = solvers.apply("portfolio-material-bound"); var status = run(solver, bound.model, "portfolio-material-bound", id);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio bound: " + bound.model.validate());
                 if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) upper = Math.ceil(solver.bestObjectiveBound());
                 constrainUpperBound();
                 phase = 0; return false;
             }
-            if (phase == 0) model.maximize(objective);
-            else if (phase == 1) { var both = LinearExpr.newBuilder(); frames.forEach(frame -> both.add(frame.score())); model.maximize(both); }
+            LinearExpr economicObjective = objective;
+            if (phase == 1) {
+                var both = LinearExpr.newBuilder(); frames.forEach(frame -> both.add(frame.score())); economicObjective = both.build();
+            }
+            if (phase <= 1) model.maximize(economicObjective);
             else {
                 var dates = LinearExpr.newBuilder();
                 frames.forEach(frame -> { frame.roots().forEach(root -> dates.add(root.ready())); frame.draft().works.forEach(work -> dates.add(work.end())); });
@@ -916,22 +925,34 @@ final class CpSatProductionPlanning {
             // solved incumbent's non-regression constraints. A frozen replay
             // can then distinguish costly food from physically impossible food.
             if (frames.size() == 1 && phase == 0) captureProblem(model, "household-value/events:" + eventSlots, id);
-            var solver = solver(); solver.getParameters().setMaxTimeInSeconds(0.2 * scale);
+            var solver = solvers.apply(nextPhase()); solver.getParameters().setMaxTimeInSeconds(0.2 * scale);
             var status = run(solver, model, nextPhase(), id);
             if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio: " + model.validate());
             if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
                 witness = solver;
+                if (phase <= 1) {
+                    // FEASIBLE may still omit profitable, physically backed
+                    // production. Refine value within the existing bounded
+                    // allowance before switching to the optional date tie-break.
+                    // Retain the full witness across cooperative yields.
+                    model.addGreaterOrEqual(economicObjective, solver.value(economicObjective));
+                    frames.getFirst().draft().hint(solver);
+                    if (status == CpSolverStatus.FEASIBLE && scale < 10 && solver.bestObjectiveBound() > solver.objectiveValue()) {
+                        scale = Math.min(10, scale * 4); return false;
+                    }
+                }
                 if (phase == 0) {
                     optimal = status == CpSolverStatus.OPTIMAL && (frames.stream().allMatch(frame -> frame.draft().completeExpansion)
                             || solver.value(objective) >= upper);
                     if (frames.stream().allMatch(frame -> frame.draft().completeExpansion)) upper = solver.bestObjectiveBound();
-                    model.addGreaterOrEqual(objective, solver.value(objective));
-                    frames.getFirst().draft().hint(solver); phase = frames.size() == 1 ? 2 : 1; scale = 1; return false;
+                    phase = frames.size() == 1 ? 2 : 1; scale = 1; return false;
                 }
-            } else if (phase == 0 && status == CpSolverStatus.UNKNOWN && scale < 10) { scale = Math.min(10, scale * 4); return false; }
+            } else if ((phase == 0 || phase == 1 && witness != null) && status == CpSolverStatus.UNKNOWN && scale < 10) {
+                scale = Math.min(10, scale * 4); return false;
+            }
             if (phase == 1 && witness != null) {
                 for (var frame : frames) model.addGreaterOrEqual(frame.score(), witness.value(frame.score()));
-                frames.getFirst().draft().hint(witness); phase++; return false;
+                frames.getFirst().draft().hint(witness); phase++; scale = 1; return false;
             }
             if (witness == null) {
                 // No timeout turns an unexamined trip into a decision. Ordinary
@@ -968,7 +989,7 @@ final class CpSatProductionPlanning {
                                 old.serviceCredits(), old.serviceLimits(), old.cash()));
                     }
                     try {
-                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper);
+                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);
                         retainedWitness = proven;
                         frames.clear(); witness = null; return false;
                     } catch (ProductionPlanningIncomplete capacity) { /* Retain the useful bounded result as unknown. */ }
