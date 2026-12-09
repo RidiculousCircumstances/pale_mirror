@@ -131,6 +131,13 @@ class FrontierV3DeferredTradeCrewTest {
         var choices = seed.getClass().getDeclaredMethod("choices", FrontierV3OwnedGroupTradePlanning.Input.class); choices.setAccessible(true);
         var options = (List<?>) choices.invoke(null, before);
         assertEquals(-1, select.invoke(group, before, options), "an unchanged agreement wait must stay asleep");
+        var h = before.homes().getFirst();
+        var approvedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
+                h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(quote.offer()), h.replacementBasis());
+        var supplierApproved = new FrontierV3OwnedGroupTradePlanning.Input(before.geometry(), before.buyer(), before.destination(), before.stores(),
+                before.finance(), before.manufacturing(), before.sellers(), 0, List.of(approvedHome), 0, List.of());
+        assertEquals(5, select.invoke(group, supplierApproved, choices.invoke(null, supplierApproved)),
+                "organizer approval must wake the retained quotation even before the buyer promotes its deferred intent to ready");
         var selected = new SourcingMarket.Selection(quote.offer().reference().value(), quote.offer().item(), 20,
                 quote.offer().invoice(20), quote.offer().deliveryTicks(), ProcurementSelection.Departure.READY, Optional.of(f.town.id()));
         var current = new FrontierV3OwnedGroupTradePlanning.Input(before.geometry(), before.buyer(), before.destination(), before.stores(),

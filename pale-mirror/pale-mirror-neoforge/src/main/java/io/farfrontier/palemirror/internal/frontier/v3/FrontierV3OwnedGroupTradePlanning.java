@@ -91,16 +91,20 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     private record CommercialWait(GoodsParticipantPolicy.Intent ask, GoodsParticipantPolicy.Intent bid,
             long cash, FixedScalar rationReplacement, Optional<ProductionBatchValuation.DatedQuote> rationQuote,
-            SettlementEconomyState.Purchase purchase, String offer, Optional<SourcingMarket.Selection> selected) {
+            SettlementEconomyState.Purchase purchase, String offer, Optional<SourcingMarket.Selection> selected,
+            Optional<TradeMarketPricing.Offer> organizerApproval) {
         static CommercialWait captured(Priced quote, Input input) {
             return new CommercialWait(quote.ask(), quote.bid(), availableCash(input), quote.rationReplacement(), quote.rationQuote(), input.manufacturing().economy().purchase(quote.offer().item()),
-                    quote.offer().reference().value(), selection(input.selections(), quote.offer().reference().value()));
+                    quote.offer().reference().value(), selection(input.selections(), quote.offer().reference().value()),
+                    input.homes().stream().filter(home -> home.transport().owner().subject().equals(quote.offer().organizer()))
+                        .flatMap(home -> home.acceptedOperation().stream()).filter(approved -> approved.reference().equals(quote.offer().reference())).findFirst());
         }
         boolean stillWaiting(Candidate option, Input input) {
             return ask.equals(option.ask()) && bid.equals(option.bid()) && cash == availableCash(input)
                     && rationQuote.map(value->value.current(input.tick())).orElseGet(()->rationReplacement.equals(option.home().rationReplacement()))
                     && purchase.equals(input.manufacturing().economy().purchase(bid.itemKind()))
-                    && selected.equals(selection(input.selections(), offer));
+                    && selected.equals(selection(input.selections(), offer))
+                    && organizerApproval.equals(option.home().acceptedOperation().filter(approved -> approved.reference().value().equals(offer)));
         }
     }
     private static Optional<SourcingMarket.Selection> selection(List<SourcingMarket.Selection> accepted, String offer) {
