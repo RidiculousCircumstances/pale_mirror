@@ -350,8 +350,13 @@ class FrontierV3OwnedCropDemandTest {
         var input = bakery(64, 0, 2, 4);
         var near = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000, "near-fuel");
         var far = ownTrip(input, "minecraft:wheat", 2, 100, input.window().ticks() * 4, input.window().ticks() * 8, "far-unusable-grain");
+        var seller = BOOT.settlements().get(1).id();
+        var foreign = new TradeMarketPricing.Offer(new SubjectId("trade:far-foreign-sword"), HOME, seller, seller,
+                "minecraft:iron_sword", 1, new FixedScalar(100_000_000),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                input.window().ticks() * 12, 0, 100_000);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var offers = List.of(far, near);
+        var offers = List.of(far, foreign, near);
         var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
                 policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
                 Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, List.of())));

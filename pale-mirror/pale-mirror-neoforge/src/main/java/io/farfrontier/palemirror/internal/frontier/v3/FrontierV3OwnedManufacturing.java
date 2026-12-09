@@ -599,9 +599,20 @@ final class FrontierV3OwnedManufacturing {
          * continuation; no new scheduler or speculative spending authority. */
         private OwnedProductionDemand.Result calculateAlternatives(Input captured, OwnedProductionDemand.Purpose purpose,
                 Publications publication, Collection<TradeMarketPricing.Offer> lanes) {
+            var near = calculateAlternatives(captured, purpose, publication, lanes, false);
+            if (near.definition().flatMap(OwnedProductionDemand.Definition::transport).isPresent()) return near;
+            boolean laterForeign = publication.purchases().stream().filter(lane -> lane.buyer().equals(captured.home())
+                    && !lane.organizer().equals(captured.home())).anyMatch(lane -> lane.preparationTicks(captured.tick()) > 0
+                        || lane.deliveryTicks() > 0);
+            // A short-window refusal is not a global refusal. Retain the full
+            // later mixed-import trial when no nearer operation was accepted.
+            return laterForeign ? calculateAlternatives(captured, purpose, publication, lanes, true) : near;
+        }
+        private OwnedProductionDemand.Result calculateAlternatives(Input captured, OwnedProductionDemand.Purpose purpose,
+                Publications publication, Collection<TradeMarketPricing.Offer> lanes, boolean extendForeign) {
             var foreign = publication.purchases().stream().filter(lane -> !lane.organizer().equals(captured.home())).toList();
             var foreignExports = publication.exports().stream().filter(quote -> !quote.lane().organizer().equals(captured.home())).toList();
-            var domestic = restricted(foreign, foreignExports).calculateSingle(captured, purpose, true);
+            var domestic = restricted(foreign, foreignExports).calculateSingle(captured, purpose, extendForeign);
             boolean unresolved = false;
             for (var lane : lanes.stream().sorted(Comparator.<TradeMarketPricing.Offer>comparingLong(value -> pairHorizon(captured, value))
                     .thenComparing(value -> value.reference().value())).toList()) {
@@ -609,7 +620,7 @@ final class FrontierV3OwnedManufacturing {
                 publication.purchases().stream().filter(value -> value.reference().equals(lane.reference())).forEach(purchases::add);
                 var exports = new ArrayList<>(foreignExports);
                 publication.exports().stream().filter(quote -> quote.lane().reference().equals(lane.reference())).forEach(exports::add);
-                long horizon = Math.max(captured.resultHorizon(domestic), pairHorizon(captured, lane));
+                long horizon = extendForeign ? Math.max(captured.resultHorizon(domestic), pairHorizon(captured, lane)) : pairHorizon(captured, lane);
                 var input = captured.withWindow(new SupplyPlanningWindow(horizon));
                 // Standalone export-capacity discovery belongs to the one
                 // background outlook, not every physical trade alternative.
