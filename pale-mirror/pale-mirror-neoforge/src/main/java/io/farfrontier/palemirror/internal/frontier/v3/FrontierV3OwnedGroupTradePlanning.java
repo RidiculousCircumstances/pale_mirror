@@ -511,23 +511,49 @@ final class FrontierV3OwnedGroupTradePlanning {
                 var id = seller.trade().owner().subject();
                 distances.put(id, buyer.manhattanDistance(FrontierWorldStateSupport.settlement(bootstrap, id).anchor()));
             }
+            var readyFood = new HashMap<CanonicalOwnerId, Integer>();
+            var missingFood = new HashMap<OptionKey, Integer>();
+            for (var choice : options) missingFood.put(OptionKey.of(choice), provisionShortfall(input, choice, readyFood));
             var ordered = options.stream().sorted(Comparator.comparing(Candidate::prospective)
                     .thenComparing(choice -> priorities.get(choice.bid().itemKind()))
+                    .thenComparing(choice -> missingFood.get(OptionKey.of(choice)) > 0)
                     .thenComparingLong(choice -> distances.get(choice.seller().trade().owner().subject()))).toList();
-            record OfferFamily(SubjectId seller, String item) { }
+            record OfferFamily(SubjectId seller, String item, CanonicalOwnerId organizer) { }
             var seen = new HashSet<OfferFamily>();
             var first = new ArrayList<Candidate>();
             var alternatives = new ArrayList<Candidate>();
             for (var choice : ordered) {
-                var family = new OfferFamily(choice.seller().trade().owner().subject(), choice.ask().itemKind());
+                var family = new OfferFamily(choice.seller().trade().owner().subject(), choice.ask().itemKind(), choice.home().transport().owner());
                 // Partitions the same stock-backed offer's crew and vehicle
-                // options. These alternatives retain their economic order and
+                // options per independent organizer. A buyer's unprovisioned pickup
+                // must not hide a supplier's already provisioned delivery.
+                // These alternatives retain their economic order and
                 // can use idle room after independent offers get a turn.
                 if (!choice.prospective() && seen.add(family)) first.add(choice);
                 else alternatives.add(choice);
             }
             first.addAll(alternatives);
             return List.copyOf(first);
+        }
+        private static int provisionShortfall(Input input, Candidate choice, Map<CanonicalOwnerId, Integer> readyFood) {
+            var rules = input.geometry().bootstrap().ruleset();
+            var food = rules.residentLife().foods().foods().values().stream().min(Comparator.comparing(FoodCatalog.Food::itemKind)).orElseThrow();
+            var home = choice.home();
+            int available = readyFood.computeIfAbsent(home.transport().owner(), ignored -> OwnedStockAvailability.withdrawable(
+                    input.geometry().bootstrap(), home.transport().owner().subject(), home.stock().resources(),
+                    home.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), food.itemKind(), true, Map.of(), Optional.empty())
+                    .stream().mapToInt(ResourceStorageSelection.Source::quantity).reduce(0, Math::addExact));
+            var facts = crewFacts(input, choice, available);
+            var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), choice.seller().trade().owner().subject()).anchor();
+            var target = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), input.buyer().owner().subject()).anchor();
+            var itinerary = home.transport().owner().subject().equals(input.buyer().owner().subject())
+                    ? TransportOrganization.Itinerary.DESTINATION_COLLECTION : TransportOrganization.Itinerary.SOURCE_DELIVERY;
+            long duration = ProcurementTravelForecast.provisional(rules, origin, target, itinerary).journeyTicks();
+            int needed = facts.roster().stream().mapToInt(member -> ExpeditionProvisioning.foodToCollect(duration, member.satiety(),
+                    member.metabolismPermille(), food, rules.residentLife(), member.existingFoodItems())).reduce(0, Math::addExact);
+            // Ordering advice only: exact road, pockets, food claims and crew
+            // still require the ordinary preparation/admission checks.
+            return Math.max(0, needed - available - sharedFood(choice, food.itemKind()));
         }
         private static Map<String, SupplyPriority> priorities(Input input) {
             return TradeMarketPricing.supplyPriorities(input.geometry().bootstrap().ruleset(),

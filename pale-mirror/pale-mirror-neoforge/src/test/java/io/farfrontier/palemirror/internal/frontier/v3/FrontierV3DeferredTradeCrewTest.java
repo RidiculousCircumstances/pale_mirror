@@ -13,6 +13,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DeferredTradeCrewTest {
+    @Test void provisionedSupplierDeliveryGetsPreparationBeforeTheStarvingBuyersPickupWithoutDiscardingEither() throws Exception {
+        var f = new Fixture(); var base = f.priceInput(100, 0);
+        var controller = new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.TRANSPORT, f.neighbour.id());
+        var id = f.neighbour.residents().getFirst().id();
+        var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, id),
+                Map.of(controller, Set.of(ActorActivityKind.GROUP_MEMBER))).withInitialProfile(OwnedActorDeclaration.of(f.boot).get(id).profile().orElseThrow());
+        var person = new FrontierV3OwnedGroupTradePlanning.Participant(authority,
+                new ActorActuationFacts(f.boot.worldId(), id, ActorLocation.standingOn(new SurfaceAnchor(f.neighbour.anchor()), ActorKind.RESIDENT,
+                        UnitNavigationProfile.VILLAGER), Optional.empty(), Optional.empty(), false),
+                Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
+        var bread = new SubjectId("test:supplier-ready-bread");
+        var ledger = f.sellerStock.resources().issue(new ResourceLot(bread, f.neighbour.id(), FoodCatalog.BREAD, 64, "actual ready provisions", List.of()),
+                new CustodyAccount(new SubjectId("test:supplier-food-account"), new ResourceCustody.Container(f.pickup), Map.of(bread, 64), Map.of()));
+        var stock = new ResourceStockGenesis(f.neighbour.id(), ledger, f.sellerSeed.sources(), f.sellerSeed.mobile(), f.sellerSeed.personal()).initial(f.boot.worldId());
+        var home = new FrontierV3OwnedGroupTradePlanning.Home(TransportOwnerState.fresh(controller, Set.of(id), Map.of()),
+                SettlementEconomyState.fresh(new CanonicalOwnerId(f.boot.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, f.neighbour.id()), ResidentWorkPermissions.none()),
+                stock, f.sources, List.of(person), Map.of(), true, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
+        var input = new FrontierV3OwnedGroupTradePlanning.Input(base.geometry(), f.buyer, base.destination(), base.stores(), base.finance(),
+                base.manufacturing(), List.of(new FrontierV3OwnedTrade.Seller(f.seller, stock, f.sources, Map.of(), List.of())),
+                0, List.of(base.homes().getFirst(), home), 0, List.of());
+        var group = new FrontierV3OwnedGroupTradePlanning(() -> {}, ignored -> {}); group.reconcile(input);
+        var tasks = (List<?>) field(group, "tasks");
+        var first = ((List<?>) field(tasks.getFirst(), "candidates")).getFirst();
+        assertEquals(controller, ((FrontierV3OwnedGroupTradePlanning.Home) field(first, "home")).transport().owner(),
+                "an unprovisioned pickup must not occupy the offer's first preparation turn ahead of a provisioned delivery");
+        assertEquals(2, tasks.size(), "both independent organizers retain a candidate; no deferred option is pruned");
+    }
     @Test void aReducedOfferKeepsItsFeasibleLotButCannotAuthorizeTheOriginalCeiling() {
         var f = new Fixture(); var before = f.input(List.of(f.original), f.homeStock);
         var reducedStock = new ResourceStockGenesis(f.neighbour.id(), f.sellerStock.resources().destroy(f.account,
