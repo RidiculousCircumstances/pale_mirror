@@ -383,6 +383,24 @@ class FrontierV3OwnedCropDemandTest {
             assertEquals(8, input.stock().resources().totalQuantity(HOME, "minecraft:coal"), "advice never transfers the cargo");
         }
     }
+    @Test void releasingBreadCannotHideTheCostOfReplacingItForHouseholdMeals() {
+        var input = bakery(256, 64, 17, 4); var peer = BOOT.settlements().get(1).id();
+        var lane = new TradeMarketPricing.Offer(new SubjectId("trade:released-household-bread"), peer, HOME, HOME, FoodCatalog.BREAD, 1,
+                new FixedScalar(1), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false, 100, 0, 100_000);
+        var selection = new SourcingMarket.Selection(lane.reference().value(), lane.item(), 1, lane.invoice(1), lane.deliveryTicks(),
+                ProcurementSelection.Departure.READY, Optional.of(HOME));
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(0, 0, List.of(), List.of(() -> List.of(lane)), List.of(), 0,
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(selection)), List.of(), Optional.empty(),
+                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(List.of(lane), List.of())));
+        var result = runMarket(input, market);
+        var facts = market.publications().orElseThrow().assessments().get(OwnedProductionDemand.Purpose.DOMESTIC);
+        assertEquals(true, facts.get("retained"));
+        assertEquals(0, facts.get("benefit"), "exercise the monetary tie-break after both plans feed the same household");
+        assertTrue(((DomesticProductionCoverage) facts.get("candidateCoverage")).obligationsCovered());
+        assertNotEquals(facts.get("candidateProcesses"), facts.get("withoutTripProcesses"), "the household needs additional baking after this sale");
+        assertTrue(result.definition().orElseThrow().transport().isEmpty(), "positive sale proceeds cannot make the replacement baking free");
+    }
     @Test void sellingCoalCanFinanceGrainButOnlyTheFirstPhysicalStepEntersTheAcceptedPlan() {
         var input = bakery(0, 8, 2, 4);
         var peer = BOOT.settlements().get(1).id();

@@ -455,11 +455,11 @@ final class FrontierV3OwnedManufacturing {
                             ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
                             : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
                     boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
-                            && exchangeValue(input, candidate, lane, peerSale) > exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                            && exchangeValue(input, candidate, lane, peerSale, withoutOwnTrip) > exchangeValue(input, withoutOwnTrip, null, Optional.empty(), withoutOwnTrip));
                     assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
                     assessment.put("benefit", benefit); assessment.put("retained", retained);
-                    assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale));
-                    assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty()));
+                    assessment.put("candidateValueRaw", exchangeValue(input, candidate, lane, peerSale, withoutOwnTrip));
+                    assessment.put("withoutTripValueRaw", exchangeValue(input, withoutOwnTrip, null, Optional.empty(), withoutOwnTrip));
                     assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
                     boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
                             || coverage.obligationsCovered() && !chosen && !coverage.optimal();
@@ -527,16 +527,21 @@ final class FrontierV3OwnedManufacturing {
             }).toList();
         }
         private long exchangeValue(Input input, OwnedProductionDemand.Result decision, TradeMarketPricing.Offer operation,
-                Optional<SourcingMarket.Selection> stockSale) {
+                Optional<SourcingMarket.Selection> stockSale, OwnedProductionDemand.Result withoutTrip) {
             long value = -decision.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).sum();
             for (var sale : decision.exportOrders()) value = Math.addExact(value,
                     Math.subtractExact(sale.order().lane().invoice(sale.quantity()),
                             Math.multiplyExact(sale.quantity(), replacement(decision, input, sale.order().lane().item()))));
-            // This finite lot was released by the stock owner and is already
-            // removed from the joint household/material budget. Do not impose
-            // hypothetical replacement production on that same release. New
-            // export production above retains its ordinary profitability cost.
-            if (stockSale.isPresent()) value = Math.addExact(value, operation.invoice(Math.toIntExact(stockSale.orElseThrow().quantity())));
+            // Release is not proof that replenishing household stock is free.
+            // Drop the replacement estimate only when this same captured plan
+            // needs no changed production. Otherwise retain the conservative
+            // estimate until the additional branch has a marginal valuation.
+            if (stockSale.isPresent()) {
+                long quantity = stockSale.orElseThrow().quantity();
+                long retention = decision.chain().equals(withoutTrip.chain()) ? 0
+                        : Math.multiplyExact(quantity, replacement(decision, input, operation.item()));
+                value = Math.addExact(value, Math.subtractExact(operation.invoice(Math.toIntExact(quantity)), retention));
+            }
             if (operation != null) value = Math.subtractExact(value,
                     Math.addExact(operation.delivery().resourceExpense().raw(), Math.multiplyExact(operation.delivery().workerTicks(), labour)));
             return value;
