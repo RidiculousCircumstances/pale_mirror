@@ -380,7 +380,7 @@ final class FrontierV3OwnedManufacturing {
                         .filter(lane -> lane.organizer().equals(captured.home())).ifPresent(lane -> own.putIfAbsent(lane.reference(), lane));
                 publication.exports().stream().filter(quote -> quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
                         .map(TradeMarketPricing.ProspectiveExport::lane).filter(lane -> lane.organizer().equals(captured.home())).forEach(lane -> own.putIfAbsent(lane.reference(), lane));
-                if (own.size() > 1) return calculateAlternatives(captured, purpose, publication, own.values());
+                if (!own.isEmpty()) return calculateAlternatives(captured, purpose, publication, own.values());
             }
             var offered = all.stream().filter(offer -> offer.buyer().equals(captured.home())).toList();
             var allExports = publication.exports();

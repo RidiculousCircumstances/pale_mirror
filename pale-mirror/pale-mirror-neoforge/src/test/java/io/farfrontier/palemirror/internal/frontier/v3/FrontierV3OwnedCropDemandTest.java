@@ -356,15 +356,18 @@ class FrontierV3OwnedCropDemandTest {
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                 input.window().ticks() * 12, 0, 100_000);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
-        var offers = List.of(far, foreign, near);
-        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
-                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
-                Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, List.of())));
-        var result = runMarket(input, market);
-        assertEquals(near.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
-        assertEquals(input.window().ticks() + near.preparationTicks(input.tick()) + 1000, input.resultHorizon(result),
-                "compare this journey with staying home over its own equal window; the unused far quotation cannot add eight days of production");
-        assertTrue(result.sourcingSelections().stream().noneMatch(value -> value.offer().equals(far.reference().value())));
+        for (boolean secondOwnTrip : List.of(false, true)) {
+            var offers = new ArrayList<>(List.of(foreign, near));
+            if (secondOwnTrip) offers.add(far);
+            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> offers), List.of(), 0,
+                    policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(), List.of(), Optional.empty(),
+                    Optional.of(new FrontierV3OwnedManufacturing.Market.Publications(offers, List.of())));
+            var result = runMarket(input, market);
+            assertEquals(near.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
+            assertEquals(input.window().ticks() + near.preparationTicks(input.tick()) + 1000, input.resultHorizon(result),
+                    "compare this journey with staying home over its own equal window; the unused far quotation cannot add eight days of production");
+            assertTrue(result.sourcingSelections().stream().noneMatch(value -> value.offer().equals(far.reference().value())));
+        }
     }
     @Test void deferredFuelImportIncludesBakingBeforeTravelInTheCommonPlanningWindow() {
         var input = bakery(256, 4, 0, 4);
