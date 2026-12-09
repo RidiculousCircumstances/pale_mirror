@@ -293,6 +293,8 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (accepted.isEmpty()) return List.of("NO_ACCEPTED_OPERATION");
         var before = accepted.orElseThrow(); var changes = new ArrayList<String>();
         if (!before.reference().equals(current.reference())) changes.add("REFERENCE_CHANGED");
+        if (!before.buyer().equals(current.buyer()) || !before.seller().equals(current.seller())
+                || !before.organizer().equals(current.organizer()) || !before.item().equals(current.item())) changes.add("TRADING_SCOPE_CHANGED");
         if (!before.requirements().equals(current.requirements())) changes.add("PHYSICAL_REQUIREMENTS_CHANGED");
         if (before.expires() <= tick) changes.add("APPROVAL_EXPIRED");
         if (!current.purchasePriceCoveredBy(before)) changes.add("GOODS_PRICE_CHANGED");

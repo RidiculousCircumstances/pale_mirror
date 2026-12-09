@@ -166,6 +166,25 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(result.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::quantity).sum() <= 4,
                 "one finite lot cannot arrive once per organizer");
     }
+    @Test void anUneconomicDeliveryRequestCannotHideAnotherFundedUseOfTheSameFreeCarrier() {
+        var input = bakery(0, 4, 8, 1); var buyer = BOOT.settlements().get(1).id(); var otherBuyer = BOOT.settlements().get(2).id();
+        var free = new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0);
+        var food = new TradeMarketPricing.Offer(new SubjectId("trade:a-unprofitable-food"), buyer, HOME, HOME,
+                FoodCatalog.BREAD, 4, new FixedScalar(1), free, false, 100, 0, 100_000).organizationApproved(false);
+        var fuel = new TradeMarketPricing.Offer(new SubjectId("trade:b-profitable-surplus"), otherBuyer, HOME, HOME,
+                "minecraft:coal", 1, new FixedScalar(10_000_000), free, false, 100, 0, 100_000).organizationApproved(false);
+        var requests = Map.of(buyer, List.of(new SourcingMarket.Selection(food.reference().value(), food.item(), 4, 4, 100,
+                        ProcurementSelection.Departure.DEFERRED, Optional.of(HOME))),
+                otherBuyer, List.of(new SourcingMarket.Selection(fuel.reference().value(), fuel.item(), 1, 10_000_000, 100,
+                        ProcurementSelection.Departure.DEFERRED, Optional.of(HOME))));
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(100_000_000, 0, List.of(), List.of(() -> List.of(food, fuel)),
+                List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), requests);
+        var result = market.calculateCurrentSupply(input);
+        assertEquals(fuel.reference(), result.definition().orElseThrow().transport().orElseThrow().reference(),
+                "refusing food below its local value cannot veto a profitable surplus delivery to another buyer");
+        assertTrue(result.coverage().orElseThrow().obligationsCovered());
+    }
     @Test void foreignSupplyUsesFiniteValueAndChargesOnlyOurActualObligations() {
         var peer = BOOT.settlements().get(1).id();
         var scarce = bakery(1, 0, 0, 4);

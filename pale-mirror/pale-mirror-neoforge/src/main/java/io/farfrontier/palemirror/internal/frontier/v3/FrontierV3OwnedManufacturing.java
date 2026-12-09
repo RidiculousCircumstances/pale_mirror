@@ -429,8 +429,8 @@ final class FrontierV3OwnedManufacturing {
                 var own = new LinkedHashMap<SubjectId, TradeMarketPricing.Offer>();
                 TradeMarketPricing.portfolioLanes(captured.home(), all.stream().filter(lane -> lane.buyer().equals(captured.home())).toList(), tick, cash)
                         .stream().filter(lane -> lane.organizer().equals(captured.home())).forEach(lane -> own.put(lane.reference(), lane));
-                TradeMarketPricing.selectedOperation(captured.home(), all, peerSelections, List.of(), labour, tick)
-                        .filter(lane -> lane.organizer().equals(captured.home())).ifPresent(lane -> own.putIfAbsent(lane.reference(), lane));
+                TradeMarketPricing.requestedOperations(captured.home(), all, peerSelections, List.of(), labour, tick)
+                        .forEach(lane -> own.putIfAbsent(lane.reference(), lane));
                 publication.exports().stream().filter(quote -> quote.productionWindow(tick) > 0 && quote.affordable(labour) > 0)
                         .map(TradeMarketPricing.ProspectiveExport::lane).filter(lane -> lane.organizer().equals(captured.home())).forEach(lane -> own.putIfAbsent(lane.reference(), lane));
                 if (!own.isEmpty()) return currentSupply ? calculateAlternatives(captured, purpose, publication, own.values(), false, true)
@@ -522,9 +522,9 @@ final class FrontierV3OwnedManufacturing {
             var selected = new HashMap<>(peerSelections); selected.put(input.home(), initial.sourcingSelections());
             var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream())
                     .map(ResourceConsumptionCommitment::use).toList();
-            var operation = TradeMarketPricing.selectedOperation(input.home(), all, selected, previous, labour, tick);
             var alternatives = new LinkedHashMap<SubjectId, TradeMarketPricing.Offer>();
-            operation.ifPresent(lane -> alternatives.put(lane.reference(), lane));
+            TradeMarketPricing.requestedOperations(input.home(), all, selected, previous, labour, tick)
+                    .forEach(lane -> alternatives.put(lane.reference(), lane));
             TradeMarketPricing.portfolioLanes(input.home(), offered, tick, cash).stream()
                     .filter(lane -> lane.organizer().equals(input.home())).forEach(lane -> alternatives.putIfAbsent(lane.reference(), lane));
             // Future source production can also require the seller's own crew.

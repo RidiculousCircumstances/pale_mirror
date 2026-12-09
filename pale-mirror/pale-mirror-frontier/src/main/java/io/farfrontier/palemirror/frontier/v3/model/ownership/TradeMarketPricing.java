@@ -157,14 +157,21 @@ public final class TradeMarketPricing {
     public static Optional<Offer> selectedOperation(SubjectId organizer, List<Offer> offers,
             Map<SubjectId, List<SourcingMarket.Selection>> selections,
             Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
+        return requestedOperations(organizer, offers, selections, previous, labour, tick).stream().findFirst();
+    }
+    /** Funded buyer requests are alternatives for economic evaluation. Refusing
+     * one request must not hide another request using the same free organizer. */
+    public static List<Offer> requestedOperations(SubjectId organizer, List<Offer> offers,
+            Map<SubjectId, List<SourcingMarket.Selection>> selections,
+            Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
         return offers.stream().filter(offer -> offer.organizer().equals(organizer)
                     && offer.atTick() <= tick && offer.expires() > tick)
                 .filter(offer -> selections.getOrDefault(offer.buyer(), List.of()).stream().anyMatch(selected ->
                     matchesSelection(offer, selected)))
-                .min(Comparator.<Offer>comparingInt(offer -> offer.preparation().map(value -> previous.contains(value.consumption().use())).orElse(false) ? 0 : 1)
+                .sorted(Comparator.<Offer>comparingInt(offer -> offer.preparation().map(value -> previous.contains(value.consumption().use())).orElse(false) ? 0 : 1)
                         .thenComparingLong(offer -> offer.preparation().map(Preparation::deadline).orElse(Long.MAX_VALUE))
                         .thenComparingLong(offer -> Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour)))
-                        .thenComparing(Offer::reference));
+                        .thenComparing(Offer::reference)).toList();
     }
     public static boolean matchesSelection(Offer offer, SourcingMarket.Selection selected) {
         return selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item()) && selected.quantity() <= offer.quantity()

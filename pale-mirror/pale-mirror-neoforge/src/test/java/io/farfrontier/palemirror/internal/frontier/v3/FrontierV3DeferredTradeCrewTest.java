@@ -399,6 +399,17 @@ class FrontierV3DeferredTradeCrewTest {
         assertEquals(first.offer().delivery(), refreshed.offer().delivery(), "one dated quote cannot acquire a different labour price during owner handoff");
         assertTrue(refreshed.offer().organizerApproved(), "a pure clock change cannot revoke the unchanged accepted quotation");
         assertEquals(first.offer().expires(), refreshed.offer().expires(), "calendar stability cannot renew its lease");
+        var a = first.offer();
+        var otherItem = new TradeMarketPricing.Offer(a.reference(), a.buyer(), a.seller(), a.organizer(), "minecraft:coal", a.quantity(),
+                a.goods(), a.delivery(), a.collection(), a.deliveryTicks(), a.atTick(), a.expires(), a.departure(), a.preparation(), a.requirements(), true);
+        var wrongScope = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
+                h.assets(), h.minimumProspectiveRation(), h.rationReplacement(), h.independentFoodSupply(), Optional.of(otherItem), h.replacementBasis());
+        var changed = new FrontierV3OwnedGroupTradePlanning.Input(later.geometry(), later.buyer(), later.destination(), later.stores(), later.finance(),
+                later.manufacturing(), later.sellers(), later.tick(), List.of(wrongScope), 0, List.of());
+        set(task, "input", changed);
+        prepare.invoke(task, ((List<?>) choices.invoke(null, changed)).getFirst(), new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+        assertFalse(((FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice")).offer().organizerApproved(),
+                "a reused candidate address cannot approve another commodity with otherwise identical terms");
     }
 
     private static Object field(Object target, String name) throws Exception {
