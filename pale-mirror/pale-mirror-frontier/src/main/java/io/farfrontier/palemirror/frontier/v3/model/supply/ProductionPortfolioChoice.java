@@ -35,7 +35,9 @@ public final class ProductionPortfolioChoice {
             Map<String, MaterialBalance> materials) {
         public Evaluation { materials = Map.copyOf(materials); }
     }
-    public record Result(int selected, List<Evaluation> alternatives, boolean optimal, Optional<Double> scoreUpperBound, String query) {
+    /** commonWitness=false retains the domestic incumbent without proving a
+     * rejection or projecting independently obtained alternative witnesses. */
+    public record Result(int selected, List<Evaluation> alternatives, boolean commonWitness, boolean optimal, Optional<Double> scoreUpperBound, String query) {
         public Result { alternatives = List.copyOf(alternatives); }
     }
     record Query(List<Alternative> alternatives, Map<String, Long> values) implements ProductionPlanningContinuation.Query<Result> {

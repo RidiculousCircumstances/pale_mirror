@@ -543,11 +543,20 @@ final class FrontierV3OwnedTrade {
         // large discovery/offer lists in the ordinary trade diagnostic.
         var preparation = FrontierV3ServerDiagnostic.jsonTree(economic.productionPreparation).getAsJsonObject();
         var valuations = new com.google.gson.JsonObject();
+        var externalChoices = new com.google.gson.JsonObject();
         for (String source : List.of("completedMarketAssessments", "marketAssessments")) {
             var assessments = preparation.getAsJsonObject(source);
             if (assessments == null) continue;
             for (var entry : assessments.entrySet()) {
                 var assessment = entry.getValue().getAsJsonObject();
+                var priorChoice = externalChoices.getAsJsonObject(entry.getKey());
+                if (priorChoice == null || priorChoice.get("capturedTick").getAsLong() <= assessment.get("capturedTick").getAsLong()) {
+                    var choices = new com.google.gson.JsonObject();
+                    for (String key : List.of("capturedTick", "horizonTicks", "stage", "foreignReadyChoice", "foreignIntentChoice", "foreignIntents",
+                            "foreignIntentConditionalOnly", "foreignIntentStatus", "linkedExchangeChoice", "resumedExchangeChoice"))
+                        if (assessment.has(key)) choices.add(key, assessment.get(key));
+                    externalChoices.add(entry.getKey(), choices);
+                }
                 var candidate = assessment.getAsJsonObject("candidateCoverage");
                 var baseline = assessment.getAsJsonObject("withoutTripCoverage");
                 if (candidate == null || baseline == null || !assessment.has("candidateValue") || !assessment.has("withoutTripValue")) continue;
@@ -555,13 +564,14 @@ final class FrontierV3OwnedTrade {
                 if (prior != null && prior.get("capturedTick").getAsLong() > assessment.get("capturedTick").getAsLong()) continue;
                 var pair = new com.google.gson.JsonObject();
                 for (String key : List.of("capturedTick", "stage", "operation", "benefit", "retained", "candidateValueRaw", "withoutTripValueRaw",
-                        "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses", "candidateValue", "withoutTripValue", "valueDifference",
+                        "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses", "candidateValue", "withoutTripValue", "valueDifference", "candidateSelections",
                         "nominalTripLabourRaw", "quotedTripResourceExpenseRaw", "jointChoice", "serviceValuation", "provisionBalance"))
                     if (assessment.has(key)) pair.add(key, assessment.get(key));
                 valuations.add(entry.getKey(), pair);
             }
         }
         result.add("tradeValuations", valuations);
+        result.add("externalSupplyChoices", externalChoices);
         current.ifPresent(assessment -> {
             var json = new com.google.gson.Gson();
             assessment.definition().ifPresent(definition -> {

@@ -93,6 +93,42 @@ class FrontierV3OwnedCropDemandTest {
             assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
         }
     }
+    @Test void foreignSupplyUsesFiniteValueAndChargesOnlyOurActualObligations() {
+        var peer = BOOT.settlements().get(1).id();
+        var scarce = bakery(1, 0, 0, 4);
+        var costly = new TradeMarketPricing.Offer(new SubjectId("trade:costly-foreign-loaf"), HOME, peer, peer,
+                FoodCatalog.BREAD, 1, new FixedScalar(100_000_000),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(true);
+        var costlyMarket = market(scarce, costly);
+        var declined = runMarket(scarce, costlyMarket);
+        assertTrue(declined.sourcingSelections().isEmpty(), () -> "one additional loaf cannot bypass a finite invoice merely by improving coverage: " + costlyMarket.publications().orElseThrow().assessments());
+
+        var input = bakery(64, 0, 4, 4);
+        var fuel = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-fuel"), HOME, peer, peer,
+                "minecraft:coal", 16, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(true);
+        var accepted = runMarket(input, fuel);
+        assertTrue(accepted.sourcingSelections().stream().anyMatch(value -> value.offer().equals(fuel.reference().value())
+                && value.departure() == ProcurementSelection.Departure.READY));
+        assertTrue(accepted.consumptions().isEmpty(), "the foreign carrier's rations cannot be charged to our workforce");
+        assertTrue(accepted.definition().orElseThrow().transport().isEmpty(), "the purchaser cannot allocate the foreign crew");
+        assertTrue(accepted.chain().stream().anyMatch(value -> value.product().equals(FoodCatalog.BREAD)), "the imported fuel must enable real production advice");
+    }
+    @Test void anUnapprovedForeignFuelIntentDoesNotBecomeStockOrExecutableBaking() {
+        var input = bakery(64, 0, 4, 4); var peer = BOOT.settlements().get(1).id();
+        var fuel = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-unconfirmed-fuel"), HOME, peer, peer,
+                "minecraft:coal", 16, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(false);
+        var result = runMarket(input, fuel);
+        assertTrue(result.sourcingSelections().stream().anyMatch(value -> value.offer().equals(fuel.reference().value())
+                && value.departure() == ProcurementSelection.Departure.DEFERRED), "the organizer needs the purchaser's intention to begin its own preparation");
+        assertTrue(result.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)), "hypothetical fuel must not start current baking");
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, "minecraft:coal"));
+        assertTrue(result.definition().orElseThrow().transport().isEmpty());
+    }
     @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
         var initial = input(0, 0);
         assertEquals(initial.economicBasis(), at(initial, 1).economicBasis());

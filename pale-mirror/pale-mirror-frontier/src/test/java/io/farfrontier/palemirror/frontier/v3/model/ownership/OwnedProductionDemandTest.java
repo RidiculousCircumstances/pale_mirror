@@ -449,6 +449,26 @@ class OwnedProductionDemandTest {
                 () -> diagnostic(ready));
         assertFalse(ready.supply().preferredPurchaseQuantities().containsKey(alternate), () -> diagnostic(ready));
     }
+    @Test void aPreviouslyChosenPaidArrivalDoesNotCreateAnotherHouseholdDemand() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("paid_arrival", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:coal", 1));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 8L), List.of(),
+                0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
+        var additional = new SourcingMarket(1000, 0, Map.of(), List.of(new SourcingMarket.Offer(
+                "trade:additional-bread", FoodCatalog.BREAD, 64, 1, 1, 100, 0)));
+        var paid = new OwnedProductionDemand.TimedSupply(Set.of(), Map.of(),
+                Map.of(FoodCatalog.BREAD, List.of(new SupplyPlanner.Arrival(5, 100))));
+        var accepted = OwnedProductionDemand.calculateDomestic(input, additional, Map.of(), paid);
+        assertTrue(accepted.sourcingSelections().stream().anyMatch(value -> value.item().equals(FoodCatalog.BREAD)),
+                "exercise an additional purchase alongside the captured paid arrival");
+        assertTrue(accepted.coverage().orElseThrow().quantities().getOrDefault(FoodCatalog.BREAD, 0L) <= 8,
+                "paid arrivals cannot increase the household's requested consumption");
+        assertEquals(0L, accepted.rawShortfalls().getOrDefault(FoodCatalog.BREAD, 0L),
+                "the paid and additional arrivals cover eight meals, without an invented shortage");
+    }
     @Test void selectedConditionalFuelAndAddedProvisionsKeepOnePortfolioWithoutInventingExecutableInputs() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());

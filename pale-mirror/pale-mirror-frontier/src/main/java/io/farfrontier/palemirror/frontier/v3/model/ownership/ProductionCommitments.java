@@ -62,7 +62,8 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
         return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent);
     }
     public ProductionCommitments protectUrgent(List<EconomicCoverageFloor> minimum) {
-        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences, minimum);
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences,
+                java.util.stream.Stream.concat(minimumUrgent.stream(), minimum.stream()).distinct().toList());
     }
     public ProductionCommitments cargo(String item, long quantity, long afterTicks) {
         var extra = new ProductionCommitments(Map.of(item, quantity), Map.of(), Set.of(), Map.of(item, afterTicks), Map.of(), Map.of(), Map.of());

@@ -879,7 +879,7 @@ final class CpSatProductionPlanning {
             if (witness == null) {
                 // No timeout turns an unexamined trip into a decision. Ordinary
                 // domestic work retains its original valid witness.
-                result = new ProductionPortfolioChoice.Result(0, frames.stream().map(this::incumbent).toList(), false, Optional.empty(), id);
+                result = new ProductionPortfolioChoice.Result(0, frames.stream().map(this::incumbent).toList(), false, false, Optional.empty(), id);
                 return true;
             }
             var evaluated = new ArrayList<ProductionPortfolioChoice.Evaluation>();
@@ -914,7 +914,7 @@ final class CpSatProductionPlanning {
                     } catch (ProductionPlanningIncomplete capacity) { /* Retain the useful bounded result as unknown. */ }
                 }
             }
-            result = new ProductionPortfolioChoice.Result(selected, evaluated, optimal,
+            result = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
                     Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
             return true;
         }

@@ -269,7 +269,12 @@ final class FrontierV3OwnedManufacturing {
                 var common = captured.withWindow(new SupplyPlanningWindow(Math.max(next.coverage().orElseThrow().horizon(), single.coverage().orElseThrow().horizon())));
                 next = resuming.calculateSingle(common, purpose, false);
                 var alternative = calculateSingle(common, purpose, false);
-                return next.coverage().orElseThrow().compareBenefit(alternative.coverage().orElseThrow()) >= 0 ? next : alternative;
+                if (!next.coverage().orElseThrow().obligationsCovered() || !alternative.coverage().orElseThrow().obligationsCovered())
+                    return alternative.withPendingAssessment("RESUMED_EXCHANGE");
+                var values = HouseholdServiceValuation.read(common.rules(), alternative.definition().orElseThrow().processes(), alternative.coverage().orElseThrow());
+                var trial = compare(common, alternative, next, values, cashValue(common, alternative), cashValue(common, next));
+                observeChoice(purpose, common, "resumedExchangeChoice", trial.choice());
+                return trial.selected() ? trial.proposed() : trial.domestic();
             }
             var quotes = TradeMarketPricing.preferredProspective(prospective.stream().flatMap(value -> value.get().stream()).toList(), labour, tick)
                     .stream().filter(value -> value.lane().seller().equals(captured.home())).toList();
@@ -295,31 +300,39 @@ final class FrontierV3OwnedManufacturing {
                             .cargo(lane.item(), sale.quantity(), loading);
                     var full = first;
                     if (cycle.purchase().organizer().equals(input.home())) full = full.plus(input.following(cycle.purchase(), cycle.purchaseDeparture() - tick));
-                    var conditional = new OwnedProductionDemand.TimedSupply(Set.of(), Map.of(cycle.purchase().item(),
-                            List.of(new SupplyPlanner.Arrival(cycle.quantity(), cycle.arrivalTick() - tick))));
-                    var future = input.calculateFixed(SourcingMarket.none(), List.of(), full.addedTargets().values().stream().mapToLong(Long::longValue).sum(),
-                            OptionalLong.of(receivables), Optional.empty(), OwnedProductionDemand.Purpose.DOMESTIC, full, conditional);
-                    if (!future.coverage().orElseThrow().obligationsCovered() || future.coverage().orElseThrow().compareBenefit(best.coverage().orElseThrow()) <= 0) continue;
-                    boolean prefixes = true;
+                    // Protect food attainable before either receipt in the
+                    // SAME dated programme, not in independent prefix witnesses
+                    // that might spend the same inputs differently.
                     var dates = new TreeSet<Long>();
                     best.supply().economy().ifPresent(plan -> plan.checkpoints().stream().mapToLong(value -> value.afterTicks())
                             .filter(date -> date < cycle.arrivalTick() - tick).forEach(dates::add));
                     if (loading > 0) dates.add(loading);
                     if (cycle.purchaseDeparture() > tick) dates.add(cycle.purchaseDeparture() - tick);
                     dates.add(cycle.arrivalTick() - tick - 1);
+                    var floors = new ArrayList<>(urgentFloors(input, best));
                     for (long date : dates) {
                         if (date < 1) continue;
                         var prefix = input.withWindow(new SupplyPlanningWindow(date));
-                        var a = loading <= date ? prefix.commitments(firstUses, lane.organizer().equals(input.home()) ? List.of(lane.requirements()) : List.of(), loading)
-                                .cargo(lane.item(), sale.quantity(), loading) : ProductionCommitments.NONE;
-                        if (cycle.purchase().organizer().equals(input.home()) && cycle.purchaseDeparture() - tick <= date)
-                            a = a.plus(prefix.following(cycle.purchase(), cycle.purchaseDeparture() - tick));
-                        var actual = prefix.calculateFixed(SourcingMarket.none(), List.of(), a.addedTargets().values().stream().mapToLong(Long::longValue).sum(),
-                                OptionalLong.of(receivables), Optional.empty(), OwnedProductionDemand.Purpose.DOMESTIC, a);
                         var domestic = calculateSingle(prefix, OwnedProductionDemand.Purpose.DOMESTIC, false);
-                        if (!actual.coverage().orElseThrow().obligationsCovered() || actual.coverage().orElseThrow().compareBenefit(domestic.coverage().orElseThrow()) < 0) { prefixes = false; break; }
+                        long food = domestic.coverage().orElseThrow().quantities().getOrDefault(FoodCatalog.BREAD, 0L);
+                        if (food > 0) floors.add(new EconomicCoverageFloor(FoodCatalog.BREAD, food, Math.addExact(input.tick(), date),
+                                input.stock().allocations().householdConsumed().getOrDefault(FoodCatalog.BREAD, 0L)));
                     }
-                    if (!prefixes) continue;
+                    full = full.protectUrgent(floors);
+                    var conditional = new OwnedProductionDemand.TimedSupply(Set.of(), Map.of(), Map.of(cycle.purchase().item(),
+                            List.of(new SupplyPlanner.Arrival(cycle.quantity(), cycle.arrivalTick() - tick))));
+                    var future = input.calculateFixed(SourcingMarket.none(), List.of(), full.addedTargets().values().stream().mapToLong(Long::longValue).sum(),
+                            OptionalLong.of(receivables), Optional.empty(), OwnedProductionDemand.Purpose.DOMESTIC, full, conditional);
+                    if (!future.coverage().orElseThrow().obligationsCovered() || !best.coverage().orElseThrow().obligationsCovered()) continue;
+                    var values = HouseholdServiceValuation.read(input.rules(), best.definition().orElseThrow().processes(), best.coverage().orElseThrow());
+                    // Prospective purchase provenance excludes raw input value
+                    // from production expense; its invoice is charged once here.
+                    long cycleCash = Math.subtractExact(cycle.expectedProceeds(), cycle.invoice());
+                    var choice = evaluate(input, best, future, values, cashValue(input, best), cycleCash);
+                    observeChoice(purpose, input, "linkedExchangeChoice", choice);
+                    if (!choice.commonWitness() || choice.selected() != 1
+                            || choice.alternatives().get(1).score() <= choice.alternatives().get(0).score()) continue;
+                    first = first.protectUrgent(floors);
                     // Publish only the first executable obligation. Conditional
                     // imported cargo never enters today's stock or allocations.
                     var current = input.calculateFixed(SourcingMarket.none(), List.of(), first.addedTargets().values().stream().mapToLong(Long::longValue).sum(),
@@ -379,7 +392,25 @@ final class FrontierV3OwnedManufacturing {
             var initial = sources.isEmpty() ? baseline : input.calculateFixed(market, foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
             assessment.put("initialSelections", selectionFacts(initial.sourcingSelections()));
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
-            if (occupied) { assessment.put("stage", "TRANSPORT_OCCUPIED"); observe(assessment); return initial.consumptions(activeConsumptions); }
+            var serviceValues = HouseholdServiceValuation.read(input.rules(), baseline.definition().orElseThrow().processes(), baseline.coverage().orElseThrow());
+            var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
+            var readySources = foreignSources.stream().filter(source -> source.departure() == ProcurementSelection.Departure.READY).toList();
+            OwnedProductionDemand.Result withoutOwnTrip = baseline;
+            if (!readySources.isEmpty()) {
+                var protection = fixedResources.protectUrgent(urgentFloors(input, baseline));
+                var ready = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), readySources), foreignExports,
+                        fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, protection);
+                if (baseline.coverage().orElseThrow().obligationsCovered() && ready.coverage().orElseThrow().obligationsCovered()) {
+                    var trial = compare(input, baseline, ready, serviceValues, cashValue(input, baseline), cashValue(input, ready));
+                    withoutOwnTrip = trial.selected() ? trial.proposed() : trial.domestic();
+                    assessment.put("foreignReadyChoice", choiceFacts(trial.choice()));
+                } else withoutOwnTrip = baseline.withPendingAssessment("FOREIGN_READY_COMPARISON");
+            }
+            var foreignContext = new ForeignContext(input, all, foreignSources, initial.sourcingSelections(), serviceValues);
+            if (occupied) {
+                assessment.put("stage", "TRANSPORT_OCCUPIED");
+                return finishSingle(foreignContext, withoutOwnTrip.consumptions(activeConsumptions), assessment);
+            }
             var selected = new HashMap<>(peerSelections); selected.put(input.home(), initial.sourcingSelections());
             var previous = input.economy().production().stream().flatMap(plan -> plan.consumptions().stream())
                     .map(ResourceConsumptionCommitment::use).toList();
@@ -391,31 +422,19 @@ final class FrontierV3OwnedManufacturing {
             // Future source production can also require the seller's own crew.
             exportAlternatives.stream().map(TradeMarketPricing.ProspectiveExport::lane).filter(lane -> lane.organizer().equals(input.home()))
                     .forEach(lane -> alternatives.putIfAbsent(lane.reference(), lane));
-            if (alternatives.isEmpty()) { assessment.put("stage", "NO_SELECTED_OPERATION"); observe(assessment); return initial.consumptions(activeConsumptions); }
-            var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
-            OwnedProductionDemand.Result withoutOwnTrip;
-            try {
-                withoutOwnTrip = foreignSources.isEmpty() ? baseline : input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), foreignSources),
-                        foreignExports, fixedLoad, OptionalLong.of(receivables), Optional.empty(), purpose, fixedResources);
-            } catch (ProductionPlanningIncomplete incomplete) {
-                assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
-                return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
+            if (alternatives.isEmpty()) {
+                assessment.put("stage", "NO_SELECTED_OPERATION");
+                return finishSingle(foreignContext, withoutOwnTrip.consumptions(activeConsumptions), assessment);
             }
             var withoutTripValue = portfolioValue(input, withoutOwnTrip, null, Optional.empty());
-            var serviceValues = HouseholdServiceValuation.read(input.rules(), withoutOwnTrip.definition().orElseThrow().processes(),
-                    withoutOwnTrip.coverage().orElseThrow());
             // A selected foreign supply can enter the ordinary owner protocol
             // while optional uses of our own crew are still being compared.
             // This is a proposal, not stock, consent or permission to depart.
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
-                    && withoutOwnTrip.coverage().orElseThrow().compareBenefit(baseline.coverage().orElseThrow()) > 0
                     && withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY))
                 ProductionPlanningContinuation.publish(DomesticPrefix.class, new DomesticPrefix(
-                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES")));
-            long urgentDeadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
-            var minimumUrgent = withoutOwnTrip.coverage().orElseThrow().urgent().entrySet().stream()
-                    .filter(value -> value.getValue() > 0).map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), urgentDeadline,
-                            input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList();
+                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES").withoutPortfolio()));
+            var minimumUrgent = urgentFloors(input, withoutOwnTrip);
             var sharedAssessment = Map.copyOf(assessment);
             var attempts = new ArrayList<Map<String, Object>>();
             boolean unresolvedAlternatives = false;
@@ -431,7 +450,7 @@ final class FrontierV3OwnedManufacturing {
                 var exportSelected = new ArrayList<>(foreignExports.stream().filter(quote ->
                         !quote.lane().buyer().equals(lane.buyer()) || !quote.lane().item().equals(lane.item())).toList());
                 exportAlternatives.stream().filter(quote -> quote.lane().reference().equals(lane.reference())).findFirst().ifPresent(exportSelected::add);
-                var restricted = new ArrayList<>(foreignSources);
+                var restricted = new ArrayList<>(readySources);
                 if (lane.buyer().equals(input.home())) restricted.add(lane.sourcing(labour));
                 // Stock-backed seller deliveries also remove their finite cargo
                 // from the same domestic stock, before household roots are solved.
@@ -476,16 +495,11 @@ final class FrontierV3OwnedManufacturing {
                     var candidateValue = portfolioValue(input, candidate, lane, peerSale);
                     Optional<ProductionPortfolioChoice.Result> jointChoice = Optional.empty();
                     if (coverage.obligationsCovered()) {
-                        var home = withoutOwnTrip.portfolio().orElseThrow();
-                        var travel = candidate.portfolio().orElseThrow();
-                        var comparison = ProductionPortfolioChoice.choose(
-                                new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(),
-                                        Math.subtractExact(withoutTripValue.receipts(), withoutTripValue.payments())),
-                                new ProductionPortfolioChoice.Alternative(travel.problem(), travel.credits(), travel.limits(),
-                                        Math.subtractExact(candidateValue.receipts(), candidateValue.payments())), serviceValues.unitValues());
-                        jointChoice = Optional.of(comparison);
-                        withoutOwnTrip = home.project(comparison.alternatives().get(0).allocation());
-                        candidate = travel.project(comparison.alternatives().get(1).allocation());
+                        var trial = compare(input, withoutOwnTrip, candidate, serviceValues,
+                                Math.subtractExact(withoutTripValue.receipts(), withoutTripValue.payments()),
+                                Math.subtractExact(candidateValue.receipts(), candidateValue.payments()));
+                        var comparison = trial.choice(); jointChoice = Optional.of(comparison);
+                        withoutOwnTrip = trial.domestic(); candidate = trial.proposed();
                         coverage = candidate.coverage().orElseThrow();
                         withoutTripValue = portfolioValue(input, withoutOwnTrip, null, Optional.empty());
                         candidateValue = portfolioValue(input, candidate, lane, peerSale);
@@ -501,7 +515,7 @@ final class FrontierV3OwnedManufacturing {
                             ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
                             : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
                     boolean chosen = retained && coverage.obligationsCovered() && jointChoice
-                            .filter(choice -> choice.selected() == 1 && choice.alternatives().get(1).score() > choice.alternatives().get(0).score()).isPresent();
+                            .filter(choice -> choice.commonWitness() && choice.selected() == 1 && choice.alternatives().get(1).score() > choice.alternatives().get(0).score()).isPresent();
                     assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
                     assessment.put("benefit", benefit); assessment.put("retained", retained);
                     assessment.put("candidateValueRaw", candidateValue.contribution());
@@ -531,7 +545,7 @@ final class FrontierV3OwnedManufacturing {
                             : peerSale.map(SourcingMarket.Selection::quantity).orElseGet(() -> chosenCandidate.exportOrders().stream()
                                 .filter(sale -> sale.order().lane().reference().equals(lane.reference())).mapToLong(EconomicExportPlanning.SourceSale::quantity).sum());
                     var accepted = candidate.consumptions(uses).withTransport(lane.lot(Math.toIntExact(approvedQuantity)));
-                    return unresolvedAlternatives ? accepted.withPendingAssessment("TRANSPORT_ALTERNATIVES") : accepted;
+                    return finishSingle(foreignContext, unresolvedAlternatives ? accepted.withPendingAssessment("TRANSPORT_ALTERNATIVES") : accepted, assessment);
                 } catch (ProductionPlanningIncomplete incomplete) {
                     assessment.put("stage", "PREPARATION_UNRESOLVED"); assessment.put("reason", Objects.toString(incomplete.getMessage(), "")); observe(assessment);
                     attempts.add(attempt(assessment)); unresolvedAlternatives = true;
@@ -540,11 +554,113 @@ final class FrontierV3OwnedManufacturing {
             assessment.put("attempts", List.copyOf(attempts)); observe(assessment);
             // An unresolved alternative remains pending even if another trial
             // proved its own constraints infeasible. Neither grants a trip.
-            return unresolvedAlternatives ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
-                    : withoutOwnTrip.consumptions(activeConsumptions);
+            return finishSingle(foreignContext, unresolvedAlternatives ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
+                    : withoutOwnTrip.consumptions(activeConsumptions), assessment);
+        }
+        private static List<EconomicCoverageFloor> urgentFloors(Input input, OwnedProductionDemand.Result decision) {
+            long deadline = Math.addExact(input.tick(), Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()));
+            return decision.coverage().orElseThrow().urgent().entrySet().stream().filter(value -> value.getValue() > 0)
+                    .map(value -> new EconomicCoverageFloor(value.getKey(), value.getValue(), deadline,
+                            input.stock().allocations().householdConsumed().getOrDefault(value.getKey(), 0L))).toList();
+        }
+        private record ForeignContext(Input input, List<TradeMarketPricing.Offer> lanes, List<SourcingMarket.Offer> offers,
+                List<SourcingMarket.Selection> hints, HouseholdServiceValuation values) { }
+        private OwnedProductionDemand.Result finishSingle(ForeignContext context, OwnedProductionDemand.Result physical, Map<String, Object> assessment) {
+            var input = context.input();
+            long spent = physical.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).reduce(0, Math::addExact);
+            long budget = Math.max(0, cash - spent);
+            var needed = new TreeMap<String, Long>();
+            context.hints().forEach(selection -> needed.merge(selection.item(), selection.quantity(), Math::addExact));
+            physical.sourcingSelections().forEach(selection -> needed.merge(selection.item(), -selection.quantity(), Math::addExact));
+            var offered = new ArrayList<SourcingMarket.Offer>();
+            var fundedIntents = new ArrayList<SourcingMarket.Selection>();
+            for (var hint : context.hints()) {
+                if (hint.departure() != ProcurementSelection.Departure.DEFERRED || hint.preparationGroup().filter(input.home()::equals).isPresent()) continue;
+                var source = context.offers().stream().filter(value -> value.id().equals(hint.offer())).findFirst().orElse(null);
+                var lane = context.lanes().stream().filter(value -> value.reference().value().equals(hint.offer())).findFirst().orElse(null);
+                if (source == null || lane == null) continue;
+                long maximum = Math.max(0, Math.min(hint.quantity(), needed.getOrDefault(hint.item(), 0L)));
+                var funded = source.transport().funded(0, new io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.Cost(0, 0),
+                        maximum, source.cashPerItem(), budget);
+                long quantity = funded.map(value -> value.added()).orElse(0L);
+                while (quantity > 0 && lane.invoice(Math.toIntExact(quantity)) > budget) quantity--;
+                if (quantity == 0) continue;
+                budget -= lane.invoice(Math.toIntExact(quantity)); needed.merge(hint.item(), -quantity, Math::addExact);
+                fundedIntents.add(new SourcingMarket.Selection(source.id(), source.item(), quantity,
+                        Math.addExact(Math.multiplyExact(quantity, source.cashPerItem()), source.transport().quote(quantity).cash()),
+                        source.deliveryTicks(), ProcurementSelection.Departure.DEFERRED, source.preparationGroup()));
+                offered.add(new SourcingMarket.Offer(source.id(), source.item(), quantity, source.cashPerItem(), source.deliveredCostPerItem(),
+                        Math.addExact(source.deliveryTicks(), lane.preparationTicks(input.tick())), source.transport(),
+                        ProcurementSelection.Departure.READY, source.preparationGroup()));
+            }
+            if (offered.isEmpty()) { observe(assessment); return physical; }
+            var assumed = new TreeMap<String, List<SupplyPlanner.Arrival>>();
+            for (var selected : physical.sourcingSelections()) {
+                long delay = selected.deliveryTicks();
+                if (selected.departure() == ProcurementSelection.Departure.DEFERRED) delay = Math.addExact(delay,
+                        physical.definition().flatMap(OwnedProductionDemand.Definition::transport)
+                            .filter(lane -> lane.reference().value().equals(selected.offer())).map(lane -> lane.preparationTicks(input.tick())).orElse(0L));
+                var lots = new ArrayList<>(assumed.getOrDefault(selected.item(), List.of())); lots.add(new SupplyPlanner.Arrival(selected.quantity(), delay));
+                assumed.put(selected.item(), List.copyOf(lots));
+            }
+            var commitments = physical.definition().orElseThrow().commitments().protectUrgent(urgentFloors(input, physical));
+            long load = commitments.addedTargets().values().stream().reduce(0L, Math::addExact);
+            var hypothetical = input.calculateFixed(new SourcingMarket(Math.max(0, cash - spent), switchingSavings, Map.of(), offered),
+                    physical.exportOrders().stream().map(sale -> new TradeMarketPricing.ProspectiveExport(
+                            sale.order().lane().lot(sale.quantity()), sale.order().deliveredCeiling(), sale.order().buyerCash(),
+                            sale.order().requiredByTick(), sale.order().returnTicks())).toList(), load,
+                    OptionalLong.of(receivables), Optional.empty(), OwnedProductionDemand.Purpose.DOMESTIC, commitments,
+                    new OwnedProductionDemand.TimedSupply(Set.of(), assumed));
+            List<SourcingMarket.Selection> intents = fundedIntents;
+            if (hypothetical.coverage().orElseThrow().obligationsCovered() && physical.coverage().orElseThrow().obligationsCovered()) {
+                var comparison = evaluate(input, physical, hypothetical, context.values(), cashValue(input, physical),
+                        Math.subtractExact(cashValue(input, physical), hypothetical.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::cash).reduce(0, Math::addExact)));
+                assessment.put("foreignIntentChoice", choiceFacts(comparison));
+                assessment.put("foreignIntentConditionalOnly", true);
+                // Only an intent crosses this boundary. Its hypothetical stock,
+                // production and payments never enter current work.
+                if (comparison.commonWitness() && comparison.selected() == 0 && comparison.optimal()) { observe(assessment); return physical; }
+                intents = hypothetical.sourcingSelections();
+            } else if (hypothetical.coverage().orElseThrow().constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE) {
+                observe(assessment); return physical;
+            } else assessment.put("foreignIntentStatus", "UNRESOLVED");
+            var combined = new ArrayList<>(physical.sourcingSelections());
+            intents.forEach(selection -> combined.add(new SourcingMarket.Selection(selection.offer(), selection.item(), selection.quantity(),
+                    selection.cash(), context.offers().stream().filter(source -> source.id().equals(selection.offer())).findFirst().orElseThrow().deliveryTicks(),
+                    ProcurementSelection.Departure.DEFERRED, selection.preparationGroup())));
+            assessment.put("foreignIntents", selectionFacts(combined.stream().filter(value -> value.departure() == ProcurementSelection.Departure.DEFERRED).toList()));
+            observe(assessment);
+            return physical.withSources(combined).withPendingAssessment("FOREIGN_ORGANIZER_CONFIRMATION");
+        }
+        private static long cashValue(Input input, OwnedProductionDemand.Result result) {
+            var value = portfolioValue(input, result, null, Optional.empty());
+            return Math.subtractExact(value.receipts(), value.payments());
+        }
+        private record PortfolioComparison(OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
+                ProductionPortfolioChoice.Result choice) {
+            boolean selected() { return choice.commonWitness() && choice.selected() == 1
+                    && choice.alternatives().get(1).score() > choice.alternatives().get(0).score(); }
+        }
+        private static PortfolioComparison compare(Input input, OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
+                HouseholdServiceValuation values, long domesticCash, long proposedCash) {
+            var result = evaluate(input, domestic, proposed, values, domesticCash, proposedCash);
+            var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
+            return result.commonWitness()
+                    ? new PortfolioComparison(home.project(result.alternatives().get(0).allocation()), candidate.project(result.alternatives().get(1).allocation()), result)
+                    : new PortfolioComparison(domestic, proposed, result);
+        }
+        private static ProductionPortfolioChoice.Result evaluate(Input input, OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
+                HouseholdServiceValuation values, long domesticCash, long proposedCash) {
+            var a = domestic.coverage().orElseThrow(); var b = proposed.coverage().orElseThrow();
+            if (a.capturedTick() != b.capturedTick() || a.horizon() != b.horizon() || a.capturedTick() != input.tick())
+                throw new IllegalArgumentException("economic alternatives have different captured windows");
+            var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
+            return ProductionPortfolioChoice.choose(
+                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash),
+                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash), values.unitValues());
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
-            return Map.of("selected", choice.selected(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
+            return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
                     "alternatives", choice.alternatives().stream().map(value -> Map.of("serviceValueRaw", value.service(), "cashRaw", value.cash(),
                             "productionExpenseRaw", value.expenditure(), "scoreRaw", value.score(), "materials", value.materials())).toList());
         }
@@ -556,6 +672,14 @@ final class FrontierV3OwnedManufacturing {
         }
         private void observe(Map<String, Object> assessment) {
             publications.ifPresent(value -> value.assessments().put(OwnedProductionDemand.Purpose.valueOf((String) assessment.get("purpose")), Map.copyOf(assessment)));
+        }
+        private void observeChoice(OwnedProductionDemand.Purpose purpose, Input input, String kind, ProductionPortfolioChoice.Result choice) {
+            publications.ifPresent(value -> {
+                var assessment = new LinkedHashMap<>(value.assessments().getOrDefault(purpose, Map.of()));
+                assessment.put("capturedTick", input.tick()); assessment.put("horizonTicks", input.window().ticks());
+                assessment.put("purpose", purpose.name()); assessment.put(kind, choiceFacts(choice));
+                value.assessments().put(purpose, Map.copyOf(assessment));
+            });
         }
         private static List<Map<String, Object>> selectionFacts(List<SourcingMarket.Selection> selections) {
             return selections.stream().<Map<String, Object>>map(value -> Map.of("quote", value.offer(), "item", value.item(),
@@ -585,9 +709,12 @@ final class FrontierV3OwnedManufacturing {
         private static EconomicPortfolioValue portfolioValue(Input input, OwnedProductionDemand.Result decision,
                 TradeMarketPricing.Offer operation, Optional<SourcingMarket.Selection> stockSale) {
             var cash = new ArrayList<EconomicPortfolioValue.CashFlow>();
-            for (var purchase : decision.sourcingSelections()) cash.add(new EconomicPortfolioValue.CashFlow(purchase.offer(),
+            for (var purchase : decision.sourcingSelections()) {
+                if (purchase.departure() == ProcurementSelection.Departure.DEFERRED && purchase.preparationGroup().filter(group -> !group.equals(input.home())).isPresent()) continue;
+                cash.add(new EconomicPortfolioValue.CashFlow(purchase.offer(),
                     EconomicPortfolioValue.Direction.PAYMENT, purchase.cash(), Optional.of(Math.addExact(input.tick(), purchase.deliveryTicks())),
                     EconomicPortfolioValue.Timing.QUOTED_ARRIVAL));
+            }
             for (var sale : decision.exportOrders()) cash.add(new EconomicPortfolioValue.CashFlow(sale.order().lane().reference().value(),
                     EconomicPortfolioValue.Direction.RECEIPT, sale.order().lane().invoice(sale.quantity()),
                     sale.receiptTick().isPresent() ? Optional.of(sale.receiptTick().orElseThrow()) : Optional.empty(),
@@ -932,12 +1059,14 @@ final class FrontierV3OwnedManufacturing {
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
                     living, consumableTargets(breadTarget), sources, tick, window(), expenses, commitments);
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
-            if (!conditional.arrivals().isEmpty()) {
-                var arrivals = new TreeMap<>(timber.arrivals());
-                conditional.arrivals().forEach((item, lots) -> {
-                    var combined = new ArrayList<>(arrivals.getOrDefault(item, List.of())); combined.addAll(lots); arrivals.put(item, List.copyOf(combined));
+            if (!conditional.allArrivals().isEmpty()) {
+                // These are explicit prospective paid supplies. They are not
+                // already-owned cargo and never enter an actual stock ledger.
+                var purchases = new TreeMap<>(timber.purchases());
+                conditional.allArrivals().forEach((item, lots) -> {
+                    var combined = new ArrayList<>(purchases.getOrDefault(item, List.of())); combined.addAll(lots); purchases.put(item, List.copyOf(combined));
                 });
-                timber = new OwnedProductionDemand.TimedSupply(timber.accounts(), arrivals);
+                timber = new OwnedProductionDemand.TimedSupply(timber.accounts(), timber.arrivals(), purchases);
             }
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
                 return decision.isPresent() ? OwnedProductionDemand.reconcileDomestic(input, decision.orElseThrow(), undated, timber, exports)

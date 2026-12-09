@@ -281,15 +281,25 @@ public final class OwnedProductionDemand {
         }
     }
     /** Explicit arrivals for activity-owned cargo. Only the accepting store makes it available. */
-    public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) {
+    public record TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals,
+            Map<String, List<SupplyPlanner.Arrival>> purchases) {
+        public TimedSupply(Set<SubjectId> accounts, Map<String, List<SupplyPlanner.Arrival>> arrivals) { this(accounts, arrivals, Map.of()); }
         public static final TimedSupply EMPTY = new TimedSupply(Set.of(), Map.of());
         public TimedSupply {
-            accounts = Set.copyOf(accounts);
-            var copy = new HashMap<String, List<SupplyPlanner.Arrival>>();
-            arrivals.forEach((kind, forecast) -> copy.put(kind, List.copyOf(forecast)));
-            arrivals = Map.copyOf(copy);
+            accounts = Set.copyOf(accounts); arrivals = copy(arrivals); purchases = copy(purchases);
+        }
+        private static Map<String, List<SupplyPlanner.Arrival>> copy(Map<String, List<SupplyPlanner.Arrival>> input) {
+            var result = new TreeMap<String, List<SupplyPlanner.Arrival>>(); input.forEach((item, lots) -> result.put(item, List.copyOf(lots)));
+            return Map.copyOf(result);
+        }
+        public Map<String, List<SupplyPlanner.Arrival>> allArrivals() {
+            if (purchases.isEmpty()) return arrivals;
+            var result = new TreeMap<>(arrivals);
+            purchases.forEach((item, lots) -> { var combined = new ArrayList<>(result.getOrDefault(item, List.of())); combined.addAll(lots); result.put(item, List.copyOf(combined)); });
+            return Map.copyOf(result);
         }
     }
+
     private final Input input;
     private final Map<String, Integer> available;
     private final Map<String, Long> incoming = new HashMap<>(), promised = new HashMap<>(), unsecured = new HashMap<>(), references = new TreeMap<>();
@@ -355,7 +365,7 @@ public final class OwnedProductionDemand {
         this.input = input; this.timed = Objects.requireNonNull(timed); available = OwnedStockAvailability.stored(input.stock(), input.stores());
         input.rules().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).forEach(value -> references.put(value.itemKind(), value.minimumSellPrice().raw()));
         collectCoverage();
-        timed.arrivals().forEach((kind, forecasts) -> forecasts.forEach(forecast -> incoming.merge(kind, forecast.quantity(), Math::addExact)));
+        timed.allArrivals().forEach((kind, forecasts) -> forecasts.forEach(forecast -> incoming.merge(kind, forecast.quantity(), Math::addExact)));
         if (!input.rules().goodsTrade().supplyPlanning().commodities().keySet().containsAll(externalIncoming.keySet()) || externalIncoming.values().stream().anyMatch(value -> value < 0))
             throw new IllegalArgumentException("external supply has an undeclared commodity or negative quantity");
         externalIncoming.forEach((kind, quantity) -> incoming.merge(kind, quantity, Math::addExact));
@@ -987,21 +997,23 @@ public final class OwnedProductionDemand {
         // fuel choices: per-station advice must not independently spend the same
         // conversion feedstock as raw fuel.
         var selections = accepted.map(AcceptedSupply::selections).orElse(assessment.sourcingSelections());
-        var purchases = SourcingMarket.readyArrivals(selections, plan.preferredPurchaseQuantities());
+        var selectedPurchases = SourcingMarket.readyArrivals(selections, plan.preferredPurchaseQuantities());
+        var purchases = new TreeMap<>(selectedPurchases);
+        timed.purchases().forEach((item, lots) -> { var combined = new ArrayList<>(purchases.getOrDefault(item, List.of())); combined.addAll(lots); purchases.put(item, List.copyOf(combined)); });
         // An archer's carried magazine or an accepted order covers its own
         // target. Without an ETA it cannot release inputs for another job.
         var undatedTargets = new HashMap<>(incoming);
-        timed.arrivals().forEach((item, cargo) -> cargo.forEach(lot ->
+        timed.allArrivals().forEach((item, cargo) -> cargo.forEach(lot ->
                 undatedTargets.merge(item, -lot.quantity(), Math::addExact)));
         promised.forEach((item, count) -> undatedTargets.merge(item, count - Math.min(
                 unsecured.getOrDefault(item, 0L), plan.preferredPurchaseQuantities().getOrDefault(item, 0L)), Math::addExact));
         // Carried goods and already backed orders reduce the household root.
         // Preserve their coverage in the witness; a deferred purchase does not.
         var backedCoverage = new TreeMap<>(incoming);
-        timed.arrivals().forEach((item, cargo) -> cargo.forEach(lot -> backedCoverage.merge(item, -lot.quantity(), Math::addExact)));
+        timed.allArrivals().forEach((item, cargo) -> cargo.forEach(lot -> backedCoverage.merge(item, -lot.quantity(), Math::addExact)));
         promised.forEach((item, quantity) -> backedCoverage.merge(item, Math.max(0, quantity - unsecured.getOrDefault(item, 0L)), Math::addExact));
         plan.preferredPurchaseQuantities().forEach((item, count) -> {
-            long dated = purchases.getOrDefault(item, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum();
+            long dated = selectedPurchases.getOrDefault(item, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum();
             undatedTargets.merge(item, count - dated, Math::addExact);
         });
         var scoped = scopedAssessment;
@@ -1056,7 +1068,7 @@ public final class OwnedProductionDemand {
         // Previous dated cargo goals remain hard constraints in the same CP
         // model; their ingredients and workers may be rearranged to meet both.
         long carriedBread = Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
-                - timed.arrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
+                - timed.allArrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         var urgentCredits = new TreeMap<>(input.commitments().urgentCoverage());
         if (carriedBread > 0) urgentCredits.merge(FoodCatalog.BREAD, carriedBread, Math::addExact);
         var floors = new TreeMap<Long, Map<String, Long>>();
@@ -1072,8 +1084,6 @@ public final class OwnedProductionDemand {
                 var root = productionRoots.stream().filter(value -> value.item().equals(floor.getKey())).findFirst();
                 long credits = urgentCredits.getOrDefault(floor.getKey(), 0L);
                 long need = root.map(ProductionChainAllocation.Request::maximum).orElse(0L) + credits;
-                if (floor.getKey().equals(FoodCatalog.BREAD)) need = Math.min(need,
-                        HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate());
                 long remaining = Math.max(0, Math.min(need, floor.getValue()) - credits - protectedDomestic.getOrDefault(floor.getKey(), 0L));
                 if (remaining > 0) required.add(new ProductionChainAllocation.Request(floor.getKey(), remaining,
                         date.getKey(), root.orElseThrow().allowed(), 0));
@@ -1276,7 +1286,7 @@ public final class OwnedProductionDemand {
             facts.put(kind, new SupplyPlanner.Stock(available.getOrDefault(kind, 0), incoming.getOrDefault(kind, 0L),
                     promised.getOrDefault(kind, 0L), targets.getOrDefault(kind, 0L), 0,
                     consumption.numerator().longValueExact(), consumption.denominator().longValueExact(), policy,
-                    timed.arrivals().getOrDefault(kind, List.of()), OptionalLong.empty()));
+                    timed.allArrivals().getOrDefault(kind, List.of()), OptionalLong.empty()));
         });
         return facts;
     }
