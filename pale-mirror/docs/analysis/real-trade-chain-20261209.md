@@ -107,3 +107,39 @@ Prospective output price ceilings stay separate and have not been removed.
 Evidence: implementation build/ready-provision-trade-20261209/ and
 build/trade-price-consent-20261209/. No new shipment/use or regional sustainability
 claim until the actual runtime chain completes.
+
+
+## a1a639d2b native result and remaining preparation work
+
+Clean package deployed normally, same world/database/330 people, e9945b24-a2b3-
+4fb5-a3bb-212be82d204a, registered1986590, SHA2568ddfbcf8b36f08a3c85d4892f1a66cf58e28c9c21ca86308e63bcb5e9e6ca2f8.
+40focused checks PASS. Initial180s and continued240s traces saved, no active
+shipment. Families retained their creation tick and advanced through outward,
+return, local contact and provisioning; not an entire-cursor restart.
+Above-indicative-bid grain4→5 entered qualifiedSources:39wheat/ask1m/freight40.64m,
+invoice79.640028m versus bid1.368304m/unit. At2002647 buyer5 published conditional
+wish5wheat/45.64m to organizer4. This is not an executable or profitable trade
+witness. The watcher counted jointChoice/foreignReadyChoice only: its zero choices
+is NOT proof of zero foreignIntentChoice calculations. Raw trade snapshots and
+trace retain their own scope; update observation before any such broader claim.
+
+Preparation delay persists: capture1990866 at1999152 had203visits/41completed
+queries before the first common comparison; PORTFOLIO also remained on its old
+baseline. Source/adviser: calculateAlternatives first expands foreign-only
+baseline by MAX all foreign journeys, then every own pair inherits that window.
+At seller6 native windows repeatedly293k–514k despite base96k. Price correction
+does not remove independent preoptimization before common solve.
+
+81d4089af corrects order/window contamination: first foreign baseline uses base
+window and own pairs their own equal windows, foreign inputs stay in each shared
+allocator. If no near operation wins, the complete late-foreign/mixed-import pass
+still runs. Thus short-window failure never becomes global infeasibility, and
+complementary imports are not erased.27focused cases PASS; the existing near-trip
+regression now includes an unused distant foreign sword as well as distant own
+wheat. This is bounded-window ordering, NOT the proposed raw-frame API and NOT
+elimination of all preoptimization. Next deeper slice if still blocking: prepare
+PortfolioProblem + assembler before ordinary allocateWithDeadlines, preserve
+hard loads/urgent minima and actual equipment/source constraints, optimize free
+roots once under common objective. Initial hints and current assembler still
+consume independently solved sourcing facts, so simply dropping their solve is
+not sound.
