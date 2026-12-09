@@ -7,7 +7,12 @@ import java.util.*;
  * Optional forecasts and unselected capacity estimates are not admission proof. */
 public record DomesticProductionCoverage(long capturedTick, long horizon, Map<String, Long> urgent,
         Map<String, Long> quantities, Map<String, Long> targets, Map<String, Integer> priorities,
-        boolean obligationsCovered, boolean optimal, ConstraintStatus constraints) {
+        boolean obligationsCovered, boolean optimal, ConstraintStatus constraints, List<Obligation> obligations) {
+    public enum ObligationKind { LOADING, HOUSEHOLD_MINIMUM }
+    /** Required/allocated are the additional quantity after credited coverage.
+     * An unfinished maximum is UNKNOWN, never proof of a resource shortage. */
+    public record Obligation(ObligationKind kind, String item, long required, long credited, long allocated,
+            long deadlineTick, ConstraintStatus constraints) { }
     public enum ConstraintStatus {
         FEASIBLE, INFEASIBLE, UNKNOWN;
         public ConstraintStatus require(boolean covered, boolean provenMaximum) {
@@ -18,6 +23,7 @@ public record DomesticProductionCoverage(long capturedTick, long horizon, Map<St
     public DomesticProductionCoverage {
         urgent = Map.copyOf(urgent); quantities = Map.copyOf(quantities);
         targets = Map.copyOf(targets); priorities = Map.copyOf(priorities);
+        obligations = List.copyOf(obligations);
         Objects.requireNonNull(constraints);
         if (obligationsCovered != (constraints == ConstraintStatus.FEASIBLE)) throw new IllegalArgumentException("coverage and constraint status differ");
         if (capturedTick < 0 || horizon < 1) throw new IllegalArgumentException("invalid domestic coverage window");

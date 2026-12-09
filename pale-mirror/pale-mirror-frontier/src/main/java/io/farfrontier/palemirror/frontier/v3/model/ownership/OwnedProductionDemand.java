@@ -956,7 +956,7 @@ public final class OwnedProductionDemand {
         });
         var scoped = scopedAssessment;
         var shared = scoped.planner().excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
-        var obligations = input.commitments().inputs();
+        var obligationCoverage = new ArrayList<DomesticProductionCoverage.Obligation>();
         var datedInputs = new TreeMap<Long, Map<String, Long>>();
         input.commitments().loading().forEach(lot -> datedInputs.computeIfAbsent(Math.min(input.window().ticks(), lot.afterTicks()), ignored -> new TreeMap<>())
                 .merge(lot.item(), lot.quantity(), Math::addExact));
@@ -967,6 +967,12 @@ public final class OwnedProductionDemand {
                     scoped.ids(processes.stream().filter(process -> process.product().equals(lot.getKey())).map(SupplyPlanner.Process::id)
                             .collect(java.util.stream.Collectors.toSet())), 0)).toList();
             var committed = shared.allocateAll(requiredInputs);
+            for (var required : requiredInputs) {
+                long allocated = committed.quantities().getOrDefault(required.item(), 0L);
+                obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.LOADING,
+                        required.item(), required.maximum(), 0, allocated, Math.addExact(input.tick(), date.getKey()),
+                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= required.maximum(), committed.coverageOptimal())));
+            }
             constraintStatus = constraintStatus.require(requiredInputs.stream().allMatch(required ->
                     committed.quantities().getOrDefault(required.item(), 0L) >= required.maximum()), committed.coverageOptimal());
             committed.quantities().forEach((item, quantity) -> committedQuantities.merge(item, quantity, Math::addExact));
@@ -1021,6 +1027,13 @@ public final class OwnedProductionDemand {
             }
             if (required.isEmpty()) continue;
             var selected = shared.allocateAll(required);
+            for (var minimum : required) {
+                long allocated = selected.quantities().getOrDefault(minimum.item(), 0L);
+                obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.HOUSEHOLD_MINIMUM,
+                        minimum.item(), minimum.maximum(), urgentCredits.getOrDefault(minimum.item(), 0L) + protectedDomestic.getOrDefault(minimum.item(), 0L),
+                        allocated, Math.addExact(input.tick(), date.getKey()),
+                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= minimum.maximum(), selected.coverageOptimal())));
+            }
             constraintStatus = constraintStatus.require(required.stream().allMatch(value ->
                     selected.quantities().getOrDefault(value.item(), 0L) >= value.maximum()), selected.coverageOptimal());
             selected.quantities().forEach((item, quantity) -> protectedDomestic.merge(item, quantity, Math::addExact));
@@ -1052,7 +1065,7 @@ public final class OwnedProductionDemand {
                 HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()));
         var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
                 coverageTargets, coveragePriorities, constraintStatus == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
-                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus);
+                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus, obligationCoverage);
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();
