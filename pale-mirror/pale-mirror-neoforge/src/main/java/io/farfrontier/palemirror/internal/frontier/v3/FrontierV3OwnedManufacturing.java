@@ -889,7 +889,7 @@ final class FrontierV3OwnedManufacturing {
             return selections.stream().<Map<String, Object>>map(value -> Map.of("quote", value.offer(), "item", value.item(),
                     "quantity", value.quantity(), "cashRaw", value.cash(), "departure", value.departure().name())).toList();
         }
-        private static Map<String, Object> offerFacts(TradeMarketPricing.Offer value) {
+        static Map<String, Object> offerFacts(TradeMarketPricing.Offer value) {
             var facts = new LinkedHashMap<String, Object>();
             facts.put("quote", value.reference().value()); facts.put("buyer", value.buyer().value()); facts.put("seller", value.seller().value());
             facts.put("organizer", value.organizer().value()); facts.put("item", value.item()); facts.put("quantity", value.quantity());

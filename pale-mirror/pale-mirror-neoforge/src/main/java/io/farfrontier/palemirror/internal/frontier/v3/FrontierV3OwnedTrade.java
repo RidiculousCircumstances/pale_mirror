@@ -549,6 +549,9 @@ final class FrontierV3OwnedTrade {
             if (assessments == null) continue;
             for (var entry : assessments.entrySet()) {
                 var assessment = entry.getValue().getAsJsonObject();
+                // A newly started/background preparation has no captured
+                // market assessment yet. It must not hide the completed view.
+                if (!assessment.has("capturedTick")) continue;
                 var priorChoice = externalChoices.getAsJsonObject(entry.getKey());
                 if (priorChoice == null || priorChoice.get("capturedTick").getAsLong() <= assessment.get("capturedTick").getAsLong()) {
                     var choices = new com.google.gson.JsonObject();
@@ -576,6 +579,7 @@ final class FrontierV3OwnedTrade {
             var json = new com.google.gson.Gson();
             assessment.definition().ifPresent(definition -> {
                 result.addProperty("productionDecisionWindow", definition.window().ticks());
+                result.add("productionDecisionProcesses", FrontierV3ServerDiagnostic.jsonTree(assessment.chain()));
                 assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", FrontierV3ServerDiagnostic.jsonTree(coverage)));
                 result.addProperty("productionSourceOptionCount", definition.sources().size());
                 result.addProperty("productionSourceOptionsTruncated", definition.sources().size() > 64);

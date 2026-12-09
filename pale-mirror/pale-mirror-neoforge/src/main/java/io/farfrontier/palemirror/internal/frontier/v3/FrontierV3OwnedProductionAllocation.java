@@ -588,9 +588,10 @@ final class FrontierV3OwnedProductionAllocation {
                 facts.put("minimumUrgent", commitments.minimumUrgent());
                 definition.exchange().ifPresent(cycle -> facts.put("exchangeProposal", FrontierV3OwnedTrade.exchangeFacts(
                         TradeExchangeIntent.planned(cycle, definition.exchange().orElseThrow().sale().order().lane().atTick(), definition.window().ticks()))));
-                definition.transport().ifPresent(operation -> facts.put("acceptedTransport", Map.of(
-                        "quote", operation.reference().value(), "organizer", operation.organizer().value(), "item", operation.item(),
-                        "phase", operation.departure().name(), "expires", operation.expires())));
+                definition.transport().ifPresent(operation -> {
+                    var terms = new LinkedHashMap<>(FrontierV3OwnedManufacturing.Market.offerFacts(operation));
+                    terms.put("phase", operation.departure().name()); facts.put("acceptedTransport", Collections.unmodifiableMap(terms));
+                });
             });
         });
         facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
