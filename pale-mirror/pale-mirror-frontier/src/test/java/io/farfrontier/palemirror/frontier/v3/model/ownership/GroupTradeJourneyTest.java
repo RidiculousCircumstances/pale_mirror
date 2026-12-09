@@ -56,15 +56,35 @@ class GroupTradeJourneyTest {
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(actor))));
         var opening = basis.finance.ledger().require(deal.buyer().subject()).balance(); int tick = 1;
         assertTrue(opening.compareTo(deal.price()) > 0);
+        var lane = new TradeMarketPricing.Offer(new SubjectId("trade:selected-coal-lane"), deal.buyer().subject(), deal.seller().subject(),
+                owner.subject(), deal.item(), deal.quantity(), deal.unitPrice(),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), true, 50, 1, 10000);
+        var selection = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection(lane.reference().value(), deal.item(),
+                deal.quantity(), deal.price().raw(), 50, io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY, Optional.of(owner.subject()));
+        var consent = Optional.of(new TradeMarketPricing.PurchaseConsent(lane, selection));
+        // The indicative price is not a second veto on the exact selected lot.
+        basis.buyer = basis.buyer.quoted(basis.buyer.participant(),
+                List.of(new GoodsParticipantPolicy.Intent(deal.item(), GoodsTradeOrder.Side.BUY, deal.quantity(), new FixedScalar(1))), 10000);
         var underfunded = economyWithPurchase(economy, deal, deal.price().raw() - 1);
         assertTrue(GroupTradeReview.review(basis.buyer, new GroupTradeReview.Input(transport, basis.finance, basis.seller,
-                basis.destination, economy, underfunded, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick)).isEmpty());
+                basis.destination, economy, underfunded, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick, consent)).isEmpty());
         var buyingEconomy = economyWithPurchase(economy, deal, deal.price().raw());
+        assertTrue(GroupTradeReview.review(basis.buyer, new GroupTradeReview.Input(transport, basis.finance, basis.seller,
+                basis.destination, economy, buyingEconomy, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick, Optional.empty())).isEmpty(),
+                "aggregate item funding alone is not consent to this seller and lane");
+        var other = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection("trade:another-lane", selection.item(),
+                selection.quantity(), selection.cash(), selection.deliveryTicks(), selection.departure(), selection.preparationGroup());
+        assertFalse(new TradeMarketPricing.PurchaseConsent(lane, other).covers(deal, tick), "another funded route cannot authorize this one");
+        assertFalse(consent.orElseThrow().covers(deal, lane.expires()), "an old selection cannot revive an expired offer");
+        var withdrawn = basis.buyer.quoted(basis.buyer.participant(), List.of(), 10000);
+        assertTrue(GroupTradeReview.review(withdrawn, new GroupTradeReview.Input(transport, basis.finance, basis.seller,
+                basis.destination, economy, buyingEconomy, Optional.of(offer), Optional.empty(), Optional.empty(), false, tick, consent)).isEmpty(),
+                "exact portfolio consent cannot revive withdrawn buyer interest");
         for (; tick < 240 && (basis.buyer.group().isPresent() || basis.buyer.sequence() == 0); tick++) {
             boolean openingPurchase = basis.buyer.sequence() == 0;
             var input = new GroupTradeReview.Input(transport, basis.finance, basis.seller, basis.destination, economy,
                     openingPurchase ? buyingEconomy : economy, openingPurchase ? Optional.of(offer) : Optional.empty(),
-                    Optional.empty(), Optional.empty(), false, tick);
+                    Optional.empty(), Optional.empty(), false, tick, consent);
             var decision = GroupTradeReview.review(basis.buyer, input);
             if (decision.isPresent()) basis.buyer = TradeOwnerCodec.event(TradeOwnerCodec.event(decision.orElseThrow())).apply(basis.buyer);
             basis.buyer = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(basis.buyer));

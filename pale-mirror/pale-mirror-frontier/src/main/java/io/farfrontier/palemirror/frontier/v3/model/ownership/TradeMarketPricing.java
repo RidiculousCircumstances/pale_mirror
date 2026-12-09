@@ -131,6 +131,11 @@ public final class TradeMarketPricing {
             if (funded > 0 && Math.addExact(goods.raw(), Math.ceilDiv(freight, funded)) <= deliveredLimit.raw()) return this;
             return new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery, collection, deliveryTicks, atTick, expires, departure, Optional.empty(), requirements, organizerApproved);
         }
+        /** Discovery is not spending consent. Let the economic owner compare a
+         * funded physical alternative even when its indicative bid is lower. */
+        public Offer fundedPreparation(long availableCash) {
+            return preparation.isEmpty() || affordableQuantity(quantity, availableCash) > 0 ? this : withoutPreparation();
+        }
         public Offer withoutPreparation() {
             return preparation.isEmpty() ? this : new Offer(reference, buyer, seller, organizer, item, quantity, goods, delivery,
                     collection, deliveryTicks, atTick, expires, departure, Optional.empty(), requirements, organizerApproved);
@@ -166,6 +171,21 @@ public final class TradeMarketPricing {
                 && (offer.collection() ? selected.cash() >= offer.invoice(Math.toIntExact(selected.quantity()))
                     : selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight()))
                 && selected.preparationGroup().filter(offer.organizer()::equals).isPresent();
+    }
+    /** Exact current economic choice passed to admission, never inferred from
+     * the aggregate budget for an item or from an indicative unit bid. */
+    public record PurchaseConsent(Offer offer, SourcingMarket.Selection selected) {
+        public PurchaseConsent { Objects.requireNonNull(offer); Objects.requireNonNull(selected); }
+        public boolean covers(TradeAgreement agreement, long tick) {
+            return offer.atTick() <= tick && offer.expires() > tick && offer.organizerApproved()
+                    && matchesSelection(offer, selected) && offer.buyer().equals(agreement.buyer().subject())
+                    && offer.seller().equals(agreement.seller().subject()) && offer.item().equals(agreement.item())
+                    && agreement.delivery() instanceof TradeAgreement.Group group && offer.organizer().equals(group.owner().subject())
+                    && group.deliveryTicks().equals(OptionalLong.of(offer.deliveryTicks()))
+                    && selected.deliveryTicks() == offer.deliveryTicks()
+                    && selected.quantity() >= agreement.quantity() && selected.cash() >= agreement.price().raw()
+                    && offer.invoice(agreement.quantity()) == agreement.price().raw();
+        }
     }
     /** Requote nonbinding foreign preparation wishes within their captured
      * invoice ceilings and today's remaining cash. Physical selections keep

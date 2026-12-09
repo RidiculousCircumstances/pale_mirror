@@ -161,7 +161,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                     && value.itemKind().equals(offer.item())).map(GoodsParticipantPolicy.Intent::limit).findFirst().orElse(FixedScalar.ZERO);
             var preparation = potentialPreparation.orElseThrow();
             var candidate = offer.preparing(preparation.consumption(), preparation.deadline());
-            var current = candidate.requalifyPreparation(limit, availableCash(input));
+            var current = prospective ? candidate.requalifyPreparation(limit, availableCash(input))
+                    : candidate.fundedPreparation(availableCash(input));
             var home = input.homes().stream().filter(value -> value.transport().owner().subject().equals(offer.organizer())).findFirst();
             if (home.filter(value -> canPrepare(value, preparation)).isEmpty()) current = current.withoutPreparation();
             return current.equals(offer) ? this : new Priced(current, ask, bid, crew, asset, account, receiver, supplies,
@@ -1123,7 +1124,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if(requiredBy<=input.tick()) return refuse("INQUIRY_HORIZON_EXPIRED");
             int preparationLot=market.affordableQuantity(quantity,availableCash);
             if(forecast.foodToLoad()>0 && preparationLot>0
-                    && market.invoice(preparationLot)/preparationLot<=choice.bid().limit().raw())
+                    && (!choice.prospective() || market.invoice(preparationLot)/preparationLot<=choice.bid().limit().raw()))
                 market=market.preparing(preparation(choice,forecast,loading),requiredBy-input.tick());
             valuation=Map.of("counterfactualRequired",false,"inquiryCapturedTick",inquiryCapturedTick,
                     "inquiryRequiredByTick",requiredBy);
@@ -1146,7 +1147,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     "askRaw", choice.ask().limit().raw(), "bidRaw", choice.bid().limit().raw(), "unitPriceRaw", unitPrice.raw(),
                     "resourceExpenseRaw", expense.resourceExpense().raw(), "labourRaw", labour,
                     "seller", choice.seller().trade().owner().subject().value(), "item", choice.ask().itemKind());
-            if (unitPrice.compareTo(choice.bid().limit()) > 0) { lastRefusal = "DELIVERED_PRICE_LIMIT"; return Optional.empty(); }
+            if (choice.prospective() && unitPrice.compareTo(choice.bid().limit()) > 0) { lastRefusal = "DELIVERED_PRICE_LIMIT"; return Optional.empty(); }
             if (choice.prospective()) return refuse("PROSPECTIVE_SOURCE_EXPORT");
             gate = "MAKE_OR_BUY";
             var item = choice.ask().itemKind();
@@ -1183,7 +1184,6 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (quantity < 1) return refuse("WAITING_PRODUCTION_PORTFOLIO");
             if (!collection) {
                 unitPrice = choice.ask().limit().plus(expense.unitCharge(choice.ask().limit(), choice.ask().limit().multiply(quantity)));
-                if (unitPrice.compareTo(choice.bid().limit()) > 0) return refuse("DELIVERED_PRICE_LIMIT");
             }
             if (input.tick() < consolidationLimit && !choice.seller().exportOrders().isEmpty()) {
                 var need = input.manufacturing().economy().production().orElseThrow().supply().require(item);
@@ -1851,9 +1851,12 @@ final class FrontierV3OwnedGroupTradePlanning {
     private static long retryInterval(Input input) { return Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()); }
     boolean complete() { return tasks.isEmpty(); }
     boolean selectedLot(List<SourcingMarket.Selection> selections, TradeAgreement deal) {
-        if (selectedTask == null || selectedTask.advice == null) return false;
-        return selection(selections, selectedTask.advice.offer().reference().value())
-                .filter(line -> line.item().equals(deal.item()) && line.quantity() >= deal.quantity() && line.cash() >= deal.price().raw()).isPresent();
+        return selectedConsent(selections).filter(consent -> consent.covers(deal, currentInput.tick())).isPresent();
+    }
+    Optional<TradeMarketPricing.PurchaseConsent> selectedConsent(List<SourcingMarket.Selection> selections) {
+        if (selectedTask == null || selectedTask.advice == null) return Optional.empty();
+        var offer = selectedTask.advice.offer();
+        return selection(selections, offer.reference().value()).map(line -> new TradeMarketPricing.PurchaseConsent(offer, line));
     }
     Optional<ResidentWorkPermissions> selectedPermissions(SubjectId dispatcher) {
         return selectedTask == null ? Optional.empty() : selectedTask.input.homes().stream()

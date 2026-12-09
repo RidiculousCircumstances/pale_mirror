@@ -197,7 +197,7 @@ class TransportPurchaseJourneyTest {
         var dispatchEconomy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of()));
         var buyingEconomy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, SELLER), new ResidentWorkPermissions(Map.of()));
         var input = new GroupTradeReview.Input(transport, journey.basis.finance, journey.basis.buyer, journey.basis.source,
-                dispatchEconomy, buyingEconomy, Optional.empty(), Optional.empty(), Optional.empty(), false, journey.tick);
+                dispatchEconomy, buyingEconomy, Optional.empty(), Optional.empty(), Optional.empty(), false, journey.tick, Optional.empty());
         var next = GroupTradeReview.review(parent, input).orElseThrow().next();
         assertEquals(2, next.group().orElseThrow().acquired()); assertEquals(GroupTradeJob.Phase.PAYING, next.group().orElseThrow().phase());
     }

@@ -67,6 +67,10 @@ class ResourceConsumptionStockTest {
                 false, 100, 0, 1000, io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED)
                 .preparing(intent, 100);
         assertSame(advice, advice.requalifyPreparation(new FixedScalar(15), 60));
+        assertSame(advice, advice.fundedPreparation(50), "a smaller affordable lot remains an inquiry even above the indicative unit bid");
+        assertTrue(advice.fundedPreparation(29).preparation().isEmpty(), "discovery still needs a fundable first unit and its entire freight");
+        assertEquals(6, stock(6).resources().unclaimedQuantity(ACCOUNT, HOME, FoodCatalog.BREAD),
+                "retaining a preparation inquiry cannot reserve its provisions");
         var freeStock = stock(6);
         assertEquals(6, ResourceConsumptionPlanning.adviceQuantity(freeStock.resources(), Optional.of(intent.use()), ACCOUNT, HOME, FoodCatalog.BREAD),
                 "a qualified quote must remain visible before its own assignment exists");

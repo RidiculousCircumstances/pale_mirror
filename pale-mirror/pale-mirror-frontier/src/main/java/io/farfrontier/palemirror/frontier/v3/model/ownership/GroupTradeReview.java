@@ -9,7 +9,7 @@ public final class GroupTradeReview {
     private GroupTradeReview() { }
     public record Input(TransportOwnerState transport, FinanceOwnerState finance, TradeOwnerState seller, ResourceStockState destination,
             SettlementEconomyState dispatchEconomy, SettlementEconomyState buyingEconomy, Optional<GroupTradeJob> offer, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale,
-            boolean dispatchRefused, long tick) { }
+            boolean dispatchRefused, long tick, Optional<TradeMarketPricing.PurchaseConsent> purchaseConsent) { }
     public static Optional<TradeOwnerState.Changed> review(TradeOwnerState state, Input in) {
         var job = state.group().orElseGet(() -> in.offer().orElse(null)); if (job == null || state.job().isPresent()) return Optional.empty();
         if (!job.agreement().buyer().equals(state.owner()) || !job.agreement().seller().equals(in.seller().owner())
@@ -20,9 +20,10 @@ public final class GroupTradeReview {
         if (state.group().isEmpty()) {
             if (!state.permitsPurchaseFrom(in.seller(), job.agreement().item()) || job.sequence() != state.sequence() + 1 || job.phase() != GroupTradeJob.Phase.RESERVING_TRANSPORT || job.agreement().expiresAt() <= in.tick() || in.transport().job().isPresent()
                     || !in.buyingEconomy().purchase(job.agreement().item()).covers(job.agreement())
+                    || in.purchaseConsent().filter(consent -> consent.covers(job.agreement(), in.tick())).isEmpty()
                     || state.quoteExpires() <= in.tick() || in.seller().quoteExpires() <= in.tick() || job.agreement().price().compareTo(in.finance().ledger().availableToReserve(state.owner().subject())) > 0
                     || state.intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(job.agreement().item())
-                        && intent.quantity() >= job.agreement().quantity() && intent.limit().compareTo(job.agreement().unitPrice()) >= 0)
+                        && intent.quantity() >= job.agreement().quantity())
                     || in.seller().intents().stream().noneMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(job.agreement().item())
                         && intent.quantity() >= job.agreement().quantity() && intent.limit().compareTo(job.agreement().unitPrice()) <= 0)
                     || job.proposal().provisions().members().keySet().stream().anyMatch(actor -> !in.dispatchEconomy().permissions().permits(ResidentWorkKind.LOGISTICS, actor))) return Optional.empty();
