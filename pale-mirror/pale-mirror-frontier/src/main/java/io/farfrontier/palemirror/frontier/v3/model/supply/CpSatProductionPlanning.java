@@ -466,6 +466,15 @@ final class CpSatProductionPlanning {
     private static boolean captureProblem(String query) {
         synchronized (problemCaptured) { return problemCaptured.size() < 8 && problemCaptured.add(query); }
     }
+    private static void captureProblem(CpModel model, String phase, String query) {
+        var problem = new ProblemEvent();
+        if (!problem.isEnabled() || !captureProblem(query)) return;
+        byte[] bytes = model.getBuilder().build().toByteArray();
+        if (bytes.length > 2 * 1024 * 1024) return;
+        problem.query = query; problem.phase = phase;
+        problem.variables = model.getBuilder().getVariablesCount(); problem.constraints = model.getBuilder().getConstraintsCount();
+        problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.commit();
+    }
     private static CpSolverStatus run(CpSolver solver, CpModel model, String phase, String query) {
         var event = new SolveEvent(); event.phase = phase; event.query = query;
         event.variables = model.getBuilder().getVariablesCount(); event.constraints = model.getBuilder().getConstraintsCount();
@@ -476,15 +485,7 @@ final class CpSatProductionPlanning {
         var problem = new ProblemEvent();
         if (!problem.isEnabled()) problemCaptured.clear();
         else if (status == CpSolverStatus.UNKNOWN && phase.startsWith("joint-value")
-                && solver.getParameters().getMaxTimeInSeconds() >= 1 && captureProblem(query)) {
-            byte[] bytes = model.getBuilder().build().toByteArray();
-            if (bytes.length <= 2 * 1024 * 1024) {
-                problem.query = query; problem.phase = phase; problem.variables = event.variables; problem.constraints = event.constraints;
-                problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.commit();
-                System.getLogger("io.farfrontier.palemirror.ProductionOptimization").log(System.Logger.Level.INFO,
-                        "PMV3_PRODUCTION_MODEL_CAPTURED phase={0} variables={1} constraints={2}", phase, event.variables, event.constraints);
-            }
-        }
+                && solver.getParameters().getMaxTimeInSeconds() >= 1) captureProblem(model, phase, query);
         return status;
     }
     private static CpSolver solver() {
@@ -911,6 +912,10 @@ final class CpSatProductionPlanning {
                 frames.forEach(frame -> { frame.roots().forEach(root -> dates.add(root.ready())); frame.draft().works.forEach(work -> dates.add(work.end())); });
                 model.minimize(dates);
             }
+            // Capture the unrefined household objective, before adding the
+            // solved incumbent's non-regression constraints. A frozen replay
+            // can then distinguish costly food from physically impossible food.
+            if (frames.size() == 1 && phase == 0) captureProblem(model, "household-value/events:" + eventSlots, id);
             var solver = solver(); solver.getParameters().setMaxTimeInSeconds(0.2 * scale);
             var status = run(solver, model, nextPhase(), id);
             if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio: " + model.validate());
