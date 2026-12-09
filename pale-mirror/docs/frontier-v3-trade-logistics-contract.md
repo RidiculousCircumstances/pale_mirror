@@ -345,7 +345,13 @@ READY purchases compare actual invoice and dated goods without allocating the
 foreign carrier's labour or rations to the buyer. DEFERRED intentions use only a
 private conditional valuation, remain funded within residual current cash and
 never publish hypothetical stock, production or food capacity. UNKNOWN preserves
-a qualified intention; only a proved refusal withdraws it.
+a qualified intention; only a proved refusal withdraws it. Before adoption and
+peer publication, requote a matching foreign DEFERRED wish within its old quantity
+and invoice ceilings and residual current cash. It remains DEFERRED even when the
+organizer becomes ready. Withdrawal or repricing of a wish does not invalidate
+independent domestic work. Actual READY purchases and selected transport/export
+terms remain strict. Global peer wishes trigger reconsideration; a chosen stock
+delivery separately validates its actual buyer's still-current request.
 Linked and resumed exchanges use the same finite comparison. Prospective paid
 cargo retains purchase provenance, so its invoice and raw input value cannot both
 be charged. Common existing receivables do not improve only one alternative.
