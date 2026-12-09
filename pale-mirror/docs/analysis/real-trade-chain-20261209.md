@@ -236,3 +236,49 @@ connected slice if needed for the remaining unsupported trade cases.
 
 Evidence: build/trade-dispatch-readiness-20261209/ and
 build/trade-forecast-boundary-20261209/ (source checkout).
+
+
+## Current-supply re-entry, a7c348845
+
+Native b3 supplier6 bread delivery candidate14 progressed to MAKE_OR_BUY:
+145bread at1m +16m freight,4actual owned rations, buyer5cash161.12m. The
+candidate waited for buyer selection. A40s existing DeliveryDelayPoint capture
+measured candidate14 queue583.688ms,work3.036ms,native613.166ms. There was no lost
+wake in that measured invocation. Candidate count growth did not establish stale
+crew duplication: OptionKey uses crew count, and dispatcher5retained was generated+1.
+The earlier family LOCAL_TERMINAL gate was insufficient evidence of a nav stall.
+
+Buyer DOMESTIC capture2030171 had no bread; at2038898 it still ran273visits/
+58queries (~436sreal age), with unrelated optional future exports. A sealed full
+market invocation cannot see a new prepared lane before finishing. Source baseline
+raw-frame optimization applied only when no optional prospective exports existed.
+
+A new current-supply stage reuses the same owner, dispatcher, finite allocator and
+strict admission. It qualifies only stock-backed lanes and uses common frames,
+without optional future-export qualification/extension. Seller-delivery owncrew
+trials remain included with actual peer requests. Each real own trip uses its
+own paired horizon through preparation/return/next replenishment; the foreign
+base is not expanded by unrelated trips. The full optional successor stays due.
+This is an anytime feasible improvement, not proof of the full portfolio optimum.
+
+Each stage retains one immutable Snapshot through callback and admission. New
+material quote/requirements/absolute preparation deadline/request/cash/actual
+commitment terms can replace only an unfinished optional full tail. They never
+cancel an active current-supply stage, pending prefix, delivery or admitted
+execution programme. Changes coalesce until that stage finishes. A short-window
+incomplete result does not fence the full successor. Speculative foreign wishes
+remain DEFERRED: no hypothetical inventory, payments or production crosses over.
+
+Adviser identified and main corrected two implementation gaps before delivery:
+short base horizon for real own dispatch, and omitted physical requirements in
+the re-entry signature. Current/future boundary test has a deliberately unavailable
+optional future-source qualification, while real food negotiation must complete.
+Existing released-stock seller test now exercises both entry paths and horizon.
+37affected checks passed; new fixture's collection/organizer flag was corrected,
+then targeted new case PASS. An earlier run's23JNI failures were /tmp inode
+exhaustion, not accepted logic failures; retained logs separate both causes.
+536obsolete exact PMtestdirs (>27days)/1608entries removed, unrelated StreamMiner
+files untouched. Verification reran with project-local java.io.tmpdir. Clean
+jar/verifyPackagedJar PASS. Source committed; normal live stop/jointcapture/update
+is underway in build/trade-current-supply-20261209/. No new delivery/use/balance
+claim until native terminal evidence.
