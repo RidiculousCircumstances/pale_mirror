@@ -1533,6 +1533,7 @@ final class FrontierV3OwnedGroupTradePlanning {
     private long finalizationResumptions;
     private int nextPendingRoute;
     private boolean preferAcceptedRoute = true;
+    private Task routeAdmissionTurn;
     private List<Candidate> currentChoices = List.of();
     private int nextInspectionTask;
     private boolean preferRouteContinuation;
@@ -1564,8 +1565,6 @@ final class FrontierV3OwnedGroupTradePlanning {
         if (pendingIndex >= 0) {
             var cursor = tasks.get(pendingIndex);
             admitPendingRoute(cursor, input, tick);
-            nextPendingRoute = (pendingIndex + 1) % tasks.size();
-            preferAcceptedRoute = !preferAcceptedRoute;
         }
         var inspection = tasks.stream().filter(cursor -> cursor.inspecting).findFirst().orElse(null);
         Iterator<Integer> rankedOpenRoutes = null;
@@ -1576,7 +1575,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         // additional candidate use completed reads without acquiring another
         // route. Both kinds of work still use the same settlement dispatcher.
         for (int inspected = 0; inspected < Math.min(8, tasks.size()); inspected++) {
-            int active = routeSlots(null, Set.of());
+            int active = routeSlots(null, reservedRouteDemands());
             int selectedIndex = nextTask;
             boolean inspectionTurn = false;
             boolean priorityTurn = false;
@@ -1707,12 +1706,12 @@ final class FrontierV3OwnedGroupTradePlanning {
                 } else {
                     cursor.pendingRouteAdmission = result;
                     cursor.routeSlotRequired = true;
-                    if (routeSlots(cursor, routeDemands(result)) <= MAX_LOCAL_PREPARATIONS)
-                        admitPendingRoute(cursor, input, tick);
+                    pendingRouteTurn(input);
+                    admitPendingRoute(cursor, input, tick);
                     continue;
                 }
             }
-            boolean inspect = !finalizationTurn && routeSlots(cursor, Set.of()) >= MAX_LOCAL_PREPARATIONS;
+            boolean inspect = !finalizationTurn && routeSlots(cursor, reservedRouteDemands()) >= MAX_LOCAL_PREPARATIONS;
             if (inspect && inspection != null) continue;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
@@ -1804,36 +1803,53 @@ final class FrontierV3OwnedGroupTradePlanning {
     }
     /** One already computed dependency envelope per task. A denied grant is
      * waiting for admission, not a reason to replay business preparation. */
-    private int pendingRouteIndex(Input input) {
-        if (tasks.stream().noneMatch(cursor -> cursor.pendingRouteAdmission != null)) return -1;
-        int occupied = routeSlots(null, Set.of());
-        var activeRequests = tasks.stream().filter(cursor -> cursor.waiting).flatMap(cursor -> cursor.waitingRoutes.stream())
-                .collect(java.util.stream.Collectors.toSet());
+    private Task pendingRouteTurn(Input input) {
+        if (routeAdmissionTurn != null && tasks.contains(routeAdmissionTurn) && routeAdmissionTurn.pendingRouteAdmission != null
+                && !routeAdmissionTurn.complete && routeAdmissionTurn.future == null && !routeAdmissionTurn.waiting) return routeAdmissionTurn;
+        routeAdmissionTurn = null;
         for (boolean acceptedTurn : List.of(preferAcceptedRoute, !preferAcceptedRoute)) {
             for (int offset = 0; offset < tasks.size(); offset++) {
                 int index = (nextPendingRoute + offset) % tasks.size(); var cursor = tasks.get(index);
-                var prepared = cursor.pendingRouteAdmission;
-                if (prepared == null || cursor.complete || cursor.future != null || cursor.waiting) continue;
-                boolean accepted = selection(input.selections(), cursor.key.command().value()).isPresent();
-                if (accepted != acceptedTurn) continue;
-                if (!prepared.inspectionsCurrent() || occupied + routeDemands(prepared).stream().filter(request -> !activeRequests.contains(request)).count()
-                        <= MAX_LOCAL_PREPARATIONS) return index;
+                if (cursor.pendingRouteAdmission == null || cursor.complete || cursor.future != null || cursor.waiting) continue;
+                if (selection(input.selections(), cursor.key.command().value()).isPresent() != acceptedTurn) continue;
+                return routeAdmissionTurn = cursor;
             }
         }
-        return -1;
+        return null;
+    }
+    private Set<PedestrianDemandKey> reservedRouteDemands() {
+        return routeAdmissionTurn == null || routeAdmissionTurn.pendingRouteAdmission == null ? Set.of()
+                : routeDemands(routeAdmissionTurn.pendingRouteAdmission);
+    }
+    private int pendingRouteIndex(Input input) {
+        var cursor = pendingRouteTurn(input);
+        if (cursor == null) return -1;
+        var prepared = cursor.pendingRouteAdmission;
+        return !prepared.inspectionsCurrent() || routeSlots(cursor, routeDemands(prepared)) <= MAX_LOCAL_PREPARATIONS
+                ? tasks.indexOf(cursor) : -1;
+    }
+    private void completePendingRoute(Task cursor) {
+        cursor.pendingRouteAdmission = null; cursor.routeSlotRequired = false;
+        if (routeAdmissionTurn == cursor) {
+            nextPendingRoute = tasks.isEmpty() ? 0 : (tasks.indexOf(cursor) + 1) % tasks.size();
+            preferAcceptedRoute = !preferAcceptedRoute; routeAdmissionTurn = null;
+        }
     }
     private void admitPendingRoute(Task cursor, Input input, long tick) {
         var prepared = cursor.pendingRouteAdmission;
         if (prepared == null) return;
         if (!prepared.inspectionsCurrent()) {
-            cursor.pendingRouteAdmission = null; cursor.routeSlotRequired = false; ready.run(); return;
+            completePendingRoute(cursor); ready.run(); return;
         }
         var needed = routeDemands(prepared);
-        if (routeSlots(cursor, needed) > MAX_LOCAL_PREPARATIONS) return;
+        var reserved = new HashSet<>(needed); reserved.addAll(reservedRouteDemands());
+        // Hold released space for this turn's whole bundle. Refilling each
+        // single opening with discovery could starve a two-route continuation.
+        if (routeSlots(cursor, reserved) > MAX_LOCAL_PREPARATIONS) return;
         try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick, input.buyer().revision())) {
             cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, ready);
             cursor.waitingRoutes = cursor.waiting ? needed : Set.of();
-            cursor.pendingRouteAdmission = null; cursor.routeSlotRequired = false;
+            completePendingRoute(cursor);
         }
     }
     private int routeSlots(Task excluded, Set<PedestrianDemandKey> prospective) {
@@ -1898,6 +1914,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                     outcomes.ifPresent(sink -> sink.accept(cursor.outcome("RETIRED", interestLost(input, cursor))));
                 if (cursor.future != null) cursor.future.cancel(false);
                 cursor.pendingRouteAdmission = null;
+                if (routeAdmissionTurn == cursor) routeAdmissionTurn = null;
                 FrontierV3ResidentNavigation.releaseNative(cursor.key);
                 withdraw(cursor);
             }
@@ -2067,7 +2084,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (cursor != retained) withdraw(cursor);
         }
         if (selectedTask != null && selectedTask != retained) withdraw(selectedTask);
-        tasks = List.of(); currentChoices = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0;
+        tasks = List.of(); currentChoices = List.of(); task = null; selectedTask = null; basis = null; nextTask = 0; routeAdmissionTurn = null;
     }
     static List<ActorItemSlot.Pocket> freePockets(FungibleResourceLedger resources, SubjectId actor) {
         var used = ActorCarriedResources.accounts(resources, actor).stream().flatMap(account -> account.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());

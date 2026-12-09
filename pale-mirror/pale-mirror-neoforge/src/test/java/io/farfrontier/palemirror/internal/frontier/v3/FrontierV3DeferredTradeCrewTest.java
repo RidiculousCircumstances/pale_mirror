@@ -176,12 +176,16 @@ class FrontierV3DeferredTradeCrewTest {
         var current = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), input.destination(), input.stores(),
                 input.finance(), input.manufacturing(), input.sellers(), 0, input.homes(), 0, List.of(selected));
         var next = group.getClass().getDeclaredMethod("pendingRouteIndex", FrontierV3OwnedGroupTradePlanning.Input.class); next.setAccessible(true);
-        assertEquals(4, next.invoke(group, current), "two accepted requests cannot borrow the sole remaining route slot");
+        assertEquals(-1, next.invoke(group, current), "one freed slot must accumulate toward the accepted two-request bundle");
+        var reserved = group.getClass().getDeclaredMethod("reservedRouteDemands"); reserved.setAccessible(true);
+        assertEquals(2, ((Set<?>) reserved.invoke(group)).size(), "ordinary work cannot refill each single opening ahead of the queued bundle");
         assertSame(accepted, field(tasks.get(5), "pendingRouteAdmission"), "denied admission must retain the computed request envelope");
         set(tasks.get(0), "future", null);
         assertEquals(5, next.invoke(group, current), "the accepted order gets the next sufficient opening");
-        set(group, "preferAcceptedRoute", false);
-        assertEquals(4, next.invoke(group, current), "ordinary discovery keeps a turn between accepted admissions");
+        var acknowledged = group.getClass().getDeclaredMethod("completePendingRoute", seed.getClass()); acknowledged.setAccessible(true);
+        acknowledged.invoke(group, tasks.get(5));
+        assertEquals(4, next.invoke(group, current), "ordinary discovery keeps the turn after the accepted bundle is handed off");
+        assertSame(ordinary, field(tasks.get(4), "pendingRouteAdmission"));
         group.clear();
         assertNull(field(tasks.get(5), "pendingRouteAdmission"), "retirement releases the captured request without acquiring it");
     }
