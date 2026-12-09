@@ -204,6 +204,74 @@ public final class ProductionChainAllocation {
         }
         public JointSelection { quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); Objects.requireNonNull(query); }
     }
+    /** A captured free-root problem. Dated load/floor goals are hard; ordinary
+     * consumer quantities remain variables in a portfolio comparison. */
+    public static final class PortfolioProblem {
+        final Basis basis;
+        final List<Goal> accepted;
+        final Map<String, List<SupplyPlanner.Arrival>> arrivals;
+        final Map<String, Long> reservations;
+        final List<Request> requests;
+        final Map<String, Long> nearTerm;
+        final JointSelection incumbent;
+        final Map<String, Integer> retainedEvents;
+        private record Key(Basis basis, List<Goal> accepted, Map<String, List<SupplyPlanner.Arrival>> arrivals,
+                Map<String, Long> reservations, List<Request> requests, Map<String, Long> nearTerm,
+                Map<String, Long> quantities, List<Release> releases, Expenditure expenditure) { }
+        private final Key key;
+        private PortfolioProblem(PortfolioProblem original, JointSelection next) {
+            if (!original.basis.equals(next.next().basis) || !original.arrivals.equals(next.next().arrivals)
+                    || !original.reservations.equals(next.next().labourReservations))
+                throw new IllegalArgumentException("portfolio witness belongs to another physical basis");
+            basis = original.basis; accepted = original.accepted; arrivals = original.arrivals; reservations = original.reservations;
+            requests = original.requests; nearTerm = original.nearTerm; incumbent = next; retainedEvents = next.next().outcome.events();
+            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, next.quantities(), next.next().releases(), next.next().expenditure().orElseThrow());
+        }
+        public PortfolioProblem withIncumbent(JointSelection next) { return new PortfolioProblem(this, next); }
+        private PortfolioProblem(ProductionChainAllocation prefix, List<Request> total, List<Request> due, JointSelection incumbent,
+                ProductionChainAllocation finished) {
+            basis = prefix.basis; arrivals = prefix.arrivals; reservations = prefix.labourReservations;
+            var hard = new ArrayList<>(prefix.goals);
+            var remainder = new ArrayList<Request>();
+            var events = finished.outcome.events();
+            retainedEvents = events;
+            // Retain actual export/reserve obligations, not the previously
+            // maximized household quantities between prefix and this suffix.
+            hard.addAll(finished.goals.subList(incumbent.next().goals.size(), finished.goals.size()));
+            nearTerm = incumbent.nearTerm();
+            for (var request : due) {
+                long quantity = nearTerm.getOrDefault(request.item(), 0L);
+                if (quantity > 0) hard.add(new Goal(request.item(), quantity, request.deadline(), request.allowed(), false, -1,
+                        prefix.outcome.carry().getOrDefault(request.item(), List.of()), events));
+            }
+            for (var request : total) remainder.add(new Request(request.item(),
+                    Math.max(0, request.maximum() - nearTerm.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
+            accepted = List.copyOf(hard); requests = List.copyOf(remainder);
+            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), nearTerm);
+            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, incumbent.quantities(),
+                    finished.releases(), finished.expenditure().orElseThrow());
+        }
+        @Override public boolean equals(Object other) { return other instanceof PortfolioProblem problem && key.equals(problem.key); }
+        @Override public int hashCode() { return key.hashCode(); }
+        public Map<String, Long> maximum() {
+            var result = new TreeMap<String, Long>();
+            requests.forEach(request -> result.put(request.item(), Math.addExact(request.maximum(), nearTerm.getOrDefault(request.item(), 0L))));
+            return Map.copyOf(result);
+        }
+        JointSelection selection(CpSatProductionPlanning.Outcome outcome, Map<String, Long> quantities, String query) {
+            var goals = new ArrayList<>(accepted);
+            requests.forEach(request -> {
+                long amount = quantities.getOrDefault(request.item(), 0L);
+                if (amount > 0) goals.add(new Goal(request.item(), amount, request.deadline(), request.allowed(), false));
+            });
+            var total = new TreeMap<>(quantities); nearTerm.forEach((item, amount) -> total.merge(item, amount, Math::addExact));
+            return new JointSelection(new ProductionChainAllocation(basis, goals, arrivals, reservations, outcome), total,
+                    outcome.coverageOptimal(), nearTerm, Optional.of(query));
+        }
+    }
+    public PortfolioProblem portfolioProblem(List<Request> total, List<Request> due, JointSelection incumbent, ProductionChainAllocation finished) {
+        return new PortfolioProblem(this, total, due, incumbent, finished);
+    }
     /** Secure the attainable near-term portion before optimizing the remaining
      * horizon. Both passes share the same stock, labour, calendars and accepted
      * dated goals; the early quantity is subtracted, never counted twice. */

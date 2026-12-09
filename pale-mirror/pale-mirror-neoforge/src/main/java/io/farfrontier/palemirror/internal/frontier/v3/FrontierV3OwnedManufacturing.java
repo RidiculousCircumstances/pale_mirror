@@ -6,6 +6,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicPortfolioValue;
+import io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
@@ -243,6 +245,9 @@ final class FrontierV3OwnedManufacturing {
         }
         OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
         OwnedProductionDemand.Result calculate(Input captured, OwnedProductionDemand.Purpose purpose) {
+            return calculatePortfolio(captured, purpose).withoutPortfolio();
+        }
+        private OwnedProductionDemand.Result calculatePortfolio(Input captured, OwnedProductionDemand.Purpose purpose) {
             var single = calculateSingle(captured, purpose, true);
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC || !activeOperations.isEmpty() || !activeConsumptions.isEmpty()) return single;
             var retained = exchange.filter(value -> !value.complete() && value.sale().isPresent());
@@ -397,6 +402,8 @@ final class FrontierV3OwnedManufacturing {
                 return baseline.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_PORTFOLIO");
             }
             var withoutTripValue = portfolioValue(input, withoutOwnTrip, null, Optional.empty());
+            var serviceValues = HouseholdServiceValuation.read(input.rules(), withoutOwnTrip.definition().orElseThrow().processes(),
+                    withoutOwnTrip.coverage().orElseThrow());
             // A selected foreign supply can enter the ordinary owner protocol
             // while optional uses of our own crew are still being compared.
             // This is a proposal, not stock, consent or permission to depart.
@@ -440,6 +447,8 @@ final class FrontierV3OwnedManufacturing {
                 }
                 long provisionTarget = uses.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
                 assessment.put("operation", offerFacts(lane)); assessment.put("provisionsRequired", provisionTarget);
+                assessment.put("provisionBalance", Map.of("loading", resources.loading(), "householdMealCoverage", resources.coveredDemand(),
+                        "urgentMealCoverage", resources.urgentCoverage(), "confirmedReturnSupply", Map.of()));
                 assessment.put("loadWithinTicks", deadline); assessment.put("commitments", resources);
                 assessment.put("stage", "PREPARATION_TRIAL"); observe(assessment);
                 try {
@@ -464,15 +473,35 @@ final class FrontierV3OwnedManufacturing {
                     // All participating stocks and workers must actually cover the
                     // operation; a price quote alone is never a physical witness.
                     var coverage = candidate.coverage().orElseThrow();
-                    int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
                     var candidateValue = portfolioValue(input, candidate, lane, peerSale);
+                    Optional<ProductionPortfolioChoice.Result> jointChoice = Optional.empty();
+                    if (coverage.obligationsCovered()) {
+                        var home = withoutOwnTrip.portfolio().orElseThrow();
+                        var travel = candidate.portfolio().orElseThrow();
+                        var comparison = ProductionPortfolioChoice.choose(
+                                new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(),
+                                        Math.subtractExact(withoutTripValue.receipts(), withoutTripValue.payments())),
+                                new ProductionPortfolioChoice.Alternative(travel.problem(), travel.credits(), travel.limits(),
+                                        Math.subtractExact(candidateValue.receipts(), candidateValue.payments())), serviceValues.unitValues());
+                        jointChoice = Optional.of(comparison);
+                        withoutOwnTrip = home.project(comparison.alternatives().get(0).allocation());
+                        candidate = travel.project(comparison.alternatives().get(1).allocation());
+                        coverage = candidate.coverage().orElseThrow();
+                        withoutTripValue = portfolioValue(input, withoutOwnTrip, null, Optional.empty());
+                        candidateValue = portfolioValue(input, candidate, lane, peerSale);
+                        assessment.put("jointChoice", choiceFacts(comparison));
+                        assessment.put("serviceValuation", serviceValues);
+                        assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
+                        assessment.put("withoutTripProcesses", withoutOwnTrip.chain());
+                    }
+                    int benefit = coverage.compareBenefit(withoutOwnTrip.coverage().orElseThrow());
                     var valueDifference = candidateValue.difference(withoutTripValue);
 
                     boolean retained = lane.buyer().equals(input.home())
                             ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
                             : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
-                    boolean chosen = retained && coverage.obligationsCovered() && (benefit > 0 || benefit == 0
-                            && valueDifference.contribution() > 0);
+                    boolean chosen = retained && coverage.obligationsCovered() && jointChoice
+                            .filter(choice -> choice.selected() == 1 && choice.alternatives().get(1).score() > choice.alternatives().get(0).score()).isPresent();
                     assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
                     assessment.put("benefit", benefit); assessment.put("retained", retained);
                     assessment.put("candidateValueRaw", candidateValue.contribution());
@@ -483,8 +512,8 @@ final class FrontierV3OwnedManufacturing {
                     assessment.put("quotedTripResourceExpenseRaw", lane.delivery().resourceExpense().raw());
                     assessment.put("candidateSelections", selectionFacts(candidate.sourcingSelections()));
                     boolean unresolved = coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.UNKNOWN
-                            || coverage.obligationsCovered() && !chosen && (!coverage.optimal()
-                                || !coverage.expenditure().orElseThrow().costOptimal());
+                            || coverage.obligationsCovered() && !chosen && jointChoice.map(choice -> !choice.optimal())
+                                .orElse(!coverage.optimal() || !coverage.expenditure().orElseThrow().costOptimal());
                     assessment.put("stage", chosen ? "SELECTED" : coverage.constraints() == DomesticProductionCoverage.ConstraintStatus.INFEASIBLE ? "PREPARATION_INFEASIBLE"
                             : unresolved ? "PREPARATION_UNRESOLVED" : !retained ? "CARGO_NOT_SELECTED" : "NO_PORTFOLIO_BENEFIT");
                     observe(assessment);
@@ -513,6 +542,11 @@ final class FrontierV3OwnedManufacturing {
             // proved its own constraints infeasible. Neither grants a trip.
             return unresolvedAlternatives ? withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_CONSTRAINTS")
                     : withoutOwnTrip.consumptions(activeConsumptions);
+        }
+        private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
+            return Map.of("selected", choice.selected(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
+                    "alternatives", choice.alternatives().stream().map(value -> Map.of("serviceValueRaw", value.service(), "cashRaw", value.cash(),
+                            "productionExpenseRaw", value.expenditure(), "scoreRaw", value.score(), "materials", value.materials())).toList());
         }
         private static Map<String, Object> attempt(Map<String, Object> assessment) {
             var result = new LinkedHashMap<String, Object>();

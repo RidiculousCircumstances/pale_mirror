@@ -15,7 +15,14 @@ public final class ProductionPlanningContinuation {
         private Yield() { super(null, null, false, false); }
     }
     private static final Yield YIELD = new Yield();
-    private final Map<CpSatProductionPlanning.Query, CpSatProductionPlanning.Calculation> assessments = new HashMap<>();
+    interface Query<T> { String label(); }
+    interface Calculation<T> {
+        boolean advance();
+        boolean complete();
+        T result();
+        String nextPhase();
+    }
+    private final Map<Query<?>, Calculation<?>> assessments = new HashMap<>();
     /** One fully prepared immutable prefix for an exact captured invocation.
      * Factories must not read changing route readiness or market suppliers. */
     public interface Preparation<T> { T prepare(); }
@@ -113,15 +120,14 @@ public final class ProductionPlanningContinuation {
         } finally { ACTIVE.remove(); }
     }
 
-    static CpSatProductionPlanning.JointOutcome evaluate(CpSatProductionPlanning.Query query,
-            Supplier<CpSatProductionPlanning.Calculation> create) {
+    static <T> T evaluate(Query<T> query, Supplier<? extends Calculation<T>> create) {
         var scope = ACTIVE.get();
         if (scope == null) {
             var calculation = create.get();
             while (!calculation.advance()) { }
             return calculation.result();
         }
-        var calculation = scope.assessments.get(query);
+        @SuppressWarnings("unchecked") var calculation = (Calculation<T>) scope.assessments.get(query);
         if (calculation != null && calculation.complete()) { scope.reused++; return calculation.result(); }
         if (scope.visited) throw YIELD;
         scope.visited = true;
@@ -131,7 +137,7 @@ public final class ProductionPlanningContinuation {
                 throw new ProductionPlanningIncomplete("economic invocation exceeded its assessment capacity");
             calculation = create.get(); scope.assessments.put(query, calculation); scope.unique++;
         }
-        scope.phase = query.requests().getFirst().item() + "/" + calculation.nextPhase();
+        scope.phase = query.label() + "/" + calculation.nextPhase();
         if (!calculation.advance()) throw YIELD;
         scope.finished++;
         return calculation.result();

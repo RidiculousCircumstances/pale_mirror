@@ -556,7 +556,7 @@ final class FrontierV3OwnedTrade {
                 var pair = new com.google.gson.JsonObject();
                 for (String key : List.of("capturedTick", "stage", "operation", "benefit", "retained", "candidateValueRaw", "withoutTripValueRaw",
                         "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses", "candidateValue", "withoutTripValue", "valueDifference",
-                        "nominalTripLabourRaw", "quotedTripResourceExpenseRaw"))
+                        "nominalTripLabourRaw", "quotedTripResourceExpenseRaw", "jointChoice", "serviceValuation", "provisionBalance"))
                     if (assessment.has(key)) pair.add(key, assessment.get(key));
                 valuations.add(entry.getKey(), pair);
             }
