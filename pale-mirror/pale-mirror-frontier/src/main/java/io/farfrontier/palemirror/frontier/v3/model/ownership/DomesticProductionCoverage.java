@@ -12,7 +12,7 @@ public record DomesticProductionCoverage(long capturedTick, long horizon, Map<St
     /** Required/allocated are the additional quantity after credited coverage.
      * An unfinished maximum is UNKNOWN, never proof of a resource shortage. */
     public record Obligation(ObligationKind kind, String item, long required, long credited, long allocated,
-            long deadlineTick, ConstraintStatus constraints) { }
+            long deadlineTick, ConstraintStatus constraints, String query) { }
     public enum ConstraintStatus {
         FEASIBLE, INFEASIBLE, UNKNOWN;
         public ConstraintStatus require(boolean covered, boolean provenMaximum) {

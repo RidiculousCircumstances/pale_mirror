@@ -971,7 +971,8 @@ public final class OwnedProductionDemand {
                 long allocated = committed.quantities().getOrDefault(required.item(), 0L);
                 obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.LOADING,
                         required.item(), required.maximum(), 0, allocated, Math.addExact(input.tick(), date.getKey()),
-                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= required.maximum(), committed.coverageOptimal())));
+                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= required.maximum(), committed.coverageOptimal()),
+                        committed.query().orElse("")));
             }
             constraintStatus = constraintStatus.require(requiredInputs.stream().allMatch(required ->
                     committed.quantities().getOrDefault(required.item(), 0L) >= required.maximum()), committed.coverageOptimal());
@@ -1032,7 +1033,8 @@ public final class OwnedProductionDemand {
                 obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.HOUSEHOLD_MINIMUM,
                         minimum.item(), minimum.maximum(), urgentCredits.getOrDefault(minimum.item(), 0L) + protectedDomestic.getOrDefault(minimum.item(), 0L),
                         allocated, Math.addExact(input.tick(), date.getKey()),
-                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= minimum.maximum(), selected.coverageOptimal())));
+                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= minimum.maximum(), selected.coverageOptimal()),
+                        selected.query().orElse("")));
             }
             constraintStatus = constraintStatus.require(required.stream().allMatch(value ->
                     selected.quantities().getOrDefault(value.item(), 0L) >= value.maximum()), selected.coverageOptimal());

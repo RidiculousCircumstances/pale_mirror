@@ -423,7 +423,7 @@ final class CpSatProductionPlanning {
     @jdk.jfr.Label("Production plan optimization")
     @jdk.jfr.Category("Pale Mirror")
     static final class SolveEvent extends jdk.jfr.Event {
-        String phase, status;
+        String query, phase, status;
         int variables, constraints;
         long branches, conflicts;
         double objective, bound;
@@ -433,12 +433,12 @@ final class CpSatProductionPlanning {
     @jdk.jfr.Category("Pale Mirror")
     @jdk.jfr.Enabled(false)
     static final class ProblemEvent extends jdk.jfr.Event {
-        String phase, protobufBase64;
+        String query, phase, protobufBase64;
         int variables, constraints;
     }
     private static final java.util.concurrent.atomic.AtomicBoolean problemCaptured = new java.util.concurrent.atomic.AtomicBoolean();
-    private static CpSolverStatus run(CpSolver solver, CpModel model, String phase) {
-        var event = new SolveEvent(); event.phase = phase;
+    private static CpSolverStatus run(CpSolver solver, CpModel model, String phase, String query) {
+        var event = new SolveEvent(); event.phase = phase; event.query = query;
         event.variables = model.getBuilder().getVariablesCount(); event.constraints = model.getBuilder().getConstraintsCount();
         event.begin();
         var status = solver.solve(model);
@@ -449,7 +449,7 @@ final class CpSatProductionPlanning {
         else if (status == CpSolverStatus.UNKNOWN && problemCaptured.compareAndSet(false, true)) {
             byte[] bytes = model.getBuilder().build().toByteArray();
             if (bytes.length <= 2 * 1024 * 1024) {
-                problem.phase = phase; problem.variables = event.variables; problem.constraints = event.constraints;
+                problem.query = query; problem.phase = phase; problem.variables = event.variables; problem.constraints = event.constraints;
                 problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.commit();
                 System.getLogger("io.farfrontier.palemirror.ProductionOptimization").log(System.Logger.Level.INFO,
                         "PMV3_PRODUCTION_MODEL_CAPTURED phase={0} variables={1} constraints={2}", phase, event.variables, event.constraints);
@@ -464,7 +464,7 @@ final class CpSatProductionPlanning {
         solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(0.2).setRandomSeed(1).setCpModelProbingLevel(0);
         return solver;
     }
-    record JointOutcome(Outcome outcome, Map<String, Long> quantities) { }
+    record JointOutcome(Outcome outcome, Map<String, Long> quantities, String query) { }
     private record Root(ProductionChainAllocation.Goal goal, IntVar quantity, IntVar ready, Need need, int priority) { }
     static JointOutcome solveAll(ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> accepted,
             List<ProductionChainAllocation.Request> requests, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, Map<String, List<ProductionChainAllocation.Carry>> carry) {
@@ -514,6 +514,8 @@ final class CpSatProductionPlanning {
         // This bounds retained optimization state, not gameplay capacity. A
         // truncated event model publishes a lower bound, never a false maximum.
         private final Query query;
+        // Diagnostic correlation only: never part of the memoization key or admission.
+        private final String queryId = UUID.randomUUID().toString();
         private CpSatProductionPlanning draft;
         private CpSolver witness;
         private final java.util.function.Function<String, CpSolver> solvers;
@@ -572,11 +574,11 @@ final class CpSatProductionPlanning {
             var quantities = new TreeMap<String, Long>();
             for (var root : roots) quantities.put(root.goal().item(), solver.value(root.quantity()));
             var first = roots.getFirst();
-            return new JointOutcome(draft.read(solver, first.quantity(), first.ready(), first.need(), optimal), Map.copyOf(quantities));
+            return new JointOutcome(draft.read(solver, first.quantity(), first.ready(), first.need(), optimal), Map.copyOf(quantities), queryId);
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases()), value.quantities());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases()), value.quantities(), value.query());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -602,7 +604,7 @@ final class CpSatProductionPlanning {
                     try {
                         var bound = build(true); var expression = objective(bound.roots(), priority);
                         bound.model().model.maximize(expression);
-                        var solver = solvers.apply("priority:" + priority); var status = run(solver, bound.model().model, "material-bound:" + priority);
+                        var solver = solvers.apply("priority:" + priority); var status = run(solver, bound.model().model, "material-bound:" + priority, queryId);
                         if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production bound: " + bound.model().model.validate());
                         if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE)
                             upper = (long) Math.ceil(solver.bestObjectiveBound());
@@ -616,7 +618,7 @@ final class CpSatProductionPlanning {
                 var candidate = solvers.apply("priority:" + priority);
                 if (candidate.getParameters().hasMaxTimeInSeconds())
                     candidate.getParameters().setMaxTimeInSeconds(candidate.getParameters().getMaxTimeInSeconds() * firstWitnessBudgetScale);
-                var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots);
+                var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots, queryId);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
                 if (status == CpSolverStatus.INFEASIBLE) {
                     if (!draft.completeExpansion && expand()) return false;
@@ -649,7 +651,7 @@ final class CpSatProductionPlanning {
             }
             if(draft.basis.costing().isEmpty()) roots.forEach(root -> draft.costs.add(root.ready()));
             draft.model.minimize(draft.costs);
-            var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement");
+            var refined = solvers.apply("cost-refinement"); var status = run(refined, draft.model, "cost-refinement", queryId);
             if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
             result = read(witness, coverageOptimal); draft = null; witness = null; retained = null; roots.clear();
             return true;

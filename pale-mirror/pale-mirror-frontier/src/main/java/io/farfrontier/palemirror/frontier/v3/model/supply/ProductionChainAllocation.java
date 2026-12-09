@@ -157,11 +157,14 @@ public final class ProductionChainAllocation {
         }
     }
     public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
-                                 Map<String, Long> nearTerm) {
+                                 Map<String, Long> nearTerm, Optional<String> query) {
         public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
             this(next, quantities, coverageOptimal, Map.of());
         }
-        public JointSelection { quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); }
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal, Map<String, Long> nearTerm) {
+            this(next, quantities, coverageOptimal, nearTerm, Optional.empty());
+        }
+        public JointSelection { quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); Objects.requireNonNull(query); }
     }
     /** Secure the attainable near-term portion before optimizing the remaining
      * horizon. Both passes share the same stock, labour, calendars and accepted
@@ -205,7 +208,8 @@ public final class ProductionChainAllocation {
             long amount = result.quantities().getOrDefault(r.item(), 0L);
             if (amount > 0) accepted.add(new Goal(r.item(), amount, r.deadline(), r.allowed(), false, -1, outcome.carry().getOrDefault(r.item(), List.of()), result.outcome().events()));
         });
-        return new JointSelection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result.outcome()), result.quantities(), result.outcome().coverageOptimal());
+        return new JointSelection(new ProductionChainAllocation(basis, accepted, arrivals, labourReservations, result.outcome()),
+                result.quantities(), result.outcome().coverageOptimal(), Map.of(), Optional.of(result.query()));
     }
     public Selection allocate(String item, long maximum, long deadline, Set<String> allowed) {
         return allocate(item, maximum, deadline, allowed, false);
