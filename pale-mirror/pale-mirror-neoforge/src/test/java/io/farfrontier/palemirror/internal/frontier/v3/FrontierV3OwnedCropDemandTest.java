@@ -117,10 +117,14 @@ class FrontierV3OwnedCropDemandTest {
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
         for (boolean currentSupply : List.of(false, true)) for (boolean approved : List.of(true, false)) {
             var foreign = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-prefix-food"), HOME, peer, peer,
-                    FoodCatalog.BREAD, 64, new FixedScalar(1),
+                    FoodCatalog.BREAD, 64, new FixedScalar(2),
                     new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                     100, 0, 100_000).organizationApproved(approved);
-            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(foreign, own)),
+            var conditional = new TradeMarketPricing.Offer(new SubjectId("trade:cheaper-unapproved-prefix-food"), HOME, peer, peer,
+                    FoodCatalog.BREAD, 64, new FixedScalar(1),
+                    new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                    50, 0, 100_000).organizationApproved(false);
+            var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(foreign, conditional, own)),
                     List.of(), 0, policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
             var prefixes = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
             var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, prefixes::add);
@@ -137,6 +141,8 @@ class FrontierV3OwnedCropDemandTest {
             var prefix = prefixes.getFirst().demand();
             assertTrue(prefix.sourcingSelections().stream().anyMatch(value -> value.offer().equals(foreign.reference().value())
                     && value.departure() == ProcurementSelection.Departure.READY));
+            assertTrue(prefix.sourcingSelections().stream().noneMatch(value -> value.offer().equals(conditional.reference().value())),
+                    "a cheaper unapproved alternative cannot hide or duplicate the executable seller lot");
             assertTrue(prefix.coverage().orElseThrow().obligationsCovered());
             assertTrue(prefix.definition().orElseThrow().transport().isEmpty(), "early foreign supply cannot allocate our crew");
             assertTrue(prefix.consumptions().isEmpty(), "the optional own trip cannot acquire rations through the prefix");

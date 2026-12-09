@@ -482,7 +482,14 @@ final class FrontierV3OwnedManufacturing {
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
             var serviceValues = baselineAdvice.values();
             var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
-            var readySources = foreignSources.stream().filter(source -> source.departure() == ProcurementSelection.Departure.READY).toList();
+            // Compare executable supplier deliveries before price discovery can
+            // collapse them into a slightly cheaper unapproved alternative from
+            // the same seller. Each trial still has one lane per seller/item;
+            // ready and conditional stock are never added together.
+            var readySources = TradeMarketPricing.portfolioOffers(input.home(), foreign.stream()
+                    .filter(lane -> lane.organizerApproved() && lane.departure() == ProcurementSelection.Departure.READY).toList(),
+                    labour, tick, cash, horizon);
+            assessment.put("readySources", readySources.stream().map(SourcingMarket.Offer::id).toList());
             OwnedProductionDemand.Result withoutOwnTrip = baseline;
             if (!readySources.isEmpty()) {
                 var protection = fixedResources.protectUrgent(urgentFloors(input, baseline));
