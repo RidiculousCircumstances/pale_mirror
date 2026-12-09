@@ -388,3 +388,41 @@ Prior0db nativewatch84387 completed720towncuts/20choices, noactiveGROUP. Some
 buyers selected foreign intent, but no shipment/use. This pass did not establish
 approval/wake repair's native terminal success. Tests/build ran concurrently;
 no wall-latency/performance claim from that functional observation.
+
+### Actual native solver barrier and finite domains (578bd2442)
+
+2e watch84648 completed780towncuts/28choices, noGROUP. Source6 query
+6fbaa28c-0ed7-4506-a588-947736df3991: relaxed material-bound FEASIBLE
+2909vars/3798constraints, bound18,775,349,768. Common joint model
+3693vars/6442constraints UNKNOWN at.217/.809/2.012s,112331branches last;
+reported bound2.305843009e18 equals Long.MAX_VALUE/4. Fallback domestic score
+2.125b vs independently valued candidate.883b does NOT prove a common rejection
+or incompatibility: commonWitness=false. Ordinary choices/owner rejections stay
+separate from this technical inability to obtain a shared comparison witness.
+
+Source used technical ±Long.MAX/8 score domains and merely remembered relaxed
+upper for post-solution optimality checks; it did not constrain the actual
+objective with this already known bound.578bd sets frame floor to incumbent,
+ceiling cash+sum(capped service*frozen unit values), with nonnegative costs;
+selected floor max incumbent and ceiling max frame ceiling. Existing tie objective
+2*score-choice/physical/resource constraints preserved, aliases reused. Finite
+relaxed upper is applied to that doubled objective in the exact integer-double
+range. Reviewer verified bound semantics for normal and relaxed frames.
+
+Offline replay uses retained actual protobufs with same seed1/workers1/probing0
+and.2/.8/2s budgets: initial current one-frame d55 2227vars improved.2 UNKNOWN→
+FEASIBLE; later.8/2 similar. Prior two-frame5808 4057vars stayed OPTIMAL about.6s
+with/without domains. This does not establish general speedup or solve exact6fbaa.
+Exact6fbaa protobuf was not captured because old JFR retained only first global
+UNKNOWN. Narrow instrumentation now captures <=8 distinct final>=1s UNKNOWN
+joint-value models per observed enabled period, max2MiB each, serialization
+outside lock; disabled solver observations reset budget. Not guaranteed every
+recording if no disabled solve occurred between them. No model taken from an
+unrelated query is claimed to reproduce6fbaa.
+
+13focusedchecksPASS(6portfolio+7conditional); existing policy/feasibility tests
+reused, no test-per-helper inventory. CleanpackagePASS; source578bd2442 committed,
+normal compatible deploy underway in build/trade-solver-domains-20261209.
+No new shipment/receipt/use or regional balance yet. Next native pass targets
+actual shared solver result; missing witness leads to replay of newly captured
+hard model, not another blind waiting run.
