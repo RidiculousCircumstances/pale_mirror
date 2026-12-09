@@ -155,14 +155,15 @@ class FrontierV3DeferredTradeCrewTest {
         assertFalse(f.quote(ProcurementSelection.Departure.DEFERRED).current(f.input(List.of(replacement), f.homeStock), 0));
     }
     @Test void physicalPriceAdviceDoesNotWaitForACounterfactualOrAuthorizeItsOwnPurchase() throws Exception {
-        for (int scenario = 0; scenario < 4; scenario++) {
-            boolean expensive = scenario == 1 || scenario == 2, hungry = scenario >= 2;
+        for (int scenario = 0; scenario < 5; scenario++) {
+            boolean expensive = scenario == 1 || scenario == 2, hungry = scenario == 2 || scenario == 3;
+            boolean foodShortage = hungry || scenario == 4;
             var f = new Fixture();
-            var stock = hungry ? new ResourceStockGenesis(f.town.id(), FungibleResourceLedger.empty(),
+            var stock = foodShortage ? new ResourceStockGenesis(f.town.id(), FungibleResourceLedger.empty(),
                     f.homeSeed.sources(), f.homeSeed.mobile(), f.homeSeed.personal()).initial(f.boot.worldId()) : f.homeStock;
             var worker = hungry ? new FrontierV3OwnedGroupTradePlanning.Participant(f.original.authority(), f.original.body(),
                     Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0))) : f.original;
-            var initial = f.input(List.of(worker), stock);
+            var initial = f.input(scenario == 4 ? List.of(worker, f.replacement) : List.of(worker), stock);
             var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(f.boot.worldId(),
                     CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, f.town.id()), ResidentWorkPermissions.none());
             var manufacturing = new FrontierV3OwnedManufacturing.Input(f.boot, f.town.id(), stock,
@@ -187,16 +188,29 @@ class FrontierV3DeferredTradeCrewTest {
             prepare.setAccessible(true);
             // Road/contact preparation already succeeded. This boundary must publish
             // the real merchandise even while the buyer has no production assessment.
-            var job = (Optional<?>) prepare.invoke(task, choice, new SurfaceAnchor(f.town.anchor()), receiver, 0L, 0L);
+            // Long enough to need carried food even with today's full satiety.
+            long leg = scenario == 4 ? 2_000L : 0L;
+            var job = (Optional<?>) prepare.invoke(task, choice, new SurfaceAnchor(f.town.anchor()), receiver, leg, leg);
             var advice = (FrontierV3OwnedGroupTradePlanning.Priced) field(task, "advice");
             assertNotNull(advice);
-            assertEquals(hungry ? ProcurementSelection.Departure.DEFERRED : ProcurementSelection.Departure.READY, advice.offer().departure());
+            assertEquals(foodShortage ? ProcurementSelection.Departure.DEFERRED : ProcurementSelection.Departure.READY, advice.offer().departure());
             assertTrue(advice.offer().preparation().isEmpty(), "unfunded advice cannot authorize spending on rations");
             assertEquals(20, advice.offer().quantity());
             assertTrue(advice.current(input, 0));
             assertTrue(job.isEmpty(), "a physical quote cannot choose its own purchase or reserve money");
-            assertEquals(hungry ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
+            assertEquals(foodShortage ? "PROVISIONING_FOOD_STOCK" : expensive ? "NO_FUNDED_CARGO_LOT" : "WAITING_PRODUCTION_PORTFOLIO", field(task, "lastRefusal"));
             assertEquals(false, ((Map<?, ?>) field(task, "valuation")).get("counterfactualRequired"));
+            if (scenario == 4) {
+                assertEquals("DEFERRED_DEPARTURE_ENVELOPE", ((Map<?, ?>) field(task, "provisionObservation")).get("basis"));
+                var starving = new FrontierV3OwnedGroupTradePlanning.Participant(f.replacement.authority(), f.replacement.body(),
+                        Optional.of(new ResidentNutrition(ResidentNutritionStatus.STARVING, 0, 0, 0)));
+                var laterHome = new FrontierV3OwnedGroupTradePlanning.Home(initial.homes().getFirst().transport(), economy, stock, f.stores,
+                        List.of(starving), Map.of(), false, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
+                var later = new FrontierV3OwnedGroupTradePlanning.Input(input.geometry(), input.buyer(), stock, input.stores(), input.finance(),
+                        input.manufacturing(), input.sellers(), 0, List.of(laterHome), 0, List.of());
+                assertTrue(advice.current(later, 0), "food prepared for an unfunded departure must still cover a hungry replacement from the captured pool");
+                assertTrue(advice.offer().requirements().consumption().orElseThrow().quantity() > 0);
+            }
             if (scenario == 0) {
                 var h = input.homes().getFirst();
                 var approvedHome = new FrontierV3OwnedGroupTradePlanning.Home(h.transport(), h.economy(), h.stock(), h.sources(), h.people(),
