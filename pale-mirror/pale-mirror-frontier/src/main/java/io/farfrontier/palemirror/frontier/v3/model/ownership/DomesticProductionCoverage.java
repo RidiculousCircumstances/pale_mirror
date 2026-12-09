@@ -9,7 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocat
 public record DomesticProductionCoverage(long capturedTick, long horizon, Map<String, Long> urgent,
         Map<String, Long> quantities, Map<String, Long> targets, Map<String, Integer> priorities,
         boolean obligationsCovered, boolean optimal, ConstraintStatus constraints, List<Obligation> obligations,
-        Optional<ProductionChainAllocation.Footprint> footprint) {
+        Optional<ProductionChainAllocation.Footprint> footprint, Optional<ProductionChainAllocation.Expenditure> expenditure) {
     public enum ObligationKind { LOADING, HOUSEHOLD_MINIMUM }
     /** Required/allocated are the additional quantity after credited coverage.
      * An unfinished maximum is UNKNOWN, never proof of a resource shortage. */
@@ -27,6 +27,7 @@ public record DomesticProductionCoverage(long capturedTick, long horizon, Map<St
         targets = Map.copyOf(targets); priorities = Map.copyOf(priorities);
         obligations = List.copyOf(obligations);
         Objects.requireNonNull(footprint);
+        Objects.requireNonNull(expenditure);
         Objects.requireNonNull(constraints);
         if (obligationsCovered != (constraints == ConstraintStatus.FEASIBLE)) throw new IllegalArgumentException("coverage and constraint status differ");
         if (capturedTick < 0 || horizon < 1) throw new IllegalArgumentException("invalid domestic coverage window");

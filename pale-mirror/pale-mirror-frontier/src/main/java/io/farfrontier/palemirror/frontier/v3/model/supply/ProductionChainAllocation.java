@@ -54,13 +54,23 @@ public final class ProductionChainAllocation {
                 throw new IllegalArgumentException("invalid batch costing");
         }
     }
+    /** Economic use of owned inputs and actual productive work. Never a cash debit. */
+    public record Expenditure(long ownedInputs, long productiveLabour, long operatingExpense, long productiveTicks,
+            boolean costOptimal) {
+        public static final Expenditure ZERO = new Expenditure(0, 0, 0, 0, true);
+        public Expenditure {
+            if (ownedInputs < 0 || productiveLabour < 0 || operatingExpense < 0 || productiveTicks < 0)
+                throw new IllegalArgumentException("negative production expenditure");
+        }
+        public long total() { return Math.addExact(ownedInputs, Math.addExact(productiveLabour, operatingExpense)); }
+    }
     record Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
             Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
-            Map<String, List<Absence>> absences, Optional<Costing> costing) {
+            Map<String, List<Absence>> absences, Optional<Costing> costing, Map<String, List<SupplyPlanner.Arrival>> purchases) {
         Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
                 Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local,
                 Map<String,List<Absence>> absences) {
-            this(processes,stock,used,labour,heat,prices,local,absences,Optional.empty());
+            this(processes,stock,used,labour,heat,prices,local,absences,Optional.empty(), Map.of());
         }
         Basis(List<SupplyPlanner.Process> processes, Map<String, Long> stock, Map<String, Long> used,
                 Map<String, Long> labour, Map<String, Long> heat, Map<String, Long> prices, Map<String, ProcessStock> local) {
@@ -68,13 +78,16 @@ public final class ProductionChainAllocation {
         }
         Basis {
             Objects.requireNonNull(costing);
+            var bought = new TreeMap<String, List<SupplyPlanner.Arrival>>();
+            purchases.forEach((item, lots) -> bought.put(item, List.copyOf(lots))); purchases = Map.copyOf(bought);
             absences = Map.copyOf(absences);
             processes = List.copyOf(processes); stock = Map.copyOf(stock); used = Map.copyOf(used);
             labour = Map.copyOf(labour); heat = Map.copyOf(heat); prices = Map.copyOf(prices); local = Map.copyOf(local);
             if (processes.size() > 256 || stock.size() > 256 || !stock.keySet().equals(prices.keySet())
                     || processes.stream().map(SupplyPlanner.Process::id).distinct().count() != processes.size()
                     || stock.values().stream().anyMatch(n -> n < 0) || used.values().stream().anyMatch(n -> n < 0)
-                    || labour.values().stream().anyMatch(n -> n < 0) || heat.values().stream().anyMatch(n -> n < 0))
+                    || labour.values().stream().anyMatch(n -> n < 0) || heat.values().stream().anyMatch(n -> n < 0)
+                    || !stock.keySet().containsAll(purchases.keySet()))
                 throw new IllegalArgumentException("invalid local production allocation");
             var scopes = new HashMap<String, ProcessStock>();
             for (var entry : local.entrySet()) {
@@ -115,7 +128,7 @@ public final class ProductionChainAllocation {
     public ProductionChainAllocation excludingLabour(Map<String, List<Absence>> absences) {
         if (absences.isEmpty()) return this;
         var copy = new TreeMap<String, List<Absence>>(); absences.forEach((worker, dates) -> copy.put(worker, List.copyOf(dates)));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy,basis.costing()),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(), copy,basis.costing(), basis.purchases()),
                 goals, arrivals, labourReservations, outcome);
     }
     public ProductionChainAllocation withArrivals(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
@@ -128,24 +141,39 @@ public final class ProductionChainAllocation {
         });
         return new ProductionChainAllocation(basis, goals, next, labourReservations, outcome);
     }
+    /** New purchases are paid in the portfolio's invoices, not again as owned input consumption. */
+    public ProductionChainAllocation withPurchases(Map<String, List<SupplyPlanner.Arrival>> deliveries) {
+        if (deliveries.isEmpty()) return this;
+        var bought = new TreeMap<>(basis.purchases());
+        deliveries.forEach((item, values) -> {
+            if (!basis.stock().containsKey(item)) throw new IllegalArgumentException("unknown purchased commodity " + item);
+            var combined = new ArrayList<>(bought.getOrDefault(item, List.of())); combined.addAll(values);
+            bought.put(item, List.copyOf(combined));
+        });
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), basis.local(),
+                basis.absences(), basis.costing(), bought), goals, arrivals, labourReservations, outcome);
+    }
     public ProductionChainAllocation withAdditionalHeat(Set<String> stations, long ticks) {
         if (ticks <= 0 || !basis.local().values().stream().map(ProcessStock::scope).collect(java.util.stream.Collectors.toSet()).containsAll(stations))
             throw new IllegalArgumentException("expected positive heat for known workstations");
         var locals = new HashMap<String, ProcessStock>();
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
                 ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks()) : value));
-        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing()),
+        return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing(), basis.purchases()),
                 goals, arrivals, labourReservations, outcome);
     }
     public Map<String, Long> additionalProduction() { return outcome.produced(); }
     public ProductionChainAllocation costing(Costing costing) {
         if(!goals.isEmpty()) throw new IllegalStateException("costing must precede batch selection");
-        return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing)),goals,arrivals,labourReservations,outcome);
+        return new ProductionChainAllocation(new Basis(basis.processes(),basis.stock(),basis.used(),basis.labour(),basis.heat(),basis.prices(),basis.local(),basis.absences(),Optional.of(costing), basis.purchases()),goals,arrivals,labourReservations,outcome);
     }
     /** Cost of this feasible selected branch, not stock, payment or a production grant. */
     public long monetaryCost() {
         if(basis.costing().isEmpty()) throw new IllegalStateException("allocation has no monetary costing");
         return outcome.monetaryCost();
+    }
+    public Optional<Expenditure> expenditure() {
+        return basis.costing().isEmpty() ? Optional.empty() : Optional.of(outcome.expenditure().orElse(Expenditure.ZERO));
     }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
@@ -259,6 +287,7 @@ public final class ProductionChainAllocation {
             local.fuels().forEach((item, count) -> { if (count > 0) seeds.put(item, 1L); });
         });
         arrivals.forEach((item, lots) -> { if (lots.stream().anyMatch(lot -> lot.quantity() > 0)) seeds.put(item, 1L); });
+        basis.purchases().forEach((item, lots) -> { if (lots.stream().anyMatch(lot -> lot.quantity() > 0)) seeds.put(item, 1L); });
         outcome.carry().forEach((item, lots) -> { if (lots.stream().anyMatch(lot -> lot.quantity() > 0)) seeds.put(item, 1L); });
         ready = ProductionReachability.items(basis.processes(), seeds, Map.of(), Long.MAX_VALUE);
         possibleMaterials = ready;

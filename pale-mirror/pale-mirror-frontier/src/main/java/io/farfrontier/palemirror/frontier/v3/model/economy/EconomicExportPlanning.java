@@ -117,7 +117,7 @@ public final class EconomicExportPlanning {
             long wanted = Math.min(remainingOutput.getOrDefault(item, 0), Math.min(remaining, quote.affordable(labourValue, buyerCash.get(route.buyer()))));
             if (wanted == 0 || deadline <= 0) continue;
             var options = processes.stream().filter(process -> process.product().equals(item))
-                    .filter(process -> unitCosts.getOrDefault(process.id(), Long.MAX_VALUE) <= route.goods().raw())
+                    .filter(process -> domestic.expenditure().isPresent() || unitCosts.getOrDefault(process.id(), Long.MAX_VALUE) <= route.goods().raw())
                     .toList();
             if (options.isEmpty()) continue;
             var allowed = options.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -146,6 +146,14 @@ public final class EconomicExportPlanning {
             } else {
                 ready = candidate.sourceReleaseTick(item, sale, deadline);
             }
+            // For a foreign pickup there is no later own-crew trial. Price the
+            // cumulative production witness here, including any extra reserve,
+            // rather than admitting a loss after removing the mean-cost gate.
+            // Our own journey is valued with its provisions and absence by its
+            // organizer's complete portfolio comparison.
+            if (!route.organizer().equals(route.seller()) && accepted.expenditure().isPresent()
+                    && Math.subtractExact(sale.next().expenditure().orElseThrow().total(), accepted.expenditure().orElseThrow().total())
+                        >= route.invoice(actual)) continue;
             accepted = sale.next();
             // A deferred crew has no dated departure witness yet. Cargo can
             // be commissioned with its mandatory provisions, but these proceeds

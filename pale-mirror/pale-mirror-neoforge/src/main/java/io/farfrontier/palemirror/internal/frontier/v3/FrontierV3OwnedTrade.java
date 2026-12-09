@@ -550,13 +550,13 @@ final class FrontierV3OwnedTrade {
                 var assessment = entry.getValue().getAsJsonObject();
                 var candidate = assessment.getAsJsonObject("candidateCoverage");
                 var baseline = assessment.getAsJsonObject("withoutTripCoverage");
-                if (candidate == null || baseline == null || !candidate.has("footprint") || !baseline.has("footprint")
-                        || !candidate.get("footprint").isJsonObject() || !baseline.get("footprint").isJsonObject()) continue;
+                if (candidate == null || baseline == null || !assessment.has("candidateValue") || !assessment.has("withoutTripValue")) continue;
                 var prior = valuations.getAsJsonObject(entry.getKey());
                 if (prior != null && prior.get("capturedTick").getAsLong() > assessment.get("capturedTick").getAsLong()) continue;
                 var pair = new com.google.gson.JsonObject();
                 for (String key : List.of("capturedTick", "stage", "operation", "benefit", "retained", "candidateValueRaw", "withoutTripValueRaw",
-                        "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses"))
+                        "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses", "candidateValue", "withoutTripValue", "valueDifference",
+                        "nominalTripLabourRaw", "quotedTripResourceExpenseRaw"))
                     if (assessment.has(key)) pair.add(key, assessment.get(key));
                 valuations.add(entry.getKey(), pair);
             }

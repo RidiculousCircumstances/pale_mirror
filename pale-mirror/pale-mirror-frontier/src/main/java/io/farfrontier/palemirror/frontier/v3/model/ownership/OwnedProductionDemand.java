@@ -955,7 +955,9 @@ public final class OwnedProductionDemand {
             undatedTargets.merge(item, count - dated, Math::addExact);
         });
         var scoped = scopedAssessment;
-        var shared = scoped.planner().excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
+        var shared = scoped.planner().costing(new ProductionChainAllocation.Costing(
+                input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), input.sourceExpenses()))
+                .excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
         var obligationCoverage = new ArrayList<DomesticProductionCoverage.Obligation>();
         var datedInputs = new TreeMap<Long, Map<String, Long>>();
         input.commitments().loading().forEach(lot -> datedInputs.computeIfAbsent(Math.min(input.window().ticks(), lot.afterTicks()), ignored -> new TreeMap<>())
@@ -980,7 +982,7 @@ public final class OwnedProductionDemand {
             commitmentsOptimal &= committed.coverageOptimal(); shared = committed.next();
         }
         var beforeDomestic = shared;
-        shared = shared.withArrivals(purchases);
+        shared = shared.withPurchases(purchases);
         var productionRoots = new ArrayList<ProductionChainAllocation.Request>();
         for (var root : targets.entrySet()) {
             long wanted = Math.max(0L, root.getValue() - undatedTargets.getOrDefault(root.getKey(), 0L)
@@ -1183,7 +1185,7 @@ public final class OwnedProductionDemand {
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
         var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
                 coverageTargets, coveragePriorities, constraintStatus == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
-                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus, obligationCoverage, shared.footprint());
+                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus, obligationCoverage, shared.footprint(), shared.expenditure());
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
                 independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage));

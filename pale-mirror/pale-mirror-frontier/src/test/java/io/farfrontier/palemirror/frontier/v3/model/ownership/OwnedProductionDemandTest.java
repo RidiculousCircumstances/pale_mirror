@@ -288,9 +288,12 @@ class OwnedProductionDemandTest {
                 input.window().ticks() + 500);
         var later = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, List.of(longTrip), 0);
         assertEquals(16, later.exportOrders().getFirst().quantity(), "the buyer can receive after the seller's production window");
+        var loss = new TradeMarketPricing.Offer(lane.reference(), buyer, HOME, buyer, timber, 16,
+                new FixedScalar(1), freight, true, 10, 0, 400);
         for (var alternatives : List.of(List.<TradeMarketPricing.ProspectiveExport>of(),
                 List.of(new TradeMarketPricing.ProspectiveExport(lane, offer.deliveredCeiling(), offer.buyerCash(), 10)),
-                List.of(new TradeMarketPricing.ProspectiveExport(lane, lane.goods(), offer.buyerCash(), 500)))) {
+                List.of(new TradeMarketPricing.ProspectiveExport(lane, new FixedScalar(lane.goods().raw() - 1), offer.buyerCash(), 500)),
+                List.of(new TradeMarketPricing.ProspectiveExport(loss, loss.goods(), offer.buyerCash(), 500)))) {
             var revised = OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, alternatives);
             assertEquals(domestic.rawShortfalls(), revised.rawShortfalls());
             assertTrue(revised.supply().economy().orElseThrow().exports().isEmpty());

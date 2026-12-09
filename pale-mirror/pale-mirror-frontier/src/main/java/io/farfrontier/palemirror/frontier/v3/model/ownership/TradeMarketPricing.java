@@ -69,7 +69,9 @@ public final class TradeMarketPricing {
         public io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer sourcing(long labourPerTick) {
             if (departure == ProcurementSelection.Departure.DEFERRED && preparation.isEmpty())
                 throw new IllegalStateException("conditional source needs qualified preparation");
-            long expense = Math.addExact(delivery.resourceExpense().raw(), Math.multiplyExact(delivery.workerTicks(), labourPerTick));
+            // A foreign carrier's labour is not the buyer's displaced work.
+            // Its agreed freight is already included in the delivered invoice.
+            long expense = collection ? Math.addExact(delivery.resourceExpense().raw(), Math.multiplyExact(delivery.workerTicks(), labourPerTick)) : cashFreight();
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
                     goods.raw(), goods.raw(), deliveryTicks,
                     io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, cashFreight()),
@@ -135,9 +137,9 @@ public final class TradeMarketPricing {
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
         Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,
-                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, delivery.workerTicks(), sourcingDeparture()); }
+                Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, collection ? delivery.workerTicks() : 0, sourcingDeparture()); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,
-                delivery.workerTicks(), 1, sourcingDeparture()); }
+                collection ? delivery.workerTicks() : 0, 1, sourcingDeparture()); }
     }
     /** One free organizer prepares only a currently selected buyer intent.
      * Existing accepted missions are retained by their authority, not this advice. */
@@ -192,8 +194,9 @@ public final class TradeMarketPricing {
         }
         public boolean supports(int quantity, long labour) {
             if (quantity < 1 || quantity > lane.quantity() || budgetCost(quantity) > buyerCash) return false;
-            long cost = Math.addExact(lane.delivery().resourceExpense().raw(), Math.multiplyExact(lane.delivery().workerTicks(), labour));
-            return Math.addExact(lane.goods().raw(), Math.ceilDiv(cost, quantity)) <= deliveredCeiling.raw();
+            // Commercial consent is a cash ceiling. The organizer evaluates
+            // physical labour/provisions jointly with its domestic programme.
+            return lane.invoice(quantity) <= Math.multiplyExact(deliveredCeiling.raw(), quantity);
         }
         public long budgetCost(int quantity) {
             return lane.invoice(quantity);

@@ -5,6 +5,33 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionBatchValuationTest {
+    @Test void buyingAnInputDoesNotAlsoConsumeTheValueOfAnIdenticalOwnedArrival() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 2);
+        var stock = Map.of("grain", 0L, "bread", 0L);
+        var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), Map.of("grain", 7L, "bread", 100L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of()))
+                .withArrivals(Map.of("grain", List.of(new SupplyPlanner.Arrival(1, 10))))
+                .withPurchases(Map.of("grain", List.of(new SupplyPlanner.Arrival(1, 10))));
+        var selected = allocation.allocateNewOutput("bread", 2, 100, Set.of("bake"));
+        assertEquals(2, selected.quantity());
+        assertEquals(7, selected.next().monetaryCost(), "one owned input is consumed; the other input is paid in its purchase invoice");
+        assertEquals(7, selected.next().expenditure().orElseThrow().ownedInputs());
+        assertTrue(selected.next().releases().stream().allMatch(release -> release.releasedAt() <= 12),
+                "equal-cost work must finish near input arrival instead of drifting to its deadline");
+    }
+    @Test void retainedBatchCostIncludesOpeningWorkOnceAndUsesTheActualPrefix() {
+        var mine = new SupplyPlanner.Process("mine", "grain", 1, Map.of(), 0, Map.of(), 0, 1, 1, 2, 50,
+                Map.of("worker", 500L), 1, List.of(new SupplyPlanner.OutputRelease(1, 1), new SupplyPlanner.OutputRelease(2, 2)), Optional.empty(),
+                List.of(new FiniteProductionCapacity.Limit(1, 90), new FiniteProductionCapacity.Limit(2, 100)));
+        var stock = Map.of("grain", 0L);
+        var allocation = new ProductionChainAllocation(List.of(mine), stock, Map.of(), Map.of("worker", 500L), Map.of(), Map.of("grain", 1L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of("mine", 3L)));
+        var first = allocation.allocateNewOutput("grain", 1, 100, Set.of("mine"));
+        var second = first.next().allocateNewOutput("grain", 1, 100, Set.of("mine"));
+        assertEquals(93, first.next().monetaryCost(), "the first output pays the opening prefix, not the mean of both outputs");
+        assertEquals(106, second.next().monetaryCost(), "the final witness is cumulative, not an additional invoice");
+        assertEquals(100, second.next().expenditure().orElseThrow().productiveTicks());
+    }
     @Test void laterExpensiveLandCannotPriceTheEarlyHarvestAndCannotBeRepeatedAtItsCheapPrice() {
         var bake=new SupplyPlanner.Process("bake","bread",1,Map.of("grain",1),0,Map.of(),0,1,1,2,3,Map.of("worker",500L));
         var early=source(1,Optional.empty());var expanded=source(2,Optional.empty());
