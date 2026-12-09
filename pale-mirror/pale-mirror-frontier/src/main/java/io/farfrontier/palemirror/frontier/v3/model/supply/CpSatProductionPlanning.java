@@ -772,7 +772,7 @@ final class CpSatProductionPlanning {
             Native.load(); this.query = query; this.relaxed = relaxed; this.eventSlots = eventSlots; this.upper = upper;
             if (relaxed || Double.isFinite(upper)) phase = 0;
             for (var alternative : query.alternatives()) frames.add(build(alternative));
-            choice = model.newIntVar(0, 1, "portfolio-selected");
+            choice = model.newIntVar(0, frames.size() - 1, "portfolio-selected");
             for (var frame : frames) {
                 var expression = frame.score();
                 // CP-SAT's exact domains bound every possible monetary score.
@@ -782,16 +782,20 @@ final class CpSatProductionPlanning {
                 model.addGreaterOrEqual(variable, incumbent);
             }
             selectedScore = model.newIntVar(Long.MIN_VALUE / 8, Long.MAX_VALUE / 8, "portfolio-value");
-            var trip = model.newBoolVar("portfolio-trip"); model.addEquality(choice, trip);
-            model.addEquality(selectedScore, frames.get(0).score()).onlyEnforceIf(trip.not());
-            model.addEquality(selectedScore, frames.get(1).score()).onlyEnforceIf(trip);
+            if (frames.size() == 1) model.addEquality(selectedScore, frames.getFirst().score());
+            else {
+                var trip = model.newBoolVar("portfolio-trip"); model.addEquality(choice, trip);
+                model.addEquality(selectedScore, frames.get(0).score()).onlyEnforceIf(trip.not());
+                model.addEquality(selectedScore, frames.get(1).score()).onlyEnforceIf(trip);
+            }
             // A useful already captured plan never regresses after another
             // short search. Equal values prefer staying home.
             objective = LinearExpr.newBuilder().addTerm(selectedScore, 2).addTerm(choice, -1).build();
-            long prior = Math.max(Math.multiplyExact(incumbent(frames.get(0)).score(), 2),
-                    Math.subtractExact(Math.multiplyExact(incumbent(frames.get(1)).score(), 2), 1));
+            int preferred = 0;
+            if (frames.size() > 1 && incumbent(frames.get(1)).score() > incumbent(frames.get(0)).score()) preferred = 1;
+            long prior = Math.subtractExact(Math.multiplyExact(incumbent(frames.get(preferred)).score(), 2), preferred);
             model.addGreaterOrEqual(objective, prior);
-            model.addHint(choice, incumbent(frames.get(1)).score() > incumbent(frames.get(0)).score() ? 1 : 0);
+            model.addHint(choice, preferred);
         }
         private Frame build(ProductionPortfolioChoice.Alternative alternative) {
             var problem = alternative.production();
@@ -869,7 +873,7 @@ final class CpSatProductionPlanning {
                             || solver.value(objective) >= upper);
                     if (frames.stream().allMatch(frame -> frame.draft().completeExpansion)) upper = solver.bestObjectiveBound();
                     model.addGreaterOrEqual(objective, solver.value(objective));
-                    frames.getFirst().draft().hint(solver); phase++; scale = 1; return false;
+                    frames.getFirst().draft().hint(solver); phase = frames.size() == 1 ? 2 : 1; scale = 1; return false;
                 }
             } else if (phase == 0 && status == CpSolverStatus.UNKNOWN && scale < 10) { scale = Math.min(10, scale * 4); return false; }
             if (phase == 1 && witness != null) {
@@ -895,9 +899,9 @@ final class CpSatProductionPlanning {
             }
             // Refining the other frame can find a better stay-home plan. Its
             // actual value wins even if the selector's old tied choice differs.
-            int selected = evaluated.get(1).score() > evaluated.get(0).score() ? 1 : 0;
+            int selected = evaluated.size() > 1 && evaluated.get(1).score() > evaluated.get(0).score() ? 1 : 0;
             optimal |= Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
-            if (selected == 0 && !optimal) {
+            if (frames.size() > 1 && selected == 0 && !optimal) {
                 int retained = frames.stream().flatMap(frame -> frame.alternative().production().retainedEvents.values().stream())
                         .mapToInt(Integer::intValue).max().orElse(1);
                 int next = Math.multiplyExact(Math.max(eventSlots, retained), 2);

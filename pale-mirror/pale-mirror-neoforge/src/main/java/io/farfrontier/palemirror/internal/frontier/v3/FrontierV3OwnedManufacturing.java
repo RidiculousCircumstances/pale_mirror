@@ -732,9 +732,9 @@ final class FrontierV3OwnedManufacturing {
             if (frame.coverage().orElseThrow().obligationsCovered()) {
                 var advice = frame.portfolio().orElseThrow();
                 var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame));
-                // Reuse the existing bounded common-objective engine. Its two
-                // identical physical options select the best actual witness.
-                var choice = ProductionPortfolioChoice.choose(alternative, alternative, values.unitValues());
+                // A domestic incumbent needs one bounded feasible improvement,
+                // not a proof that its identical copy is a losing journey.
+                var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues());
                 if (choice.commonWitness()) return new DomesticBaseline(advice.project(choice.alternatives().get(choice.selected()).allocation()), values, Optional.of(choice));
             }
             var feasible = input.calculateFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables),

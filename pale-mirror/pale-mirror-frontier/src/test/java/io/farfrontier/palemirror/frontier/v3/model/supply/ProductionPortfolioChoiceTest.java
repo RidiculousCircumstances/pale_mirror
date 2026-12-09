@@ -19,6 +19,23 @@ class ProductionPortfolioChoiceTest {
         return new ProductionPortfolioChoice.Alternative(prefix.portfolioProblem(NEED, List.of(), incumbent, incumbent.next()),
                 Map.of(), Map.of("bread", 32L), cash);
     }
+    @Test void aSingleProgrammeCanImproveThenRemainAnIncumbentOfTheRealTradeComparison() {
+        var local = kitchen(false);
+        var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));
+        var baseline = ProductionPortfolioChoice.optimize(alternative(local, weak, 0), Map.of("bread", 10L));
+        assertTrue(baseline.commonWitness());
+        assertEquals(1, baseline.alternatives().size());
+        var improved = baseline.alternatives().getFirst();
+        assertEquals(32, improved.allocation().quantities().get("bread"));
+        assertEquals(32, improved.materials().get("grain").productionUse());
+        var retained = alternative(local, weak, 0).production().withIncumbent(improved.allocation());
+        var travel = kitchen(false).withPurchases(Map.of("bread", List.of(new SupplyPlanner.Arrival(1, 100))));
+        var away = travel.allocateAll(NEED);
+        var choice = ProductionPortfolioChoice.choose(new ProductionPortfolioChoice.Alternative(retained, Map.of(), Map.of("bread", 32L), 0),
+                alternative(travel, away, -20), Map.of("bread", 10L));
+        assertEquals(0, choice.selected(), "an expensive loaf cannot inherit an unrelated domestic improvement");
+        assertTrue(choice.alternatives().getFirst().score() >= improved.score());
+    }
     @Test void aBetterFoundDomesticProgrammeCannotBeAttributedToAnUnprofitablePurchase() {
         var local = kitchen(false);
         var travel = kitchen(false).withPurchases(Map.of("bread", List.of(new SupplyPlanner.Arrival(1, 100))));

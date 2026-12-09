@@ -2,7 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.util.*;
 
-/** Advisory choice between captured, individually feasible physical alternatives.
+/** Advisory improvement or choice of captured, individually feasible physical programmes.
  * Cash is a forecast, service values are finite policy, and no stock is granted. */
 public final class ProductionPortfolioChoice {
     private ProductionPortfolioChoice() { }
@@ -41,8 +41,19 @@ public final class ProductionPortfolioChoice {
         public Result { alternatives = List.copyOf(alternatives); }
     }
     record Query(List<Alternative> alternatives, Map<String, Long> values) implements ProductionPlanningContinuation.Query<Result> {
-        Query { alternatives = List.copyOf(alternatives); values = Map.copyOf(values); }
-        @Override public String label() { return "portfolio-choice"; }
+        Query {
+            alternatives = List.copyOf(alternatives); values = Map.copyOf(values);
+            if (alternatives.isEmpty() || alternatives.size() > 2) throw new IllegalArgumentException("one programme or two alternatives required");
+        }
+        @Override public String label() { return alternatives.size() == 1 ? "portfolio-baseline" : "portfolio-choice"; }
+    }
+    /** Improve one feasible programme without pretending that an identical
+     * duplicate is a competing trip whose rejection needs further proof.
+     * A bounded witness remains usable with optimal=false. */
+    public static Result optimize(Alternative programme, Map<String, Long> values) {
+        if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
+        var query = new Query(List.of(programme), values);
+        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query));
     }
     public static Result choose(Alternative withoutTrip, Alternative withTrip, Map<String, Long> values) {
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
