@@ -7,6 +7,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3TradeDiagnosticBudgetTest {
+    @Test void allocationWitnessSerializesWithoutReflectingIntoJdkOptional() {
+        var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Footprint(
+                java.util.Map.of("minecraft:wheat", 3L), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of());
+        var present = FrontierV3ServerDiagnostic.jsonTree(java.util.Map.of("footprint", java.util.Optional.of(witness))).getAsJsonObject();
+        assertEquals(3, present.getAsJsonObject("footprint").getAsJsonObject("stockDraw").get("minecraft:wheat").getAsLong());
+        var absent = FrontierV3ServerDiagnostic.jsonTree(java.util.Map.of("footprint", java.util.Optional.empty())).getAsJsonObject();
+        assertFalse(absent.has("footprint") && absent.get("footprint").isJsonObject());
+    }
+
     @Test void oversizedOptionalMarketHistoryDoesNotHideAcceptedOrderOrCurrentStatus() {
         var value = new JsonObject();
         value.addProperty("status", "ok"); value.addProperty("active", true);

@@ -9,8 +9,8 @@ import java.util.*;
 final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
-            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost, List<ProductionChainAllocation.Release> releases) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of());
+            List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost, List<ProductionChainAllocation.Release> releases, Optional<ProductionChainAllocation.Footprint> footprint) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of(), Optional.empty());
         Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); releases = List.copyOf(releases); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
@@ -33,6 +33,7 @@ final class CpSatProductionPlanning {
     private final List<Flow> flows = new ArrayList<>();
     private final Map<Need, Long> heldByAcceptedRoot = new IdentityHashMap<>();
     private final List<Work> works = new ArrayList<>();
+    private final Map<String, List<IntVar>> workerAllocations = new HashMap<>();
     private final LinearExprBuilder costs = LinearExpr.newBuilder();
     private final List<HeatSource> heatSources = new ArrayList<>();
     private final List<HeatNeed> heatNeeds = new ArrayList<>();
@@ -294,7 +295,7 @@ final class CpSatProductionPlanning {
         if (!relaxed) successors.values().forEach(values -> model.addAtMostOne(values.toArray(Literal[]::new)));
     }
     private void constrainLabour() {
-        var allocations = new HashMap<String, List<IntVar>>();
+        var allocations = workerAllocations;
         var allProcesses = new HashMap<String, SupplyPlanner.Process>(); basis.processes().forEach(p -> allProcesses.put(p.id(), p));
         for (var p : basis.processes()) {
             var jobs = works.stream().filter(w -> w.process().id().equals(p.id())).toList();
@@ -427,6 +428,14 @@ final class CpSatProductionPlanning {
         int variables, constraints;
         long branches, conflicts;
         double objective, bound;
+    }
+    @jdk.jfr.Name("io.farfrontier.palemirror.ProductionPlanWitness")
+    @jdk.jfr.Label("Production allocation witness")
+    @jdk.jfr.Category("Pale Mirror")
+    @jdk.jfr.Enabled(false)
+    static final class WitnessEvent extends jdk.jfr.Event {
+        String query;
+        int stockKinds, localKinds, workers;
     }
     @jdk.jfr.Name("io.farfrontier.palemirror.ProductionPlanProblem")
     @jdk.jfr.Label("One incomplete production model")
@@ -586,11 +595,11 @@ final class CpSatProductionPlanning {
             var quantities = new TreeMap<String, Long>();
             for (var root : roots) quantities.put(root.goal().item(), solver.value(root.quantity()));
             var first = roots.getFirst();
-            return new JointOutcome(draft.read(solver, first.quantity(), first.ready(), first.need(), optimal), Map.copyOf(quantities), queryId);
+            return new JointOutcome(draft.read(solver, first.quantity(), first.ready(), first.need(), optimal, queryId), Map.copyOf(quantities), queryId);
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases()), value.quantities(), value.query());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases(), outcome.footprint()), value.quantities(), value.query());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -693,7 +702,7 @@ final class CpSatProductionPlanning {
             var variable = model.getIntVarFromProtoIndex(i); model.addHint(variable, solver.value(variable));
         }
     }
-    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal) {
+    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, String query) {
         var produced = new TreeMap<String, Long>();
         var releases = new ArrayList<ProductionChainAllocation.Release>();
         var grouped = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
@@ -720,6 +729,34 @@ final class CpSatProductionPlanning {
         carry.replaceAll((item, values) -> List.copyOf(values));
         long held = flows.stream().filter(f -> f.need() == root && f.source().existing()).mapToLong(f -> solver.value(f.quantity())).sum();
         return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
-                basis.costing().isPresent()?solver.value(costs):0, releases);
+                basis.costing().isPresent()?solver.value(costs):0, releases, footprint(solver, query));
+    }
+    private Optional<ProductionChainAllocation.Footprint> footprint(CpSolver solver, String query) {
+        var event = new WitnessEvent();
+        if (!event.isEnabled()) return Optional.empty();
+        var stockDraw = new TreeMap<String, Long>(); var localDraw = new TreeMap<String, Long>();
+        var unallocated = new TreeMap<String, Long>(); var spent = new IdentityHashMap<Source, Long>();
+        for (var flow : flows) {
+            long amount = solver.value(flow.quantity());
+            if (amount == 0) continue;
+            spent.merge(flow.source(), amount, Math::addExact);
+            if (flow.source().existing()) stockDraw.merge(flow.source().item(), amount, Math::addExact);
+            else if (flow.source().localScope() != null) localDraw.merge(flow.source().item(), amount, Math::addExact);
+        }
+        for (var source : sources) if (source.localScope() == null) {
+            long remaining = solver.value(source.quantity()) - spent.getOrDefault(source, 0L);
+            if (remaining > 0) unallocated.merge(source.item(), remaining, Math::addExact);
+        }
+        var workers = new TreeMap<String, Long>(); var processTicks = new TreeMap<String, Long>();
+        workerAllocations.forEach((worker, uses) -> {
+            long amount = uses.stream().mapToLong(solver::value).sum();
+            if (amount > 0) workers.put(worker, amount);
+        });
+        for (var work : works) {
+            long amount = solver.value(work.labour());
+            if (amount > 0) processTicks.merge(work.process().id(), amount, Math::addExact);
+        }
+        event.query = query; event.stockKinds = stockDraw.size(); event.localKinds = localDraw.size(); event.workers = workers.size(); event.commit();
+        return Optional.of(new ProductionChainAllocation.Footprint(stockDraw, localDraw, unallocated, workers, processTicks));
     }
 }

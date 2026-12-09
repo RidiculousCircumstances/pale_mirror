@@ -149,6 +149,16 @@ public final class ProductionChainAllocation {
     }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
+    /** Hypothetical solver allocations, never a withdrawal or an end-of-world inventory. */
+    public record Footprint(Map<String, Long> stockDraw, Map<String, Long> localDraw,
+            Map<String, Long> unallocatedSharedSupply, Map<String, Long> workerTicks, Map<String, Long> processTicks) {
+        public Footprint {
+            stockDraw = Map.copyOf(stockDraw); localDraw = Map.copyOf(localDraw);
+            unallocatedSharedSupply = Map.copyOf(unallocatedSharedSupply);
+            workerTicks = Map.copyOf(workerTicks); processTicks = Map.copyOf(processTicks);
+        }
+    }
+    public Optional<Footprint> footprint() { return outcome.footprint(); }
     /** Lower priority numbers are fulfilled first. Equal-priority roots compete in one solve. */
     public record Request(String item, long maximum, long deadline, Set<String> allowed, int priority) {
         public Request {

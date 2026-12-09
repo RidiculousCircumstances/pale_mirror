@@ -441,6 +441,7 @@ final class FrontierV3OwnedManufacturing {
                     var candidate = input.calculateFixed(new SourcingMarket(cash, switchingSavings, Map.of(), trialSources), exportSelected,
                             provisionTarget, OptionalLong.of(receivables), Optional.empty(), purpose, resources);
                     assessment.put("candidateProcesses", candidate.chain()); assessment.put("candidateWorkplaces", candidate.workplaces());
+                    assessment.put("withoutTripProcesses", withoutOwnTrip.chain());
                     // All participating stocks and workers must actually cover the
                     // operation; a price quote alone is never a physical witness.
                     var coverage = candidate.coverage().orElseThrow();

@@ -1065,9 +1065,6 @@ public final class OwnedProductionDemand {
         covered.replaceAll((item, quantity) -> Math.min(quantity, Math.max(0, targets.getOrDefault(item, 0L) - input.commitments().addedTargets().getOrDefault(item, 0L))));
         if (urgentCovered.containsKey(FoodCatalog.BREAD)) urgentCovered.computeIfPresent(FoodCatalog.BREAD, (item, quantity) -> Math.min(quantity,
                 HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()));
-        var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
-                coverageTargets, coveragePriorities, constraintStatus == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
-                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus, obligationCoverage);
         var publishedPlan = plan;
         List<EconomicExportPlanning.SourceSale> exportOrders = List.of();
         var policy = input.rules().goodsTrade().supplyPlanning();
@@ -1184,6 +1181,9 @@ public final class OwnedProductionDemand {
         if (purpose == Purpose.DOMESTIC) pendingAssessments.add("PORTFOLIO_OUTLOOK");
         var outlook = purpose == Purpose.PORTFOLIO && portfolioReceivables.isPresent() ? optionalAssessment("FOOD_OUTLOOK", () -> foodOutlook(scopedAssessment, independent,
                 purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
+        var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
+                coverageTargets, coveragePriorities, constraintStatus == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
+                commitmentsOptimal && floorsOptimal && domestic.coverageOptimal(), constraintStatus, obligationCoverage, shared.footprint());
         return new Result(requests, raw, blocked, deficits, publishedPlan,
                 GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
                 independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage));

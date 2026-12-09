@@ -417,7 +417,7 @@ final class FrontierV3OwnedTrade {
         var economic = bindings.economies().get(home);
         var production = economic == null ? Optional.<SettlementProductionPlan>empty() : economic.state().flatMap(SettlementEconomyState::production);
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
-        if (economic != null) result.add("productionPreparation", new com.google.gson.Gson().toJsonTree(economic.productionPreparation));
+        if (economic != null) result.add("productionPreparation", FrontierV3ServerDiagnostic.jsonTree(economic.productionPreparation));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         result.addProperty("productionForecastReady", economic != null && economic.forecast(tick).isPresent());
         if (economic != null) economic.forecast(tick).ifPresent(forecast -> {
@@ -539,11 +539,34 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         var current = production.flatMap(economic::productionAssessment);
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
+        // Keep the latest same-capture pair accessible independently of the
+        // large discovery/offer lists in the ordinary trade diagnostic.
+        var preparation = FrontierV3ServerDiagnostic.jsonTree(economic.productionPreparation).getAsJsonObject();
+        var valuations = new com.google.gson.JsonObject();
+        for (String source : List.of("completedMarketAssessments", "marketAssessments")) {
+            var assessments = preparation.getAsJsonObject(source);
+            if (assessments == null) continue;
+            for (var entry : assessments.entrySet()) {
+                var assessment = entry.getValue().getAsJsonObject();
+                var candidate = assessment.getAsJsonObject("candidateCoverage");
+                var baseline = assessment.getAsJsonObject("withoutTripCoverage");
+                if (candidate == null || baseline == null || !candidate.has("footprint") || !baseline.has("footprint")
+                        || !candidate.get("footprint").isJsonObject() || !baseline.get("footprint").isJsonObject()) continue;
+                var prior = valuations.getAsJsonObject(entry.getKey());
+                if (prior != null && prior.get("capturedTick").getAsLong() > assessment.get("capturedTick").getAsLong()) continue;
+                var pair = new com.google.gson.JsonObject();
+                for (String key : List.of("capturedTick", "stage", "operation", "benefit", "retained", "candidateValueRaw", "withoutTripValueRaw",
+                        "candidateCoverage", "withoutTripCoverage", "candidateProcesses", "withoutTripProcesses"))
+                    if (assessment.has(key)) pair.add(key, assessment.get(key));
+                valuations.add(entry.getKey(), pair);
+            }
+        }
+        result.add("tradeValuations", valuations);
         current.ifPresent(assessment -> {
             var json = new com.google.gson.Gson();
             assessment.definition().ifPresent(definition -> {
                 result.addProperty("productionDecisionWindow", definition.window().ticks());
-                assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", json.toJsonTree(coverage)));
+                assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", FrontierV3ServerDiagnostic.jsonTree(coverage)));
                 result.addProperty("productionSourceOptionCount", definition.sources().size());
                 result.addProperty("productionSourceOptionsTruncated", definition.sources().size() > 64);
                 result.add("productionSourceOptions", json.toJsonTree(definition.sources().stream().limit(64).map(option -> {

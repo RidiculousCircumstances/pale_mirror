@@ -14,6 +14,7 @@ final class FrontierV3ServerDiagnostic {
             .registerTypeHierarchyAdapter(java.util.Optional.class, (com.google.gson.JsonSerializer<java.util.Optional<?>>)
                 (value, type, context) -> value.map(context::serialize).orElse(com.google.gson.JsonNull.INSTANCE)).create();
     private FrontierV3ServerDiagnostic() { }
+    static com.google.gson.JsonElement jsonTree(Object value) { return JSON.toJsonTree(value); }
 
     static String render(MinecraftServer server, String view, String id) {
         Objects.requireNonNull(server); Objects.requireNonNull(view); Objects.requireNonNull(id);

@@ -5,6 +5,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    private static <T> T withAllocationWitness(java.util.function.Supplier<T> action) {
+        try (var recording = new jdk.jfr.Recording()) {
+            recording.enable("io.farfrontier.palemirror.ProductionPlanWitness").withoutStackTrace();
+            recording.start();
+            return action.get();
+        }
+    }
     @Test void anUnfinishedOptionalEstimateCannotPoisonRequiredFeasibilityForTheSameInputs() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
         var stock = Map.of("bread", 0L, "grain", 1L);
@@ -34,9 +41,12 @@ class ProductionChainAllocationTest {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
         var stock = Map.of("bread", 0L, "grain", 3L);
         var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
-        var selected = allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0)));
+        var selected = withAllocationWitness(() -> allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0))));
         assertEquals(1, selected.quantities().get("bread"));
         assertTrue(selected.coverageOptimal(), "the finite material bound proves the shortage rather than a time limit");
+        var footprint = selected.next().footprint().orElseThrow();
+        assertEquals(3, footprint.stockDraw().get("grain"));
+        assertEquals(0, footprint.unallocatedSharedSupply().getOrDefault("grain", 0L));
         assertEquals(0, selected.next().allocateNewOutput("bread", 1, 10, Set.of("bake")).quantity(),
                 "the partial result still consumes the same finite grain");
     }
@@ -50,7 +60,11 @@ class ProductionChainAllocationTest {
         var alternative = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("courier", 2L, "baker", 2L));
         var staffed = new ProductionChainAllocation(List.of(alternative), stock, Map.of(), Map.of("courier", 2L, "baker", 2L), Map.of(), stock)
                 .excludingLabour(Map.of("courier", List.of(new ProductionChainAllocation.Absence(0, 80))));
-        assertEquals(1, staffed.allocate("bread", 1, 79, Set.of("bake")).quantity());
+        var early = withAllocationWitness(() -> staffed.allocate("bread", 1, 79, Set.of("bake")));
+        assertEquals(1, early.quantity());
+        var labour = early.next().footprint().orElseThrow().workerTicks();
+        assertEquals(0, labour.getOrDefault("courier", 0L), "later labour cannot appear in an earlier physical witness");
+        assertTrue(labour.getOrDefault("baker", 0L) > 0);
     }
     @Test void aCompletedAdvisoryCheckpointWakesOnceAndCannotRevertWhenAnOptionalSearchYields() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 1);
