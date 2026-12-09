@@ -109,7 +109,12 @@ class FrontierV3OwnedCropDemandTest {
                 "minecraft:coal", 16, new FixedScalar(1),
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                 100, 0, 100_000).organizationApproved(true);
-        var accepted = runMarket(input, fuel);
+        var before = market(input, fuel);
+        var accepted = runMarket(input, before);
+        var higher = new TradeMarketPricing.Offer(fuel.reference(), fuel.buyer(), fuel.seller(), fuel.organizer(), fuel.item(), fuel.quantity(),
+                new FixedScalar(2), fuel.delivery(), fuel.collection(), fuel.deliveryTicks(), fuel.atTick(), fuel.expires()).organizationApproved(true);
+        assertTrue(before.selectedGate(market(input, higher), accepted, true).contains("GOODS_PRICE_CHANGED"),
+                "a READY purchase still requires the exact accepted financial terms");
         assertTrue(accepted.sourcingSelections().stream().anyMatch(value -> value.offer().equals(fuel.reference().value())
                 && value.departure() == ProcurementSelection.Departure.READY));
         assertTrue(accepted.consumptions().isEmpty(), "the foreign carrier's rations cannot be charged to our workforce");
@@ -128,6 +133,53 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(result.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)), "hypothetical fuel must not start current baking");
         assertEquals(0, input.stock().resources().totalQuantity(HOME, "minecraft:coal"));
         assertTrue(result.definition().orElseThrow().transport().isEmpty());
+        var higher = new TradeMarketPricing.Offer(fuel.reference(), fuel.buyer(), fuel.seller(), fuel.organizer(), fuel.item(), fuel.quantity(),
+                new FixedScalar(2), fuel.delivery(), fuel.collection(), fuel.deliveryTicks(), fuel.atTick(), fuel.expires()).organizationApproved(false);
+        var originalMarket = market(input, fuel); var currentMarket = market(input, higher);
+        var refreshed = originalMarket.refreshForeignIntents(HOME, currentMarket, result, true);
+        assertEquals("READY", originalMarket.selectedGate(currentMarket, refreshed, true), "requote a nonbinding wish without rejecting independent local work");
+        assertEquals(Long.MAX_VALUE, originalMarket.validUntil(refreshed), "an unconfirmed wish cannot expire the household's own production programme");
+        assertTrue(refreshed.sourcingSelections().stream().allMatch(value -> value.departure() == ProcurementSelection.Departure.DEFERRED));
+        assertTrue(refreshed.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)));
+
+    }
+    @Test void repricingWishesSharesOnlyResidualCashAndStillMatchesTheOrganizersRequest() {
+        var peer = BOOT.settlements().get(1).id(); var other = BOOT.settlements().get(2).id();
+        var physical = new SourcingMarket.Selection("trade:physical", "minecraft:coal", 1, 8, 10, ProcurementSelection.Departure.READY, Optional.of(peer));
+        var first = new SourcingMarket.Selection("trade:wish-a", FoodCatalog.BREAD, 4, 4, 10, ProcurementSelection.Departure.DEFERRED, Optional.of(peer));
+        var second = new SourcingMarket.Selection("trade:wish-b", FoodCatalog.BREAD, 4, 4, 10, ProcurementSelection.Departure.DEFERRED, Optional.of(other));
+        var offers = List.of(peer, other).stream().map(seller -> new TradeMarketPricing.Offer(
+                new SubjectId(seller.equals(peer) ? first.offer() : second.offer()), HOME, seller, seller, FoodCatalog.BREAD, 4,
+                new FixedScalar(2), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                10, 0, 1000).organizationApproved(false)).toList();
+        var selections = List.of(physical, first, second);
+        var refreshed = TradeMarketPricing.refreshForeignIntents(HOME, selections, offers, 12, 1);
+        assertEquals(physical, refreshed.getFirst(), "physical invoice is not silently renegotiated");
+        assertEquals(2, refreshed.size()); assertEquals(2, refreshed.getLast().quantity()); assertEquals(4, refreshed.getLast().cash());
+        assertEquals(ProcurementSelection.Departure.DEFERRED, refreshed.getLast().departure());
+        assertTrue(TradeMarketPricing.selectedOperation(peer, offers, Map.of(HOME, refreshed), List.of(), 0, 1).isPresent());
+        assertEquals(List.of(physical), TradeMarketPricing.refreshForeignIntents(HOME, selections, List.of(), 12, 1),
+                "withdrawn wishes disappear without cancelling an unrelated physical purchase");
+    }
+    @Test void onlyTheChosenBuyersRequestCanRevokeAStockDelivery() {
+        var input = bakery(64, 8, 8, 1); var peer = BOOT.settlements().get(1).id();
+        var sale = new TradeMarketPricing.Offer(new SubjectId("trade:selected-stock-sale"), peer, HOME, HOME, "minecraft:coal", 1,
+                new FixedScalar(50_000_000), new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000);
+        var wish = new SourcingMarket.Selection(sale.reference().value(), sale.item(), 1, sale.invoice(1), 100,
+                ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var before = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(() -> List.of(sale)), List.of(), 0,
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of(peer, List.of(wish)));
+        var result = runMarket(input, before);
+        assertEquals(sale.reference(), result.definition().orElseThrow().transport().orElseThrow().reference());
+        var withdrawn = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
+                before.switchingSavings(), before.labour(), List.of(), Map.of());
+        assertTrue(before.selectedGate(withdrawn, result, true).startsWith("SELECTED_BUYER_INTENT_CHANGED/"));
+        var other = BOOT.settlements().get(2).id();
+        var unrelated = new FrontierV3OwnedManufacturing.Market(before.cash(), 0, List.of(), before.prices(), List.of(), 0,
+                before.switchingSavings(), before.labour(), List.of(), Map.of(peer, List.of(wish), other, List.of(wish)));
+        assertEquals("READY", before.selectedGate(unrelated, result, true));
     }
     @Test void aNewClockAloneDoesNotWakeAnUnknownForecastButChangedDemandOrStockDoes() {
         var initial = input(0, 0);

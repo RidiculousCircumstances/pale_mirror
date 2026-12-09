@@ -51,12 +51,13 @@ final class FrontierV3OwnedManufacturing {
                             || value.phase() == GroupTradeJob.Phase.CONSENT || value.phase() == GroupTradeJob.Phase.DISPATCHING))
                 .map(GroupTradeJob::proposal).toList();
     }
-    static Map<SubjectId, List<SourcingMarket.Selection>> peerSelections(FrontierV3SecurityOwners.Bindings bindings, SubjectId organizer) {
+    static Map<SubjectId, List<SourcingMarket.Selection>> peerSelections(FrontierV3SecurityOwners.Bindings bindings, SubjectId organizer, List<TradeMarketPricing.Offer> offers, long tick) {
         var result = new TreeMap<SubjectId, List<SourcingMarket.Selection>>();
         bindings.economies().forEach((buyer, owner) -> {
             if (buyer.equals(organizer)) return;
-            var selected = owner.currentProductionAssessment()
-                    .stream().flatMap(value -> value.sourcingSelections().stream())
+            long cash = bindings.finance().state().map(value -> value.ledger().availableToReserve(buyer).raw()).orElse(0L);
+            var choices = owner.currentProductionAssessment().map(OwnedProductionDemand.Result::sourcingSelections).orElse(List.of());
+            var selected = TradeMarketPricing.refreshForeignIntents(buyer, choices, offers, cash, tick).stream()
                     .filter(value -> value.preparationGroup().filter(organizer::equals).isPresent()).toList();
             if (!selected.isEmpty()) result.put(buyer, selected);
         });
@@ -139,15 +140,17 @@ final class FrontierV3OwnedManufacturing {
             if (!operationBasis().equals(current.operationBasis())) return "ACTIVE_TRANSPORT_CHANGED";
             var transport = decision.definition().flatMap(OwnedProductionDemand.Definition::transport);
             if (decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty() && transport.isEmpty()) return "READY";
+            var before = publications.orElseGet(this::qualified);
             var keys = new HashSet<QuoteKey>();
-            decision.sourcingSelections().forEach(value -> keys.add(new QuoteKey(new SubjectId(value.offer()), false)));
+            decision.sourcingSelections().stream().filter(value -> !foreignIntent(value, before))
+                    .forEach(value -> keys.add(new QuoteKey(new SubjectId(value.offer()), false)));
             decision.exportOrders().forEach(value -> keys.add(new QuoteKey(value.order().lane().reference(), true)));
             transport.ifPresent(value -> { keys.add(new QuoteKey(value.reference(), false)); keys.add(new QuoteKey(value.reference(), true)); });
-            var before = publications.orElseGet(this::qualified);
             var now = qualify ? current.publications.filter(value -> value.qualifications().isPresent()).map(value -> value.qualified(keys)).orElseGet(current::qualified)
                     : current.publications.orElseGet(current::qualified);
             long spending = 0;
             for (var selected : decision.sourcingSelections()) {
+                if (foreignIntent(selected, before)) continue;
                 var original = before.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
                 var latest = now.purchases().stream().filter(value -> value.reference().value().equals(selected.offer()) && value.item().equals(selected.item())).findFirst();
                 if (original.isEmpty() || latest.isEmpty() || !sameSelected(original.orElseThrow(), latest.orElseThrow(), selected.quantity(), current.tick, true)) {
@@ -166,11 +169,33 @@ final class FrontierV3OwnedManufacturing {
             }
             if (transport.isPresent()) {
                 var selected = transport.orElseThrow();
+                boolean selectedPeer = peerSelections.getOrDefault(selected.buyer(), List.of()).stream()
+                        .anyMatch(value -> value.offer().equals(selected.reference().value()));
+                if (!selected.buyer().equals(selected.organizer()) && selectedPeer
+                        && current.peerSelections.getOrDefault(selected.buyer(), List.of()).stream().noneMatch(value ->
+                            value.quantity() >= selected.quantity() && now.purchases().stream().anyMatch(lane ->
+                                lane.reference().equals(selected.reference()) && TradeMarketPricing.matchesSelection(lane, value))))
+                    return "SELECTED_BUYER_INTENT_CHANGED/" + selected.reference().value();
                 if (java.util.stream.Stream.concat(now.purchases().stream(), now.exports().stream().map(TradeMarketPricing.ProspectiveExport::lane))
                         .noneMatch(value -> sameSelected(selected, value, selected.quantity(), current.tick, selected.organizer().equals(selected.buyer()))))
                     return "SELECTED_TRANSPORT_CHANGED/" + selected.reference().value();
             }
             return "READY";
+        }
+        private static boolean foreignIntent(SourcingMarket.Selection selected, Publications offers) {
+            return selected.departure() == ProcurementSelection.Departure.DEFERRED && offers.purchases().stream()
+                    .anyMatch(offer -> offer.reference().value().equals(selected.offer()) && offer.item().equals(selected.item())
+                            && !offer.organizer().equals(offer.buyer()) && selected.preparationGroup().filter(offer.organizer()::equals).isPresent());
+        }
+        OwnedProductionDemand.Result refreshForeignIntents(SubjectId home, Market current, OwnedProductionDemand.Result decision, boolean qualify) {
+            var keys = decision.sourcingSelections().stream().filter(value -> value.departure() == ProcurementSelection.Departure.DEFERRED
+                    && value.preparationGroup().filter(home::equals).isEmpty()).map(value -> new QuoteKey(new SubjectId(value.offer()), false))
+                    .collect(java.util.stream.Collectors.toSet());
+            if (keys.isEmpty()) return decision;
+            var latest = qualify ? current.publications.filter(value -> value.qualifications().isPresent()).map(value -> value.qualified(keys)).orElseGet(current::qualified)
+                    : current.publications.orElseGet(current::qualified);
+            var refreshed = TradeMarketPricing.refreshForeignIntents(home, decision.sourcingSelections(), latest.purchases(), current.cash, current.tick);
+            return refreshed.equals(decision.sourcingSelections()) ? decision : decision.withSources(refreshed).withPendingAssessment("FOREIGN_INTENT_REQUOTED");
         }
         private static String selectedDifference(TradeMarketPricing.Offer before, TradeMarketPricing.Offer now, long quantity, long tick) {
             if (quantity > now.quantity()) return "SELECTED_QUANTITY_SHORTFALL";
@@ -203,6 +228,7 @@ final class FrontierV3OwnedManufacturing {
             for (var selected : decision.sourcingSelections()) {
                 var offer = offers.stream().filter(value -> value.reference().value().equals(selected.offer())
                         && value.item().equals(selected.item())).findFirst();
+                if (selected.departure() == ProcurementSelection.Departure.DEFERRED && offer.filter(value -> !value.organizer().equals(value.buyer())).isPresent()) continue;
                 if (offer.isEmpty()) return tick;
                 until = Math.min(until, offer.orElseThrow().expires());
             }

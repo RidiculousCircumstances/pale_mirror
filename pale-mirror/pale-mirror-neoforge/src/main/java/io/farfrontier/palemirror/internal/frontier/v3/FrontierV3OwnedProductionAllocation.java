@@ -75,13 +75,10 @@ final class FrontierV3OwnedProductionAllocation {
             if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
             return Set.copyOf(changes);
         }
-        String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
-            return semanticGate(other, sourceUse, usesMarket, true);
-        }
         String continuationGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse) {
-            return semanticGate(other, sourceUse, false, false);
+            return semanticGate(other, sourceUse, false);
         }
-        private String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket, boolean selecting) {
+        String semanticGate(Basis other, ProductionSourceCatalog.SourceUse sourceUse, boolean usesMarket) {
             if (other == null) return "NO_CURRENT_FACTS";
             var sourceFailure=catalog.retentionFailure(other.catalog,sourceUse);
             if (sourceFailure.isPresent()) return "SOURCE_DECLARATION_CHANGED/"+sourceFailure.orElseThrow();
@@ -93,10 +90,10 @@ final class FrontierV3OwnedProductionAllocation {
             if (!weapons.equals(other.weapons)) return "GUARD_POLICY_CHANGED";
             if (!other.stationDeclarations.containsAll(stationDeclarations)) return "STATION_DECLARATION_CHANGED";
             if (!consumptions.equals(other.consumptions)) return "CONSUMPTION_INTENT_CHANGED";
-            // Another settlement's provisional selection changes a fresh joint
-            // choice, not permission to finish already accepted local work.
-            // Actual consumption commitments and selected quotes remain fenced.
-            if (selecting && !peerSelections.equals(other.peerSelections)) return "PEER_SELECTION_CHANGED";
+            // All provisional wishes are a reason to reconsider, not a veto
+            // on unrelated work. Admission checks only the chosen seller's
+            // buyer intent in Market.selectedGate, alongside its exact terms.
+            if (usesMarket && !peerSelections.equals(other.peerSelections)) return "PEER_SELECTION_CHANGED";
             if (usesMarket && !market.equals(other.market)) return "MARKET_CHANGED";
             return "READY";
         }
@@ -256,7 +253,7 @@ final class FrontierV3OwnedProductionAllocation {
         home.incomplete.remove(preparation.purpose());
         home.incompleteReasons.remove(preparation.purpose());
         var before = preparation.snapshot();
-        var proposal = selected.orElseThrow().demand();
+        var proposal = before.market().refreshForeignIntents(home.id, snapshot.market(), selected.orElseThrow().demand(), false);
         String gate = before.basis().semanticGate(snapshot.basis(), selected.orElseThrow().sourceUse(), false);
         if (gate.equals("READY")) gate = before.market().selectedGate(snapshot.market(), proposal, false);
         // Physical continuations advance the canonical allocation sequence but
@@ -434,6 +431,7 @@ final class FrontierV3OwnedProductionAllocation {
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
     private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result, OwnedProductionDemand.Purpose purpose) {
         var current = home.latestMarket.get();
+        if (current != null) result = snapshot.market().refreshForeignIntents(home.id, current, result, true);
         if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && current != null) {
             String gate = snapshot.market().selectedGate(current, result, true);
             if (!gate.equals("READY")) return new Calculation(Optional.empty(), gate);

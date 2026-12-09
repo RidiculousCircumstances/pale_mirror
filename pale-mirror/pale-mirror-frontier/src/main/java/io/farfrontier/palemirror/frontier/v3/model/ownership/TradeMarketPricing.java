@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.market.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPriority;
 import java.util.*;
 
@@ -144,25 +145,58 @@ public final class TradeMarketPricing {
     /** One free organizer prepares only a currently selected buyer intent.
      * Existing accepted missions are retained by their authority, not this advice. */
     public static Optional<Offer> selectedPreparation(SubjectId organizer, List<Offer> offers,
-            Map<SubjectId, List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection>> selections,
+            Map<SubjectId, List<SourcingMarket.Selection>> selections,
             Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
         return selectedOperation(organizer, offers, selections, previous, labour, tick).filter(offer -> offer.preparation().isPresent());
     }
     public static Optional<Offer> selectedOperation(SubjectId organizer, List<Offer> offers,
-            Map<SubjectId, List<io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection>> selections,
+            Map<SubjectId, List<SourcingMarket.Selection>> selections,
             Collection<ResourceConsumptionCommitment.Use> previous, long labour, long tick) {
         return offers.stream().filter(offer -> offer.organizer().equals(organizer)
                     && offer.atTick() <= tick && offer.expires() > tick)
                 .filter(offer -> selections.getOrDefault(offer.buyer(), List.of()).stream().anyMatch(selected ->
-                    selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item())
-                        && selected.quantity() <= offer.quantity()
-                        && (offer.collection() ? selected.cash() >= offer.invoice(Math.toIntExact(selected.quantity()))
-                            : selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight()))
-                        && selected.preparationGroup().filter(organizer::equals).isPresent()))
+                    matchesSelection(offer, selected)))
                 .min(Comparator.<Offer>comparingInt(offer -> offer.preparation().map(value -> previous.contains(value.consumption().use())).orElse(false) ? 0 : 1)
                         .thenComparingLong(offer -> offer.preparation().map(Preparation::deadline).orElse(Long.MAX_VALUE))
                         .thenComparingLong(offer -> Math.addExact(offer.delivery().resourceExpense().raw(), Math.multiplyExact(offer.delivery().workerTicks(), labour)))
                         .thenComparing(Offer::reference));
+    }
+    public static boolean matchesSelection(Offer offer, SourcingMarket.Selection selected) {
+        return selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item()) && selected.quantity() <= offer.quantity()
+                && (offer.collection() ? selected.cash() >= offer.invoice(Math.toIntExact(selected.quantity()))
+                    : selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight()))
+                && selected.preparationGroup().filter(offer.organizer()::equals).isPresent();
+    }
+    /** Requote nonbinding foreign preparation wishes within their captured
+     * invoice ceilings and today's remaining cash. Physical selections keep
+     * exact terms and still require ordinary approval; nothing reserves money. */
+    public static List<SourcingMarket.Selection> refreshForeignIntents(
+            SubjectId buyer, List<SourcingMarket.Selection> selected,
+            Collection<Offer> offers, long cash, long tick) {
+        long committed = selected.stream().filter(value -> value.departure() != ProcurementSelection.Departure.DEFERRED
+                || value.preparationGroup().filter(buyer::equals).isPresent())
+                .mapToLong(SourcingMarket.Selection::cash).reduce(0, Math::addExact);
+        long remaining = Math.max(0, cash - committed);
+        var result = new ArrayList<SourcingMarket.Selection>();
+        for (var choice : selected) {
+            if (choice.departure() != ProcurementSelection.Departure.DEFERRED || choice.preparationGroup().filter(buyer::equals).isPresent()) {
+                result.add(choice); continue;
+            }
+            var latest = offers.stream().filter(offer -> offer.reference().value().equals(choice.offer()) && offer.item().equals(choice.item())
+                    && offer.buyer().equals(buyer) && !offer.organizer().equals(buyer)
+                    && choice.preparationGroup().filter(offer.organizer()::equals).isPresent()
+                    && offer.atTick() <= tick && offer.expires() > tick).findFirst();
+            if (latest.isEmpty()) continue;
+            var offer = latest.orElseThrow();
+            long ceiling = Math.min(remaining, choice.cash());
+            int quantity = offer.affordableQuantity(Math.toIntExact(Math.min(choice.quantity(), offer.quantity())), ceiling);
+            if (quantity == 0) continue;
+            long invoice = Math.addExact(Math.multiplyExact(quantity, offer.goods().raw()), offer.cashFreight());
+            remaining -= invoice;
+            result.add(new SourcingMarket.Selection(choice.offer(), choice.item(), quantity,
+                    invoice, offer.deliveryTicks(), ProcurementSelection.Departure.DEFERRED, choice.preparationGroup()));
+        }
+        return List.copyOf(result);
     }
     public record Preparation(ResourceConsumptionCommitment consumption, long deadline) {
         public Preparation { Objects.requireNonNull(consumption); if (deadline < 0) throw new IllegalArgumentException("negative trade need deadline"); }
