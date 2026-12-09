@@ -282,3 +282,35 @@ files untouched. Verification reran with project-local java.io.tmpdir. Clean
 jar/verifyPackagedJar PASS. Source committed; normal live stop/jointcapture/update
 is underway in build/trade-current-supply-20261209/. No new delivery/use/balance
 claim until native terminal evidence.
+
+
+## Single-programme optimization and confirmed-supply promotion
+
+Nativea7 current-supply entry worked: old full capture was replaced by a fresh
+CURRENT_SUPPLY pass, buyer5 emitted16wheat/46.455760m DEFERRED wish to supplier6,
+and supplier6 selected that same stock-backed delivery with a common witness
+(score5.278522548b→5.324978308b). No dispatch/delivery/use yet. Another current
+negotiation still excluded a newly confirmed lane until its long calculation
+ended. Native prior results are in build/trade-current-supply-20261209/.
+
+Source identified separate redundant CPU: domesticBaseline called choose(A,A).
+The binary engine expanded selected0/nonoptimal to rule out an unexamined losing
+trip, although A and A were identical.2db94874b adds optimize(A): one frame,
+incumbent floor, objective then release refinement, no counterfactual pass or
+loser-trip expansion. A feasible bounded witness remains usable withoptimal=false;
+no-witness retains existing pending/fallback. Ordinary roots remain free in the
+subsequent REAL binary comparison.6portfolio checks (incl single→binary incumbent
+and material flow),10architecture and29native allocation checks PASS.
+
+f36a285db promotes a confirmed incoming supplier from an unconfirmed negotiation
+capture with a NEW snapshot. Within each readiness phase it still coalesces
+price/crew updates; no cancellation of pending prefix/delivery/admitted programme.
+Confirmed search is not restarted on every quote refresh. A qualified foreign
+ready witness is published BEFORE all-source INITIAL_SELECTION and optional own
+trip trials. publishFirst uses the existing continuation's publication state to
+hand off exactly one early witness; the final result keeps normal admission.
+Moving the earlier checkpoint first exposed4equivalent prefix publications in
+one test; publishFirst corrected this reachable duplicate-handoff regression.
+29native tests then passed (approved/unapproved cases through both entrypaths).
+Clean jar/verifyPackagedJar PASS. Combined2db+f36 normal deployment underway,
+proofbuild/trade-confirmed-supply-20261209/. Indexcurrentf36, Java covered.
