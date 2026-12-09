@@ -75,7 +75,8 @@ public final class TradeMarketPricing {
             long expense = collection ? Math.addExact(delivery.resourceExpense().raw(), Math.multiplyExact(delivery.workerTicks(), labourPerTick)) : cashFreight();
             return new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Offer(reference.value(), item, quantity,
                     goods.raw(), goods.raw(), deliveryTicks,
-                    io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, cashFreight()),
+                    collection ? io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, 0)
+                            : io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixedPerUnitInvoice(quantity, expense, cashFreight()),
                     sourcingDeparture(), Optional.of(organizer));
         }
         public long invoice(int items) {
@@ -176,7 +177,7 @@ public final class TradeMarketPricing {
     public static boolean matchesSelection(Offer offer, SourcingMarket.Selection selected) {
         return selected.offer().equals(offer.reference().value()) && selected.item().equals(offer.item()) && selected.quantity() <= offer.quantity()
                 && (offer.collection() ? selected.cash() >= offer.invoice(Math.toIntExact(selected.quantity()))
-                    : selected.cash() == Math.addExact(Math.multiplyExact(selected.quantity(), offer.goods().raw()), offer.cashFreight()))
+                    : selected.cash() == offer.invoice(Math.toIntExact(selected.quantity())))
                 && selected.preparationGroup().filter(offer.organizer()::equals).isPresent();
     }
     /** Exact current economic choice passed to admission, never inferred from
@@ -190,7 +191,8 @@ public final class TradeMarketPricing {
                     && agreement.delivery() instanceof TradeAgreement.Group group && offer.organizer().equals(group.owner().subject())
                     && group.deliveryTicks().equals(OptionalLong.of(offer.deliveryTicks()))
                     && selected.deliveryTicks() == offer.deliveryTicks()
-                    && selected.quantity() >= agreement.quantity() && selected.cash() >= agreement.price().raw()
+                    && offer.quantity() == agreement.quantity() && selected.quantity() == agreement.quantity()
+                    && selected.cash() >= agreement.price().raw()
                     && offer.invoice(agreement.quantity()) == agreement.price().raw();
         }
     }
@@ -218,7 +220,7 @@ public final class TradeMarketPricing {
             long ceiling = Math.min(remaining, choice.cash());
             int quantity = offer.affordableQuantity(Math.toIntExact(Math.min(choice.quantity(), offer.quantity())), ceiling);
             if (quantity == 0) continue;
-            long invoice = Math.addExact(Math.multiplyExact(quantity, offer.goods().raw()), offer.cashFreight());
+            long invoice = offer.invoice(quantity);
             remaining -= invoice;
             result.add(new SourcingMarket.Selection(choice.offer(), choice.item(), quantity,
                     invoice, offer.deliveryTicks(), ProcurementSelection.Departure.DEFERRED, choice.preparationGroup()));

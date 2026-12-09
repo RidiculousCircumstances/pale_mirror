@@ -102,8 +102,8 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
          * This is quote capacity, not reserved cash or incoming goods. */
         boolean hasAvailableOffer(String item) {
             if (retained.isPresent()) return purchased.getOrDefault(item, 0L) < retained.orElseThrow().preferredPurchaseQuantities().getOrDefault(item, 0L);
-            return remaining > 0 && market.offers().stream().anyMatch(offer -> offer.item().equals(item)
-                    && capacityAvailable(offer) && used.getOrDefault(offer.id(), 0L) < offer.quantity());
+            return market.offers().stream().anyMatch(offer -> offer.item().equals(item)
+                    && capacityAvailable(offer) && funded(offer, offer.quantity() - used.getOrDefault(offer.id(), 0L)).isPresent());
         }
         void limitToUncovered(String item, long uncovered) {
             if (retained.isPresent()) retainedLimits.put(item, uncovered);
@@ -112,7 +112,7 @@ public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
         /** Estimates only a replacement for a branch with no backed batch.
          * Quotes are compared against the remaining common purchase budget. */
         Optional<String> recoveryFuel(Map<String, Long> fuels, long heat, long deadline) {
-            if (heat <= 0 || remaining == 0) return Optional.empty();
+            if (heat <= 0) return Optional.empty();
             if (retained.isPresent()) {
                 var selected = retained.orElseThrow().preferredPurchaseQuantities();
                 return fuels.keySet().stream().filter(item -> hasAvailableOffer(item))

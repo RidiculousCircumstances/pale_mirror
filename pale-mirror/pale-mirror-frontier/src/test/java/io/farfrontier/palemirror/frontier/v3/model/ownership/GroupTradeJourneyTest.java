@@ -75,6 +75,9 @@ class GroupTradeJourneyTest {
         var other = new io.farfrontier.palemirror.frontier.v3.model.supply.SourcingMarket.Selection("trade:another-lane", selection.item(),
                 selection.quantity(), selection.cash(), selection.deliveryTicks(), selection.departure(), selection.preparationGroup());
         assertFalse(new TradeMarketPricing.PurchaseConsent(lane, other).covers(deal, tick), "another funded route cannot authorize this one");
+        var smaller = new TradeAgreement(deal.id(), deal.buyer(), deal.buyingParty(), deal.seller(), deal.sellingParty(), deal.item(),
+                deal.quantity() - 1, deal.unitPrice(), deal.transportCost(), deal.sequence(), deal.quotedAt(), deal.expiresAt(), deal.delivery());
+        assertFalse(consent.orElseThrow().covers(smaller, tick), "fixed trip cost makes consent to a larger lot insufficient for a smaller shipment");
         assertFalse(consent.orElseThrow().covers(deal, lane.expires()), "an old selection cannot revive an expired offer");
         var withdrawn = basis.buyer.quoted(basis.buyer.participant(), List.of(), 10000);
         assertTrue(GroupTradeReview.review(withdrawn, new GroupTradeReview.Input(transport, basis.finance, basis.seller,

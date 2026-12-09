@@ -181,7 +181,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         boolean current(Input input, long tick) { return availableQuantity(input, tick) >= offer.quantity(); }
         Optional<TradeMarketPricing.Offer> qualified(Input input, long tick) {
             int quantity = availableQuantity(input, tick);
-            return quantity > 0 ? Optional.of(offer.lot(quantity)) : Optional.empty();
+            return quantity > 0 ? Optional.of(offer.lot(quantity).organizationApproved(offer.organizerApproved() && quantity == offer.quantity())) : Optional.empty();
         }
         /** Current finite capacity, separate from the original quote ceiling.
          * A smaller unused remainder must not revoke a still-feasible selected lot. */
@@ -327,6 +327,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 || !before.organizer().equals(current.organizer()) || !before.item().equals(current.item())) changes.add("TRADING_SCOPE_CHANGED");
         if (!before.requirements().equals(current.requirements())) changes.add("PHYSICAL_REQUIREMENTS_CHANGED");
         if (before.expires() <= tick) changes.add("APPROVAL_EXPIRED");
+        if (current.quantity() < before.quantity()) changes.add("APPROVED_LOT_UNAVAILABLE");
         if (!current.purchasePriceCoveredBy(before)) changes.add("GOODS_PRICE_CHANGED");
         if (!before.delivery().resourceExpense().equals(current.delivery().resourceExpense())) changes.add("PROVISION_COST_CHANGED");
         if (before.delivery().workerTicks() != current.delivery().workerTicks()) changes.add("LABOUR_QUOTE_CHANGED");
@@ -1255,7 +1256,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             valued.put("currentAskRaw", choice.ask().limit().raw());
             valued.put("acceptedPurchase", accepted);
             valued.put("acceptedSpendingRaw", budget);
-            var approved = approval.filter(operation -> operation.quantity() >= accepted);
+            var approved = approval.filter(operation -> operation.quantity() == accepted);
             valued.put("portfolioGate", accepted == 0 ? "PURCHASE_NOT_SELECTED"
                     : approved.isEmpty() ? "ORGANIZER_NOT_ACCEPTED"
                     : forecast.foodToLoad() > 0 && consumption(choice.home()).isEmpty() ? "PROVISIONS_NOT_ALLOCATED" : "ACCEPTED");
@@ -1275,7 +1276,7 @@ final class FrontierV3OwnedGroupTradePlanning {
                 return refuse("WAITING_PRODUCTION_PORTFOLIO");
             quantity = Math.toIntExact(Math.min(quantity, demand));
             quantity = fundedQuantity(quantity, market.goods().raw(), freightCash, Math.min(budget, availableCash));
-            if (quantity < 1) return refuse("WAITING_PRODUCTION_PORTFOLIO");
+            if (quantity != accepted) return refuse("WAITING_PRODUCTION_PORTFOLIO");
             if (!collection) {
                 unitPrice = market.goods().plus(expense.unitCharge(market.goods(), market.goods().multiply(quantity)));
             }

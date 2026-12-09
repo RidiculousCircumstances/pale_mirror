@@ -51,6 +51,7 @@ class FrontierV3DeferredTradeCrewTest {
                 0, before.homes(), 0, List.of());
         var quote = f.quote(ProcurementSelection.Departure.READY);
         assertEquals(15, quote.qualified(current, 0).orElseThrow().quantity());
+        assertFalse(quote.qualified(current, 0).orElseThrow().organizerApproved(), "a partial remainder needs its own finite-lot decision");
         assertFalse(quote.current(current, 0), "the original twenty-unit dispatch is no longer backed");
         var repriced = reducedSeller.quoted(reducedSeller.participant(), List.of(new GoodsParticipantPolicy.Intent("minecraft:wheat",
                 GoodsTradeOrder.Side.SELL, 19, FixedScalar.whole(2))), 1000);
@@ -420,6 +421,8 @@ class FrontierV3DeferredTradeCrewTest {
                 20, FixedScalar.whole(8), approved.delivery(), false, 100, 20, 1000);
         var firm = FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), current, 20);
         assertEquals(approved.invoice(20), firm.invoice(20), "the buyer must compare and fund the supplier's actual accepted invoice");
+        assertFalse(FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved), current.lot(7).organizationApproved(false), 20).organizerApproved(),
+                "a smaller shipment cannot borrow the economics of the approved twenty-unit trip");
         assertEquals(500, firm.expires(), "republication cannot extend the supplier consent");
         assertTrue(firm.organizerApproved());
         assertEquals(7, FrontierV3OwnedGroupTradePlanning.honorAcceptedGoodsPrice(Optional.of(approved.lot(7)), current, 20).quantity(),

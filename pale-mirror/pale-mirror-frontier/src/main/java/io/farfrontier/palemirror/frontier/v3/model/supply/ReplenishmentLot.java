@@ -30,6 +30,11 @@ public final class ReplenishmentLot {
             if (limit == 0) continue;
             var expense = option.quote(limit);
             long quantity = Math.min(limit, Math.max(0, cash - expense.cash()) / unitPrice);
+            if (option.perUnitInvoice()) {
+                var funded = new LotTransportCost(java.util.List.of(option)).funded(0, new LotTransportCost.Cost(0, 0), limit, unitPrice, cash);
+                quantity = funded.map(LotTransportCost.Purchase::added).orElse(0L);
+                if (quantity > 0) expense = funded.orElseThrow().totalTransport();
+            }
             if (quantity == 0) continue;
             int comparison = best == 0 ? -1 : BigInteger.valueOf(expense.economic()).multiply(BigInteger.valueOf(best))
                     .compareTo(BigInteger.valueOf(bestExpense).multiply(BigInteger.valueOf(quantity)));

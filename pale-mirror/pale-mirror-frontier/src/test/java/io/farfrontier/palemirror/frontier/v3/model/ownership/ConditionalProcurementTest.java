@@ -12,6 +12,37 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.TransportJou
 import static org.junit.jupiter.api.Assertions.*;
 
 class ConditionalProcurementTest {
+    @Test void roundedFreightUsesOneInvoiceForSelectionFundingAndTheFinalAgreement() {
+        var lane = new TradeMarketPricing.Offer(new SubjectId("test:rounded-freight"), OTHER, HOME, HOME, "minecraft:coal", 5,
+                new FixedScalar(1), new DeliveryCost(new FixedScalar(10), 0), false, 100, 0, 1000);
+        var sourcing = lane.sourcing(0);
+        var tariff = sourcing.transport();
+        assertEquals(16, 4 * sourcing.cashPerItem() + tariff.quote(4).cash());
+        assertEquals(15, 5 * sourcing.cashPerItem() + tariff.quote(5).cash());
+        var bought = tariff.funded(0, new LotTransportCost.Cost(0, 0), 5, 1, 15).orElseThrow();
+        assertEquals(5, bought.added(), "a binary monotone search would reject the affordable five-unit lot after the unaffordable four");
+        assertEquals(lane.invoice(5), 5 + bought.totalTransport().cash());
+        assertEquals(5, ReplenishmentLot.choose(5, 15, 1, tariff));
+        var allocation = new SourcingMarket(15, 0, Map.of(), List.of(sourcing)).allocate();
+        assertEquals(3, allocation.purchase(lane.item(), 3, 100));
+        assertEquals(2, allocation.purchase(lane.item(), 2, 100), "a prior rounded allocation can expand without extra money");
+        assertEquals(15L, allocation.spending().get(lane.item()));
+        var smaller = tariff.funded(0, new LotTransportCost.Cost(0, 0), 4, 1, 16).orElseThrow();
+        assertEquals(4, smaller.added());
+        var selected = new SourcingMarket.Selection(lane.reference().value(), lane.item(), 4, lane.invoice(4), 100,
+                ProcurementSelection.Departure.READY, Optional.of(HOME));
+        assertTrue(TradeMarketPricing.matchesSelection(lane, selected));
+        var underfunded = new SourcingMarket.Selection(lane.reference().value(), lane.item(), 4, 14, 100,
+                ProcurementSelection.Departure.READY, Optional.of(HOME));
+        assertFalse(TradeMarketPricing.matchesSelection(lane, underfunded), "the old unrounded budget cannot consent to the actual per-unit invoice");
+        var parcel = new TradeAgreement.Group(new CanonicalOwnerId(TransportJourneyTest.WORLD, CanonicalOwnerId.Kind.TRANSPORT, HOME),
+                new SubjectId("test:rounded-mission"), List.of(new SubjectId("test:rounded-parcel")), OptionalLong.of(100));
+        var agreement = new TradeAgreement(new SubjectId("test:rounded-agreement"),
+                new CanonicalOwnerId(TransportJourneyTest.WORLD, CanonicalOwnerId.Kind.TRADE, OTHER), new GoodsTradeParty(OTHER, EconomicOwnerKind.SETTLEMENT_TREASURY),
+                new CanonicalOwnerId(TransportJourneyTest.WORLD, CanonicalOwnerId.Kind.TRADE, HOME), new GoodsTradeParty(HOME, EconomicOwnerKind.SETTLEMENT_TREASURY),
+                lane.item(), 4, new FixedScalar(4), new FixedScalar(10), 1, 1, 1000, parcel);
+        assertTrue(new TradeMarketPricing.PurchaseConsent(lane.lot(4), selected).covers(agreement, 1));
+    }
     private static final String COAL = "minecraft:coal";
     private static TradeMarketPricing.Offer offer() {
         var intent = commitment();
