@@ -127,6 +127,8 @@ final class FrontierV3OwnedProductionAllocation {
         Choice choice;
         long choiceGeneration, continuations, lastContinuationTick;
         String continuationGate = "NONE";
+        long acceptedTradeWithdrawals;
+        Map<String, Object> lastTradeWithdrawal = Map.of();
         long invocation, lastDomesticTick, rejections, pickupAdoptions, forecasts, foodPublications, prefixPublications, projections, projectionCpuNanos, maxProjectionCpuNanos, nextAudit, nextForecast;
         String outcome = "CREATED", admissionGate = "NONE";
         List<SourcingMarket.Selection> acceptedSources = List.of();
@@ -228,6 +230,11 @@ final class FrontierV3OwnedProductionAllocation {
                 selectionsChanged(home, home.delivering.demand().sourcingSelections());
                 var acceptedTransport = home.delivering.demand().definition().flatMap(OwnedProductionDemand.Definition::transport);
                 if (!home.acceptedTransport.equals(acceptedTransport)) {
+                    if (home.delivering.continuation() && home.acceptedTransport.isPresent() && acceptedTransport.isEmpty()) {
+                        home.acceptedTradeWithdrawals++;
+                        home.lastTradeWithdrawal = Map.of("quote", home.acceptedTransport.orElseThrow().reference().value(),
+                                "tick", tick, "planSequence", home.delivering.plan().sequence(), "gate", home.continuationGate);
+                    }
                     home.acceptedTransport = acceptedTransport;
                     preparationCapacityChanged.accept(home.id);
                 }
@@ -560,6 +567,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         facts.put("choiceGeneration", home.choiceGeneration); facts.put("continuations", home.continuations);
         facts.put("lastContinuationTick", home.lastContinuationTick); facts.put("continuationGate", home.continuationGate);
+        facts.put("acceptedTradeWithdrawals", home.acceptedTradeWithdrawals); facts.put("lastTradeWithdrawal", home.lastTradeWithdrawal);
         if (home.choice != null) facts.put("executionAllowance", Map.of("expiresAt", home.choice.programme().expiresAt(),
                 "remainingBatches", home.choice.programme().remaining(), "chargedOrders", home.choice.programme().charges().size()));
         facts.put("startReasons", Map.copyOf(home.startReasons));
