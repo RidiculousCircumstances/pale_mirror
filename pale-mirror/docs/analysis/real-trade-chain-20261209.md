@@ -169,3 +169,34 @@ process063cf2dc-0bad-4dca-8568-6779ab61e7ef, registered2012771.
 Current five-minute supplier trace in build/trade-common-frame-20261209/ includes
 candidatePreparation diagnostics and all three comparison kinds. No injection,
 HOT/client or acceleration. New shipment/use and regional balance still unproved.
+
+
+## Removing the remaining baseline/initial ordinary-witness barrier
+
+5a native300s/74cuts observed no new trade/common pair for5/6. At2020099 buyer5
+DOMESTIC capture2018569 remained INITIAL_SELECTION (51visits/13queries, arrow
+priority0/events budget4); PORTFOLIO capture2016733 still baseline (86visits/
+21queries, planks cost refinement). candidatePreparation had not been reached.
+This does not refute the candidate-frame mechanism: it establishes the remaining
+upstream boundary. Supplier6has587available bread in current food outlook, buyer5
+has15buy interests; unavailable stock alone does not explain this case.
+
+Next connected increment: DOMESTIC baseline without future export extension uses
+the same physical frame, freezes finite service valuation BEFORE solving, and
+projects the actual selected common witness through the existing assembler.
+The binary engine receives identical captured alternatives; selected() is used
+rather than assuming index0, since bounded refinement may find different scores.
+No-common-witness falls back to the existing full feasible-witness calculation
+with DOMESTIC_COMMON_OBJECTIVE pending; raw advice is never adopted as work.
+Scarcity policy now starts from captured near-term coverage rather than from a
+separately maximized ordinary baseline; the frozen values persist into the trip
+comparison. This is explicit policy alignment, not just CPU refactoring.
+INITIAL_SELECTION consumes sourcing hints only, so it too uses frame preparation
+and skips the unused ordinary household max/cost-refinement suffix. Equipment,
+initial sourcing allocation itself and future-export extensions remain present.
+27native tests passed, five unaffected PortfolioChoice tests reused; source
+changes after that were diagnostic record plumbing only. First package compile
+failed on a non-final local lambda capture in the diagnostic, corrected before
+deployment; failed log retained separately (no mixed packaging stamp).
+Evidence: implementation build/trade-common-frame-20261209/baseline-focused.log
+and build/trade-baseline-objective-20261209/. No new delivery/use/balance claim.
