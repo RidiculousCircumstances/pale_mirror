@@ -765,6 +765,7 @@ final class CpSatProductionPlanning {
         private final LinearExpr objective;
         private CpSolver witness;
         private ProductionPortfolioChoice.Result result;
+        private ProductionPortfolioChoice.Result retainedWitness;
         private int phase = -1;
         private final boolean relaxed;
         private final int eventSlots;
@@ -865,7 +866,13 @@ final class CpSatProductionPlanning {
         @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) { case -1 -> "material-bound"; case 0 -> "joint-value/events:" + eventSlots; case 1 -> "counterfactual-refinement"; default -> "release-refinement"; }; }
         @Override public boolean complete() { return result != null || expanded != null && expanded.complete(); }
         @Override public ProductionPortfolioChoice.Result result() {
-            if (expanded != null) return expanded.result();
+            if (expanded != null) {
+                var refined = expanded.result();
+                // Refinement may exhaust its search before reconstructing the
+                // two physical worlds. Its UNKNOWN cannot erase the complete
+                // allocation witnesses obtained from the same captured inputs.
+                return refined.commonWitness() ? refined : retainedWitness;
+            }
             if (result == null) throw new IllegalStateException("unfinished portfolio"); return result;
         }
         @Override public boolean advance() {
@@ -924,6 +931,8 @@ final class CpSatProductionPlanning {
             // actual value wins even if the selector's old tied choice differs.
             int selected = evaluated.size() > 1 && evaluated.get(1).score() > evaluated.get(0).score() ? 1 : 0;
             optimal |= Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
+            var proven = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
+                    Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
             if (frames.size() > 1 && selected == 0 && !optimal) {
                 int retained = frames.stream().flatMap(frame -> frame.alternative().production().retainedEvents.values().stream())
                         .mapToInt(Integer::intValue).max().orElse(1);
@@ -937,12 +946,12 @@ final class CpSatProductionPlanning {
                     }
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper);
+                        retainedWitness = proven;
                         frames.clear(); witness = null; return false;
                     } catch (ProductionPlanningIncomplete capacity) { /* Retain the useful bounded result as unknown. */ }
                 }
             }
-            result = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
-                    Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
+            result = proven;
             return true;
         }
     }
