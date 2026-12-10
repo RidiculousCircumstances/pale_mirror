@@ -496,7 +496,7 @@ final class FrontierV3OwnedProductionAllocation {
         // Existing orders can lose their fuel/material backing without opening
         // another workplace. Their finite completion needs must still reach the
         // stock owner even when this pass starts no additional recipe.
-        boolean retained = input.stations().stream().anyMatch(station -> station.supply().isPresent()
+        boolean retained = input.stations().stream().anyMatch(station -> StationSupplyPlanning.promisedOrder(station, input.stock()).isPresent()
                 || station.machine().operation().filter(operation -> !operation.transformed()).isPresent());
         if (!open && !retained && !withdraw) return;
         home.continuationBasis = snapshot.basis();
@@ -510,7 +510,7 @@ final class FrontierV3OwnedProductionAllocation {
         var next = programme.admit(plan, existing);
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
         if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()
-                && input.economy().production().filter(plan::sameDecision).isPresent()) {
+                && input.economy().production().filter(plan::sameSupplyDecision).isPresent()) {
             home.continuationGate = "NO_CHANGED_EXECUTION"; return;
         }
         home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";

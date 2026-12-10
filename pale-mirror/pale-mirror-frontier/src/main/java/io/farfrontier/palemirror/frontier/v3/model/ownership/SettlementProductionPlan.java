@@ -93,8 +93,25 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
                 && allocations.stream().anyMatch(group -> group.step().equals(order.output()) && group.authorizesPreparation());
     }
     public boolean sameDecision(SettlementProductionPlan other) {
+        return sameDecisionExceptSteps(other) && steps.equals(other.steps);
+    }
+    /** Continuing existing work publishes changed input authority, not the
+     * passage of burn time. Resource grants, raw needs and step transitions
+     * remain significant even when no new recipe is admitted. */
+    public boolean sameSupplyDecision(SettlementProductionPlan other) {
+        if (!sameDecisionExceptSteps(other) || !minimumUrgent.equals(other.minimumUrgent) || steps.size() != other.steps.size()) return false;
+        for (int index = 0; index < steps.size(); index++) {
+            var a = steps.get(index); var b = other.steps.get(index);
+            if (!a.id().equals(b.id()) || !a.producer().equals(b.producer()) || !a.recipe().equals(b.recipe()) || a.phase() != b.phase()
+                    || !a.input().equals(b.input()) || !a.fuelPort().equals(b.fuelPort()) || !a.materials().equals(b.materials())
+                    || !a.preparation().equals(b.preparation()) || !a.fuels().equals(b.fuels()) || !a.preferredFuel().equals(b.preferredFuel())
+                    || !a.dependencies().equals(b.dependencies())) return false;
+        }
+        return true;
+    }
+    private boolean sameDecisionExceptSteps(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
-                && steps.equals(other.steps) && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
+                && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
                 && allocations.equals(other.allocations) && consumptions.equals(other.consumptions);
     }
 }
