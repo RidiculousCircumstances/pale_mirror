@@ -433,7 +433,7 @@ final class FrontierV3OwnedLogistics {
                                 alternativeReceivers.put(actor, place);
                             }
                         } else alternate = true;
-                        if (alternate) endpoint = cargo.destination(level, environment, contactJob, hot.isEmpty());
+                        if (alternate) endpoint = cargo.destination(level, environment, contactJob, hot.isEmpty()).order();
                     }
                     if (endpoint.isPresent()) {
                         var replacement = new LogisticsJob.Materials(material.trip().withPlace(endpoint.orElseThrow()));

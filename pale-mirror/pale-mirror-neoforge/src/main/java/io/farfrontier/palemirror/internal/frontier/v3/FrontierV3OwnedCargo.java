@@ -40,6 +40,8 @@ final class FrontierV3OwnedCargo {
         SubjectId actor() { return admission.successor().actorId(); }
     }
     private record Destination(SubjectId container, SurfaceAnchor approach) { }
+    enum ReceivingState { PENDING, READY, EXHAUSTED }
+    record Receiving(ReceivingState state, Optional<ActorContainerItemOrder> order, String reason) { }
     private record AnticipatedCargo(String kind, SurfaceAnchor departure) { }
 
     private static final class Plan {
@@ -184,6 +186,9 @@ final class FrontierV3OwnedCargo {
         Map<String, Object> lastSearch = Map.of();
         long nextPlan;
         ActorContainerItemOrder exhaustedFixedContact;
+        boolean exhausted;
+        ResourceStockState exhaustedStock;
+        long unavailableUntil = Long.MAX_VALUE;
     }
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
@@ -248,13 +253,15 @@ final class FrontierV3OwnedCargo {
         if (active.isEmpty()) unavailableContacts.clear();
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("owned cargo transfer has an ambiguous native result");
     }
-    Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
+    Receiving destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold) {
         return destination(level, environment, job, cold, false);
     }
-    Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold, boolean currentOnly) {
+    Receiving destination(ServerLevel level, FrontierV3ResidentEnvironment environment, Job job, boolean cold, boolean currentOnly) {
         var result = contact(level, environment, job, cold, Optional.empty(), null, currentOnly);
         traceReceiving(level, job, cold, result);
-        return result;
+        var choice = choices.get(job.actor());
+        return new Receiving(result.isPresent() ? ReceivingState.READY : choice != null && choice.exhausted ? ReceivingState.EXHAUSTED : ReceivingState.PENDING,
+                result, choice != null && choice.exhausted ? (String) choice.lastSearch.getOrDefault("failure", "NO_ELIGIBLE_RECEIVER") : "");
     }
     record RetainedReceiving(CargoReceivingRules.Action action,
                              Optional<ActorContainerItemOrder> refreshed, boolean capacityPending, boolean receiverUnavailable) { }
@@ -356,9 +363,17 @@ final class FrontierV3OwnedCargo {
                 || !choice.plan.fixedTemplate.equals(fixedTemplate) || !Objects.equals(choice.plan.anticipated, anticipated)
                 || choice.plan.geometry.bootstrap() != environment.geometry().bootstrap()
                 || !choice.plan.facts.location().navigationProfile().equals(facts.location().navigationProfile())
-                || choice.selected.isEmpty() && anticipated == null && !choice.plan.facts.equals(facts))) {
+                || choice.selected.isEmpty() && anticipated == null && !choice.exhausted && !choice.plan.facts.equals(facts)
+                || choice.exhausted && (!choice.plan.origin.equals(facts.location().supportingSurface())
+                    || !KnownPedestrianRouteKnowledge.sameGeometryInputs(choice.plan.geometry, environment.geometry())
+                    || choice.exhaustedStock.resources() != stock.resources() || choice.exhaustedStock.sources() != stock.sources()
+                    || level.getGameTime() >= choice.unavailableUntil))) {
             clear(job.actor());
         }
+        // Exhaustion belongs to this visit and captured input, not to the job's
+        // cargo lifetime. Preserve custody and wake through ordinary owner
+        // publications; unchanged input must not launch the whole scan again.
+        if (choice.exhausted) return Optional.empty();
         if (choice.plan != null && choice.preparing == null) choice.plan.latestGeometry = environment.geometry();
         if (choice.waitsForForecast()) return Optional.empty();
         if (choice.waiting && FrontierV3ResidentNavigation.nativeReady(choice.key)) choice.waiting = false;
@@ -387,11 +402,13 @@ final class FrontierV3OwnedCargo {
                             && (progress.lastStatus().equals("NO_PATH") || progress.lastReason().equals("ENDPOINT_KNOWN_BLOCKED_SUPPORT")))
                         trace.put("departure", departureFacts(choice.plan));
                 }
+                if (choice.selected.isEmpty()) trace.put("failure", choice.plan.stores.isEmpty() ? "NO_ELIGIBLE_RECEIVER"
+                        : progress == null || progress.lastReason().isEmpty() ? "NO_ELIGIBLE_CONTACT" : progress.lastReason());
                 choice.lastSearch = Map.copyOf(trace);
                 FrontierV3ResidentNavigation.releaseNative(choice.key); choice.key = null;
                 if (choice.selected.isEmpty()) {
                     if (!choice.plan.stores.isEmpty()) choice.exhaustedFixedContact = choice.plan.fixedTemplate.orElse(null);
-                    choice.plan = null;
+                    choice.exhausted = true; choice.exhaustedStock = stock;
                 }
                 choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
             }
@@ -406,7 +423,7 @@ final class FrontierV3OwnedCargo {
                 return loaded ? Optional.of(order(job, fixedTemplate, stock, cargo, kind, target)) : Optional.empty();
             clear(job.actor());
         }
-        if (choice.preparing != null || choice.waiting || choice.forecastWait != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
+        if (choice.exhausted || choice.preparing != null || choice.waiting || choice.forecastWait != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
         if (choice.plan == null) {
             if (currentOnly) return Optional.empty();
             choice.exhaustedFixedContact = null;
@@ -426,6 +443,8 @@ final class FrontierV3OwnedCargo {
                     .sorted(Comparator.comparingLong((ResourceStockGenesis.Source value) -> value.surface().position().manhattanDistance(origin))
                                 .thenComparing(value -> value.container().id())).toList();
             unavailableContacts.entrySet().removeIf(entry -> !KnownPedestrianRouteKnowledge.sameGeometryInputs(entry.getValue(), environment.geometry()));
+            choice.unavailableUntil = unavailable.values().stream().mapToLong(Long::longValue)
+                    .filter(until -> until > level.getGameTime()).min().orElse(Long.MAX_VALUE);
             choice.plan = new Plan(environment.geometry(), job, anticipated, kind, facts, person.authorityView().orElseThrow().state().profile(),
                     stores, cold, unavailableContacts.keySet(), fixedTemplate, environment.geographicTravel());
             choice.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
@@ -483,6 +502,7 @@ final class FrontierV3OwnedCargo {
         var plan = choice == null ? null : choice.plan;
         var progress = plan == null || plan.approaches == null ? null : plan.approaches.progress();
         String phase = result.isPresent() ? "READY" : choice == null ? "NO_CHOICE"
+                : choice.exhausted ? "EXHAUSTED"
                 : choice.preparing != null ? choice.preparing.isDone() ? "CPU_RESULT_READY" : "CALCULATING"
                 : choice.forecastWait != null ? "WAITING_FORECAST"
                 : choice.waiting ? "WAITING_ROUTE"
@@ -535,6 +555,8 @@ final class FrontierV3OwnedCargo {
         if (choice.key != null) FrontierV3ResidentNavigation.releaseNative(choice.key);
         choice.key = null; choice.waiting = false; choice.forecastWait = null; choice.localWake.set(false);
         choice.preparing = null; choice.plan = null; choice.selected = Optional.empty(); choice.exhaustedFixedContact = null;
+        choice.exhausted = false; choice.exhaustedStock = null;
+        choice.unavailableUntil = Long.MAX_VALUE;
     }
     /** An impossible approach rejects only that contact, not an otherwise
      * usable warehouse. Repeating the same observation cannot reset a search. */

@@ -801,7 +801,7 @@ final class FrontierV3OwnedForestryWork {
                         felling.batch().effects().getFirst().output().getFirst().itemKind(),
                         felling.batch().workStation(), coldActor.isPresent());
             } else if (job.phase() == ForestryJob.Phase.DRAIN) {
-                deposit = home.cargo.destination(level, environment, cargo, coldActor.isPresent());
+                deposit = home.cargo.destination(level, environment, cargo, coldActor.isPresent()).order();
             }
         }
         var transfer = job != null && job.phase() == ForestryJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()

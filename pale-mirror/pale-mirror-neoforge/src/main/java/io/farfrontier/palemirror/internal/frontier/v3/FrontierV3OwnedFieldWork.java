@@ -804,7 +804,7 @@ final class FrontierV3OwnedFieldWork {
         }
         var deposit = nextBoundary == CultivationWorkReview.FieldBoundary.DELIVER
                 ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo()), true),
-                coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
+                coldActor.isPresent()).order() : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()
                     ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
