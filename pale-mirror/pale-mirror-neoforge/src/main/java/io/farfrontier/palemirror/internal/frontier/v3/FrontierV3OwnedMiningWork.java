@@ -431,11 +431,10 @@ final class FrontierV3OwnedMiningWork {
             effect = entity instanceof Villager nativeBody ? FrontierV3OwnedMiningEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator) : Optional.empty();
         if (job != null && job.phase() == MiningJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
             effect = OwnedMiningWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
-        boolean ordinary = false;
-        if (!currentOnly) {
-            var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
-            ordinary = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime()).permitted();
-        }
+        // Completion-only restricts discovery, not the meaning of a work gate.
+        // A made-up false here discards the retained next cut while depositing.
+        var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
+        boolean ordinary = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime()).permitted();
         var deposit = job != null && job.phase() == MiningJob.Phase.DRAIN ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo())),
                 coldActor.isPresent(), currentOnly) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == MiningJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
@@ -457,6 +456,12 @@ final class FrontierV3OwnedMiningWork {
         if (currentOnly && deposit.isEmpty()) {
             if (home.cargo.needsDiscovery(actor)) home.ready.run();
             return;
+        }
+        if (currentOnly) {
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(), "mining-completion-review", ActivityTrace.Kind.DECISION,
+                    job.phase().name(), "CURRENT_FACTS", job.id().value(), level.getGameTime(), state.revision(), "",
+                    Map.of("ordinaryWork", ordinary, "nextCell", job.work().map(MiningJob.Work::cell).orElse(-1L), "stockRevision", resources.state().orElseThrow().revision()));
         }
         var input = new MiningWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination);
