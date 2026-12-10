@@ -884,6 +884,7 @@ final class FrontierV3SecurityOwners {
         // Compare against delivered notifications, not that already updated projection.
         private final Map<SubjectId, List<ResourceConsumptionCommitment>> notifiedStockConsumptions = new HashMap<>();
         private final Map<SubjectId, SettlementEconomyState> notifiedEconomies = new HashMap<>();
+        private final Map<SubjectId, ProductionStationOwnerState> notifiedStations = new HashMap<>();
         private final Map<SubjectId, AcknowledgedPublicationQueue<PeerKey, PersistentSettlementSecurity.Command>> securityPeerDelivery = new HashMap<>();
         private final Map<SubjectId, Map<SubjectId, LogisticsJob>> notifiedCouriers = new HashMap<>();
         private final Map<SubjectId, TransportJob> notifiedMissions = new HashMap<>();
@@ -1186,14 +1187,19 @@ final class FrontierV3SecurityOwners {
             }).onMessage(StationPublished.class, message -> {
                 var state = message.projection().state();
                 var station = stations.get(state.owner().subject());
-                var prior = station.state().orElse(null);
+                var prior = notifiedStations.get(state.owner().subject());
                 boolean recovered = station.state().isEmpty();
                 station.published(message.projection());
                 if (recovered && FrontierV3OwnedProductionStations.hasCurrentDeadline(state))
                     bindings.economicCompletionReady(state.owner());
                 var home = activities.get(state.home()); if (home != null) home.actor.tell(new PersistentSettlementActivity.StationChanged(state));
                 bindings.nativeStockReady(state.home()); bindings.economicClientReady(message.projection().state().owner());
-                if (ProductionExecutionProgramme.changed(prior, state)) {
+                boolean freshNotification = prior == null || state.revision() > prior.revision();
+                if (freshNotification) notifiedStations.put(state.owner().subject(), state);
+                if (freshNotification && ProductionExecutionProgramme.changed(prior, state)) {
+                    // A staged successor or completed batch also resumes its
+                    // incumbent consumer; staffing alone cannot review that job.
+                    if (home != null) bindings.economicClientReady(home.owner);
                     var economy = economies.get(state.home());
                     if (economy != null) bindings.economicClientReady(economy.owner);
                     var courier = logistics.get(state.home());
