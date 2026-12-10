@@ -149,27 +149,54 @@ public final class OwnedMiningWork {
             return Optional.of(Map.copyOf(assigned));
         }
     }
-    /** A clearing exposes its immediate successors without creating a stack to haul. */
+    /** Prefer the newly exposed cut of this project. A carried byproduct can
+     * be deposited before that cut without ending the worker/tool loan. */
     public static Optional<ExtractionLayout.Cell> followingCut(FrontierRuleset rules, MiningJob.Work finished,
-            ExtractionOwnerState.Source source, ExactItemStack tool, boolean freePocket) {
+            ExtractionOwnerState.Source source, ExactItemStack tool, boolean freePocket, Map<String, Long> missing) {
+        var needed = neededCuts(source.deposit(), missing);
         var carried = finished.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
-        ExtractionLayout.Cell closest = null; long distance = Long.MAX_VALUE;
+        ExtractionLayout.Cell closest = null, successor = null; long distance = Long.MAX_VALUE, successorDistance = Long.MAX_VALUE;
         for (var cell : source.deposit().available(Set.of())) {
-            if (!rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
+            if (!needed.contains(cell.id()) || !rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
             var output = cell.definition().coldOutput();
-            if (carried.isEmpty()) {
-                if (cell.prerequisites().contains(finished.cell())
-                        && (output.isEmpty() || freePocket && output.size() == 1 && output.getFirst().quantity() <= 64))
-                    return Optional.of(cell);
-            } else if (output.size() == 1 && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
+            long next = finished.station().manhattanDistance(cell.workstation());
+            if (cell.prerequisites().contains(finished.cell())
+                    && (output.isEmpty() || (carried.isPresent() || freePocket) && output.size() == 1 && output.getFirst().quantity() <= 64)) {
+                if (next < successorDistance || next == successorDistance && (successor == null || cell.id() < successor.id())) {
+                    successor = cell; successorDistance = next;
+                }
+            } else if (carried.isPresent() && output.size() == 1 && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
                     && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity()) {
-                long next = finished.station().manhattanDistance(cell.workstation());
                 if (next < distance || next == distance && (closest == null || cell.id() < closest.id())) {
                     closest = cell; distance = next;
                 }
             }
         }
-        return Optional.ofNullable(closest);
+        return Optional.ofNullable(successor != null ? successor : closest);
+    }
+    /** Pure acknowledgement decision shared by the live owner and edge checks. */
+    public static MiningJob acknowledged(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
+            ExactEquipmentState tool, ResourceStockState stock, long tick) {
+        var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site());
+        if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
+            var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
+            boolean freePocket = carried.isEmpty() && stock != null && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
+            var cell = followingCut(rules, prior, source, tool.item(), freePocket,
+                    stock == null ? Map.of() : stock.allocations().rawRequirements());
+            if (cell.isPresent()) {
+                var next = cell.orElseThrow();
+                var work = MiningJob.prepare(source, next, job.admission().successor(), job.id(), rules, tick);
+                var output = next.definition().coldOutput();
+                boolean fits = output.isEmpty() || carried.isPresent() && output.size() == 1
+                        && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
+                        && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity();
+                boolean sameVisit = carried.isEmpty() || prior.station().equals(work.station()) && fits;
+                return job.transition(sameVisit ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
+                        Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
+            }
+        }
+        return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
+                job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
     }
     private record Workfront(SubjectId site, SurfaceAnchor station) { }
     private record Prospect(Workfront front, long cell, List<ExtractionLayout.Cell> cuts, long labour) {

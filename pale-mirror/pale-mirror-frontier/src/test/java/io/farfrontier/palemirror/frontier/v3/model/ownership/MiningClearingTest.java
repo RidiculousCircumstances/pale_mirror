@@ -85,9 +85,9 @@ class MiningClearingTest {
         assertEquals(List.of(2L, 3L), after.sources().get(sourceId).deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
         var finished = after.jobs().get(actor).work().orElseThrow();
         var opened = after.sources().get(sourceId);
-        assertEquals(3L, OwnedMiningWork.followingCut(rules, finished, opened, used.item(), true).orElseThrow().id(),
+        assertEquals(3L, OwnedMiningWork.followingCut(rules, finished, opened, used.item(), true, Map.of("minecraft:dirt", 1L)).orElseThrow().id(),
                 "the shovel can work the newly exposed soil on this visit");
-        assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false).isEmpty(),
+        assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false, Map.of("minecraft:dirt", 1L)).isEmpty(),
                 "bringing up soil needs a free pocket");
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.ChildApplied(restored, 12).apply(after), "the same clearing cannot be charged twice");
         // After an intermediate delivery the next cut is still unpaid. Resume
@@ -135,6 +135,94 @@ class MiningClearingTest {
                 secondBatch.account(), actor, Optional.of(secondBatch.slot()));
         assertEquals(firstBatch.part().quantity(), secondLedger.accounts().get(warehouse).lotQuantities().get(firstBatch.part().id()));
         assertEquals(firstBatch.part().quantity() + secondBatch.part().quantity(), secondLedger.totalQuantity(home, secondBatch.part().itemKind()));
+
+        // A pick can expose coal while carrying stone. Even at the SAME
+        // contact the owner must unload stone, retaining only the unpaid coal.
+        var coal = rules.extraction().nativeSources().orElseThrow().materials().stream()
+                .filter(value -> value.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow();
+        var iron = rules.extraction().nativeSources().orElseThrow().materials().stream()
+                .filter(value -> value.before().kind().equals("minecraft:iron_ore")).findFirst().orElseThrow();
+        var mixedLayout = ExtractionLayout.surveyed(List.of(
+                new ExtractionLayout.Cell(1, new BlockPosition(1, 65, 0), at, stone, Set.of()),
+                new ExtractionLayout.Cell(2, new BlockPosition(0, 64, 1), at, iron, Set.of(1L)),
+                new ExtractionLayout.Cell(3, new BlockPosition(1, 64, 0), at, coal, Set.of(1L))), List.of(at), at, Map.of(at.support(), stone.before()));
+        var mixedSite = new ExtractionSite(sourceId, home, mixedLayout, Set.of(), site.origin());
+        var mixedDeposit = ExtractionDeposit.initial(mixedSite, Set.of(1L, 2L, 3L));
+        var mixedImage = new HashMap<BlockPosition, BlockExtraction.Block>();
+        MiningSurface.footprint(mixedDeposit).forEach(point -> mixedImage.put(point, new BlockExtraction.Block("minecraft:air", Map.of())));
+        mixedImage.put(at.support(), stone.before()); mixedLayout.cells().forEach(cell -> mixedImage.put(cell.source(), cell.definition().before()));
+        var mixedSource = new ExtractionOwnerState.Source(mixedDeposit, source.operation(), source.areas(), source.grants(),
+                Optional.of(new MiningSurface(sourceId, 1, mixedImage, Set.of(), Set.of(), true)));
+        var pickItem = new ExactItemStack(new SubjectId("item:mixed-pick"), home, "minecraft:iron_pickaxe", 1,
+                new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), new ItemCondition(250, 0));
+        var pickFresh = ExactEquipmentState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, pickItem.id()), pickItem,
+                Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)));
+        var pickClaim = new ExactEquipmentChange.Reserve(pickFresh.owner(), claim.operation(), 0, pickItem, acquire, endpoint);
+        var pickReserved = pickFresh.apply(pickClaim);
+        var heldPick = new ExactEquipmentState(pickReserved.owner(), pickItem.withCustody(new InventoryCustody.Actor(actor)), 2,
+                pickReserved.permittedUses(), pickReserved.acceptedSequences(), pickReserved.reservation(), pickReserved.lastAccepted(), pickReserved.transfer(), pickReserved.lastSettled(),
+                pickReserved.meleeUse(), pickReserved.death(), pickReserved.rangedUse(), pickReserved.groundPickup(), pickReserved.playerToss(), pickReserved.groundLoss(),
+                pickReserved.containerMove(), pickReserved.actorDrop(), pickReserved.coldUse(), pickReserved.lastWork());
+        var stoneWork = MiningJob.prepare(mixedSource, mixedLayout.require(1), acquire.successor(), acquire.activity().owner(), rules, 0);
+        stoneWork = stoneWork.labour(new WorkProgress(stoneWork.progress().requiredMilliWork(), stoneWork.progress().requiredMilliWork(), 10, 0, 10));
+        var stoneJob = new MiningJob(acquire, MiningJob.Phase.WORK, pickClaim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), Optional.empty(),
+                Optional.of(stoneWork), Optional.of(access), Optional.empty(), at, Optional.empty(), 1, 10);
+        var mixedState = new ExtractionOwnerState(mine, 1, Map.of(sourceId, mixedSource), Optional.empty(), 0, 1, Map.of(actor, stoneJob));
+        var stoneEffect = OwnedMiningWork.cold(rules, mixedState, stoneJob, grant, heldPick, borrowed, cold).orElseThrow();
+        var stoneCompletion = OwnedMiningWork.completion(stoneJob, stoneEffect, heldPick, borrowed, Optional.empty());
+        var cutPick = heldPick.apply(stoneCompletion.tool());
+        var rawCoalPlan = new SettlementProductionPlan(economy.owner(), 1, Set.of(endpoint.containerId()), Set.of("minecraft:coal"),
+                List.of(), Map.of("minecraft:coal", 1L), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        var stoneStock = borrowed.apply(stoneCompletion.output().orElseThrow()).apply(new ResourceAllocationChanged(borrowed.owner(),
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), rawCoalPlan));
+        var appliedJob = stoneJob.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(stoneWork.prepare(stoneEffect).finish(stoneCompletion)),
+                stoneJob.stock(), Optional.empty(), Optional.empty(), 10);
+        mixedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(stoneJob), Optional.of(appliedJob)).apply(mixedState);
+        mixedState = new ExtractionOwnerState.ChildApplied(appliedJob, 11).apply(mixedState);
+        var ack = mixedState.jobs().get(actor);
+        var pendingCoal = OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, stoneStock, 12);
+        assertEquals(MiningJob.Phase.DRAIN, pendingCoal.phase(), "a common contact must not mix coal into the carried stone");
+        assertEquals(3L, pendingCoal.work().orElseThrow().cell(), "unrequested earlier-ID iron is not the coal project");
+        assertEquals(0, pendingCoal.work().orElseThrow().progress().completedMilliWork());
+        assertEquals(1, stoneStock.resources().totalQuantity(home, "minecraft:cobblestone"));
+        assertEquals(0, stoneStock.resources().totalQuantity(home, "minecraft:coal"));
+        assertEquals(pickClaim, pendingCoal.toolClaim());
+        assertTrue(OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, borrowed, 12).work().isEmpty(),
+                "withdrawn raw demand must not start an unrelated successor");
+        assertTrue(OwnedMiningWork.followingCut(rules, ack.work().orElseThrow(), mixedState.sources().get(sourceId), used.item(), true, Map.of("minecraft:coal", 1L)).isEmpty(),
+                "the shovel cannot replace the pick just to retain a continuation");
+        // Saving the unpaid next cut, then moving the exact stone lot to a
+        // depot, frees this job's pocket. Coal is a different lot under the
+        // same grant/loan; the deposited stone remains in the depot.
+        var savedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(ack), Optional.of(pendingCoal)).apply(mixedState);
+        savedState = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(savedState));
+        pendingCoal = savedState.jobs().get(actor);
+        var stoneLot = stoneEffect.cargo().orElseThrow().part();
+        var stoneOrder = new ActorContainerItemOrder(stoneJob.id(), actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(stoneJob.cargoAccount(), new ResourceCustody.Actor(actor), warehouse,
+                    new ResourceCustody.Container(endpoint.containerId()), Optional.empty(), stoneLot.itemKind(), Map.of(stoneLot.id(), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(endpoint.containerId()), at, stoneEffect.cargo().orElseThrow().slot(), 2, 1);
+        var afterStoneDeposit = stoneStock.resources().transferActorOrderCold(stoneOrder);
+        var depositedStock = ResourceStockState.fresh(stoneStock.owner(), afterStoneDeposit, stoneStock.controllers(),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stoneStock.owner(), endpoint.containerId()))));
+        var postDeposit = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), pendingCoal.work(), Optional.empty(), Optional.empty(), Optional.empty(), 13);
+        var postState = new ExtractionOwnerState.JobChanged(actor, Optional.of(pendingCoal), Optional.of(postDeposit)).apply(savedState);
+        var coalResume = MiningWorkReview.review(postState, rules, new MiningWorkReview.Input(actor, Optional.of(postDeposit), authority, body,
+                economy, cutPick, depositedStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 14, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.TO_FACE, coalResume.phase());
+        assertEquals(stoneJob.admission(), coalResume.admission()); assertEquals(pickClaim, coalResume.toolClaim());
+        var coalWork = coalResume.work().orElseThrow();
+        var coalReady = coalResume.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(coalWork.labour(new WorkProgress(
+                coalWork.progress().requiredMilliWork(), coalWork.progress().requiredMilliWork(), 20, 0, 20))), Optional.of(access), Optional.empty(), Optional.empty(), 20);
+        var paidCoalStock = depositedStock.apply(access);
+        var coalEffect = OwnedMiningWork.cold(rules, postState, coalReady, grant, cutPick, paidCoalStock, cold).orElseThrow();
+        var coalCompletion = OwnedMiningWork.completion(coalReady, coalEffect, cutPick, paidCoalStock, Optional.empty());
+        var finalStock = paidCoalStock.apply(coalCompletion.output().orElseThrow());
+        assertNotEquals(stoneLot.id(), coalEffect.cargo().orElseThrow().part().id());
+        assertEquals(1, finalStock.resources().totalQuantity(home, "minecraft:cobblestone"));
+        assertEquals(1, finalStock.resources().totalQuantity(home, "minecraft:coal"));
+        assertEquals(Map.of(stoneLot.id(), 1), finalStock.resources().accounts().get(warehouse).lotQuantities());
 
     }
 }

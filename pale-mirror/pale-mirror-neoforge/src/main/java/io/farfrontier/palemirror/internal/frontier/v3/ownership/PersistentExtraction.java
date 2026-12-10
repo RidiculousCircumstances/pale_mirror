@@ -282,23 +282,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
         completed.forEach(sourceLoads::remove);
     }
     private MiningJob acknowledged(ExtractionOwnerState state, MiningJob job, long tick) {
-        var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site()); var tool = equipment.get(job.toolClaim().target().subject());
-        if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
-            boolean freePocket = prior.execution().orElseThrow().cargo().isEmpty() && stock != null
-                    && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
-            var cell = OwnedMiningWork.followingCut(rules, prior, source, tool.item(), freePocket);
-            if (cell.isPresent()) {
-                var work = MiningJob.prepare(source, cell.orElseThrow(), job.admission().successor(), job.id(), rules, tick);
-                // Finish output already workable at this contact, then make
-                // it available before travelling to another face. Retain only
-                // the next unpaid cut while the existing cargo is deposited.
-                boolean sameVisit = prior.execution().orElseThrow().cargo().isEmpty() || prior.station().equals(work.station());
-                return job.transition(sameVisit ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
-                        Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
-            }
-        }
-        return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
-                job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
+        return OwnedMiningWork.acknowledged(rules, state, job, equipment.get(job.toolClaim().target().subject()), stock, tick);
     }
     private void resume(ExtractionOwnerState state) {
         resumeSourceLoads(state); resumeWork(state);
