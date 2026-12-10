@@ -4,57 +4,77 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment / authority
 
-Latest user approved retaining the tool-compatible next mining cut across byproduct
-unloading and tracing new fuel to bread. This increment is delivered and observed;
-final scoped report next. No newgoal/push. Older regional viable-economy/trade
-objective remains paused/unproved. Main implements; sole read-only adviser
-/root/db_retention_review(GPT-6.1-Sol/high) is done/idle. Canonical AGENTS/protocol,
-Serena manual and release/server skills read. Separate histories; no SSH.
+Latest user asks diagnose WHY CURRENT BREAD OUTPUT IS SLOW; explicitly defer
+insufficient wheat harvest. Diagnosis only in this turn, no code fix/deployment,
+new goal or push. Older regional viable-economy/trade objective paused/unproved.
+Canonical rules/protocol, Serena manual and release/server skills retained.
+Sole authorized read-only adviser /root/db_retention_review (Sol/high) reviewed
+cargo search, now done/idle. No other agents. Separate histories, no SSH.
 
-## Delivered result
+## Current diagnosis / next action
 
-Clean source bb0e4077ad6ea5b27f9fb7b26a3d64a9ae601a7b:
-fix(mining): retain required cuts across byproduct delivery.
-followingCut selects required tool-compatible direct successors even with another/
-full carried product. Uses current stock-owner rawRequirements +existing neededCuts,
-preventing the unrequestedore fork found by independent review. Pure acknowledged
-moved fromPekko adapter toOwnedMiningWork; same contact MUST unload incompatible/
-full cargo. Retains unpaidWork +resident grant/exacttoolclaim through normal DRAIN;
-actualdeposition/source/tool/permission/windowchecks unchanged. No newpersistent
-field/schema/peer/pool. Tests cover realstoneeffect→codec→typedActorContainerItemOrder
-transfer→samegrantcoal, separate lots, unrequestedearlier-IDiron/withdrawndemand/
-wrongtool rejection. Initialfixture sourcepresentation error corrected. Connected
-check+NeoForgecompile PASS46s; cleanpackage PASS8s. Earlieraffectedrenewalchecks passed.
+Full qualified findings and claim limits:
+[docs/analysis/bakery-throughput-20261210.md](docs/analysis/bakery-throughput-20261210.md).
+Raw data implementation/build/economy-next-step-20261210 and
+build/bakery-throughput-20261210. Source clean bb0e4077a throughout; no newgamecode.
 
-Map docs/analysis/mining-project-continuation-20261210.md; raw/curated proof
-implementation build/mining-project-continuation-20261210/native-summary.json,
-originaltrace, final-witnesses, graphs/models/timeline/deploymentreceipts.
-Published/installed bypack scripts via nativecleanstop and pairedsameworld/DBresume.
-No extra unusedmanual archive. No stock/worker/tool/route/completion injections.
+Window2763175..2787142 registered388bread/1164wheatinbaking; wheatstock2672.
+Atworking snapshot~2788461,36ovens/2unfinishedoperations/8supplyorders. Positive
+proof of underloading, NOT proof26permanentbugs. Accepted finite programmes
+and remainingbread allowances exist. Lackofdemand/globaladmissiondenial excluded.
+Main nearest restriction is actual fuel/material delivery before executablebatch;
+Sunreachmain has63wheat/noFUEL/noheat. North13logsowned/2stored;11heldbyforester.
+Other towns have storedplanks and supply awaitingstart: notallregionexplained
+by nofuelanywhere. No full timebreakdown yet; notclaim recipe itselfslow.
 
-Native73085 DONE:~222s60TPSfunctional/2759964..2771220,COLD/0players. Restored20TPS,
-traceclosed.11457events/3producererrors(incomplete),0seqgaps/0JFRloss; positive
-receipts only, no globalabsence/performanceclaim. Resident12-10/mining-work514/gen412
-extractscoal15 at2766019, deposits1coal, samejob resumescoal16 at2766786. Later
-coal16+17 cargo2 isdeposited(seq8731), samejob retainsrequiredstone18, resumes2770043,
-extracts2770913. This proves native typechange COAL→STONE; oppositeSTONE→COAL atsame
-contact covered byconnectedtest, coal19queued attraceend—not claimed completed.
-Nativehelperoldcontinuation list containedsameproductcase; curatedsummary deduplicates
-oneactualmixedboundary usingDRAIN/deposit/TO_FACE/effect receipts, notabsence.
+NoraFox resident1-10/jobforest-work:settlement-1-62/gen341/DRAINchanged2072403,
+at2794880+2801436 still11birchlogs/exactwoodenaxe5512(damage38/max59)/authorityACTIVE,
+noactivetravel. Trace95s60TPS COLD/0players (~2795989..28018xx), almostallFREEafter
+2796000: validforloadedcargo cleanup, invalidfornewbakery staffingclaim.
+15612events/2producererrors/0seqgaps;66cargoCALCULATING/1WAITING_ROUTE,230stores.
+Otherforesterfoundreceiverfromdifferentorigin. SHARED_CLOSED_COMPONENT iscached
+negativeconnectivityproof, NOT expensivefreshsearchorproofcachewrong.
 
-Exact newcoal lot...mining-work-settlement-12-514-6 accrues(seq5926), mainbakery
-burns THIS lot(seq8422)/1600heat, then creates5bread from15wheat at2770377(seq9747).
-Initialoven2759988 hadnooperation/input/fuel/burn; READY2769091 shows5batches and
-0completedwork, laterclock1600000. This is connected newfuel→newoperation→bread,
-not historicalbread. Doesnotprove regionalsteadybalance or HOT/client behavior.
+Confirmed reachable sourcebug: FrontierV3OwnedCargo.Plan.advance92–96 refreshes
+alternative descriptions onglobalgeometryidentity changes (forest/containers/etc).
+PedestrianAlternativeRoutes.advance111–115 thenflattensnestedOptional: bothpending
+outerempty andterminalinnerempty satisfyisEmpty; refreshPendingcanrestartMetadata
+BEFOREcurrentsearchfinishes. Fix sharedpending/terminalcontract +scopeddependencies,
+notforestry-specifictimeout. Reviewerconfirmed. BUT trace28→0canbeNORMAL
+finishSharedCatalog; noattributionofallNoraDRAINtothisbugyet. Origincomponentmay
+actuallybeisolated. Cheapestnextdiscriminatorlabelsnormalmergevsrestart/refreshcause.
 
-Timingmap keeps observedphase versus explicitCOLDjourneytable. Firstinput2760188→
-canonicaljob2762814=2626tickpreparation/awaitingadmission; OFFERED tick iscapturedinput,
-notreadyresultdeliverytime. FirstTO_FACE2143ticks includes2030timedwalking/113outside;
-firstWORK326 includesdeadline134 +192postdeadline toeffect. Firststore280 includes
-220walking/60outside. RemainingsourceETA/firstadmission/handoff costs areunresolved
-optimization candidates; do notcall this all economicdelaysfixed. No further
-reassurancegame run planned. Lastsubstantiveresult07:30UTC, finalreportnearest.
+Second code-level livenessgap: Cargo.contact hides exhausted search behindsame
+Optional<Order> as pending and retries; ForestryWorkReview.DRAIN retainsjob/worker/
+cargo withnoexactdeposit. Needtypedterminalfailure→domainreconsideration alongside
+pending+addressedwake. CurrenttraceNOTproofNoraexhaustedall230contacts.
+
+Clearwatermodel2811748/seq4038 bread38 withbirchplanks38; nochosenbirchproducer,
+currentplanks0. At2812781 NEWseq4039 bread58/coal11 pluscoalextraction2; ovensempty.
+DoNOTdeclare phantom supply/inconsistentCP-SATfromthis: diagnosticiscurrentreconciled
+advice, notoriginalfullwitness/chargehistory. Couldbeconsumedallowance/changedstock.
+Nexttraceboundaryisoriginalacceptedchain→charges/liveupstreamorder→realETA→physical
+supply. requests.inputsReady onlychecksrecipematerials, NOTfuel/readiness.
+OlderfoodOutlookandcurrentfuelchoicearedifferentframes, notproofcontradiction.
+
+Suggestednextconnectedfix ifauthorized: sharedsearchretainsprogressonpending;
+domainsreceiveunreachableoutcome; inspectacceptedprogrammeinputswithactualcharges/
+upstreamorders beforealteringeconomicchoices. Harvest/fieldbalanceexcluded.
+Latestsubstantiveupdate08:16UTC; finalscopedreportnext. GeneralgoalETAunknown;
+needsresolutionoftheaboveboundaries, notanotherunrelatedlongwait.
+
+## Last delivered code slice
+
+bb0e4077ad6ea5b27f9fb7b26a3d64a9ae601a7b fix(mining): retain required cuts across
+byproduct delivery. Pure OwnedMiningWork shares currentrequired/toolcompatible
+successor choice with adapter, retains samejob/unpaidwork/exacttool acrossDRAIN.
+ConnectedtestscoverSTONE→COAL/codecrestore/typedtransfer/separatelots/wrongtool/
+withdrawndemand. check+NeoForgecompile andcleanpackagePASS.
+Map docs/analysis/mining-project-continuation-20261210.md.
+Native~222s60TPS2759964..2771220 (3producererrors), sameSunreachjob514/gen412:
+COAL16+17→deposit2coal→samejobSTONE18→effect; exactcoal lot...514-6 burned1600heat
+thencreated5breadat2770377. No globalsteadybalance/HOTclaim. Alreadydeployed;
+doNOTredeliverorretakeacceptancejustbecauseuseraskswhyoveralloutputslow.
 
 ## Prior useful corrections
 
@@ -76,29 +96,25 @@ systemd-oomd soft18GiB/PSIkill. Onlysoftthrottle removed; hard20/heap12retained.
 OldDec4dump isnotnewcrash. Retainedheap/MAT inbuild/trade-actual-cycle-20261210;
 superseded/derivedheaps alreadyremoved.
 
-## Runtime / resources
+## Runtime / resources / tools
 
-Runtime /home/rd/far-frontier-server; far-frontier-v3-live.service;
-25565/admin8093/artifact8092. World natural-joint-food-seed140-20261208;
-DB pm_main_joint_food_20261208, PGcontainer pm-persistent-owner-combined-20261112,
-userprobe. Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed;330people/12towns/9060chunks.
-Installedbb0e4077a SHA25630d23f0965c986829d95b36aac471d9b667727dbf30f14fa888a5bf07239a3af;
-process2d64d79d-ba76-4e06-b630-eaaa0a320149/330 registered2759430.
-VerifiedactualJava2355024/exe/cwd; reverify beforeattach, MainPIDiswrapper.
-Java22/RustABI6/GenZGC heap12GiB/MemoryHigh=infinity/hard20GiB. UniqueHeapDumpPath
-build/mining-project-continuation-20261210/runtime-oom.hprof; no dump observed.
-Latesthandoff2776814/REGISTERED330/20TPS; no trace/JFR/HOT/client/acceleration/
-observer/indexjob remains. Service~15.4GiB/disk158GiBfree; rawproofcap64/freefloor64.
-Warmimages /home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208
-~22GiB/cap24; manualpre-* images notauto-rotated. Avoid unusedduplicatearchives.
-Town IDs:1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater
+Runtime/home/rd/far-frontier-server; servicefar-frontier-v3-live.service;
+25565/admin8093/artifact8092. Worldnatural-joint-food-seed140-20261208;
+DBpm_main_joint_food_20261208/PGcontainerpm-persistent-owner-combined-20261112/userprobe.
+Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed/process2d64d79d-ba76-4e06-b630-eaaa0a320149.
+Installedbb0e SHA25630d23f0965c986829d95b36aac471d9b667727dbf30f14fa888a5bf07239a3af.
+Java22/RustABI6/GenZGC12GiB/MemoryHigh=infinity/hard20GiB. Java2355024 reverifybefore
+attach/MainPIDwrapper. HeapDumpPathbuild/mining-project-continuation-20261210/runtime-oom.hprof.
+Lastread2830040 REGISTERED330/12towns/20TPS; traceclosed, noHOT/client/JFR/
+acceleration/observer/indexjobremains. Disk~158GiBfree; rawproofcap64/freefloor64.
+Warmimages/home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208~22GiB/cap24.
+
+Reusebuild/hunger-live-20261127/observe.py via runpy, redirectsaveevidence.
+Diagnosticsstatus/trade/production_model/actor, graph/view; tracestopfinally.
+CodebaseMemorycurrentbb0e(Javafullycovered,7nonJavapartial/0unusable); Serena
+implementationbound. RuntimeContextwhyunavailable(scan_partial,candidatelimit),
+directsavedfilesused; notproofabsence. SourcecleanintentionaldetachedHEAD.
+Packtrackedclean/preexisting.f0v-baseline/untouched. Governanceonlynewdiagnosismap/
+ledger; separatecommit. No push.
+TownIDs1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater
 8Ironmeadow9Southgate10Mossbrook11Westhaven12Sunreach.
-
-## Tools / repositories
-
-Reuse build/hunger-live-20261127/observe.py via runpy, redirectsaveevidence.
-Diagnosticsstatus/trade/production_model/planning_search; graph/view; tracestopfinally.
-REGISTEREDreadiness; oldfast_forward_to_instant unsupported. Indexbb0e/contentcurrent,
-7nonJava partial/0unusable, Java covered. Serena bound toimplementation.
-Source cleanintentionaldetachedHEAD. Packtrackedclean/preexisting.f0v-baseline/untouched.
-Governance ledger/twomaps updatedforseparatecommit. No push.
