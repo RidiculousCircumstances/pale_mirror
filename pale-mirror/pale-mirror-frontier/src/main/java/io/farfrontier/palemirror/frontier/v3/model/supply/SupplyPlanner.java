@@ -500,12 +500,12 @@ public final class SupplyPlanner {
             // hypothetical batch whose complementary inputs have not been secured.
             long protectedBatches = Math.min(batches, Math.max(1, backed));
             // Coverage and intent are separate even for a partially funded batch plan.
-            var required = resources.requirements(process, batches, allocated);
+            var required = resources.requirements(process, batches, allocated, backed);
             var protectedRequired = resources.requirements(process, protectedBatches, allocated);
-            var fuel = required.fuel(); var protectedFuel = protectedRequired.fuel();
+            var fuel = required.fuelQuantities(); var protectedFuel = protectedRequired.fuelQuantities();
             if (batches > 0) {
                 protectedRequired.inputs().forEach((input, quantity) -> { if (quantity > 0) resources.protect(item, input, quantity); });
-                protectedFuel.ifPresent(fuelInput -> resources.protect(item, fuelInput.item(), fuelInput.quantity()));
+                protectedFuel.forEach((fuelItem, quantity) -> resources.protect(item, fuelItem, quantity));
             }
             resources.commit(process, batches, backed, allocated);
             resources.allocateLabour(process, batches, allocated);
@@ -521,14 +521,14 @@ public final class SupplyPlanner {
                             protectedRequired.inputs().getOrDefault(input.getKey(), 0L),
                             timing.deadline(), Math.min(external, timing.urgentRequired()), reasons, Reason.PRODUCTION_INPUT, ancestors, sourcing);
                 }
-                if (fuel.isPresent()) {
-                    var timing = ProductionInputTiming.assess(stock, stocks.get(fuel.orElseThrow().item()), process, allocated, batches,
-                            resources.inputRequired(fuel.orElseThrow().item()), deadline, process.burnTicksPerBatch(),
-                            process.fuels().get(fuel.orElseThrow().item()),
+                for (var fuelInput : fuel.entrySet()) {
+                    var timing = ProductionInputTiming.assess(stock, stocks.get(fuelInput.getKey()), process, allocated, batches,
+                            resources.inputRequired(fuelInput.getKey()), deadline, process.burnTicksPerBatch(),
+                            process.fuels().get(fuelInput.getKey()),
                             Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
-                    dependency(stocks, capacities, demands, allocatedBatches, resources, fuel.orElseThrow().item(), fuel.orElseThrow().quantity(),
-                            protectedFuel.map(FuelRequirement::quantity).orElse(0L),
-                            timing.deadline(), Math.min(fuel.orElseThrow().quantity(), timing.urgentRequired()), reasons, Reason.PRODUCTION_FUEL, ancestors, sourcing);
+                    dependency(stocks, capacities, demands, allocatedBatches, resources, fuelInput.getKey(), fuelInput.getValue(),
+                            protectedFuel.getOrDefault(fuelInput.getKey(), 0L),
+                            timing.deadline(), Math.min(fuelInput.getValue(), timing.urgentRequired()), reasons, Reason.PRODUCTION_FUEL, ancestors, sourcing);
                 }
             }
         }

@@ -158,7 +158,7 @@ public final class SettlementProductionPlanning {
                         .thenComparing(step -> !fuelsToProduce.contains(rules.production().require(step.recipe()).product().itemKind()))
                         .thenComparingLong(SettlementProductionPlan.Step::currentHeat)
                         .thenComparing(step -> step.id().value())).toList();
-        var allocation = new SettlementWorkAllocation(stock, warehouses, managed, demand.workplaces());
+        var allocation = new SettlementWorkAllocation(stock, warehouses, managed, demand.workplaces(), execution.completionFuels());
         allocation.retainPickups(candidates, commitments);
         var ready = new HashSet<SubjectId>();
         var staged = new HashSet<SubjectId>();

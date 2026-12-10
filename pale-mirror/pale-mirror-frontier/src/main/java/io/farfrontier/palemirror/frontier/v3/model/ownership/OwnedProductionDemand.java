@@ -51,10 +51,15 @@ public final class OwnedProductionDemand {
     }
     /** Current completion obligations and additional work are distinct. A retained
      * admitted order is not counted again in demand.chain(). */
-    public record Execution(Result demand, Set<SubjectId> continuing) {
-        public Execution { Objects.requireNonNull(demand); continuing = Set.copyOf(continuing); }
+    public record Execution(Result demand, Set<SubjectId> continuing, Map<SubjectId, Map<String, Long>> completionFuels) {
+        public Execution(Result demand, Set<SubjectId> continuing) { this(demand, continuing, Map.of()); }
+        public Execution {
+            Objects.requireNonNull(demand); continuing = Set.copyOf(continuing);
+            completionFuels = completionFuels.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> Map.copyOf(entry.getValue())));
+        }
         public Execution consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Execution(demand.consumptions(values), continuing);
+            return new Execution(demand.consumptions(values), continuing, completionFuels);
         }
     }
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
@@ -826,7 +831,8 @@ public final class OwnedProductionDemand {
         var selected = proposal.chain().stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, value -> value));
         var scoped = allocation(processes.stream().filter(process -> selected.containsKey(process.id())).toList());
         var continuing = new HashSet<SubjectId>();
-        var obligations = completionDependencies(proposal, continuing);
+        var completionFuels = new HashMap<SubjectId, Map<String, Long>>();
+        var obligations = completionDependencies(proposal, continuing, completionFuels);
         var facts = stockFacts(targets);
         var limits = new TreeMap<String, SupplyPlanner.ProcessLimit>();
         scoped.recipes().forEach((alias, original) -> limits.put(alias, new SupplyPlanner.ProcessLimit(original,
@@ -856,55 +862,74 @@ public final class OwnedProductionDemand {
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
                 Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), scoped.workplaces(assessment.processes(), proposal.workplaces()), pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange()))), continuing);
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange()))), continuing, completionFuels);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
      * are duplicated as another production request. */
-    private List<SupplyPlanner.Dependency> completionDependencies(Result proposal, Set<SubjectId> continuing) {
+    private List<SupplyPlanner.Dependency> completionDependencies(Result proposal, Set<SubjectId> continuing,
+            Map<SubjectId, Map<String, Long>> completionFuels) {
+        record Heating(SubjectId step, String product, long heat) { }
         var result = new ArrayList<SupplyPlanner.Dependency>();
+        var heldFuel = new HashMap<String, Long>();
+        available.forEach((item, quantity) -> heldFuel.put(item, (long) quantity));
+        // An admitted ingredient is unavailable as another order's combustible.
         for (var station : input.stations()) {
-            var order = StationSupplyPlanning.promisedOrder(station, input.stock()).filter(value -> input.stock().allocations().retains(station.owner(), value.output()));
-            var operation = station.machine().operation().filter(value -> !value.transformed());
             var materials = port(station, ActorContainerItemOrder.StationPort.INPUT);
-            long heat = 0;
-            String product = null;
-            if (order.isPresent()) {
-                var value = order.orElseThrow(); var recipe = input.rules().production().require(value.recipe());
-                continuing.add(value.output()); product = recipe.product().itemKind();
+            StationSupplyPlanning.promisedOrder(station, input.stock())
+                    .filter(value -> input.stock().allocations().retains(station.owner(), value.output()))
+                    .ifPresent(order -> order.materials().forEach((item, count) ->
+                            heldFuel.computeIfPresent(item, (ignored, held) -> Math.max(0,
+                                    held - Math.max(0, count - materials.getOrDefault(item, 0L))))));
+        }
+        for (var station : input.stations().stream().sorted(Comparator.comparing(value -> value.station().id())).toList()) {
+            var heating = new ArrayList<Heating>();
+            var operation = station.machine().operation().filter(value -> !value.transformed());
+            operation.ifPresent(value -> {
+                var recipe = input.rules().production().require(value.recipeId());
+                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
+                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.outputId(), recipe.product().itemKind(),
+                        ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(), speed, input.tick())));
+            });
+            var order = StationSupplyPlanning.promisedOrder(station, input.stock())
+                    .filter(value -> input.stock().allocations().retains(station.owner(), value.output()));
+            order.ifPresent(value -> {
+                var recipe = input.rules().production().require(value.recipe());
+                var materials = port(station, ActorContainerItemOrder.StationPort.INPUT);
+                continuing.add(value.output());
                 value.materials().forEach((item, count) -> {
                     long missing = Math.max(0, count - materials.getOrDefault(item, 0L));
                     if (missing > 0) result.add(new SupplyPlanner.Dependency(recipe.product().itemKind(), item, missing, SupplyPlanner.Reason.PRODUCTION_INPUT));
                 });
                 int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
-                if (recipe.requiresCombustion() && speed > 0) heat = Math.multiplyExact(value.batches(),
-                        ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed));
-            }
-            if (operation.isPresent()) {
-                var recipe = input.rules().production().require(operation.orElseThrow().recipeId());
-                if (product == null) product = recipe.product().itemKind();
-                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
-                if (recipe.requiresCombustion() && speed > 0) heat = Math.addExact(heat,
-                        ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(), speed, input.tick()));
-            }
-            heat = Math.max(0, heat - station.machine().burnRemaining(input.tick()));
+                if (recipe.requiresCombustion() && speed > 0) heating.add(new Heating(value.output(), recipe.product().itemKind(),
+                        Math.multiplyExact(value.batches(), ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed))));
+            });
             var fuel = port(station, ActorContainerItemOrder.StationPort.FUEL);
-            for (var definition : input.rules().production().fuels()) heat = Math.max(0,
-                    heat - Math.multiplyExact(fuel.getOrDefault(definition.itemKind(), 0L), definition.burnTicks()));
-            if (heat > 0 && product != null) {
+            long localHeat = StationSupplyPlanning.heatAtPort(input.rules().production(), station, input.stock(), input.tick());
+            for (var need : heating) {
+                long heat = Math.max(0, need.heat() - localHeat);
+                localHeat = Math.max(0, localHeat - need.heat());
+                if (heat == 0) continue;
                 var fuels = new TreeMap<String, Long>();
-                String output = product;
-                input.rules().production().fuels().stream().filter(value -> !value.itemKind().equals(output))
+                input.rules().production().fuels().stream().filter(value -> !value.itemKind().equals(need.product()))
                         .forEach(value -> fuels.put(value.itemKind(), value.burnTicks()));
                 var selectedFuels = new TreeMap<String, Long>();
-                proposal.chain().stream().filter(value -> value.product().equals(output)).flatMap(value -> value.fuels().keySet().stream())
-                        .filter(fuels::containsKey).forEach(item -> selectedFuels.put(item, fuels.get(item)));
-                // A prior preference is not a supply obligation. Dedicated fuel
-                // and running heat were accounted above; accepted courier loads
-                // retain their real destination in production delivery planning.
+                proposal.chain().stream().filter(value -> value.product().equals(need.product()))
+                        .flatMap(value -> value.fuels().keySet().stream()).filter(fuels::containsKey)
+                        .forEach(item -> selectedFuels.put(item, fuels.get(item)));
                 var selected = FuelRequirement.select(heat, selectedFuels.isEmpty() ? fuels : selectedFuels,
-                        item -> Math.addExact(available.getOrDefault(item, 0), incoming.getOrDefault(item, 0L)));
-                result.add(new SupplyPlanner.Dependency(product, selected.item(), selected.quantity(), SupplyPlanner.Reason.PRODUCTION_FUEL));
+                        item -> Math.addExact(heldFuel.getOrDefault(item, 0L), incoming.getOrDefault(item, 0L)));
+                var provision = FuelRequirement.provision(heat, fuels, selected.item(), item -> heldFuel.getOrDefault(item, 0L));
+                var quantities = new TreeMap<>(provision.quantities());
+                quantities.forEach((item, count) -> {
+                    result.add(new SupplyPlanner.Dependency(need.product(), item, count, SupplyPlanner.Reason.PRODUCTION_FUEL));
+                    heldFuel.computeIfPresent(item, (ignored, held) -> Math.max(0, held - count));
+                });
+                // Physical allocation reads exactly this completion mix, rather
+                // than the additional programme's potentially different fuel.
+                fuel.forEach((item, count) -> quantities.merge(item, count, Math::addExact));
+                completionFuels.put(need.step(), quantities);
             }
         }
         return List.copyOf(result);

@@ -11,6 +11,7 @@ final class SettlementWorkAllocation {
     private final ResourceStockState stock;
     private record WorkplaceKey(SubjectId station, String recipe) { }
     private final Map<WorkplaceKey, OwnedProductionDemand.Workplace> workplaces;
+    private final Map<SubjectId, Map<String, Long>> completionFuels;
     private final ResourceAllocationState.Budget budget;
     private final List<SettlementProductionPlan.Allocation> groups = new ArrayList<>();
     private final Set<SubjectId> pickups = new HashSet<>();
@@ -20,7 +21,12 @@ final class SettlementWorkAllocation {
         this(stock, stores, managed, List.of());
     }
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed, List<OwnedProductionDemand.Workplace> selected) {
+        this(stock, stores, managed, selected, Map.of());
+    }
+    SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed,
+            List<OwnedProductionDemand.Workplace> selected, Map<SubjectId, Map<String, Long>> completionFuels) {
         this.stock = stock;
+        this.completionFuels = Map.copyOf(completionFuels);
         var choices = new HashMap<WorkplaceKey, OwnedProductionDemand.Workplace>();
         selected.forEach(value -> choices.put(new WorkplaceKey(value.station(), value.recipe()), value));
         workplaces = Map.copyOf(choices);
@@ -31,7 +37,11 @@ final class SettlementWorkAllocation {
         return Optional.ofNullable(workplaces.get(new WorkplaceKey(step.producer().subject(), step.recipe().value())));
     }
     private Optional<Set<String>> selectedFuels(SettlementProductionPlan.Step step) {
-        return workplace(step).map(value -> value.fuels().keySet());
+        return selectedFuelQuantities(step).map(Map::keySet);
+    }
+    private Optional<Map<String, Long>> selectedFuelQuantities(SettlementProductionPlan.Step step) {
+        var completion = completionFuels.get(step.id());
+        return completion == null ? workplace(step).map(OwnedProductionDemand.Workplace::fuels) : Optional.of(completion);
     }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
@@ -201,8 +211,8 @@ final class SettlementWorkAllocation {
             long onPort = budget.covered(use(step, port, kind));
             long wanted = Math.ceilDiv(missing, step.fuels().get(kind));
             long units = Math.min(Math.min(wanted, 64 - onPort), budget.free(kind) - incomingMaterial);
-            var selected = workplace(step);
-            if (selected.isPresent()) units = Math.min(units, Math.max(0, selected.orElseThrow().fuels().getOrDefault(kind, 0L) - onPort));
+            var selected = selectedFuelQuantities(step);
+            if (selected.isPresent()) units = Math.min(units, Math.max(0, selected.orElseThrow().getOrDefault(kind, 0L) - onPort));
             if (units > 0 && (!complete || wanted == units)) return Map.of(kind, onPort + units);
         }
         return Map.of();

@@ -43,10 +43,14 @@ final class SupplyResources {
     private final Map<String, ProductionChainAllocation.ProcessStock> local;
     private final Map<String, Map<String, Long>> localInputs = new HashMap<>(), localFuels = new HashMap<>();
     private final Map<String, Long> localHeat = new HashMap<>(), operating = new HashMap<>();
-    record Requirements(Map<String, Long> inputs, Optional<FuelRequirement> fuel,
+    record Requirements(Map<String, Long> inputs, Optional<FuelRequirement> fuel, Map<String, Long> heldFuels,
             Map<String, Long> localInputs, Map<String, Long> localFuels) {
+        Map<String, Long> fuelQuantities() {
+            var result = new TreeMap<>(heldFuels);
+            fuel.ifPresent(value -> result.merge(value.item(), value.quantity(), Math::addExact)); return result;
+        }
         Map<String, Long> external() {
-            var result = new TreeMap<>(inputs); fuel.ifPresent(value -> result.merge(value.item(), value.quantity(), Math::addExact)); return result;
+            var result = new TreeMap<>(inputs); fuelQuantities().forEach((item, quantity) -> result.merge(item, quantity, Math::addExact)); return result;
         }
     }
     private final Map<String, Long> backedRecipes = new TreeMap<>();
@@ -146,6 +150,13 @@ final class SupplyResources {
         return Math.multiplyExact(Math.ceilDiv(allocated + batches, process.recipesPerOperation()) - Math.ceilDiv(allocated, process.recipesPerOperation()), process.operationTicks());
     }
     Requirements requirements(SupplyPlanner.Process process, long batches, long allocated) {
+        return requirements(process, batches, allocated, Optional.empty());
+    }
+    Requirements requirements(SupplyPlanner.Process process, long batches, long allocated, long backed) {
+        return requirements(process, batches, allocated, backed == 0 ? Optional.empty()
+                : Optional.of(requirements(process, backed, allocated)));
+    }
+    private Requirements requirements(SupplyPlanner.Process process, long batches, long allocated, Optional<Requirements> prefix) {
         var scope = local.get(process.id()); String id = scope == null ? "" : scope.scope();
         var heldInputs = localInputs.getOrDefault(id, Map.of()); var heldFuels = localFuels.getOrDefault(id, Map.of());
         var inputs = new TreeMap<String, Long>(); var takenInputs = new TreeMap<String, Long>();
@@ -156,47 +167,45 @@ final class SupplyResources {
         long heat = Math.max(0, Math.multiplyExact(batches, process.burnTicksPerBatch())
                 - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
         long retainedHeat = Math.min(heat, localHeat.getOrDefault(id, 0L)); heat -= retainedHeat;
-        var takenFuels = new TreeMap<String, Long>(); var fuel = Optional.<FuelRequirement>empty();
+        var takenFuels = new TreeMap<String, Long>(); var currentFuels = new TreeMap<String, Long>(); var fuel = Optional.<FuelRequirement>empty();
+        // A secured prefix is an actual allocation, not another independent
+        // feasibility probe. Retain it even when a combustible ingredient's
+        // larger future input requirement changes the remaining fuel choice.
+        prefix.ifPresent(value -> { takenFuels.putAll(value.localFuels()); currentFuels.putAll(value.fuelQuantities()); });
+        for (var entry : takenFuels.entrySet()) heat = Math.max(0, heat - Math.multiplyExact(entry.getValue(), process.fuels().get(entry.getKey())));
+        for (var entry : currentFuels.entrySet()) heat = Math.max(0, heat - Math.multiplyExact(entry.getValue(), process.fuels().get(entry.getKey())));
         // A station's existing fuel is already in its dedicated port. Use it
         // before choosing any external alternative, as the finite allocator does.
         for (var entry : new TreeMap<>(process.fuels()).entrySet()) {
             if (heat == 0) break;
-            long taken = Math.min(heldFuels.getOrDefault(entry.getKey(), 0L), Math.ceilDiv(heat, entry.getValue()));
+            long taken = Math.min(heldFuels.getOrDefault(entry.getKey(), 0L) - takenFuels.getOrDefault(entry.getKey(), 0L), Math.ceilDiv(heat, entry.getValue()));
             if (taken > 0) {
-                takenFuels.put(entry.getKey(), taken);
+                takenFuels.merge(entry.getKey(), taken, Math::addExact);
                 heat = Math.max(0, heat - Math.multiplyExact(taken, entry.getValue()));
             }
         }
         if (heat > 0) {
-            var eligible = process.fuels().keySet().stream().filter(item -> permittedFuel(process, item, allocated)).toList();
+            var selected = limits.get(process.id());
+            var eligible = process.fuels().keySet().stream().filter(item -> selected == null
+                    || selected.recoveryFuels().isEmpty() || selected.recoveryFuels().contains(item)).toList();
             String retained = fuels.get(process.id());
             String item = retained != null && eligible.contains(retained) ? retained : eligible.stream()
                     .sorted(Comparator.<String>comparingLong(key -> Math.multiplyExact(available.get(key).values().stream().reduce(0L, Math::addExact), process.fuels().get(key))).reversed()
                             .thenComparing(Comparator.<String>comparingLong(key -> Math.multiplyExact(undated.get(key), process.fuels().get(key))).reversed())
                             .thenComparing(java.util.function.Function.identity())).findFirst().orElseThrow();
             fuels.put(process.id(), item);
-            fuel = Optional.of(new FuelRequirement(item, Math.ceilDiv(heat, process.fuels().get(item))));
+            if (selected == null || selected.recoveryFuels().isEmpty())
+                fuel = Optional.of(new FuelRequirement(item, Math.ceilDiv(heat, process.fuels().get(item))));
+            else {
+                // Actual stock may fund a finite prefix without replacing the
+                // selected source of the entire remaining programme. Future
+                // arrivals retain their dates through readyAt, never "held now".
+                var provision = FuelRequirement.provision(heat, process.fuels(), item, kind -> Math.max(0,
+                        available.get(kind).getOrDefault(0L, 0L) - inputs.getOrDefault(kind, 0L) - currentFuels.getOrDefault(kind, 0L)));
+                provision.held().forEach((kind, quantity) -> currentFuels.merge(kind, quantity, Math::addExact)); fuel = provision.recovery();
+            }
         }
-        return new Requirements(inputs, fuel, takenInputs, takenFuels);
-    }
-    /** Keep an unbacked requirement inside the selected production closure.
-     * A different fuel may replace it only for the whole remaining shared recipe
-     * budget, never merely because a one-batch feasibility probe can burn it. */
-    private boolean permittedFuel(SupplyPlanner.Process process, String item, long allocated) {
-        var selected = limits.get(process.id());
-        if (selected == null || selected.recoveryFuels().isEmpty() || selected.recoveryFuels().contains(item)) return true;
-        long batches = Math.min(Math.max(0, process.maximumBatches() - allocated), remaining.get(selected.group()));
-        long heat = Math.max(0, Math.multiplyExact(batches, process.burnTicksPerBatch())
-                - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
-        var scope = local.get(process.id());
-        if (scope != null) {
-            heat = Math.max(0, heat - localHeat.getOrDefault(scope.scope(), 0L));
-            for (var fuel : localFuels.getOrDefault(scope.scope(), Map.of()).entrySet())
-                heat = Math.max(0, heat - Math.multiplyExact(fuel.getValue(), process.fuels().getOrDefault(fuel.getKey(), 0L)));
-        }
-        long held = available.get(item).values().stream().reduce(0L, Math::addExact);
-        held = Math.max(0, held - Math.multiplyExact(batches, process.inputs().getOrDefault(item, 0)));
-        return Math.multiplyExact(held, process.fuels().get(item)) >= heat;
+        return new Requirements(inputs, fuel, currentFuels, takenInputs, takenFuels);
     }
 
     void sourceRecoveryFuel(SupplyPlanner.Process process, FuelRequirement current,
@@ -220,13 +229,13 @@ final class SupplyResources {
         return OptionalLong.of(ready);
     }
     void commit(SupplyPlanner.Process process, long planned, long backed, long allocated) {
-        var intended = requirements(process, planned, allocated); var secured = requirements(process, backed, allocated);
+        var intended = requirements(process, planned, allocated, backed); var secured = requirements(process, backed, allocated);
         var previous = this.planned.get(process.id());
         var inputs = new TreeMap<>(intended.inputs());
         intended.localInputs().forEach((item, quantity) -> inputs.merge(item, quantity, Math::addExact));
         inputs.values().removeIf(quantity -> quantity == 0);
         var fuel = new TreeMap<>(intended.localFuels());
-        intended.fuel().ifPresent(value -> fuel.merge(value.item(), value.quantity(), Math::addExact));
+        intended.fuelQuantities().forEach((item, quantity) -> fuel.merge(item, quantity, Math::addExact));
         if (previous != null) {
             previous.inputs().forEach((item, quantity) -> inputs.merge(item, quantity, Math::addExact));
             previous.fuels().forEach((item, quantity) -> fuel.merge(item, quantity, Math::addExact));
@@ -242,7 +251,8 @@ final class SupplyResources {
         intended.localInputs().forEach((item, quantity) -> localInputs.get(scope.scope()).merge(item, -quantity, Math::addExact));
         intended.localFuels().forEach((item, quantity) -> localFuels.get(scope.scope()).merge(item, -quantity, Math::addExact));
         long generated = intended.localFuels().entrySet().stream().mapToLong(entry -> Math.multiplyExact(entry.getValue(), process.fuels().get(entry.getKey()))).sum();
-        generated = Math.addExact(generated, secured.fuel().map(value -> Math.multiplyExact(value.quantity(), process.fuels().get(value.item()))).orElse(0L));
+        generated = Math.addExact(generated, secured.fuelQuantities().entrySet().stream()
+                .mapToLong(value -> Math.multiplyExact(value.getValue(), process.fuels().get(value.getKey()))).reduce(0L, Math::addExact));
         long requiredHeat = Math.max(0, Math.multiplyExact(planned, process.burnTicksPerBatch())
                 - Math.max(0, process.availableFuelTicks() - Math.multiplyExact(allocated, process.burnTicksPerBatch())));
         localHeat.put(scope.scope(), Math.max(0, Math.addExact(localHeat.get(scope.scope()), generated) - requiredHeat));

@@ -1391,7 +1391,7 @@ class OwnedProductionDemandTest {
                 .allMatch(step -> step.preferredFuel().equals(Optional.of("minecraft:coal"))));
     }
 
-    @Test void projectionKeepsSelectedLocalFuelWhenTheUnusedAlternativeHasNoSupply() {
+    @Test void aFiniteAlternativeFuelPrefixKeepsTheSelectedRecoveryChain() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var oven = station("prefix_local_fuel", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -1416,8 +1416,12 @@ class OwnedProductionDemandTest {
             var projected = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow().demand();
             assertEquals(0, scope.progress().uniqueQueries());
             var bread = projected.chain().stream().filter(value -> value.product().equals(FoodCatalog.BREAD)).findFirst().orElseThrow();
-            assertFalse(bread.fuels().containsKey("minecraft:coal"), "no supply or one partial coal cannot replace the selected timber supply for the remaining batch budget");
+            assertEquals((long) availableCoal, bread.fuels().getOrDefault("minecraft:coal", 0L),
+                    "only the actual finite alternative may enter the mix; it cannot become the source for all remaining batches");
+            assertTrue(bread.fuels().entrySet().stream().anyMatch(fuel -> !fuel.getKey().equals("minecraft:coal") && fuel.getValue() > 0));
             assertTrue(projected.chain().stream().anyMatch(value -> value.process().equals(timber.id())));
+            assertTrue(projected.chain().stream().noneMatch(value -> value.process().equals(coal.id())),
+                    "using held coal must not admit the unselected coal producer");
         }
     }
 
@@ -1507,6 +1511,44 @@ class OwnedProductionDemandTest {
         assertEquals(List.of(order.output()), next.steps().stream().filter(value -> value.recipe().equals(BakeryRecipes.BREAD))
                 .map(SettlementProductionPlan.Step::id).toList());
         assertFalse(next.steps().stream().anyMatch(value -> value.producer().equals(second.owner())));
+    }
+
+    @Test void anAdmittedCoalBatchCanReceiveAFinitePlankPrefixWithoutLosingItsUnmetFuelNeed() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("prefix_completion", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var second = station("prefix_no_duplicate", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var before = batchStock(Map.of("minecraft:wheat", 60, "minecraft:coal", 4));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, before.stock(), before.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var economy = guardEconomy(0);
+        var first = SettlementProductionPlanning.choose(RULES, economy, before.stock(), before.stores(), List.of(), List.of(worker), household,
+                List.of(oven), List.of(), proposal, 0);
+        var order = first.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        var actual = batchStock(Map.of("minecraft:wheat", 60, "minecraft:oak_planks", 4));
+        var admitted = actual.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, first.sequence()), first));
+        var waiting = oven.prepared(order).apply(oven);
+        var current = new OwnedProductionDemand.Input(RULES, HOME, admitted, actual.stores(), List.of(), List.of(), household,
+                List.of(waiting, second), List.of(worker), Map.of(FoodCatalog.BREAD, (long) order.batches()), List.of(), 1, new SupplyPlanningWindow(24000));
+        var execution = OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(execution.demand().supply().require("minecraft:coal").purchase() > 0,
+                "a finite prefix cannot erase the unmet heat of the existing order");
+        economy = new SettlementEconomyState(economy.owner(), economy.revision(), economy.permissions(), economy.guardTarget(), economy.offerSequence(),
+                economy.pending(), economy.lastSettled(), Optional.of(first), first.sequence());
+        var next = SettlementProductionPlanning.choose(RULES, economy, admitted, actual.stores(), List.of(), List.of(worker), household,
+                List.of(waiting, second), List.of(), execution, 1);
+        var stock = admitted.apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, next.sequence()), next));
+        var needs = StationDeliveryNeeds.read(RULES, waiting, stock, actual.stores(), List.of(), FLOOR, 1000, 1);
+        var plank = needs.stream().map(CargoDeliveryNeed::payload).filter(CargoDeliveryNeed.Material.class::isInstance)
+                .map(CargoDeliveryNeed.Material.class::cast).filter(load -> load.kind().equals("minecraft:oak_planks")).findFirst().orElseThrow();
+        assertTrue(plank.quantity() > 0 && plank.quantity() <= 4);
+        assertTrue(stock.allocations().retains(waiting.owner(), order.output()), "the same admitted meal supply continues");
+        assertFalse(next.steps().stream().anyMatch(step -> step.producer().equals(second.owner())),
+                "financing the current batch is not another promise of the same bread");
+        assertEquals(0, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
 
     @Test void unsupportedSticksOrderReleasesTheWorkshopForAvailableTimber() {
