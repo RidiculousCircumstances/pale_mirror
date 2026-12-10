@@ -311,9 +311,15 @@ final class FrontierV3SecurityOwners {
         final ActorRef<PersistentProductionStation.Command> actor;
         private volatile PersistentProductionStation.Projection view;
         private volatile boolean failed;
+        private final Map<CanonicalOwnerId, Runnable> lifecycleListeners = new java.util.concurrent.ConcurrentHashMap<>();
         StationHandle(CanonicalOwnerId owner, ResourceHandle stock, ActorRef<PersistentProductionStation.Command> actor) { this.owner = owner; this.stock = stock; this.actor = actor; }
         Optional<ProductionStationOwnerState> state() { return Optional.ofNullable(view).map(PersistentProductionStation.Projection::state); }
         boolean failed() { return failed; }
+        void onLifecycleChange(CanonicalOwnerId client, Runnable callback) {
+            if (!client.world().equals(owner.world()) || lifecycleListeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalArgumentException("duplicate or foreign station lifecycle subscription");
+        }
+        void lifecycleChanged() { lifecycleListeners.values().forEach(Runnable::run); }
         synchronized void published(PersistentProductionStation.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign machine publication");
             if (view != null && next.sequence() < view.sequence()) return;
@@ -1197,9 +1203,9 @@ final class FrontierV3SecurityOwners {
                 boolean freshNotification = prior == null || state.revision() > prior.revision();
                 if (freshNotification) notifiedStations.put(state.owner().subject(), state);
                 if (freshNotification && ProductionExecutionProgramme.changed(prior, state)) {
-                    // A staged successor or completed batch also resumes its
-                    // incumbent consumer; staffing alone cannot review that job.
-                    if (home != null) bindings.economicClientReady(home.owner);
+                    // Consumers relay readiness to their exact retained operation,
+                    // including when its previous review is still in flight.
+                    station.lifecycleChanged();
                     var economy = economies.get(state.home());
                     if (economy != null) bindings.economicClientReady(economy.owner);
                     var courier = logistics.get(state.home());

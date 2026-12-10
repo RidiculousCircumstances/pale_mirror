@@ -367,6 +367,12 @@ final class FrontierV3ResidentEconomy {
             });
             equipmentTransactions = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, FrontierV3ResidentEconomy.this::facts);
             machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).toList();
+            machines.forEach(machine -> machine.onLifecycleChange(home.owner, () -> {
+                // Only immutable published state is read off-thread. The existing
+                // actor continuation owns the main-thread/in-flight-review relay.
+                home.state().ifPresent(state -> state.people().forEach((actor, person) -> person.production()
+                        .filter(job -> job.station().id().equals(machine.owner.subject())).ifPresent(job -> wake(actor))));
+            }));
             resources = new FrontierV3OwnedResourceExecutor(stock.owner, home.owner, stock.actor, system, new FrontierV3OwnedResourceExecutor.Source() {
                 public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
                     return stock.read().map(read -> {
