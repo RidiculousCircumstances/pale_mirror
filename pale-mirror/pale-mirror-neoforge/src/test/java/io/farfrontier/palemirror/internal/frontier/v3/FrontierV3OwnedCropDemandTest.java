@@ -19,6 +19,47 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void freshLocalOrdersUseTheNewHarvestWithoutWaitingForTradeEnumeration() {
+        var first = bakery(3, 4, 0, 4);
+        var replenished = bakery(12, 4, 0, 4);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        Supplier<List<TradeMarketPricing.Offer>> unavailable = () -> { throw new AssertionError("optional prices are still pending"); };
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(unavailable),
+                List.of(() -> { throw new AssertionError("optional export search is still pending"); }), first.tick(),
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var initial = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> before = Optional.empty();
+        for (int visit = 0; visit < 1024 && before.isEmpty(); visit++) before = initial.advance(() -> market.calculateLocalRenewal(first));
+        var renewal = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> after = Optional.empty();
+        for (int visit = 0; visit < 1024 && after.isEmpty(); visit++) after = renewal.advance(() -> market.calculateLocalRenewal(replenished));
+        var decision = after.orElseThrow();
+        long prior = ProductionExecutionProgramme.limits(before.orElseThrow()).getOrDefault("pale_mirror:bread", 0L);
+        assertTrue(ProductionExecutionProgramme.limits(decision).getOrDefault("pale_mirror:bread", 0L) > prior,
+                "fresh wheat must authorize additional finite work rather than replay the captured prefix");
+        assertTrue(decision.sourcingSelections().isEmpty());
+        assertTrue(decision.definition().orElseThrow().transport().isEmpty());
+        assertEquals(12, replenished.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "planning does not spend the new harvest");
+        var projected = market.projectExecution(replenished, decision).demand();
+        assertTrue(projected.coverage().isEmpty(), "physical projection carries execution facts, not optimizer diagnostics");
+        assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(replenished, projected,
+                        Map.of("pale_mirror:bread", 0L), false,
+                        HouseholdFoodDemand.calculate(RULES, replenished.living(), replenished.activities(), replenished.stock(), replenished.tick())),
+                "exhausted work can renew again after a projected result has lost its diagnostic coverage");
+    }
+    @Test void localRenewalPreservesAlreadyCommittedRoadFood() {
+        var input = bakery(12, 4, 2, 4);
+        var lane = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var use = lane.requirements().consumption().orElseThrow();
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), input.tick(),
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(use), Map.of());
+        var continuation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> result = Optional.empty();
+        for (int visit = 0; visit < 1024 && result.isEmpty(); visit++) result = continuation.advance(() -> market.calculateLocalRenewal(input));
+        var decision = result.orElseThrow();
+        assertEquals(List.of(use), decision.consumptions());
+        assertEquals(2L, decision.definition().orElseThrow().commitments().inputs().get(FoodCatalog.BREAD));
+        assertTrue(decision.coverage().orElseThrow().obligationsCovered());
+        assertEquals(2, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
     @Test void independentCapacityCompletesWhileSpeculativeTradePreparationIsUnavailable() {
         var input = bakery(12, 4, 0, 4);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();

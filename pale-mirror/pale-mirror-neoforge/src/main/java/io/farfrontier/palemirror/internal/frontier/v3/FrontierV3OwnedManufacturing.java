@@ -330,6 +330,14 @@ final class FrontierV3OwnedManufacturing {
             var stock = captured.qualifications().isPresent() ? captured.qualified(keys) : captured;
             return restricted(stock.purchases(), List.of()).calculateSingle(input, OwnedProductionDemand.Purpose.DOMESTIC, true, true);
         }
+        /** Renew local work without enumerating optional journeys. Existing
+         * contracts and actual incoming supplies remain physical commitments. */
+        OwnedProductionDemand.Result calculateLocalRenewal(Input input) {
+            var resources = input.commitments(activeConsumptions, activeRequirements(input), input.window().ticks(), true);
+            long load = activeConsumptions.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
+            return domesticBaseline(input, List.of(), load, OwnedProductionDemand.Purpose.DOMESTIC, resources)
+                    .decision().consumptions(activeConsumptions).withoutPortfolio();
+        }
         private OwnedProductionDemand.Result calculatePortfolio(Input captured, OwnedProductionDemand.Purpose purpose) {
             var single = calculateSingle(captured, purpose, true);
             if (purpose == OwnedProductionDemand.Purpose.DOMESTIC || !activeOperations.isEmpty() || !activeConsumptions.isEmpty()) return single;
