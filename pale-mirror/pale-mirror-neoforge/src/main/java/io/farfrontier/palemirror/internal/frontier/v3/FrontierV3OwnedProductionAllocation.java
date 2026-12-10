@@ -137,6 +137,7 @@ final class FrontierV3OwnedProductionAllocation {
         Basis localRenewalBasis;
         long nextLocalRenewal, localRenewals;
         long choiceGeneration, continuations, lastContinuationTick;
+        long supplyContinuations, lastSupplySequence;
         String continuationGate = "NONE";
         long acceptedTradeWithdrawals;
         Map<String, Object> lastTradeWithdrawal = Map.of();
@@ -174,6 +175,12 @@ final class FrontierV3OwnedProductionAllocation {
     private static void traceReleases(ServerLevel level, Home home, Prepared prepared, long tick) {
         var scope = FrontierV3ActivityTrace.scope(level, prepared.plan().owner().subject());
         if (!io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) return;
+        if (home.lastSupplySequence == prepared.plan().sequence())
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "production-supply",
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "ACCEPTED", "CURRENT_INPUT_REFRESH",
+                    Long.toString(prepared.plan().sequence()), tick, prepared.plan().sequence(), "OWNER_ADMITTED",
+                    Map.of("rawRequirements", prepared.plan().shortfalls(), "choiceGeneration", prepared.choice().programme().generation(),
+                            "remainingBatches", prepared.choice().programme().remaining()));
         for (var step : prepared.plan().steps()) {
             var order = step.preparation().orElse(null); if (order == null || order.maintenance().isPresent()) continue;
             var workplace = prepared.demand().workplaces().stream().filter(value -> value.station().equals(step.producer().subject())
@@ -225,6 +232,11 @@ final class FrontierV3OwnedProductionAllocation {
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
             economy.discardPrepared(home.delivering.plan());
             if (receipt.accepted() && economy.assessed(home.delivering.plan(), home.delivering.demand())) {
+                if (home.delivering.continuation() && home.choice != null
+                        && !home.continuationGate.startsWith("WITHDRAWING_")
+                        && home.delivering.choice().programme().charges().size() == home.choice.programme().charges().size()) {
+                    home.supplyContinuations++; home.lastSupplySequence = home.delivering.plan().sequence();
+                }
                 home.acceptedBasis = home.delivering.basis(); home.choice = home.delivering.choice();
                 home.choiceGeneration = home.choice.programme().generation();
                 var refining = home.delivering.refining();
@@ -310,7 +322,7 @@ final class FrontierV3OwnedProductionAllocation {
         // These are effects of the previously admitted plan, not execution of
         // this pending proposal. Reconcile its remaining work against current
         // stock and station obligations instead of restarting optimization.
-        boolean reproject = progress != ProductionPlanningProgress.Result.UNCHANGED
+        boolean reproject = localRenewal || progress != ProductionPlanningProgress.Result.UNCHANGED
                 || !before.basis().stations().equals(snapshot.basis().stations()) || !before.basis().foodDemand().equals(snapshot.basis().foodDemand())
                 || !before.basis().equipment().equals(snapshot.basis().equipment()) || !before.basis().incoming().equals(snapshot.basis().incoming())
                 || before.basis().bandages() != snapshot.basis().bandages() || before.basis().arrows() != snapshot.basis().arrows()
@@ -337,7 +349,8 @@ final class FrontierV3OwnedProductionAllocation {
             home.acceptedBasis = null; home.nextAudit = 0; home.outcome = "EXECUTION_ALLOWANCE_REVIEW_REQUIRED";
             bindings.economicClientReady(economy.owner); describe(home, economy); return;
         }
-        if (localRenewal && allowance.orElseThrow().charges().isEmpty()) {
+        if (localRenewal && allowance.orElseThrow().charges().isEmpty()
+                && !addsSupplyWork(plan, input.economy().production())) {
             home.outcome = "LOCAL_RENEWAL_NO_NEW_ORDER"; describe(home, economy); return;
         }
         var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse()), snapshot.basis(), snapshot.market(), allowance.orElseThrow());
@@ -480,7 +493,12 @@ final class FrontierV3OwnedProductionAllocation {
                 && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                 && choice.advice().demand().requests().stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0
                     && OwnedProductionDemand.supports(bootstrap.ruleset().production(), station.station(), request.recipe())));
-        if (!open && !withdraw) return;
+        // Existing orders can lose their fuel/material backing without opening
+        // another workplace. Their finite completion needs must still reach the
+        // stock owner even when this pass starts no additional recipe.
+        boolean retained = input.stations().stream().anyMatch(station -> station.supply().isPresent()
+                || station.machine().operation().filter(operation -> !operation.transformed()).isPresent());
+        if (!open && !retained && !withdraw) return;
         home.continuationBasis = snapshot.basis();
         long began = FrontierV3CpuTime.read();
         var proposal = withdraw ? choice.advice().demand().withoutTradeAdvice() : choice.advice().demand();
@@ -491,7 +509,10 @@ final class FrontierV3OwnedProductionAllocation {
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
         var next = programme.admit(plan, existing);
         if (next.isEmpty()) { home.continuationGate = "ALLOWANCE_EXHAUSTED"; return; }
-        if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()) { home.continuationGate = "NO_BACKED_NEXT_STEP"; return; }
+        if (!withdraw && next.orElseThrow().charges().size() == programme.charges().size()
+                && input.economy().production().filter(plan::sameDecision).isPresent()) {
+            home.continuationGate = "NO_CHANGED_EXECUTION"; return;
+        }
         home.continuationGate = withdraw ? "WITHDRAWING_UNSTARTED_TRADE/" + gate : "READY";
         // The local remainder uses a subset of the validated source budget.
         // Cleanup-only admits no new source work. Do not rediscover capacities
@@ -537,6 +558,9 @@ final class FrontierV3OwnedProductionAllocation {
     }
     static boolean needsLocalRenewal(FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result demand,
             Map<String, Long> remaining, boolean expired, HouseholdFoodDemand.Demand food) {
+        // A blocked accepted order is also a consumer. A new source/fuel branch
+        // for it needs a fresh economic choice, not an idle second machine.
+        if (hasUnbackedWork(input)) return true;
         // Execution projection deliberately drops diagnostic coverage. Targets
         // survive it; current household demand also renews a formerly unmet
         // food goal even when the old witness authorized no bread at all.
@@ -549,6 +573,51 @@ final class FrontierV3OwnedProductionAllocation {
                 && input.stations().stream().anyMatch(station -> station.canPrepare()
                     && StationSupplyPlanning.promisedOrder(station, input.stock()).isEmpty()
                     && OwnedProductionDemand.supports(input.rules().production(), station.station(), recipe)));
+    }
+    static boolean hasUnbackedWork(FrontierV3OwnedManufacturing.Input input) {
+        for (var station : input.stations()) {
+            var order = StationSupplyPlanning.promisedOrder(station, input.stock());
+            var operation = station.machine().operation().filter(value -> !value.transformed());
+            if (order.isEmpty() && operation.isEmpty()) continue;
+            var port = ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+            if (order.filter(value -> value.materials().entrySet().stream().anyMatch(material ->
+                    (input.stock().resources().accounts().containsKey(port)
+                        ? input.stock().resources().unclaimedQuantity(port, input.home(), material.getKey()) : 0) < material.getValue())).isPresent()
+                    || operation.filter(value -> !value.materialsPresent(input.stock().resources())).isPresent()) return true;
+            long requiredHeat = 0;
+            if (order.isPresent()) {
+                var value = order.orElseThrow(); var recipe = input.rules().production().require(value.recipe());
+                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.living());
+                requiredHeat = Math.multiplyExact(value.batches(), ProductionFuelPolicy.batchBurnTicks(
+                        input.rules().workCatalog(), recipe, speed > 0 ? speed : 1000));
+            }
+            if (operation.isPresent()) {
+                var recipe = input.rules().production().require(operation.orElseThrow().recipeId());
+                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.living());
+                requiredHeat = Math.addExact(requiredHeat, ProductionFuelPolicy.remainingBurnTicks(
+                        input.rules().workCatalog(), recipe, station.machine(), speed > 0 ? speed : 1000, input.tick()));
+            }
+            if (requiredHeat > StationSupplyPlanning.heatAtPort(input.rules().production(), station, input.stock(), input.tick())) return true;
+        }
+        return false;
+    }
+    /** A fresh baseline may enable only the inputs of already accepted work.
+     * Clock-only heat changes and identical/unfunded advice do not supersede
+     * an optional search; new extraction needs or resource grants do. */
+    static boolean addsSupplyWork(SettlementProductionPlan plan, Optional<SettlementProductionPlan> before) {
+        var previousRaw = before.map(SettlementProductionPlan::shortfalls).orElse(Map.of());
+        if (plan.shortfalls().entrySet().stream().anyMatch(entry -> entry.getValue() > previousRaw.getOrDefault(entry.getKey(), 0L))) return true;
+        var previous = before.map(FrontierV3OwnedProductionAllocation::supplyQuantities).orElse(Map.of());
+        return supplyQuantities(plan).entrySet().stream().anyMatch(entry -> entry.getValue() > previous.getOrDefault(entry.getKey(), 0L));
+    }
+    private record SupplyInput(SubjectId step, String item, boolean fuel) { }
+    private static Map<SupplyInput, Long> supplyQuantities(SettlementProductionPlan plan) {
+        var result = new HashMap<SupplyInput, Long>();
+        for (var group : plan.allocations()) {
+            group.materials().forEach((item, quantity) -> result.merge(new SupplyInput(group.step(), item, false), quantity, Math::addExact));
+            group.fuel().forEach((item, quantity) -> result.merge(new SupplyInput(group.step(), item, true), quantity, Math::addExact));
+        }
+        return result;
     }
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
     private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result) {
@@ -636,6 +705,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("pickupAdoptions", home.pickupAdoptions); facts.put("forecasts", home.forecasts);
         facts.put("foodPublications", home.foodPublications); facts.put("prefixPublications", home.prefixPublications);
         facts.put("localRenewals", home.localRenewals);
+        facts.put("supplyContinuations", home.supplyContinuations); facts.put("lastSupplySequence", home.lastSupplySequence);
         facts.put("projections", home.projections); facts.put("projectionCpuNanos", home.projectionCpuNanos);
         facts.put("maxProjectionCpuNanos", home.maxProjectionCpuNanos);
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));

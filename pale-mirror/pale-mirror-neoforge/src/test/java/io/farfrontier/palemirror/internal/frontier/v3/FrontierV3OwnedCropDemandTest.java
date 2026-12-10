@@ -19,6 +19,60 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void blockedAcceptedBatchRefreshesItsSupplyWithoutAnotherFreeOvenOrRecipeAllowance() {
+        var ready = bakery(3, 1, 0, 2);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var calculation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> selected = Optional.empty();
+        for (int visit = 0; visit < 1024 && selected.isEmpty(); visit++) selected = calculation.advance(() -> market.calculateLocalRenewal(ready));
+        var decision = selected.orElseThrow();
+        var first = SettlementProductionPlanning.choose(RULES, ready.economy(), ready.stock(), ready.stores(), ready.equipment(),
+                ready.living(), ready.activities(), ready.stations(), List.of(), decision, 0);
+        var order = first.steps().stream().flatMap(step -> step.preparation().stream()).findFirst().orElseThrow();
+        var oven = ready.stations().getFirst().prepared(order).apply(ready.stations().getFirst());
+        var depleted = bakery(3, 0, 0, 2);
+        var source = depleted.stock().resources().accounts().values().iterator().next();
+        var grain = source.lotQuantities().keySet().iterator().next();
+        var port = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var ledger = depleted.stock().resources().transferToNewAccount(source.id(),
+                new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(grain, 3), Map.of()));
+        var stock = OwnedStockFixtures.fresh(depleted.stock().owner(), ledger, depleted.stock().controllers());
+        var blocked = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, ready.stores(), ready.equipment(), ready.activities(),
+                List.of(oven), ready.living(), ready.clinical(), ready.economy(), ready.security(), ready.field(), ready.forest(), ready.mining(), 0, Map.of());
+        assertFalse(oven.canPrepare(), "the original order still owns the only oven");
+        assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(blocked, decision,
+                Map.of("pale_mirror:bread", 10L), false,
+                HouseholdFoodDemand.calculate(RULES, blocked.living(), blocked.activities(), stock, 0)),
+                "missing inputs of accepted work can require a new source choice before its recipe allowance runs out");
+        var execution = market.projectExecution(blocked, decision, Map.of());
+        var replenishment = SettlementProductionPlanning.choose(RULES, blocked.economy(), stock, blocked.stores(), blocked.equipment(),
+                blocked.living(), blocked.activities(), blocked.stations(), List.of(), execution, 0);
+        assertTrue(replenishment.shortfalls().getOrDefault("minecraft:coal", 0L) > 0,
+                "completion must expose the old batch's missing fuel to the resource owner");
+        var programme = ProductionExecutionProgramme.open(blocked.economy().owner(), 1, 100_000, decision);
+        var continued = programme.admit(replenishment, ProductionExecutionProgramme.existing(blocked.economy(), blocked.stations())).orElseThrow();
+        assertTrue(continued.charges().isEmpty(), "no second recipe order is needed to request this fuel");
+        assertEquals(programme.remaining(), continued.remaining());
+        assertFalse(first.sameDecision(replenishment), "current supply can change without another station order");
+        assertTrue(FrontierV3OwnedProductionAllocation.addsSupplyWork(replenishment, Optional.empty()),
+                "a previously unpublished finite fuel requirement can enable upstream supply work");
+        assertFalse(FrontierV3OwnedProductionAllocation.addsSupplyWork(replenishment, Optional.of(first)),
+                "the original plan already requested this fuel; reducing its allocation is not new local work");
+        assertFalse(FrontierV3OwnedProductionAllocation.addsSupplyWork(replenishment, Optional.of(replenishment)),
+                "the same supply witness must not repeatedly supersede an unfinished market search");
+        assertEquals(3, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+        var supply = ready.stock().resources();
+        var depot = supply.accounts().values().iterator().next();
+        var fuel = depot.lotQuantities().keySet().stream().filter(id -> supply.lots().get(id).itemKind().equals("minecraft:coal")).findFirst().orElseThrow();
+        var full = supply.transferToNewAccount(depot.id(), new CustodyAccount(ContainerResourceAccounts.id(port), port, Map.of(grain, 3), Map.of()));
+        var fuelPort = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);
+        full = full.transferToNewAccount(depot.id(), new CustodyAccount(ContainerResourceAccounts.id(fuelPort), fuelPort, Map.of(fuel, 1), Map.of()));
+        var backed = new FrontierV3OwnedManufacturing.Input(BOOT, HOME,
+                OwnedStockFixtures.fresh(stock.owner(), full, stock.controllers()), ready.stores(), ready.equipment(), ready.activities(),
+                List.of(oven), ready.living(), ready.clinical(), ready.economy(), ready.security(), ready.field(), ready.forest(), ready.mining(), 0, Map.of());
+        assertFalse(FrontierV3OwnedProductionAllocation.hasUnbackedWork(backed), "an occupied but fully supplied oven is not a renewal trigger");
+    }
     @Test void freshLocalOrdersUseTheNewHarvestWithoutWaitingForTradeEnumeration() {
         var first = bakery(3, 4, 0, 4);
         var replenished = bakery(12, 4, 0, 4);
