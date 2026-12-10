@@ -21,11 +21,8 @@ class ForestryDepartureLoanTest {
     private static final SurfaceAnchor AT = SurfaceAnchor.at(0, 64, 0);
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind, SubjectId id) { return new CanonicalOwnerId(WORLD, kind, id); }
     private static final class Fixture {
-        final CanonicalOwnerId forest = owner(CanonicalOwnerId.Kind.FORESTRY, HOME), physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON);
-        final ResidentAuthorityChange.Acquire acquire = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, PERSON),
-                new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
-                new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("forest-work:departure"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
-                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        final CanonicalOwnerId forest = owner(CanonicalOwnerId.Kind.FORESTRY, HOME), physical;
+        final ResidentAuthorityChange.Acquire acquire;
         final ResidentAuthorityState authority;
         final ActorBodyOwnerState body;
         final ExactEquipmentState tool;
@@ -34,18 +31,25 @@ class ForestryDepartureLoanTest {
         final ForestryJob job;
         final ForestryOwnerState state;
         Fixture() { this(1); }
-        Fixture(int logs) {
+        Fixture(int logs) { this(logs, PERSON); }
+        Fixture(int logs, SubjectId person) {
+            physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, person);
+            acquire = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, person),
+                new OwnerOperationId(forest, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("forest-work:departure-" + person.value().replace(':', '-')), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+
             var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(forest, Set.of(ActorActivityKind.FORESTRY))).opened(acquire);
             for (var party : ResidentAuthorityChange.Party.values()) authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(acquire, party,
                     party == ResidentAuthorityChange.Party.PHYSICAL ? physical : forest));
             this.authority = authority.completed();
             var raw = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(AT, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
             var bounds = new WorldBounds(-16, -16, 32, 32);
-            raw = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 1), 0, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(PERSON, 1))), bounds);
+            raw = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 1), 0, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(person, 1))), bounds);
             var at = raw.body().location();
-            body = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 2), 1, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(new ActorBodyId(PERSON, 1),
+            body = raw.apply(new ActorBodyOwnerEvent(physical, new UUID(0, 2), 1, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(new ActorBodyId(person, 1),
                     at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), bounds);
-            var item = new ExactItemStack(new SubjectId("item:axe"), HOME, "minecraft:iron_axe", 1, new InventoryCustody.Actor(PERSON), new ItemCondition(250, 0));
+            var item = new ExactItemStack(new SubjectId("item:axe-" + person.value().replace(':', '-')), HOME, "minecraft:iron_axe", 1, new InventoryCustody.Actor(person), new ItemCondition(250, 0));
             tool = ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item, Map.of(forest, Set.of(ActorActivityKind.FORESTRY)));
             var source = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:depot"), new SubjectId("container:depot"), AT);
             var claim = new ExactEquipmentChange.Reserve(tool.owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, acquire, source);
@@ -64,7 +68,7 @@ class ForestryDepartureLoanTest {
             var area = new SiteUseState.Area(areaId, SiteUseState.Kind.FORESTRY, new BlockVolume(new BlockPosition(0, 64, 0), new BlockPosition(15, 90, 15)), Set.of(HOME));
             var admitted = new ForestryOwnerState.Source(tree, new SiteUseState.Operation(SiteUseState.Kind.FORESTRY, areaId), area,
                     new SiteUseState.Grant(areaId, SiteUseState.Kind.FORESTRY, HOME, 1), Optional.empty());
-            state = new ForestryOwnerState(forest, 0, Map.of(tree.declaration().id(), admitted), Optional.empty(), 0, 1, Map.of(PERSON, job));
+            state = new ForestryOwnerState(forest, 0, Map.of(tree.declaration().id(), admitted), Optional.empty(), 0, 1, Map.of(person, job));
         }
         Optional<ForestryOwnerState.JobChanged> review(ResourceStockState stock, Optional<ActorStationArrival> arrival) {
             var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
@@ -103,6 +107,78 @@ class ForestryDepartureLoanTest {
                 assertEquals(job.toolClaim(), started.toolClaim());
             }
         }
+    }
+
+    @Test void completedCutWaitsForExitWithoutBorrowingTheSharedStockSlot() {
+        var f = new Fixture();
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        var paid = f.job.work().orElseThrow().labour(new WorkProgress(1000, 1000, 0, 0, 0));
+        var job = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(paid),
+                Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        assertTrue(reviewAtTree(f, state, job, stock, false).isEmpty());
+        var next = reviewAtTree(f, state, job, stock, true).orElseThrow().apply(state).jobs().get(PERSON);
+        assertInstanceOf(ResourceStockChange.Borrow.class, next.stock().orElseThrow());
+        assertEquals(paid, next.work().orElseThrow(), "resuming the ready cut must retain paid labour");
+    }
+
+    @Test void invalidatedExitReleasesEvenALateBorrowConfirmationWithoutLosingPaidWork() {
+        var f = new Fixture();
+        var paid = f.job.work().orElseThrow().labour(new WorkProgress(1000, 1000, 0, 0, 0));
+        var job = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(paid),
+                Optional.of(f.loan), Optional.empty(), Optional.empty(), 0);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var beforeReply = ResourceStockState.fresh(f.stock.owner(), f.stock.resources(), f.stock.controllers(), f.stock.sources());
+        assertTrue(reviewAtTree(f, state, job, beforeReply, false).isEmpty(), "a pending loan cannot be released before confirmation");
+        var next = reviewAtTree(f, state, job, f.stock, false).orElseThrow().apply(state).jobs().get(PERSON);
+        var release = assertInstanceOf(ResourceStockChange.Release.class, next.stock().orElseThrow());
+        var released = f.stock.apply(release);
+        assertTrue(released.access().isEmpty());
+        assertEquals(f.stock.resources(), released.resources());
+        assertEquals(paid, next.work().orElseThrow());
+        assertEquals(job.toolClaim(), next.toolClaim());
+        assertEquals(ForestryJob.Phase.WORK, next.phase());
+
+        var peerId = new SubjectId("resident:deposit-worker");
+        var peer = new Fixture(1, peerId);
+        var container = peer.job.toolReturn().containerId();
+        var order = new ActorContainerItemOrder(peer.job.id(), peerId, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(peer.job.cargoAccount(), new ResourceCustody.Actor(peerId),
+                        container, new ResourceCustody.Container(container), Optional.empty(), "minecraft:oak_log",
+                        Map.of(new SubjectId("lot:peer-timber"), 1)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(container), AT, new ActorItemSlot.Pocket(0), 1, 1);
+        var depositing = peer.job.transition(ForestryJob.Phase.DEPOSIT, Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.of(order), Optional.empty(), 10);
+        var waiting = new ForestryOwnerState(f.forest, state.revision() + 1, state.sources(), state.pending(),
+                state.nextReviewTick(), state.workSequence(), Map.of(PERSON, next, peerId, depositing));
+        var peerArrival = new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(peerId, 1),
+                peer.acquire.successor()), peer.body.sequence()), AT);
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of()));
+        var input = new ForestryWorkReview.Input(peerId, Optional.of(depositing), peer.authority, peer.body, economy, peer.tool,
+                released, Optional.of(peerArrival), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false);
+        assertTrue(ForestryWorkReview.review(waiting, RULES, input).isEmpty(), "release must settle in both owners before another access");
+        var cleared = reviewAtTree(f, waiting, next, released, false).orElseThrow().apply(waiting);
+        var admitted = ForestryWorkReview.review(cleared, RULES, input).orElseThrow().apply(cleared).jobs().get(peerId);
+        var peerLoan = assertInstanceOf(ResourceStockChange.Borrow.class, admitted.stock().orElseThrow());
+        assertTrue(released.apply(peerLoan).accepted(peerLoan), "the ready deposit can proceed while the other worker still awaits an exit");
+    }
+
+    private static Optional<ForestryOwnerState.JobChanged> reviewAtTree(Fixture f, ForestryOwnerState state,
+            ForestryJob job, ResourceStockState stock, boolean exitReady) {
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var arrival = new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(PERSON, 1),
+                f.acquire.successor()), f.body.sequence()), AT);
+        var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), 1, t.permittedUses(), Map.of(f.forest, 1L),
+                Optional.of(job.toolClaim()), Optional.of(job.toolClaim()), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        return ForestryWorkReview.review(state, RULES, new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority,
+                f.body, economy, tool, stock, Optional.of(arrival), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false,
+                Optional.empty(), Optional.empty(), false, exitReady));
     }
 
     @Test void pickupContinuesTheAdmittedTreeWithoutWaitingForAnotherForestSearch() {

@@ -75,7 +75,10 @@ public final class ForestryWorkReview {
             boolean placing = job.phase() == ForestryJob.Phase.DEPOSIT;
             // A loan without a submitted effect must not pin an unloaded body:
             // COLD admission itself waits for this resource checkpoint to close.
-            if (!authority.permitsActuation(loan.activity().execution()) || !placing && job.phase() != ForestryJob.Phase.WORK
+            // Borrow is for immediate resource application, never for waiting on
+            // route preparation. An invalidated exit must not retain the shared
+            // client slot and block another worker's already-ready deposit.
+            if (!authority.permitsActuation(loan.activity().execution()) || !placing && (job.phase() != ForestryJob.Phase.WORK || !input.exitReady())
                     || job.goal().filter(target -> arrived(input, target)).isEmpty())
                 return change(input, job.transition(job.phase(), job.toolRequest(), job.work(), release(request), job.delivery(), job.release(), tick));
             if (placing && input.transferUnavailable())
@@ -268,6 +271,7 @@ public final class ForestryWorkReview {
         if (!progress.equals(work.progress())) return change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
         if (progress.complete()) {
             if (job.phase() == ForestryJob.Phase.TO_TREE) return change(input, job.phase(ForestryJob.Phase.WORK, tick));
+            if (!input.exitReady()) return Optional.empty();
             if (job.stock().isEmpty()) return borrow(state, input, job, grant);
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || prepared.tool().wear() != rules.forestry().tool().wear()

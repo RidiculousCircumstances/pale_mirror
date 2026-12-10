@@ -81,6 +81,13 @@ not automatic release. Verify physical eligibility, checkpoint outstanding
 effects and fence the old owner before COLD acquires the affected scope.
 An unloaded serialized replica alone is not an active physical owner.
 
+A stock access loan covers ready resource application, not route search or
+other preparatory waits. Acquire it after those dependencies are ready. If a
+required dependency becomes unavailable before an effect is submitted, release
+the confirmed loan and retain the job's paid work and cargo. Submitted effects
+and transfers must settle before release; a pending Borrow must first receive
+its owner response. This applies to every client sharing an owner access slot.
+
 Retained work separates its actor witness from its source consequence.
 `OwnedWorkEffect` names either an actual actor incarnation or positive body
 vacancy, independently of a canonical result or a native source receipt. A
