@@ -22,6 +22,15 @@ public final class ProductionPlanningContinuation {
         T result();
         String nextPhase();
     }
+    /** Replay retains the immutable outcome, not a finished native optimizer's
+     * model, solver response and captured search state. A terminal optional
+     * refusal must replay too, without restarting that search. */
+    private record Finished<T>(T value, ProductionPlanningIncomplete failure) implements Calculation<T> {
+        @Override public boolean advance() { return true; }
+        @Override public boolean complete() { return true; }
+        @Override public T result() { if (failure != null) throw failure; return value; }
+        @Override public String nextPhase() { return "COMPLETE"; }
+    }
     private final Map<Query<?>, Calculation<?>> assessments = new HashMap<>();
     /** One fully prepared immutable prefix for an exact captured invocation.
      * Factories must not read changing route readiness or market suppliers. */
@@ -146,6 +155,10 @@ public final class ProductionPlanningContinuation {
         scope.phase = query.label() + "/" + calculation.nextPhase();
         if (!calculation.advance()) throw YIELD;
         scope.finished++;
-        return calculation.result();
+        Finished<T> finished;
+        try { finished = new Finished<>(calculation.result(), null); }
+        catch (ProductionPlanningIncomplete failure) { finished = new Finished<>(null, failure); }
+        scope.assessments.put(query, finished);
+        return finished.result();
     }
 }

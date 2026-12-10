@@ -5,6 +5,40 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void completedOutcomesAndOptionalRefusalsReplayWithoutReadingTheRetiredOptimizer() {
+        record Query(String label) implements ProductionPlanningContinuation.Query<String> { }
+        for (boolean refuse : List.of(false, true)) {
+            var scope = new ProductionPlanningContinuation();
+            var reads = new java.util.concurrent.atomic.AtomicInteger();
+            var tailTurns = new java.util.concurrent.atomic.AtomicInteger();
+            var query = new Query("prefix"); var tail = new Query("tail");
+            Optional<String> result = Optional.empty();
+            for (int visit = 0; visit < 8 && result.isEmpty(); visit++) result = scope.advance(() -> {
+                String prefix;
+                try {
+                    prefix = ProductionPlanningContinuation.evaluate(query, () -> new ProductionPlanningContinuation.Calculation<String>() {
+                        public boolean advance() { return true; }
+                        public boolean complete() { return true; }
+                        public String nextPhase() { return "prefix"; }
+                        public String result() {
+                            reads.incrementAndGet();
+                            if (refuse) throw new ProductionPlanningIncomplete("optional refusal");
+                            return "retained";
+                        }
+                    });
+                } catch (ProductionPlanningIncomplete expected) { prefix = "refused"; }
+                return prefix + ":" + ProductionPlanningContinuation.evaluate(tail, () -> new ProductionPlanningContinuation.Calculation<String>() {
+                    public boolean advance() { return tailTurns.incrementAndGet() == 2; }
+                    public boolean complete() { return tailTurns.get() == 2; }
+                    public String nextPhase() { return "tail"; }
+                    public String result() { return "done"; }
+                });
+            });
+            assertEquals((refuse ? "refused" : "retained") + ":done", result.orElseThrow());
+            assertEquals(1, reads.get(), "replay must use the captured outcome after the optimizer is retired");
+            assertEquals(2, tailTurns.get(), "compacting the prefix must preserve the unfinished calculation");
+        }
+    }
     private static <T> T withAllocationWitness(java.util.function.Supplier<T> action) {
         try (var recording = new jdk.jfr.Recording()) {
             recording.enable("io.farfrontier.palemirror.ProductionPlanWitness").withoutStackTrace();

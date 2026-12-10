@@ -776,10 +776,10 @@ final class CpSatProductionPlanning {
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
-        private final CpModel model = new CpModel();
+        private CpModel model = new CpModel();
         private final List<Frame> frames = new ArrayList<>();
-        private final IntVar choice, selectedScore;
-        private final LinearExpr objective;
+        private IntVar choice;
+        private LinearExpr objective;
         private CpSolver witness;
         private ProductionPortfolioChoice.Result result;
         private ProductionPortfolioChoice.Result retainedWitness;
@@ -819,7 +819,7 @@ final class CpSatProductionPlanning {
                 model.addEquality(variable, frame.score()); scores.add(variable);
                 scoreLower = Math.max(scoreLower, incumbent); scoreUpper = Math.max(scoreUpper, maximum);
             }
-            selectedScore = model.newIntVar(scoreLower, scoreUpper, "portfolio-value");
+            var selectedScore = model.newIntVar(scoreLower, scoreUpper, "portfolio-value");
             if (frames.size() == 1) model.addEquality(selectedScore, scores.getFirst());
             else {
                 var trip = model.newBoolVar("portfolio-trip"); model.addEquality(choice, trip);
@@ -991,7 +991,10 @@ final class CpSatProductionPlanning {
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);
                         retainedWitness = proven;
-                        frames.clear(); witness = null; return false;
+                        // The child now owns the suspended search. No old
+                        // IntVar/expression may keep its ancestor model alive.
+                        frames.clear(); witness = null; model = null; choice = null; objective = null;
+                        return false;
                     } catch (ProductionPlanningIncomplete capacity) { /* Retain the useful bounded result as unknown. */ }
                 }
             }
