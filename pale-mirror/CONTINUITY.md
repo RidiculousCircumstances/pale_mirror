@@ -3,37 +3,119 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
 ## Assignment and authority
-Latestuser:265hungry, why local economies fail? Diagnose exactlocal causes; existing trade-cycle objective stays unresolved. No newgoal/push. Local read-only investigation completed; no game code/build/deploy this turn. Mainimplements;soleROadviser /root/db_retention_review GPT-6.1-Sol/high. AGENTS/protocol/Serena/server/release instructions read. Separatehistories;noSSH. New causal map docs/analysis/local-food-renewal-20261210.md;previoustrade/memoryfindingsretainedbelow.
 
-## Current finding (03:58UTC)
-Fresh proof build/local-food-cause-20261210:2467073,261/330hungry(user265),rolling2443073→2467073:1494wheat/196breadoutput/238eaten,~660dailybreadneed.3192wheat/83breadstocks(72infedHearthvale). Fourtowns0bread. All12trade/model/3graphs snapshots saved.
-Confirmed Westhavenlocalrenewalbug:grain189(180free)+oakplanks18free/log10free,3idleovens;finitebreadallowance0;lastDomestic2435044;DOMESTICcaptured2434533stillPREPARATION_TRIALafter33414ticks/92queries. advance won'tstartnewDOMESTICwhilefutureexists;prefix publishFirstonlyonce;resumeCurrentlimitedtoremaining0. Newlocalstockcannottriggerfreshlocalorderswhileoptionaltradecomparisoncontinues. ROconfirmed. Needfreshlocal-onlyrenewalindependentoftradetail,normaladmission/currentinput/generationfence;notoldallowancereset.
-Distinct unresolved:Clearwater946grain/0fuel/22breadallowanceremaining/chargedOrders0,forestryDRAINretainedwork.Fresh45smaxtracecapturedFREEwindow,notvalidproofdaytimeforestrydeadlock. Redwillowtwo5breadjobsWORK/clockadvancingbut5bread/day;51remainingallowance,notWesthavenbudget0. Do notattributeallregionaldeficittosinglebug. Fulloutputharvest1494/3=498<660inthiswindow,notsteadycapacityproof. Currentprobe80388finished/traceSAVED,20TPS/noHOT/noJFR. Runtimeunchangedca7/330sameprocess;serviceactive~19.3GBduringinitialcheck. Userquestionresponsepending;mapbeforefix.
+Latest user: fix specifically the confirmed local-production-renewal bug. No new
+goal or push. The older regional viable-economy/trade objective remains paused
+and unproved. Main implements; sole authorized read-only adviser is
+`/root/db_retention_review` (GPT-6.1-Sol/high). Canonical AGENTS, protocol,
+Serena manual and release/server skills read. Separate histories; no SSH.
 
-## Delivered code and decisive findings
-Clean intentional detached HEAD ca7de40e0. Changes this increment:
-- cb45b819b: release completed ProductionPlanningContinuation optimizer and superseded PortfolioCalculation ancestor models. Retain exact outcomes, refusal, unfinished child progress. 31 ProductionChainAllocation +7 Portfolio checks passed; packaged jar passed. Late MAT proves unnecessary retained model chains, not exclusive attribution of whole OOM.
-- 6c5934b3b: separate result delivery from immediate resubmission; retain fair discovery cursor. Native first admission of buyer7←seller2 acacia_planks after2594ticks instead of previous all-CREATED>11k. This fix was incomplete: receipt reset introduced a second starvation path (below).
-- fefbfbfa3: technical stock/contact/route discovery uses existing owner-preparation BACKGROUND lane; finite CP ration costing uses existing forecast lane. Actual cursor phase chooses lane; guard each technical iteration hands completed road to waitingEconomicDecision before CP. No new pool or higher caps. 3startup+8FairTurn checks passed, startup extended to verify handoff, busy crew refusal and retained road. Native20s JFR:6technical grants queue median0.225ms/max1.277ms, total median3.56ms/max17.94; earlier6forecast grants queued median5882ms/max8664. Different states, no controlled percentage claim. READY→OBSERVED remained2–3.5s.
-- 2123afa84: bounded route admission diagnostics. Native2423616:3waiters already ready,17pending admissions,1inspection, all dependency bundles≤1, reserved1. Refutes oversized-bundle hypothesis; GroupFormation BFS is not a per-member route bundle.
-- ca7de40e0: remove unconditional preferRouteContinuation=false on receipt drain. A discovery grant sets next turn to ready continuation; high-priority inspection-result drain used to erase it and admit discovery again forever. Priority now changes only on actual CPU admission. Native prior state (3ready waiters + increasing backlog) matches reachable source counterexample. RO independently confirmed; previous advice to count receipt drain as CPU turn was incorrect. Caps4routes+1inspection, validation and reserved demands unchanged. Jar+verifyPackagedJar passed; native post-fix progress pending.
+## Current increment
 
-## Runtime / process state (03:30 UTC)
-ca7 deployed and verified: SHA25672120d81df2299493adc04c90569e6121b5dab3de94c5b1c90d64d06f816f841,process68a01fc4-6b8e-4051-ab47-02938f507665,Java466475,cwd verified.330REGISTERED2424624; latest2439479/recovered330/failed0. turn-deploy.log/deployment.json/status/verify receipt. Native180s turn-family completed normally/session1828 exited:6finalizationResumptions versus prior0;pendingadmissions8 versus prior101;readyRouteWaits0onlastsample. These are phase progress, not controlled speedup ratios. Original target2/planks firstadmission2426736,notfullypricedinwindow. A seller8/buyer7 quotation did finish finite costing. No active trace/JFR/client/HOT/acceleration/observer remains.20TPS. FreshuniqueHeapDumpPathsetfor466475;turn-heap-path-change.log. Serviceactive18.50GB,heapused8902MiB/max12288MiB at03:29;no newcrashduring~12min,notlongrunmemoryproof.
+Clean intentional detached source `8acc77da6878255919be7f4523e37fd10084b5bf`:
+`fix(economy): renew local work independently of optional trade`.
 
-Runtime /home/rd/far-frontier-server; far-frontier-v3-live.service,25565/admin8093/artifacthost8092. World natural-joint-food-seed140-20261208; DB pm_main_joint_food_20261208, PGcontainer pm-persistent-owner-combined-20261112/userprobe. Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed,330residents/12towns/9060chunks. Java22/RustABI6/GenZGC heap12GiB, hardMemoryMax20GiB. SoftMemoryHigh now infinity.
-TownIDs:1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater8Ironmeadow9Southgate10Mossbrook11Westhaven12Sunreach.
+Confirmed cause: Westhaven had grain and fuel but exhausted bread allowance.
+An unfinished DOMESTIC future continued optional trade comparisons for 33,414
+additional ticks. It had published its one local prefix; its identity prevented
+another DOMESTIC calculation. Ordinary execution correctly could not expand the
+old finite allowance. Map: `docs/analysis/local-food-renewal-20261210.md`.
 
-Two distinct stops: original7ccf Java heap OOM Dec9 19:14UTC at CpSolver.solve/protobuf.toByteArray → Pekko termination → downstream watchdog. Old r309 heap file prevented fresh OOM dump; do not attribute that Dec4 dump to this crash. cb45 later killed by systemd-oomd Dec10 02:51:12UTC at18.8GiBpeak/PSI~54%, not Java OOM. Removed only soft18GiB reclaim throttle, kept hard20GiB/heap12. Later PSIzero, but long-run memory stability not proved. Admin service killed first and auto-restarted. No globaloomd/unrelatedservice changes.
+Correction: fresh local-only renewal uses the existing bounded forecast dispatcher
+and the same domestic CP allocator, current incoming commitments and active
+consumption/requirements. It does not enumerate optional journeys/prices.
+Relevant exhausted/expired recipe + unmet current target + available station
+triggers renewal. Changed physical inputs and existing review cadence bound
+retries. Existing work/search remain until ordinary current-stock/Plan admission
+accepts a new finite programme. Acceptance removes/cancels the old tail identity
+and advances generation; empty/rejected/stale proposals do not discard the tail.
+This is shared across settlements/recipes, not a Westhaven special case.
 
-## Evidence / remaining economic uncertainty
-Current proof build/trade-actual-cycle-20261210. Late heap6.36GB retained; MAT reports late-live_Trade_Retainers.zip /late-index.txt /late-roots.xml. Model roots309.5/261.5MB, ancestor1→2→4→8→16 retained obsolete models. Geometry312.5MB versus early347MB. Regenerable late indexes6.43GB removed after reports; metadata late-index-retention.json. Superseded earlyheap/indexes and exact obsoleteNov19heap removed with receipts. Free181GiB; rawproof≤64GiB/free reserve64. Checkpointroot19GiB cap24; manual pre-* images not auto-rotated, avoid accumulating more.
+Two focused edge tests PASS: replenished grain authorizes additional finite work
+without optional market suppliers, including another trigger after execution
+projection drops diagnostic coverage; committed road food remains reserved and
+planning does not spend stock. Jar + verifyPackagedJar PASS (8s). Proof:
+`build/local-renewal-fix-20261210/` (focused logs, package-clean.log, deploy.py/log,
+turn-deployment.json, deploy-verify.log, native-summary.json).
 
-Current funded group cycle still unproved. At2429573:198hungry/0contracts/missions. At2433046all12market snapshots contain55offers/9READY;severalownersPREPARATION_TRIAL. Public grain/wood surpluses exist, not consent. Bid7acaciaplanks100/seller512 refute tinyBUYcaphypothesis; q1birchplanks reflectedselleravailability. No forcedshipment. Nativebuilderoneitem;sequential sale→purchase notwiredDOMESTIC;simultaneousbilateralcargo/cashnettingabsent,noprofitable numericalswapwitnessyet.
+## Native validation / remaining uncertainty (04:22 UTC)
 
-Exactcommoncomparison captured2428258: Hearthvale buys3birchplanks from8,trip18bread/16usualmealscredited,invoice3,000,000. Grossbaking18versus15;netbreadcoverage143versus142. Commonjointscores2,827,333,472baseline vs2,818,512,088trip (−8,821,384):service+12,118,616,productionexpense+17,940,000,cash−3,000,000. Loading18andhouseholdfloor40+credited8feasible. Nominaltrip799,290,000labourisdiagnosticONLY,notdeductedagain;don'tclaimlabourdoublecharge. jointChoiceoptimal=false,stagePREPARATION_UNRESOLVED/retainedtrue:foundnegativewitnessnotproofbestcandidateoralltradesnegative. Exactturn-exact-comparison.json/turn-resolved-trade-6.json;all55offersinturn-market-offers.json. Next legitimatework:finishspecificcomparisons/findactuallyfundedimprovement,notmoreblindwaitingorlooseningfood/cashguards.
-Previous7ccf improved monetary witness44→128bread on identical frozen Hearthvale physical problem; native accepted159bread order/4min26bread output. Not regional balance proof. Preserve earlier valid evidence in build/economy-value-refinement-20261209; no need rederive all historical fixes.
+Current fix deployed and exact artifact/process/world verified. Bounded native
+probe finished: 195.5s observed, 2493767→2504994 at60TPS, restored20TPS in finally;
+Westhaven activity trace SAVED/closed/errors0. It produced54bread across13 distinct
+recipe output receipts. This is ordinary production regression evidence, NOT
+causal proof of renewal: Westhaven retained63 bread batches; original exhausted
+allowance + long optional comparison did not recur after derived startup reset.
+Ten towns launched local renewal, but none had an accepted LOCAL_RENEWAL in the
+window (ordinary calculation completed first or no new local physical order).
+Do not claim startup bread proves the bug fixed end to end.
 
-## Tools, next action, delivery
-Reuse build/hunger-live-20261127/observe.py via runpy, redirect save evidence. diagnostic(status/trade settlement:N/production_model settlement:N/performance/planning_search settlement:N),view,graph,start_trace/stop_trace finally. diagnostic readiness is REGISTERED, old fast_forward_to_instant not supported. 60TPS only for faithful functional milestones, restore20; current question uses real latency. Source graph indexedca7, content current; Java covered,7nonJava partial/0unusable. Refresh once coherent when updated graph facts needed. Serena read and bound to implementation.
-Next: report diagnosed localrenewalcoupling and its scope clearly. Forfix, freshlocal-onlyrenewal independent of optionaltradetail, withordinaryadmission/generationfence;thenaddressdistinctfuel/throughputgatesusingexistingproof. No newgoal/push. Source/packtrackedclean/preexistingpack.f0v-baselineuntouched;governanceanalysis+ledger tocommit. Latestsubstantive03:58UTC:renewalblockedbyongoingtradefutureconfirmed;do notclaimallfuelproblemsresolved. Fullcycle/sustainablefoodnotproved;noactivemonitoring. Commentary≤60s/report≥10minduringwork.
+Sole RO adviser found no source adoption blocker: ready local result precedes
+the old tail, normal admission and generation fencing retained. Original native
+prerequisites absent in Westhaven. Trigger also includes nonfood recipes with
+unmet targets, so requests alone do not establish feasible bread work. No more
+blind game waiting planned. Implementation delivered; native exact edge still
+unproved. Next legitimate evidence is exhausted bread allowance + unfinished tail
++ feasible fresh station order, not another arbitrary sleep. Full regional food/trade balance still unproved.
+No active trace/JFR/HOT/client/acceleration/observer remains. No background
+monitoring claim. Substantive report04:20UTC; commentary at most60s apart while
+working. Nearest milestone: source review + final report; no honest ETA for older
+regional goal from this bounded fix.
+
+## Runtime / resources
+
+Runtime `/home/rd/far-frontier-server`; `far-frontier-v3-live.service`;
+25565/admin8093/artifacthost8092. World `natural-joint-food-seed140-20261208`;
+DB `pm_main_joint_food_20261208`, PGcontainer
+`pm-persistent-owner-combined-20261112`, userprobe.
+Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed,330residents/12towns/9060chunks.
+Installed SHA256 `e0f62fe226d0f0c9b8e1e7aaddd0b206c777103b92d5bfea2ae94096fe4a478d`.
+Process0f946f5f-5112-4286-b029-6644b1b1872a; actual Java890441, exe/cwd verified;
+registered330 at2493510. Reconfirm before attach; service MainPID is a wrapper.
+Java22/RustABI6/GenZGC heap12GiB, hardMemoryMax20GiB, MemoryHigh=infinity.
+Unique live HeapDumpPath set via verified Java:
+`build/local-renewal-fix-20261210/runtime-oom.hprof` (no dump yet).
+Latest service~15.3GiB; disk156GiBfree. Raw retained proof cap64GiB and free floor64.
+Checkpoint root `/home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208`
+~20GiB/cap24; manual pre-* checkpoints are not auto-rotated. Avoid accumulation.
+
+Town IDs:1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater
+8Ironmeadow9Southgate10Mossbrook11Westhaven12Sunreach.
+
+## Retained prior findings
+
+Prior diagnosis proof `build/local-food-cause-20261210`:261/330hungry at2467073;
+rolling24000ticks1494wheat/196bread output/238eaten vs~660dailybreadneed;
+3192grain/83bread stocks. Fourtowns0bread. This one crop window does not prove
+steady field capacity. Clearwater fuel/forestry and Redwillow throughput cases
+are distinct from Westhaven's exhausted allowance. Clearwater's45s trace was a
+FREE window and does not prove a daytime forestry deadlock; do not call its27logs
+exhausted.
+
+Prior commits:cb45b819b releases completed optimizer and obsolete portfolio model
+ancestors (late MAT proves unnecessary retention, not exclusive OOM attribution);
+6c5934b3b result delivery/admission separation; fefbfbfa3 technical trade contacts
+use existing owner-preparation lane, finite economic costing stays forecast;
+2123afa84 bounded route diagnostics; ca7de40e0 preserves fair continuation admission
+across receipt drains. Native six finalization resumptions vs prior0; backlog8
+vs101 are phase progress, not controlled speedup ratios.55offers/9READY reached;
+funded trade cycle not proved. Exact same-frame Hearthvale3birchplanks comparison
+had net+1bread but jointscore−8,821,384; nonoptimal candidate, not global impossibility.
+Nominal trip labour is diagnostic only, not double-charged.
+
+Old7ccf Java heap OOM occurred at CpSolver/protobuf; stale Dec4r309dump is not this
+crash. Later cb45 stop was systemd-oomd at18.8GiBpeak/PSI~54%, not Java OOM. Removed
+only soft18GiB throttle, kept hard20/heap12. Long-run memory stability unproved.
+Late heap6.36GB + concise MAT reports retained in
+`build/trade-actual-cycle-20261210`; derived indexes6.43GB and superseded early/
+Nov19heap removed with exact receipts. No unrelated service changes.
+
+## Tools and repository state
+
+Reuse `build/hunger-live-20261127/observe.py` via runpy, redirect save evidence.
+Diagnostics status/trade/production_model/planning_search; view/graph; trace stop
+in finally. REGISTERED is readiness.60TPS only faithful progression, restore20.
+Old fast_forward_to_instant unsupported. Graph refreshed at8acc77da6; content
+current, Java covered,7nonJava partial/0unusable. Serena bound to implementation.
+Source clean. Pack tracked clean; preexisting `.f0v-baseline/` untracked untouched.
+Governance ledger/map updated and committed separately; no push.
