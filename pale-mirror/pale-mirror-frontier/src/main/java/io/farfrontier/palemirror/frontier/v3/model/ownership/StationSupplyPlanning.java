@@ -189,10 +189,16 @@ public final class StationSupplyPlanning {
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrivedSupplies) {
         var order = station.supply().orElse(null);
-        if (order == null || !stock.allocations().retains(station.owner(), order.output())
+        return order != null && readyForOrder(rules, station, stock, equipment, speed, tick, arrivedSupplies, order);
+    }
+    /** Reads a specific order; callers must establish its published or current
+     * resource-authorized identity. This does not stage or bind that order. */
+    static boolean readyForOrder(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
+            Collection<ExactEquipmentState> equipment, int speed, long tick, List<LogisticsJob> arrivedSupplies, StationSupplyOrder order) {
+        if (!stock.allocations().retains(station.owner(), order.output())
                 || station.machine().operation().filter(operation -> !operation.transformed()).isPresent() || station.pending().isPresent()
                 || suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick,
-                    order.maintenance().isEmpty() ? arrivedSupplies : List.of()).isEmpty()) return false;
+                    order.maintenance().isEmpty() ? arrivedSupplies : List.of(), order).isEmpty()) return false;
         if (order.maintenance().isPresent()) {
             var target = order.maintenance().orElseThrow();
             if (equipment.stream().noneMatch(value -> value.owner().subject().equals(target.id()) && !value.nativePending() && value.reservation().isEmpty()

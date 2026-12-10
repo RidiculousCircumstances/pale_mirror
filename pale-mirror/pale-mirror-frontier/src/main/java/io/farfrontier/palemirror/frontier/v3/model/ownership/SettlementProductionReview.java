@@ -12,6 +12,10 @@ public final class SettlementProductionReview {
         public AttendancePlan(FrontierRuleset rules, boolean mealReady, List<LogisticsJob> couriers) { this(rules, mealReady, couriers, List.of()); }
         public AttendancePlan { Objects.requireNonNull(rules); couriers = List.copyOf(couriers); approaching = List.copyOf(approaching); }
     }
+    public enum ContinuationOutcome { READY, AWAITING_STATION_PUBLICATION, MEAL_READY, PERMISSION_REVOKED, NO_SUCCESSOR, SUPPLY_NOT_READY }
+    public record AttendanceContinuation(ContinuationOutcome outcome, Optional<StationSupplyOrder> order) {
+        public AttendanceContinuation { Objects.requireNonNull(outcome); Objects.requireNonNull(order); }
+    }
     public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
             Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
@@ -137,12 +141,17 @@ public final class SettlementProductionReview {
         if (job.awaitingSupply().isPresent()) {
             var station = input.station().filter(value -> value.station().equals(retained.station())).orElse(null);
             var plan = input.attendancePlan().orElse(null);
-            if (station == null || plan == null || !station.supply().equals(job.awaitingSupply()))
+            if (station == null || plan == null || !StationSupplyPlanning.promisedOrder(station, stock).equals(job.awaitingSupply()))
                 return changed(state, actor, person.withProduction(Optional.of(job.clearing(input.tick()))), state.stock());
-            if (!attendanceReady(plan, input, station))
+            if (!input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
+                    || !attendanceReady(plan, input, station, job.awaitingSupply().orElseThrow()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
             if (plan.mealReady() && arrived(input, job.station().workerStation()))
                 return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
+            // Resource admission and station acknowledgement are independent
+            // publications. Keep this exact backed appointment, but never bind
+            // its material lots before the station has actually staged it.
+            if (!station.supply().equals(job.awaitingSupply())) return Optional.empty();
             int speed = StationSupplyPlanning.attendanceSpeed(plan.rules(), job.recipeId(), input.authority().profile().orElseThrow());
             if (!arrived(input, job.station().workerStation()) || station.pending().isPresent()
                     || station.machine().operation().filter(operation -> !operation.transformed()).isPresent()
@@ -202,19 +211,36 @@ public final class SettlementProductionReview {
     }
     private static Optional<SettlementActivityState.Changed> nextAttendance(SettlementActivityState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
             SettlementActivityState.Person person, HouseholdProductionJob job, Input input) {
-        var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
-        if (plan != null && !plan.mealReady() && input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor) && station != null) {
-            if (attendanceReady(plan, input, station))
-                return changed(state, actor, person.withProduction(Optional.of(job.continuing(station.supply().orElseThrow(), input.tick()))), state.stock());
-        }
+        var next = attendanceContinuation(input);
+        if (next.order().isPresent())
+            return changed(state, actor, person.withProduction(Optional.of(job.continuing(next.order().orElseThrow(), input.tick()))), state.stock());
         return changed(state, actor, person.withProduction(Optional.of(job.attendanceCompleted(input.tick()))), state.stock());
     }
+    /** The same decision drives the transition and its diagnostic explanation.
+     * An unpublished successor retains attendance only on physically ready stock. */
+    public static AttendanceContinuation attendanceContinuation(Input input) {
+        var plan = input.attendancePlan().orElse(null); var station = input.station().orElse(null);
+        if (plan == null || station == null) return new AttendanceContinuation(ContinuationOutcome.NO_SUCCESSOR, Optional.empty());
+        if (plan.mealReady()) return new AttendanceContinuation(ContinuationOutcome.MEAL_READY, Optional.empty());
+        if (!input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, input.authority().owner().subject()))
+            return new AttendanceContinuation(ContinuationOutcome.PERMISSION_REVOKED, Optional.empty());
+        var order = StationSupplyPlanning.promisedOrder(station, input.resources()).orElse(null);
+        if (order == null || order.maintenance().isPresent()) return new AttendanceContinuation(ContinuationOutcome.NO_SUCCESSOR, Optional.empty());
+        if (!attendanceReady(plan, input, station, order)) return new AttendanceContinuation(ContinuationOutcome.SUPPLY_NOT_READY, Optional.empty());
+        return new AttendanceContinuation(station.supply().equals(Optional.of(order)) ? ContinuationOutcome.READY
+                : ContinuationOutcome.AWAITING_STATION_PUBLICATION, Optional.of(order));
+    }
     private static boolean attendanceReady(AttendancePlan plan, Input input, ProductionStationOwnerState station) {
+        return station.supply().filter(order -> attendanceReady(plan, input, station, order)).isPresent();
+    }
+    private static boolean attendanceReady(AttendancePlan plan, Input input, ProductionStationOwnerState station, StationSupplyOrder order) {
         var rules = plan.rules();
-        return station.supply().filter(order -> order.maintenance().isEmpty()
-                && StationSupplyPlanning.requiresWorker(rules.production(), station)
-                && StationSupplyPlanning.approachReadyAt(rules, station, input.resources(), List.of(),
-                    StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow()), input.tick(), plan.couriers(), plan.approaching()).isPresent()).isPresent();
+        if (order.maintenance().isPresent() || rules.production().require(order.recipe()).processingMode() != ProductionRecipe.ProcessingMode.ATTENDED) return false;
+        int speed = StationSupplyPlanning.attendanceSpeed(rules, order.recipe(), input.authority().profile().orElseThrow());
+        if (station.supply().equals(Optional.of(order)))
+            return StationSupplyPlanning.approachReadyAt(rules, station, input.resources(), List.of(), speed, input.tick(), plan.couriers(), plan.approaching()).isPresent();
+        return StationSupplyPlanning.promisedOrder(station, input.resources()).equals(Optional.of(order))
+                && StationSupplyPlanning.readyForOrder(rules, station, input.resources(), List.of(), speed, input.tick(), plan.couriers(), order);
     }
     private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
         return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);

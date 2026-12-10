@@ -1123,6 +1123,17 @@ final class FrontierV3ResidentEconomy {
             var attendance = new SettlementProductionReview.AttendancePlan(bootstrap.ruleset(), mealReady, arrivedSupplies, approaching);
             var input = new SettlementProductionReview.Input(activity, authority, body, stock.state().orElseThrow(), economy, station, hot, arrival, coldActor, cold, offer, step,
                     unavailable, level.getGameTime(), produced, equipment.item(), equipmentAction, equipment.rejected(), Optional.of(attendance));
+            var trace = FrontierV3ActivityTrace.scope(level, home.owner.subject());
+            if (safeBoundary && io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(trace)) {
+                var continuation = SettlementProductionReview.attendanceContinuation(input);
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(trace, job.admission().successor(),
+                        "production-continuation", io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,
+                        continuation.outcome().name(), "ACTUAL_REVIEW_INPUT", job.outputId().value(), level.getGameTime(), state.revision(), "ADVISORY",
+                        Map.of("station", job.station().id().value(), "stage", job.stage().name(), "phase", job.phase().name(),
+                                "nextOrder", continuation.order().map(value -> value.output().value()).orElse(""),
+                                "stationPublished", continuation.order().isPresent() && station.flatMap(ProductionStationOwnerState::supply).equals(continuation.order()),
+                                "stockPlan", stock.state().orElseThrow().allocations().sequence()));
+            }
             var future = AskPattern.<PersistentSettlementActivity.Command,PersistentSettlementActivity.Receipt>ask(home.actor,
                     reply -> new PersistentSettlementActivity.ProductionReview(input, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             awaitReview(actor, state, future);

@@ -185,6 +185,40 @@ class ProductionStationOwnerTest {
                 List.of(state), List.of(), stillPending, tick + 3);
         assertEquals(next, retained.step(state.owner()).orElseThrow().preparation().orElseThrow(),
                 "zero remaining allowance must preserve the already authorized order before station staging");
+        var completed = new HouseholdProductionJob(f.attendance().authority().current().orElseThrow().request(), state.station(),
+                state.machine().operation().orElseThrow(), List.of(), new HouseholdProductionJob.StationOutput(state.machine().operation().orElseThrow().outputId()),
+                SettlementActivityState.Stage.ACTIVE, 0, HouseholdProductionJob.Phase.WORK, state.station().workerStation(),
+                Optional.empty(), 0, 1, Optional.empty());
+        var attended = productionHome(completed);
+        var kept = productionStep(f, attended, state, admittedStock, f.attendance().body(), false, tick + 4).orElseThrow();
+        var waiting = kept.person().production().orElseThrow();
+        assertEquals(SettlementActivityState.Stage.ACTIVE, waiting.stage(), "resource admission must retain the incumbent across delayed station publication");
+        assertEquals(Optional.of(next), waiting.awaitingSupply());
+        assertEquals(completed.admission(), waiting.admission(), "no release/acquire round trip for a backed successor");
+        attended = kept.apply(attended);
+        assertTrue(productionStep(f, attended, state, admittedStock, f.attendance().body(), false, tick + 5).isEmpty(),
+                "a repeated read before station acknowledgement neither binds lots nor releases the worker");
+        assertEquals(SettlementActivityState.Stage.CLEARING,
+                productionStep(f, attended, state, stock, f.attendance().body(), false, tick + 6)
+                        .orElseThrow().person().production().orElseThrow().stage(), "withdrawal of the exact promise releases attendance");
+        assertEquals(SettlementActivityState.Stage.CLEARING,
+                productionStep(f, attended, state, admittedStock, f.attendance().body(), true, tick + 6)
+                        .orElseThrow().person().production().orElseThrow().stage(), "the publication handoff cannot suppress an available meal");
+        var inputPort = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
+        var lostGrain = ResourceStockState.fresh(stock.owner(), admittedStock.resources().destroy(inputPort, Map.of(WHEAT, 3), Map.of()),
+                stock.controllers(), stock.sources()).apply(new ResourceAllocationChanged(stock.owner(),
+                        new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertEquals(SettlementActivityState.Stage.CLEARING,
+                productionStep(f, attended, state, lostGrain, f.attendance().body(), false, tick + 6)
+                        .orElseThrow().person().production().orElseThrow().stage(), "a still-authorized promise cannot hide lost physical inputs");
+        var staged = state.prepared(next).apply(state);
+        var bound = productionStep(f, attended, staged, admittedStock, f.attendance().body(), false, tick + 7)
+                .orElseThrow().person().production().orElseThrow();
+        assertEquals(completed.admission(), bound.admission());
+        assertTrue(bound.processing().isPresent(), "actual station acknowledgement resumes the same worker");
+        assertEquals(next.output(), bound.operation().outputId());
+        assertEquals(admittedStock.resources().totalQuantity(HOME, FoodCatalog.BREAD), stock.resources().totalQuantity(HOME, FoodCatalog.BREAD),
+                "attendance handoff cannot fabricate the next loaf");
     }
     @Test void partialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot() {
         var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
