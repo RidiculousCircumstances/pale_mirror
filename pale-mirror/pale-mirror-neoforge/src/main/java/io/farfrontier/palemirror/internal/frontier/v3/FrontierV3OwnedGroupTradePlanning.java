@@ -1722,9 +1722,10 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (!cursor.future.isDone()) continue;
                 FrontierV3DelayTrace.observed(cursor.future);
                 var result = cursor.future.join(); cursor.future = null; cursor.retainedFinalization = false;
-                // Receiving an existing result consumes its continuation turn.
-                // It does not grant this cursor the next discovery quantum too.
-                preferRouteContinuation = false;
+                // Result delivery is bookkeeping, not another admission. Keep
+                // the alternation selected by the preceding grant: otherwise
+                // every completed inspection gives discovery another turn and
+                // already-ready routes can remain parked indefinitely.
                 if (cursor.inspecting) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     cursor.routeSlotRequired = false;
