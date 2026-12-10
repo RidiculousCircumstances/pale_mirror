@@ -55,7 +55,12 @@ class FrontierV3TradePlanningStartupTest {
         write(task, "selectedPath", path); write(task, "candidate", 1);
         var busy = new FrontierV3OwnedGroupTradePlanning.Home(home.transport(), null, store, Map.of(), List.of(), Map.of(), false, FixedScalar.whole(4), IndependentFoodSupply.EMPTY);
         write(task, "latestInput", new FrontierV3OwnedGroupTradePlanning.Input(geometry, buyer, store, Map.of(), finance, null, sellers, 1, List.of(busy), 0, List.of()));
-        var waiting = ((Optional<?>) call(task, "onePrepared")).orElseThrow();
+        var advance = task.getClass().getDeclaredMethod("advance", boolean.class); advance.setAccessible(true);
+        var handoff = ((Optional<?>) advance.invoke(task, false)).orElseThrow();
+        assertTrue((boolean) call(handoff, "waitingEconomicDecision"), "a completed road hands off before dispatch valuation");
+        assertTrue(((Optional<?>) call(handoff, "job")).isEmpty(), "technical preparation cannot authorize departure");
+        assertSame(path, read(task, "selectedPath"), "the forecast continues the prepared road");
+        var waiting = ((Optional<?>) advance.invoke(task, true)).orElseThrow();
         assertFalse((boolean) call(waiting, "exhausted"), "temporary crew use must not retire the prepared road");
         assertTrue((boolean) call(waiting, "waitingDispatch"));
         assertTrue(((Optional<?>) call(waiting, "job")).isEmpty(), "the historical crew grants no departure");

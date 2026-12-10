@@ -633,9 +633,17 @@ final class FrontierV3OwnedGroupTradePlanning {
             return TradeMarketPricing.supplyPriorities(input.geometry().bootstrap().ruleset(),
                     input.manufacturing().economy().production(), input.buyer().intents());
         }
-        Optional<Step> advance() {
+        boolean requiresEconomicPreparation() {
+            return selectedPath != null && candidate >= candidates.size();
+        }
+        Optional<Step> advance(boolean economicPreparation) {
             var budget = PreparationSliceBudget.bounded(8);
             while (budget.tryAcquire()) {
+                // Contact discovery must never enter a finite production solve
+                // on the ordinary owner-preparation lane. Keep the same cursor
+                // and hand its completed road to the forecast dispatcher.
+                if (!economicPreparation && requiresEconomicPreparation())
+                    return Optional.of(new Step(Optional.empty(), false, Optional.empty(), false, false, Optional.empty(), true));
                 var result = one(); if (result.isEmpty()) return Optional.empty();
                 if (result.orElseThrow().geographyWait().isPresent() || result.orElseThrow().waitingEconomicDecision()) return result;
                 if (result.orElseThrow().waitingDispatch()) return result;
@@ -1782,12 +1790,16 @@ final class FrontierV3OwnedGroupTradePlanning {
             if (inspect && inspection != null) continue;
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
             Optional<CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>>> admitted;
+            boolean economicPreparation = cursor.requiresEconomicPreparation();
             try (var trade = FrontierV3DelayTrace.operation(input.buyer().owner(), cursor.key.command().value(), tick,
                     input.buyer().revision())) {
-                admitted = environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareForecastSlices(cursor.key.owner(), () -> {
-                    var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+                java.util.function.Supplier<Optional<PedestrianRoutePlanning.Prepared<Optional<Step>>>> slice = () -> {
+                    var result = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() -> cursor.advance(economicPreparation))));
                     return PedestrianRoutePlanning.completedStep(result);
-                });
+                };
+                admitted = economicPreparation
+                        ? environment.prepareForecastSlices(cursor.key.owner(), slice)
+                        : environment.prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.BACKGROUND, slice);
             }
             if (admitted.isPresent()) {
                 if (cursor.firstSliceTick < 0) cursor.firstSliceTick = tick;
