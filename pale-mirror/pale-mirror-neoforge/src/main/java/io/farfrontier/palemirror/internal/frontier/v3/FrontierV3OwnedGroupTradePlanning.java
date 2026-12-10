@@ -1630,6 +1630,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             boolean inspectionTurn = false;
             boolean priorityTurn = false;
             boolean finalizationTurn = false;
+            boolean resumingTurn = false;
             int resumed = finalizationAllowed ? finalizationTaskIndex(input, currentOptions) : -1;
             if (resumed >= 0) {
                 selectedIndex = resumed; finalizationTurn = true;
@@ -1638,10 +1639,13 @@ final class FrontierV3OwnedGroupTradePlanning {
                 finalizationAllowed = false; preferFinalization = false;
                 nextFinalization = (selectedIndex + 1) % tasks.size();
             }
-            else if (inspection != null && inspection.future.isDone()) selectedIndex = tasks.indexOf(inspection);
+            else if (inspection != null && inspection.future.isDone()) {
+                selectedIndex = tasks.indexOf(inspection); resumingTurn = true;
+            }
             else if (active < MAX_LOCAL_PREPARATIONS) {
-                int readyIndex = readyTaskIndex();
-                if (readyIndex >= 0) selectedIndex = readyIndex;
+                int readyIndex = preferRouteContinuation || tasks.stream().noneMatch(cursor -> openRoute(cursor, input, false))
+                        ? readyTaskIndex() : -1;
+                if (readyIndex >= 0) { selectedIndex = readyIndex; resumingTurn = true; }
                 else if (preferCurrentSupply) {
                     if (rankedOpenRoutes == null) rankedOpenRoutes = rankedOpenRoutes(input, currentOptions, false);
                     if (rankedOpenRoutes.hasNext()) {
@@ -1650,8 +1654,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                     }
                 }
             } else {
-                int readyIndex = preferRouteContinuation || inspection != null ? readyTaskIndex() : -1;
-                if (readyIndex >= 0) selectedIndex = readyIndex;
+                int readyIndex = preferRouteContinuation || inspection != null
+                        || tasks.stream().noneMatch(cursor -> openRoute(cursor, input, true)) ? readyTaskIndex() : -1;
+                if (readyIndex >= 0) { selectedIndex = readyIndex; resumingTurn = true; }
                 else if (inspection == null) {
                     // Resuming a woken route must not jump the inspection
                     // cursor backwards to the same handful of alternatives.
@@ -1709,6 +1714,9 @@ final class FrontierV3OwnedGroupTradePlanning {
                 if (!cursor.future.isDone()) continue;
                 FrontierV3DelayTrace.observed(cursor.future);
                 var result = cursor.future.join(); cursor.future = null; cursor.retainedFinalization = false;
+                // Receiving an existing result consumes its continuation turn.
+                // It does not grant this cursor the next discovery quantum too.
+                preferRouteContinuation = false;
                 if (cursor.inspecting) { cursor.inspecting = false; inspection = null; }
                 if (result.observation().result().isPresent()) {
                     cursor.routeSlotRequired = false;
@@ -1760,6 +1768,8 @@ final class FrontierV3OwnedGroupTradePlanning {
                         continue;
                     }
                     FrontierV3ResidentNavigation.retainNativeReads(cursor.key, result);
+                    ready.run();
+                    continue;
                 } else {
                     cursor.pendingRouteAdmission = result;
                     cursor.routeSlotRequired = true;
@@ -1781,15 +1791,19 @@ final class FrontierV3OwnedGroupTradePlanning {
             }
             if (admitted.isPresent()) {
                 if (cursor.firstSliceTick < 0) cursor.firstSliceTick = tick;
-                if (!inspect && !cursor.waiting && cursor.future == null) preferCurrentSupply = !priorityTurn;
-                if (inspect) preferInspectionSupply = !priorityTurn;
+                if (!inspect && !resumingTurn && !finalizationTurn && !cursor.waiting && cursor.future == null)
+                    preferCurrentSupply = !priorityTurn;
+                if (inspectionTurn) preferInspectionSupply = !priorityTurn;
                 cursor.waiting = false;
                 cursor.waitingRoutes = Set.of();
                 cursor.inspecting = inspect;
                 cursor.retainedFinalization = finalizationTurn;
                 if (finalizationTurn) finalizationResumptions++;
                 preferFinalization = !finalizationTurn;
-                preferRouteContinuation = inspect;
+                // A resumed route may borrow the physical inspection slot when
+                // a route bundle owns the remaining space. Its scheduling
+                // purpose is still continuation, not a new inspection turn.
+                preferRouteContinuation = !resumingTurn;
                 cursor.future = admitted.orElseThrow(); cursor.future.whenComplete((ignored, failure) -> ready.run());
                 if (tasks.stream().anyMatch(pending -> pending.future != null && pending.future.isDone())) ready.run();
                 return Optional.empty();
@@ -1831,10 +1845,7 @@ final class FrontierV3OwnedGroupTradePlanning {
         var available = new HashMap<OptionKey, Integer>();
         for (int index = 0; index < tasks.size(); index++) {
             var cursor = tasks.get(index);
-            if (!cursor.complete && !cursor.waiting && cursor.future == null && cursor.pendingRouteAdmission == null && cursor.commercialWait == null
-                    && (!inspection || input.tick() >= cursor.nextInspection)
-                    && (cursor.geographyWait == null || cursor.geographyWait.dependency.map(CompletableFuture::isDone).orElse(true))
-                    && (!cursor.dispatchWaiting || input.tick() >= cursor.retryAt || cursor.dispatchAvailable(input)))
+            if (openRoute(cursor, input, inspection))
                 available.put(OptionKey.of(cursor.candidates.getFirst()), index);
         }
         // Alternate current supply priority with the retained round-robin.
@@ -1842,6 +1853,14 @@ final class FrontierV3OwnedGroupTradePlanning {
         // running search or indefinitely overtaking other current offers.
         var eligible = options.stream().filter(value -> available.containsKey(OptionKey.of(value))).toList();
         return Task.bySupplyPriority(input, eligible).stream().map(value -> available.get(OptionKey.of(value))).iterator();
+    }
+    /** If discovery has no runnable candidate, its turn cannot suppress ready
+     * continuations. Use the same eligibility as ranked discovery itself. */
+    private static boolean openRoute(Task cursor, Input input, boolean inspection) {
+        return !cursor.complete && !cursor.waiting && cursor.future == null && cursor.pendingRouteAdmission == null && cursor.commercialWait == null
+                && (!inspection || input.tick() >= cursor.nextInspection)
+                && (cursor.geographyWait == null || cursor.geographyWait.dependency.map(CompletableFuture::isDone).orElse(true))
+                && (!cursor.dispatchWaiting || input.tick() >= cursor.retryAt || cursor.dispatchAvailable(input));
     }
     /** A full route window does not erase economic urgency. The one existing
      * inspection alternates current supply priority and the retained fair cursor. */
