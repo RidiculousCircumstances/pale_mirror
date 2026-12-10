@@ -63,6 +63,7 @@ final class FrontierV3OwnedCargo {
         final Optional<FrontierV3GeographicTravel> geography;
         final FrontierV3GeographicTravel.Read geographicRead;
         FrontierV3GeographicTravel.Waiting forecastWait;
+        Map<String, Object> departureObservation = Map.of();
         Plan(FrontierWorldState geometry, Job job, AnticipatedCargo anticipated, String kind, ActorActuationFacts facts, Optional<ResidentProfile> profile,
                 List<ResourceStockGenesis.Source> stores, boolean cold, Set<SurfaceAnchor> excludedContacts, Optional<ActorContainerItemOrder> fixedTemplate,
                 Optional<FrontierV3GeographicTravel> geography) {
@@ -380,6 +381,12 @@ final class FrontierV3OwnedCargo {
         if (choice.preparing != null && choice.preparing.isDone()) {
             FrontierV3DelayTrace.observed(choice.preparing);
             var step = choice.preparing.join(); choice.preparing = null;
+            // A joined slice publishes a stable captured view. Record its
+            // failed departure before a large receiver catalogue finishes.
+            if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, owner.subject()))
+                    && choice.plan.departureObservation.isEmpty() && choice.plan.knowledge != null && choice.plan.approaches != null
+                    && choice.plan.approaches.progress().lastStatus().equals("NO_PATH"))
+                choice.plan.departureObservation = Map.of("atTick", level.getGameTime(), "geometry", departureFacts(choice.plan));
             if (step.observation().result().isEmpty()) {
                 if (choice.plan.forecastWait != null) {
                     choice.forecastWait = choice.plan.forecastWait;
@@ -510,6 +517,8 @@ final class FrontierV3OwnedCargo {
         var facts = new LinkedHashMap<String, Object>();
         facts.put("stores", plan == null ? 0 : plan.stores.size());
         facts.put("geographicReceiving", plan != null && plan.geography.isPresent());
+        if (plan != null && plan.approaches != null) facts.put("discovery", plan.approaches.discovery());
+        if (plan != null && !plan.departureObservation.isEmpty()) facts.put("departureObservation", plan.departureObservation);
         var cargo = resource.state().orElseThrow().resources().accounts().get(job.cargoAccount());
         facts.put("cargo", cargo == null ? 0 : cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
         if (choice != null && !choice.lastSearch.isEmpty()) facts.put("lastSearch", choice.lastSearch);

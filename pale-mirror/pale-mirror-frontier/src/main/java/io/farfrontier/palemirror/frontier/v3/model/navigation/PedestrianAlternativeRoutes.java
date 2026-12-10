@@ -32,6 +32,7 @@ public final class PedestrianAlternativeRoutes<T> {
     private final Map<Integer, Map<SurfaceAnchor, T>> mergedFamilies = new LinkedHashMap<>();
     private int mergingGroup, mergingContact;
     private boolean sharedCatalogReady;
+    private int metadataPass;
 
     public PedestrianAlternativeRoutes(List<T> alternatives, Function<T, List<SurfaceAnchor>> describeContacts, int window) {
         this(alternatives, describeContacts, window, false, ignored -> 0);
@@ -64,6 +65,8 @@ public final class PedestrianAlternativeRoutes<T> {
     }
 
     public boolean exhausted() { return exhausted; }
+    public record Discovery(int described, int alternatives, int pass, boolean sharedCatalogReady, boolean refreshPending) { }
+    public Discovery discovery() { return new Discovery(next, alternatives.size(), metadataPass, sharedCatalogReady, refreshPending); }
     public PedestrianRouteCandidates.Progress progress() {
         return groups.isEmpty() && next < alternatives.size()
                 ? new PedestrianRouteCandidates.Progress(next, next, 0, 0, "PREPARING_CONTACTS", "") : routes.progress();
@@ -80,6 +83,7 @@ public final class PedestrianAlternativeRoutes<T> {
     }
 
     private void restartMetadata() {
+        metadataPass++;
         groups.clear();
         sharedContacts.clear();
         routes = new PedestrianRouteCandidates<>(0, window);
