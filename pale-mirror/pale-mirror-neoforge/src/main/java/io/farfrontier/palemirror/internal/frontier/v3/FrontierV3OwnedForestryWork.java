@@ -29,6 +29,7 @@ final class FrontierV3OwnedForestryWork {
     private record TreeContact(TreeId tree, SurfaceAnchor station) { }
     private record TriedApproaches(SubjectId job, TreeId tree, long day, Set<SurfaceAnchor> stations) { }
     private record AlternateApproach(ForestryJob expected, RouteWork<SurfaceAnchor> preparation) { }
+    private record ExitCheck(TreeFelling felling, RouteWork<SurfaceAnchor> preparation, ExitPreparation check) { }
     private record NextSource(Optional<ForestryJob.Work> work, Map<TreeId, ForestryOwnerState.Source> examined) {
         NextSource { examined = Map.copyOf(examined); }
     }
@@ -374,6 +375,7 @@ final class FrontierV3OwnedForestryWork {
         final Map<TreeId, Long> exhausted = new HashMap<>();
         final Map<SubjectId, TriedApproaches> triedApproaches = new HashMap<>();
         final Map<SubjectId, AlternateApproach> alternateApproaches = new HashMap<>();
+        final Map<SubjectId, ExitCheck> exitChecks = new HashMap<>();
         final Map<SubjectId, NextTree> nextTrees = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
         final Map<SubjectId, UUID> coldWork = new HashMap<>();
@@ -506,6 +508,12 @@ final class FrontierV3OwnedForestryWork {
                         && job.stock().filter(use -> use.equals(request)).isPresent()).isPresent(),
                 resources, bindings, residents, system, home.ready, home::wake);
         home.cargo.advance(level);
+        home.exitChecks.entrySet().removeIf(entry -> {
+            var job = state.jobs().get(entry.getKey());
+            if (job != null && (job.phase() == ForestryJob.Phase.TO_TREE || job.phase() == ForestryJob.Phase.WORK || job.phase() == ForestryJob.Phase.EFFECT)
+                    && job.work().filter(work -> work.felling().equals(entry.getValue().felling())).isPresent()) return false;
+            entry.getValue().preparation().clear(); return true;
+        });
         if (home.preparation != null && home.planning == null) home.preparation.latestGeometry = environment.geometry();
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(ForestryJob::actor)).toList();
         if (!nativeJobs.isEmpty()) {
@@ -668,6 +676,32 @@ final class FrontierV3OwnedForestryWork {
         var movementFailure = navigator.movementFailure(geometry);
         boolean routeRejected = movementFailure.filter(status -> status == PedestrianRouteResult.Status.NO_PATH
                 || job != null && job.phase() == ForestryJob.Phase.TO_TREE && status == PedestrianRouteResult.Status.SAFETY_LIMIT).isPresent();
+        boolean exitReady = false;
+        if (job != null && (job.phase() == ForestryJob.Phase.TO_TREE || job.phase() == ForestryJob.Phase.WORK || job.phase() == ForestryJob.Phase.EFFECT)
+                && grant != null && job.work().isPresent()) {
+            var felling = job.work().orElseThrow().felling();
+            var check = home.exitChecks.get(actor);
+            if (check != null && check.preparation().result.isPresent() && !check.check().current(geometry)) {
+                check.preparation().clear(); home.exitChecks.remove(actor); check = null;
+            }
+            if (check == null) {
+                var preparation = new ExitPreparation(felling, authority.profile().orElseThrow(), facts);
+                check = new ExitCheck(felling, new RouteWork<>(home.key.owner(), job.id(), "exit", preparation::advance), preparation);
+                home.exitChecks.put(actor, check);
+            }
+            var result = check.preparation().advance(environment, true, () -> home.wake(job.admission().successor()));
+            if (result.isPresent() && !check.check().current(geometry)) {
+                check.preparation().clear(); home.exitChecks.remove(actor); result = Optional.empty();
+                home.wake(job.admission().successor());
+            }
+            exitReady = result.flatMap(value -> value).isPresent();
+            if (job.phase() != ForestryJob.Phase.EFFECT && result.isPresent() && result.orElseThrow().isEmpty()) routeRejected = true;
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(), "forestry-exit", ActivityTrace.Kind.DECISION,
+                    exitReady ? "READY" : result.isPresent() ? "UNAVAILABLE" : "PLANNING", "CUT_SUPPORTS_EXCLUDED",
+                    job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
+                    Map.of("station", felling.batch().workStation().toString(), "exit", "STABLE_LOCAL_FOOTING"));
+        }
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
@@ -766,7 +800,7 @@ final class FrontierV3OwnedForestryWork {
             FrontierV3WorkPresentation.face(nativeBody, new net.minecraft.world.phys.Vec3(crop.x() + .5, crop.y() + .5, crop.z() + .5));
             FrontierV3WorkPresentation.pulse(nativeBody, io.farfrontier.palemirror.internal.network.ResidentWorkGesture.STRIKE);
         }
-        if (job != null && job.phase() == ForestryJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty()) {
+        if (job != null && job.phase() == ForestryJob.Phase.EFFECT && job.work().orElseThrow().completed().isEmpty() && exitReady) {
             var outcome = FrontierV3OwnedForestryEffect.apply(level, bootstrap.ruleset(), state, job, person, item, resources.state().orElseThrow(), navigator);
             if (outcome.completed().isPresent()) {
                 var completed = outcome.completed().orElseThrow();
@@ -787,10 +821,10 @@ final class FrontierV3OwnedForestryWork {
             home.delivery.whenComplete((ignored, failure) -> home.ready.run()); return;
         }
         var effect = Optional.<ForestryJob.Execution>empty();
-        if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete()
+        if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete() && exitReady
                 && hot.isPresent() && arrival.isPresent() && grant != null)
             effect = entity instanceof Villager nativeBody ? FrontierV3OwnedForestryEffect.prepare(level, bootstrap.ruleset(), state, job, grant, hot.orElseThrow(), item, resources.state().orElseThrow(), nativeBody, navigator) : Optional.empty();
-        if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete() && coldActor.isPresent() && grant != null)
+        if (job != null && job.phase() == ForestryJob.Phase.WORK && job.work().orElseThrow().progress().complete() && exitReady && coldActor.isPresent() && grant != null)
             effect = OwnedForestryWork.cold(bootstrap.ruleset(), state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
         var deposit = Optional.<ActorContainerItemOrder>empty();
         if (job != null && grant != null && (hot.isPresent() || coldActor.isPresent())) {
@@ -922,7 +956,7 @@ final class FrontierV3OwnedForestryWork {
         }
         var input = new ForestryWorkReview.Input(actor, Optional.ofNullable(job), authority, body, settlement, item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, action, effect, deposit, transfer, coldTransfer, unavailable, ordinary, level.getGameTime(), returnDestination,
-                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending);
+                routeRejected && !awaitingAlternate, nextTree, alternateApproach, nextTreePending, exitReady);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
             owner.prepareColdWork(job, effect.orElseThrow()); home.coldWork.put(actor, effect.orElseThrow().intent());
@@ -966,6 +1000,58 @@ final class FrontierV3OwnedForestryWork {
             }
             if (!contacts.advance(point -> !rejected.contains(point) && knowledge.clearStation(point), PreparationSliceBudget.bounded(24))) return Optional.empty();
             return workContact(knowledge, profile.settlementId(), origin, contacts.targets());
+        }
+    }
+
+    /** The shared task-exclusion geometry removes future footing without
+     * changing the world or crediting extraction. A route that avoids these
+     * supports is conservative while the logs still block their volumes. */
+    private static final class ExitPreparation {
+        private final TreeFelling felling;
+        private final ResidentProfile profile;
+        private final ActorActuationFacts facts;
+        private final Set<SurfaceAnchor> removed = new HashSet<>();
+        private FrontierWorldState basis;
+        private Set<PedestrianGeometryRevision.Region> footprint;
+        ExitPreparation(TreeFelling felling, ResidentProfile profile, ActorActuationFacts facts) {
+            this.felling = felling; this.profile = profile; this.facts = facts;
+            felling.batch().effects().forEach(effect -> removed.add(new SurfaceAnchor(effect.target())));
+        }
+        boolean current(FrontierWorldState geometry) {
+            return basis != null && (footprint == null ? KnownPedestrianRouteKnowledge.sameGeometryInputs(basis, geometry)
+                    : KnownPedestrianRouteKnowledge.sameGeometryInputs(basis, geometry, footprint));
+        }
+        Optional<Optional<SurfaceAnchor>> advance(FrontierWorldState geometry) {
+            basis = geometry;
+            var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()).withTaskExclusions(removed);
+            if (!stableFooting(knowledge, felling.batch().workStation())) return Optional.of(Optional.empty());
+            var targets = knowledge.interactionAccess(felling.batch().contact(),
+                    io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
+                    .candidates().stream().filter(point -> point.y() < felling.batch().contact().y())
+                    .filter(knowledge::clearStation)
+                    // Natural leaf support may decay when the tree is cut.
+                    // Persistent authored foliage is not an expiring footing.
+                    .filter(point -> stableFooting(knowledge, point))
+                    .toList();
+            if (targets.isEmpty()) return Optional.of(Optional.empty());
+            try {
+                var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(profile.settlementId(),
+                        felling.batch().workStation(), targets, PedestrianRouteExtent.COMPLETE));
+                var unstable = route.route().stream().filter(point -> !stableFooting(knowledge, point)).toList();
+                if (!unstable.isEmpty()) {
+                    if (removed.size() + unstable.size() > TraversalRejoin.MAX_SURFACES) return Optional.of(Optional.empty());
+                    removed.addAll(unstable); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
+                }
+                footprint = KnownPedestrianRouteKnowledge.geometryFootprint(route.route(), 2);
+                return Optional.of(Optional.of(felling.batch().workStation()));
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                return unavailable.awaitable() ? Optional.empty() : Optional.of(Optional.empty());
+            }
+        }
+        private static boolean stableFooting(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor point) {
+            return knowledge.geometry().collisions().flatMap(view -> view.cell(point.support())).flatMap(cell -> cell.observedState())
+                    .map(block -> !block.properties().containsKey("distance")
+                            || !block.properties().getOrDefault("persistent", "true").equals("false")).orElse(true);
         }
     }
 

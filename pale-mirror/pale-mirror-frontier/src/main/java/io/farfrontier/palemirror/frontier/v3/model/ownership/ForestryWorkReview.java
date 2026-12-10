@@ -16,7 +16,17 @@ public final class ForestryWorkReview {
             Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
             Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
             Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick, Optional<ShipmentEndpoint> toolReturn, boolean approachRejected,
-            Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending) {
+            Optional<ForestryJob.Work> nextTree, Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending, boolean exitReady) {
+        public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
+                Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
+                Optional<ForestryJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer,
+                Optional<ResourceStockColdChange.Transfer> coldTransfer, boolean transferUnavailable, boolean ordinaryWork, long tick,
+                Optional<ShipmentEndpoint> toolReturn, boolean approachRejected, Optional<ForestryJob.Work> nextTree,
+                Optional<SurfaceAnchor> alternateApproach, boolean nextTreePending) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, toolAction, effect, deposit, transfer,
+                    coldTransfer, transferUnavailable, ordinaryWork, tick, toolReturn, approachRejected, nextTree, alternateApproach, nextTreePending, false);
+        }
         public Input(SubjectId actor, Optional<ForestryJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival,
                 Optional<OwnedWorkEffect.ColdResult> coldActor, Optional<ForestryJob> offer, Optional<ExactEquipmentChange> toolAction,
@@ -248,6 +258,9 @@ public final class ForestryWorkReview {
             return Optional.empty();
         }
         var progress = work.progress();
+        // Reaching a cutting contact does not prove an exit survives the cut.
+        // Preparation may keep computing; arrival alone must not start felling.
+        if (job.phase() == ForestryJob.Phase.TO_TREE && !input.exitReady()) return Optional.empty();
         if (!attending) return progress.running() ? change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress.pause(tick))), job.stock(), job.delivery(), job.release(), tick)) : Optional.empty();
         if (!tool.reservation().equals(Optional.of(job.toolClaim())) || tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))) return Optional.empty();
         if (progress.running() && tick < progress.activeUntilTick()) return Optional.empty();

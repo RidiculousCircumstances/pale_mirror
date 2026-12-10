@@ -69,6 +69,39 @@ class ForestryDepartureLoanTest {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false));
         }
     }
+    @Test void completedLabourCannotResumeAtTheTreeUntilTheExitIsPrepared() {
+        var f = new Fixture();
+        var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.FORESTRY, Set.of(PERSON))));
+        var stock = f.stock.apply(new ResourceStockChange.Release(f.stock.owner(),
+                new OwnerOperationId(f.forest, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), f.loan));
+        var completed = f.job.work().orElseThrow().labour(new WorkProgress(1000, 1000, 0, 0, 0));
+        var job = f.job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(completed),
+                Optional.empty(), Optional.empty(), Optional.empty(), 0);
+        var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var arrival = new ActorStationArrival(new ActorHotObservation(new ActorActuationId(new ActorBodyId(PERSON, 1),
+                f.acquire.successor()), f.body.sequence()), AT);
+        var t = f.tool;
+        var tool = new ExactEquipmentState(t.owner(), t.item(), 1, t.permittedUses(), Map.of(f.forest, 1L),
+                Optional.of(job.toolClaim()), Optional.of(job.toolClaim()), t.transfer(), t.lastSettled(), t.meleeUse(), t.death(),
+                t.rangedUse(), t.groundPickup(), t.playerToss(), t.groundLoss(), t.containerMove(), t.actorDrop(), t.coldUse(), t.lastWork());
+        for (boolean exitReady : List.of(false, true)) {
+            var input = new ForestryWorkReview.Input(PERSON, Optional.of(job), f.authority, f.body, economy, tool, stock,
+                    Optional.of(arrival), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false,
+                    Optional.empty(), Optional.empty(), false, exitReady);
+            var changed = ForestryWorkReview.review(state, RULES, input);
+            if (!exitReady) assertTrue(changed.isEmpty(), "arrival alone must not consume labour or start a destructive effect");
+            else {
+                var started = changed.orElseThrow().apply(state).jobs().get(PERSON);
+                assertEquals(ForestryJob.Phase.WORK, started.phase());
+                assertTrue(started.work().orElseThrow().progress().complete());
+                assertEquals(job.admission(), started.admission());
+                assertEquals(job.toolClaim(), started.toolClaim());
+            }
+        }
+    }
+
     @Test void pickupContinuesTheAdmittedTreeWithoutWaitingForAnotherForestSearch() {
         assertPickupContinuation(false);
     }
