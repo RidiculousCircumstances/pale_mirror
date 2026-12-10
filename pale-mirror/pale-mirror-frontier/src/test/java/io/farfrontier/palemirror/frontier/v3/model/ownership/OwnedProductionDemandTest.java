@@ -1624,6 +1624,40 @@ class OwnedProductionDemandTest {
         assertNotEquals(order.output(), successor.output());
     }
 
+    @Test void unbackedCurrentOrderCannotEraseTheSelectedRecipesDeliveredInputBuffer() {
+        String wheat = "minecraft:wheat";
+        var oven = station("idle_buffer_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var port = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var account = ContainerResourceAccounts.id(port); var grain = new SubjectId("lot:delivered-grain");
+        var ledger = new FungibleResourceLedger(Map.of(grain, new ResourceLot(grain, HOME, wheat, 6, "delivered input", List.of())),
+                Map.of(), Map.of(account, new CustodyAccount(account, port, Map.of(grain, 6), Map.of())), Map.of());
+        var stock = OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var order = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of(wheat, 3), Optional.empty(), new SubjectId("lot:old-bread"));
+        var staged = oven.prepared(order).apply(oven);
+        var step = new SettlementProductionPlan.Step(order.output(), oven.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                port, Optional.of(oven.station().custody(ActorContainerItemOrder.StationPort.FUEL)), order.materials(), Optional.of(order),
+                Map.of("minecraft:coal", 1600L), Optional.of("minecraft:coal"), 320, 320, Map.of());
+        var owner = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var prior = new SettlementProductionPlan(owner, 1, Set.of(), Set.of(wheat, "minecraft:coal"), List.of(step), Map.of(),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+        stock = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), prior));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var economy = new SettlementEconomyState(owner, 0, new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(worker.id()))),
+                0, 0, Optional.empty(), Optional.empty(), Optional.of(prior), 1);
+        var selected = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(RULES.production().require(BakeryRecipes.BREAD), 2, true)),
+                Map.of("minecraft:coal", 1L), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(BakeryRecipes.BREAD.value(), FoodCatalog.BREAD, 2, Map.of(wheat, 6L), Map.of("minecraft:coal", 1L))),
+                Map.of(FoodCatalog.BREAD, 2L));
+        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, List.of(), List.of(), List.of(worker), household,
+                List.of(staged), List.of(), selected, 1);
+        var admitted = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), plan));
+        assertTrue(plan.step(oven.owner()).isEmpty(), "missing heat cannot manufacture a funded order");
+        assertEquals(0, admitted.allocations().stationReclaimable(admitted, oven.station(), ActorContainerItemOrder.StationPort.INPUT, wheat),
+                "dropping an unbacked candidate must preserve the physically delivered input for the still-selected recipe");
+    }
+
     @Test void aReleasedOvenReturnsUsefulFuelAndAReplacementOrderProtectsIt() {
         var oven = station("reclaim_bakery", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var compartment = oven.station().custody(ActorContainerItemOrder.StationPort.FUEL);

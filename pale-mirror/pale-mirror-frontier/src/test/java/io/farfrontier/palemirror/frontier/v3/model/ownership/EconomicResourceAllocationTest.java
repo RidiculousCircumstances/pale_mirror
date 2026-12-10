@@ -316,7 +316,7 @@ class EconomicResourceAllocationTest {
         var selected = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
                 new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()),
                 List.of(new ProductionChainAllocation.PlannedProcess(old.recipe().value(), PLANK, 3, Map.of(LOG, 3L), Map.of())), Map.of(PLANK, 12L));
-        var bufferSteps = ProductionDeliveryContinuations.retain(rules, finished, List.of(), List.of(), selected);
+        var bufferSteps = ProductionDeliveryContinuations.retainBufferedInputs(finished, List.of(), List.of(), selected);
         var buffered = admit(finished, decision(5, bufferSteps, List.of()));
         assertEquals(3, buffered.allocations().plan().orElseThrow().steps().getFirst().materials().get(LOG));
         assertTrue(buffered.allocations().plan().orElseThrow().step(MILL).isEmpty(), "an input buffer cannot authorize another manufacture");
@@ -332,16 +332,16 @@ class EconomicResourceAllocationTest {
                 new ActorItemSlot.Pocket(0), 1, 1);
         assertTrue(buffered.allocations().permitsStationPickup(buffered, reclaim.apply(2)), "the actual excess remains available to another consumer");
         assertFalse(buffered.allocations().permitsStationPickup(buffered, reclaim.apply(3)), "a stale reclaim cannot take the useful buffer");
-        var kept = ProductionDeliveryContinuations.retain(rules, buffered, List.of(), List.of(), selected);
+        var kept = ProductionDeliveryContinuations.retainBufferedInputs(buffered, List.of(), List.of(), selected);
         assertEquals(bufferSteps, kept, "closing the courier cannot remove the physical buffer on the next review");
         var other = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:other-mill"));
         var otherInput = new ResourceCustody.Container(new SubjectId("container:other-mill"), INPUT.section());
         var otherOrder = new StationSupplyOrder(other, 1, old.recipe(), 3, Map.of(LOG, 3), Optional.empty(), new SubjectId("lot:other-planks"));
         var current = new SettlementProductionPlan.Step(otherOrder.output(), other, old.recipe(), SettlementProductionPlan.Phase.SUPPLY,
                 otherInput, Optional.empty(), otherOrder.materials(), Optional.of(otherOrder), Map.of(), Optional.empty(), 0, 0, Map.of());
-        assertEquals(List.of(current), ProductionDeliveryContinuations.retain(rules, buffered, List.of(current), List.of(), selected),
+        assertEquals(List.of(current), ProductionDeliveryContinuations.retainBufferedInputs(buffered, List.of(current), List.of(), selected),
                 "an admitted batch consumes the shared recipe budget before another mill's idle buffer");
-        var retired = admit(buffered, decision(6, ProductionDeliveryContinuations.retain(rules, buffered, List.of(), List.of(), noDemand), List.of()));
+        var retired = admit(buffered, decision(6, ProductionDeliveryContinuations.retainBufferedInputs(buffered, List.of(), List.of(), noDemand), List.of()));
         assertEquals(5, retired.allocations().stationReclaimable(retired, station, ActorContainerItemOrder.StationPort.INPUT, LOG),
                 "withdrawing the selected recipe releases all input stock");
         assertEquals(8, retired.resources().totalQuantity(HOME, LOG));

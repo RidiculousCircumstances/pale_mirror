@@ -15,14 +15,7 @@ final class ProductionDeliveryContinuations {
         current.forEach(step -> result.put(step.id(), step));
         var previous = new HashMap<SubjectId, SettlementProductionPlan.Step>();
         stock.allocations().plan().ifPresent(plan -> plan.steps().forEach(step -> previous.put(step.id(), step)));
-        var deliveries = new TreeMap<SubjectId, Map<EconomicResourceUse, Integer>>();
-        for (var job : couriers) {
-            var use = job.economicUse().orElse(null);
-            if (use == null || !job.pendingDestination(use.producer(), use.destination(), use.item())) continue;
-            var trip = ((LogisticsJob.Materials) job.cargo()).trip();
-            deliveries.computeIfAbsent(use.step(), ignored -> new LinkedHashMap<>())
-                    .merge(use, CargoTrip.material(trip.place()).quantity(), Math::addExact);
-        }
+        var deliveries = deliveries(couriers);
         for (var delivery : deliveries.entrySet()) {
             var active = result.get(delivery.getKey());
             if (active != null && active.phase() != SettlementProductionPlan.Phase.DISPATCH) continue;
@@ -48,8 +41,29 @@ final class ProductionDeliveryContinuations {
                     SettlementProductionPlan.Phase.RESTOCK, prior.input(), prior.fuelPort(), materials, Optional.empty(),
                     fuels, fuels.keySet().stream().findFirst(), 0, 0, Map.of()));
         }
-        retainBufferedInputs(stock, result, previous, deliveries, demand);
         return List.copyOf(result.values());
+    }
+
+    static List<SettlementProductionPlan.Step> retainBufferedInputs(ResourceStockState stock,
+            List<SettlementProductionPlan.Step> current, Collection<LogisticsJob> couriers, OwnedProductionDemand.Result demand) {
+        var result = new LinkedHashMap<SubjectId, SettlementProductionPlan.Step>();
+        current.forEach(step -> result.put(step.id(), step));
+        var previous = new HashMap<SubjectId, SettlementProductionPlan.Step>();
+        stock.allocations().plan().ifPresent(plan -> plan.steps().forEach(step -> previous.put(step.id(), step)));
+        retainBufferedInputs(stock, result, previous, deliveries(couriers), demand);
+        return List.copyOf(result.values());
+    }
+
+    private static Map<SubjectId, Map<EconomicResourceUse, Integer>> deliveries(Collection<LogisticsJob> couriers) {
+        var deliveries = new TreeMap<SubjectId, Map<EconomicResourceUse, Integer>>();
+        for (var job : couriers) {
+            var use = job.economicUse().orElse(null);
+            if (use == null || !job.pendingDestination(use.producer(), use.destination(), use.item())) continue;
+            var trip = ((LogisticsJob.Materials) job.cargo()).trip();
+            deliveries.computeIfAbsent(use.step(), ignored -> new LinkedHashMap<>())
+                    .merge(use, CargoTrip.material(trip.place()).quantity(), Math::addExact);
+        }
+        return deliveries;
     }
 
     /** Finishing a delivery does not make its useful physical input obsolete.
@@ -72,7 +86,7 @@ final class ProductionDeliveryContinuations {
         var visited = new HashSet<CanonicalOwnerId>();
         for (var prior : previous.values().stream().sorted(Comparator.comparing(SettlementProductionPlan.Step::id)).toList()) {
             var budget = remaining.get(prior.recipe().value());
-            if (budget == null || occupied.contains(prior.producer()) || !visited.add(prior.producer())) continue;
+            if (budget == null || occupied.contains(prior.producer()) || visited.contains(prior.producer())) continue;
             var held = result.values().stream().filter(step -> step.producer().equals(prior.producer())
                     && step.phase() == SettlementProductionPlan.Phase.RESTOCK).findFirst().orElse(null);
             if (held != null && !held.recipe().equals(prior.recipe())) continue;
@@ -91,6 +105,7 @@ final class ProductionDeliveryContinuations {
                 }
             }
             if (materials.isEmpty()) continue;
+            visited.add(prior.producer());
             var base = held == null ? prior : held;
             var id = held == null ? new SubjectId("input-buffer:" + base.producer().subject().value().replace(':', '/')
                     + "/recipe/" + base.recipe().value().replace(':', '/')) : base.id();

@@ -231,8 +231,9 @@ public final class SettlementProductionPlanning {
             }
             finalSteps.add(step);
         }
+        var withBuffers = ProductionDeliveryContinuations.retainBufferedInputs(stock, finalSteps, couriers, demand);
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
-                warehouses, managed, finalSteps, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions(),
+                warehouses, managed, withBuffers, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions(),
                 demand.definition().map(value -> value.commitments().minimumUrgent()).orElse(List.of()));
     }
 
