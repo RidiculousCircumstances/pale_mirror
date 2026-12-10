@@ -15,11 +15,19 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Source-boundary counterexamples; arranged depletion here is not evidence of
  * worker scheduling, native mining, loot or economic tool acquisition. */
 class ExtractionOwnerSourceTest {
+    private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final WorldId WORLD = new WorldId("test:owned-mine");
     private static final SubjectId HOME = new SubjectId("settlement:mine"), SITE = new SubjectId("mine:first"), AREA = new SubjectId("area:mine");
     private static final BlockExtraction.Block AIR = block("air"), CAVE_AIR = block("cave_air"), STONE = block("stone"), DIRT = block("dirt");
     private static final SurfaceAnchor ENTRANCE = new SurfaceAnchor(new BlockPosition(-1, 64, 0));
     private static final BlockPosition FIRST = new BlockPosition(0, 65, 0), ORE = new BlockPosition(0, 64, 0);
+    private static List<ExactItemStack> miningTools() {
+        return List.of("minecraft:stone_pickaxe", "minecraft:stone_shovel").stream().map(kind -> {
+            var tool = RULES.tools().require(kind);
+            return new ExactItemStack(new SubjectId("tool:" + kind.substring(kind.indexOf(':') + 1)), HOME, kind, 1,
+                    new InventoryCustody.ContainerSlot(new SubjectId("container:tools"), 0), new ItemCondition(tool.durability(), 0));
+        }).toList();
+    }
     private static BlockExtraction.Block block(String kind) { return new BlockExtraction.Block("minecraft:" + kind, Map.of()); }
     private static ExtractionSite site() {
         var shovel = new ToolRequirement(ToolAbilities.DIG, 0, 1); var pick = new ToolRequirement(ToolAbilities.MINE, 1, 1);
@@ -96,14 +104,14 @@ class ExtractionOwnerSourceTest {
     }
     @Test void workerSelectionFollowsTheNeededProductWithoutSkippingItsClearingPrerequisites() {
         var state = admitted();
-        var faces = OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L));
+        var faces = OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:raw_iron", 1L), cell -> 0, miningTools());
         assertEquals(List.of(1L), faces.stream().map(value -> value.cell().id()).toList());
         assertEquals("minecraft:dirt", faces.getFirst().cell().definition().coldOutput().getFirst().itemKind(), "ore demand must permit its prerequisite clearing");
-        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:coal", 1L)).isEmpty(), "an unrelated shortage cannot order clearing at this iron source");
-        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 0L)).isEmpty(), "covered demand cannot admit another job");
+        assertTrue(OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:coal", 1L), cell -> 0, miningTools()).isEmpty(), "an unrelated shortage cannot order clearing at this iron source");
+        assertTrue(OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:raw_iron", 0L), cell -> 0, miningTools()).isEmpty(), "covered demand cannot admit another job");
         var source = state.sources().get(SITE);
         state = apply(state, new ExtractionOwnerState.SourceCaptured(source, observed(source.deposit()), Set.of(ORE)));
-        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).isEmpty(), "a lost ore cannot justify mining its leftover cover");
+        assertTrue(OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:raw_iron", 1L), cell -> 0, miningTools()).isEmpty(), "a lost ore cannot justify mining its leftover cover");
         assertTrue(state.jobs().isEmpty(), "selection cannot create assignments or extracted resources");
     }
     @Test void grassGrowthCannotPermanentlySealAnUnextractedOrePrerequisiteOrReviveADepletedCell() {
@@ -111,14 +119,14 @@ class ExtractionOwnerSourceTest {
         var grass = new BlockExtraction.Block("minecraft:grass_block", Map.of("snowy", "false"));
         var state = admitted(); var source = state.sources().get(SITE); var image = observed(source.deposit()); image.put(FIRST, grass);
         state = apply(state, new ExtractionOwnerState.SourceCaptured(source, image, Set.of())); source = state.sources().get(SITE);
-        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).isEmpty());
+        assertTrue(OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:raw_iron", 1L), cell -> 0, miningTools()).isEmpty());
         var change = ExtractionOwnerState.reclassifySoil(source, rules).orElseThrow();
         var originalOre = source.deposit().cells().get(2L);
         state = apply(state, change); var updated = state.sources().get(SITE);
         assertEquals(originalOre, updated.deposit().cells().get(2L));
         assertEquals(source.operation(), updated.operation()); assertEquals(source.grants(), updated.grants());
         assertEquals(source.deposit().site().origin(), updated.deposit().site().origin());
-        assertEquals(List.of(1L), OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).stream().map(value -> value.cell().id()).toList());
+        assertEquals(List.of(1L), OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:raw_iron", 1L), cell -> 0, miningTools()).stream().map(value -> value.cell().id()).toList());
         assertEquals(grass, updated.deposit().site().layout().require(1).definition().before());
         assertFalse(updated.surface().orElseThrow().permitsCold(updated.deposit()), "reclassification is not a fresh complete native predecessor");
         var current = state;

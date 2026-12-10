@@ -62,6 +62,37 @@ class MiningToolRenewalTest {
     private static List<EquipmentDemand> demands(int sources) {
         return OwnedMiningEquipmentDemand.read(RULES, mines(sources), LIVING, Map.of("minecraft:raw_iron", 2L));
     }
+    @Test void forecastAndWorkerChooseTheCheaperCoalProjectEvenWhenItsIdSortsLast() {
+        var initial = mines(2, true); var sources = new HashMap<>(initial.sources());
+        var cheapId = new SubjectId("mine:renewal-1"); var original = sources.get(cheapId);
+        var opened = original.deposit().extracted(1, 1, "test:already-cleared-stone").extracted(2, 1, "test:already-cleared-soil");
+        sources.put(cheapId, new ExtractionOwnerState.Source(opened, original.operation(), original.areas(), original.grants(), original.surface()));
+        var state = new ExtractionOwnerState(initial.owner(), 1, sources, Optional.empty(), 0, 0, Map.of());
+        var forecast = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), cell -> 0, requirement -> 0, healthyTools(), 0)
+                .processes().stream().filter(process -> process.product().equals("minecraft:coal")).findFirst().orElseThrow();
+        long coalWork = RULES.workCatalog().require("minecraft:coal_ore", WorkOperation.EXTRACT).workUnits();
+        assertEquals(coalWork, forecast.firstOutputDelayTicks());
+        var candidates = OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:coal", 1L), cell -> 0, healthyTools());
+        assertEquals(cheapId, candidates.getFirst().source().deposit().site().id(),
+                "the execution must use the ready project that justified the forecast, not start clearing the first source ID");
+        assertEquals(3L, candidates.getFirst().cell().id());
+        assertEquals(coalWork, candidates.getFirst().projectWorkTicks());
+        assertEquals(3L, candidates.getFirst().targetCell());
+        var cursor = new OwnedMiningWork.CandidateSelection(RULES, state, Map.of("minecraft:coal", 1L), cell -> 0, healthyTools());
+        Optional<List<OwnedMiningWork.Candidate>> resumed = Optional.empty();
+        try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+            assertTrue(cursor.advance().isEmpty(), "ordering may yield before reaching the later, cheaper source");
+            for (int turn = 0; turn < 16 && resumed.isEmpty(); turn++) resumed = cursor.advance();
+        }
+        assertEquals(candidates, resumed.orElseThrow(), "a yield cannot lose the later cheap project or finalize a partial ordering");
+        sources.put(cheapId, new ExtractionOwnerState.Source(opened.extracted(3, 1, "test:coal-taken"),
+                original.operation(), original.areas(), original.grants(), original.surface()));
+        var depleted = new ExtractionOwnerState(initial.owner(), 2, sources, Optional.empty(), 0, 0, Map.of());
+        var next = OwnedMiningWork.candidates(RULES, depleted, Map.of("minecraft:coal", 1L), cell -> 0, healthyTools()).getFirst();
+        assertEquals(new SubjectId("mine:renewal-0"), next.source().deposit().site().id());
+        assertEquals(1L, next.cell().id(), "when the cheap ore is depleted the other project's clearing must precede its coal");
+        assertTrue(next.projectWorkTicks() > coalWork);
+    }
     @Test void oreReleaseWaitsForWorkingTimeWithoutChargingRestAsLabourOrWear() {
         var state = mines(1, true); var labour = Map.of("worker", 100_000L); var tools = healthyTools();
         var calendar = SettlementDailySchedule.from(RULES.residentLife());
@@ -79,6 +110,22 @@ class MiningToolRenewalTest {
                 assertEquals(source.maximumBatches(), current.maximumBatches());
             }
         }
+    }
+    @Test void workerCannotSpendTheLastPickWearOnAnUnfinishableCheaperOpening() {
+        var initial = mines(2, true); var sources = new HashMap<>(initial.sources());
+        var readyId = new SubjectId("mine:renewal-1"); var original = sources.get(readyId);
+        var opened = original.deposit().extracted(1, 1, "test:stone-open").extracted(2, 1, "test:soil-open");
+        sources.put(readyId, new ExtractionOwnerState.Source(opened, original.operation(), original.areas(), original.grants(), original.surface()));
+        var state = new ExtractionOwnerState(initial.owner(), 1, sources, Optional.empty(), 0, 0, Map.of());
+        var tools = List.of(exactTool("last-pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100));
+        java.util.function.ToLongFunction<ExtractionLayout.Cell> travel = cell -> cell.workstation().x() > 0 ? 10_000 : 0;
+        var forecast = OwnedMiningWork.capacity(RULES, state, Map.of("worker", 100_000L), travel, requirement -> 0, tools, 0)
+                .processes().stream().filter(process -> process.product().equals("minecraft:coal")).findFirst().orElseThrow();
+        assertEquals(1, forecast.maximumBatches());
+        var first = OwnedMiningWork.candidates(RULES, state, Map.of("minecraft:coal", 1L), travel, tools).getFirst();
+        assertEquals(readyId, first.source().deposit().site().id(), "a serviceable clearing cut is not a finishable coal project");
+        assertEquals(3L, first.cell().id());
+        assertEquals(forecast.firstOutputDelayTicks(), first.projectWorkTicks());
     }
     @Test void aToolThatCanCutStoneCannotAlsoPromiseTheCoalBehindItWithoutRemainingWear() {
         var tools = List.of(exactTool("pick", "stone_pickaxe", 1), exactTool("shovel", "stone_shovel", 100));
@@ -219,7 +266,7 @@ class MiningToolRenewalTest {
                 RULES.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits()).sum();
         assertEquals(0, capacity.recipesAvailableBy(opening - 1));
         assertEquals(1, capacity.recipesAvailableBy(opening));
-        assertEquals(List.of(1L), OwnedMiningWork.candidates(state, coal).stream().map(value -> value.cell().id()).toList());
+        assertEquals(List.of(1L), OwnedMiningWork.candidates(RULES, state, coal, cell -> 0, healthyTools()).stream().map(value -> value.cell().id()).toList());
         long expectedWear = List.of(1L, 2L, 3L).stream().map(deposit.site().layout()::require)
                 .mapToLong(cell -> cell.definition().toolRequirement().wear()).sum();
         assertEquals(expectedWear, OwnedMiningEquipmentDemand.read(RULES, state, LIVING, coal).stream().mapToLong(EquipmentDemand::plannedWear).sum());
@@ -236,7 +283,7 @@ class MiningToolRenewalTest {
                 assertFalse(unavailable.remainingWork(3).isEmpty());
                 assertTrue(unavailable.remainingCuts(3).isEmpty(), "future work grants no current extraction admission");
             }
-            assertTrue(OwnedMiningWork.candidates(unavailableState, coal).isEmpty());
+            assertTrue(OwnedMiningWork.candidates(RULES, unavailableState, coal, cell -> 0, healthyTools()).isEmpty());
         }
     }
     @Test void aMissingPrerequisiteToolKeepsCoalOutOfExecutableProductionAdvice() {

@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
@@ -15,7 +16,7 @@ import java.util.*;
  * Planning credits nothing; the owning continuation retains actual completion. */
 public final class OwnedMiningWork {
     private OwnedMiningWork() { }
-    public record Candidate(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell) { }
+    public record Candidate(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell, long projectWorkTicks, long targetCell) { }
     public static boolean needed(ExtractionDeposit deposit, Map<String, Long> missing) {
         return !neededCuts(deposit, missing).isEmpty();
     }
@@ -28,15 +29,125 @@ public final class OwnedMiningWork {
         }
         return required;
     }
-    /** Finish the ready cuts that advance an actual pending mineral need. */
-    public static List<Candidate> candidates(ExtractionOwnerState state, Map<String, Long> missing) {
-        var occupied = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
-        return state.sources().values().stream().filter(source -> !occupied.contains(source.deposit().site().id()))
-                .sorted(Comparator.comparing(source -> source.deposit().site().id())).flatMap(source -> {
-                    var needed = neededCuts(source.deposit(), missing);
-                    if (needed.isEmpty()) return java.util.stream.Stream.empty();
-                    return source.deposit().available(Set.of()).stream().filter(cell -> needed.contains(cell.id())).map(cell -> new Candidate(source, cell));
-                }).toList();
+    /** Synchronous domain entry; native preparation uses the retained cursor. */
+    public static List<Candidate> candidates(FrontierRuleset rules, ExtractionOwnerState state,
+            Map<String, Long> missing, ToLongFunction<ExtractionLayout.Cell> travel, List<ExactItemStack> tools) {
+        return new CandidateSelection(rules, state, missing, travel, tools).advance(PreparationSliceBudget.inline()).orElseThrow();
+    }
+    /** Rank the complete path to wanted output, then expose its ready cuts.
+     * Each target is a checkpoint on the existing owner-preparation CPU grant. */
+    public static final class CandidateSelection {
+        private record Cut(SubjectId site, long cell) { }
+        private final Iterator<ExtractionOwnerState.Source> sources;
+        private final Map<String, Long> missing;
+        private final ToLongFunction<ExtractionLayout.Cell> labour;
+        private final ToolBudget tools;
+        private final Map<SubjectId, ExtractionOwnerState.Source> bySite = new HashMap<>();
+        private final Map<SubjectId, Set<Long>> ready = new HashMap<>();
+        private final List<Prospect> prospects = new ArrayList<>();
+        private ExtractionOwnerState.Source current;
+        private Iterator<ExtractionLayout.Cell> targets = Collections.emptyIterator();
+        private List<Candidate> result;
+        public CandidateSelection(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> missing,
+                ToLongFunction<ExtractionLayout.Cell> travel, List<ExactItemStack> availableTools) {
+            this.missing = Map.copyOf(missing); labour = cutLabour(rules, travel);
+            tools = new ToolBudget(rules, state.owner().subject(), availableTools,
+                    state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList());
+            var occupied = state.jobs().values().stream().flatMap(job -> job.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
+            sources = state.sources().values().stream().filter(source -> !occupied.contains(source.deposit().site().id()))
+                    .sorted(Comparator.comparing(source -> source.deposit().site().id())).iterator();
+        }
+        public Optional<List<Candidate>> advance() { return advance(PreparationSliceBudget.bounded(Integer.MAX_VALUE)); }
+        public Optional<List<Candidate>> advance(PreparationSliceBudget budget) {
+            if (result != null) return Optional.of(result);
+            while (budget.tryAcquire()) {
+                if (targets.hasNext()) {
+                    var target = targets.next(); var deposit = current.deposit();
+                    var cuts = deposit.remainingCuts(target.id()).stream().map(deposit.site().layout()::require).toList();
+                    if (!cuts.isEmpty() && tools.assign(cuts, tools.usable).isPresent()) prospects.add(new Prospect(new Workfront(deposit.site().id(), target.workstation()), target.id(),
+                            cuts, cuts.stream().mapToLong(labour).reduce(0L, Math::addExact)));
+                } else if (sources.hasNext()) {
+                    current = sources.next(); var deposit = current.deposit(); var layout = deposit.site().layout();
+                    bySite.put(deposit.site().id(), current);
+                    ready.put(deposit.site().id(), deposit.available(Set.of()).stream().map(ExtractionLayout.Cell::id).collect(java.util.stream.Collectors.toSet()));
+                    targets = layout.materialCells().entrySet().stream()
+                            .filter(entry -> entry.getKey().coldOutput().stream().anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0))
+                            .flatMap(entry -> entry.getValue().stream()).sorted().map(layout::require).iterator();
+                } else {
+                    var ordered = new LinkedHashMap<Cut, Candidate>();
+                    for (var prospect : prospects.stream().sorted(projectOrder(prospects)).toList())
+                        for (var cut : prospect.cuts().stream().sorted(Comparator.comparingLong(ExtractionLayout.Cell::id)).toList())
+                            if (ready.get(prospect.site()).contains(cut.id())) ordered.putIfAbsent(new Cut(prospect.site(), cut.id()),
+                                    new Candidate(bySite.get(prospect.site()), cut, prospect.labour(), prospect.cell()));
+                    result = List.copyOf(ordered.values()); return Optional.of(result);
+                }
+            }
+            return Optional.empty();
+        }
+    }
+    /** Shared forecast/admission distance model, over immutable owner facts. */
+    public static ToLongFunction<ExtractionLayout.Cell> travelEstimate(FrontierRuleset rules, SubjectId home, BlockPosition origin,
+            ResourceStockState stock, List<ContainerRecord> stores) {
+        var receivers = new HashMap<String, List<BlockPosition>>();
+        return cell -> {
+            var face = cell.workstation().support(); long inward = origin.manhattanDistance(face);
+            long outward = cell.definition().coldOutput().stream().flatMap(output -> receivers.computeIfAbsent(output.itemKind(), item ->
+                    stores.stream().filter(store -> ResourceStorageSelection.permits(store, home, item,
+                            Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                        .filter(store -> Optional.ofNullable(stock.sources().containers().get(store.id())).filter(ResourceStockSource::available).isPresent())
+                        .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList()).stream())
+                    .mapToLong(face::manhattanDistance).min().orElse(inward);
+            return Math.multiplyExact(Math.addExact(inward, outward), rules.resourceHarvestColdTravelTicksPerEdge());
+        };
+    }
+    private static ToLongFunction<ExtractionLayout.Cell> cutLabour(FrontierRuleset rules, ToLongFunction<ExtractionLayout.Cell> travel) {
+        var durations = new HashMap<BlockExtraction.Definition, Long>();
+        return cell -> Math.addExact(travel.applyAsLong(cell), durations.computeIfAbsent(cell.definition(), definition ->
+                rules.workCatalog().require(definition.before().kind(), WorkOperation.EXTRACT).workUnits()));
+    }
+    private static Comparator<Prospect> projectOrder(Collection<Prospect> prospects) {
+        var first = new HashMap<Workfront, Long>();
+        prospects.forEach(prospect -> first.merge(prospect.front(), prospect.labour(), Math::min));
+        return Comparator.comparingLong((Prospect prospect) -> first.get(prospect.front())).thenComparingLong(Prospect::labour)
+                .thenComparing(Prospect::site).thenComparingInt(p -> p.front().station().x())
+                .thenComparingInt(p -> p.front().station().z()).thenComparingInt(p -> p.front().station().y()).thenComparingLong(Prospect::cell);
+    }
+    /** One indivisible cut uses one exact item. Forecast prefixes and new
+     * worker admission share this check; spare wear fragments cannot combine. */
+    private static final class ToolBudget {
+        final Map<String, Long> usable = new TreeMap<>();
+        final Map<ToolRequirement, List<String>> availability = new HashMap<>();
+        final Map<String, Long> versatility = new HashMap<>();
+        ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits) {
+            var exact = new TreeMap<String, ExactItemStack>();
+            for (var tool : tools) {
+                if (!tool.economicOwnerId().equals(home)) continue;
+                var definition = rules.tools().definitions().get(tool.itemKind());
+                if (definition == null) continue;
+                long left = Math.max(0, tool.condition().remaining() - definition.maintenanceReserve());
+                if (left == 0) continue;
+                if (exact.putIfAbsent(tool.id().value(), tool) != null) throw new IllegalArgumentException("duplicate mining tool");
+                usable.put(tool.id().value(), left);
+            }
+            deposits.stream().flatMap(deposit -> deposit.site().layout().materialCells().keySet().stream())
+                    .map(BlockExtraction.Definition::toolRequirement).distinct().forEach(requirement -> availability.put(requirement,
+                        exact.entrySet().stream().filter(entry -> rules.tools().serviceable(entry.getValue(), requirement)
+                                && usable.get(entry.getKey()) >= requirement.wear()).map(Map.Entry::getKey).toList()));
+            availability.values().forEach(pool -> pool.forEach(id -> versatility.merge(id, 1L, Math::addExact)));
+        }
+        Optional<Map<String, Long>> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining) {
+            var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>();
+            for (var cut : cuts) {
+                var requirement = cut.definition().toolRequirement();
+                var chosen = availability.getOrDefault(requirement, List.of()).stream().filter(id -> trial.get(id) >= requirement.wear())
+                        .min(Comparator.<String>comparingLong(versatility::get)
+                                .thenComparing(Comparator.<String>comparingLong(trial::get).reversed()).thenComparing(Comparator.naturalOrder()));
+                if (chosen.isEmpty()) return Optional.empty();
+                trial.merge(chosen.orElseThrow(), -(long) requirement.wear(), Math::addExact);
+                assigned.merge(chosen.orElseThrow(), (long) requirement.wear(), Math::addExact);
+            }
+            return Optional.of(Map.copyOf(assigned));
+        }
     }
     /** A clearing exposes its immediate successors without creating a stack to haul. */
     public static Optional<ExtractionLayout.Cell> followingCut(FrontierRuleset rules, MiningJob.Work finished,
@@ -120,23 +231,10 @@ public final class OwnedMiningWork {
         var calendar = SettlementDailySchedule.from(rules.residentLife());
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
         var planning = rules.goodsTrade().supplyPlanning();
-        var durations = new HashMap<BlockExtraction.Definition, Long>();
-        var exact = new TreeMap<String, ExactItemStack>();
-        var usable = new TreeMap<String, Long>();
-        for (var tool : tools) {
-            if (!tool.economicOwnerId().equals(home)) continue;
-            var definition = rules.tools().definitions().get(tool.itemKind());
-            if (definition == null) continue;
-            long left = Math.max(0, tool.condition().remaining() - definition.maintenanceReserve());
-            if (left == 0) continue;
-            if (exact.putIfAbsent(tool.id().value(), tool) != null) throw new IllegalArgumentException("duplicate mining tool");
-            usable.put(tool.id().value(), left);
-        }
-        var toolAvailability = new HashMap<ToolRequirement, List<String>>();
+        var toolBudget = new ToolBudget(rules, home, tools, deposits);
+        var usable = toolBudget.usable;
         var work = new HashMap<BlockExtraction.Definition, List<Prospect>>();
-        ToLongFunction<ExtractionLayout.Cell> cutLabour = cell -> Math.addExact(travel.applyAsLong(cell),
-                durations.computeIfAbsent(cell.definition(), definition -> rules.workCatalog()
-                        .require(definition.before().kind(), WorkOperation.EXTRACT).workUnits()));
+        var cutLabour = cutLabour(rules, travel);
         for (var deposit : deposits.stream().sorted(Comparator.comparing(value -> value.site().id())).toList()) {
             var layout = deposit.site().layout();
             for (var material : layout.materialCells().entrySet()) {
@@ -145,28 +243,18 @@ public final class OwnedMiningWork {
                 for (long cell : material.getValue().stream().sorted().toList()) {
                     if (!outputAllowed.test(layout.require(cell))) continue;
                     var cuts = deposit.remainingWork(cell).stream().map(layout::require).toList();
-                    if (cuts.isEmpty() || cuts.stream().anyMatch(cut -> toolAvailability.computeIfAbsent(cut.definition().toolRequirement(), requirement ->
-                            exact.entrySet().stream().filter(entry -> rules.tools().serviceable(entry.getValue(), requirement)
-                                    && usable.get(entry.getKey()) >= requirement.wear()).map(Map.Entry::getKey).toList()).isEmpty())) continue;
+                    if (cuts.isEmpty() || toolBudget.assign(cuts, usable).isEmpty()) continue;
                     work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(
                             new Workfront(deposit.site().id(), layout.require(cell).workstation()), cell,
                             cuts, cuts.stream().mapToLong(cutLabour).sum()));
                 }
             }
         }
-        var versatility = new HashMap<String, Long>();
-        toolAvailability.values().forEach(pool -> pool.forEach(id -> versatility.merge(id, 1L, Math::addExact)));
         var result = new ArrayList<SupplyPlanner.Process>();
         var expenses = new HashMap<String, Long>();
         for (var entry : work.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
             var material = entry.getKey(); var output = material.coldOutput().getFirst();
-            var firstCosts = new HashMap<Workfront, Long>();
-            entry.getValue().forEach(prospect -> firstCosts.merge(prospect.front(), prospect.labour(), Math::min));
-            var ordered = new ArrayList<>(entry.getValue().stream().sorted(Comparator
-                    .comparingLong((Prospect prospect) -> firstCosts.get(prospect.front()))
-                    .thenComparing(Prospect::site).thenComparingInt(p -> p.front().station().x())
-                    .thenComparingInt(p -> p.front().station().z()).thenComparingInt(p -> p.front().station().y())
-                    .thenComparingLong(Prospect::cell)).toList());
+            var ordered = new ArrayList<>(entry.getValue().stream().sorted(projectOrder(entry.getValue())).toList());
             var paidCuts = new HashMap<SubjectId, Set<Long>>();
             long labourCost = 0, wear = 0, lastVisit = 1;
             Map<String, Long> remaining = new HashMap<>(usable);
@@ -190,24 +278,12 @@ public final class OwnedMiningWork {
                 var prospect = ordered.get(candidate);
                 var previousCuts = paidCuts.getOrDefault(prospect.site(), Set.of());
                 var newCuts = prospect.cuts().stream().filter(cut -> !previousCuts.contains(cut.id())).toList();
-                var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>();
-                boolean feasible = true;
-                // A whole cut fits one exact tool. Fractional fragments of two
-                // worn picks cannot pay for one wear-2 operation. Prefer less
-                // versatile tools, then the largest remaining usable prefix.
-                for (var cut : newCuts) {
-                    var requirement = cut.definition().toolRequirement();
-                    var chosen = toolAvailability.get(requirement).stream().filter(id -> trial.get(id) >= requirement.wear())
-                            .min(Comparator.<String>comparingLong(versatility::get)
-                                    .thenComparing(Comparator.<String>comparingLong(trial::get).reversed()).thenComparing(Comparator.naturalOrder()));
-                    if (chosen.isEmpty()) { feasible = false; break; }
-                    String id = chosen.orElseThrow();
-                    trial.merge(id, -(long) requirement.wear(), Math::addExact);
-                    assigned.merge(id, (long) requirement.wear(), Math::addExact);
-                }
+                var funded = toolBudget.assign(newCuts, remaining);
                 // A rejected prospect leaves both its opening and its tools
                 // untouched for a later feasible prospect.
-                if (!feasible) continue;
+                if (funded.isEmpty()) continue;
+                var assigned = funded.orElseThrow(); var trial = new HashMap<>(remaining);
+                assigned.forEach((id, units) -> trial.merge(id, -units, Math::addExact));
                 boolean joins = prospect.front().equals(batchFront) && batchItems + output.quantity() <= 64
                         && newCuts.stream().allMatch(cut -> sameProductAt(cut, prospect.front(), output.itemKind()));
                 // The order cap must not invent a partial visit's release.

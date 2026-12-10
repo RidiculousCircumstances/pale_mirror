@@ -22,7 +22,8 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, SettlementActivityState household, long tick) { }
+    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools,
+            ResourceStockState stock, List<ContainerRecord> stores, SettlementActivityState household, long tick) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
         final Input input;
@@ -30,6 +31,7 @@ final class FrontierV3OwnedMiningWork {
         FrontierWorldState geometry;
         List<Person> people;
         List<OwnedMiningWork.Candidate> faces;
+        OwnedMiningWork.CandidateSelection selection;
         Map<String, Long> missing = Map.of();
         KnownPedestrianRouteKnowledge knowledge;
         int person, tool, face;
@@ -38,6 +40,7 @@ final class FrontierV3OwnedMiningWork {
         String traceSource = "";
         int traceBlocked = -1, traceSaved = -1;
         boolean traceCold;
+        long traceProjectWork, traceTargetCell;
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Result> advance() {
             var result = advanceStep();
@@ -46,6 +49,7 @@ final class FrontierV3OwnedMiningWork {
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size()); facts.put("faces", faces == null ? -1 : faces.size());
                 facts.put("personCursor", person); facts.put("toolCursor", tool); facts.put("faceCursor", face); facts.put("routeReason", routeReason);
                 facts.put("missing", missing); facts.put("source", traceSource); facts.put("sourceCold", traceCold); facts.put("sourceBlocked", traceBlocked); facts.put("sourceSaved", traceSaved);
+                facts.put("projectWorkTicks", traceProjectWork); facts.put("targetCell", traceTargetCell);
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null), "mining-work-selection", ActivityTrace.Kind.DECISION,
                         result.isEmpty() ? "PREPARING" : result.orElseThrow().job().isPresent() ? "OFFERED" : "NO_CANDIDATE", traceGate,
                         "worker-selection", input.tick(), input.mines().revision(), "", facts);
@@ -61,9 +65,20 @@ final class FrontierV3OwnedMiningWork {
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.mines().jobs().containsKey(value.authority().owner().subject())
                         && OrdinaryWorkReadiness.admission(rules, input.household(), value.authority().profile().orElseThrow(), input.tick()).permitted()).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                if (people.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())
+                    return Optional.of(new Result(Optional.empty()));
                 if (!people.isEmpty()) missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
-                faces = OwnedMiningWork.candidates(input.mines(), missing);
+                var origin = FrontierWorldStateSupport.settlement(geometry.bootstrap(), home).anchor();
+                selection = new OwnedMiningWork.CandidateSelection(rules, input.mines(), missing,
+                        OwnedMiningWork.travelEstimate(rules, home, origin, input.stock(), input.stores()),
+                        input.tools().stream().filter(tool -> (tool.hot() || tool.cold()) && !tool.state().nativePending() && tool.state().reservation().isEmpty())
+                                .flatMap(tool -> tool.state().currentItem().stream()).toList());
                 return Optional.empty();
+            }
+            if (faces == null) {
+                var ordered = selection.advance();
+                if (ordered.isEmpty()) { traceGate = "PROJECT_ORDERING"; return Optional.empty(); }
+                faces = ordered.orElseThrow(); selection = null;
             }
             if (person >= people.size() || faces.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
             if (face >= faces.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); person++; tool = 0; face = 0; knowledge = null; return Optional.empty(); }
@@ -71,6 +86,7 @@ final class FrontierV3OwnedMiningWork {
             var worker = people.get(person); var selected = faces.get(face); var source = input.tools().get(tool); var item = source.state();
             if (ActivityTrace.enabled(traceScope)) {
                 traceSource = selected.source().deposit().site().id().value(); var surface = selected.source().surface().orElse(null);
+                traceProjectWork = selected.projectWorkTicks(); traceTargetCell = selected.targetCell();
                 traceCold = surface != null && surface.cold(); traceBlocked = surface == null ? -1 : surface.blocked().size(); traceSaved = surface == null ? -1 : surface.saved().size();
             }
             // Planning selects a known destination, not the effect executor.
@@ -254,7 +270,8 @@ final class FrontierV3OwnedMiningWork {
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), householdState, level.getGameTime()));
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools),
+                        resources.state().orElseThrow(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), householdState, level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

@@ -1376,19 +1376,7 @@ final class FrontierV3OwnedManufacturing {
                             || item.custody() instanceof InventoryCustody.ContainerSlot slot && Optional.ofNullable(stock.sources().containers().get(slot.containerId()))
                                     .filter(ResourceStockSource::available).isPresent()).toList();
             var origin = FrontierWorldStateSupport.settlement(bootstrap, home).anchor();
-            var resources = input.sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream())
-                    .flatMap(cell -> cell.definition().coldOutput().stream()).map(BlockExtraction.Output::itemKind).distinct().toList();
-            var receivers = new HashMap<String, List<BlockPosition>>();
-            for (String item : resources) receivers.put(item, storageContacts(item));
-            for (var opportunity : mineralOpportunities) receivers.putIfAbsent(opportunity.product(), storageContacts(opportunity.product()));
-            java.util.function.ToLongFunction<ExtractionLayout.Cell> travel = cell -> {
-                var face = cell.workstation().support();
-                long inward = origin.manhattanDistance(face);
-                long outward = cell.definition().coldOutput().stream()
-                        .flatMap(output -> receivers.getOrDefault(output.itemKind(), List.of()).stream())
-                        .mapToLong(face::manhattanDistance).min().orElse(inward);
-                return Math.multiplyExact(Math.addExact(inward, outward), rules().resourceHarvestColdTravelTicksPerEdge());
-            };
+            var travel = OwnedMiningWork.travelEstimate(rules(), home, origin, stock, stores);
             java.util.function.ToLongFunction<ToolRequirement> wear = requirement ->
                     rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
