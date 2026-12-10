@@ -255,7 +255,7 @@ public final class LogisticsReview {
         var purpose = job.economicUse();
         if (purpose.isPresent() && allocations.plan().isEmpty()
                 || purpose.filter(use -> !allocations.retainsDelivery(use)).isPresent()
-                || !allocations.permitsStationPickup(stock.owner(), take)) return false;
+                || !allocations.permitsStationPickup(stock, take)) return false;
         var portion = CargoTrip.material(take);
         return portion.claimId().isPresent()
                 || portion.quantity() <= allocations.pickupLimit(portion.sourceCustody(), portion.itemKind(), purpose);

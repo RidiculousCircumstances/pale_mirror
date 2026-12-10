@@ -48,6 +48,55 @@ final class ProductionDeliveryContinuations {
                     SettlementProductionPlan.Phase.RESTOCK, prior.input(), prior.fuelPort(), materials, Optional.empty(),
                     fuels, fuels.keySet().stream().findFirst(), 0, 0, Map.of()));
         }
+        retainBufferedInputs(stock, result, previous, deliveries, demand);
         return List.copyOf(result.values());
+    }
+
+    /** Finishing a delivery does not make its useful physical input obsolete.
+     * Keep only the selected chain's finite residue; this creates no new order,
+     * arrival promise or permission to withdraw another warehouse load. */
+    private static void retainBufferedInputs(ResourceStockState stock, Map<SubjectId, SettlementProductionPlan.Step> result,
+            Map<SubjectId, SettlementProductionPlan.Step> previous,
+            Map<SubjectId, Map<EconomicResourceUse, Integer>> deliveries, OwnedProductionDemand.Result demand) {
+        var remaining = new TreeMap<String, Map<String, Long>>();
+        demand.chain().forEach(process -> remaining.put(process.process(), new TreeMap<>(process.inputs())));
+        // Executable steps and accepted manifests have priority over an idle buffer.
+        for (var step : result.values()) {
+            var budget = remaining.get(step.recipe().value());
+            if (budget != null) step.materials().forEach((kind, quantity) ->
+                    budget.computeIfPresent(kind, (key, count) -> Math.max(0, count - quantity)));
+        }
+        var occupied = new HashSet<CanonicalOwnerId>();
+        result.values().stream().filter(step -> step.phase() != SettlementProductionPlan.Phase.DISPATCH
+                && step.phase() != SettlementProductionPlan.Phase.RESTOCK).forEach(step -> occupied.add(step.producer()));
+        var visited = new HashSet<CanonicalOwnerId>();
+        for (var prior : previous.values().stream().sorted(Comparator.comparing(SettlementProductionPlan.Step::id)).toList()) {
+            var budget = remaining.get(prior.recipe().value());
+            if (budget == null || occupied.contains(prior.producer()) || !visited.add(prior.producer())) continue;
+            var held = result.values().stream().filter(step -> step.producer().equals(prior.producer())
+                    && step.phase() == SettlementProductionPlan.Phase.RESTOCK).findFirst().orElse(null);
+            if (held != null && !held.recipe().equals(prior.recipe())) continue;
+            var materials = new TreeMap<String, Integer>(held == null ? Map.of() : held.materials());
+            for (var entry : budget.entrySet()) {
+                String kind = entry.getKey();
+                long atPort = SettlementProductionPlanning.present(stock, prior.input(), kind);
+                if (held == null && atPort == 0) continue;
+                long arriving = deliveries.values().stream().flatMap(load -> load.entrySet().stream())
+                        .filter(load -> load.getKey().producer().equals(prior.producer()) && load.getKey().destination().equals(prior.input())
+                                && load.getKey().item().equals(kind)).mapToLong(Map.Entry::getValue).sum();
+                long extra = Math.min(entry.getValue(), Math.max(0, atPort + arriving - materials.getOrDefault(kind, 0)));
+                if (extra > 0) {
+                    materials.merge(kind, Math.toIntExact(extra), Math::addExact);
+                    entry.setValue(entry.getValue() - extra);
+                }
+            }
+            if (materials.isEmpty()) continue;
+            var base = held == null ? prior : held;
+            var id = held == null ? new SubjectId("input-buffer:" + base.producer().subject().value().replace(':', '/')
+                    + "/recipe/" + base.recipe().value().replace(':', '/')) : base.id();
+            result.put(id, new SettlementProductionPlan.Step(id, base.producer(), base.recipe(),
+                    SettlementProductionPlan.Phase.RESTOCK, base.input(), base.fuelPort(), materials, Optional.empty(),
+                    held == null ? Map.of() : held.fuels(), held == null ? Optional.empty() : held.preferredFuel(), 0, 0, Map.of()));
+        }
     }
 }

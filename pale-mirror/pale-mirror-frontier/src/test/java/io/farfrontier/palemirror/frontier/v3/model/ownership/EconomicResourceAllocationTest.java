@@ -312,6 +312,39 @@ class EconomicResourceAllocationTest {
                 new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
         assertTrue(ProductionDeliveryContinuations.retain(rules, travelling, List.of(), List.of(loaded), noDemand).isEmpty(),
                 "an explicit end of demand may retire delivery; batch identity changes alone may not");
+
+        var selected = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()),
+                List.of(new ProductionChainAllocation.PlannedProcess(old.recipe().value(), PLANK, 3, Map.of(LOG, 3L), Map.of())), Map.of(PLANK, 12L));
+        var bufferSteps = ProductionDeliveryContinuations.retain(rules, finished, List.of(), List.of(), selected);
+        var buffered = admit(finished, decision(5, bufferSteps, List.of()));
+        assertEquals(3, buffered.allocations().plan().orElseThrow().steps().getFirst().materials().get(LOG));
+        assertTrue(buffered.allocations().plan().orElseThrow().step(MILL).isEmpty(), "an input buffer cannot authorize another manufacture");
+        assertFalse(buffered.allocations().retainsDelivery(use), "a completed manifest must not become a new delivery identity");
+        assertEquals(finished.allocations().available(LOG, Optional.empty()), buffered.allocations().available(LOG, Optional.empty()),
+                "retaining delivered stock cannot reserve another warehouse load");
+        assertEquals(2, buffered.allocations().stationReclaimable(buffered, station, ActorContainerItemOrder.StationPort.INPUT, LOG));
+        java.util.function.IntFunction<ActorContainerItemOrder> reclaim = quantity -> new ActorContainerItemOrder(
+                new SubjectId("work:reclaim-surplus"), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(INPUT), INPUT, CARRIED, new ResourceCustody.Actor(ACTOR),
+                        Optional.empty(), LOG, Map.of(LOGS, quantity)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.INPUT), FLOOR,
+                new ActorItemSlot.Pocket(0), 1, 1);
+        assertTrue(buffered.allocations().permitsStationPickup(buffered, reclaim.apply(2)), "the actual excess remains available to another consumer");
+        assertFalse(buffered.allocations().permitsStationPickup(buffered, reclaim.apply(3)), "a stale reclaim cannot take the useful buffer");
+        var kept = ProductionDeliveryContinuations.retain(rules, buffered, List.of(), List.of(), selected);
+        assertEquals(bufferSteps, kept, "closing the courier cannot remove the physical buffer on the next review");
+        var other = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:other-mill"));
+        var otherInput = new ResourceCustody.Container(new SubjectId("container:other-mill"), INPUT.section());
+        var otherOrder = new StationSupplyOrder(other, 1, old.recipe(), 3, Map.of(LOG, 3), Optional.empty(), new SubjectId("lot:other-planks"));
+        var current = new SettlementProductionPlan.Step(otherOrder.output(), other, old.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                otherInput, Optional.empty(), otherOrder.materials(), Optional.of(otherOrder), Map.of(), Optional.empty(), 0, 0, Map.of());
+        assertEquals(List.of(current), ProductionDeliveryContinuations.retain(rules, buffered, List.of(current), List.of(), selected),
+                "an admitted batch consumes the shared recipe budget before another mill's idle buffer");
+        var retired = admit(buffered, decision(6, ProductionDeliveryContinuations.retain(rules, buffered, List.of(), List.of(), noDemand), List.of()));
+        assertEquals(5, retired.allocations().stationReclaimable(retired, station, ActorContainerItemOrder.StationPort.INPUT, LOG),
+                "withdrawing the selected recipe releases all input stock");
+        assertEquals(8, retired.resources().totalQuantity(HOME, LOG));
     }
 
     @Test void dryOvenTakesOneBoardAndTheSamePlanCanSupplyTwoWholeStickBatches() {

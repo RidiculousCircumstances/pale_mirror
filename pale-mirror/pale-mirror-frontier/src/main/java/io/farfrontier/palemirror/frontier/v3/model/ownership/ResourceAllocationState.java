@@ -80,11 +80,31 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
                 && value.steps().stream().noneMatch(step -> step.producer().equals(producer)
                     && step.phase() == SettlementProductionPlan.Phase.RESTOCK)).isPresent();
     }
-    public boolean permitsStationPickup(CanonicalOwnerId stock, ActorContainerItemOrder order) {
+    /** The same finite residual is used by logistics and by the stock owner at TAKE.
+     * A retained input buffer protects its quantity, not every item in the station. */
+    public long stationReclaimable(ResourceStockState stock, ProductionStationSpec station, ActorContainerItemOrder.StationPort port, String item) {
+        var producer = new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.id());
+        if (plan.isEmpty() || plan.orElseThrow().step(producer).isPresent()) return 0;
+        var custody = station.custody(port);
+        var account = stock.resources().accounts().get(ContainerResourceAccounts.id(custody));
+        long present = account == null ? 0 : stock.resources().unclaimedQuantity(account.id(), stock.owner().subject(), item);
+        long protectedQuantity = 0;
+        for (var step : plan.orElseThrow().steps()) {
+            if (!step.producer().equals(producer) || step.phase() != SettlementProductionPlan.Phase.RESTOCK) continue;
+            if (port == ActorContainerItemOrder.StationPort.INPUT) protectedQuantity += step.materials().getOrDefault(item, 0);
+            // Existing fuel manifests retain their declared kind. fuels stores
+            // burn ticks, not a number of items; no new fuel buffer is invented.
+            else if (step.fuelPort().filter(custody::equals).isPresent() && step.fuels().containsKey(item)) return 0;
+        }
+        return Math.max(0, present - protectedQuantity);
+    }
+    public boolean permitsStationPickup(ResourceStockState stock, ActorContainerItemOrder order) {
         if (order.direction() != ActorContainerItemOrder.Direction.TAKE
                 || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation station)
                 || station.port() == ActorContainerItemOrder.StationPort.OUTPUT) return true;
-        return releasesStationInputs(new CanonicalOwnerId(stock.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.spec().id()));
+        return order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion
+                ? quantity(portion) <= stationReclaimable(stock, station.spec(), station.port(), portion.itemKind())
+                : releasesStationInputs(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, station.spec().id()));
     }
     public ResourceAllocationState admit(ResourceStockState stock, SettlementProductionPlan decision) {
         return admit(stock, decision, stock.resources());
@@ -169,7 +189,7 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
 
     public ResourceAllocationState spend(ResourceStockState stock, ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
         if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)) return this;
-        if (!permitsStationPickup(stock.owner(), order))
+        if (!permitsStationPickup(stock, order))
             throw new IllegalArgumentException("station inputs still back a production step");
         if (plan.isPresent() && order.direction() == ActorContainerItemOrder.Direction.PLACE && portion.destinationCustody() instanceof ResourceCustody.Container destination
                 && !warehouse(destination) && manages(portion.itemKind())) {

@@ -98,6 +98,20 @@ final class FrontierV3EconomyGraph {
         var facts = row("recipe", recipe.id().value(), "capability", recipe.capability().name(), "processingMode", recipe.processingMode().name(),
                 "jobs", jobs, "machines", machines, "outputPerBatch", recipe.product().quantity(), "ingredientRule", "ALL_GROUPS; ACCEPTED_ITEM_MIX_WITHIN_GROUP",
                 "nativeCraftingRecipes", recipe.nativeCraftingRecipe().map(value -> value.candidates().stream().map(ProductionRecipe.Id::value).toList()).orElse(List.of()));
+        if (recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED) snapshot.rules().workCatalog().definitions().stream()
+                .filter(definition -> definition.resourceKind().equals(recipe.product().itemKind()) && definition.operation() == WorkOperation.PRODUCE)
+                .findFirst().ifPresent(definition -> {
+                    var capable = snapshot.living().stream().filter(person -> person.capability(definition.capability()) > 0).toList();
+                    int fastest = capable.stream().mapToInt(person -> StationSupplyPlanning.attendanceSpeed(snapshot.rules(), recipe.id(), person)).max().orElse(0);
+                    var permitted = capable.stream().filter(person -> snapshot.staffing()
+                            .filter(economy -> economy.permissions().permits(ResidentWorkKind.PRODUCTION, person.id())).isPresent()).toList();
+                    int permittedSpeed = permitted.stream().mapToInt(person -> StationSupplyPlanning.attendanceSpeed(snapshot.rules(), recipe.id(), person)).max().orElse(0);
+                    facts.put("workCapacity", row("workUnitsPerBatch", definition.workUnits(), "workWindowTicks", snapshot.rules().residentLife().workTicks(),
+                            "capableResidents", capable.size(), "fastestResidentSpeedPermille", fastest, "permittedWorkers", permitted.size(),
+                            "fastestPermittedSpeedPermille", permittedSpeed, "singleWorkerFullWindowBatchUpperBound",
+                            Math.multiplyExact((long) snapshot.rules().residentLife().workTicks(), fastest) / Math.multiplyExact(definition.workUnits(), 1000L),
+                            "scope", "LABOUR_UPPER_BOUND_EXCLUDES_SUPPLY_TRAVEL_MEALS_AND_COMPETING_WORK"));
+                });
         node(id, "RECIPE", recipe.id().value(), connected ? "CONNECTED" : !complete && planner ? "UNKNOWN" : "NOT_CONNECTED", observed, reasons, facts);
         String capability = "capability:" + recipe.capability().name();
         node(capability, "CAPABILITY", recipe.capability().name(), "NOT_APPLICABLE", "DESCRIBED", List.of(), Map.of());

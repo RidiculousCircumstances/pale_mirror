@@ -97,7 +97,7 @@ public final class StationDeliveryNeeds {
 
     private static void reclaimReleasedInputs(ProductionStationOwnerState state, ResourceStockState stock, SurfaceAnchor exterior,
             List<CargoDeliveryNeed> result) {
-        if (!stock.allocations().releasesStationInputs(state.owner()) || state.supply().isPresent()
+        if (stock.allocations().plan().isEmpty() || state.supply().isPresent()
                 || state.machine().operation().isPresent() || state.pending().isPresent()) return;
         var plan = stock.allocations().plan().orElseThrow();
         var wanted = new HashSet<>(plan.shortfalls().keySet());
@@ -113,7 +113,7 @@ public final class StationDeliveryNeeds {
             if (account == null) continue;
             for (var item : account.lotQuantities().keySet().stream().map(stock.resources().lots()::get)
                     .map(ResourceLot::itemKind).filter(wanted::contains).distinct().sorted().toList()) {
-                int quantity = stock.resources().unclaimedQuantity(account.id(), state.home(), item);
+                int quantity = Math.toIntExact(stock.allocations().stationReclaimable(stock, state.station(), section, item));
                 if (quantity > 0) result.add(new CargoDeliveryNeed(state.owner(),
                         id(state, 0, "reclaim-" + (section == ActorContainerItemOrder.StationPort.INPUT ? "input-" : "fuel-") + item),
                         new CargoDeliveryNeed.Collect(pickup), new CargoDeliveryNeed.Material(item, Math.min(64, quantity)), true));
