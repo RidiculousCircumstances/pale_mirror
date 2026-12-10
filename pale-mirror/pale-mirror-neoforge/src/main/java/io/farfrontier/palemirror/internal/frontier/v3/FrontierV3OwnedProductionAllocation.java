@@ -714,6 +714,13 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("acceptedTradeWithdrawals", home.acceptedTradeWithdrawals); facts.put("lastTradeWithdrawal", home.lastTradeWithdrawal);
         if (home.choice != null) facts.put("executionAllowance", Map.of("expiresAt", home.choice.programme().expiresAt(),
                 "remainingBatches", home.choice.programme().remaining(), "chargedOrders", home.choice.programme().charges().size()));
+        // Keep immutable references, not a second decision or a recomputation.
+        // The detailed diagnostic distinguishes the accepted branch/charges
+        // from the currently re-netted physical execution advice.
+        economy.productionExecution = home.choice == null ? Map.of() : Map.of(
+                "generation", home.choice.programme().generation(), "expiresAt", home.choice.programme().expiresAt(),
+                "processes", home.choice.advice().demand().chain(), "limits", home.choice.programme().limits(),
+                "charges", home.choice.programme().charges(), "remaining", home.choice.programme().remaining());
         facts.put("startReasons", Map.copyOf(home.startReasons));
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));

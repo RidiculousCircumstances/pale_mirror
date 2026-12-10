@@ -74,7 +74,7 @@ public final class PedestrianAlternativeRoutes<T> {
         // Repeated observations must not prevent a large contact set from ever
         // reaching its first query. Old contacts are proposals: select rechecks
         // them against the current predicate before issuing a current request.
-        routes.refreshDescriptions();
+        routes.reconsiderDescriptions();
         refreshPending = true;
         exhausted = false;
     }
@@ -108,7 +108,7 @@ public final class PedestrianAlternativeRoutes<T> {
                 selectionTurn = false;
                 var selected = complete ? select(request, start, eligible, budget, proposal)
                         : PedestrianRoutePlanning.prefetchWhileRunnable(() -> select(request, start, eligible, budget, proposal));
-                if (complete && selected.flatMap(result -> result).isEmpty() && refreshPending) {
+                if (complete && selected.isPresent() && selected.orElseThrow().isEmpty() && refreshPending) {
                     // Previously rejected contacts may have opened. Finish the
                     // current scan first, then reconsider them in one new pass.
                     restartMetadata();

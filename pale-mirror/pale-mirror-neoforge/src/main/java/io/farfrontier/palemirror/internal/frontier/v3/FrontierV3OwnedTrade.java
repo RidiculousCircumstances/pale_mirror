@@ -538,6 +538,7 @@ final class FrontierV3OwnedTrade {
         var production = economic.state().flatMap(SettlementEconomyState::production);
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         var current = production.flatMap(economic::productionAssessment);
+        result.add("acceptedExecution", FrontierV3ServerDiagnostic.jsonTree(economic.productionExecution));
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
         // Keep the latest same-capture pair accessible independently of the
         // large discovery/offer lists in the ordinary trade diagnostic.

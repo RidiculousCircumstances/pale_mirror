@@ -100,8 +100,8 @@ class PedestrianAlternativeRoutesTest {
         };
     }
 
-    private static Optional<Optional<PedestrianRouteCandidates.Selected<String>>> advance(
-            PedestrianAlternativeRoutes<String> routes, int budget) {
+    private static <T> Optional<Optional<PedestrianRouteCandidates.Selected<T>>> advance(
+            PedestrianAlternativeRoutes<T> routes, int budget) {
         return routes.advance((start, targets) -> PedestrianRouteRequest.toAny(GROUND, start, targets),
                 START, ignored -> true, PreparationSliceBudget.bounded(budget));
     }
@@ -247,6 +247,29 @@ class PedestrianAlternativeRoutesTest {
             }
         }
         fail("geometry publications kept restarting a finite contact scan");
+    }
+
+    @Test void publicationsCannotRestartACompletedCatalogWhileRouteSelectionStillYields() {
+        var closed = List.of(GROUND.supportAt(2, 0), GROUND.supportAt(3, 0));
+        var targets = List.of(closed.get(0), closed.get(1), READY);
+        var routes = PedestrianAlternativeRoutes.sharedSearch(targets, List::of, 8, SurfaceAnchor::x);
+        var planner = new PedestrianRoutePlanner() {
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor target) {
+                return target.equals(READY) ? result(READY)
+                        : new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 1, 1, "closed");
+            }
+        };
+        for (int turn = 0; turn < 64; turn++) {
+            routes.refreshDescriptions();
+            var step = PedestrianRoutePlanning.prepareCursor(planner, PedestrianCalculationMemory.empty(), () -> advance(routes, 1));
+            var selected = step.observation().result().flatMap(value -> value);
+            if (selected.isPresent()) {
+                assertEquals(READY, selected.orElseThrow().value());
+                KnownPedestrianNavigation.requireRoute(GROUND, selected.orElseThrow().route().route());
+                return;
+            }
+        }
+        fail("publications discarded the unfinished selection before it reached the usable receiver");
     }
 
     @Test void refreshRechecksOldContactsAndEventuallyFindsOneThatOpened() {

@@ -384,7 +384,7 @@ final class FrontierV3OwnedCargo {
                 if (progress != null) {
                     trace.put("inspected", progress.inspected()); trace.put("routeStatus", progress.lastStatus()); trace.put("routeReason", progress.lastReason());
                     if (ActivityTrace.enabled(FrontierV3ActivityTrace.scope(level, owner.subject()))
-                            && progress.lastReason().equals("ENDPOINT_KNOWN_BLOCKED_SUPPORT"))
+                            && (progress.lastStatus().equals("NO_PATH") || progress.lastReason().equals("ENDPOINT_KNOWN_BLOCKED_SUPPORT")))
                         trace.put("departure", departureFacts(choice.plan));
                 }
                 choice.lastSearch = Map.copyOf(trace);
