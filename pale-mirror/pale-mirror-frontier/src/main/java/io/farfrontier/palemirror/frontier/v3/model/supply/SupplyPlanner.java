@@ -114,8 +114,9 @@ public final class SupplyPlanner {
             inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
             labourCapacity = Map.copyOf(labourCapacity);
             releases = List.copyOf(releases); Objects.requireNonNull(finite); labourLimits = List.copyOf(labourLimits);
+            // An admitted finite prefix may already have paid its cutting work.
             if (labourLimits.size() > 4096 || !labourLimits.isEmpty()
-                    && (labourLimits.getLast().recipes() != maximumBatches || labourLimits.getFirst().units() < 1))
+                    && (labourLimits.getLast().recipes() != maximumBatches || labourLimits.getFirst().units() < 0))
                 throw new IllegalArgumentException("inconsistent cumulative production labour");
             for (int i = 1; i < labourLimits.size(); i++)
                 if (labourLimits.get(i).recipes() <= labourLimits.get(i - 1).recipes()

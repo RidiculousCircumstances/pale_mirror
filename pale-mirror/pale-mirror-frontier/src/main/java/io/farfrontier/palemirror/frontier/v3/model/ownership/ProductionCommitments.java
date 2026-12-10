@@ -10,7 +10,15 @@ import java.util.*;
 public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks,
                                     Set<SubjectId> earmarkedAccounts, Map<String, Long> deadlines,
                                     Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
-                                    List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent) {
+                                    List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent, Map<SubjectId, RetainedWork> retainedWork) {
+    public record RetainedWork(String worker, long workTicks, List<Absence> dates) {
+        public RetainedWork { dates = List.copyOf(dates); if (worker.isBlank() || workTicks < 0) throw new IllegalArgumentException("invalid retained work"); }
+    }
+    public ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks, Set<SubjectId> earmarkedAccounts,
+            Map<String, Long> deadlines, Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
+            List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent) {
+        this(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences, minimumUrgent, Map.of());
+    }
     public record Loading(String item, long quantity, long afterTicks) {
         public Loading { if (item.isBlank() || quantity < 1 || afterTicks < 0) throw new IllegalArgumentException("invalid dated loading"); }
     }
@@ -26,7 +34,7 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     public static final ProductionCommitments NONE = new ProductionCommitments(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of());
     public ProductionCommitments {
-        minimumUrgent = List.copyOf(minimumUrgent);
+        retainedWork = Map.copyOf(retainedWork); minimumUrgent = List.copyOf(minimumUrgent);
         var calendars = new TreeMap<String, List<Absence>>(); absences.forEach((person, dates) -> calendars.put(person, List.copyOf(dates))); absences = Map.copyOf(calendars);
         loading = List.copyOf(loading);
         var total = new TreeMap<String, Long>(); loading.forEach(lot -> total.merge(lot.item(), lot.quantity(), Math::addExact));
@@ -40,7 +48,37 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     /** Distinct non-overlapping journeys share one finite production budget.
      * Callers validate crew calendars before combining their WORK overlaps. */
+    /** Identified physical work is included once even when a trial is rebuilt
+     * from an earlier compiled definition. The current capture replaces its dates. */
+    public ProductionCommitments withRetainedWork(Map<SubjectId, RetainedWork> current) {
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets,
+                loading, absences, minimumUrgent, current);
+    }
+    @Override public Map<String, Long> workerTicks() {
+        var result = new TreeMap<>(workerTicks);
+        retainedWork.values().forEach(value -> result.merge(value.worker(), value.workTicks(), Math::addExact));
+        return Map.copyOf(result);
+    }
+    @Override public Map<String, List<Absence>> absences() {
+        var result = new TreeMap<>(absences);
+        retainedWork.values().forEach(value -> {
+            var dates = new ArrayList<>(result.getOrDefault(value.worker(), List.of())); dates.addAll(value.dates()); result.put(value.worker(), List.copyOf(dates));
+        });
+        return Map.copyOf(result);
+    }
+    public boolean compatibleWith(ProductionCommitments other) {
+        var dates = new TreeMap<>(absences);
+        var retained = new HashMap<>(other.retainedWork); retained.putAll(retainedWork);
+        var additions = new TreeMap<String, List<Absence>>(other.absences);
+        retained.values().forEach(value -> { var all = new ArrayList<>(additions.getOrDefault(value.worker(), List.of())); all.addAll(value.dates()); additions.put(value.worker(), all); });
+        for (var entry : additions.entrySet()) for (var next : entry.getValue()) {
+            if (dates.getOrDefault(entry.getKey(), List.of()).stream().anyMatch(prior -> prior.from() < next.until() && next.from() < prior.until())) return false;
+            var all = new ArrayList<>(dates.getOrDefault(entry.getKey(), List.of())); all.add(next); dates.put(entry.getKey(), all);
+        }
+        return true;
+    }
     public ProductionCommitments plus(ProductionCommitments other) {
+        if (!compatibleWith(other)) throw new IllegalArgumentException("two operations need the same absent worker");
         var lots = new ArrayList<>(loading); lots.addAll(other.loading);
         var accounts = new HashSet<>(earmarkedAccounts); accounts.addAll(other.earmarkedAccounts);
         var due = new TreeMap<>(deadlines); other.deadlines.forEach((item, date) -> due.merge(item, date, Math::min));
@@ -54,16 +92,19 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
             }
             calendars.put(worker, List.copyOf(combined));
         });
+        var retained = new HashMap<>(retainedWork); other.retainedWork.forEach((id, value) -> {
+            var prior = retained.putIfAbsent(id, value); if (prior != null && !prior.equals(value)) throw new IllegalArgumentException("retained work has two capture dates");
+        });
         return new ProductionCommitments(sum(inputs, other.inputs), sum(workerTicks, other.workerTicks), accounts, due,
                 sum(coveredDemand, other.coveredDemand), sum(urgentCoverage, other.urgentCoverage), sum(addedTargets, other.addedTargets), lots, calendars,
-                java.util.stream.Stream.concat(minimumUrgent.stream(), other.minimumUrgent.stream()).distinct().toList());
+                java.util.stream.Stream.concat(minimumUrgent.stream(), other.minimumUrgent.stream()).distinct().toList(), retained);
     }
     public ProductionCommitments away(Map<String, List<Absence>> dates) {
-        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent);
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent, retainedWork);
     }
     public ProductionCommitments protectUrgent(List<EconomicCoverageFloor> minimum) {
         return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences,
-                java.util.stream.Stream.concat(minimumUrgent.stream(), minimum.stream()).distinct().toList());
+                java.util.stream.Stream.concat(minimumUrgent.stream(), minimum.stream()).distinct().toList(), retainedWork);
     }
     public ProductionCommitments cargo(String item, long quantity, long afterTicks) {
         var extra = new ProductionCommitments(Map.of(item, quantity), Map.of(), Set.of(), Map.of(item, afterTicks), Map.of(), Map.of(), Map.of());
@@ -94,7 +135,7 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     public Map<String, Long> remainingLabour(Map<String, Long> capacities) {
         var remaining = new TreeMap<>(capacities);
-        workerTicks.forEach((worker, ticks) -> remaining.computeIfPresent(worker, (id, available) -> Math.max(0, available - ticks)));
+        workerTicks().forEach((worker, ticks) -> remaining.computeIfPresent(worker, (id, available) -> Math.max(0, available - ticks)));
         return Map.copyOf(remaining);
     }
 }

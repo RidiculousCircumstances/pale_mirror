@@ -407,7 +407,7 @@ final class FrontierV3ResidentStaffing {
             var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
             production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), machines, stores,
                     FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id(), resource.state().orElseThrow(), stores,
-                        household.state().orElseThrow(), machines, living, level.getGameTime()), arrivedSupplies, approaching));
+                        household.state().orElseThrow(), machines, living, level.getGameTime(), residents), arrivedSupplies, approaching));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), armament, production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),

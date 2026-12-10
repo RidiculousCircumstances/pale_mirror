@@ -206,7 +206,7 @@ final class FrontierV3OwnedMining {
         var fuel = economy == null ? OwnedProductionDemand.FuelProspect.NONE : economy.foodOutlook(tick).map(OwnedProductionDemand.FoodOutlook::fuelProspect)
                 .orElse(OwnedProductionDemand.FuelProspect.NONE);
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
-                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick), fuel,
+                FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick, residents), fuel,
                 home.opportunities.next(bootstrap.ruleset(), state, land.state().orElseThrow().rights(), bindings.managedFields(), land.state().orElseThrow().surveys(), tick))));
     }
     private boolean accepted(MiningSourceOpportunity opportunity, ExtractionOwnerState state, SiteUseState rights, long tick) {

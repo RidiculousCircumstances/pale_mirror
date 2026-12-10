@@ -33,7 +33,8 @@ class ForestryDepartureLoanTest {
         final ResourceStockState stock;
         final ForestryJob job;
         final ForestryOwnerState state;
-        Fixture() {
+        Fixture() { this(1); }
+        Fixture(int logs) {
             var authority = ResidentAuthorityState.vacant(acquire.target(), Map.of(forest, Set.of(ActorActivityKind.FORESTRY))).opened(acquire);
             for (var party : ResidentAuthorityChange.Party.values()) authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(acquire, party,
                     party == ResidentAuthorityChange.Party.PHYSICAL ? physical : forest));
@@ -53,7 +54,9 @@ class ForestryDepartureLoanTest {
             loan = new ResourceStockChange.Borrow(resources.owner(), new OwnerOperationId(forest, OwnerOperationId.Kind.RESOURCE_BORROW, 1), forest, this.authority.current().orElseThrow());
             stock = resources.apply(loan);
             var log = new BlockExtraction.Block("minecraft:oak_log", Map.of("axis", "y")); var origin = new BlockPosition(1, 65, 0);
-            var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 3)), 1, "minecraft:oak", "minecraft:oak", origin, TreeBlocks.capture(origin, Map.of(origin, log))));
+            var blocks = new HashMap<BlockPosition, BlockExtraction.Block>();
+            for (int y = 0; y < logs; y++) blocks.put(origin.offset(0, y, 0), log);
+            var tree = ForestTree.initial(new TreeDescriptor(new TreeId(new UUID(0, 3)), 1, "minecraft:oak", "minecraft:oak", origin, TreeBlocks.capture(origin, blocks)));
             var work = new ForestryJob.Work(TreeFelling.prepareKnown(tree, acquire.successor(), AT, "forestry:departure", RULES.forestry()), 0, WorkProgress.pending(1, 0), Optional.empty(), Optional.empty());
             job = new ForestryJob(acquire, ForestryJob.Phase.WORK, claim, source, new InventoryCustody.ContainerSlot(source.containerId(), 0), Optional.empty(), Optional.of(work),
                     Optional.of(loan), Optional.empty(), AT, Optional.empty(), 1, 0);
@@ -361,4 +364,95 @@ class ForestryDepartureLoanTest {
         var before = ResourceStockState.fresh(f.stock.owner(), FungibleResourceLedger.empty(), Map.of(f.forest, Set.of(ActorActivityKind.FORESTRY)), ResourceStockSources.fresh(List.of()));
         assertTrue(f.review(before, Optional.empty()).isEmpty());
     }
+    private static ResidentProfile forecaster() {
+        var boot = FrontierBootstrapper.create(WORLD, 140);
+        var value = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        return new ResidentProfile(PERSON, value.householdId(), HOME, value.role(), value.name(), value.birthTick(),
+                value.skills(), value.capabilities(), value.characteristics(), value.combatStyle(), value.combatProfile());
+    }
+    private static ResourceStockState cargo(Fixture f, int quantity) {
+        var lot = new SubjectId("lot:retained-timber");
+        var ledger = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, HOME, "minecraft:oak_log", quantity, "actual cut", List.of())), Map.of(),
+                Map.of(f.job.cargoAccount(), new CustodyAccount(f.job.cargoAccount(), new ResourceCustody.Actor(PERSON), Map.of(lot, quantity), Map.of())), Map.of());
+        return ResourceStockState.fresh(f.stock.owner(), ledger, f.stock.controllers(), f.stock.sources());
+    }
+    @Test void carriedWoodRemainsDatedSupplyAndPaidTreeWorkIsNotReboughtDuringReplanning() {
+        var f = new Fixture(3); var old = f.state.sources().values().iterator().next(); var tree = old.tree();
+        var work = f.job.work().orElseThrow();
+        for (int i = 0; i < 2; i++) {
+            var effect = work.felling().batch().effects().get(i);
+            tree = tree.extract(tree.declaration().logs().indexOf(tree.declaration().origin(), effect.target()), effect.operationId());
+        }
+        long units = RULES.workCatalog().require("minecraft:oak_log", WorkOperation.EXTRACT).workUnits() * 3L * 1000;
+        var paid = new ForestryJob.Work(work.felling(), 2, new WorkProgress(units, units, 10, 0, 10), Optional.empty(), Optional.empty());
+        var job = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(paid), Optional.empty(), Optional.empty(), Optional.empty(), 10);
+        var source = new ForestryOwnerState.Source(tree, old.operation(), old.area(), old.grant(), old.surface());
+        var forest = new ForestryOwnerState(f.forest, 3, Map.of(tree.declaration().id(), source), Optional.empty(), 0, 1, Map.of(PERSON, job));
+        var stores = Map.of("minecraft:oak_log", List.of(AT.support().offset(5, 0, 0)));
+        long tick = RULES.residentLife().workTicks() + 1L; // paid cargo can return during FREE
+        var stock = cargo(f, 2);
+        var snapshot = ForestrySupplyContinuation.capture(RULES, forest, stock, List.of(forecaster()), List.of(f.tool.item()), Map.of(PERSON, f.body), stores, tick);
+        var arrival = snapshot.deliveries().arrivals().get("minecraft:oak_log").getFirst();
+        assertEquals(2, arrival.quantity(), "only real carried logs are an arrival");
+        assertEquals(5L * RULES.resourceHarvestColdTravelTicksPerEdge(), arrival.afterTicks(), "return does not repay cutting or wait for WORK");
+        assertEquals(0, snapshot.commitments().workerTicks().get(PERSON.value()));
+        assertFalse(snapshot.commitments().absences().isEmpty(), "the same carrier cannot depart on another job before returning");
+        assertEquals(snapshot.commitments(), snapshot.commitments().plus(snapshot.commitments()), "reusing the compiled physical prefix cannot charge the same delivery twice");
+        var earlyTrip = ProductionCommitments.NONE.away(Map.of(PERSON.value(), List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Absence(0, 100))));
+        var laterTrip = ProductionCommitments.NONE.away(Map.of(PERSON.value(), List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Absence(arrival.afterTicks(), arrival.afterTicks() + 100))));
+        assertFalse(snapshot.commitments().compatibleWith(earlyTrip), "a stale crew proposal conflicts with a physical delivery");
+        assertTrue(snapshot.commitments().compatibleWith(laterTrip), "the same worker remains eligible after the physical prefix");
+        var capacity = OwnedForestrySupplyCapacity.read(RULES, forest, new BlockPosition(100, 64, 0), List.of(forecaster()), List.of(f.tool.item()),
+                stores, new SupplyPlanningWindow(RULES.residentLife().dayTicks() * 4L), tick, Map.of(), snapshot.visits());
+        assertEquals(0, capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(arrival.afterTicks())).sum(),
+                "only the two real logs can arrive during FREE; the final effect still needs WORK");
+        long nextWork = SettlementDailySchedule.from(RULES.residentLife()).nextWindowBoundaryAfter(tick);
+        long ready = nextWork - tick + 10L * RULES.resourceHarvestColdTravelTicksPerEdge();
+        assertEquals(1, capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(ready)).sum());
+        assertEquals(10L * RULES.resourceHarvestColdTravelTicksPerEdge(), capacity.processes().getFirst().labourTicks(1),
+                "a new approach after depositing cargo is real work; the already paid cutting is not");
+        var day = ForestrySupplyContinuation.capture(RULES, forest, stock, List.of(forecaster()), List.of(f.tool.item()), Map.of(PERSON, f.body), stores, 10);
+        var dayCapacity = OwnedForestrySupplyCapacity.read(RULES, forest, new BlockPosition(100, 64, 0), List.of(forecaster()), List.of(f.tool.item()), stores,
+                new SupplyPlanningWindow(RULES.residentLife().dayTicks() * 4L), 10, Map.of(), day.visits());
+        assertEquals(0, dayCapacity.processes().getFirst().labourTicks(1), "during WORK the current effect precedes the already reserved return");
+        for (boolean lostSource : new boolean[]{false, true}) {
+            var current = lostSource ? new ForestryOwnerState(f.forest, 4, Map.of(), Optional.empty(), 0, 1,
+                    Map.of(PERSON, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick))) : forest;
+            var returning = ForestrySupplyContinuation.capture(RULES, current, stock, List.of(forecaster()), List.of(), Map.of(PERSON, f.body), stores, tick);
+            assertEquals(2, returning.deliveries().arrivals().get("minecraft:oak_log").getFirst().quantity(), "lost axe/source cannot erase physical cargo");
+        }
+        var blocked = ForestrySupplyContinuation.capture(RULES, forest, stock, List.of(forecaster()), List.of(f.tool.item()), Map.of(PERSON, f.body), Map.of(), tick);
+        assertTrue(blocked.deliveries().arrivals().isEmpty(), "an unknown receiver cannot become immediate usable stock");
+        assertTrue(blocked.deliveries().accounts().contains(job.cargoAccount()));
+        assertTrue(OwnedForestrySupplyCapacity.read(RULES, forest, AT.support(), List.of(forecaster()), List.of(f.tool.item()), stores,
+                new SupplyPlanningWindow(24000), tick, Map.of(), blocked.visits()).processes().isEmpty(), "unknown cargo exit does not free the worker");
+        assertTrue(OwnedForestrySupplyCapacity.read(RULES, forest, AT.support(), List.of(forecaster()), List.of(f.tool.item()), stores,
+                new SupplyPlanningWindow(24000), tick, Map.of(), Map.of()).processes().isEmpty(), "missing admitted body cannot become a fresh worker at origin");
+    }
+
+    @Test void resourceReceiptBeforeForestAcknowledgementIsNotASecondUncutLog() {
+        var f = new Fixture(); var stock = cargo(f, 1); var work = f.job.work().orElseThrow();
+        long units = RULES.workCatalog().require("minecraft:oak_log", WorkOperation.EXTRACT).workUnits() * 1000L;
+        var part = stock.resources().lots().values().iterator().next();
+        var execution = new ForestryJob.Execution(UUID.randomUUID(), f.authority.current().orElseThrow(),
+                Optional.of(new ActorActuationId(new ActorBodyId(PERSON, 1), f.acquire.successor())), Optional.empty(), 0,
+                io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse.prepare(f.tool.item(), RULES.tools(), RULES.forestry().tool()),
+                f.loan, part, f.job.cargoAccount(), new ActorItemSlot.Pocket(0), work.felling().batch().effects().getFirst());
+        var paid = new ForestryJob.Work(work.felling(), 0, new WorkProgress(units, units, 10, 0, 10), Optional.of(execution), Optional.empty());
+        var job = f.job.transition(ForestryJob.Phase.EFFECT, Optional.empty(), Optional.of(paid), Optional.empty(), Optional.empty(), Optional.empty(), 10);
+        var forest = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
+        var stores = Map.of("minecraft:oak_log", List.of(AT.support().offset(5, 0, 0)));
+        var snapshot = ForestrySupplyContinuation.capture(RULES, forest, stock, List.of(forecaster()), List.of(f.tool.item()), Map.of(PERSON, f.body), stores, 10);
+        var capacity = OwnedForestrySupplyCapacity.read(RULES, forest, AT.support(), List.of(forecaster()), List.of(f.tool.item()), stores,
+                new SupplyPlanningWindow(24000), 10, Map.of(), snapshot.visits());
+        assertTrue(capacity.processes().isEmpty(), "a ledger-confirmed child still present in forest publication cannot be forecast again");
+        var due = snapshot.deliveries().arrivals().get("minecraft:oak_log").getFirst().afterTicks();
+        var allocation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation(capacity.processes(), Map.of("minecraft:oak_log", 0L), Map.of(), Map.of(), Map.of(), Map.of("minecraft:oak_log", 1L))
+                .withArrivals(snapshot.deliveries().arrivals());
+        assertEquals(0, allocation.allocate("minecraft:oak_log", 2, due - 1, Set.of()).quantity(), "carried cargo is not warehouse stock now");
+        var supplied = allocation.allocate("minecraft:oak_log", 2, due, Set.of());
+        assertEquals(1, supplied.quantity(), "only one physical log is supplied despite two independent publications");
+        assertEquals(0, supplied.next().allocate("minecraft:oak_log", 1, due, Set.of()).quantity(), "a second consumer cannot spend the same cargo twice");
+    }
+
 }

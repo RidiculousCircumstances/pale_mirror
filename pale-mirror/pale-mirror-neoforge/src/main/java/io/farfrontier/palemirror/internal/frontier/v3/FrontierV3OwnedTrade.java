@@ -127,7 +127,7 @@ final class FrontierV3OwnedTrade {
             var living = people.stream().map(residents::get).flatMap(person -> person.authorityView().stream()).map(PersistentResidentAuthority.Projection::state)
                     .filter(ResidentAuthorityState::alive).map(value -> value.profile().orElseThrow()).toList();
             return FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), destination.state().orElseThrow(),
-                    destination.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), bindings.activities().get(owner.owner.subject()).state().orElseThrow(), machines, living, tick);
+                    destination.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), bindings.activities().get(owner.owner.subject()).state().orElseThrow(), machines, living, tick, residents);
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
             nativeLevel = level;

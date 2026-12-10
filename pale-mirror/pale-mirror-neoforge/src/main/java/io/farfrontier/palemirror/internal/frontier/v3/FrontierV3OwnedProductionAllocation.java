@@ -679,7 +679,7 @@ final class FrontierV3OwnedProductionAllocation {
                 .map(PersistentResidentAuthority.Projection::state).filter(ResidentAuthorityState::alive).map(person -> person.profile().orElseThrow()).toList();
         var stations = bindings.homeStations(home.id).stream().flatMap(station -> station.state().stream()).toList();
         var stores = stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
-        var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime());
+        var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.id, state, stores, activity, stations, living, level.getGameTime(), residents);
         var sourcing = market.apply(home.id, level.getGameTime());
         var couriers = bindings.logistics().get(home.id).state().map(value -> List.copyOf(value.jobs().values())).orElse(List.of());
         var basis = new Basis(state.resources(), state.access(), state.pending(),

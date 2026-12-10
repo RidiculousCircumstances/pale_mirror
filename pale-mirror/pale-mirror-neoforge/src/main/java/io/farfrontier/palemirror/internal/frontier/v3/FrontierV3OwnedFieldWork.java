@@ -1088,7 +1088,7 @@ final class FrontierV3OwnedFieldWork {
         }
         var stores = resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList();
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
-        var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores, household, stations, living, level.getGameTime());
+        var input = FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores, household, stations, living, level.getGameTime(), residents);
         var previous = home.demand.current();
         home.demand.advance(input, slice -> environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY, slice), home.ready);
         if (ActivityTrace.enabled(home.traceScope) && !home.demand.current().equals(previous)) home.demand.current().ifPresent(advice ->

@@ -1007,7 +1007,7 @@ final class FrontierV3ResidentEconomy {
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(() -> wake(actor))).advance(environment,
                         new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy, arrivedSupplies, approaching,
                             FrontierV3OwnedManufacturing.capture(bootstrap, bindings, home.owner.subject(), stock.state().orElseThrow(),
-                                stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime())), level.getGameTime());
+                                stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime(), residents)), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
             }
             var retained = job == null ? offer.orElseThrow() : job;

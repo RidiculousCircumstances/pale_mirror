@@ -22,7 +22,7 @@ public final class OwnedForestrySupplyCapacity {
         final long initialWear;
         final PriorityQueue<Quote> choices;
         final Map<String, List<Visit>> visits = new TreeMap<>();
-        long wear, work;
+        long wear, work, readyAt;
         BlockPosition from;
         Worker(ResidentProfile person, ExactItemStack axe, long wear, BlockPosition origin) {
             this.person = person; this.axe = axe; this.initialWear = this.wear = wear; from = origin;
@@ -33,7 +33,20 @@ public final class OwnedForestrySupplyCapacity {
     public static Capacity read(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
             List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
             SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices) {
+        return read(rules, forest, origin, living, tools, receivers, window, tick, wearPrices, Map.of());
+    }
+    public static Capacity read(FrontierRuleset rules, ForestryOwnerState forest, BlockPosition origin,
+            List<ResidentProfile> living, List<ExactItemStack> tools, Map<String, List<BlockPosition>> receivers,
+            SupplyPlanningWindow window, long tick, Map<String, Long> wearPrices,
+            Map<SubjectId, ForestrySupplyContinuation> retained) {
         var people = new ArrayList<>(living.stream().filter(p -> p.capability(HumanCapability.EXTRACTION) > 0)
+                .filter(person -> {
+                    var job = forest.jobs().get(person.id()); var visit = retained.get(person.id());
+                    if (job == null) return true;
+                    if (visit == null || visit.carrying() && visit.receiver().isEmpty()) return false;
+                    return visit.cut().isPresent() && visit.receiver().isPresent() || visit.carrying()
+                            || job.phase() == io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryJob.Phase.DRAIN && job.work().isEmpty();
+                })
                 .sorted(Comparator.comparing((ResidentProfile p) -> !forest.jobs().containsKey(p.id())).thenComparing(ResidentProfile::id)).toList());
         var workers = new ArrayList<Worker>();
         for (var axe : tools.stream().filter(item -> rules.tools().serviceable(item, rules.forestry().tool()))
@@ -47,7 +60,15 @@ public final class OwnedForestrySupplyCapacity {
             if (axe.custody() instanceof InventoryCustody.Actor && held.isEmpty()) continue;
             var person = held.orElse(people.getFirst()); people.remove(person);
             long wear = axe.condition().remaining() - rules.tools().require(axe.itemKind()).maintenanceReserve();
-            workers.add(new Worker(person, axe, wear, origin));
+            var prior = retained.get(person.id());
+            var worker = new Worker(person, axe, wear, prior == null ? origin : prior.position());
+            worker.readyAt = tick;
+            if (prior != null && prior.carrying() && prior.receiver().isPresent()) {
+                worker.work = prior.busyWorkTicks();
+                worker.readyAt = Math.addExact(tick, prior.afterTicks());
+                worker.from = prior.receiver().orElseThrow();
+            }
+            workers.add(worker);
         }
         if (workers.isEmpty()) return new Capacity(List.of(), Map.of());
         var trees = new ArrayList<Tree>();
@@ -62,13 +83,35 @@ public final class OwnedForestrySupplyCapacity {
             var receiver = destinations.stream().min(Comparator.comparingLong(p -> tree.declaration().origin().manhattanDistance(p))).orElse(null);
             if (receiver != null) trees.add(new Tree(tree, profile, receiver));
         }
-        for (var worker : workers) for (var tree : trees)
-            worker.choices.add(new Quote(tree, visitWork(rules, worker, tree, origin, tick)));
-        var free = new PriorityQueue<Worker>(Comparator.comparingLong((Worker w) -> w.work).thenComparing(w -> w.person.id()));
-        free.addAll(workers);
         var used = new HashSet<TreeId>(); var quantities = new HashMap<String, Integer>();
         var calendar = SettlementDailySchedule.from(rules.residentLife());
         long workBudget = window.workTicks(calendar);
+        // The admitted visit owns this tree. Its paid batch clock must not be
+        // charged again or forecast independently for another virtual worker.
+        var assigned = new HashMap<TreeId, SubjectId>();
+        forest.jobs().forEach((actor, job) -> job.work().ifPresent(work -> assigned.put(work.felling().tree().id(), actor)));
+        for (var worker : workers) {
+            var prior = retained.get(worker.person.id());
+            if (prior != null && prior.cut().isPresent() && prior.receiver().isPresent()) {
+                var cut = prior.cut().orElseThrow();
+                var tree = trees.stream().filter(value -> value.tree().declaration().id().equals(cut.tree())).findFirst().orElse(null);
+                long wear = Math.multiplyExact((long) cut.quantity(), rules.forestry().tool().wear());
+                long labour = calendar.workTicksBetween(tick, cut.afterTicks());
+                long additional = Math.max(0, labour - worker.work);
+                if (cut.quantity() > 0 && tree != null && wear <= worker.wear && additional <= workBudget - worker.work && cut.afterTicks() <= window.ticks()) {
+                    worker.work += additional; worker.wear -= wear;
+                    worker.readyAt = Math.addExact(tick, cut.afterTicks()); worker.from = prior.receiver().orElseThrow();
+                    worker.visits.computeIfAbsent(tree.harvest().outputItem(), ignored -> new ArrayList<>())
+                            .add(new Visit(cut.quantity(), additional, cut.afterTicks()));
+                    quantities.merge(tree.harvest().outputItem(), cut.quantity(), Math::addExact);
+                    used.add(cut.tree());
+                } else continue; // the admitted visit has no usable completion in this window
+            }
+            for (var tree : trees) if (!assigned.containsKey(tree.tree().declaration().id()))
+                worker.choices.add(new Quote(tree, visitWork(rules, worker, tree, worker.from, tick)));
+        }
+        var free = new PriorityQueue<Worker>(Comparator.comparingLong((Worker w) -> w.work).thenComparing(w -> w.person.id()));
+        free.addAll(workers);
         while (!free.isEmpty()) {
             var worker = free.remove();
             while (!worker.choices.isEmpty()) {
@@ -79,9 +122,9 @@ public final class OwnedForestrySupplyCapacity {
                         || quantities.getOrDefault(product, 0) + tree.remaining() > rules.goodsTrade().supplyPlanning().maximumOrderItems()) continue;
                 long work = visitWork(rules, worker, source, worker.from, tick);
                 if (work > workBudget - worker.work) continue;
-                long completed = calendar.workCompletionTick(tick, Math.addExact(worker.work, work)) - tick;
+                long completed = calendar.workCompletionTick(worker.readyAt, work) - tick;
                 if (completed > window.ticks()) continue;
-                used.add(tree.declaration().id()); worker.work += work; worker.wear -= wear; worker.from = source.receiver();
+                used.add(tree.declaration().id()); worker.work += work; worker.wear -= wear; worker.from = source.receiver(); worker.readyAt = Math.addExact(tick, completed);
                 quantities.merge(product, tree.remaining(), Math::addExact);
                 worker.visits.computeIfAbsent(product, ignored -> new ArrayList<>()).add(new Visit(tree.remaining(), work, completed));
                 free.add(worker); break;

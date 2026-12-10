@@ -275,6 +275,8 @@ final class FrontierV3OwnedManufacturing {
                             original.deadlines().getOrDefault(selected.orElseThrow().item(), deadline));
                 }
             }
+            if (canWithdrawTradePreparation(decision) && !dated.retainedTimber().commitments().compatibleWith(commitments))
+                return projectExecution(input, decision.withoutTradeAdvice(), remainingBatches);
             return dated.projectExecution(decision, provisions, commitments, remainingBatches).consumptions(decision.consumptions());
         }
         OwnedProductionDemand.Result calculate(Input input) { return calculate(input, OwnedProductionDemand.Purpose.PORTFOLIO); }
@@ -391,6 +393,7 @@ final class FrontierV3OwnedManufacturing {
                             .cargo(lane.item(), sale.quantity(), loading);
                     var full = first;
                     if (cycle.purchase().organizer().equals(input.home())) full = full.plus(input.following(cycle.purchase(), cycle.purchaseDeparture() - tick));
+                    if (!input.retainedTimber().commitments().compatibleWith(full)) continue;
                     // Protect food attainable before either receipt in the
                     // SAME dated programme, not in independent prefix witnesses
                     // that might spend the same inputs differently.
@@ -495,6 +498,8 @@ final class FrontierV3OwnedManufacturing {
             var sources = TradeMarketPricing.portfolioOffers(input.home(), occupied ? foreign : offered, labour, tick, cash, horizon);
             assessment.put("qualifiedSources", sources.stream().map(SourcingMarket.Offer::id).toList());
             assessment.put("baselineCoverage", baseline.coverage().orElseThrow());
+            assessment.put("retainedTimberArrivals", input.retainedTimber().deliveries().arrivals());
+            assessment.put("retainedTimberWorkerTicks", input.retainedTimber().commitments().workerTicks());
             var serviceValues = baselineAdvice.values();
             var foreignSources = sources.stream().filter(source -> source.preparationGroup().filter(input.home()::equals).isEmpty()).toList();
             // Compare executable supplier deliveries before price discovery can
@@ -563,6 +568,10 @@ final class FrontierV3OwnedManufacturing {
                 var requirements = List.of(lane.requirements());
                 long deadline = lane.preparationTicks(input.tick());
                 var resources = input.commitments(uses, requirements, deadline).protectUrgent(minimumUrgent);
+                if (!input.retainedTimber().commitments().compatibleWith(resources)) {
+                    attempts.add(Map.of("operation", offerFacts(lane), "reason", "CREW_ALREADY_COMMITTED"));
+                    continue;
+                }
                 // One buyer/item denotes one request. Trying another departure
                 // replaces its competing pickup, rather than selling it twice.
                 var exportSelected = new ArrayList<>(foreignExports.stream().filter(quote ->
@@ -950,7 +959,15 @@ final class FrontierV3OwnedManufacturing {
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
             Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
-            SupplyPlanningWindow window) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+            SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+        Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
+                List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
+                Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
+                Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities, SupplyPlanningWindow window) {
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining,
+                    tick, incoming, surveys, shipment, mineralOpportunities, window, Map.of());
+        }
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
                 List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
@@ -976,7 +993,7 @@ final class FrontierV3OwnedManufacturing {
             this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
-            Objects.requireNonNull(window);
+            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies);
             surveys = Map.copyOf(surveys); mineralOpportunities = List.copyOf(mineralOpportunities);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
@@ -1005,7 +1022,7 @@ final class FrontierV3OwnedManufacturing {
         private Input withWindow(SupplyPlanningWindow next) {
             return window.equals(next) ? this : ProductionPlanningContinuation.prepared(new WindowKey(this, next), () ->
                     new Input(bootstrap, home, stock, stores, equipment, activities, stations, living,
-                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next));
+                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies));
         }
         long resultHorizon(OwnedProductionDemand.Result result) {
             return result.definition().map(value -> value.window().ticks()).orElseGet(() -> result.supply().economy().map(value -> value.horizonTicks())
@@ -1019,7 +1036,7 @@ final class FrontierV3OwnedManufacturing {
         List<EconomicExportPlanning.SourceSale> exchangeSales(List<TradeMarketPricing.ProspectiveExport> quotes, long labour) {
             var prepared = ProductionPlanningContinuation.prepared(this);
             var input = new OwnedProductionDemand.Input(rules(), home, stock, stores, prepared.initialNeeds(), equipment, activities, stations,
-                    living, consumableTargets(breadTarget(prepared.food(), 0)), prepared.sources(), tick, window, prepared.expenses());
+                    living, consumableTargets(breadTarget(prepared.food(), 0)), prepared.sources(), tick, window, prepared.expenses(), retainedTimber().commitments());
             return OwnedProductionDemand.exchangeSales(input, prepared.supplies().incoming(), prepared.supplies().timed(), quotes, labour);
         }
         /** A later mission reloads its own future rations; the first mission's
@@ -1298,7 +1315,7 @@ final class FrontierV3OwnedManufacturing {
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, commitments);
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments));
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (!conditional.allArrivals().isEmpty()) {
                 // These are explicit prospective paid supplies. They are not
@@ -1320,7 +1337,7 @@ final class FrontierV3OwnedManufacturing {
         }
         private record Supplies(Map<String, Long> incoming, OwnedProductionDemand.TimedSupply timed) { }
         private Supplies supplies() {
-            var timber = forest.map(this::timberArrivals).orElse(OwnedProductionDemand.TimedSupply.EMPTY);
+            var timber = retainedTimber().deliveries();
             var undated = incoming;
             if (!shipment.quantities().isEmpty()) {
                 var accounts = new HashSet<>(timber.accounts());
@@ -1354,7 +1371,7 @@ final class FrontierV3OwnedManufacturing {
             var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
             var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
-                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), commitments);
+                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), planningCommitments(commitments));
             var supplies = supplies();
             return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), remainingBatches);
         }
@@ -1409,36 +1426,41 @@ final class FrontierV3OwnedManufacturing {
             var receivers = new HashMap<String, List<BlockPosition>>();
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
             var capacity = OwnedForestrySupplyCapacity.read(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
-                    living, tools, receivers, window(), tick, wearCosts);
+                    living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
             expenses.putAll(capacity.wearExpenses());
             return capacity.processes();
         }
-        private OwnedProductionDemand.TimedSupply timberArrivals(ForestryOwnerState forest) {
-            var accounts = new HashSet<SubjectId>();
-            var forecast = new HashMap<String, List<SupplyPlanner.Arrival>>();
-            for (var job : forest.jobs().values()) {
-                accounts.add(job.cargoAccount());
-                if (job.phase() != ForestryJob.Phase.TO_STORE && job.phase() != ForestryJob.Phase.DEPOSIT) continue;
-                var order = job.delivery().orElseThrow();
-                var source = stock.sources().containers().get(order.containerEndpoint().containerId());
-                if (source == null || !source.available()) continue;
-                var account = stock.resources().accounts().get(job.cargoAccount());
-                if (account == null || !(account.custody() instanceof ResourceCustody.Actor carrier) || !carrier.actorId().equals(job.actor())) continue;
-                var kind = order.portion().itemKind();
-                if (!rules().goodsTrade().supplyPlanning().commodities().containsKey(kind)) continue;
-                int quantity = stock.resources().unclaimedQuantity(account.id(), home, kind);
-                if (quantity == 0) continue;
-                // The remaining approach is known to the movement owner; use the
-                // ordinary sourcing lead until a dated physical estimate is available.
-                long eta = rules().goodsTrade().supplyPlanning().require(kind).leadTicks();
-                forecast.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(new SupplyPlanner.Arrival(quantity, eta));
-            }
-            return new OwnedProductionDemand.TimedSupply(accounts, forecast);
+        private ProductionCommitments planningCommitments(ProductionCommitments proposed) {
+            var physical = retainedTimber().commitments();
+            if (!physical.compatibleWith(proposed)) throw new ProductionPlanningIncomplete("CREW_ALREADY_COMMITTED");
+            return proposed.withRetainedWork(physical.retainedWork());
+        }
+        private record RetainedTimberKey(Input input) implements ProductionPlanningContinuation.ValueKey<ForestrySupplyContinuation.Snapshot> {
+            @Override public boolean equals(Object other) { return other instanceof RetainedTimberKey key && input == key.input; }
+            @Override public int hashCode() { return System.identityHashCode(input); }
+        }
+        private ForestrySupplyContinuation.Snapshot retainedTimber() {
+            return ProductionPlanningContinuation.prepared(new RetainedTimberKey(this), () -> {
+                if (forest.isEmpty()) return ForestrySupplyContinuation.Snapshot.EMPTY;
+                var trees = forest.orElseThrow();
+                var tools = equipment.stream().filter(value -> !value.nativePending())
+                        .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(trees.owner())).orElse(true))
+                        .flatMap(value -> value.currentItem().stream()).toList();
+                var receivers = new HashMap<String, List<BlockPosition>>();
+                for (var harvest : rules().forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
+                return ForestrySupplyContinuation.capture(rules(), trees, stock, living, tools, sourceBodies, receivers, tick);
+            });
         }
 
     }
     static Input capture(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings, SubjectId home, ResourceStockState stock,
-            List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick) {
+            List<ContainerRecord> stores, SettlementActivityState activities, List<ProductionStationOwnerState> stations, List<ResidentProfile> living, long tick,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents) {
+        var bodies = new HashMap<SubjectId, ActorBodyOwnerState>();
+        Optional.ofNullable(bindings.forestries().get(home)).flatMap(FrontierV3SecurityOwners.ForestryHandle::state).ifPresent(forest -> {
+            for (var actor : forest.jobs().keySet()) Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::bodyView)
+                    .ifPresent(view -> bodies.put(actor, view.state()));
+        });
         var trade = bindings.trades().get(home).state();
         var shipment = trade.flatMap(TradeOwnerState::group).flatMap(order -> bindings.transports()
                 .get(order.proposal().controller().subject()).state()).flatMap(TransportOwnerState::job);
@@ -1449,7 +1471,7 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
                 trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
-                mineralOpportunities(bindings, home, tick));
+                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies);
     }
     private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var mine = bindings.extractions().get(home);
