@@ -300,7 +300,7 @@ final class FrontierV3OwnedLogistics {
             if (request == null) reviewedStockResponse = null;
             var stockExecution = Optional.<ActorExecutionId>empty();
             if (request != null) {
-                if (!LogisticsReview.stockResponseReady(resources, request, owner.refusedStock())) {
+                if (!ResourceStockResponses.ready(resources, request, owner.refusedStock())) {
                     var pending = resources.pending().get(owner.owner);
                     if (request instanceof ResourceStockChange.Prepared && pending != null && pending.request().equals(request)) {
                         if (budget.tryStart()) cargo.advance(level);

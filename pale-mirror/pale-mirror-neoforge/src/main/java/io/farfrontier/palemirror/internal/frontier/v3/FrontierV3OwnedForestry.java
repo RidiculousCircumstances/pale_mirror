@@ -182,6 +182,7 @@ final class FrontierV3OwnedForestry {
         work = new FrontierV3OwnedForestryWork(bootstrap, bindings, residents, system, ready);
     }
     int size() { return homes.size(); }
+    void adoptCompleted(ServerLevel level, int index) { work.adoptCompleted(level, homes.get(index)); }
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         work.resumeCurrent(level, environment, homes.get(index), budget);
     }

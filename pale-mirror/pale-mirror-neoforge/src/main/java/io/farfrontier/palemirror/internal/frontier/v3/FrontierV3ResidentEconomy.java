@@ -142,6 +142,7 @@ final class FrontierV3ResidentEconomy {
         }
         for (int i = 0; i < forestOwners.size(); i++) {
             int index = i;
+            completed.put(bindings.forestries().get(forestOwners.get(i)).owner, level -> forestry.adoptCompleted(level, index));
             current.put(bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.resumeCurrent(level, environment, index, budget));
         }
         for (int i = 0; i < miningOwners.size(); i++) {
