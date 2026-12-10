@@ -172,3 +172,9 @@ and route/walking and adapter transitions are observable separately. Native work
 speed also comes from resident/tool statistics. Shared source ordering corrects
 the proved choice mismatch, not all these ETA approximations. The last extra
 return itinerary is particularly relevant to the separately corrected false gate.
+
+
+Follow-up: the byproduct continuation limitation is corrected in bb0e4077a.
+See [mining project continuation](mining-project-continuation-20261210.md) for
+same-contact mixed-output checks and native same-job coal→stone plus exact fresh
+coal lot→oven→5bread receipts. Earlier probe limits above remain historical.
