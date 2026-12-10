@@ -4,7 +4,7 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment and authority
 
-Latest user: fix specifically the confirmed local-production-renewal bug. No new
+Latest user accepted the next step: address precise native validation of the local-production-renewal fix, then investigate the distinct oven-fuel blocker. No new
 goal or push. The older regional viable-economy/trade objective remains paused
 and unproved. Main implements; sole authorized read-only adviser is
 `/root/db_retention_review` (GPT-6.1-Sol/high). Canonical AGENTS, protocol,
@@ -38,29 +38,39 @@ planning does not spend stock. Jar + verifyPackagedJar PASS (8s). Proof:
 `build/local-renewal-fix-20261210/` (focused logs, package-clean.log, deploy.py/log,
 turn-deployment.json, deploy-verify.log, native-summary.json).
 
-## Native validation / remaining uncertainty (04:22 UTC)
+## Native validation / remaining uncertainty (04:31 UTC)
 
-Current fix deployed and exact artifact/process/world verified. Bounded native
-probe finished: 195.5s observed, 2493767→2504994 at60TPS, restored20TPS in finally;
-Westhaven activity trace SAVED/closed/errors0. It produced54bread across13 distinct
-recipe output receipts. This is ordinary production regression evidence, NOT
-causal proof of renewal: Westhaven retained63 bread batches; original exhausted
-allowance + long optional comparison did not recur after derived startup reset.
-Ten towns launched local renewal, but none had an accepted LOCAL_RENEWAL in the
-window (ordinary calculation completed first or no new local physical order).
-Do not claim startup bread proves the bug fixed end to end.
+Latest user accepted targeted native validation, then the distinct fuel boundary.
+Proof `build/local-renewal-acceptance-20261210/causal-summary.json` joins source8acc,
+process0f946f5f, original trace/timeline/graphs and exact resource-flow window.
+No stock/order/worker/route/private-state interventions; only60TPS progression,
+restored20TPS and trace closed normally. Observer88407 exited; no active trace,
+JFR,HOT,client,acceleration or monitoring remains.
 
-Sole RO adviser found no source adoption blocker: ready local result precedes
-the old tail, normal admission and generation fencing retained. Original native
-prerequisites absent in Westhaven. Trigger also includes nonfood recipes with
-unmet targets, so requests alone do not establish feasible bread work. No more
-blind game waiting planned. Implementation delivered; native exact edge still
-unproved. Next legitimate evidence is exhausted bread allowance + unfinished tail
-+ feasible fresh station order, not another arbitrary sleep. Full regional food/trade balance still unproved.
-No active trace/JFR/HOT/client/acceleration/observer remains. No background
-monitoring claim. Substantive report04:20UTC; commentary at most60s apart while
-working. Nearest milestone: source review + final report; no honest ETA for older
-regional goal from this bounded fix.
+Natural Sunreach: at2521354 oldgen8/breadremaining3 and DOMESTICCURRENT_SUPPLY
+capture2507203 still counterfactual-refinement/readyfalse. At2521564 localrenewal
+accepted (counter1→2),gen9,Plan1702, removed oldtail. New east28919 order3bread,
+preexistingPhysicalOrder=false; programmebreadremaining9. At2523506 exact28919
+operation780900/960000work withworker,25burn+1plank; at2524133 operationclosed,
+input63→54wheat. Independent2521564→2524133 flow12wheat/4bread/4planks fuel agrees
+witholdmain1+neweast3. No preparedbread/output injection.
+
+Claim: focusedtests cover breadremaining0 trigger and newfinitebudget; native
+covers common independent localadoption→neworder→physicalproduction while oldtail
+unfinished. Native breadremaining was3, not0; do not claim identical zero-bread
+reproduction. RO found no sourceadoptionblocker or materialneed for anotherlong
+wait repeating commonexecution.60TPS is functional, notordinarylatency evidence.
+Earlier195.5s Westhaven54bread probe remains regression evidence only. Regional
+food/trade balance unproved; older goal stayspaused. Source8acc unchanged/clean.
+
+Fuel follow-up mapped only to a boundary, not a proved defect: Sunreach496wheat,
+no storedfree fuel, twoforestersTO_TREE,126logs remain and2serviceableaxes.
+Next meaningful diagnostic: timing of fuelneed→economicrawrequirement→forester
+admission→treework→delivery, distinguish scheduledFREE windows from technical
+waits. Do not call forest/toolsexhausted or assert a fuelcodebug yet.
+
+Substantive progress04:30UTC; final scoped validation report next. No honest ETA
+for paused regional food/trade objective from this bounded slice.
 
 ## Runtime / resources
 
@@ -75,7 +85,7 @@ registered330 at2493510. Reconfirm before attach; service MainPID is a wrapper.
 Java22/RustABI6/GenZGC heap12GiB, hardMemoryMax20GiB, MemoryHigh=infinity.
 Unique live HeapDumpPath set via verified Java:
 `build/local-renewal-fix-20261210/runtime-oom.hprof` (no dump yet).
-Latest service~15.3GiB; disk156GiBfree. Raw retained proof cap64GiB and free floor64.
+Latest service~16.6GiB; disk157GiBfree. Raw retained proof cap64GiB and free floor64.
 Checkpoint root `/home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208`
 ~20GiB/cap24; manual pre-* checkpoints are not auto-rotated. Avoid accumulation.
 

@@ -67,3 +67,41 @@ have exhausted bread allowance, an unfinished old tail and a physically feasible
 new bread order. No additional blind waiting or artificial bread was used.
 Evidence: implementation `build/local-renewal-fix-20261210/native-summary.json`,
 `renewal-timeline.json`, final town snapshots and Westhaven trace.
+
+
+## Subsequent natural native acceptance
+
+User authorized targeted validation. Evidence:
+`build/local-renewal-acceptance-20261210/causal-summary.json` and its original
+trace, timeline, graph snapshots and exact observatory window.
+No stock/order/worker/route/private-state setup was used. Existing Sunreach12
+ran at60TPS for the bounded functional probe; restored20TPS and closed trace.
+Same source8acc77da6/process0f946f5f-5112-4286-b029-6644b1b1872a.
+
+At2521354 generation8 had3bread batches remaining and an unfinished DOMESTIC
+CURRENT_SUPPLY capture2507203, phase portfolio-choice/counterfactual-refinement.
+At2521564 the local replacement was accepted: localRenewals1→2, generation9,
+Plan1702. Its release explicitly distinguishes the new east-oven order
+`lot:station-station-structure-12-workshop-bakery-east-28919`,3bread batches,
+preexistingPhysicalOrder=false, from the old main-oven1bread order. The previous
+search identity was removed after acceptance. New programme breadremaining9.
+
+At2523506 the exact east28919 operation had780900/960000 work, worker present,
+25burn ticks plus1plank. At2524133 that operation was closed, its input port
+63→54wheat. Independent observed resource flow2521564→2524133 is12wheat input,
+4bread output,4planks fuel: consistent with oldmain1 + neweast3. No ready bread
+or completion was injected.
+
+Combined conclusion: tests cover the exhausted-zero-bread trigger and fresh
+resource computation; native evidence covers actual independent local adoption,
+fresh order and physical production while the previous search was unfinished.
+This native episode was triggered by another exhausted recipe, with3bread still
+allowed. It is not a native reproduction of breadremaining0. RO review found no
+material need for another long wait repeating the common admission/execution
+path.60TPS proves functional progress, not20TPS latency or regional food balance.
+
+Distinct next investigation: Sunreach fuel stock is exhausted despite496wheat,
+while two newly equipped foresters only travel to trees.126logs remain and both
+axes are serviceable; neither forest exhaustion nor lack of tools explains this
+sample. Whether this is replenishment timing, ordinary scheduling or a technical
+wait remains to be mapped before changing code.
