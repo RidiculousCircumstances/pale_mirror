@@ -4,13 +4,49 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment and authority
 
-Latest user accepted the next step: address precise native validation of the local-production-renewal fix, then investigate the distinct oven-fuel blocker. No new
+Latest user: proceed with investigation/fix of delayed fuel replenishment. Native local-renewal validation is complete at its recorded scope. No new
 goal or push. The older regional viable-economy/trade objective remains paused
 and unproved. Main implements; sole authorized read-only adviser is
 `/root/db_retention_review` (GPT-6.1-Sol/high). Canonical AGENTS, protocol,
 Serena manual and release/server skills read. Separate histories; no SSH.
 
-## Current increment
+## Delivered fuel correction (04:59 UTC)
+
+Clean source6e894a4c4:12eff36b3(inputrefresh)+6e894a4c4(dedup/handoff). Confirmed
+resumeCurrent gates required idleunpromisedstation andnewrecipecharge before input
+refresh couldreachresourceowner. Forestry obeys admittedrawneeds, not diagnostic
+heatdeficit. NativeoldSunreach1701 raw{};1702 addedoaklog2 andenabledforestwork.
+
+Now retainedorder(includingresource-admitted/stationnotyetpublished) oroperation
+permitscurrentstockprojection. Changedinputs maypublish withunchangedfinite
+programme. sameSupplyDecision ignoresburnclockonly; keepsraw/grants/step/consumption/
+urgentfloorfacts. Existingexecutionbasisdedup retained. Freshsource/fuelbranch
+needsfreshlocalbaseline; triggerincludesunbackedexistingwork withoutfreeoven.
+Alwaysprojectphysicalcompletiondeps; nochargefreshadoption needsincreasedraw/grants,
+notidentical/decreased/clock-onlyadvice. SourceUse/semanticgates andnormalresource
+Planadmission retained. Accepted-supplycounter/traceadded. No newpool/harness.
+
+ThreefocusedchecksPASS57s; busyonlyoven/nofuel/positiveoldbreadallowance andzero
+newrecipequota→finitecoalneed/noextraorder/noexpandedceiling. Fullybacked/repeated/
+decreased/clock-onlynegativecases; priorgrain/roadfoodchecksPASS. FinalpackagePASS26s.
+SoleRO confirmedcause and flaggedpromised-order/clock-churnedges, bothcorrected.
+
+Native155s60TPS, restored20/traceclosed. Trace2producererrors/incomplete, noseq/JFRloss;positiveeventsretained,negativebread/coaloutputcrosscheckedadmin2550382→2559695(2cobble+1dirt,1log→4planks,0bread/coal). Errorcomponentunknown. Sunreach32production-supplyaccepted
+receipts.1715at2550831/1716at2551055 keepgen2/17bread/1coalcapacitywhilepublishingcoal4.
+All12 exercised acceptedinputrefresh. Actualmining3dirt/cobblestoneprerequisitecuts,
+0coal deliveries/0bread inwindow. Sourcecoal4→oaklog1 at2558290 afterWORK ended2556000;
+lateordinaryWork=false explainsdrain, notprovedplan-cancellation. Own reservedtools
+remainvisibleincapacity. Forecastcreditsclearedcuts butnotactivecutpartialwork/current
+workerposition; needschoicecapturecoalprocess/release/tools toattributefuelchoice,
+notarbitrarymodelchanges. Mapdocs/analysis/fuel-continuation-20261210.md; proofbuild/
+fuel-continuation-20261210/native-summary.json and originaltrace/timeline/graphs.
+
+Scopeclosed: deterministicrefresh/adoptiongates andburn-clockchurncorrected/deployed.
+Fulltimelyfuel/baking/regionbalance stillunproved. No moreblindwaitplanned. Noactive
+trace,JFR,HOT,client,acceleration,observer,indexjob. Latestsubstantive04:59UTC. Final
+scopedreportnext; pausedregionalgoalnotresumed. No newgoal/push.
+
+## Prior local-renewal increment
 
 Clean intentional detached source `8acc77da6878255919be7f4523e37fd10084b5bf`:
 `fix(economy): renew local work independently of optional trade`.
@@ -79,15 +115,15 @@ Runtime `/home/rd/far-frontier-server`; `far-frontier-v3-live.service`;
 DB `pm_main_joint_food_20261208`, PGcontainer
 `pm-persistent-owner-combined-20261112`, userprobe.
 Namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed,330residents/12towns/9060chunks.
-Installed SHA256 `e0f62fe226d0f0c9b8e1e7aaddd0b206c777103b92d5bfea2ae94096fe4a478d`.
-Process0f946f5f-5112-4286-b029-6644b1b1872a; actual Java890441, exe/cwd verified;
-registered330 at2493510. Reconfirm before attach; service MainPID is a wrapper.
+Installed6e894a4c4 SHA256 `387eb141707b70aed378ad30e45ed78cf81a4955f1b8106a4e2f9b8a774aa04f`.
+Process9488963a-4b7e-4ce9-b8c3-8395e83ef7dc; actual Java1550171, exe/cwd verified;
+registered330 at2549943. Reconfirm before attach; service MainPID is a wrapper.
 Java22/RustABI6/GenZGC heap12GiB, hardMemoryMax20GiB, MemoryHigh=infinity.
 Unique live HeapDumpPath set via verified Java:
-`build/local-renewal-fix-20261210/runtime-oom.hprof` (no dump yet).
-Latest service~16.6GiB; disk157GiBfree. Raw retained proof cap64GiB and free floor64.
+`build/fuel-continuation-20261210/runtime-oom.hprof` (no dump yet).
+Latest service~15.8GiB; disk158GiBfree. Raw retained proof cap64GiB and free floor64.
 Checkpoint root `/home/rd/proj/pale-mirror-work/main-joint-food-checkpoints-20261208`
-~20GiB/cap24; manual pre-* checkpoints are not auto-rotated. Avoid accumulation.
+~21GiB/cap24; manual pre-* checkpoints are not auto-rotated. Avoid accumulation.
 
 Town IDs:1Northwatch2Stonefield3Dawnbridge4Redwillow5Ashcross6Hearthvale7Clearwater
 8Ironmeadow9Southgate10Mossbrook11Westhaven12Sunreach.
@@ -125,7 +161,7 @@ Nov19heap removed with exact receipts. No unrelated service changes.
 Reuse `build/hunger-live-20261127/observe.py` via runpy, redirect save evidence.
 Diagnostics status/trade/production_model/planning_search; view/graph; trace stop
 in finally. REGISTERED is readiness.60TPS only faithful progression, restore20.
-Old fast_forward_to_instant unsupported. Graph refreshed at8acc77da6; content
+Old fast_forward_to_instant unsupported. Graph refreshed at6e894a4c4; content
 current, Java covered,7nonJava partial/0unusable. Serena bound to implementation.
 Source clean. Pack tracked clean; preexisting `.f0v-baseline/` untracked untouched.
 Governance ledger/map updated and committed separately; no push.
