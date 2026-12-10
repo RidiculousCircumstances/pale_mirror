@@ -2118,6 +2118,15 @@ final class FrontierV3OwnedGroupTradePlanning {
         result.put("readyResults", tasks.stream().filter(cursor -> cursor.future != null && cursor.future.isDone()).count());
         result.put("pendingPreparations", tasks.stream().filter(cursor -> cursor.future != null && !cursor.future.isDone()).count());
         result.put("pendingRouteAdmissions", tasks.stream().filter(cursor -> cursor.pendingRouteAdmission != null).count());
+        result.put("maxPendingRouteRequests", tasks.stream().filter(cursor -> cursor.pendingRouteAdmission != null)
+                .mapToInt(cursor -> routeDemands(cursor.pendingRouteAdmission).size()).max().orElse(0));
+        result.put("reservedRouteRequests", reservedRouteDemands().size());
+        result.put("reservedRouteKey", routeAdmissionTurn == null ? "" : routeAdmissionTurn.key.command().value());
+        result.put("readyRouteWaits", tasks.stream().filter(cursor -> cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key)).count());
+        result.put("pendingRouteBundles", tasks.stream().filter(cursor -> cursor.pendingRouteAdmission != null).limit(8)
+                .map(cursor -> Map.of("key", cursor.key.command().value(), "gate", cursor.gate,
+                        "requests", routeDemands(cursor.pendingRouteAdmission).size(),
+                        "current", cursor.pendingRouteAdmission.inspectionsCurrent())).toList());
         result.put("dispatchWaits", tasks.stream().filter(cursor -> cursor.dispatchWaiting).count());
         result.put("routeInspections", tasks.stream().filter(cursor -> cursor.inspecting).count());
         result.put("retainedFinalizations", tasks.stream().filter(cursor -> cursor.retainedFinalization).count());
