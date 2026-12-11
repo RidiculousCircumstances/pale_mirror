@@ -152,6 +152,12 @@ final class PedestrianGeographicGuidance {
         if (search == null) result.put("outcome", "DISTANCE_LIMIT");
         result.put("regionalStage", regionalStage);
         result.put("regionalPending", regionalWait != null && !regionalWait.isDone());
+        // Keep the actual advice selected by the worker. Inspection must not
+        // rerun the producer or infer its polyline from the rasterized tiles.
+        if (corridor != null) {
+            result.put("corridorPoints", corridor.points().stream().limit(32).toList());
+            result.put("omittedCorridorPoints", Math.max(0, corridor.points().size() - 32));
+        }
         result.put("work", work); result.put("preferredTiles", tiles.size()); result.put("forecastColumns", forecastColumns);
         return Map.copyOf(result);
     }
