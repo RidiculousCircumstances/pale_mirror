@@ -162,6 +162,7 @@ final class PedestrianGeographicGuidance {
         return Map.copyOf(result);
     }
     java.util.concurrent.CompletableFuture<?> readiness() { return regionalWait; }
+    boolean regionalPreparation() { return regionalRequested; }
     boolean finished() {return finished;}
     Set<PedestrianRegion.Tile> result() {return finished?Set.copyOf(tiles):Set.of();}
     long retainedBytes() {return 2L*1024*1024+64L*tiles.size()+(regional==null?0:regional.retainedBytes());}

@@ -315,7 +315,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 : sharedLocal != null ? "LOCAL"
                 : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
                 : localSearch != null || reverseLocalSearch != null ? "LOCAL"
-                : itineraryJoin != null ? "ITINERARY_JOIN" : geographicGuidance != null ? "GEOGRAPHIC_GUIDANCE" : !initialized ? "ENDPOINT_REGIONS"
+                : itineraryJoin != null ? "ITINERARY_JOIN"
+                : geographicGuidance != null && !geographicGuidance.regionalPreparation() ? "GEOGRAPHIC_GUIDANCE" : !initialized ? "ENDPOINT_REGIONS"
                 : sectorSearch != null && !sectorWitnessReady ? "SECTOR_CONNECTIVITY"
                 : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND"
                 : windowCandidates != null ? "REGIONAL_WINDOW_WIDENING" : "REGIONAL_EXPANSION";
@@ -808,21 +809,30 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 discardUpper();
             }
         }
-        if (!initialized && !geographicGuidanceTried) {
+        if (!geographicGuidanceTried) {
             if (geographicGuidance == null) geographicGuidance = PedestrianGeographicGuidance.create(geometry, start, targets, geographicSurface);
             if (geographicGuidance != null) {
                 int spent = geographicGuidance.advance(Math.toIntExact(limit - work), mayContinue);
                 work += spent; geographicGuidanceWork += spent; geographicForecastColumns = geographicGuidance.forecastColumns();
                 if (!geographicGuidance.finished()) {
-                    var pending = geographicGuidance.readiness();
-                    if (pending != null) preparationReadiness = pending.handle((ignored,error) -> null);
-                    return result(PedestrianRouteResult.Status.PLANNING, pending == null
-                            ? "GEOGRAPHIC_GUIDANCE_IN_PROGRESS" : "REGIONAL_GEOGRAPHY_WAIT");
+                    // Regional advice is an optional producer. Its external
+                    // work must not become a prerequisite of physical search.
+                    // An unready future costs no further work on this grant.
+                    if (!geographicGuidance.regionalPreparation())
+                        return result(PedestrianRouteResult.Status.PLANNING,"GEOGRAPHIC_GUIDANCE_IN_PROGRESS");
+                } else {
+                    geographicGuidanceDiagnostic = geographicGuidance.diagnostic();
+                    var preferred=geographicGuidance.result();
+                    window.guide(preferred); geographicGuidance = null;
+                    geographicGuidanceTried = true;
+                    if (initialized && !preferred.isEmpty()) {
+                        // Already discovered outside candidates may now belong
+                        // to the advice. Reuse the sliced frontier transfer;
+                        // neither queue nor an expanded component is discarded.
+                        windowReverse=false; windowCandidates=deferred.iterator();
+                    }
                 }
-                geographicGuidanceDiagnostic = geographicGuidance.diagnostic();
-                window.guide(geographicGuidance.result()); geographicGuidance = null;
-            }
-            geographicGuidanceTried = true;
+            } else geographicGuidanceTried = true;
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
         if (multipleTargets() && !initialized) {

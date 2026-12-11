@@ -50,16 +50,18 @@ class FrontierV3NavigationAdviceTest {
         assertEquals(List.of(A,B,C),cursor.advance().corridor().orElseThrow().points());
         assertEquals(1,calls.get(),"waiting for a later link must not restart the proposal");
     }
-    @Test void rejectedDownstreamLinkCannotSpliceItsOldPrefixIntoANewCorridor() {
+    @Test void rejectedDownstreamLinkEndsOptionalAdviceWithoutPublishingItsPrefixOrEnumeratingAlternatives() {
         var read=read();var calls=new AtomicInteger();var rejected=new ArrayList<FrontierV3GeographicTravel.ForecastConnection>();
         var cursor=new FrontierV3GeographicTravel.NavigationAdvice(read,
                 ()->proposal(read,calls.getAndIncrement()==0?List.of(A,B,C):List.of(A,D,C)),
                 link->link.from().equals(B)?Optional.empty():Optional.of(route(List.of(link.from(),link.to()))),
                 (p,link)->rejected.add(link),p->true);
         assertTrue(cursor.advance().continuing()); // A→B alone grants no ready corridor
-        assertTrue(cursor.advance().continuing()); // B→C refused, original prefix retired
-        for(int i=0;i<2;i++)assertTrue(cursor.advance().continuing());
-        assertEquals(List.of(A,D,C),cursor.advance().corridor().orElseThrow().points());
-        assertEquals(2,calls.get());assertEquals(1,rejected.size());assertFalse(rejected.getFirst().endpoint());
+        var refused=cursor.advance();
+        assertTrue(refused.corridor().isEmpty());assertTrue(refused.pending().isEmpty());assertFalse(refused.continuing());
+        assertEquals("REGIONAL_ADVICE_LINK_REFUSED",refused.stage());
+        assertSame(refused,cursor.advance());
+        assertEquals(1,calls.get(),"optional advice must not turn into exhaustive alternative discovery");
+        assertEquals(1,rejected.size());assertFalse(rejected.getFirst().endpoint());
     }
 }

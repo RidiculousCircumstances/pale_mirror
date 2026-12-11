@@ -408,6 +408,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         private final java.util.function.BiConsumer<Estimate,ForecastConnection> refused;
         private final java.util.function.Predicate<Estimate> current;
         private Estimate proposal;
+        private Hint terminal;
         private int next;
         private final ArrayList<TravelCorridor.Point> points = new ArrayList<>();
         private final ArrayList<Double> costs = new ArrayList<>();
@@ -418,17 +419,20 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             this.read=read; this.estimates=estimates; this.passage=passage; this.refused=refused; this.current=current;
         }
         @Override public Hint advance() {
+            if (terminal!=null) return terminal;
             try {
                 if (proposal == null) { proposal=estimates.get(); points.add(proposal.corridor().points().getFirst()); }
-                if (!current.test(proposal)) { reset(); return Hint.progress("REGIONAL_ADVICE_RECONSIDERING"); }
+                if (!current.test(proposal)) return terminal=Hint.none("REGIONAL_ADVICE_OBSOLETE");
                 var raw=proposal.corridor().points();
                 if (next==raw.size()-1) return Hint.ready(new TravelCorridor(proposal.corridor().geography(),points,costs));
                 var link=new ForecastConnection(raw.get(next),raw.get(next+1),
                         next==0&&proposal.leg().sourceConnector() || next==raw.size()-2&&proposal.leg().destinationConnector());
                 var prepared=passage.apply(link);
                 if (prepared.isEmpty()) {
-                    refused.accept(proposal,link); reset();
-                    return Hint.progress("REGIONAL_ADVICE_RECONSIDERING");
+                    // This optional accelerator validates one proposed
+                    // corridor, not every possible world/endpoint detour.
+                    refused.accept(proposal,link);
+                    return terminal=Hint.none("REGIONAL_ADVICE_LINK_REFUSED");
                 }
                 var path=prepared.orElseThrow();
                 if (!path.points().getFirst().equals(points.getLast()) || !path.points().getLast().equals(link.to())
@@ -447,7 +451,6 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                 return Hint.none("REGIONAL_PRODUCER_UNAVAILABLE");
             }
         }
-        private void reset() { proposal=null; next=0; points.clear(); costs.clear(); }
         @Override public long retainedBytes() {
             return 96L*points.size()+(proposal==null?0:128L*proposal.corridor().points().size());
         }

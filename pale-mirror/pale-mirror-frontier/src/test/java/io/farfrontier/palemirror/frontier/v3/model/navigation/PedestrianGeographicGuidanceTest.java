@@ -118,7 +118,7 @@ class PedestrianGeographicGuidanceTest {
             assertNull(geometry.supportAt(520,8));
         }
     }
-    @Test void regionalHintWaitReleasesTheWorkerAndSharedProducerSurvivesAnotherQueryClosing() {
+    @Test void physicalSearchContinuesWhileRegionalAdviceWaitsAndClosingAnotherQueryPreservesItsProducer() {
         var geometry=river(false,true,768,1024);
         var points=List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(1.5,64,32.5),
                 new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(64.5,64,768.5),
@@ -140,12 +140,21 @@ class PedestrianGeographicGuidanceTest {
         };
         var request=PedestrianRouteRequest.of(geometry,START,GOAL);
         try(var first=new HierarchicalPedestrianSearch(request,new PedestrianRegionCache(),null,null,provider)){
-            awaitProducer(first);
-            try(var second=new HierarchicalPedestrianSearch(request,new PedestrianRegionCache(),null,null,provider)){awaitProducer(second);}
+            awaitAdvice(first,()->calls[0]>=3);
+            int next=calls[0]+3;
+            try(var second=new HierarchicalPedestrianSearch(request,new PedestrianRegionCache(),null,null,provider)){
+                awaitAdvice(second,()->calls[0]>=next);
+            }
             assertFalse(producer.isCancelled());
             long work=first.workUnits();int callsBefore=calls[0];
             for(int i=0;i<5;i++)assertEquals(PedestrianRouteResult.Status.PLANNING,first.advance(257).status());
-            assertEquals(work,first.workUnits());assertEquals(callsBefore,calls[0]);
+            assertTrue(first.workUnits()>work,"optional advice must not stop the physical search");
+            assertEquals(callsBefore,calls[0],"an unready producer must not be polled again");
+            // Advice arrives after both physical frontiers have progressed.
+            // Adoption must preserve their work and still prove the real route.
+            for(int i=0;i<20000&&(first.progress().forwardExpanded()==0||first.progress().reverseExpanded()==0);i++)
+                assertEquals(PedestrianRouteResult.Status.PLANNING,first.advance(257).status());
+            assertTrue(first.progress().forwardExpanded()>0&&first.progress().reverseExpanded()>0);
             producer.complete(null);
             var result=finish(first);assertEquals(PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
             assertTrue(result.route().stream().anyMatch(p->p.x()>=128&&p.x()<176&&p.z()>=768&&p.z()<800));
@@ -156,11 +165,11 @@ class PedestrianGeographicGuidanceTest {
         // A steep oblique leg must cover its actual midpoint rather than a diagonal-then-straight shortcut.
         assertTrue(hint.result().contains(new PedestrianRegion.Tile(2,25)));
     }
-    private static void awaitProducer(HierarchicalPedestrianSearch query){
-        for(int i=0;i<4096&&query.preparationReadiness()==null;i++){
+    private static void awaitAdvice(HierarchicalPedestrianSearch query,java.util.function.BooleanSupplier started){
+        for(int i=0;i<4096&&!started.getAsBoolean();i++){
             var result=query.advance(257);assertEquals(PedestrianRouteResult.Status.PLANNING,result.status(),result::reason);
         }
-        assertNotNull(query.preparationReadiness());assertFalse(query.preparationReadiness().isDone());
+        assertTrue(started.getAsBoolean());
     }
     private static List<SurfaceAnchor> finish(PedestrianRouteGeometry geometry){
         try(var query=new HierarchicalPedestrianSearch(geometry,START,GOAL)){
