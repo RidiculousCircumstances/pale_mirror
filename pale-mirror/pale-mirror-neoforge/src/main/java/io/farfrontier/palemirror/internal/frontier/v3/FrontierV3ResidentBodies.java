@@ -143,6 +143,12 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodyColdGate\":\"" + FrontierV3ServerDiagnostic.quote(body.travel.diagnostic()) + "\""
                 + ",\"bodyColdRoute\":" + new com.google.gson.Gson().toJson(body.travel.routeDiagnostic())
                 + ",\"bodyColdTravel\":" + owner.travel().isPresent()
+                + ",\"bodyTravelKind\":\"" + owner.travel().map(value->value.journey().getClass().getSimpleName()).orElse("NONE") + "\""
+                + ",\"bodyWater\":" + owner.travel().map(value->value.journey())
+                        .filter(io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney.class::isInstance)
+                        .map(io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney.class::cast)
+                        .map(water->new com.google.gson.Gson().toJson(Map.of("crossing",water.crossing(),"target",water.targetShore(),
+                                "order",water.order(),"nativeClockPaused",water.physicalPoint().isPresent()))).orElse("null")
                 + ",\"bodyColdArrivalTick\":" + owner.travel().map(value -> value.journey().arrivalTick()).orElse(-1L)
                 + ",\"bodyColdProjectedPose\":" + owner.travel().map(value -> new com.google.gson.Gson()
                         .toJson(value.journey().pointAt(level.getGameTime()))).orElse("null")
