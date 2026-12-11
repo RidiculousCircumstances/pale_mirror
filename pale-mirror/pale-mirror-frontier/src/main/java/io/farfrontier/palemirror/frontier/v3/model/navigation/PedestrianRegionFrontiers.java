@@ -26,9 +26,18 @@ final class PedestrianRegionFrontiers {
         @Override public int hashCode() { return Objects.hash(scope, region, component, reverse); }
     }
     record Lookup(Result result, int work, boolean limited) { }
-    private static final int MAX_BUILDERS = 64, MAX_GAPS = 4_096, MAX_ENTRIES = 4_096, MAX_WEIGHT = 16 << 20;
+    // Metadata allowance, not a deep heap measurement of shared revision facts.
+    private static final int MAX_BUILDERS = 64, MAX_GAPS = 4_096, MAX_WEIGHT = 16 << 20, KEY_WEIGHT = 1024;
+    private final java.util.concurrent.atomic.LongAdder evictions = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder preparationWork = new java.util.concurrent.atomic.LongAdder();
+    // Regions have separate outgoing/incoming component proofs. Charge their
+    // actual bounded payload, not a full fixed slot for each small proof; the
+    // same byte allowance must serve both directions of the regional working set.
     private final Cache<Key, Result> ready = CacheBuilder.newBuilder().maximumWeight(MAX_WEIGHT)
-            .weigher((Key key, Result value) -> Math.max(MAX_WEIGHT / MAX_ENTRIES, 1024 + value.weight())).build();
+            .weigher((Key key, Result value) -> KEY_WEIGHT + value.weight())
+            .removalListener((com.google.common.cache.RemovalNotification<Key, Result> removal) -> {
+                if (removal.getCause() == com.google.common.cache.RemovalCause.SIZE) evictions.increment();
+            }).build();
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>();
     private long hits, builds, waits;
     private final java.util.concurrent.atomic.LongAdder knownInteriorSkips = new java.util.concurrent.atomic.LongAdder();
@@ -106,6 +115,7 @@ final class PedestrianRegionFrontiers {
                 if (result != null || limited) return new Lookup(result, 1, limited);
                 long priorSkips = build.knownInteriorSkips;
                 int spent = build.advance(budget, mayContinue); result = build.result; limited = build.limited;
+                preparationWork.add(spent);
                 knownInteriorSkips.add(build.knownInteriorSkips - priorSkips);
                 if (result != null || limited) build = null;
                 return new Lookup(result, spent, limited);
@@ -119,11 +129,12 @@ final class PedestrianRegionFrontiers {
         ready.asMap().keySet().removeIf(key -> key.scope().equals(scope));
         building.keySet().removeIf(key -> key.scope().equals(scope));
     }
-    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; knownInteriorSkips.reset(); }
+    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; knownInteriorSkips.reset(); evictions.reset(); preparationWork.reset(); }
     synchronized Map<String, Long> diagnostic() {
         return Map.of("frontierHits", hits, "frontierBuilds", builds, "frontierWaits", waits,
-                "frontierEntries", ready.size(), "frontierMaximumEntries", (long) MAX_ENTRIES, "frontierBuilders", (long) building.size(),
-                "frontierKnownInteriorSkips", knownInteriorSkips.sum());
+                "frontierEntries", ready.size(), "frontierEntryUpperBound", (long) MAX_WEIGHT / (KEY_WEIGHT + 256), "frontierBuilders", (long) building.size(),
+                "frontierKnownInteriorSkips", knownInteriorSkips.sum(), "frontierMaximumBytes", (long) MAX_WEIGHT,
+                "frontierEvictions", evictions.sum(), "frontierPreparationWork", preparationWork.sum());
     }
 
     /** Reads candidate heights only within one physical hop of a reached
