@@ -91,6 +91,9 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private final List<SurfaceAnchor> route = new ArrayList<>();
     private long work;
     private boolean initialized, unknown, heavyRetention, detailedRetention, localReuseChecked;
+    private PedestrianGeographicGuidance geographicGuidance;
+    private boolean geographicGuidanceTried;
+    private long geographicGuidanceWork;
     private Optional<BlockPosition> frontierSuggestion = Optional.empty();
     private PedestrianRouteResult terminal;
     private Candidate expanding;
@@ -268,6 +271,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 expanding == null ? null : expanding.node(), regionCache, work));
         image.put("calculationIdentity",System.identityHashCode(this)); image.put("phase",progress().phase());
         image.put("regionalWindow", window.diagnostic(deferred.size(), reverseDeferred.size()));
+        image.put("geographicGuidanceWork", geographicGuidanceWork);
         image.put("deferredForwardHead", head(deferred.peek())); image.put("deferredReverseHead", head(reverseDeferred.peek()));
         return Map.copyOf(image);
     }
@@ -280,7 +284,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
                 + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
         long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size())
-                + (expansionProof == null ? 0 : expansionProof.weight());
+                + (expansionProof == null ? 0 : expansionProof.weight()) + window.retainedBytes()
+                + (geographicGuidance == null ? 0 : geographicGuidance.retainedBytes());
         if (exactPlaceFallback != null)
             return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
         long payload = placeSearch == null ? retainedTopologyBytes : Math.max(retainedTopologyBytes, placeSearch.retainedBytes());
@@ -301,7 +306,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 : sharedLocal != null ? "LOCAL"
                 : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
                 : localSearch != null || reverseLocalSearch != null ? "LOCAL"
-                : itineraryJoin != null ? "ITINERARY_JOIN" : !initialized ? "ENDPOINT_REGIONS"
+                : itineraryJoin != null ? "ITINERARY_JOIN" : geographicGuidance != null ? "GEOGRAPHIC_GUIDANCE" : !initialized ? "ENDPOINT_REGIONS"
                 : sectorSearch != null && !sectorWitnessReady ? "SECTOR_CONNECTIVITY"
                 : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND"
                 : windowCandidates != null ? "REGIONAL_WINDOW_WIDENING" : "REGIONAL_EXPANSION";
@@ -793,6 +798,17 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 // a negative route result. Resume the same directed search now.
                 discardUpper();
             }
+        }
+        if (!initialized && !geographicGuidanceTried) {
+            if (geographicGuidance == null) geographicGuidance = PedestrianGeographicGuidance.create(geometry, start, targets);
+            if (geographicGuidance != null) {
+                int spent = geographicGuidance.advance(Math.toIntExact(limit - work), mayContinue);
+                work += spent; geographicGuidanceWork += spent;
+                if (!geographicGuidance.finished()) return result(PedestrianRouteResult.Status.PLANNING, "GEOGRAPHIC_GUIDANCE_IN_PROGRESS");
+                window.guide(geographicGuidance.result()); geographicGuidance = null;
+            }
+            geographicGuidanceTried = true;
+            if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
         if (multipleTargets() && !initialized) {
             heavyRetention = true;
@@ -1510,6 +1526,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         localSearch = null; reverseLocalSearch = null;
     }
     @Override public synchronized void close() {
+        geographicGuidance = null;
         expansionProof = null;
         clearLocalSearches();
         if (placeSearch != null) placeSearch.close();

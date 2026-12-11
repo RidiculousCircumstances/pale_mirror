@@ -20,6 +20,7 @@ public final class GeographicPassageDetour {
     private final Set<DefaultWeightedEdge> validated = new HashSet<>();
     private final List<TravelCorridor.Point> accepted = new ArrayList<>();
     private final int minX, minZ, columns, rows;
+    private final int step;
     private int vertex, edgeVertex, direction, connectorVertex, connectorEnd, probe, segment, height;
     private List<Integer> candidate;
     private GeographicSurfacePassage checking;
@@ -33,13 +34,30 @@ public final class GeographicPassageDetour {
         return new GeographicPassageDetour(from, to, width, 2 * HALO);
     }
     private GeographicPassageDetour(TravelCorridor.Point from, TravelCorridor.Point to, double width, int halo) {
+        this(from, to, width, halo, STEP);
+    }
+    /** Advisory regional search order only. Keep the existing finite graph
+     * allowance while covering a wider river detour at lower resolution. */
+    public static GeographicPassageDetour forNavigationHint(TravelCorridor.Point from, TravelCorridor.Point to) {
+        Objects.requireNonNull(from); Objects.requireNonNull(to);
+        if (!Double.isFinite(from.x()) || !Double.isFinite(from.z())
+                || !Double.isFinite(to.x()) || !Double.isFinite(to.z())
+                || Math.hypot(from.x()-to.x(), from.z()-to.z()) > 2048)
+            throw new IllegalArgumentException("hint is outside one bounded coarse transition");
+        int step = 32, halo = 384;
+        while ((Math.ceil((Math.abs(from.x()-to.x())+2*halo)/step)+2)
+                * (Math.ceil((Math.abs(from.z()-to.z())+2*halo)/step)+2) + 2 > MAX_VERTICES) step *= 2;
+        return new GeographicPassageDetour(from, to, 1, halo, step);
+    }
+    private GeographicPassageDetour(TravelCorridor.Point from, TravelCorridor.Point to, double width, int halo, int step) {
         this.from = Objects.requireNonNull(from); this.to = Objects.requireNonNull(to); this.width = width;
+        this.step = step;
         if (Math.hypot(from.x() - to.x(), from.z() - to.z()) > 2048 || width <= 0 || width > 8)
             throw new IllegalArgumentException("detour is outside one bounded coarse transition");
-        minX = Math.floorDiv((int)Math.floor(Math.min(from.x(), to.x())) - halo, STEP);
-        minZ = Math.floorDiv((int)Math.floor(Math.min(from.z(), to.z())) - halo, STEP);
-        columns = Math.floorDiv((int)Math.floor(Math.max(from.x(), to.x())) + halo, STEP) - minX + 1;
-        rows = Math.floorDiv((int)Math.floor(Math.max(from.z(), to.z())) + halo, STEP) - minZ + 1;
+        minX = Math.floorDiv((int)Math.floor(Math.min(from.x(), to.x())) - halo, step);
+        minZ = Math.floorDiv((int)Math.floor(Math.min(from.z(), to.z())) - halo, step);
+        columns = Math.floorDiv((int)Math.floor(Math.max(from.x(), to.x())) + halo, step) - minX + 1;
+        rows = Math.floorDiv((int)Math.floor(Math.max(from.z(), to.z())) + halo, step) - minZ + 1;
         if ((long)columns * rows + 2 > MAX_VERTICES) result = Optional.empty();
         add(new Position(from.x(), from.z())); add(new Position(to.x(), to.z()));
         elevated.put(0, from); elevated.put(1, to);
@@ -61,7 +79,7 @@ public final class GeographicPassageDetour {
             if (vertex < columns * rows) {
                 if (!allowance.getAsBoolean()) return Optional.empty();
                 int x = minX + vertex % columns, z = minZ + vertex / columns; vertex++;
-                var p = new Position(x * STEP + .5, z * STEP + .5);
+                var p = new Position(x * step + .5, z * step + .5);
                 if (p.equals(points.get(0))) lattice.put(key(x,z),0);
                 else if (p.equals(points.get(1))) lattice.put(key(x,z),1);
                 else { lattice.put(key(x,z),points.size()); add(p); }
@@ -81,7 +99,7 @@ public final class GeographicPassageDetour {
                 if (!allowance.getAsBoolean()) return Optional.empty();
                 if (connectorVertex < points.size()) {
                     int index = connectorVertex++;
-                    if (index != connectorEnd && flat(index).distance(flat(connectorEnd)) <= STEP * Math.sqrt(2) + 1e-7)
+                    if (index != connectorEnd && flat(index).distance(flat(connectorEnd)) <= step * Math.sqrt(2) + 1e-7)
                         link(connectorEnd,index);
                 } else { connectorEnd++; connectorVertex = 0; }
                 continue;
