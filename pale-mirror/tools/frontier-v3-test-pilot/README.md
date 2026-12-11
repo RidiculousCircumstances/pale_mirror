@@ -611,3 +611,20 @@ load. The request creates no resident, meal, production output or trade outcome.
 `operator-preparation/STOCK_WITHDRAWN` records the intervention in activity traces;
 keep it separate from subsequent economic behavior. A player-container interaction
 question still needs the native pilot. No direct database or world-file edit is used.
+
+### Player-free prepared movement
+
+`pale_mirror v3 prepare_walk request <resident-id> <x> <support-y> <z>`
+submits one preferred STROLL destination through the ordinary personal owner.
+`prepare_walk status <resident-id>` reports the request/admitted phase. Work,
+hunger, threats, existing activities and normal admission/time budgets still
+apply. It does not grant movement, supply a path or acknowledge arrival. A
+retained request is bounded/ephemeral; an admitted job uses normal persistence.
+A completed request can be replaced after its ordinary job ends.
+
+Prepare a free/fed actor and a suitable public contact, observe actual WALKING
+admission, then use existing `hot_region` and activity tracing to test movement.
+Prefer a joint baseline when it provides those conditions. Supplying this goal
+proves navigation/owner execution, not autonomous selection of that destination.
+For a mixed route, only a walking prefix is retained as a hint when it actually
+reaches the semantic goal; swimming is never encoded as a pedestrian path.
