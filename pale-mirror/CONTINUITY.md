@@ -2,6 +2,57 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
+## Current investigation — 2026-12-11 18:28 UTC
+
+User accepted real production-route delay analysis, then correction of proven
+cause. Investigation complete; no gameplay-code change/new defect claim. Source/
+runtime remain ee75 as below. Main implemented diagnostics only; read-only reviewer
+/root/db_retention_review advised against speculative rejection/negative patches.
+No push; broader autonomous-economy goal remains paused.
+Report docs/analysis/production-route-latency-20261211.md;
+proof build/production-route-20261211 (~54MiB).
+
+First pinned case Dawnbridge courier3-14/job482/gen963 delivered7birch_planks into
+bakery3: actual OWNER_CLOSED/APPLIED at18:02:21UTC, then CLEARING/RELEASING and
+next job484. Oven worker3-15 baking,30wheat/6planks. Complete activity capture
+f04c9205-20d1-4899-9d4c-c7528e09f40f,6554events/0gaps/errors/loss/conflicts.
+No source fix caused this success; initial route was already ready/COLD travelling.
+
+Separate morning Southgate forestry operation forest-work:settlement-9-394,
+request584956: start1777,80,3140→multi-contact trees1814..1849,65..69,2762..2781,
+extent64CELLS. Full REQUESTED→PUBLISHED4.765037s, same-route6058slice CPU4.598682s,
+runningwall4.609604s, executorqueue0.119474s, otherwall0.035960s (CPU insidewall;
+admission0.366ms includedother). This case overwhelmingly computes, notqueuewait.
+2218869work, finalUNKNOWN_GEOMETRY/LOCAL_PLACE_REFINED/REACHABLE_TRANSITION_NEEDS_GEOMETRY,
+addressed survey2137,64,2748. Linked exactROUTE_WAIT dependency to394, not assumed
+actor. Other earlier cold-route target1769,67,2783 has incomplete lifecycle in
+window; don't attribute full timings of584956 to that different query.
+
+Native MCA via officialNbtIo: source1777,80,3140 isgravel naturalhill, notroof/leaves;
+1779,71,2986 blackconcrete authoredfloor. Savedterrain shows diagonalriver between
+source and goals; shortdrydetour unproved. Existing localA* at1024/8192/32768caps
+all unfinished/noFOUND/noNO_PATH (checkpoint5342247/forFrontier, notlivepermissions).
+No proven falseprimaryconnectivity. OptionalSector.prepared requires frontiers of
+allcomponents/bothdirections, including untouchedcaves; can remainMISS. This loses
+acceleration, notprimaryedges. Actual firstMISS forchosenroute notmeasured.
+
+Next separate architecture boundary: cheap geographic corridor as preparation
+ORDER, followed by existing exact physical refinement and fullfallback. Reuse
+GeographicTravelGraph/GeographicPassageDetour buildingblocks; notdrop-in local API.
+No GeographicJourney forworker, no coarseNO_PATH/arrival/resource authority.
+Do not invent failurememoization acrossfarshoretargets after mereSAFETY_LIMIT.
+E02/E04 remainopen, functionalfix and globalCPU/economy acceptance notclaimed.
+
+DelayJFR32MiB/90s retainedlast12s/238264points. Complete584956 liesinsidewindow;
+otherpartiallifecycles unproved. 321navigation samples point to Profiled geometry/
+Retained.blockKnown, not exact CPU substage attribution. No hugeJSON export.
+TaskJFR ended/JFR.check no recordings; activitytrace saved/closed/errors0.
+Brief60TPS alreadyatmorning323→328, restored20; chosenrequestlaterat20TPS,
+delivery482beforetogglingat20TPS. No HOT/grants/assignments/worldDBreset/generation.
+Final5403211 sameprocess/recovered330/failed0/20TPS. Source/packtrackedclean,
+old.f0v-baselinepreserved; no tests/build/deploy/indexrefresh (sourceunchanged).
+Last substantive18:22UTC; no active task-owned tools, no idle reports.
+
 ## Current delivery — 2026-12-11 17:38 UTC
 
 User accepted point4: repeated compact-proof building/cache pressure. Delivered
