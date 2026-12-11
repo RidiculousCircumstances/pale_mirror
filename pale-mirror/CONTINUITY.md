@@ -9,6 +9,13 @@ not implementation. Completed mapping source + 12 town graphs/trade diagnostics,
 5 exact game-day flows, field/tool diagnostics and one60s COLD trace.
 Canonical result: docs/analysis/economy-obstacle-map-20261211.md (E01–E10,
 evidence/unknowns/owner boundaries/next discriminators/acceptance/order).
+User clarified priority after the map: first prove reliable repeatable local
+production without technical stalls; trade is a subsequent stage, not an
+independent primary explanation or a substitute for fixing local execution.
+Map updated accordingly. Local reliability does not require every settlement
+to be self-sufficient; distinguish real work/travel/growth time from lost
+continuations and unexplained delays. No implementation authorized by this
+clarification alone; current delivery is the corrected map and priorities.
 Broader autonomous food/trade goal remains unproved and original goal paused.
 No code/stock/roles/world/time-rate changes, reset, build, deployment or push.
 Source clean2a5c70e1fa524c6fe4280c971ae156ad2fe68e11; packtrackedclean;
