@@ -332,7 +332,7 @@ public final class KnownPedestrianNavigation {
         if ((result.status() == PedestrianRouteResult.Status.FOUND || result.status() == PedestrianRouteResult.Status.SEGMENT_READY)
                 && (!result.route().getFirst().equals(request.start())
                     || result.destination().filter(request.targets()::contains).isEmpty()
-                    || result.status() == PedestrianRouteResult.Status.SEGMENT_READY && !request.extent().acceptsSegmentSurfaces(result.route().size())))
+                    || result.status() == PedestrianRouteResult.Status.SEGMENT_READY && result.waterCrossing().isEmpty()&&!request.extent().acceptsSegmentSurfaces(result.route().size())))
             throw new IllegalArgumentException("approach result has another origin, destination or detail horizon"
                     + "; status=" + result.status() + "; start=" + result.route().getFirst() + "; expectedStart=" + request.start()
                     + "; destination=" + result.destination() + "; destinationMatches=" + result.destination().filter(request.targets()::contains).isPresent()
@@ -444,7 +444,7 @@ public final class KnownPedestrianNavigation {
                 if (!candidate.getFirst().equals(start) || candidate.size() > extent.maximumSurfaces()
                         || result.status() == PedestrianRouteResult.Status.FOUND && !candidate.getLast().equals(station)
                         || result.status() == PedestrianRouteResult.Status.SEGMENT_READY
-                            && (extent.equals(PedestrianRouteExtent.COMPLETE) || !extent.acceptsSegmentSurfaces(candidate.size())))
+                            && result.waterCrossing().isEmpty()&&(extent.equals(PedestrianRouteExtent.COMPLETE) || !extent.acceptsSegmentSurfaces(candidate.size())))
                     throw new IllegalArgumentException("planner returned foreign route endpoints or detail horizon");
                 if (best == null || routeCost(geometry, candidate) < routeCost(geometry, best)) best = candidate;
             } else {

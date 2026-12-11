@@ -238,13 +238,19 @@ public final class NavigationBodyGeometry {
 
     public static Clearance clearance(NavigationCollisionView view, UnitNavigationProfile profile,
                                       double x, double feetY, double z) {
+        return clearance(view,profile,x,feetY,z,NavigationCell::dry);
+    }
+    /** Medium permission is independent of collision shapes and never grants
+     * a supporting surface. Walking retains its ordinary dry-only policy. */
+    public static Clearance clearance(NavigationCollisionView view, UnitNavigationProfile profile,
+            double x, double feetY, double z, java.util.function.Predicate<NavigationCell> medium) {
         double half = profile.width() / 2, top = feetY + profile.height();
         // A known overlap is decisive even if another halo cell is unknown.
         // Buried supports normally fail in this first body cell; do not scan
         // dozens of neighbours before rediscovering that same obstruction.
         int firstX = floor(x), firstY = floor(feetY), firstZ = floor(z);
         var first = view.cell(firstX, firstY, firstZ);
-        if (first.isPresent() && overlaps(first.orElseThrow(), x - half - firstX, feetY - firstY,
+        if (first.isPresent() && overlaps(first.orElseThrow(), medium, x - half - firstX, feetY - firstY,
                 z - half - firstZ, x + half - firstX, top - firstY, z + half - firstZ))
             return Clearance.BLOCKED;
         boolean unknown = false;
@@ -255,15 +261,16 @@ public final class NavigationBodyGeometry {
                     var cell = bx == firstX && by == firstY && bz == firstZ
                             ? first : view.cell(bx, by, bz);
                     if (cell.isEmpty()) { unknown = true; continue; }
-                    if (overlaps(cell.orElseThrow(), x - half - bx, feetY - by, z - half - bz,
+                    if (overlaps(cell.orElseThrow(), medium, x - half - bx, feetY - by, z - half - bz,
                             x + half - bx, top - by, z + half - bz)) return Clearance.BLOCKED;
                 }
         return unknown ? Clearance.UNKNOWN : Clearance.CLEAR;
     }
 
-    private static boolean overlaps(NavigationCell cell, double x0, double y0, double z0,
+    private static boolean overlaps(NavigationCell cell, java.util.function.Predicate<NavigationCell> medium,
+                                    double x0, double y0, double z0,
                                     double x1, double y1, double z1) {
-        if (!cell.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(x0, y0, z0, x1, y1, z1)) return true;
+        if (!medium.test(cell) && NavigationShape.FULL.boxes().getFirst().overlaps(x0, y0, z0, x1, y1, z1)) return true;
         var boxes = cell.shape().boxes();
         for (int shape = 0; shape < boxes.size(); shape++)
             if (boxes.get(shape).overlaps(x0, y0, z0, x1, y1, z1)) return true;
@@ -300,6 +307,13 @@ public final class NavigationBodyGeometry {
 
     private static boolean sweep(NavigationCollisionView view, UnitNavigationProfile profile,
             double x0, double y0, double z0, double x1, double y1, double z1) {
+        return sweep(view,profile,x0,y0,z0,x1,y1,z1,NavigationCell::dry);
+    }
+    /** Collision-only sweep for an explicitly permitted medium. Does not
+     * classify a pose as standing or prove a semantic arrival. */
+    public static boolean sweep(NavigationCollisionView view, UnitNavigationProfile profile,
+            double x0, double y0, double z0, double x1, double y1, double z1,
+            java.util.function.Predicate<NavigationCell> medium) {
         // Exact for axis-aligned edges; a shifted pose pair uses a conservative
         // enclosing sweep. It may reject a tight diagonal but never tunnels through a wall.
         double half = profile.width() / 2;
@@ -312,7 +326,7 @@ public final class NavigationBodyGeometry {
                     var cell = view.cell(x, y, z);
                     if (cell.isEmpty()) return false;
                     var value = cell.orElseThrow();
-                    if (!value.dry() && NavigationShape.FULL.boxes().getFirst().overlaps(
+                    if (!medium.test(value) && NavigationShape.FULL.boxes().getFirst().overlaps(
                             minX-x, minY-y, minZ-z, maxX-x, maxY-y, maxZ-z)) return false;
                     var boxes = value.shape().boxes();
                     for (int shape = 0; shape < boxes.size(); shape++)

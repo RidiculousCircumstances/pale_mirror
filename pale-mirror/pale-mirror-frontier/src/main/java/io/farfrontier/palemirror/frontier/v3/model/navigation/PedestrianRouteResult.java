@@ -8,7 +8,8 @@ import java.util.Objects;
 public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits,
                                     int regions, String reason, java.util.Optional<PedestrianRouteEstimate> estimate,
                                     java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry,
-                                    java.util.Optional<SurfaceAnchor> destination) {
+                                    java.util.Optional<SurfaceAnchor> destination,
+                                    java.util.Optional<WaterCrossing> waterCrossing) {
     public enum Status {
         PLANNING(1), FOUND(2), NO_PATH(3), UNKNOWN_GEOMETRY(4), SAFETY_LIMIT(5), SEGMENT_READY(6), ESTIMATED(7), FORECAST_EXHAUSTED(8);
         private final int wireTag;
@@ -21,6 +22,7 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
     }
     public PedestrianRouteResult {
         Objects.requireNonNull(status); Objects.requireNonNull(reason); Objects.requireNonNull(estimate); Objects.requireNonNull(destination);
+        Objects.requireNonNull(waterCrossing);
         route = PedestrianPathProof.immutableSurfaces(route);
         missingGeometry = java.util.Set.copyOf(missingGeometry);
         if (missingGeometry.size() > 512 || status != Status.UNKNOWN_GEOMETRY && !missingGeometry.isEmpty())
@@ -29,9 +31,18 @@ public record PedestrianRouteResult(Status status, List<SurfaceAnchor> route, lo
             throw new IllegalArgumentException("route result has inconsistent readiness/evidence");
         if ((status == Status.ESTIMATED) != estimate.isPresent())
             throw new IllegalArgumentException("regional estimate has inconsistent evidence");
+        if(waterCrossing.isPresent()&&(status!=Status.SEGMENT_READY
+                ||!route.getLast().equals(waterCrossing.orElseThrow().entry().support())))
+            throw new IllegalArgumentException("water handoff must follow its real shore walking prefix");
         if (status == Status.FOUND) destination = java.util.Optional.of(route.getLast());
         else if (status != Status.SEGMENT_READY && destination.isPresent())
             throw new IllegalArgumentException("only a usable path may declare a destination");
+    }
+    public PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits, int regions, String reason,
+            java.util.Optional<PedestrianRouteEstimate> estimate,
+            java.util.Set<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> missingGeometry,
+            java.util.Optional<SurfaceAnchor> destination) {
+        this(status,route,workUnits,regions,reason,estimate,missingGeometry,destination,java.util.Optional.empty());
     }
     public PedestrianRouteResult(Status status, List<SurfaceAnchor> route, long workUnits, int regions, String reason,
             java.util.Optional<PedestrianRouteEstimate> estimate,

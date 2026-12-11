@@ -4,5 +4,6 @@ package io.farfrontier.palemirror.frontier.v3.model;
 public enum TraversalCapability {
     PEDESTRIAN,
     GROUND_BIOFORM,
-    RAIL_VEHICLE
+    RAIL_VEHICLE,
+    SWIMMING
 }

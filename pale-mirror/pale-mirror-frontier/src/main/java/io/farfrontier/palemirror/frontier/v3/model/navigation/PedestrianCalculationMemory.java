@@ -35,11 +35,11 @@ public final class PedestrianCalculationMemory {
     }
     /** Lossless existing RLE, rather than retaining every distant block coordinate. */
     private record Packed(PedestrianRouteResult.Status status, PedestrianPathProof path, long work, int regions, String reason,
-                          Optional<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> destination) implements Saved {
+                          Optional<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> destination,Optional<WaterCrossing> water) implements Saved {
         public PedestrianRouteResult restore() {
-            return new PedestrianRouteResult(status, path.surfaces(), work, regions, reason, Optional.empty(), Set.of(), destination);
+            return new PedestrianRouteResult(status, path.surfaces(), work, regions, reason, Optional.empty(), Set.of(), destination,water);
         }
-        public long coordinates() { return 1L + 2L * path.runs().size(); }
+        public long coordinates() { return 1L + 2L * path.runs().size()+water.map(crossing->3L*crossing.water().size()+16).orElse(0L); }
     }
     public record Query(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor start,
                         List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> targets, PedestrianRouteExtent extent) {
@@ -55,7 +55,7 @@ public final class PedestrianCalculationMemory {
             this.key = PedestrianDemandKey.of(request); this.fence = fence;
             this.query = Query.of(request);
             this.saved = result.route().isEmpty() ? new Direct(result) : new Packed(result.status(),
-                    PedestrianPathProof.from(result.route()), result.workUnits(), result.regions(), result.reason(), result.destination());
+                    PedestrianPathProof.from(result.route()), result.workUnits(), result.regions(), result.reason(), result.destination(),result.waterCrossing());
         }
         static Read conservative(PedestrianRouteRequest request, PedestrianRouteResult result) {
             return new Read(request, result, new Exact(request.version()));

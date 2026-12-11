@@ -34,10 +34,13 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private static final int OPTIMISTIC_LOCAL_WORK = MIN_SLICE_WORK;
     private record Candidate(Node node, int distance, long estimate) { }
     private record Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance,
-                        java.util.Optional<PedestrianOpenRegionShortcut.Proof> shortcut) {
-        Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance) { this(previous, exit, entrance, java.util.Optional.empty()); }
-        Edge(Node previous, PedestrianOpenRegionShortcut.Proof shortcut) { this(previous, shortcut.exit(), shortcut.entrance(), java.util.Optional.of(shortcut)); }
+                        java.util.Optional<PedestrianOpenRegionShortcut.Proof> shortcut,Optional<WaterCrossing> water) {
+        Edge(Node previous, SurfaceAnchor exit, SurfaceAnchor entrance) { this(previous, exit, entrance, java.util.Optional.empty(),Optional.empty()); }
+        Edge(Node previous, PedestrianOpenRegionShortcut.Proof shortcut) { this(previous, shortcut.exit(), shortcut.entrance(), java.util.Optional.of(shortcut),Optional.empty()); }
+        Edge(Node previous,WaterCrossing water){this(previous,water.entry().support(),water.exit().support(),Optional.empty(),Optional.of(water));}
         int span() { return shortcut.map(PedestrianOpenRegionShortcut.Proof::span).orElse(1); }
+        int cost(){return water.map(crossing->Math.addExact(PedestrianRegion.SIDE,(int)Math.ceil(crossing.travelCost(2))))
+                .orElseGet(()->Math.multiplyExact(span(),PedestrianRegion.SIDE));}
     }
     private PedestrianRouteGeometry geometry;
     private final PedestrianRegionCache regionCache;
@@ -118,6 +121,12 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianCorridorJoin corridorJoin;
     private final PedestrianCorridorCache corridors;
     private final PedestrianRouteExtent extent;
+    private final Optional<UnitNavigationProfile> swimmingProfile;
+    private WaterRegionConnections waterConnections;
+    private WaterCrossing pendingWater;
+    private boolean waterComplete;
+    private Optional<WaterCrossing> nextWater=Optional.empty();
+    private long waterWork,waterLinks;
     private final boolean compactTopology;
     // Image payload only. Existing region/node/cursor ceilings still bound the
     // search metadata. Large compact images use the existing heavy reservation.
@@ -221,6 +230,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             PedestrianCorridorCache corridors, PedestrianItineraryCache itineraries, PedestrianGeographicSurface geographicSurface) {
         this.geographicSurface = Objects.requireNonNull(geographicSurface);
         geometry = request.geometry();
+        swimmingProfile=geometry.nativeInput().flatMap(PedestrianGeometryExport::profile)
+                .filter(profile->profile.capabilities().contains(io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.SWIMMING));
         start = request.start();
         targets = request.targets();
         target = request.multipleTargets() ? null : request.target();
@@ -277,6 +288,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
                 expanding == null ? null : expanding.node(), regionCache, work));
         image.put("calculationIdentity",System.identityHashCode(this)); image.put("phase",progress().phase());
+        if(swimmingProfile.isPresent()){image.put("waterWork",waterWork);image.put("waterLinks",waterLinks);}
         image.put("regionalWindow", window.diagnostic(deferred.size(), reverseDeferred.size()));
         image.put("geographicGuidanceWork", geographicGuidanceWork);
         image.put("geographicForecastColumns", geographicForecastColumns);
@@ -294,7 +306,10 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
         long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size())
                 + (expansionProof == null ? 0 : expansionProof.weight()) + window.retainedBytes() + (geographicGuidanceDiagnostic.isEmpty() ? 0 : 16384)
-                + (geographicGuidance == null ? 0 : geographicGuidance.retainedBytes());
+                + (geographicGuidance == null ? 0 : geographicGuidance.retainedBytes())
+                + (waterConnections == null ? 0 : waterConnections.retainedBytes())
+                + (swimmingProfile.isEmpty()?0:previous.values().stream().mapToLong(edge->edge.water().map(value->64L*value.water().size()).orElse(0L)).sum()
+                    + next.values().stream().mapToLong(edge->edge.water().map(value->64L*value.water().size()).orElse(0L)).sum());
         if (exactPlaceFallback != null)
             return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
         long payload = placeSearch == null ? retainedTopologyBytes : Math.max(retainedTopologyBytes, placeSearch.retainedBytes());
@@ -365,7 +380,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return switch (terminal.status()) {
             case FOUND, SEGMENT_READY -> {
                 if (terminalProof == null) {
-                    var proof = new java.util.HashMap<>(proofDependencies(terminal.route()));
+                    var proof = new java.util.HashMap<>(terminal.waterCrossing().isPresent()?dependencies:proofDependencies(terminal.route()));
                     if (terminal.status() == PedestrianRouteResult.Status.SEGMENT_READY && itinerary != null && multipleTargets())
                         proof.putAll(itineraryDependencies());
                     terminalProof = Map.copyOf(proof);
@@ -378,6 +393,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     }
     private Map<PedestrianRegion.Tile, Object> itineraryDependencies() {
         if (itineraryProof != null) return itineraryProof;
+        if(itinerary.stream().anyMatch(portal->portal.water().isPresent()))return itineraryProof=Map.copyOf(dependencies);
         var surfaces = new ArrayList<SurfaceAnchor>(); surfaces.add(start); surfaces.add(target);
         for (var portal : itinerary) { surfaces.add(portal.exit()); surfaces.add(portal.entrance()); }
         itineraryProof = Map.copyOf(proofDependencies(surfaces));
@@ -433,6 +449,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         if (knowledgeRefresh != null) return false;
         if (!compatible(current)) return false;
         geometry = current;
+        if(waterConnections!=null)waterConnections.rebase(current);
         if (placeConnections != null) placeConnections.rebase(((PedestrianPlaceGeometry) current).source());
         if (placeSearch != null) placeSearch.rebase((PedestrianPlaceGeometry) current);
         if (exactPlaceFallback != null && !exactPlaceFallback.rebase(((PedestrianPlaceGeometry) current).source())) return false;
@@ -526,6 +543,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             // A popped unfinished expansion must not disappear at the handoff.
             if (!knowledgeDamaged && expanding != null) (expandingReverse ? reverseQueue : queue).add(expanding);
             expanding = null; expansionExits.clear(); windowCandidates = null;
+            waterConnections=null;pendingWater=null;waterComplete=false;
             expansionKnowledge = null; expansionProof = null; expansionCrossingFallback = false; expansionGaps = null; expansionLinks = null;
             expansionDirection = -1; expansionObserved = false;
             knowledgeGaps = knowledgeDamaged ? Collections.emptyIterator() : new ArrayList<>(uncertainty).iterator(); uncertainty.clear();
@@ -631,7 +649,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         }
         if (!componentReuseChecked) {
             componentReuseChecked = true;
-            var closed = regionCache.blockingComponent(geometry, start, targets);
+            var closed = swimmingProfile.isPresent()?Optional.<PedestrianRegionCache.ClosedComponent>empty():regionCache.blockingComponent(geometry, start, targets);
             if (closed.isPresent()) {
                 work++;
                 dependencies.putAll(closed.orElseThrow().dependencies().revisions());
@@ -709,11 +727,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 var path = localSearch.result(); clearLocalSearches();
                 return finishLocal(path, "EXACT_LOCAL_ROUTE");
             }
-            if (localSearch.disconnected()) {
+            if (localSearch.disconnected()&&swimmingProfile.isEmpty()) {
                 regionCache.rememberClosedComponent(localSearch, dependencies());
                 return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_SOURCE_COMPONENT");
             }
-            if (localSearch.knowledgeBlocked()) return knowledgeWait(localSearch, "SOURCE_COMPONENT_NEEDS_GEOMETRY");
+            if (localSearch.knowledgeBlocked()&&swimmingProfile.isEmpty()) return knowledgeWait(localSearch, "SOURCE_COMPONENT_NEEDS_GEOMETRY");
             localSearch = null; // No positive proof: retain full regional completeness.
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
@@ -725,11 +743,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 var path = reverseLocalSearch.result(); reverseLocalSearch = null;
                 return finishLocal(path, "EXACT_REVERSE_LOCAL_ROUTE");
             }
-            if (reverseLocalSearch.disconnected()) {
+            if (reverseLocalSearch.disconnected()&&swimmingProfile.isEmpty()) {
                 regionCache.rememberClosedComponent(reverseLocalSearch, dependencies());
                 return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_ISOLATED_TARGET_COMPONENT");
             }
-            if (reverseLocalSearch.knowledgeBlocked()) return knowledgeWait(reverseLocalSearch, "TARGET_COMPONENT_NEEDS_GEOMETRY");
+            if (reverseLocalSearch.knowledgeBlocked()&&swimmingProfile.isEmpty()) return knowledgeWait(reverseLocalSearch, "TARGET_COMPONENT_NEEDS_GEOMETRY");
             reverseLocalSearch = null;
             if (work >= limit || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
         }
@@ -740,7 +758,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 try { answer = placeSearch.advance(Math.toIntExact(limit - work), mayContinue, allowHeavy); }
                 finally { work = placeProbeWork + placeSearch.work(); retainedTopologyBytes = placeSearch.retainedBytes(); }
                 answer = new PedestrianRouteResult(answer.status(), answer.route(), work, answer.regions(),
-                        answer.reason(), answer.estimate(), answer.missingGeometry(), answer.destination());
+                        answer.reason(), answer.estimate(), answer.missingGeometry(), answer.destination(),answer.waterCrossing());
                 if (answer.status() == PedestrianRouteResult.Status.FORECAST_EXHAUSTED) {
                     // Missing semantic coverage is a precision change, never a
                     // failed business operation or a physical no-path receipt.
@@ -758,7 +776,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 retainedTopologyBytes = exactPlaceFallback.retainedTopologyBytes;
                 preparationReadiness = exactPlaceFallback.preparationReadiness();
                 answer = new PedestrianRouteResult(answer.status(), answer.route(), work, answer.regions(),
-                        (answer.status() == PedestrianRouteResult.Status.PLANNING ? answer.reason() : "LOCAL_PLACE_REFINED/" + answer.reason()), answer.estimate(), answer.missingGeometry(), answer.destination());
+                        (answer.status() == PedestrianRouteResult.Status.PLANNING ? answer.reason() : "LOCAL_PLACE_REFINED/" + answer.reason()), answer.estimate(), answer.missingGeometry(), answer.destination(),answer.waterCrossing());
             }
             if (answer.status() != PedestrianRouteResult.Status.PLANNING) {
                 if (exactPlaceFallback != null && !answer.route().isEmpty())
@@ -776,7 +794,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         // Upper connectivity accelerates discovery; it cannot replace a saved
         // regional frontier with a demand to prepare unrelated cold sectors.
         boolean newUpperEvidence = regions.size() != upperAttemptRegions || regionCache.sectors.publications() != upperAttemptPublication;
-        if (compactTopology && !sectorWitnessReady && itinerary == null && rewind == null
+        if (swimmingProfile.isEmpty()&&compactTopology && !sectorWitnessReady && itinerary == null && rewind == null
                 && (sectorSearch != null || newUpperEvidence && (broadDetour()
                     || regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(start))
                     && targets.stream().anyMatch(goal -> regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(goal)))))) {
@@ -917,6 +935,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 macroDirection = expandingReverse ? 4 : 0;
                 expansionNode = expansionEdge = expansionPortal = 0;
                 expansionDirection = -1; expansionLinks = null; expansionExits.clear();
+                waterConnections=null;pendingWater=null;waterComplete=false;
                 lastReverse = expandingReverse;
                 observeFrontier(candidate.node().tile(), expandingReverse);
             }
@@ -937,7 +956,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 }
                 suffixCursor = null;
             } else {
-                suffix.add(new PedestrianItineraryCache.Portal(edge.exit(), edge.entrance(), suffixCursor.component(), edge.previous().component()));
+                suffix.add(new PedestrianItineraryCache.Portal(edge.exit(), edge.entrance(), suffixCursor.component(), edge.previous().component(),edge.water()));
                 suffixCursor = edge.previous();
             }
         }
@@ -954,7 +973,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 reverseItinerary.add(edge.shortcut().orElseThrow().portal(--rewindHop));
                 if (rewindHop == 0) rewind = edge.previous();
             } else { reverseItinerary.add(new PedestrianItineraryCache.Portal(edge.exit(), edge.entrance(),
-                    edge.previous().component(), rewind.component())); rewind = edge.previous(); }
+                    edge.previous().component(), rewind.component(),edge.water())); rewind = edge.previous(); }
         }
         while (itinerary != null && work < limit && mayContinue.getAsBoolean()) {
             SurfaceAnchor end = refinement < itinerary.size() ? forwardEdge(refinement).exit() : target;
@@ -978,7 +997,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                             new PedestrianRouteEstimate(start, target, estimatedEdges)));
                     return terminal;
                 }
-                estimatedEdges++;
+                estimatedEdges+=forwardEdge(refinement).water().map(crossing->(long)Math.ceil(crossing.travelCost(2))).orElse(1L);
                 refinementStart = forwardEdge(refinement++).entrance();
                 continue;
             }
@@ -994,7 +1013,11 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             if (route.isEmpty()) route.addAll(segment); else route.addAll(segment.subList(1, segment.size()));
             if (refinement == itinerary.size()) return finish(PedestrianRouteResult.Status.FOUND, "CONNECTED_KNOWN_ROUTE");
             if (route.size() >= MAX_ROUTE_SURFACES) return finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "ROUTE_OUTPUT_SAFETY_LIMIT");
-            var edge = forwardEdge(refinement++); route.add(edge.entrance()); refinementStart = edge.entrance();
+            var edge = forwardEdge(refinement++);
+            if(edge.water().isPresent()) {
+                nextWater=edge.water();return finish(PedestrianRouteResult.Status.SEGMENT_READY,"KNOWN_SHORE_WATER_HANDOFF");
+            }
+            route.add(edge.entrance()); refinementStart = edge.entrance();
             if (!extent.equals(PedestrianRouteExtent.COMPLETE) && route.size() == extent.maximumSurfaces())
                 return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
                         : PedestrianRouteResult.Status.SEGMENT_READY, "KNOWN_ITINERARY_SEGMENT");
@@ -1332,6 +1355,31 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 recordPortal(candidate, neighbour, portal.exit(), portal.entrance());
             return;
         }
+        if(swimmingProfile.isPresent()&&!waterComplete&&!local.certifiedPlane()) {
+            if(pendingWater!=null) {
+                var surface=expandingReverse?pendingWater.entry().support():pendingWater.exit().support();
+                var neighbour=region(PedestrianRegion.Tile.at(surface));
+                if(neighbour==null||work>=turnLimit)return;
+                work++;
+                int component=neighbour.component(surface);
+                if(component>=0){publishExit(candidate,new Node(neighbour.tile,component),new Edge(candidate.node(),pendingWater));waterLinks++;}
+                pendingWater=null;return;
+            }
+            if(waterConnections==null)waterConnections=new WaterRegionConnections(geometry,swimmingProfile.orElseThrow(),local,
+                    candidate.node().component(),expandingReverse,position->{
+                        var tile=new PedestrianRegion.Tile(Math.floorDiv(position.x(),PedestrianRegion.SIDE),Math.floorDiv(position.z(),PedestrianRegion.SIDE));
+                        observeFrontier(tile,expandingReverse);
+                    });
+            var step=waterConnections.advance(Math.toIntExact(turnLimit-work),mayContinue);work+=step.work();waterWork+=step.work();
+            if(step.limited()){finish(PedestrianRouteResult.Status.SAFETY_LIMIT,"WATER_DISCOVERY_CAPACITY");return;}
+            if(waterConnections.retainedBytes()>LIGHT_TOPOLOGY_BYTES){topologyPermitNeeded=true;heavyRetention=detailedRetention=true;}
+            pendingWater=step.crossing().orElse(null);waterComplete=step.complete();
+            if(!step.missing().isEmpty()) {
+                for(var position:step.missing())if(missingTargets.size()<512)missingTargets.add(position);
+                if(expandingReverse)reverseUnknown=true;else forwardUnknown=true;
+            }
+            return;
+        }
         if (expandingReverse) reverseExpanded++; else forwardExpanded++;
         expanding = null; expansionExits.clear(); expansionProof = null;
     }
@@ -1346,7 +1394,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         int penalty = Math.addExact(geometry.traversalPenalty(edge.exit()), geometry.traversalPenalty(edge.entrance()));
         maximumPortalPenalty = Math.max(maximumPortalPenalty, penalty);
         if (penalty > 0) penalizedPortals++;
-        int nextDistance = Math.addExact(candidate.distance(), Math.addExact(Math.multiplyExact(edge.span(), PedestrianRegion.SIDE), penalty));
+        int nextDistance = Math.addExact(candidate.distance(), Math.addExact(edge.cost(), penalty));
         var distances = expandingReverse ? reverseDistance : distance;
         if (distances.getOrDefault(node, Integer.MAX_VALUE) <= nextDistance) return;
         if (!distances.containsKey(node) && distance.size() + reverseDistance.size() >= MAX_NODES) {
@@ -1423,6 +1471,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     /** Warm membership lookup only; never builds images ahead of a cheap local
      * route. After endpoint preparation the same check serves a cold query. */
     private boolean sharedReachability() {
+        if(swimmingProfile.isPresent())return false; // Dry-only closures omit water links.
         var first = regions.get(PedestrianRegion.Tile.at(start));
         if (first == null) first = regionCache.completed(geometry, PedestrianRegion.Tile.at(start));
         if (first == null || first.component(start) < 0) return false;
@@ -1543,7 +1592,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
                 ? route : List.of(), work, regionCount(), reason, java.util.Optional.empty(),
                 status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? missingGeometry : java.util.Set.of(),
-                status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty());
+                status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty(),nextWater);
     }
     private void clearLocalSearches() {
         if (localSearch != null) localSearch.close();
@@ -1552,6 +1601,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     }
     @Override public synchronized void close() {
         geographicGuidance = null;
+        waterConnections=null;pendingWater=null;
         expansionProof = null;
         clearLocalSearches();
         if (placeSearch != null) placeSearch.close();

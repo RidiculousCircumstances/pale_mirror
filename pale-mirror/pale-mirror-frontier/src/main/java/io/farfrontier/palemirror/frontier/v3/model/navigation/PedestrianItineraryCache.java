@@ -12,7 +12,8 @@ final class PedestrianItineraryCache {
     record Node(PedestrianRegion.Tile tile, int component) implements Comparable<Node> {
         @Override public int compareTo(Node other) { int order = tile.compareTo(other.tile); return order != 0 ? order : Integer.compare(component, other.component); }
     }
-    record Portal(SurfaceAnchor exit, SurfaceAnchor entrance, int fromComponent, int toComponent) {
+    record Portal(SurfaceAnchor exit, SurfaceAnchor entrance, int fromComponent, int toComponent,Optional<WaterCrossing> water) {
+        Portal(SurfaceAnchor exit,SurfaceAnchor entrance,int fromComponent,int toComponent){this(exit,entrance,fromComponent,toComponent,Optional.empty());}
         Node from() { return new Node(PedestrianRegion.Tile.at(exit), fromComponent); }
         Node to() { return new Node(PedestrianRegion.Tile.at(entrance), toComponent); }
     }
@@ -57,7 +58,8 @@ final class PedestrianItineraryCache {
     static Optional<Prepared> prepare(PedestrianRouteGeometry geometry, SurfaceAnchor target, List<Portal> route,
                                       Map<PedestrianRegion.Tile, Object> proof) {
         var key = key(geometry, target);
-        if (key == null || route.isEmpty() || route.size() > MAX_PORTALS || proof.size() > MAX_DEPENDENCIES) return Optional.empty();
+        if (key == null || route.isEmpty() || route.size() > MAX_PORTALS || proof.size() > MAX_DEPENDENCIES
+                ||route.stream().anyMatch(portal->portal.water().isPresent())) return Optional.empty();
         var graph = new HashMap<Node, List<Arc>>();
         for (int i = 0; i < route.size(); i++) {
             int end = Math.min(route.size(), i + MACRO_SPAN);
