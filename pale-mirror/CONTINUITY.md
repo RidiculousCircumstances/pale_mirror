@@ -2,7 +2,50 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and result — 2026-12-11 11:02 UTC
+## Current result — 2026-12-11 12:09 UTC
+
+User approved E02 demand-driven physical connectivity implementation. Preserve
+exact passage; don't replace it with generator forecasts/straight-line fallback.
+Mapped seam: Hierarchical.advance switches exclusively to SectorSearch, whose
+cache cold-builds all16regional graphs+components+halo before a usable image.
+Existing firstlevel directed component frontier already prepares links on demand.
+Implementing upper as optional accelerator: compile only existing regional,
+frontier and boundary proofs; miss resumes same primary cursor, not UNKNOWN or
+new terrain requests. Shared reverse loader follows samepolicy. Upper hasprivate
+dependencyjournal; mergeonlypositive witness, changed optionalfacts discardonly
+accelerator. Existing compiledgraphs/itineraries/COLD-HOT execution retained.
+Source committed clean64d58e8a5 (6files). Proof build/navigation-demand-20261211.
+105/106 affected checks pass; oldline52 estimate/full cost assertion fails with
+original fef classes identically (baseline-comparison.json). New demandfixture
+passes now, fails ORIGINAL on actual off-corridor terrain80,32. Currentfirst:
+1,346,929work/162regions/136032terrainreads; repeat6755work/0newterrainreads.
+OldSnapshot stillsame2,092,856/240regions/4096turncap; no newfailure hidden.
+Reviewer cachepressure issues fixed: optional unavailableentries abandoned under
+ownlease, fullwindow cannothelpforeignproducer, busygoal cannotparkprimary.
+Newregressions coverboth. Index refreshed64d58e8a5/contentcurrent/Javausable,
+7nonJavapartial/0unusable. Package jar+verifyPackagedJar passed; deployed64d58e8a5
+through packpreflight/publish/install/deployverify into SAMEworld/DB/namespace.
+InstalledSHA256338da7535eda4cab46dc72baccf998627ac0cd97f3f4081eeceedef963120990;
+processdf0960a5-64ce-49c4-b87d-4de9ffe0fa00/recovered330/failed0.
+Report docs/analysis/navigation-demand-20261211.md andmainmapupdated.
+Native COLD settlement8trace68f5ea51-6147-4a98-9608-72341f6b8793,
+12:06:21..12:07:17UTC/693events/complete/0gaps/errors/loss/conflicts:
+real1logextraction8-10/forest194 and4oaklogsPLACE/APPLIED8-12/forest195,
+delivered4at4954209. Not fullnewforestrycycle. Global105FOUND/41SEGMENT_READY/
+5ESTIMATED/2NO_PATH; RustnativeCompute6.25s/2920exports/9184cachehits; sectorWork0.
+End16waiting/maxwork2.10m20regions/maxarea80regions: initialcoldcache observation,
+NOTpairedCPUimprovement/noalllatenciesclaim. Residual regionalpreparationcost
+and broadfirstleveldiscovery remain; E04acceptedplan→physicaloveninputs next.
+Alltask sessions94889deploy/22261observe/43434package/27796baseline/98314tests
+ended. Trace saved, serveractive/nochanges20TPS/0players. No grants/reset.
+Source8-12 originaljobalreadycompletedBEFOREpatch.
+before-planning captures otheractualqueries26.6m/1437regions and356m/1566regions;
+do notcall their disappearance afterrestart a pairedperformanceproof.
+Sourceclean/packtrackedclean (.f0v-baseline retained); governancereport/map/ledger
+to commit. RAM28GiBavailableafterrestart/free136GiB; proof<2MiB.
+Last substantive12:03UTC/material12:08UTC. Needcommitgovernance andfinalreport.
+
+## Previous delivered result — 2026-12-11 11:02 UTC
 
 User accepted production progress slice E01–E03: route wait → continuation →
 cargo/tool return → next assignment. Common boundaries across applicable chains;
