@@ -107,8 +107,9 @@ final class PedestrianPlaceSearch {
                 // An unknown side branch cannot make a scoped failure a global
                 // knowledge wait. The route may leave this advisory rectangle and
                 // return through entirely known terrain. Refine outside it first.
-                if (scopeReached) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED,
-                        "LOCAL_PLACE_SCOPE_BOUNDARY_REACHED");
+                if (scopeReached || !probe.knowledgeBlocked())
+                    return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED,
+                            scopeReached ? "LOCAL_PLACE_SCOPE_BOUNDARY_REACHED" : "LOCAL_PLACE_PROBE_LIMIT");
                 return unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED");
             }
             if (endpoint < targets.size()) {
