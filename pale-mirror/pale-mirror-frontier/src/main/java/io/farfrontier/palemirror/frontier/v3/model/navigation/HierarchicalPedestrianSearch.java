@@ -279,7 +279,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     @Override public synchronized long retainedMemoryEstimate() {
         long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
                 + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
-        long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size());
+        long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size())
+                + (expansionProof == null ? 0 : expansionProof.weight());
         if (exactPlaceFallback != null)
             return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
         long payload = placeSearch == null ? retainedTopologyBytes : Math.max(retainedTopologyBytes, placeSearch.retainedBytes());
@@ -1358,7 +1359,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         long cost = (long) forward + backward;
         if (cost < bestCost) { bestCost = cost; bestMeeting = node; }
     }
-    private void beginMeeting() { rewind = bestMeeting; suffixCursor = bestMeeting; }
+    private void beginMeeting() { rewind = bestMeeting; suffixCursor = bestMeeting; expansionProof = null; }
     private void observeFrontier(PedestrianRegion.Tile tile, boolean reverse) {
         observeTile(tile);
         (reverse ? reverseFacts : forwardFacts).put(tile, dependencies.get(tile));
@@ -1495,7 +1496,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return terminal;
     }
 
-    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) { terminal = extent.limit(result(status, reason)); return terminal; }
+    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) { expansionProof = null; terminal = extent.limit(result(status, reason)); return terminal; }
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         if (status == PedestrianRouteResult.Status.PLANNING && topologyPermitNeeded && !currentHeavyPermit) reason = "PLANNING_HEAVY_CAPACITY";
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
@@ -1509,6 +1510,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         localSearch = null; reverseLocalSearch = null;
     }
     @Override public synchronized void close() {
+        expansionProof = null;
         clearLocalSearches();
         if (placeSearch != null) placeSearch.close();
         if (placeConnections != null) placeConnections.close();

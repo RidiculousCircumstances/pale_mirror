@@ -7,7 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 
-/** Unknown edges incident to one confirmed component, shared by geometry facts.
+/** Known crossings and unknown edges incident to one component, shared by geometry facts.
  * Finished entries retain endpoints only, never a world view or raw column graph. */
 final class PedestrianRegionFrontiers {
     record Gap(SurfaceAnchor reached, SurfaceAnchor candidate, boolean column) {
