@@ -63,6 +63,11 @@ final class FrontierV3OwnedBehaviourPlanning {
                         PedestrianLocalDeparture.interiorPassages(geometry, home, origin));
                 if(!safety&&basis.preferred().isPresent()){
                     var target=basis.preferred().orElseThrow();
+                    // Loading a chunk is not a captured navigation observation.
+                    // Resolve this destination's missing contact through the same
+                    // addressed geometry-read continuation as an ordinary route.
+                    if (!knowledge.geometry().clearanceKnown(target))
+                        KnownPedestrianNavigation.approach(knowledge.routeRequest(target, target, PedestrianRouteExtent.COMPLETE));
                     if(!permitted(target)){refusedOrigin=true;return Optional.of(new Step(Optional.empty()));}
                     var result=KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(origin,List.of(target),PedestrianRouteExtent.ACTIVITY_SEGMENT));
                     return selection(target,result.route(),false,false);
