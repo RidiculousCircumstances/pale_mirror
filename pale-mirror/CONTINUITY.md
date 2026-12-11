@@ -2,52 +2,54 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Delivered task — 2026-12-10 17:52 UTC
+## Current investigation — 2026-12-11 02:33 UTC
 
-User approved decomposing/fixing warehouse handoff delays and checking bread output.
-Fields/yields deferred. No new goal/push; broader viable regional economy/trade
-remains paused/unproved. Main implemented; authorized read-only adviser
-/root/db_retention_review reviewed premise and two follow-up stale-wait edges.
-All task observers/accelerators/clients and task command sessions are finished.
-Last substantive report17:43UTC; result update17:51UTC. Ready for next instruction.
+User asks why260hungry vsformer60–80/caravans; continued read-only regression
+investigation. Source/pack untouched clean2a5; no newgoal/push/runtime mutation.
+Broader food/trade goal still unproved; original goal tool remains paused.
+No task observer/accelerator/client/process is running. Sole authorized RO
+reviewer db_retention_review independently located and compared baseline.
+Current map docs/analysis/economy-regression-20261211.md; raw proof
+build/economy-regression-20261211 (currentstatus/view/12graphs/4trades/5dayflows).
 
-Source clean detached2a5c70e1fa524c6fe4280c971ae156ad2fe68e11, committed/installed.
-Two task commits: d14b04b50 loan readiness;2a5c70e1f exact stock continuation.
-Full map/evidence/claim boundaries:
-docs/analysis/forestry-stock-handoffs-20261210.md.
-Proofroot implementation/build/resource-handoffs-20261210 (142MiB).
+Baseline REAL: f43c3809e/worldnatural-regional-freight-seed140-20261202,
+ns28134562…/process6f615561…/40TPS.854056..878056:mean75/min62,bake726,
+4realmissions in870891. Four successive days845/726/393/321bread,
+hungryend84/81/129/178 SAMEbuild. First2days food-equivalent inventory grows~100;
+not merely bootstrap-stock eating, but not sustained60–80 either. No paidfood
+in those4days; actual earlier6bread paid separately. All12townXYZ/residents and
+r43speed/rations/profiles unchanged. Oldrefproof
+economy-dated-portfolio/land-surveys. Do not deny earlier productive/trade result.
 
-Root: forestry WORK borrowed common domain stock-client slot after labour complete,
-but effect preparation required exitReady. Lost exit readiness did not release
-confirmed unused Borrow, blocking ready DEPOSIT by another worker. Oldforest123
-arrivedDEPOSIT3533279, waited31.861s beforeBorrow/33.059s untilDRAIN; otherforest124
-heldslot18.876s during exitPLANNING. Fix gates newBorrow on exitReady and releases
-confirmed unused loan on readiness loss. Paid work/cargo retained; pendingBorrow
-waits reply; submittedEFFECT/ACK/Transfer settle normally. General ready-access
-contract in source docs/frontier-v3-execution-semantics.md.
+Current fresh4250873:233/330hungry,2264wheat/7bread/2coal/0iron,0missions.
+Other independentlatest2433wheat/6bread/5coal, don't mix asatomic.4251862..1947
+12graphs:36ovens/1operation/33fuelEmpty/312wheatINPUT. Last5exact24000tick
+windows ending4250900:bread362/327/358/303/403,mean350.6 vsneed~667;
+harvest985/1011/1054/1114/969,mean1026.6. Lastdayate401/baked403:
+finished-bread delivery alone cannot explain shortage.8minmapping enough to
+establish ongoing supply/production failure, not a causal badcommit yet.
 
-After d14b native2deposits7logs/2logs took7.044/2.607s. Residualforest125:
-17:32:28.592DEPOSIT→30.676Borrow→32.625actualPLACE7→35.636DRAIN.
-Forestry Home.ready only normal economic queue; current adapter resumed routes
-insideWORK, ignoring ready stock consequences. Follow-up2a5c uses EXISTING
-completion registry/budget for finished receipt adoption and bounded exact
-retained stock/arrivedTO_STORE/DEPOSIT review BEFORE route/WORK guard. No felling,
-source/worker/route selection in fast lane. prepareDeposit shared with normal
-path; common cargo/resource executor retains physical application. Neutral
-ResourceStockResponses classifier extracted unchanged fromLogisticsReview;
-bothLogistics consumers switched. Mining already has currentReceipt/cargo
-continuation; not modified.
+CurrentAPI gaps100 is GLOBAL not selected-window; store.py183 confirmed.
+ROSQLite no gaps4130900..4250900; snapshots separate fromflowevents. Earlier
+blanket100gaps-per-day caveat too conservative; retain actualJFR limitations.
+Sourcechanges: FieldAgronomy unsuitable surveyedclimate fallback→yield0/growth
+stop58c4fe680; affectedcells not counted. futureDepartureFacts removed transient
+satiety/foodcredit, notnewcaravanformula/speed. Expandedjointplanning/finite
+allowances; localrenewal can cancelDOMESTICtail but completedcurrentDOMESTIC
+results exist. No categorical «all searches foreverwaiting» claim. Need paired
+same-stock/job/tool/phase comparison to attribute code regression, not different
+warmworlds. Technical nextslice existinggrain→confirmedheat/source→physicalfuel→
+delivery→oven, with sustained output acceptance, fields/yields deferred.
+Lastsubstantive report02:28UTC, materialresult02:32UTC; no codefix/nativeexperiment
+claimed. Current answer should acknowledge component-metric focus failed to
+protect whole economicresult. Fullgoal estimate unavailable until cause scoped.
 
-Unchanged-review memo includes exact job/accessSeq/bodySeq/generation and typed
-transfer/capacity facts. Do not memoize unready source/capacity or new Borrow
-blocked by shared domain slot. Reviewer caught acceptedResourceRelease already
-updating accessSeq beforeForestry clears itsRelease; fixed before deploy.
-58focused checks green18ForestryDepartureLoan/30LogisticsOwnerWork/
-10FrontierArchitecture; regression includes lateBorrow confirmation, preserved
-paid work and secondDEPOSIT afterRelease clears in BOTH owners. NeoForge compile,
-clean-ref JAR/verifyPackagedJar green. No new tests of private call order;
-existing unrelated full guardrail/NeoForge fixture failures not rerun/called green.
-Index current2a5c/Java covered/7nonJava partial/0unusable; Serena bound.
+Previous delivered warehouse fix source d14b04b50+2a5c70e1f remains installed;
+map docs/analysis/forestry-stock-handoffs-20261210.md and proof
+build/resource-handoffs-20261210. Ready-access loan gate/release and sharedfast
+stockcontinuation,58focusedtests+packageverification; exact positive10ticks/
+0.183098s handoff doesn't prove food balance. Index current2a5/Java usable/
+7nonJava partial/0unusable,Serena bound. All old observers finished.
 
 ## Native result and limits
 
@@ -79,7 +81,7 @@ with user. Always SORT events byat before Borrow/Release pairing. Correct old
 25565/admin192.168.0.103:8093/artifact8092. World natural-joint-food-seed140-20261208,
 DB pm_main_joint_food_20261208; PG container pm-persistent-owner-combined-20261112,
 user probe; namespace 7248c987-6f98-4b2e-9dd4-b6070124a6ed.
-Current process 58b90b36-f9d3-42ac-99bd-e7e9e7af7e34 REGISTERED3642246/330/
+Current process 58b90b36-f9d3-42ac-99bd-e7e9e7af7e34 REGISTERED4250900/330/
 recovered330/failed0,20TPS/traceSAVED/0players. Installed SHA256
 ce9c1e7eb074467756e33d78fb995261ffd1dd21a505e310a16922fa1d41a9d4.
 Deployment 43748 verified via pack scripts, compatible native jointstop/resume;
