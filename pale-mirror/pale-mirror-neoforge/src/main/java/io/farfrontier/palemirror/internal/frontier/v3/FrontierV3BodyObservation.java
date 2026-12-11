@@ -127,6 +127,12 @@ final class FrontierV3BodyObservation {
         // A falling/swimming pose is a spatial cell, not evidence of a supporting block.
         return new Observation(new BodyPosition(body.getBlockX(), body.getBlockY(), body.getBlockZ()), Optional.empty());
     }
+    static Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose(
+            Entity body,io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId id,Observation observation) {
+        if(observation.support().isEmpty())return Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(id,
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(body.getX(),body.getY(),body.getZ())));
+        return observation.departureContact().map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id,contact));
+    }
 
     /** ChunkMap supplies the final actual terrain before saving/unloading its geometry.
      * Entity sections may already be HIDDEN: global UUID lookup cannot enumerate them.

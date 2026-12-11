@@ -287,6 +287,7 @@ final class FrontierV3ResidentBodies {
                 return;
             }
             if (body.vitality.advance(level, nativeBody)) return;
+            if(body.travel.advanceNative(level,environment,nativeBody)){observe(level,body,state,nativeBody);return;}
             observe(level, body, state, nativeBody); return;
         }
         if(currentBody!=null && currentBody.phase()==FencedRecoveryPhase.PREPARED
@@ -506,11 +507,11 @@ final class FrontierV3ResidentBodies {
         var binding = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
         if (binding == null) return;
         var observation = FrontierV3BodyObservation.capture(nativeBody);
-        var observed = observation.supportedBody().orElse(null);
+        var observed = observation.position();
         var health = FrontierV3HealthObservation.survivor(nativeBody.getHealth()).orElse(null);
-        if (observed == null || health == null) return;
+        if (health == null) return;
         var id = new ActorBodyId(actor, binding.authorityEpoch());
-        var pose = observation.departureContact().map(contact -> new ActorDeparturePose(id, contact));
+        var pose = FrontierV3BodyObservation.departurePose(nativeBody,id,observation);
         var before = state.location();
         var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
         var link = ledger.bodyOperation(actor).orElse(null);

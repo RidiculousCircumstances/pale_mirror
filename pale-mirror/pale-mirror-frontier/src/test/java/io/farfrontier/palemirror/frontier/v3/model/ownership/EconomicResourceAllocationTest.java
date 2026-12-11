@@ -75,7 +75,7 @@ class EconomicResourceAllocationTest {
     private static ResourceStockColdChange.Actor actor() {
         var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
         var body = new ActorBodyState(owner, ActorLocation.standingOn(FLOOR, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
-        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()), new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()), new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
     }
     private static ActorContainerItemOrder take(ResourceStockState stock, int count) {
         var loan = stock.access().get(COURIER);

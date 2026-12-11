@@ -254,7 +254,7 @@ public final class KnownPedestrianRouteKnowledge {
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry terrain) {
         if(profile==null)return terrain;
         var bound=new io.farfrontier.palemirror.frontier.v3.model.navigation.ProfiledPedestrianGeometry(terrain, profile, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard));
-        return departurePose.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(pose->
+        return departurePose.filter(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::supported).<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(pose->
                 new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,pose))
                 .orElseGet(() -> coldContact.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(contact ->
                         new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,contact)).orElse(bound));
@@ -462,10 +462,13 @@ public final class KnownPedestrianRouteKnowledge {
     }
     public List<SurfaceAnchor> localPlaceSegment(io.farfrontier.palemirror.frontier.v3.api.SubjectId settlement,
             SurfaceAnchor start, MovementOrder order) {
+        return localPlaceApproach(settlement,start,order).route();
+    }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult localPlaceApproach(SubjectId settlement,SurfaceAnchor start,MovementOrder order){
         if (order.capability() != TraversalCapability.PEDESTRIAN)
             throw new IllegalArgumentException("local pedestrian connection cannot change actor capability");
         return KnownPedestrianNavigation.approach(localPlaceRequest(settlement, start, order.legalStations(),
-                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COLD_CONNECTION)).route();
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COLD_CONNECTION));
     }
     public List<SurfaceAnchor> localPlaceBetween(SubjectId settlement, SurfaceAnchor start, SurfaceAnchor target) {
         return KnownPedestrianNavigation.plannedToAny(localPlaceRequest(settlement, start, List.of(target),
@@ -508,6 +511,10 @@ public final class KnownPedestrianRouteKnowledge {
     /** A native refusal must be able to bypass advisory prefixes. */
     public List<SurfaceAnchor> searchSegment(SurfaceAnchor start, MovementOrder order) {
         return KnownPedestrianNavigation.plannedSegment(geometryFrom(start), start, order);
+    }
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult movementApproach(SurfaceAnchor start,MovementOrder order){
+        if(order.capability()!=TraversalCapability.PEDESTRIAN)throw new IllegalArgumentException("resident approach cannot change movement capability");
+        return KnownPedestrianNavigation.approach(routeToAnyRequest(start,order.legalStations(),io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.ACTIVITY_SEGMENT));
     }
     public List<SurfaceAnchor> plannedSegment(SurfaceAnchor start, MovementOrder order, List<SurfaceAnchor> hint) {
         return KnownPedestrianNavigation.plannedSegment(geometryFrom(start), start, order, hint);

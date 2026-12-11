@@ -23,7 +23,7 @@ class ActorColdTravelTest {
     private static ActorBodyOwnerEvent event(ActorBodyOwnerState state, ActorBodyOwnerEvent.Change change) {
         return new ActorBodyOwnerEvent(BODY, UUID.randomUUID(), state.sequence(), change);
     }
-    private static ActorColdTravel travel(ActorColdTravel.Vacancy vacancy) {
+    private static ActorBodyTravel travel(ActorBodyTravel.Vacancy vacancy) {
         var controller = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME);
         var request = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
                 new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
@@ -31,16 +31,16 @@ class ActorColdTravelTest {
                 ResidentAuthorityChange.Admission.VACANT, Optional.empty());
         var grant = new ResidentAuthorityState.Grant(request, request.successor());
         var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-        return new ActorColdTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
+        return new ActorBodyTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
     }
     @Test void virtualWaypointContinuesAfterWaitingWithoutInventingContactOrSkippingTravelTime() {
         var initial = fresh();
-        var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var base = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var first = new TravelCorridor("test:geography", List.of(new TravelCorridor.Point(.5, 74, .5),
                 new TravelCorridor.Point(10.5, 78, .5)), List.of(10d));
         var journey = new GeographicJourney(base.journey().order(), TravelTrajectory.depart(first, 100, .25),
                 base.grant().execution().generation(), false);
-        var transit = new ActorColdTravel(base.grant(), journey, base.vacancy());
+        var transit = new ActorBodyTravel(base.grant(), journey, base.vacancy());
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
         var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 140)), BOUNDS);
         var expected = paused.travel().orElseThrow();
@@ -70,13 +70,13 @@ class ActorColdTravelTest {
     }
 
     @Test void retainedGeographicHistoryHasAContactHandoffBeforeItsOwnerEnvelopeCanOverflow() {
-        var initial = fresh(); var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
-        int limit = ActorColdTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
+        var initial = fresh(); var base = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        int limit = ActorBodyTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
         var points = java.util.stream.IntStream.range(0, limit)
                 .mapToObj(index -> new TravelCorridor.Point(.5 + index * .001, 74 + (index % 7) * .01, .5)).toList();
         var path = new TravelCorridor("test:geography", points, Collections.nCopies(limit - 1, .01));
         var journey = new GeographicJourney(base.journey().order(), TravelTrajectory.depart(path, 100, .25), base.grant().execution().generation(), false);
-        var transit = new ActorColdTravel(base.grant(), journey, base.vacancy());
+        var transit = new ActorBodyTravel(base.grant(), journey, base.vacancy());
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
         var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, journey.arrivalTick())), BOUNDS);
         assertEquals(paused, ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(paused)));
@@ -95,7 +95,7 @@ class ActorColdTravelTest {
 
     @Test void geographicInterruptionAndSnapshotKeepFractionalPoseUntilConfirmedLanding() {
         var initial = fresh();
-        var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var local = travel(vacancy);
         var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 74, .5),
@@ -103,7 +103,7 @@ class ActorColdTravelTest {
         var route = new GeographicJourney(local.journey().order(),
                 io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor, 100, .25),
                 local.grant().execution().generation(), false);
-        var travel = new ActorColdTravel(local.grant(), route, vacancy);
+        var travel = new ActorBodyTravel(local.grant(), route, vacancy);
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(travel)), BOUNDS);
         assertInstanceOf(ActorBodyPose.Transit.class, moving.poseAt(107));
         assertEquals(2.25, moving.poseAt(107).point().x());
@@ -141,12 +141,12 @@ class ActorColdTravelTest {
                 "a remote support cannot be attached to an unchanged body centre");
     }
     @Test void obsoleteForecastRetiresAtItsActualDepartureWithoutArrivalOrCustodyChange() {
-        var initial=fresh();var base=travel(new ActorColdTravel.Vacancy(BODY,ActorColdTravel.Vacancy.Kind.NEVER_CREATED,0,0,0));
+        var initial=fresh();var base=travel(new ActorBodyTravel.Vacancy(BODY,ActorBodyTravel.Vacancy.Kind.NEVER_CREATED,0,0,0));
         var corridor=new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:old-policy",
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5,74,.5),
                         new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(10.5,74,.5)),List.of(10.0));
         var journey=new GeographicJourney(base.journey().order(),io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor,100,.25),base.grant().execution().generation(),false);
-        var transit=new ActorColdTravel(base.grant(),journey,base.vacancy());
+        var transit=new ActorBodyTravel(base.grant(),journey,base.vacancy());
         var moving=initial.apply(event(initial,new ActorBodyOwnerEvent.TravelStarted(transit)),BOUNDS);
         var paused=moving.apply(event(moving,new ActorBodyOwnerEvent.GeographicPaused(transit,120)),BOUNDS);
         var change=event(paused,new ActorBodyOwnerEvent.GeographicInvalidated(paused.travel().orElseThrow(),"test:new-policy"));
@@ -157,21 +157,21 @@ class ActorColdTravelTest {
         assertThrows(IllegalArgumentException.class,()->retired.apply(event(retired,change.change()),BOUNDS));
     }
     @Test void unresolvedForecastBecomesATimedLocalApproachWithoutAwardingArrivalOrMovingASavedOrigin() {
-        var initial = fresh(); var base = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var initial = fresh(); var base = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var corridor = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("test:geography",
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(.5, 74, .5),
                         new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(10.5, 74, .5)), List.of(10.0));
         var geographic = new GeographicJourney(base.journey().order(),
                 io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory.depart(corridor, 100, .25),
                 base.grant().execution().generation(), false);
-        var transit = new ActorColdTravel(base.grant(), geographic, base.vacancy());
+        var transit = new ActorBodyTravel(base.grant(), geographic, base.vacancy());
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(transit)), BOUNDS);
         var paused = moving.apply(event(moving, new ActorBodyOwnerEvent.GeographicPaused(transit, 107)), BOUNDS);
         var expected = paused.travel().orElseThrow();
         var entry = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(SurfaceAnchor.at(1, 73, 0), 1.5, 74, .5);
         var path = List.of(entry.support(), SurfaceAnchor.at(2, 73, 0), SurfaceAnchor.at(2, 73, 1), ROUTE.getLast());
         var order = ActorMovement.segmentOrder(base.journey().order(), path.getLast());
-        var local = new ActorColdTravel(base.grant(), new TimedKnownRoute(order, path, 110, 4, base.grant().execution().generation()), base.vacancy());
+        var local = new ActorBodyTravel(base.grant(), new TimedKnownRoute(order, path, 110, 4, base.grant().execution().generation()), base.vacancy());
         var change = event(paused, new ActorBodyOwnerEvent.GeographicApproached(expected, 1, entry, local));
         var approached = paused.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(change)), BOUNDS);
         approached = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(approached));
@@ -203,7 +203,7 @@ class ActorColdTravelTest {
                 airborne.supportingSurface(), .5, airborne.y(), .5));
         state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(id, at.body(), at.condition().health(),
                 airborne, at.condition().health(), Optional.empty(), Optional.empty(), Optional.of(formerContact)))), BOUNDS);
-        var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var vacancy = new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
         var settle = event(state, new ActorBodyOwnerEvent.ColdSettled(vacancy, airborne, ROUTE.getFirst()));
         var landed = state.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(settle)), BOUNDS);
         var restored = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(landed));
@@ -225,7 +225,7 @@ class ActorColdTravelTest {
         assertEquals(ROUTE.getLast(), arrived.body().location().supportingSurface());
     }
     @Test void settlingCannotInterruptTravelOrJumpToAnotherColumnOrBeyondTheDropProfile() {
-        var initial = fresh(); var vacancy = new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var initial = fresh(); var vacancy = new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var pose = initial.body().location().body();
         assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.ColdSettled(vacancy, pose, SurfaceAnchor.at(1, 72, 0)));
         assertThrows(IllegalArgumentException.class, () -> initial.apply(event(initial,
@@ -235,13 +235,13 @@ class ActorColdTravelTest {
                 new ActorBodyOwnerEvent.ColdSettled(vacancy, pose, SurfaceAnchor.at(0, 72, 0))), BOUNDS));
     }
     @Test void recoveredSlopedTravelMustCheckpointElapsedPositionBeforePhysicalBirth() {
-        var initial = fresh(); var travel = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var initial = fresh(); var travel = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var started = event(initial, new ActorBodyOwnerEvent.TravelStarted(travel));
         var moving = initial.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(started)), BOUNDS);
         var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(moving));
         var longPath = java.util.stream.IntStream.range(0, TimedKnownRoute.MAX_SURFACES).mapToObj(index -> SurfaceAnchor.at(index, 73 + index % 2, 0)).toList();
         var longGoal = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(longPath.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-        var longTravel = new ActorColdTravel(travel.grant(), new TimedKnownRoute(longGoal, longPath, 100, 4, 1), travel.vacancy());
+        var longTravel = new ActorBodyTravel(travel.grant(), new TimedKnownRoute(longGoal, longPath, 100, 4, 1), travel.vacancy());
         var longState = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(longTravel)), new WorldBounds(-10, -10, 5000, 30));
         var encoded = ActorBodyOwnerCodec.snapshot(longState);
         assertTrue(encoded.length <= 32 * 1024, "the maximum retained path and exact retry receipt fit the existing record bound");
@@ -260,7 +260,7 @@ class ActorColdTravelTest {
     }
     @Test void longGoalSurvivesRecoveryAtAnIntermediateBodyCheckpointWithoutAwardingFinalArrival() {
         var initial = fresh();
-        var authority = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var authority = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var destination = SurfaceAnchor.at(5000, 73, 0);
         var goal = new MovementOrder(DUTY, ACTOR, 1, 7, List.of(destination), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
@@ -271,7 +271,7 @@ class ActorColdTravelTest {
         assertFalse(ActorMovement.sameGoalIdentity(segment, new MovementOrder(DUTY, ACTOR, 1, 8,
                 List.of(destination), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION)),
                 "a revised activity goal cannot inherit an old body trajectory");
-        var leg = new ActorColdTravel(authority.grant(), new TimedKnownRoute(segment, first, 100, 4,
+        var leg = new ActorBodyTravel(authority.grant(), new TimedKnownRoute(segment, first, 100, 4,
                 authority.grant().execution().generation()), authority.vacancy());
         var bounds = new WorldBounds(-10, -10, 6000, 30);
         var moving = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(leg)), bounds);
@@ -282,7 +282,7 @@ class ActorColdTravelTest {
         assertTrue(stopped.travel().isEmpty(), "only the completed prefix has been consumed");
         var rest = java.util.stream.IntStream.rangeClosed(first.getLast().x(), destination.x())
                 .mapToObj(x -> SurfaceAnchor.at(x, 73, 0)).toList();
-        var last = new ActorColdTravel(authority.grant(), new TimedKnownRoute(ActorMovement.segmentOrder(goal, destination),
+        var last = new ActorBodyTravel(authority.grant(), new TimedKnownRoute(ActorMovement.segmentOrder(goal, destination),
                 rest, leg.journey().arrivalTick(), 4, authority.grant().execution().generation()), authority.vacancy());
         var continued = stopped.apply(event(stopped, new ActorBodyOwnerEvent.TravelStarted(last)), bounds);
         var arrived = continued.apply(event(continued, new ActorBodyOwnerEvent.TravelCheckpointed(
@@ -296,16 +296,16 @@ class ActorColdTravelTest {
         state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(id, at.body(), at.condition().health(),
                 at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), BOUNDS);
         var running = state;
-        var virgin = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var virgin = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> running.apply(event(running, new ActorBodyOwnerEvent.TravelStarted(virgin)), BOUNDS));
         var unloaded = new ActorBodyUnloaded(id, at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty());
         var saved = state.apply(event(state, new ActorBodyOwnerEvent.Observed(unloaded)), BOUNDS);
         var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(saved));
         assertTrue(recovered.body().recovery().current().isEmpty());
         assertEquals(FencedRecoveryDisposition.RESUME_COLD, recovered.body().recovery().tombstones().get(ActorBodyId.recoveryBindingId(ACTOR)).disposition());
-        var wrong = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1));
+        var wrong = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1));
         assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.TravelStarted(wrong)), BOUNDS));
-        var motion = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1));
+        var motion = travel(new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1));
         var resumed = recovered.apply(event(recovered, new ActorBodyOwnerEvent.TravelStarted(motion)), BOUNDS);
         assertThrows(IllegalArgumentException.class, () -> resumed.apply(event(resumed, new ActorBodyOwnerEvent.Observed(unloaded)), BOUNDS));
         assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS));

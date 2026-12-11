@@ -171,9 +171,8 @@ final class FrontierV3ActorBodyController {
                 actor.body(), actor.condition().health(), execution,
                 FrontierV3ActorHandEvidence.observed(off), FrontierV3ActorHandEvidence.observed(main),
                 attachedStorage,
-                (departing?FrontierV3BodyObservation.captureForDeparture(body).departureContact():FrontierV3BodyObservationSave.returnedDepartureContact(body))
-                        .map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
-                                new ActorBodyId(declaration.actorId(),declaration.epoch()),contact)),pockets));
+                departing?FrontierV3BodyObservation.departurePose(body,new ActorBodyId(declaration.actorId(),declaration.epoch()),FrontierV3BodyObservation.captureForDeparture(body))
+                        :FrontierV3BodyObservationSave.returnedDeparturePose(body,new ActorBodyId(declaration.actorId(),declaration.epoch())),pockets));
     }
 
     static boolean recognizesDeclaration(io.farfrontier.palemirror.frontier.v3.model.ActorBodyState state,
@@ -224,7 +223,9 @@ final class FrontierV3ActorBodyController {
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
         var retainedContact = actor.coldContact().or(() -> actor.departurePose()
+                .filter(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::supported)
                 .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact));
+        var spatial=actor.coldTransitPoint().or(()->actor.departurePose().filter(pose->!pose.supported()).map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::point));
         if (retainedContact.isPresent() && (request.retainedSpatialPose().isEmpty()
                 || !request.retainedSpatialPose().orElseThrow().equals(actor.body())
                 || !surfaces.getFirst().equals(retainedContact.orElseThrow().support()))) return Result.CONFLICT;
@@ -235,7 +236,7 @@ final class FrontierV3ActorBodyController {
                 && request.requester() == FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY
                 && request.retainedSpatialPose().filter(pose -> facts.firstGrowthSurface()
                     .filter(pose.supportingSurface()::equals).isPresent()).isPresent();
-        if (retainedContact.isEmpty() && (admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
+        if (spatial.isEmpty()&&retainedContact.isEmpty() && (admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
             var pose = request.retainedSpatialPose().orElseThrow();
             if (!actor.body().equals(pose)) return Result.CONFLICT;
             var contact = reconstructionContact(pose, facts.reconstructionGeometry().get(), navigationProfile, surface -> {
@@ -255,6 +256,18 @@ final class FrontierV3ActorBodyController {
                 permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);
             }
         }
+        final net.minecraft.world.phys.Vec3 point;
+        if(spatial.isPresent()) {
+            var at=spatial.orElseThrow();var cell=new io.farfrontier.palemirror.frontier.v3.model.BlockPosition((int)Math.floor(at.x()),(int)Math.floor(at.y()),(int)Math.floor(at.z()));
+            if(request.retainedSpatialPose().filter(actor.body()::equals).isEmpty()||!request.scope().permits(cell)
+                    ||!permission.apply(actor.supportingSurface()).allowed())return Result.CONFLICT;
+            point=new net.minecraft.world.phys.Vec3(at.x(),at.y(),at.z());
+            body.setPos(point.x,point.y,point.z);
+            var box=body.getBoundingBox();
+            for(int x=(int)Math.floor(box.minX);x<=(int)Math.floor(box.maxX);x++)for(int z=(int)Math.floor(box.minZ);z<=(int)Math.floor(box.maxZ);z++)
+                if(!FrontierV3LoadedWorld.ready(level,new BlockPos(x,(int)Math.floor(box.minY),z)))return Result.DEFERRED;
+            if(!FrontierV3BodyPlacement.available(level,body,box))return Result.DEFERRED;
+        }else{
         var assessed = retainedContact.isPresent()
                 ? FrontierV3BodyPlacement.assessRetained(level, body, retainedContact.orElseThrow(), navigationProfile, request.scope(), permission)
                 : FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(), request.standing(), permission);
@@ -263,8 +276,9 @@ final class FrontierV3ActorBodyController {
             FrontierV3PhysicalWaitTrace.admission(level,declaration.actorId(),"birth-placement:"+assessed.rejections().stream().limit(8).toList());
             return Result.DEFERRED;
         }
-        var point = retainedContact.map(contact -> new net.minecraft.world.phys.Vec3(contact.x(), contact.feetY(), contact.z()))
+        point = retainedContact.map(contact -> new net.minecraft.world.phys.Vec3(contact.x(), contact.feetY(), contact.z()))
                 .orElseGet(() -> FrontierV3SemanticMovement.point(level, placement.orElseThrow(), navigationProfile.width()));
+        }
         body.setPos(point.x, point.y, point.z);
         FrontierV3BodyObservation.refreshGroundContact(level, body);
         body.setPersistenceRequired();
@@ -300,9 +314,9 @@ final class FrontierV3ActorBodyController {
             var observation = FrontierV3BodyObservation.capture(body);
             var id = new ActorBodyId(declaration.actorId(), declaration.epoch());
             var present = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(id,
-                    actor.body(), actor.condition().health(), observation.supportedBody().orElseThrow(),
+                    actor.body(), actor.condition().health(), spatial.isPresent()?observation.position():observation.supportedBody().orElseThrow(),
                     FrontierV3HealthObservation.survivor(body.getHealth()).orElseThrow(), actor.departurePose(),
-                    observation.departureContact().map(contact -> new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id, contact)));
+                    FrontierV3BodyObservation.departurePose(body,id,observation));
             FrontierV3OperationLedger.get(level).bindOwnerCommand(result.ticket(), new FrontierV3OperationLedger.OwnerCommand(
                     new io.farfrontier.palemirror.frontier.v3.api.CommandId("body-admission:" + result.ticket()), present));
         }

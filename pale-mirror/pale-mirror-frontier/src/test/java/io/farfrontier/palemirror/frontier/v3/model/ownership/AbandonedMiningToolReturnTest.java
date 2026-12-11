@@ -87,7 +87,7 @@ class AbandonedMiningToolReturnTest {
                 List.of(destination), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         var route = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, List.of(AT, destination), 0, 20, grant.execution().generation());
-        var travel = new ActorColdTravel(grant, route, new ActorColdTravel.Vacancy(f.body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var travel = new ActorBodyTravel(grant, route, new ActorBodyTravel.Vacancy(f.body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var moving = new ActorBodyOwnerState(f.body.body(), f.body.lastAccepted(), Optional.of(travel));
         assertTrue(f.review(MiningJob.Phase.CLEARING, f.tool, Optional.empty(), moving).isEmpty());
         assertEquals(MiningJob.Phase.RELEASING,

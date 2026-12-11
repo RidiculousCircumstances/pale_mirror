@@ -133,4 +133,29 @@ class WaterCrossingSearchTest {
         assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,result.status());
         assertFalse(result.missingGeometry().isEmpty());
     }
+    @Test void changedExitAllowsValidatedReturnButNativeImpulseCannotCutThroughAWall(){
+        var profile=new UnitNavigationProfile(PROFILE.widthMicros(),PROFILE.heightMicros(),1,1,
+                Set.of(TraversalCapability.PEDESTRIAN,TraversalCapability.SWIMMING),true);
+        var original=finish(river(4,at->null),4).crossing().orElseThrow();
+        var crossing=new WaterCrossing(original.entry(),original.exit(),profile,original.water(),original.waterDistance());
+        var order=new MovementOrder(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("test:job"),
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("test:actor"),1,1,List.of(shore(8).support()),
+                TraversalCapability.PEDESTRIAN,MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var water=WaterJourney.depart(order,crossing,0,.25,1).pause(16);
+        var blocked=river(4,at->at.x()==5&&at.y()==64?Optional.of(NavigationCell.SOLID):null);
+        assertEquals(WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING,validate(blocked,water).status());
+        var retreat=water.retreat(16);
+        assertEquals(WaterCrossingSearch.Status.FOUND,validate(blocked,retreat).status());
+        var actual=water.physicalPoint().orElseThrow();
+        var displaced=water.observe(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(actual.x(),actual.y(),actual.z()+1),16);
+        var wall=river(4,at->at.z()==1&&at.y()==64?Optional.of(NavigationCell.SOLID):null);
+        assertEquals(WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING,validate(wall,displaced).status(),
+                "the actual native connector must be checked in addition to the old crossing");
+    }
+    private static WaterCrossingSearch.Result validate(PedestrianRouteGeometry geometry,WaterJourney water){
+        var cursor=WaterCrossingSearch.validatePath(geometry,water.crossing(),water.remaining(water.departedAtTick()),water.targetShore());
+        WaterCrossingSearch.Result result;
+        do{result=cursor.advance(3,()->true);}while(result.status()==WaterCrossingSearch.Status.PLANNING);
+        return result;
+    }
 }

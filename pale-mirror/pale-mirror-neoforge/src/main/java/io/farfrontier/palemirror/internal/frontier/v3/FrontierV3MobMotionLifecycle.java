@@ -29,7 +29,8 @@ public final class FrontierV3MobMotionLifecycle {
     }
 
     public static void advanceAtEntityBoundary(Mob mob) {
-        if (!FrontierV3GoalNavigation.advanceAtEntityBoundary(mob))
+        if (FrontierV3ControlledMobMotion.swimming(mob)
+                || !FrontierV3GoalNavigation.advanceAtEntityBoundary(mob))
             FrontierV3ControlledMobMotion.advanceAtEntityBoundary(mob);
     }
     public static void observeVanillaTracker(Mob mob) { FrontierV3ControlledMobMotion.observeVanillaTracker(mob); }

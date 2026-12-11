@@ -269,7 +269,7 @@ class ProductionStationOwnerTest {
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
         var body = f.attendance().body();
-        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var unfinished = new SettlementProductionReview.Input(person, f.attendance().authority(), body, f.stock(), economy, Optional.of(f.station()),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, 1001);
         assertTrue(SettlementProductionReview.review(home, unfinished).isEmpty(), "unfinished work retains the worker");
@@ -445,7 +445,7 @@ class ProductionStationOwnerTest {
         var authority = new ResidentAuthorityState(old.owner(), old.death(), old.acceptedSequences(), old.permittedActivities(), old.generation(), old.current(), old.continuations(),
                 old.pending(), old.lastCompleted(), Optional.of(workerProfile()));
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(ACTOR))));
-        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         return SettlementProductionReview.review(home, new SettlementProductionReview.Input(home.people().get(ACTOR), authority, body, stock, economy, Optional.of(station),
                 Optional.empty(), Optional.empty(), Optional.of(actor), Optional.empty(), Optional.empty(), Optional.empty(), false, tick, Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new SettlementProductionReview.AttendancePlan(RULES, meal, List.of(), approaching))));
@@ -648,7 +648,7 @@ class ProductionStationOwnerTest {
         var sourceUse = new ContainerColdLease.Claim(base.source(), new OwnerOperationId(reservedItem.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, reservedItem.revision() + 1),
                 base.actor(), base.item(), base.direction(), base.slot(), base.capacity(), base.exact(), base.endpoint());
         var body = f.attendance().body();
-        var vacancy = new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var coldUse = new ColdEquipmentUse.Prepared(reservedItem.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, 2),
                 reservedItem.revision(), request.operation(), f.attendance().authority().current().orElseThrow(), body, vacancy, sourceUse);
         var completed = reservedItem.apply(coldUse).apply(new ColdEquipmentUse.Applied(coldUse, new ContainerColdLease(sourceUse, 1)))
@@ -899,7 +899,7 @@ class ProductionStationOwnerTest {
             var home = new SettlementActivityState(HOUSE, 0, Map.of(ACTOR, person), Optional.empty());
             var away = new SurfaceAnchor(job.target().support().offset(2, 0, 0)); var physical = f.attendance().body().body().owner();
             var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(away, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-            var cold = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var cold = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var parameters = new SettlementProductionReview.Input(person, f.attendance().authority(), body, stock, economy, Optional.of(f.station()),
                     Optional.empty(), Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), false, 1);
             var moved = SettlementProductionReview.review(home, parameters).orElseThrow().apply(home);

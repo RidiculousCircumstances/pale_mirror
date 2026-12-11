@@ -59,7 +59,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts facts, ActorRef<Receipt> replyTo) implements Command { }
     public record ServiceExitColdObserved(GuardRecruitmentEvent.ServiceExitCleared event, ActorBodyOwnerState body,
-            ActorColdTravel.Vacancy vacancy, ResidentAuthorityState authority, ActorRef<Receipt> replyTo) implements Command { }
+            ActorBodyTravel.Vacancy vacancy, ResidentAuthorityState authority, ActorRef<Receipt> replyTo) implements Command { }
     public record RetireStoredDead(SubjectId duty, long dutyRevision, ResidentDeathNotice death, ExactEquipmentState equipment, ActorRef<Receipt> replyTo) implements Command {
         public RetireStoredDead { Objects.requireNonNull(duty); Objects.requireNonNull(death); Objects.requireNonNull(equipment); Objects.requireNonNull(replyTo); }
     }
@@ -89,7 +89,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, long observationRevision,
             Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
             io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, long approachTravelTicks, ActorRef<Receipt> replyTo) implements Command { }
-    public record SelectColdResponse(GuardRecruitmentEvent.MissionChanged selected, ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy,
+    public record SelectColdResponse(GuardRecruitmentEvent.MissionChanged selected, ActorBodyOwnerState body, ActorBodyTravel.Vacancy vacancy,
             ResidentAuthorityState authority, ExactEquipmentState equipment, long observationRevision,
             io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact sighting, io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, long approachTravelTicks, ActorRef<Receipt> replyTo) implements Command { }
     public record SelectResponses(io.farfrontier.palemirror.frontier.v3.model.security.SecurityAllocation allocation,

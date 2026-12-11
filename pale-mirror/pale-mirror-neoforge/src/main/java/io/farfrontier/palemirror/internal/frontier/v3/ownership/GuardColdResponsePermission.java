@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Admission of an advisory last-seen approach, never an arrival or permission for COLD damage. */
 public record GuardColdResponsePermission(GuardRecruitmentState home, GuardRecruitmentEvent.MissionChanged selected,
-        ActorBodyOwnerState physical, ActorColdTravel.Vacancy vacancy, ResidentAuthorityState authority,
+        ActorBodyOwnerState physical, ActorBodyTravel.Vacancy vacancy, ResidentAuthorityState authority,
         ExactEquipmentState equipment, long observationRevision, SecurityState.Contact sighting, SecurityRules policy, long approachTravelTicks) {
     boolean permits() {
         var appointment = home.appointments().get(selected.duty());

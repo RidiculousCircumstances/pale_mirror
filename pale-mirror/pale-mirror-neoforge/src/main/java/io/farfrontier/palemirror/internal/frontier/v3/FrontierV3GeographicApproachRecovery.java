@@ -16,7 +16,7 @@ final class FrontierV3GeographicApproachRecovery {
     record Approach(double entryWork, NavigationContact entry, List<SurfaceAnchor> path, PassageRefinementArea area) { }
     private record Answer(Optional<Approach> approach, Set<PedestrianGeometryRevision.Region> missing, Set<BlockPosition> missingCells, String status) { }
     private static final class Cursor {
-        final ActorColdTravel expected;
+        final ActorBodyTravel expected;
         FrontierWorldState geometry;
         final NavigationContact departure;
         final Set<PedestrianGeometryRevision.Region> regions;

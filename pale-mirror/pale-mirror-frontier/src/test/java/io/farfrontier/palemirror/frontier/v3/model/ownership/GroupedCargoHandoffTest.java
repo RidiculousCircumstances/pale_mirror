@@ -47,7 +47,7 @@ class GroupedCargoHandoffTest {
         var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PACK);
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(order.station(), ActorKind.PACK_ANIMAL, UnitNavigationProfile.DONKEY),
                 FencedRecoveryState.empty()), Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var source = stock.sources().containers().get(order.containerEndpoint().containerId());
         var capacity = order.direction() == ActorContainerItemOrder.Direction.TAKE ? Optional.<ColdContainerCapacity>empty()
                 : Optional.of(new ColdContainerCapacity(owner(CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, stock.owner().subject()), source, ContainerCompartmentLayout.stock(9), Set.of()));

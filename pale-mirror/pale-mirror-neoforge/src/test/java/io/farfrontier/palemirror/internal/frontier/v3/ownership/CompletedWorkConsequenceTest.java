@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Completed receipts can arrive after resource handoff; replay must not add wear or cargo twice. */
 class CompletedWorkConsequenceTest {
     record Fixture(ExactEquipmentState tool, ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant,
-            ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ResourceStockState stock, PhysicalCustodyLease sourceCustody) { }
+            ActorBodyOwnerState body, ActorBodyTravel.Vacancy vacancy, ResourceStockState stock, PhysicalCustodyLease sourceCustody) { }
     static Fixture fixture() {
         var world = ExactEquipmentOwnerRecoveryTest.registration(); var seed = ExactEquipmentOwnerRecoveryTest.fixture(world, "work-use").declaration().source();
         var home = seed.item().economicOwnerId(); var farmer = new SubjectId("resident:farmer");
@@ -35,7 +35,7 @@ class CompletedWorkConsequenceTest {
                         held.actorDrop(), held.coldUse(), held.lastWork());
         var bodyOwner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, farmer);
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(seed.serviceStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var stock = OwnedStockFixtures.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home), FungibleResourceLedger.empty(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
         return new Fixture(held, claim, grant, body, vacancy, stock, seed.warehouse().orElseThrow().custody());
     }
@@ -102,7 +102,7 @@ class CompletedWorkConsequenceTest {
         var retired = new FencedRecoveryTombstone(binding, FencedRecoveryAsset.BODY, actor, 0, 1, FencedRecoveryDisposition.RESUME_COLD, "test saved departure");
         var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(),
                 new FencedRecoveryState(Map.of(), Map.of(binding, retired), 0)), Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var vacancy = new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
         var cold = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), new OwnedWorkEffect.ColdResult(body, vacancy), new OwnedWorkEffect.CanonicalResult(f.grant().controller()));
         var next = extracted(f, access, cold, 1, 3, 2);
         var adopted = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(next)));

@@ -60,6 +60,16 @@ public final class FrontierV3BodyObservationSave {
         if(saved!=null && saved.matches(entity.getX(),entity.getY(),entity.getZ()))return saved.departureContact();
         return FrontierV3BodyObservation.capture(entity).departureContact();
     }
+    static Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> returnedDeparturePose(Entity entity,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId id) {
+        var saved=LOADED_POSES.get(entity);
+        if(saved!=null&&saved.matches(entity.getX(),entity.getY(),entity.getZ())) {
+            if(saved.observation().getInt("kind")==2)return Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(id,
+                    new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(entity.getX(),entity.getY(),entity.getZ())));
+            return saved.departureContact().map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id,contact));
+        }
+        return FrontierV3BodyObservation.departurePose(entity,id,FrontierV3BodyObservation.capture(entity));
+    }
     record LoadedPose(double x, double y, double z, BodyPosition position,
             Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact, CompoundTag observation) {
         LoadedPose { observation = observation.copy(); }

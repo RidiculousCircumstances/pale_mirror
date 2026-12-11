@@ -81,7 +81,7 @@ final class FrontierV3OwnedEquipmentTransactions {
     static Optional<ExactEquipmentChange> prepare(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
             FrontierV3SecurityOwners.ResourceHandle resources, ExactEquipmentState item, ExactEquipmentChange.Reserve claim,
             ResidentAuthorityState.Grant grant, ShipmentEndpoint endpoint, boolean taking, ServiceAccessDemand.Kind service, Optional<ActorActuationId> hot,
-            ActorBodyOwnerState body, Optional<ActorColdTravel.Vacancy> vacancy) {
+            ActorBodyOwnerState body, Optional<ActorBodyTravel.Vacancy> vacancy) {
         if (item.nativePending() || item.retired() || !item.reservation().equals(Optional.of(claim)) || body.travel().isPresent()
                 || !body.body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
         if (taking ? !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(endpoint.containerId()))

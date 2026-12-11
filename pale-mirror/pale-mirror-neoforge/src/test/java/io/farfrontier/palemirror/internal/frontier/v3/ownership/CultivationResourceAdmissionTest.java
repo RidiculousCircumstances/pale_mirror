@@ -75,7 +75,7 @@ class CultivationResourceAdmissionTest {
                     ActorLocation.standingOn(claim.source().station(), ActorKind.RESIDENT,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
             var absent = new ResourceStockColdChange.Actor(absentBody,
-                    new ActorColdTravel.Vacancy(absentOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+                    new ActorBodyTravel.Vacancy(absentOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var sourceIssue = new ExactEquipmentChange.SourceTransfer(initial.owner(), issue.operation(), claim.operation(), heldClaim.revision(), heldClaim.item(),
                     grant, absent, issue.visit(), issue.endpoint(), issue.slot(), issue.containerCustody(), nativeSource);
             assertTrue(equipmentRules.admits(heldClaim, sourceIssue));

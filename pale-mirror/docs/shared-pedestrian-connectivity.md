@@ -199,10 +199,21 @@ the individual origin tile when they can be published independently.
 ## Execution and observability
 
 Existing `TimedKnownRoute` / `GeographicJourney` retain the journey clock.
-`ActorColdTravel` retains activity and exclusive body custody. HOT materializes
+`ActorBodyTravel` retains activity and exclusive body custody. HOT materializes
 from that progress and confirms physical motion/arrival through the existing
 native provider. A forecast or a prepared route does not transfer goods, finish
 work or acknowledge activity arrival.
+
+Residents can use typed `WaterCrossing` transitions between verified dry shores,
+with at most64 horizontal blocks of continuous water and a slower travel cost.
+Wet positions remain unsupported spatial poses. `WaterJourney` retains the full
+crossing and original activity across native residence, unload and restart; only
+positive native absence enables its COLD clock. Native movement consumes the
+same trajectory pace, current collisions and actual bank contact. Revalidation
+includes the actual-pose connector after an impulse. A refused exit can return
+along a separately validated remainder to the entry shore; landfall ends this
+transition, never the activity or cargo transfer. The common body owner owns
+this handoff, so professions do not create their own swimming controllers.
 
 Planning diagnostics retain topology bytes/builds/hits plus compiled refinement,
 local graph/geometry edge reads, actual departure edge reads and connector builds.

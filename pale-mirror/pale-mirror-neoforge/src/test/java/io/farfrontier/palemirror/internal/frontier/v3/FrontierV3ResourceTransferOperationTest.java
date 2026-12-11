@@ -129,7 +129,7 @@ class FrontierV3ResourceTransferOperationTest {
         var body = new ActorBodyState(physicalOwner, ActorLocation.standingOn(order.station(), ActorKind.RESIDENT,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
         var coldActor = new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()),
-                new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+                new ActorBodyTravel.Vacancy(physicalOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var deposit = new ResourceStockColdChange.Transfer(cold.owner(), request.operation(), loan, coldActor, order, cold.sources().containers().get(sourceId), Optional.of(new ColdContainerCapacity(
                 new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home), cold.sources().containers().get(sourceId), ContainerCompartmentLayout.stock(27), Set.of())));
         var crowdedLots = new HashMap<>(ledger.lots()); crowdedLots.put(lot, crowdedLots.get(lot).withQuantity(66));

@@ -64,7 +64,7 @@ class AttachedStockRecoveryTest {
         var event = new ActorBodyOwnerEvent(owner, UUID.randomUUID(), live.sequence(), new ActorBodyOwnerEvent.Observed(
                 new ActorBodyUnloaded(new ActorBodyId(PACK, 2), at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty())));
         var saved = live.apply(event, new WorldBounds(-10, -10, 20, 20));
-        var vacancy = new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 2, 2);
+        var vacancy = new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 2, 2, 2);
         assertThrows(IllegalArgumentException.class, () -> ActorCarriedResources.releaseSavedAttachedBindings(ledger, account.id(), live, vacancy, CHEST));
         // No ObserveLayout(2) occurred: the retained inventory still has epoch1.
         var detached = ActorCarriedResources.releaseSavedAttachedBindings(ledger, account.id(), saved, vacancy, CHEST);

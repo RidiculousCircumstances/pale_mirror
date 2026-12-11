@@ -177,7 +177,7 @@ class SettlementMealConsequenceTest {
     @Test void absentDinerNativePickupAdvancesToEatingWithoutCreditingNutritionAtPickup() {
         var f=fixture(ResidentMeal.Phase.TAKE);var actor=f.authority().owner().subject();var before=f.home().people().get(actor);var meal=before.meal().orElseThrow();
         var body=new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(),f.body().body().location(),FencedRecoveryState.empty()),Optional.empty());
-        var vacancy=new ActorColdTravel.Vacancy(body.body().owner(),ActorColdTravel.Vacancy.Kind.NEVER_CREATED,0,0,0);
+        var vacancy=new ActorBodyTravel.Vacancy(body.body().owner(),ActorBodyTravel.Vacancy.Kind.NEVER_CREATED,0,0,0);
         var absent=new ResourceStockColdChange.Actor(body,vacancy);var container=meal.supply().containerEndpoint().containerId();
         var custody=new ResourceCustody.Container(container);var ledger=f.stock().resources();
         var lease=new PhysicalCustodyLease(new SubjectId("scope:meal-native"),container,new SubjectId("provider:pantry"),1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null);
@@ -227,7 +227,7 @@ class SettlementMealConsequenceTest {
     @Test void absentDinerStartsAndRetainsOneLoanWhileItsNativeFoodSourceLoads() {
         var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
         var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(), FencedRecoveryState.empty()), Optional.empty());
-        var absent = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var absent = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var home = new SettlementActivityState(HOUSEHOLD, f.home().revision(), f.home().people(), Optional.empty());
         for (boolean loading : List.of(false, true)) {
             var sources = f.stock().sources();
@@ -363,7 +363,7 @@ class SettlementMealConsequenceTest {
         assertEquals(1, releasing.people().get(actor).mealsConsumed());
         assertEquals(0, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
         var coldBody = new ActorBodyOwnerState(new ActorBodyState(moved.body().owner(), moved.body().location(), FencedRecoveryState.empty()), Optional.empty());
-        var vacant = new ResourceStockColdChange.Actor(coldBody, new ActorColdTravel.Vacancy(coldBody.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var vacant = new ResourceStockColdChange.Actor(coldBody, new ActorBodyTravel.Vacancy(coldBody.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         for (var evidence : List.of(Optional.<ResourceStockColdChange.Actor>empty(), Optional.of(vacant))) {
             var coldInput = new SettlementMealReview.Input(clearing.revision(), clearing.people().get(actor), f.authority(), coldBody, stock,
                     Optional.empty(), Optional.empty(), evidence, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW, Optional.of(publicPoint));
@@ -532,7 +532,7 @@ class SettlementMealConsequenceTest {
     @Test void coldConsumptionCreditsNutritionOnlyAfterItsExactDebitAndOnceAfterRecovery() {
         var f = fixture(ResidentMeal.Phase.CONSUME); var actor = f.authority().owner().subject();
         var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(), FencedRecoveryState.empty()), Optional.empty());
-        var witness = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var witness = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var stock = new ResourceStockState(f.stock().owner(), f.stock().revision(), f.stock().resources().releaseBindings(f.binding().accountId(), 1), f.stock().sources(),
                 f.stock().controllers(), f.stock().access(), f.stock().accessSequences(), f.stock().operationSequences(), f.stock().pending(), f.stock().closed(), f.stock().unattempted(),
                 f.stock().cold(), f.stock().stationUses(), f.stock().nativeEffects(), f.stock().extractions(), f.stock().cargo());

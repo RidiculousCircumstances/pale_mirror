@@ -52,7 +52,7 @@ final class FrontierV3OwnedBodyTravel {
     interface Source {
         default Optional<VitalityRecovery> recovery(io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) { return Optional.empty(); }
         default Optional<ActorSeatExit> seatExit(ResidentAuthorityState authority, ActorBodyOwnerState body,
-                FrontierWorldState geometry, ActorColdTravel.Vacancy vacancy) { return Optional.empty(); }
+                FrontierWorldState geometry, ActorBodyTravel.Vacancy vacancy) { return Optional.empty(); }
         default boolean localPosePending(ResidentAuthorityState authority) { return false; }
         Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
     }
@@ -60,28 +60,32 @@ final class FrontierV3OwnedBodyTravel {
             Optional<PedestrianRouteResult.Status> failure, String reason,
             Optional<ActorBodyOwnerEvent.ColdSettled> settling,
             Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor> corridor,
-            Optional<FrontierV3GeographicTravel.Waiting> forecastWait, Optional<PreparedNavigationGeometry.Proof> geometryProof) {
+            Optional<FrontierV3GeographicTravel.Waiting> forecastWait, Optional<PreparedNavigationGeometry.Proof> geometryProof,Optional<WaterCrossing> water) {
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
             this(goal, path, profile, "");
         }
         Route(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile, String basis) {
-            this(goal, PedestrianPathProof.immutableSurfaces(path), profile, Optional.empty(), basis, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(proof(goal, path, profile)));
+            this(goal, PedestrianPathProof.immutableSurfaces(path), profile, Optional.empty(), basis, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(proof(goal, path, profile)),Optional.empty());
         }
         Route(Goal goal, UnitNavigationProfile profile, PedestrianRouteResult.Status failure, String reason) {
-            this(goal, List.of(), profile, Optional.of(failure), reason, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+            this(goal, List.of(), profile, Optional.of(failure), reason, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),Optional.empty());
         }
         Route(Goal goal, ActorBodyOwnerEvent.ColdSettled settling, UnitNavigationProfile profile) {
             this(goal, List.of(), profile, Optional.empty(), "", Optional.of(settling), Optional.empty(), Optional.empty(),
-                    Optional.of(proof(goal, List.of(settling.from().supportingSurface(), settling.landing()), profile)));
+                    Optional.of(proof(goal, List.of(settling.from().supportingSurface(), settling.landing()), profile)),Optional.empty());
         }
         private static PreparedNavigationGeometry.Proof proof(Goal goal, List<SurfaceAnchor> path, UnitNavigationProfile profile) {
             return PreparedNavigationGeometry.capture(goal.geometry(), KnownPedestrianRouteKnowledge.geometryFootprint(path, profile.footprintRadius() + 3));
         }
         static Route geographic(Goal goal, io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor corridor, UnitNavigationProfile profile) {
-            return new Route(goal, List.of(), profile, Optional.empty(), "", Optional.empty(), Optional.of(corridor), Optional.empty(), Optional.empty());
+            return new Route(goal, List.of(), profile, Optional.empty(), "", Optional.empty(), Optional.of(corridor), Optional.empty(), Optional.empty(),Optional.empty());
         }
         static Route waiting(Goal goal, UnitNavigationProfile profile, FrontierV3GeographicTravel.Waiting wait) {
-            return new Route(goal, List.of(), profile, Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.of(wait), Optional.empty());
+            return new Route(goal, List.of(), profile, Optional.empty(), "", Optional.empty(), Optional.empty(), Optional.of(wait), Optional.empty(),Optional.empty());
+        }
+        static Route water(Goal goal,WaterCrossing crossing,UnitNavigationProfile profile){
+            return new Route(goal,List.of(crossing.entry().support()),profile,Optional.empty(),"WATER_CROSSING",Optional.empty(),Optional.empty(),Optional.empty(),
+                    Optional.of(PreparedNavigationGeometry.capture(goal.geometry(),crossing.footprintRegions(profile.footprintRadius()+3))),Optional.of(crossing));
         }
     }
     private record Blocked(FrontierV3OwnedRouteRejection rejection, String reason, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact) { }
@@ -116,6 +120,15 @@ final class FrontierV3OwnedBodyTravel {
     private volatile String preparationStage = "NONE";
     private volatile Map<String, Object> privateExitTargets = Map.of();
     private long preparationStartedNanos, geometryRejections, goalRejections;
+    private record WaterPrepared(WaterCrossing crossing,io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact target,PreparedNavigationGeometry.Proof proof,WaterCrossingSearch.Status status){}
+    private final Map<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact,WaterPrepared> waterChecks=new HashMap<>();
+    private WaterCrossing checkingWater;
+    private io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact checkingShore;
+    private CompletableFuture<WaterPrepared> waterPreparation;
+    private record SpatialContact(ActorLocation location,Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> contact,PreparedNavigationGeometry.Proof proof){}
+    private CompletableFuture<SpatialContact> spatialPreparation;
+    private SpatialContact spatialContact;
     private String lastGeometryChanges = "";
     FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready,
             java.util.function.LongConsumer travelDue) {
@@ -162,6 +175,7 @@ final class FrontierV3OwnedBodyTravel {
         var vacancy = FrontierV3BodyVacancy.read(level, state);
         if (state.travel().isPresent()) {
             var travel = state.travel().orElseThrow();
+            if(travel.journey() instanceof WaterJourney)return advanceWater(level,environment,state,vacancy);
             if (travel.journey() instanceof GeographicJourney) return advanceGeographic(level, environment, state, authority, vacancy);
             var local = (TimedKnownRoute) travel.journey();
             if (vacancy.isEmpty() || !vacancy.orElseThrow().equals(travel.vacancy())) { clear(); gate = "WAITING_NATIVE_CUSTODY"; return true; }
@@ -202,6 +216,8 @@ final class FrontierV3OwnedBodyTravel {
             travelDue.accept(travel.journey().arrivalTick());
             gate = "COLD_TRAVEL"; return true;
         }
+        if(body.location().coldTransitPoint().isPresent()||body.location().departurePose().filter(pose->!pose.supported()).isPresent())
+            return vacancy.isPresent()&&settleSpatial(environment,state,vacancy.orElseThrow());
         if (vacancy.isPresent()) {
             var contact = source.seatExit(authority, state, geometry, vacancy.orElseThrow());
             if (contact.isPresent()) {
@@ -280,7 +296,7 @@ final class FrontierV3OwnedBodyTravel {
                 lastGeographicSelection = Map.of("bodySequence", state.sequence(), "tick", level.getGameTime(),
                         "order", selected.order().toString(), "choice", geographicRead.selection());
                 confirmation.change(command("geographic-departure", state.sequence()),
-                        new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
+                        new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(selected.grant(), journey, vacancy.orElseThrow())));
                 clear(); admittedPassages = environment.geometry().navigationGeometry().passages(); gate = "RETAINING_GEOGRAPHIC_TRAJECTORY"; return true;
             }
             var failed = route.failure().map(status -> {
@@ -341,6 +357,13 @@ final class FrontierV3OwnedBodyTravel {
                 gate = failure == PedestrianRouteResult.Status.NO_PATH ? "KNOWN_ROUTE_UNAVAILABLE"
                         : failure == PedestrianRouteResult.Status.FORECAST_EXHAUSTED ? "FORECAST_UNAVAILABLE" : "WAITING_KNOWN_GEOMETRY"; return false;
             }
+            if(route.water().isPresent()) {
+                var journey=WaterJourney.depart(selected.order(),route.water().orElseThrow(),level.getGameTime(),1d/selected.ticksPerEdge(),selected.grant().execution().generation());
+                var crossing=route.water().orElseThrow();waterChecks.clear();
+                waterChecks.put(crossing.exit(),new WaterPrepared(crossing,journey.trajectory().corridor(),crossing.exit(),route.geometryProof().orElseThrow(),WaterCrossingSearch.Status.FOUND));
+                confirmation.change(command("water-departure",state.sequence()),new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(selected.grant(),journey,vacancy.orElseThrow())));
+                clear();gate="RETAINING_WATER_TRANSITION";return true;
+            }
             var journey = new TimedKnownRoute(ActorMovement.segmentOrder(selected.order(), route.path().getLast()), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
             travellingGoal = selected.order();
             if (FrontierV3DelayTrace.pointsEnabled()) {
@@ -350,14 +373,149 @@ final class FrontierV3OwnedBodyTravel {
                             .mark(route.reason().isEmpty() ? "ROUTE" : route.reason(), order.ownerId().value(), route.path().size());
                 }
             }
-            confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
+            confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(selected.grant(), journey, vacancy.orElseThrow())));
             clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
         }
         prepare(environment, selected, body.location(), origin, vacancy);
         gate = "PREPARING_KNOWN_ROUTE"; return true;
     }
+    private WaterCrossingSearch.Status waterGeometry(FrontierV3ResidentEnvironment environment,WaterCrossing crossing,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact target,Optional<Goal> goal,boolean exactPose){
+        var geometry=environment.geometry();var regions=new HashSet<>(crossing.footprintRegions(crossing.profile().footprintRadius()+3));
+        int halo=crossing.profile().footprintRadius()+3;
+        for(var point:path.points())for(int x=((int)Math.floor(point.x())-halo)>>4;x<=((int)Math.floor(point.x())+halo)>>4;x++)
+            for(int z=((int)Math.floor(point.z())-halo)>>4;z<=((int)Math.floor(point.z())+halo)>>4;z++)regions.add(new PedestrianGeometryRevision.Region(x,z));
+        if(waterPreparation!=null&&waterPreparation.isDone()){
+            var prepared=waterPreparation.join();waterPreparation=null;checkingWater=null;checkingShore=null;
+            waterChecks.put(prepared.target(),prepared);
+        }
+        waterChecks.entrySet().removeIf(entry->!entry.getValue().crossing().equals(crossing));
+        var cached=waterChecks.get(target);
+        if(cached!=null&&(!exactPose||cached.path().equals(path))){
+            var current=PreparedNavigationGeometry.find(geometry,regions);
+            if(current.filter(cached.proof()::matches).isPresent())return cached.status();
+        }
+        if(waterPreparation!=null&&(!crossing.equals(checkingWater)||!target.equals(checkingShore))){waterPreparation.cancel(false);waterPreparation=null;}
+        if(waterPreparation==null){
+            checkingWater=crossing;checkingShore=target;
+            environment.<WaterPrepared>prepareAssignedSlices(calculationOwner,command("water-geometry-"+crossing.hashCode()+"/"+target.hashCode(),0),ScheduledExecutionUrgency.ORDINARY,
+                    new Supplier<Optional<WaterPrepared>>(){
+                        private WaterCrossingSearch.PathValidation cursor;
+                        @Override public Optional<WaterPrepared> get(){
+                            if(cursor==null){
+                                var knowledge=goal.map(value->value.knowledge().get()).orElseGet(()->KnownPedestrianRouteKnowledge.forFrontier(geometry).forProfile(crossing.profile()));
+                                cursor=WaterCrossingSearch.validatePath(knowledge.geometry(),crossing,path,target);
+                            }
+                            var budget=PreparationSliceBudget.bounded(64);var result=cursor.advance(64,budget::tryAcquire);
+                            if(result.status()==WaterCrossingSearch.Status.PLANNING)return Optional.empty();
+                            return Optional.of(new WaterPrepared(crossing,path,target,PreparedNavigationGeometry.capture(geometry,regions),result.status()));
+                        }
+                    }).ifPresent(future->{waterPreparation=future;future.whenComplete((ignored,error)->ready.run());});
+        }
+        return null;
+    }
+    private WaterCrossingSearch.Status waterGeometry(FrontierV3ResidentEnvironment environment,WaterJourney water,boolean exactPose){
+        return waterGeometry(environment,water.crossing(),water.remaining(water.departedAtTick()),water.targetShore(),Optional.empty(),exactPose);
+    }
+    private boolean retreatWater(FrontierV3ResidentEnvironment environment,ActorBodyOwnerState state,WaterJourney water,long now){
+        if(water.targetShore().equals(water.crossing().entry())){gate="WATER_EGRESS_UNAVAILABLE";return true;}
+        var retreat=water.retreat(now);var status=waterGeometry(environment,retreat,true);
+        if(status==WaterCrossingSearch.Status.FOUND){
+            confirmation.change(command("water-retreat",state.sequence()),new ActorBodyOwnerEvent.WaterRetreated(state.travel().orElseThrow(),now));
+            gate="RETAINING_WATER_RETURN";
+        }else gate=status==null?"PREPARING_WATER_RETURN":"WATER_EGRESS_UNAVAILABLE";
+        return true;
+    }
+    private boolean settleSpatial(FrontierV3ResidentEnvironment environment,ActorBodyOwnerState state,ActorBodyTravel.Vacancy vacancy){
+        var location=state.body().location();var geometry=environment.geometry();
+        var regions=new HashSet<PedestrianGeometryRevision.Region>();
+        for(int x=(location.body().x()-3)>>4;x<=(location.body().x()+3)>>4;x++)for(int z=(location.body().z()-3)>>4;z<=(location.body().z()+3)>>4;z++)regions.add(new PedestrianGeometryRevision.Region(x,z));
+        if(spatialPreparation!=null&&spatialPreparation.isDone()){spatialContact=spatialPreparation.join();spatialPreparation=null;}
+        if(spatialContact!=null&&spatialContact.location().equals(location)
+                &&PreparedNavigationGeometry.find(geometry,regions).filter(spatialContact.proof()::matches).isPresent()){
+            if(spatialContact.contact().isEmpty()){gate="UNSUPPORTED_SPATIAL_POSE";return false;}
+            confirmation.change(command("spatial-settle",state.sequence()),new ActorBodyOwnerEvent.ColdSettled(vacancy,location.body(),spatialContact.contact().orElseThrow()));
+            gate="SETTLING_SPATIAL_CONTACT";return true;
+        }
+        if(spatialPreparation==null)environment.<SpatialContact>prepareAssignedSlices(calculationOwner,command("spatial-contact",state.sequence()),ScheduledExecutionUrgency.ORDINARY,()->{
+            var contact=PedestrianVerticalSettlement.spatialContact(location,KnownPedestrianRouteKnowledge.forFrontier(geometry).forProfile(location.navigationProfile()).geometry());
+            return Optional.of(new SpatialContact(location,contact,PreparedNavigationGeometry.capture(geometry,regions)));
+        }).ifPresent(future->{spatialPreparation=future;future.whenComplete((ignored,error)->ready.run());});
+        gate="PREPARING_SPATIAL_CONTACT";return true;
+    }
+    private boolean advanceWater(ServerLevel level,FrontierV3ResidentEnvironment environment,ActorBodyOwnerState state,Optional<ActorBodyTravel.Vacancy> vacancy){
+        var travel=state.travel().orElseThrow();var water=(WaterJourney)travel.journey();long now=level.getGameTime();
+        var status=waterGeometry(environment,water,travel.coldAuthority().isEmpty());
+        boolean valid=status==WaterCrossingSearch.Status.FOUND;
+        boolean hot=FrontierV3SceneDemand.observe(level,state.body().location().withColdTransit(water.pointAt(now))).active();
+        if(travel.coldAuthority().isPresent()){
+            if(vacancy.isEmpty()||!vacancy.orElseThrow().equals(travel.vacancy())){gate="WATER_WAITING_NATIVE_CUSTODY";return true;}
+            if(!valid||hot){
+                confirmation.change(command("water-pause",state.sequence()),new ActorBodyOwnerEvent.WaterPaused(travel,now));
+                gate="PAUSING_WATER_TRANSITION";return true;
+            }
+            if(water.arrivedBy(now)){
+                confirmation.change(command("water-shore",state.sequence()),new ActorBodyOwnerEvent.WaterLanded(travel,water.targetShore(),now));
+                gate="CONFIRMING_WATER_SHORE";return true;
+            }
+            travelDue.accept(water.arrivalTick());gate="COLD_SWIMMING";return true;
+        }
+        if(hot){gate="MATERIALIZING_WATER_POSE";return false;}
+        if(valid&&vacancy.isPresent()){
+            confirmation.change(command("water-resume",state.sequence()),new ActorBodyOwnerEvent.WaterResumed(travel,vacancy.orElseThrow(),now));
+            gate="RESUMING_COLD_WATER";return true;
+        }
+        if(status==WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING)return retreatWater(environment,state,water,now);
+        gate="WAITING_WATER_GEOMETRY";return true;
+    }
+    /** Native physics owns progress while a body exists; there is no concurrent
+     * COLD clock and no re-entry through a profession-specific controller. */
+    boolean advanceNative(ServerLevel level,FrontierV3ResidentEnvironment environment,net.minecraft.world.entity.Mob nativeBody){
+        var state=confirmation.current().orElseThrow();
+        if(state.travel().filter(value->value.journey() instanceof WaterJourney).isPresent()){
+            var travel=state.travel().orElseThrow();var water=(WaterJourney)travel.journey();
+            if(travel.coldAuthority().isPresent())throw new IllegalStateException("native body raced an active water clock");
+            var binding=state.body().recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(resident.declaration().id()));
+            if(binding==null||binding.phase()!=FencedRecoveryPhase.RUNNING)return true;
+            var actual=FrontierV3BodyObservation.capture(nativeBody);
+            boolean atExit=actual.support().filter(water.targetShore().support()::equals).isPresent()
+                    &&nativeBody.position().distanceTo(new net.minecraft.world.phys.Vec3(water.targetShore().x(),water.targetShore().feetY(),water.targetShore().z()))<.04;
+            if(atExit&&!confirmation.pending()&&!confirmation.pinned()
+                    &&state.body().location().departurePose().filter(pose->!pose.supported()).isEmpty()&&state.body().location().coldTransitPoint().isEmpty()
+                    &&state.body().location().contact().support().equals(water.targetShore().support())){
+                FrontierV3ControlledMobMotion.stopSwimming(nativeBody);
+                confirmation.change(command("water-native-shore",state.sequence()),new ActorBodyOwnerEvent.WaterLanded(travel,state.body().location().contact(),level.getGameTime()));
+                gate="CONFIRMING_NATIVE_WATER_SHORE";return true;
+            }
+            var status=waterGeometry(environment,water,false);
+            if(status!=WaterCrossingSearch.Status.FOUND){
+                FrontierV3ControlledMobMotion.holdSwimming(nativeBody);
+                if(status==WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING&&!confirmation.pending()&&!confirmation.pinned())return retreatWater(environment,state,water,level.getGameTime());
+                gate="WAITING_NATIVE_WATER_GEOMETRY";return true;
+            }
+            FrontierV3ControlledMobMotion.swim(nativeBody,new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(resident.declaration().id(),binding.authorityEpoch()),water);
+            gate="HOT_SWIMMING";return true;
+        }
+        if(confirmation.pending()||confirmation.pinned()||!FrontierV3RouteNavigation.hasWaterHandoff(nativeBody))return false;
+        var authority=resident.authorityView().map(value->value.state()).orElse(null);if(authority==null)return false;
+        var goal=source.goal(authority,state.body(),environment.geometry());if(goal.isEmpty())return false;
+        var selected=goal.orElseThrow();var candidate=FrontierV3RouteNavigation.waterHandoff(nativeBody,selected.order());
+        if(candidate.isEmpty()||!authority.permitsActuation(selected.grant().execution()))return false;
+        var crossing=candidate.orElseThrow();
+        var observation=FrontierV3BodyObservation.capture(nativeBody);
+        if(observation.support().filter(crossing.entry().support()::equals).isEmpty())return false;
+        if(state.body().location().coldTransitPoint().isPresent()||state.body().location().departurePose().filter(pose->!pose.supported()).isPresent()
+                ||observation.departureContact().filter(state.body().location().contact()::equals).isEmpty())return false;
+        try{crossing=crossing.departingAt(state.body().location().contact());}
+        catch(IllegalArgumentException beyondContinuousLimit){FrontierV3RouteNavigation.consumeWaterHandoff(nativeBody);gate="WATER_DEPARTURE_REQUIRES_NEW_ROUTE";return false;}
+        if(waterGeometry(environment,crossing,crossing.corridor("water-native-admission",2),crossing.exit(),goal,false)!=WaterCrossingSearch.Status.FOUND){gate="PREPARING_NATIVE_WATER";return false;}
+        var journey=WaterJourney.depart(selected.order(),crossing,level.getGameTime(),1d/selected.ticksPerEdge(),selected.grant().execution().generation()).pause(level.getGameTime());
+        confirmation.change(command("water-native-departure",state.sequence()),new ActorBodyOwnerEvent.TravelStarted(new ActorBodyTravel(selected.grant(),journey,Optional.empty())));
+        FrontierV3RouteNavigation.consumeWaterHandoff(nativeBody);gate="ADMITTING_NATIVE_WATER";return true;
+    }
     private boolean advanceGeographic(ServerLevel level, FrontierV3ResidentEnvironment environment, ActorBodyOwnerState state,
-            ResidentAuthorityState authority, Optional<ActorColdTravel.Vacancy> vacancy) {
+            ResidentAuthorityState authority, Optional<ActorBodyTravel.Vacancy> vacancy) {
         var travel = state.travel().orElseThrow(); var journey = (GeographicJourney) travel.journey();
         state.lastAccepted().filter(receipt -> receipt.change() instanceof ActorBodyOwnerEvent.GeographicContinued
                 && !receipt.operation().equals(lastContinuationReceipt)).ifPresent(receipt -> {
@@ -430,7 +588,7 @@ final class FrontierV3OwnedBodyTravel {
                 long ticks = goal.map(Goal::ticksPerEdge).orElseGet(() -> Math.max(1L, (long) Math.ceil(1 / journey.trajectory().workPerTick())));
                 var order = ActorMovement.segmentOrder(journey.order(), prepared.path().getLast());
                 var local = new TimedKnownRoute(order, prepared.path(), now, ticks, travel.grant().execution().generation());
-                var replacement = new ActorColdTravel(travel.grant(), local, travel.vacancy());
+                var replacement = new ActorBodyTravel(travel.grant(), local, travel.vacancy());
                 environment.learnPassage(prepared.area());
                 confirmation.change(command("geographic-approach", state.sequence()), new ActorBodyOwnerEvent.GeographicApproached(
                         travel, prepared.entryWork(), prepared.entry(), replacement));
@@ -469,7 +627,7 @@ final class FrontierV3OwnedBodyTravel {
             prepare(environment, selected, state.body().location(), origin, Optional.empty());
     }
     private void prepare(FrontierV3ResidentEnvironment environment, Goal selected, ActorLocation location, SurfaceAnchor origin,
-            Optional<ActorColdTravel.Vacancy> vacancy) {
+            Optional<ActorBodyTravel.Vacancy> vacancy) {
         retained = selected;
         preparationStartedNanos = System.nanoTime();
         preparationPasses = 0;
@@ -522,10 +680,18 @@ final class FrontierV3OwnedBodyTravel {
                         return Optional.of(new Route(selected, departure.orElseThrow(), location.navigationProfile(), "PREPARED_DEPARTURE"));
                     }
                     preparationStage = selected.routeHint().isEmpty() ? "ROUTE" : "JOIN_ROUTE_HINT";
-                    var path = selected.localEnvelope().isEmpty() && selected.routeHint().isEmpty()
-                            ? knowledge.localPlaceSegment(resident.declaration().settlementId(), origin, selected.order())
-                            : selected.routeHint().isEmpty() ? knowledge.searchSegment(origin, selected.order())
-                            : KnownRouteJoining.path(knowledge, origin, selected.order(), selected.routeHint(), true);
+                    List<SurfaceAnchor> path;
+                    if(selected.routeHint().isEmpty()){
+                        var planned=selected.localEnvelope().isEmpty()?knowledge.localPlaceApproach(resident.declaration().settlementId(),origin,selected.order())
+                                :knowledge.movementApproach(origin,selected.order());
+                        if(planned.route().size()==1&&planned.waterCrossing().isPresent()){
+                            var crossing=planned.waterCrossing().orElseThrow();
+                            if(vacancy.isPresent()&&!location.contact().equals(crossing.entry()))return Optional.of(new Route(selected,
+                                    new ActorBodyOwnerEvent.ColdSettled(vacancy.orElseThrow(),location.body(),crossing.entry()),location.navigationProfile()));
+                            return Optional.of(Route.water(selected,crossing,location.navigationProfile()));
+                        }
+                        path=planned.route();
+                    }else path=KnownRouteJoining.path(knowledge,origin,selected.order(),selected.routeHint(),true);
                     preparationStage = "RESULT";
                     return Optional.of(new Route(selected, path, location.navigationProfile()));
                 } catch (FrontierV3GeographicTravel.Waiting wait) {

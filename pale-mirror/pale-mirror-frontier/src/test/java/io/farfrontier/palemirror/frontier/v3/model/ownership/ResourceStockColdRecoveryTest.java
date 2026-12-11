@@ -103,7 +103,7 @@ class ResourceStockColdRecoveryTest {
     private static ResourceStockColdChange.Actor actor() {
         var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
         var state = new ActorBodyState(owner, ActorLocation.standingOn(STATION, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
-        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(state, Optional.empty()), new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(state, Optional.empty()), new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
     }
     private static ResourceStockState initial() {
         var lots = Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 16, "finite-food-input", List.of()));

@@ -45,7 +45,7 @@ class FrontierV3OwnerObservatoryTest {
         var before = stock().apply(loan()); var at = new SurfaceAnchor(new BlockPosition(0, 64, 0));
         var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), loan(), actor,
                 before.resources().accounts().get(ACCOUNT), Map.of(LOT, 2));
         var next = before.apply(consume); assertEquals(10, next.resources().totalQuantity(HOME, "minecraft:bread"));
@@ -99,7 +99,7 @@ class FrontierV3OwnerObservatoryTest {
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(SurfaceAnchor.at(0, 64, 0), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
                 FencedRecoveryState.empty()), Optional.empty());
         var effect = new OwnedWorkEffect(UUID.randomUUID(), grant,
-                new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)), new OwnedWorkEffect.CanonicalResult(producer));
+                new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)), new OwnedWorkEffect.CanonicalResult(producer));
         var change = new ResourceExtractionAccrued(STOCK, new OwnerOperationId(producer, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1), access, effect,
                 new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output("minecraft:wheat", 2), part.withQuantity(7), ACCOUNT, new ActorItemSlot.Pocket(0), Optional.empty());
         var next = before.apply(change);

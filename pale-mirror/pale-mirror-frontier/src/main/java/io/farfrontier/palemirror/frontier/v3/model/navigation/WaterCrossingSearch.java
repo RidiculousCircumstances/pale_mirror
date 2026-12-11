@@ -13,6 +13,79 @@ import org.jgrapht.traverse.ClosestFirstIterator;
 /** Incremental, directed discovery of one continuous still-water crossing.
  * Uses immutable captured facts; no world access, loading or movement authority. */
 public final class WaterCrossingSearch {
+    /** Recheck the retained physical section without searching for another
+     * path or declaring its old geometry current merely because it was saved. */
+    public static Validation validate(PedestrianRouteGeometry geometry,WaterCrossing crossing){return new Validation(geometry,crossing);}
+    public static PathValidation validatePath(PedestrianRouteGeometry geometry,WaterCrossing crossing,
+            TravelCorridor path,NavigationContact target){return new PathValidation(geometry,crossing,path,target);}
+    /** A retained remainder or return path. Includes actual-pose connectors;
+     * the unused, possibly destroyed far shore is not a condition of retreat. */
+    public static final class PathValidation {
+        private final WaterCrossing crossing;
+        private final WaterCrossingSearch check;
+        private final TravelCorridor path;
+        private final NavigationContact target;
+        private int index=-1;
+        private long work;
+        private Result result;
+        private PathValidation(PedestrianRouteGeometry geometry,WaterCrossing crossing,TravelCorridor path,NavigationContact target){
+            this.crossing=crossing;this.path=path;this.target=target;
+            if(!path.points().getLast().equals(WaterCrossing.shorePose(target))
+                    ||!target.equals(crossing.entry())&&!target.equals(crossing.exit()))throw new IllegalArgumentException("water continuation lost its shore");
+            check=new WaterCrossingSearch(geometry,crossing.profile(),crossing.entry(),crossing.exit());
+        }
+        public Result advance(int budget,BooleanSupplier mayContinue){
+            if(result!=null)return result;
+            for(int n=0;n<budget&&mayContinue.getAsBoolean();n++){
+                work++;boolean valid;
+                if(index<0){index=0;valid=check.shoreAllowed(target);}
+                else if(index<path.points().size()){
+                    var at=path.points().get(index);
+                    var before=index==0?at:path.points().get(index-1);
+                    valid=check.sweep(before,at);
+                    // Retained section edges are at most one column. A native
+                    // impulse connector may be longer, so inspect each crossed column.
+                    int samples=Math.max(1,(int)Math.ceil(Math.max(Math.abs(at.x()-before.x()),Math.abs(at.z()-before.z()))*2));
+                    for(int sample=0;valid&&sample<=samples;sample++){
+                        double f=(double)sample/samples;
+                        int x=(int)Math.floor(before.x()+(at.x()-before.x())*f),z=(int)Math.floor(before.z()+(at.z()-before.z())*f);
+                        var column=new BlockPosition(x,crossing.water().getFirst().y(),z);
+                        if(check.still(column))valid=check.pose(new Node(x,column.y(),z,0,0));
+                        else valid=check.view.cell(column).filter(NavigationCell::dry).isPresent();
+                    }
+                    index++;
+                }else return result=new Result(Status.FOUND,Optional.of(crossing),Set.of(),work);
+                if(!valid)return result=new Result(check.missing.isEmpty()?Status.NO_SUPPORTED_CROSSING:Status.UNKNOWN_GEOMETRY,Optional.empty(),Set.copyOf(check.missing),work);
+            }
+            return new Result(Status.PLANNING,Optional.empty(),Set.of(),work);
+        }
+    }
+    public static final class Validation {
+        private final WaterCrossing crossing;
+        private final WaterCrossingSearch check;
+        private int phase,index;private long work;private Result result;
+        private Validation(PedestrianRouteGeometry geometry,WaterCrossing crossing){
+            this.crossing=crossing;check=new WaterCrossingSearch(geometry,crossing.profile(),crossing.entry(),crossing.exit());
+        }
+        public Result advance(int budget,BooleanSupplier mayContinue){
+            if(result!=null)return result;
+            for(int n=0;n<budget&&mayContinue.getAsBoolean();n++){
+                work++;boolean valid;
+                if(phase==0){phase++;valid=check.shoreAllowed(crossing.entry())&&check.shoreAllowed(crossing.exit());}
+                else if(index<crossing.water().size()){
+                    var at=crossing.water().get(index);valid=check.pose(new Node(at.x(),at.y(),at.z(),0,0));
+                    if(valid&&index>0)valid=check.sweep(WaterCrossing.waterPose(crossing.water().get(index-1),crossing.profile()),WaterCrossing.waterPose(at,crossing.profile()));
+                    index++;
+                }else{
+                    valid=check.shoreJoin(WaterCrossing.waterPose(crossing.water().getFirst(),crossing.profile()),crossing.entry(),true)
+                            &&check.shoreJoin(WaterCrossing.waterPose(crossing.water().getLast(),crossing.profile()),crossing.exit(),false);
+                    if(valid)return result=new Result(Status.FOUND,Optional.of(crossing),Set.of(),work);
+                }
+                if(!valid)return result=new Result(check.missing.isEmpty()?Status.NO_SUPPORTED_CROSSING:Status.UNKNOWN_GEOMETRY,Optional.empty(),Set.copyOf(check.missing),work);
+            }
+            return new Result(Status.PLANNING,Optional.empty(),Set.of(),work);
+        }
+    }
     public enum Status { PLANNING, FOUND, NO_SUPPORTED_CROSSING, UNKNOWN_GEOMETRY, CAPACITY_LIMIT }
     private static final int MAX_WATER_NODES=32_768,MAX_COLUMN_FACTS=65_536;
     public record Result(Status status,Optional<WaterCrossing> crossing,Set<BlockPosition> missing,long work) { }

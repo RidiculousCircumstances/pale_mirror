@@ -349,7 +349,7 @@ class TradeJourneyTest {
         TradeReview.Input input() {
             var job = buyer.job().orElse(offer); var at = job.target();
             var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-            var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var cold = Optional.<ResourceStockColdChange.Transfer>empty();
             if (buyer.resource().orElse(null) instanceof ResourceStockChange.Borrow access && (job.phase() == TradeJob.Phase.TAKE || job.phase() == TradeJob.Phase.PLACE)) {
                 var stock = job.phase() == TradeJob.Phase.TAKE ? source : destination;

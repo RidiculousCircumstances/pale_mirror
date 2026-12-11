@@ -8,28 +8,65 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated, GeographicContinued { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed, ColdRecovered, SeatExited, ColdSettled, GeographicPaused, GeographicLanded, GeographicApproached, GeographicInvalidated, GeographicContinued,WaterPaused,WaterResumed,WaterLanded,WaterRetreated { }
+    public record WaterRetreated(ActorBodyTravel expected,long atTick) implements Change {
+        public WaterRetreated {
+            if(!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water)
+                    ||expected.coldAuthority().isPresent()||water.physicalPoint().isEmpty()||water.targetShore().equals(water.crossing().entry())||atTick<water.departedAtTick())
+                throw new IllegalArgumentException("water retreat needs its frozen forward traversal");
+        }
+    }
+    public record WaterPaused(ActorBodyTravel expected,long atTick) implements Change {
+        public WaterPaused {
+            if(!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water)
+                    ||expected.coldAuthority().isEmpty()||water.physicalPoint().isPresent()||atTick<water.departedAtTick())
+                throw new IllegalArgumentException("water pause needs its active COLD clock");
+        }
+    }
+    public record WaterResumed(ActorBodyTravel expected,ActorBodyTravel.Vacancy vacancy,long atTick) implements Change {
+        public WaterResumed {
+            Objects.requireNonNull(vacancy);
+            if(!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water)
+                    ||expected.coldAuthority().isPresent()||water.physicalPoint().isEmpty()||atTick<water.departedAtTick())
+                throw new IllegalArgumentException("water resume needs its retained native point and new absence");
+        }
+    }
+    /** Physical shore contact ends the transition, never the business activity. */
+    public record WaterLanded(ActorBodyTravel expected,io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact,long atTick) implements Change {
+        public WaterLanded {
+            Objects.requireNonNull(contact);
+            if(!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water)
+                    ||!contact.support().equals(water.targetShore().support())||atTick<water.departedAtTick())
+                throw new IllegalArgumentException("water landing needs its original confirmed shore");
+        }
+    }
     /** A geometry-confirmed local contact, independent of any work or destination arrival. */
-    public record ColdSettled(ActorColdTravel.Vacancy vacancy,
+    public record ColdSettled(ActorBodyTravel.Vacancy vacancy,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
-            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor landing) implements Change {
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor landing,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> contact) implements Change {
+        public ColdSettled(ActorBodyTravel.Vacancy vacancy,io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
+                io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor landing){this(vacancy,from,landing,java.util.Optional.empty());}
+        public ColdSettled(ActorBodyTravel.Vacancy vacancy,io.farfrontier.palemirror.frontier.v3.model.BodyPosition from,
+                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact){this(vacancy,from,contact.support(),java.util.Optional.of(contact));}
         public ColdSettled {
-            Objects.requireNonNull(vacancy); Objects.requireNonNull(from); Objects.requireNonNull(landing);
-            if (from.x() != landing.x() || from.z() != landing.z() || from.equals(landing.standingBody()))
+            Objects.requireNonNull(vacancy); Objects.requireNonNull(from); Objects.requireNonNull(landing);Objects.requireNonNull(contact);
+            if (from.x() != landing.x() || from.z() != landing.z() || from.equals(landing.standingBody())&&contact.isEmpty()
+                    ||contact.filter(value->!value.support().equals(landing)).isPresent())
                 throw new IllegalArgumentException("COLD settling must refine contact in the same column");
         }
     }
     public record SeatExited(ActorSeatExit contact) implements Change {
         public SeatExited { Objects.requireNonNull(contact); }
     }
-    public record ColdRecovered(VitalityRecovery request, ActorColdTravel.Vacancy vacancy) implements Change {
+    public record ColdRecovered(VitalityRecovery request, ActorBodyTravel.Vacancy vacancy) implements Change {
         public ColdRecovered { Objects.requireNonNull(request); Objects.requireNonNull(vacancy); }
     }
-    public record TravelStarted(ActorColdTravel travel) implements Change {
+    public record TravelStarted(ActorBodyTravel travel) implements Change {
         public TravelStarted { Objects.requireNonNull(travel); }
     }
     /** A supported trajectory checkpoint, including before HOT admission or an activity handoff. */
-    public record TravelCheckpointed(ActorColdTravel expected, long atTick, int routeIndex) implements Change {
+    public record TravelCheckpointed(ActorBodyTravel expected, long atTick, int routeIndex) implements Change {
         public TravelCheckpointed {
             Objects.requireNonNull(expected);
             if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute journey)
@@ -38,7 +75,7 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
         }
     }
     /** Freeze the as-of point before interruption or physical contact resolution. */
-    public record GeographicPaused(ActorColdTravel expected, long atTick) implements Change {
+    public record GeographicPaused(ActorBodyTravel expected, long atTick) implements Change {
         public GeographicPaused {
             Objects.requireNonNull(expected);
             if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey)
@@ -47,7 +84,7 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
         }
     }
     /** Continue a virtual waypoint without claiming a native support or arrival. */
-    public record GeographicContinued(ActorColdTravel expected,
+    public record GeographicContinued(ActorBodyTravel expected,
             io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney continuation) implements Change {
         public GeographicContinued {
             Objects.requireNonNull(expected); Objects.requireNonNull(continuation);
@@ -62,23 +99,23 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
                     || !canAppend(expected, continuation.trajectory().corridor()))
                 throw new IllegalArgumentException("geographic continuation lost its frozen endpoint, clock or movement identity");
         }
-        public static boolean canAppend(ActorColdTravel from,
+        public static boolean canAppend(ActorBodyTravel from,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor piece) {
             return from.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey
                     && (long) journey.trajectory().corridor().points().size() + piece.points().size() - 1
-                        <= ActorColdTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
+                        <= ActorBodyTravel.MAX_GEOGRAPHIC_HISTORY_POINTS;
         }
-        public ActorColdTravel continued() {
+        public ActorBodyTravel continued() {
             var from = (io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney) expected.journey();
             var path = from.trajectory().corridor().followedBy(continuation.trajectory().corridor());
             var trajectory = new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelTrajectory(path,
                     continuation.departedAtTick(), from.trajectory().corridor().totalCost(), continuation.trajectory().workPerTick());
-            return new ActorColdTravel(expected.grant(), new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(
+            return new ActorBodyTravel(expected.grant(), new io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney(
                     from.order(), trajectory, from.authorityEpoch(), false), expected.vacancy());
         }
     }
     /** Produced only after local geometry confirms support and clearance at the frozen horizontal point. */
-    public record GeographicLanded(ActorColdTravel expected,
+    public record GeographicLanded(ActorBodyTravel expected,
             io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact) implements Change {
         public GeographicLanded {
             Objects.requireNonNull(expected); Objects.requireNonNull(contact);
@@ -90,7 +127,7 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
         }
     }
     /** Retire an obsolete forecast policy without awarding travel or moving a physical contact. */
-    public record GeographicInvalidated(ActorColdTravel expected, String currentPolicy) implements Change {
+    public record GeographicInvalidated(ActorBodyTravel expected, String currentPolicy) implements Change {
         public GeographicInvalidated {
             Objects.requireNonNull(expected); Objects.requireNonNull(currentPolicy);
             if (!(expected.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney journey)
@@ -101,8 +138,8 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
     /** Resolve an unconfirmed forecast section into a real connected approach.
      * The entry is on the preceding corridor; an already observed HOT pose is
      * never shifted, nor does this transition award the activity's arrival. */
-    public record GeographicApproached(ActorColdTravel expected, double entryWork,
-            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact entry, ActorColdTravel local) implements Change {
+    public record GeographicApproached(ActorBodyTravel expected, double entryWork,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact entry, ActorBodyTravel local) implements Change {
         public static final double MAX_BACKTRACK_WORK = 64;
         public GeographicApproached {
             Objects.requireNonNull(expected); Objects.requireNonNull(entry); Objects.requireNonNull(local);

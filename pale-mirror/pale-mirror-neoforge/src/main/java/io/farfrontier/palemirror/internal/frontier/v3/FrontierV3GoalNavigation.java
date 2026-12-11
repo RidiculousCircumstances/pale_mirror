@@ -303,6 +303,8 @@ final class FrontierV3GoalNavigation {
             Optional<MovementOrder> localActivityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
             Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting, boolean courtesy) {
         Objects.requireNonNull(actuation, "navigation actuation");
+        if(FrontierV3ControlledMobMotion.swimming(actor))
+            return new Result(Status.WAITING,"body-water-transition",Optional.empty(),Optional.empty());
         if (!actuation.current(actor))
             return new Result(Status.AMBIGUOUS, "stale-body-or-execution-authority", Optional.empty(), Optional.empty());
         if(pace.isEmpty()) {
@@ -326,6 +328,8 @@ final class FrontierV3GoalNavigation {
         Objects.requireNonNull(level, "navigation level");
         Objects.requireNonNull(actor, "navigation actor");
         Objects.requireNonNull(goal, "navigation goal");
+        if(FrontierV3ControlledMobMotion.swimming(actor))
+            return new Result(Status.WAITING,"body-water-transition",Optional.empty(),Optional.empty());
         if (goal.capability() != TraversalCapability.PEDESTRIAN
                 || permission.navigationProfile().filter(profile -> !profile.capabilities().contains(goal.capability())).isPresent()) {
             clearProvider(actor);
@@ -406,6 +410,7 @@ final class FrontierV3GoalNavigation {
         return true;
     }
     private static boolean validateRetainedActuation(Mob actor) {
+        if(FrontierV3ControlledMobMotion.swimming(actor))return false;
         var retained = ACTUATIONS.get(actor);
         if (retained == null && permitsUnmodeledNavigation(actor.getPersistentData(), false)
                 || retained != null && retained.current(actor)) return true;

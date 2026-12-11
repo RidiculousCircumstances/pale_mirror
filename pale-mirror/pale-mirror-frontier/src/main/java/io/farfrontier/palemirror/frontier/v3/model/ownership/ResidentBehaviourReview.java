@@ -13,7 +13,7 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentBeha
 public final class ResidentBehaviourReview {
     private ResidentBehaviourReview() { }
     public record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorStationArrival> arrival,
-            Optional<ActorColdTravel.Vacancy> vacancy) {
+            Optional<ActorBodyTravel.Vacancy> vacancy) {
         public Person { Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(arrival); Objects.requireNonNull(vacancy);
             if (!authority.owner().subject().equals(body.body().owner().subject()) || !authority.owner().world().equals(body.body().owner().world()))
                 throw new IllegalArgumentException("personal review has a foreign body");

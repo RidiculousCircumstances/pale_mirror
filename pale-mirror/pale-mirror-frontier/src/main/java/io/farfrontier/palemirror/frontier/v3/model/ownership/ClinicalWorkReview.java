@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.ClinicalOwne
 public final class ClinicalWorkReview {
     private ClinicalWorkReview() { }
     public record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorStationArrival> arrival,
-            Optional<ActorColdTravel.Vacancy> vacancy) {
+            Optional<ActorBodyTravel.Vacancy> vacancy) {
         public Person {
             Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(arrival); Objects.requireNonNull(vacancy);
             if (!authority.owner().subject().equals(body.body().owner().subject()) || !authority.owner().world().equals(body.body().owner().world()))

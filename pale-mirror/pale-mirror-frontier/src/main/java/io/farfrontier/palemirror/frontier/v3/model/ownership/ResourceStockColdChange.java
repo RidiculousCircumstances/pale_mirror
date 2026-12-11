@@ -12,7 +12,7 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
     Set<SubjectId> accounts();
     ActorItemSlot slot();
     default Set<SubjectId> actors() { return Set.of(actor().id()); }
-    record Actor(ActorBodyOwnerState state, ActorColdTravel.Vacancy vacancy) {
+    record Actor(ActorBodyOwnerState state, ActorBodyTravel.Vacancy vacancy) {
         public Actor {
             Objects.requireNonNull(state); Objects.requireNonNull(vacancy); vacancy.require(state.body());
             if (state.travel().isPresent()) throw new IllegalArgumentException("COLD resource interaction cannot occur in transit");

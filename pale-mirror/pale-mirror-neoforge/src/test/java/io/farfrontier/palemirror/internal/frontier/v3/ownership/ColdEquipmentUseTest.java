@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Real owner continuations plus focused capacity/recovery boundaries; no native game claim. */
 class ColdEquipmentUseTest {
     private record Fixture(WorldRegistration world, ExactEquipmentOwnerRecord.Initialized item, ResourceStockGenesis stock,
-            ResidentAuthorityState.Grant grant, ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ExactEquipmentChange.Reserve reservation) { }
+            ResidentAuthorityState.Grant grant, ActorBodyOwnerState body, ActorBodyTravel.Vacancy vacancy, ExactEquipmentChange.Reserve reservation) { }
     private static Fixture fixture() {
         var world = ExactEquipmentOwnerRecoveryTest.registration(); var old = ExactEquipmentOwnerRecoveryTest.fixture(world, "cold-tool").declaration().source();
         var source = new ExactEquipmentGenesis(new ExactItemStack(old.item().id(), old.item().economicOwnerId(), "minecraft:stone_hoe", 1,
@@ -38,7 +38,7 @@ class ColdEquipmentUseTest {
         var bodyOwner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(source.serviceStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
                 FencedRecoveryState.empty()), Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var stock = new ResourceStockGenesis(source.item().economicOwnerId(), FungibleResourceLedger.empty(),
                 List.of(new ResourceStockGenesis.Source(source.container(), source.surface(), source.custody())));
         return new Fixture(world, new ExactEquipmentOwnerRecord.Initialized(world, source, initial), stock, grant, body, vacancy,

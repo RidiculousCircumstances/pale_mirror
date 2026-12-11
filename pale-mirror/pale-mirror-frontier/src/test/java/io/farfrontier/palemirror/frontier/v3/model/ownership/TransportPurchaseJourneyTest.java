@@ -61,7 +61,7 @@ class TransportPurchaseJourneyTest {
         }
         TransportReview.Input input() {
             var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(FROM, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-            var actor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var actor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var inventory = TransportReview.Inventory.waiting();
             if (state.resource().orElse(null) instanceof ResourceStockChange.Borrow access && basis.source.accepted(access)) {
                 var order = state.job().orElseThrow().purchase().orElseThrow().take();

@@ -24,7 +24,7 @@ final class FrontierV3BodyVacancy {
                 && retirement != null && retirement.disposition() == FencedRecoveryDisposition.RESUME_COLD;
     }
 
-    static Optional<ActorColdTravel.Vacancy> read(ServerLevel level, ActorBodyOwnerState state) {
+    static Optional<ActorBodyTravel.Vacancy> read(ServerLevel level, ActorBodyOwnerState state) {
         var body = state.body(); var owner = body.owner(); var actor = owner.subject(); var uuid = ActorBodyId.entityId(owner.world(), actor);
         var ledger = idleLedger(level, body).orElse(null);
         if (ledger == null) return Optional.empty();
@@ -33,7 +33,7 @@ final class FrontierV3BodyVacancy {
                 || permission.identity().kind() != body.location().kind()) return Optional.empty();
         if (permission.phase() == FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED && body.recovery().tombstones().isEmpty()
                 && ledger.inactiveCarrier(actor).isEmpty() && !ledger.hasBodyDeparture(actor))
-            return Optional.of(new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, permission.attemptGeneration(), 0));
+            return Optional.of(new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, permission.attemptGeneration(), 0));
         var retired = body.recovery().tombstones().get(ActorBodyId.recoveryBindingId(actor));
         var carrier = ledger.inactiveCarrier(actor).orElse(null); var departure = ledger.bodyDeparture(actor).orElse(null);
         if (retired == null || retired.disposition() != FencedRecoveryDisposition.RESUME_COLD || carrier == null || departure == null
@@ -41,7 +41,7 @@ final class FrontierV3BodyVacancy {
                 || carrier.identity().epoch() != retired.retiredEpoch() || !carrier.identity().equals(departure.identity())
                 || !ledger.retainedSavedBodyCustody(departure)
                 || FrontierV3ActorBodyController.departureReadPending(level, departure)) return Optional.empty();
-        return Optional.of(new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED,
+        return Optional.of(new ActorBodyTravel.Vacancy(owner, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED,
                 retired.retiredEpoch(), permission.attemptGeneration(), departure.residenceGeneration()));
     }
 

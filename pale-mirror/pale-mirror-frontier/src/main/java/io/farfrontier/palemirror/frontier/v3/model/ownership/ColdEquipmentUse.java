@@ -8,7 +8,7 @@ import java.util.*;
 public final class ColdEquipmentUse {
     private ColdEquipmentUse() { }
     public record Prepared(CanonicalOwnerId target, OwnerOperationId operation, long expectedRevision, OwnerOperationId reservation,
-            ResidentAuthorityState.Grant activity, ActorBodyOwnerState actor, ActorColdTravel.Vacancy vacancy, ContainerColdLease.Claim source) implements ExactEquipmentChange {
+            ResidentAuthorityState.Grant activity, ActorBodyOwnerState actor, ActorBodyTravel.Vacancy vacancy, ContainerColdLease.Claim source) implements ExactEquipmentChange {
         public Prepared {
             Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation); Objects.requireNonNull(activity);
             Objects.requireNonNull(actor); Objects.requireNonNull(vacancy); Objects.requireNonNull(source); vacancy.require(actor.body());

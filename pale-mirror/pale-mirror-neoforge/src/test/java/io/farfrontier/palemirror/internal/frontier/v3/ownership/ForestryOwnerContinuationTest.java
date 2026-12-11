@@ -55,7 +55,7 @@ class ForestryOwnerContinuationTest {
         var source = new ForestryOwnerState.Source(tree, operation, area, new SiteUseState.Grant(area.id(), area.kind(), home, 1), Optional.of(surface));
         var bodyOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, worker);
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(station, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        var cold = new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var cold = new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         var work = new ForestryJob.Work(TreeFelling.prepareKnown(tree, grant.execution(), station, id.value(), RULES.forestry()), 0,
                 WorkProgress.pending(1, 0).resume(0, 1000, 2).pause(1), Optional.empty(), Optional.empty());
         var job = new ForestryJob(acquire, ForestryJob.Phase.WORK, claim, claim.source(), (InventoryCustody.ContainerSlot) stored.custody(), Optional.empty(), Optional.of(work),

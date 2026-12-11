@@ -35,7 +35,7 @@ class ClinicalOwnerWorkTest {
         var location = ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
         location = health == 0 ? location.deadAt(location.body()) : location.withObserved(location.body(), new ActorCondition(ActorLifeStatus.ALIVE, FixedScalar.whole(health)));
         var body = new ActorBodyOwnerState(new ActorBodyState(owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor), location, FencedRecoveryState.empty()), Optional.empty());
-        var vacancy = health == 0 ? Optional.<ActorColdTravel.Vacancy>empty() : Optional.of(new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var vacancy = health == 0 ? Optional.<ActorBodyTravel.Vacancy>empty() : Optional.of(new ActorBodyTravel.Vacancy(body.body().owner(), ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         return new ClinicalWorkReview.Person(authority(actor, active), body, Optional.empty(), vacancy);
     }
     private static ResourceStockState stock(String kind) {

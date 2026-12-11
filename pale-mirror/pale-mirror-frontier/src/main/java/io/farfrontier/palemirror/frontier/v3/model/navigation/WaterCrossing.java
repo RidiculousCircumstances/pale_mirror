@@ -32,6 +32,13 @@ public record WaterCrossing(NavigationContact entry, NavigationContact exit, Uni
     private static long horizontal(BlockPosition a,BlockPosition b) {
         return Math.abs((long)a.x()-b.x())+Math.abs((long)a.z()-b.z());
     }
+    /** Reconfirm departure from the observed sub-cell contact on this bank;
+     * moving to an imagined centre is unnecessary and would need separate steering. */
+    public WaterCrossing departingAt(NavigationContact contact){
+        if(!contact.support().equals(entry.support()))throw new IllegalArgumentException("water departure changed its shore");
+        if(contact.equals(entry))return this;
+        return new WaterCrossing(contact,exit,profile,water,water.size()-1+shoreDistance(water.getFirst(),contact)+shoreDistance(water.getLast(),exit));
+    }
     static double shoreDistance(BlockPosition water,NavigationContact shore) {
         double dx=shore.x()-(water.x()+.5),dz=shore.z()-(water.z()+.5);
         double fraction=Math.min(dx==0?Double.POSITIVE_INFINITY:.5/Math.abs(dx),
@@ -55,6 +62,13 @@ public record WaterCrossing(NavigationContact entry, NavigationContact exit, Uni
         return walkingCostMultiplier*(Math.hypot(entry.x()-first.x()-.5,entry.z()-first.z()-.5)
                 +Math.abs(entry.feetY()-y)+water.size()-1+Math.abs(exit.feetY()-y)
                 +Math.hypot(exit.x()-last.x()-.5,exit.z()-last.z()-.5));
+    }
+    public Set<PedestrianGeometryRevision.Region> footprintRegions(int halo){
+        var result=new HashSet<PedestrianGeometryRevision.Region>();var points=new ArrayList<>(water);
+        points.add(entry.support().support());points.add(exit.support().support());
+        for(var point:points)for(int x=(point.x()-halo)>>4;x<=(point.x()+halo)>>4;x++)
+            for(int z=(point.z()-halo)>>4;z<=(point.z()+halo)>>4;z++)result.add(new PedestrianGeometryRevision.Region(x,z));
+        return Set.copyOf(result);
     }
     private static void requirePace(double multiplier) {
         if (!Double.isFinite(multiplier)||multiplier<=0)throw new IllegalArgumentException("swimming pace needs a positive cost");

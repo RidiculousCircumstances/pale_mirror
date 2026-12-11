@@ -62,7 +62,7 @@ class MiningClearingTest {
         var state = new ExtractionOwnerState(mine, 1, Map.of(sourceId, source), Optional.empty(), 0, 1, Map.of(actor, job));
         var physical = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
         var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        var cold = new OwnedWorkEffect.ColdResult(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var cold = new OwnedWorkEffect.ColdResult(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
         assertTrue(OwnedMiningWork.cold(rules, state, job, grant, tool, stock, cold).isEmpty(), "an unaccepted stock loan cannot authorize an effect");
         var changedImage=new HashMap<>(saved);
         changedImage.put(layout.require(1).source(),new BlockExtraction.Block("minecraft:air",Map.of()));

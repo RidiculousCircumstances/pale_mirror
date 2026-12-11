@@ -16,7 +16,7 @@ final class ResourceStockColdCodec {
         int length = in.readInt(); if (length < 1 || length > 32 * 1024 * 1024) throw new IOException("COLD body witness bound");
         var bytes = in.readNBytes(length); if (bytes.length != length) throw new IOException("truncated COLD body witness");
         var body = ActorBodyOwnerCodec.snapshot(bytes);
-        var vacancy = new ActorColdTravel.Vacancy(ResidentAuthorityCodec.owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()),
+        var vacancy = new ActorBodyTravel.Vacancy(ResidentAuthorityCodec.owner(in), ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()),
                 in.readLong(), in.readLong(), in.readLong());
         return new ResourceStockColdChange.Actor(body, vacancy);
     }

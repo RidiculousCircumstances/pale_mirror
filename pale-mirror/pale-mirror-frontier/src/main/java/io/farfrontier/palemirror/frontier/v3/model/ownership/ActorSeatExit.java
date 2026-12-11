@@ -5,7 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse;
 import java.util.Objects;
 
 /** Local supported exit under positive native absence. This is neither a route nor a native observation. */
-public record ActorSeatExit(ResidentAuthorityState.Grant grant, SeatUse seat, ActorColdTravel.Vacancy vacancy,
+public record ActorSeatExit(ResidentAuthorityState.Grant grant, SeatUse seat, ActorBodyTravel.Vacancy vacancy,
         SurfaceAnchor origin, SurfaceAnchor destination) {
     public ActorSeatExit {
         Objects.requireNonNull(grant); Objects.requireNonNull(seat); Objects.requireNonNull(vacancy);

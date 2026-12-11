@@ -37,7 +37,7 @@ class ActorBodyOwnerStateTest {
         before = new ActorBodyOwnerState(new ActorBodyState(OWNER, location.withObserved(location.body(), new ActorCondition(ActorLifeStatus.ALIVE, FixedScalar.whole(8))), before.body().recovery()), Optional.empty());
         var clinic = new CanonicalOwnerId(OWNER.world(), CanonicalOwnerId.Kind.CLINICAL, new SubjectId("settlement:test"));
         var recovery = new VitalityRecovery(clinic, OWNER, new CommandId("test:recovery"), FixedScalar.whole(8), FixedScalar.whole(9), FixedScalar.whole(20), 200);
-        var vacancy = new ActorColdTravel.Vacancy(OWNER, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(OWNER, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var change = event(before, new ActorBodyOwnerEvent.ColdRecovered(recovery, vacancy));
         var after = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(before.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(change)), BOUNDS)));
         assertEquals(FixedScalar.whole(9), after.body().location().condition().health()); assertSame(after, after.apply(change, BOUNDS));
@@ -55,7 +55,7 @@ class ActorBodyOwnerStateTest {
         var after=ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(before.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(cancelled)),BOUNDS)));
         assertTrue(after.body().recovery().current().isEmpty());assertTrue(after.body().recovery().tombstones().isEmpty());
         assertEquals(2,after.body().recovery().nextEpoch(ActorBodyId.recoveryBindingId(PERSON)));
-        new ActorColdTravel.Vacancy(OWNER,ActorColdTravel.Vacancy.Kind.NEVER_CREATED,0,0,0).require(after.body());
+        new ActorBodyTravel.Vacancy(OWNER,ActorBodyTravel.Vacancy.Kind.NEVER_CREATED,0,0,0).require(after.body());
         var at=after.body().location();
         var late=event(after,new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(BODY,at.body(),at.condition().health(),at.body(),at.condition().health(),Optional.empty(),Optional.empty())));
         assertThrows(IllegalArgumentException.class,()->after.apply(late,BOUNDS));
@@ -76,7 +76,7 @@ class ActorBodyOwnerStateTest {
         var after=ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(state.apply(cancelled,BOUNDS)));
         assertEquals(saved,after.body().recovery().tombstones());
         assertEquals(3,after.body().recovery().nextEpoch(ActorBodyId.recoveryBindingId(PERSON)));
-        new ActorColdTravel.Vacancy(OWNER,ActorColdTravel.Vacancy.Kind.FENCED_SAVED,1,1,1).require(after.body());
+        new ActorBodyTravel.Vacancy(OWNER,ActorBodyTravel.Vacancy.Kind.FENCED_SAVED,1,1,1).require(after.body());
     }
     @Test void exactRetrySurvivesSnapshotButCannotRebaseOrReuseItsIdentity() {
         var state = running(); var move = event(state, new ActorBodyOwnerEvent.Observed(inspection(state, BODY, new BodyPosition(1, 76, 1))));

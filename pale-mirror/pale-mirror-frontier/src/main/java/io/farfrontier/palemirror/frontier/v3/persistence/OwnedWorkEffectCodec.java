@@ -45,7 +45,7 @@ final class OwnedWorkEffectCodec {
         int length = in.readInt(); if (length < 1 || length > 32 * 1024 * 1024) throw new IOException("COLD work body witness bound");
         byte[] bytes = in.readNBytes(length); if (bytes.length != length) throw new EOFException();
         var body = ActorBodyOwnerCodec.snapshot(bytes);
-        var vacancy = new ActorColdTravel.Vacancy(ResidentAuthorityCodec.owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong());
+        var vacancy = new ActorBodyTravel.Vacancy(ResidentAuthorityCodec.owner(in), ActorBodyTravel.Vacancy.Kind.require(in.readUnsignedByte()), in.readLong(), in.readLong(), in.readLong());
         return new OwnedWorkEffect.ColdResult(body, vacancy);
     }
 }

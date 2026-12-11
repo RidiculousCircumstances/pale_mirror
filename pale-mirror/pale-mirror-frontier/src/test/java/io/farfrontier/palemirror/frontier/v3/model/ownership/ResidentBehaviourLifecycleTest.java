@@ -66,7 +66,7 @@ class ResidentBehaviourLifecycleTest {
         return change(state, new ActorBodyOwnerEvent.Observed(new ActorBodyInspected(new ActorBodyId(PERSON, 1), ActorBodyInspected.Source.INDEXED_LIVING,
                 old.body(), old.condition().health(), at.standingBody(), old.condition().health(), authority.current().map(ResidentAuthorityState.Grant::execution), Optional.empty(), Optional.empty())));
     }
-    private static ResidentBehaviourReview.Person person(ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorColdTravel.Vacancy> vacancy) {
+    private static ResidentBehaviourReview.Person person(ResidentAuthorityState authority, ActorBodyOwnerState body, Optional<ActorBodyTravel.Vacancy> vacancy) {
         return new ResidentBehaviourReview.Person(authority, body, Optional.empty(), vacancy);
     }
     private static ResidentBehaviourState review(ResidentBehaviourState state, ResidentBehaviourReview.Person person, Optional<SurfaceAnchor> target,
@@ -145,7 +145,7 @@ class ResidentBehaviourLifecycleTest {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.PAUSING);
         var seated = job.seat().orElseThrow().changed(SeatUse.Action.ENTER, true, 1000); job = job.seat(seated, Phase.PAUSING, 1000); var state = state(job);
-        var body = inspect(live(), authority, PLACE.contact()); var vacancy = new ActorColdTravel.Vacancy(BODY_OWNER, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var body = inspect(live(), authority, PLACE.contact()); var vacancy = new ActorBodyTravel.Vacancy(BODY_OWNER, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
         var contact = new ActorSeatExit(job.grant(), seated, vacancy, PLACE.contact(), PLACE.egress()); var running = body;
         assertThrows(IllegalArgumentException.class, () -> change(running, new ActorBodyOwnerEvent.SeatExited(contact)), "live custody cannot be replaced by COLD seat motion");
         var at = body.body().location(); body = change(body, new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(new ActorBodyId(PERSON, 1), at.body(), at.condition().health(), at.body(), at.condition().health(),
@@ -166,7 +166,7 @@ class ResidentBehaviourLifecycleTest {
         var threat = new Threat(new CommandId("harm:1"), owner(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME), 1, new ActorBodyId(PERSON, 1),
                 new CombatTarget(CombatTarget.Kind.PLAYER, UUID.randomUUID(), "minecraft:overworld"), ORIGIN, Optional.of(SurfaceAnchor.at(2, 70, 0)), 1000, 1100);
         state = ResidentBehaviourReview.threat(state, threat).orElseThrow().apply(state); authority = complete(authority, acquire);
-        var person = person(authority, body(), Optional.of(new ActorColdTravel.Vacancy(BODY_OWNER, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)));
+        var person = person(authority, body(), Optional.of(new ActorBodyTravel.Vacancy(BODY_OWNER, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)));
         state = review(state, person, Optional.empty(), Optional.empty(), false, 1001);
         assertEquals(Phase.SELECTING, state.jobs().get(PERSON).phase()); assertEquals(work.successor(), authority.continuations().getFirst().execution());
         assertEquals(state, review(state, person, Optional.empty(), Optional.empty(), false, 1050), "route wait retains the same grant and origin rather than rejecting/reacquiring");

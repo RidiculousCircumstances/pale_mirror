@@ -3,9 +3,19 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.BodyJourney;
 import java.util.Objects;
+import java.util.Optional;
 
 /** A retained body trajectory under one exact activity grant. It settles no work, inventory or service arrival. */
-public record ActorColdTravel(ResidentAuthorityState.Grant grant, BodyJourney journey, Vacancy vacancy) {
+public record ActorBodyTravel(ResidentAuthorityState.Grant grant, BodyJourney journey, Optional<Vacancy> coldAuthority) {
+    public ActorBodyTravel(ResidentAuthorityState.Grant grant,BodyJourney journey,Vacancy vacancy){this(grant,journey,Optional.of(vacancy));}
+    /** Absence is permission to advance a virtual clock, not ownership of the
+     * route. A paused physical traversal survives native admission and unload. */
+    public Vacancy vacancy(){return coldAuthority.orElseThrow(()->new IllegalStateException("native-driven travel has no COLD clock authority"));}
+    public void require(ActorBodyState body){
+        if(!body.owner().subject().equals(grant.execution().actorId())||!body.owner().world().equals(grant.controller().world()))
+            throw new IllegalArgumentException("trajectory belongs to another physical owner");
+        coldAuthority.ifPresent(value->value.require(body));
+    }
     /** Leave room in the bounded owner envelope for the preimage and next piece.
      * At this bound the motor takes an ordinary confirmed-contact handoff. */
     public static final int MAX_GEOGRAPHIC_HISTORY_POINTS =
@@ -38,13 +48,16 @@ public record ActorColdTravel(ResidentAuthorityState.Grant grant, BodyJourney jo
                 throw new IllegalArgumentException("COLD custody disagrees with canonical physical history");
         }
     }
-    public ActorColdTravel {
-        Objects.requireNonNull(grant); Objects.requireNonNull(journey); Objects.requireNonNull(vacancy);
+    public ActorBodyTravel {
+        Objects.requireNonNull(grant); Objects.requireNonNull(journey); Objects.requireNonNull(coldAuthority);
         var execution = grant.execution();
-        if (!execution.actorId().equals(vacancy.owner().subject()) || !grant.controller().world().equals(vacancy.owner().world())
-                || !grant.request().target().equals(new CanonicalOwnerId(vacancy.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, vacancy.owner().subject()))
+        if (coldAuthority.filter(value->!execution.actorId().equals(value.owner().subject())||!grant.controller().world().equals(value.owner().world())).isPresent()
+                || !grant.request().target().equals(new CanonicalOwnerId(grant.controller().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, execution.actorId()))
                 || !journey.order().actorId().equals(execution.actorId()) || !journey.order().ownerId().equals(execution.activityOwnerId())
                 || journey.authorityEpoch() != execution.generation())
-            throw new IllegalArgumentException("COLD route lost its exact controller, activity, body or movement authority");
+            throw new IllegalArgumentException("trajectory lost its exact controller, activity, body or movement authority");
+        if(journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water) {
+            if(coldAuthority.isPresent()==water.physicalPoint().isPresent())throw new IllegalArgumentException("water clock and native steering cannot run together");
+        }else if(coldAuthority.isEmpty())throw new IllegalArgumentException("virtual walking/geographic journey requires native absence");
     }
 }

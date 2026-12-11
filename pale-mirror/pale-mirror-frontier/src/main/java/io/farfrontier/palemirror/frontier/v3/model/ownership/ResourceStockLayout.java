@@ -14,7 +14,7 @@ public record ResourceStockLayout(CustodyAccount expected,List<PhysicalStackBind
     public record Actor(ActorBodyId body,ActorBodyOwnerState authority) implements Source {
         public Actor {
             Objects.requireNonNull(body);Objects.requireNonNull(authority);
-            if(authority.body().require(body).phase()!=FencedRecoveryPhase.RUNNING || authority.travel().isPresent()
+            if(authority.body().require(body).phase()!=FencedRecoveryPhase.RUNNING || authority.travel().filter(value->value.coldAuthority().isPresent()).isPresent()
                     || authority.body().location().condition().status()!=ActorLifeStatus.ALIVE)
                 throw new IllegalArgumentException("resource layout requires its admitted live body incarnation");
         }

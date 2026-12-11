@@ -27,7 +27,7 @@ public record ResidentSeatProgress(SeatUse expected, SeatUse next, Optional<Acto
                             && person.authority().permitsActuation(expected.execution()) && surface.equals(expected.place().approach()));
         }
         if (expected.pendingBody().isPresent()) {
-            boolean savedProof = person.vacancy().filter(v -> v.kind() == ActorColdTravel.Vacancy.Kind.FENCED_SAVED
+            boolean savedProof = person.vacancy().filter(v -> v.kind() == ActorBodyTravel.Vacancy.Kind.FENCED_SAVED
                     && v.physicalEpoch() == expected.pendingBody().orElseThrow().body().physicalEpoch()).isPresent();
             if (!nativeProof && !savedProof || nativeProof && !hot.map(ActorHotObservation::actuation).equals(expected.pendingBody())) return false;
             var action = expected.pendingAction().orElseThrow();

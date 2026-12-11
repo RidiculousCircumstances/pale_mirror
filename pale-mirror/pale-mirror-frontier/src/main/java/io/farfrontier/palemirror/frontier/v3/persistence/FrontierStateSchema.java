@@ -46,7 +46,8 @@ final class FrontierStateSchema {
     // Genesis assigns independent resident owners before any legacy mutable state is created.
     // Resident ownership is intrinsic; the old per-person runtime selector is removed.
     // Retained last-seen approach and search deadlines are distinct from contact freshness.
-    static final int VERSION = 369;
+    // Typed unsupported poses and retained water transitions require a fresh disposable world.
+    static final int VERSION = 370;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

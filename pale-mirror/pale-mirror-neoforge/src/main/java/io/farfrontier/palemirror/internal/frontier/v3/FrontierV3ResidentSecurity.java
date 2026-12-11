@@ -162,7 +162,7 @@ final class FrontierV3ResidentSecurity {
             long savedCold = roster.stream().filter(member -> {
                 var person = residents.get(member.duty().execution().actorId());
                 return person != null && person.bodyView().filter(view -> FrontierV3BodyVacancy.read(level, view.state())
-                        .filter(vacancy -> vacancy.kind() == io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED).isPresent()).isPresent();
+                        .filter(vacancy -> vacancy.kind() == io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyTravel.Vacancy.Kind.FENCED_SAVED).isPresent()).isPresent();
             }).count();
             boolean coldResponseTravel = local != null && local.view().filter(view -> roster.stream().anyMatch(member -> {
                 var person = residents.get(member.duty().execution().actorId());

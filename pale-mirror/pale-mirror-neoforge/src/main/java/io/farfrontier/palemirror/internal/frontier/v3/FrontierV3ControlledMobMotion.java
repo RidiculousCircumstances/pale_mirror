@@ -84,6 +84,72 @@ final class FrontierV3ControlledMobMotion {
     private static final Map<Mob, TrackerObservation> TRACKER_OBSERVATIONS = new WeakHashMap<>();
     /** Last local actuator outcome, retained only for the read-only loaded-body diagnostic. */
     private static final Map<Mob, MotionObservation> MOTION_OBSERVATIONS = new WeakHashMap<>();
+    /** Physical cursor of the body owner's one confirmed transition. Task stop
+     * calls cannot discard the exit while the body is already in water. */
+    private static final Map<Mob,Swimming> SWIMMING=new WeakHashMap<>();
+    private static final class Swimming {
+        final io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId body;
+        final io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor path;
+        final double speed;
+        int next;long applied=Long.MIN_VALUE;boolean held;
+        Swimming(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId body,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water){
+            this.body=body;path=water.trajectory().corridor();speed=water.trajectory().workPerTick()/2;
+            next=Math.min(path.points().size()-1,path.legAt(water.trajectory().checkpointWork())+1);
+        }
+    }
+    static void swim(Mob actor,io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId body,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney water){
+        var previous=SWIMMING.get(actor);
+        if(previous==null||!previous.body.equals(body)||!previous.path.equals(water.trajectory().corridor())){
+            // The body owner's accepted transit retires steering using this
+            // incarnation, rather than the unmodeled STOP permission.
+            if(!FrontierV3GoalNavigation.retireIncarnation(actor,body))return;
+            SWIMMING.put(actor,new Swimming(body,water));
+        }
+        restoreOrdinaryPhysics(actor);
+        SWIMMING.get(actor).held=false;
+    }
+    static void holdSwimming(Mob actor){var motion=SWIMMING.get(actor);if(motion!=null)motion.held=true;}
+    static boolean swimming(Mob actor){return SWIMMING.containsKey(actor);}
+    static void stopSwimming(Mob actor){SWIMMING.remove(actor);retireLocalActuation(actor);}
+    private static void advanceSwimming(ServerLevel level,Mob actor,Swimming swimming){
+        if(actor.isRemoved()||!actor.isAlive()||FrontierV3ActorCarrierComposition.declaredBy(actor)
+                .filter(value->value.actorId().equals(swimming.body.actorId())&&value.epoch()==swimming.body.physicalEpoch()).isEmpty()) {
+            SWIMMING.remove(actor);return;
+        }
+        if(swimming.applied==level.getGameTime())return;swimming.applied=level.getGameTime();
+        actor.setNoAi(true);actor.setNoGravity(false);actor.getNavigation().stop();
+        if(swimming.held){
+            if(actor.isInWater()&&actor.getDeltaMovement().y<0){var velocity=actor.getDeltaMovement();actor.setDeltaMovement(velocity.x,0,velocity.z);}
+            observeMotion(actor,"WATER_GEOMETRY_WAIT",actor.position());return;
+        }
+        var points=swimming.path.points();
+        var at=points.get(swimming.next);var target=new Vec3(at.x(),at.y(),at.z());
+        while(swimming.next+1<points.size()&&actor.position().distanceTo(target)<1e-6){
+            at=points.get(++swimming.next);target=new Vec3(at.x(),at.y(),at.z());
+        }
+        var delta=target.subtract(actor.position());double distance=delta.length();
+        if(distance<1e-6){observeMotion(actor,"WATER_ENDPOINT",target);return;}
+        var step=delta.scale(Math.min(swimming.speed,distance)/distance);
+        var box=actor.getBoundingBox().expandTowards(step);
+        for(int x=(int)Math.floor(box.minX);x<=(int)Math.floor(box.maxX);x++)for(int z=(int)Math.floor(box.minZ);z<=(int)Math.floor(box.maxZ);z++)
+            if(!FrontierV3LoadedWorld.ready(level,new BlockPos(x,(int)Math.floor(box.minY),z))){observeMotion(actor,"WATER_CHUNK_WAIT",target);return;}
+        if(livingBodyOccupies(level,actor,actor.getBoundingBox().move(step))){observeMotion(actor,"WATER_TRAFFIC",target);return;}
+        // Supply buoyant steering while preserving ordinary vanilla collision,
+        // drag and external horizontal impulses. No gravity suppression/teleport.
+        if((actor.isInWater()||delta.y>=-1e-7)&&actor.getDeltaMovement().y<0){
+            var velocity=actor.getDeltaMovement();actor.setDeltaMovement(velocity.x,0,velocity.z);
+        }
+        var before=actor.position();actor.move(MoverType.SELF,step);var moved=actor.position().subtract(before);
+        if(moved.lengthSqr()<1e-8){observeMotion(actor,"WATER_BLOCKED",target);return;}
+        // A verified bank lift consumes gravity exactly like the existing dry
+        // ascent. Advance the reached vertex now, before vanilla gravity's next turn.
+        if(step.y>0&&moved.y>0){var velocity=actor.getDeltaMovement();actor.setDeltaMovement(velocity.x,0,velocity.z);}
+        if(swimming.next+1<points.size()&&actor.position().distanceTo(target)<1e-6)swimming.next++;
+        actor.setYRot((float)Math.toDegrees(Math.atan2(-step.x,step.z)));actor.setYBodyRot(actor.getYRot());
+        recordMove(level,actor,moved);acceptedMotion(actor,target);publishAcceptedMove(actor);
+    }
 
     record MotionSample(long gameTime, double x, double y, double z, double horizontalVelocity) { }
     record TrackerObservation(int calls, int impulseCalls) { }
@@ -317,6 +383,8 @@ final class FrontierV3ControlledMobMotion {
 
     /** Runs from the normal server entity-tick boundary, before tracker replication. */
     static void advance(Mob actor) {
+        var swimming=SWIMMING.get(actor);
+        if(swimming!=null&&actor.level() instanceof ServerLevel waterLevel){advanceSwimming(waterLevel,actor,swimming);return;}
         // Prefer the latest retained local target over a stale queued copy.
         MotionIntent intent = CONTINUOUS.get(actor);
         if (intent == null) intent = PENDING.get(actor);
@@ -379,6 +447,7 @@ final class FrontierV3ControlledMobMotion {
         // performed. A retained edge is driven at the same cadence as a local tending pose.
         java.util.Set<Mob> actors = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         actors.addAll(PENDING.keySet()); actors.addAll(CONTINUOUS.keySet());
+        actors.addAll(SWIMMING.keySet());
         for (Mob actor : actors) {
             if (actor.level() != level) continue;
             TendingPose pose = TENDING.get(actor);
@@ -452,6 +521,7 @@ final class FrontierV3ControlledMobMotion {
      * actuator still owns a one-tick intent and never supplies a destination to any caller.
      */
     static String readiness(Mob actor) {
+        var swimming=SWIMMING.get(actor);if(swimming!=null)return "SWIMMING_"+swimming.next+"/"+swimming.path.points().size();
         MotionIntent intent = PENDING.get(actor);
         return intent == null ? "IDLE" : "PENDING_AT_" + intent.applyAtGameTime();
     }

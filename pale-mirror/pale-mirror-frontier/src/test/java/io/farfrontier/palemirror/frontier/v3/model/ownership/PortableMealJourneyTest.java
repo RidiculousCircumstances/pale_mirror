@@ -49,7 +49,7 @@ class PortableMealJourneyTest {
     }
     private static ResourceStockColdChange.Actor cold(SurfaceAnchor point) {
         var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(point, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        return new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        return new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(BODY, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
     }
     private static SettlementMealReview.Input input(SettlementActivityState home, ResourceStockState stock, ResidentAuthorityState authority, SurfaceAnchor point,
             Optional<SettlementMealReview.Offer> offer, Optional<ResourceStockColdChange> action, long tick) {

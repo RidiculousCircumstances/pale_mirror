@@ -6,6 +6,10 @@ import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.WaterCrossing;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import java.util.*;
@@ -25,6 +29,16 @@ final class FrontierV3RouteNavigation {
             SurfaceAnchor origin, Object version, String reason) { }
     private static final Map<Mob, RouteWait> ROUTE_WAITS = new WeakHashMap<>();
     private static final Map<Mob, Lookahead> LOOKAHEADS = new WeakHashMap<>();
+    private record WaterHandoff(MovementOrder order,WaterCrossing crossing){}
+    private static final Map<Mob,WaterHandoff> WATER_HANDOFFS=new WeakHashMap<>();
+    static Optional<WaterCrossing> waterHandoff(Mob actor,MovementOrder order){
+        var handoff=WATER_HANDOFFS.get(actor);
+        if(handoff==null)return Optional.empty();
+        if(!ActorMovement.sameGoalIdentity(order,handoff.order())){WATER_HANDOFFS.remove(actor);return Optional.empty();}
+        return Optional.of(handoff.crossing());
+    }
+    static void consumeWaterHandoff(Mob actor){WATER_HANDOFFS.remove(actor);}
+    static boolean hasWaterHandoff(Mob actor){return WATER_HANDOFFS.containsKey(actor);}
     private static final class Lookahead {
         final RouteWait address;
         final java.util.concurrent.CompletableFuture<PedestrianRoutePlanning.Prepared<RouteAdvice>> preparation;
@@ -85,6 +99,7 @@ final class FrontierV3RouteNavigation {
         if (continuing && journey.permission().current(actor)) JOURNEYS.put(actor, journey);
         else {
             JOURNEYS.remove(actor);
+            WATER_HANDOFFS.remove(actor);
             releaseRouteWait(actor);
             FrontierV3ShortcutNavigation.stop(actor);
         }
@@ -115,6 +130,8 @@ final class FrontierV3RouteNavigation {
     private static FrontierV3MinecraftGoalNavigation.Result pursueSelected(ServerLevel level, Mob actor,
             FrontierV3GoalNavigation.Goal goal, FrontierV3GoalNavigation.ProviderPermission permission) {
         Objects.requireNonNull(permission, "route provider permission");
+        var handoff=WATER_HANDOFFS.get(actor);
+        if(handoff!=null&&goal.order().filter(order->ActorMovement.sameGoalIdentity(order,handoff.order())).isEmpty())WATER_HANDOFFS.remove(actor);
         if (!permission.current(actor)) {
             stop(actor);
             return new FrontierV3MinecraftGoalNavigation.Result(
@@ -235,8 +252,8 @@ final class FrontierV3RouteNavigation {
         var knowledge = permission.routeKnowledge(goal);
         if (key.isEmpty() || knowledge.isEmpty()) return;
         var address = new RouteWait(goal, key.orElseThrow(), origin, knowledge.orElseThrow().geometry().version(), "");
-        java.util.function.Supplier<RouteAdvice> query = () -> routeAdvice(
-                () -> knowledge.orElseThrow().plannedSegment(origin, goal.order().orElseThrow()));
+        java.util.function.Supplier<RouteAdvice> query = () -> routePlan(
+                () -> knowledge.orElseThrow().movementApproach(origin, goal.order().orElseThrow()));
         var settlement = permission.assignedSettlement();
         var preparation = settlement.isPresent()
                 ? FrontierV3ResidentNavigation.prepareAssignedRouteRead(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
@@ -252,8 +269,12 @@ final class FrontierV3RouteNavigation {
         else FrontierV3ResidentNavigation.awaitNative(lookahead.address.key(), step, () -> { });
     }
     private static RouteAdvice routeAdvice(java.util.function.Supplier<List<SurfaceAnchor>> query) {
-        try { return new RouteAdvice(query.get(), Optional.empty()); }
-        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable)); }
+        try { return new RouteAdvice(query.get(), Optional.empty(),Optional.empty()); }
+        catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return new RouteAdvice(List.of(), Optional.of(unavailable),Optional.empty()); }
+    }
+    private static RouteAdvice routePlan(java.util.function.Supplier<PedestrianRouteResult> query){
+        try{var result=query.get();return new RouteAdvice(result.route(),Optional.empty(),result.waterCrossing());}
+        catch(KnownPedestrianNavigation.RouteUnavailable unavailable){return new RouteAdvice(List.of(),Optional.of(unavailable),Optional.empty());}
     }
     static boolean refineLocalRefusal(FrontierV3MinecraftGoalNavigation.Result result) {
         // A verified native continuation must reach pursue() before a refusal
@@ -301,11 +322,21 @@ final class FrontierV3RouteNavigation {
                     return new Planned(List.of(), Optional.of(waiting(pending.reason())));
                 if (pending != null && !pending.key().equals(selected)) releaseRouteWait(actor);
                 ROUTE_WAITS.put(actor, new RouteWait(goal, selected, origin, version, "route-PLANNING:awaiting-addressed-result"));
-                var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> routeAdvice(
-                        () -> currentKnowledge.searchSegment(origin, goal.order().orElseThrow())));
+                var advice = FrontierV3ResidentNavigation.movementRead(selected, () -> routePlan(
+                        () -> currentKnowledge.movementApproach(origin, goal.order().orElseThrow())));
                 if (advice.unavailable().isPresent()) throw advice.unavailable().orElseThrow();
                 route = advice.route(); releaseRouteWait(actor);
-            } else route = currentKnowledge.searchSegment(origin, goal.order().orElseThrow());
+                if(route.size()==1&&advice.water().isPresent()){
+                    WATER_HANDOFFS.put(actor,new WaterHandoff(goal.order().orElseThrow(),advice.water().orElseThrow()));
+                    return new Planned(List.of(),Optional.of(waiting("water-transition-admission")));
+                }
+            } else {
+                var advice=currentKnowledge.movementApproach(origin,goal.order().orElseThrow());route=advice.route();
+                if(route.size()==1&&advice.waterCrossing().isPresent()){
+                    WATER_HANDOFFS.put(actor,new WaterHandoff(goal.order().orElseThrow(),advice.waterCrossing().orElseThrow()));
+                    return new Planned(List.of(),Optional.of(waiting("water-transition-admission")));
+                }
+            }
             if (route.isEmpty() || route.stream().anyMatch(s -> !goal.scope().permits(s.support())))
                 throw new IllegalArgumentException("planned route segment escaped its hard task scope");
             return new Planned(route, Optional.empty());
@@ -392,7 +423,7 @@ final class FrontierV3RouteNavigation {
                 ? Optional.of(new FrontierV3MinecraftGoalNavigation.Observation(retry.result().status().name(),
                     retry.result().reason(), retry.goal().legalStations(), List.of())) : Optional.empty();
     }
-    private record RouteAdvice(List<SurfaceAnchor> route, Optional<KnownPedestrianNavigation.RouteUnavailable> unavailable) { }
+    private record RouteAdvice(List<SurfaceAnchor> route, Optional<KnownPedestrianNavigation.RouteUnavailable> unavailable,Optional<WaterCrossing> water) { }
     private static void releaseRouteWait(Mob actor) {
         var lookahead = LOOKAHEADS.remove(actor);
         if (lookahead != null) {
@@ -404,6 +435,7 @@ final class FrontierV3RouteNavigation {
     }
     static void stop(Mob actor) {
         FrontierV3ShortcutNavigation.stop(actor);
+        WATER_HANDOFFS.remove(actor);
         releaseRouteWait(actor); LEGS.remove(actor); RETRIES.remove(actor); JOURNEYS.remove(actor);
     }
 }

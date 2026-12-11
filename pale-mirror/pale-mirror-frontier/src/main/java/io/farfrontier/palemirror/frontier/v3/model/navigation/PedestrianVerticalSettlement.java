@@ -49,6 +49,7 @@ public final class PedestrianVerticalSettlement {
     /** A retired physical contact may be superseded only by known geometry.
      * Preserve exact sub-cell contact while it still fits the current terrain. */
     public static Optional<SurfaceAnchor> confirmed(ActorLocation location, PedestrianRouteGeometry geometry) {
+        if(location.coldTransitPoint().isPresent()||location.departurePose().filter(pose->!pose.supported()).isPresent())return Optional.empty();
         var result = confirmed(location.body(), geometry, location.navigationProfile());
         if (location.departurePose().isEmpty() && location.coldContact().isEmpty()) return result;
         var contact = location.contact();
@@ -56,5 +57,15 @@ public final class PedestrianVerticalSettlement {
                 NavigationBodyGeometry.contacts(view, contact.support(), location.navigationProfile(),
                         contact.x() - contact.support().x(), contact.z() - contact.support().z()).stream()
                         .noneMatch(current -> Math.abs(current.feetY() - contact.feetY()) < 0.00001)).isPresent());
+    }
+    /** Actual unsupported pose may settle only down its same swept column.
+     * Water cannot become a floor and no fractional position is recentered. */
+    public static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> spatialContact(ActorLocation location,PedestrianRouteGeometry geometry){
+        var at=location.point();var view=geometry.collisions();if(view.isEmpty())return Optional.empty();
+        return io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contactsAt(view.orElseThrow(),geometry::surfacesAt,location.navigationProfile(),at.x(),at.z()).stream()
+                .filter(contact->contact.support().x()==location.body().x()&&contact.support().z()==location.body().z())
+                .filter(contact->geometry.supportAvailable(contact.support())&&!geometry.supportExcluded(contact.support())&&!geometry.blocked(contact.support()))
+                .filter(contact->Math.abs(contact.feetY()-at.y())<1e-7||io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.canDescend(view.orElseThrow(),location.navigationProfile(),at.x(),at.y(),at.z(),contact))
+                .max(java.util.Comparator.comparingDouble(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact::feetY));
     }
 }

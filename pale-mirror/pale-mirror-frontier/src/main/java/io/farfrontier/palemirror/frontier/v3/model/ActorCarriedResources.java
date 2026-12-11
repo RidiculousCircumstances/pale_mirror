@@ -35,12 +35,12 @@ public final class ActorCarriedResources {
      * bindings. Absence of a body or a new activity is never sufficient. */
     public static FungibleResourceLedger releaseSavedBindings(FungibleResourceLedger resources, SubjectId account,
             io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState body,
-            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy vacancy) {
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyTravel.Vacancy vacancy) {
         vacancy.require(body.body());
         if (body.travel().isPresent()) throw new IllegalArgumentException("COLD resource mutation cannot occur in transit");
         var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
         var actor = body.body().owner().subject();
-        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED
+        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyTravel.Vacancy.Kind.FENCED_SAVED
                 || bindings.stream().anyMatch(binding -> binding.authorityEpoch() != vacancy.physicalEpoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ActorStack stack) || !stack.actorId().equals(actor)
                     || !stack.entityId().equals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(vacancy.owner().world(), actor))))
@@ -51,7 +51,7 @@ public final class ActorCarriedResources {
      * custody, rather than lack of an entity, permits its old layout to retire. */
     public static FungibleResourceLedger releaseSavedAttachedBindings(FungibleResourceLedger resources, SubjectId account,
             io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState body,
-            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy vacancy, SubjectId container) {
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyTravel.Vacancy vacancy, SubjectId container) {
         vacancy.require(body.body());
         if (body.travel().isPresent() || body.body().location().kind() != ActorKind.PACK_ANIMAL)
             throw new IllegalArgumentException("attached COLD interaction requires its stationary pack body");
@@ -59,7 +59,7 @@ public final class ActorCarriedResources {
         if (retained != null && !retained.custody().equals(new ResourceCustody.Container(container)))
             throw new IllegalArgumentException("attached COLD account belongs to another compartment");
         var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
-        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED
+        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyTravel.Vacancy.Kind.FENCED_SAVED
                 || bindings.stream().map(PhysicalStackBinding::authorityEpoch).distinct().count() != 1
                 || bindings.stream().anyMatch(binding -> binding.authorityEpoch() > vacancy.physicalEpoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot) || !slot.slot().containerId().equals(container)))

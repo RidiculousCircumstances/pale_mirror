@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3GeographicBodyLanding {
     private record Step(Optional<NavigationContact> contact, Set<PedestrianGeometryRevision.Region> missing,
             Set<BlockPosition> missingCells, Map<String, Object> facts, Object revision, PreparedNavigationGeometry.Proof proof) { }
-    private ActorColdTravel expected;
+    private ActorBodyTravel expected;
     private CompletableFuture<Step> preparing;
     private final Map<PedestrianGeometryRevision.Region, CompletableFuture<FrontierV3NavigationTerrain.Prospect>> surveys = new LinkedHashMap<>();
     private Step result;

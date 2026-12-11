@@ -122,7 +122,7 @@ class GroupTradeJourneyTest {
             if (mission.phase() == TransportJob.Phase.PLACE || mission.phase() == TransportJob.Phase.RECEIPT) at = mission.destination();
             var physical = TradeJourneyTest.BODY;
             var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-            var coldActor = new ResourceStockColdChange.Actor(body, new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+            var coldActor = new ResourceStockColdChange.Actor(body, new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
             var members = Map.of(actor, new TransportReview.Member(authority, body, Optional.empty(), Optional.of(coldActor)));
             var read = new TransportReview.Input(members, stocks, Optional.empty(), TransportReview.Inventory.waiting(), Optional.empty(), tick);
             var journey = Optional.<UnitGroup.Journey>empty();

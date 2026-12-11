@@ -110,7 +110,7 @@ final class FrontierV3OwnedClinical {
                     var station = state.session().orElseThrow().station(actor); var hot = hot(actor);
                     if (hot.isPresent() && nativeAt(actor, station)) arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), station));
                 }
-                var vacancy = body.body().location().condition().status() == ActorLifeStatus.ALIVE ? FrontierV3BodyVacancy.read(level, body) : Optional.<ActorColdTravel.Vacancy>empty();
+                var vacancy = body.body().location().condition().status() == ActorLifeStatus.ALIVE ? FrontierV3BodyVacancy.read(level, body) : Optional.<ActorBodyTravel.Vacancy>empty();
                 people.put(actor, new ClinicalWorkReview.Person(authority, body, arrival, vacancy));
             }
             return Optional.of(new ClinicalWorkReview.Input(people, stock.state().orElseThrow(), economy, offer, action, false, Set.of(), level.getGameTime()));

@@ -75,7 +75,7 @@ class LogisticsOwnerWorkTest {
         var order = new MovementOrder(courier.id(), ACTOR, courier.phase().tag(), 1,
                 List.of(FROM), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
-        var travel = new ActorColdTravel(courier.grant(), new TimedKnownRoute(order, route, 1, 10,
+        var travel = new ActorBodyTravel(courier.grant(), new TimedKnownRoute(order, route, 1, 10,
                 courier.grant().execution().generation()), at.coldActor().orElseThrow().vacancy());
         var started = at.body().apply(new ActorBodyOwnerEvent(at.body().body().owner(), new UUID(0, 1), at.body().sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), BOOT.bounds());
         var moving = new LogisticsReview.Input(at.authority(), started, at.resources(), at.economy(), Optional.empty(), Optional.empty(), Optional.empty(),
@@ -368,7 +368,7 @@ class LogisticsOwnerWorkTest {
             Optional<LogisticsJob> offer, Optional<ResourceStockColdChange.Transfer> cold, Optional<ResourceStockChange> refused, Optional<LogisticsJob.Cargo> receiving, boolean unavailable) {
         var bodyOwner = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var vacancy = new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         return new LogisticsReview.Input(authority, body, stock, SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR, OTHER)))),
                 Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)), cold, Optional.empty(), Optional.empty(), refused, offer, receiving,
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), unavailable, Optional.empty(), 1, false);

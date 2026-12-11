@@ -11,7 +11,7 @@ public record OwnedWorkEffect(UUID intent, ResidentAuthorityState.Grant activity
     public record NativeActor(ActorActuationId actuation) implements ActorWitness {
         public NativeActor { Objects.requireNonNull(actuation); }
     }
-    public record ColdResult(ActorBodyOwnerState actor, ActorColdTravel.Vacancy vacancy) implements ActorWitness {
+    public record ColdResult(ActorBodyOwnerState actor, ActorBodyTravel.Vacancy vacancy) implements ActorWitness {
         public ColdResult {
             Objects.requireNonNull(actor); Objects.requireNonNull(vacancy); vacancy.require(actor.body());
             if (actor.travel().isPresent()) throw new IllegalArgumentException("absent work actor cannot complete in transit");

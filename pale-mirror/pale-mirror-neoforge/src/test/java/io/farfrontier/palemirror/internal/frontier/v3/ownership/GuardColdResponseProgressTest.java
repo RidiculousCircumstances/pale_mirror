@@ -48,14 +48,14 @@ class GuardColdResponseProgressTest {
         var body = new ActorBodyState(physicalOwner, ActorLocation.standingOn(post.station(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
                 new FencedRecoveryState(Map.of(), Map.of(binding, retired), 1));
         var physical = new ActorBodyOwnerState(body, Optional.empty());
-        var vacancy = new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var vacancy = new ActorBodyTravel.Vacancy(physicalOwner, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
         var event = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), post.responding(SurfaceAnchor.at(119, 70, 0), target), Optional.of(response.approaching(contact, 101, 1200, 400)), 101);
         var policy = SecurityRules.initial();
         try (var rules = new GuardRecruitmentRules(1)) {
             assertTrue(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, item, 1, contact, policy, 1200)));
             var active = new ActorBodyOwnerState(body.prepare(new ActorBodyId(actor, 2)), Optional.empty());
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, active, vacancy, authority, item, 1, contact, policy, 1200)), "a returning body defeats a saved absence token");
-            var wrongEpoch = new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1);
+            var wrongEpoch = new ActorBodyTravel.Vacancy(physicalOwner, ActorBodyTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1);
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, wrongEpoch, authority, item, 1, contact, policy, 1200)));
             var returned = new ExactEquipmentState(item.owner(), stored, item.revision() + 1, item.permittedUses(), item.acceptedSequences(),
                     item.reservation(), item.lastAccepted(), item.transfer(), item.lastSettled(), item.meleeUse(), item.death(), item.rangedUse(), item.groundPickup(), item.playerToss(), item.groundLoss(),item.containerMove(),

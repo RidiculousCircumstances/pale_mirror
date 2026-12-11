@@ -136,7 +136,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 .filter(job -> job.grant().equals(grant)).isPresent();
     }
     @Override public Optional<ActorSeatExit> seatExit(ResidentAuthorityState authority, ActorBodyOwnerState body,
-            FrontierWorldState geometry, ActorColdTravel.Vacancy vacancy) {
+            FrontierWorldState geometry, ActorBodyTravel.Vacancy vacancy) {
         var addresses = bindings.get(); var grant = authority.current().orElse(null);
         if (addresses == null || grant == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
         var handle = addresses.behaviours().get(grant.controller().subject());

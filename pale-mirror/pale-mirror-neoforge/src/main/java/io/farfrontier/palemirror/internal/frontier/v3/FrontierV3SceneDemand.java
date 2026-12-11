@@ -29,8 +29,8 @@ final class FrontierV3SceneDemand {
     /** Native residency follows the continuous feet position, even when its
      * supporting contact lies on the closed edge of the neighbouring cell. */
     static BlockPosition presentationPosition(io.farfrontier.palemirror.frontier.v3.model.ActorLocation location) {
-        var contact = location.contact();
-        return new BlockPosition((int) Math.floor(contact.x()), (int) Math.floor(contact.feetY()), (int) Math.floor(contact.z()));
+        var point = location.point();
+        return new BlockPosition((int) Math.floor(point.x()), (int) Math.floor(point.y()), (int) Math.floor(point.z()));
     }
 
     static Snapshot observe(ServerLevel level, io.farfrontier.palemirror.frontier.v3.model.ActorLocation location) {

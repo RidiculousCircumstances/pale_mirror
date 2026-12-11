@@ -302,7 +302,7 @@ public final class FrontierWireTags {
             entry(TraversalAvailability.class,
                     tag(0, TraversalAvailability.OPEN), tag(1, TraversalAvailability.BLOCKED), tag(2, TraversalAvailability.DAMAGED), tag(3, TraversalAvailability.UNKNOWN)),
             entry(TraversalCapability.class,
-                    tag(0, TraversalCapability.PEDESTRIAN), tag(1, TraversalCapability.GROUND_BIOFORM), tag(2, TraversalCapability.RAIL_VEHICLE)),
+                    tag(0, TraversalCapability.PEDESTRIAN), tag(1, TraversalCapability.GROUND_BIOFORM), tag(2, TraversalCapability.RAIL_VEHICLE),tag(3,TraversalCapability.SWIMMING)),
             entry(MovementOrder.ArrivalPolicy.class,
                     tag(0, MovementOrder.ArrivalPolicy.EXACT_STATION), tag(1, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION)),
             entry(TraversalKind.class,

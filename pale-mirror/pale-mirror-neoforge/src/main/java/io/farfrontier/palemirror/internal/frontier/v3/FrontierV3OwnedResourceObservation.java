@@ -122,7 +122,7 @@ final class FrontierV3OwnedResourceObservation {
                 if(current==null || !(entity instanceof Mob body) || !FrontierV3ActorBodyRecognition.recorded(level,current.body(),body)
                         || account.actorPresentation().isEmpty()) {problem(channel,account.id(),Problem.BODY_UNAVAILABLE);yield null;}
                 var binding=current.body().recovery().current().get(ActorBodyId.recoveryBindingId(actor.actorId()));
-                if(binding==null || binding.phase()!=FencedRecoveryPhase.RUNNING || current.travel().isPresent()) {
+                if(binding==null || binding.phase()!=FencedRecoveryPhase.RUNNING || current.travel().filter(value->value.coldAuthority().isPresent()).isPresent()) {
                     problem(channel,account.id(),Problem.BODY_UNAVAILABLE);yield null;
                 }
                 var slot=account.actorPresentation().orElseThrow();

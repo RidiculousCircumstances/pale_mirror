@@ -5,7 +5,8 @@ package io.farfrontier.palemirror.frontier.v3.model.navigation;
 public record UnitNavigationProfile(int widthMicros, int heightMicros, int stepUpBlocks, int dropBlocks,
                                     java.util.Set<io.farfrontier.palemirror.frontier.v3.model.TraversalCapability> capabilities, boolean operatesPassages) {
     public static final UnitNavigationProfile VILLAGER = new UnitNavigationProfile(600_000, 1_950_000, 1, 1,
-            java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.PEDESTRIAN), true);
+            java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.PEDESTRIAN,
+                    io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.SWIMMING), true);
     public static final UnitNavigationProfile ZOMBIE = new UnitNavigationProfile(600_000, 1_950_000, 1, 1,
             java.util.Set.of(io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.PEDESTRIAN,
                     io.farfrontier.palemirror.frontier.v3.model.TraversalCapability.GROUND_BIOFORM));

@@ -55,7 +55,7 @@ class TransportJourneyTest {
                 var body = new ActorBodyOwnerState(new ActorBodyState(physical, ActorLocation.standingOn(entry.getValue(), entry.getKey().equals(PACK) ? ActorKind.PACK_ANIMAL : ActorKind.RESIDENT,
                         entry.getKey().equals(PACK) ? UnitNavigationProfile.DONKEY : UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
                 members.put(entry.getKey(), new TransportReview.Member(authorities.get(entry.getKey()), body, Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body,
-                        new ActorColdTravel.Vacancy(physical, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)))));
+                        new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0)))));
             }
             var stocks = new HashMap<CanonicalOwnerId, ResourceStockState>();
             for (var stock : List.of(offer.cargo().getFirst().source(), offer.cargo().getFirst().destination())) stocks.put(stock,

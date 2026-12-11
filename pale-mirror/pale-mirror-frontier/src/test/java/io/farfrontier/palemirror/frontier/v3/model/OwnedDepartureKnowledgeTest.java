@@ -202,8 +202,8 @@ class OwnedDepartureKnowledgeTest {
                 new ResidentAuthorityChange.Activity(ActorActivityKind.GROUP_MEMBER, duty, ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
                 ResidentAuthorityChange.Admission.VACANT, Optional.empty());
         var grant = new ResidentAuthorityState.Grant(request, request.successor());
-        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
-        var travel = new ActorColdTravel(grant, new TimedKnownRoute(order, route, 100, 4, grant.execution().generation()), vacancy);
+        var vacancy = new ActorBodyTravel.Vacancy(bodyOwner, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var travel = new ActorBodyTravel(grant, new TimedKnownRoute(order, route, 100, 4, grant.execution().generation()), vacancy);
         body = body.apply(new ActorBodyOwnerEvent(bodyOwner, UUID.randomUUID(), body.sequence(), new ActorBodyOwnerEvent.TravelStarted(travel)), bounds);
         body = io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec.snapshot(
                 io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec.snapshot(body));

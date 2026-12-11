@@ -105,6 +105,10 @@ final class FrontierV3OwnedActivityNavigation {
     }
     private void advanceOwned(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
+        if(resident.bodyView().flatMap(value->value.state().travel())
+                .filter(value->value.journey() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.WaterJourney).isPresent()){
+            clear();gate="WAITING_BODY_TRANSITION";return;
+        }
         var facts = resident.actuationFacts().orElse(null);
         if (facts == null || !facts.executionAdmitted() || resident.authorityView().flatMap(value -> value.state().current()).filter(value -> value.controller().equals(controller)).isEmpty()) {
             clear(); return;
