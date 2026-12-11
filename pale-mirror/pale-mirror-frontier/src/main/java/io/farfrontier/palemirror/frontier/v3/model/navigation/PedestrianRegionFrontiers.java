@@ -16,9 +16,9 @@ final class PedestrianRegionFrontiers {
                     : (reverse ? geometry.transitionKnowledge(candidate, reached) : geometry.transitionKnowledge(reached, candidate)).missing();
         }
     }
-    record Result(List<Gap> gaps) {
-        Result { gaps = List.copyOf(gaps); }
-        int weight() { return 128 + 128 * gaps.size(); }
+    record Result(List<Gap> gaps, List<List<PedestrianBoundaryCrossings.Hop>> crossings, boolean complete) {
+        Result { gaps = List.copyOf(gaps); crossings = List.copyOf(crossings); }
+        int weight() { return 256 + 128 * gaps.size() + crossings.stream().mapToInt(PedestrianBoundaryCrossings::retainedBytes).sum(); }
     }
     private record Key(Object scope, PedestrianRegionCache.RegionalKey region, int component, boolean reverse, List<Object> halo) {
         // Exact equality retains the nine facts; hashing need not rescan their
@@ -135,6 +135,7 @@ final class PedestrianRegionFrontiers {
         private final boolean reverse;
         private final Map<Long, List<SurfaceAnchor>> columns = new HashMap<>();
         private final LinkedHashSet<Gap> gaps = new LinkedHashSet<>();
+        private final PedestrianBoundaryCrossings crossings = new PedestrianBoundaryCrossings();
         private int node = -1, direction, level, end;
         private boolean checkedPlane;
         private SurfaceAnchor reached;
@@ -158,13 +159,15 @@ final class PedestrianRegionFrontiers {
                         int right = Math.min(bounds.maxXExclusive(), (region.tile.x() + 1) * PedestrianRegion.SIDE + 1);
                         int bottom = Math.min(bounds.maxZExclusive(), (region.tile.z() + 1) * PedestrianRegion.SIDE + 1);
                         var plane = geometry.uniformSupport(new WorldBounds(x, z, right - x, bottom - z));
-                        if (plane.isPresent() && plane.getAsInt() == region.surface(0).y()) { result = new Result(List.of()); continue; }
+                        if (plane.isPresent() && plane.getAsInt() == region.surface(0).y()) {
+                            result = new Result(List.of(), PedestrianBoundaryCrossings.plane(region.tile, plane.getAsInt(), bounds), true); continue;
+                        }
                     }
                 }
-                if (gaps.size() == MAX_GAPS) { result = new Result(List.copyOf(gaps)); continue; }
+                if (gaps.size() == MAX_GAPS) { result = new Result(List.copyOf(gaps), List.of(List.of(), List.of(), List.of(), List.of()), false); continue; }
                 if (reached == null) {
                     node = region.nextComponentCandidate(node, component);
-                    if (node < 0) { result = new Result(List.copyOf(gaps)); continue; }
+                    if (node < 0) { result = new Result(List.copyOf(gaps), crossings.freeze(region.tile), true); continue; }
                     if (region.componentAt(node) != component) continue;
                     reached = region.surface(node); direction = 0; candidates = null;
                 }
@@ -205,6 +208,8 @@ final class PedestrianRegionFrontiers {
                 if (other >= 0 && known != null && known.contains(other)) continue;
                 var edge = reverse ? geometry.transitionKnowledge(target, reached) : geometry.transitionKnowledge(reached, target);
                 if (edge.state() == PedestrianTransitionKnowledge.State.UNKNOWN) gaps.add(new Gap(reached, target, false));
+                else if (edge.state() == PedestrianTransitionKnowledge.State.OPEN
+                        && !PedestrianRegion.Tile.at(target).equals(region.tile) && !crossings.add(direction, reached, target)) limited = true;
             }
             return spent;
         }

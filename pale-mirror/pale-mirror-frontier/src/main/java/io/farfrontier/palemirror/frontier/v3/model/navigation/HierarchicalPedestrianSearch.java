@@ -75,6 +75,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             .thenComparingInt(value -> value.gap().candidate().x()).thenComparingInt(value -> value.gap().candidate().z())
             .thenComparingInt(value -> value.gap().candidate().y()));
     private PedestrianRegionFrontiers.Cursor expansionKnowledge;
+    private PedestrianRegionFrontiers.Result expansionProof;
+    private boolean expansionCrossingFallback;
     private List<PedestrianRegionFrontiers.Gap> expansionGaps;
     private PedestrianRegionFrontiers.Gap expansionBestGap;
     private int expansionGap;
@@ -508,7 +510,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             // A popped unfinished expansion must not disappear at the handoff.
             if (!knowledgeDamaged && expanding != null) (expandingReverse ? reverseQueue : queue).add(expanding);
             expanding = null; expansionExits.clear(); windowCandidates = null;
-            expansionKnowledge = null; expansionGaps = null; expansionLinks = null;
+            expansionKnowledge = null; expansionProof = null; expansionCrossingFallback = false; expansionGaps = null; expansionLinks = null;
             expansionDirection = -1; expansionObserved = false;
             knowledgeGaps = knowledgeDamaged ? Collections.emptyIterator() : new ArrayList<>(uncertainty).iterator(); uncertainty.clear();
             forwardUnknown = reverseUnknown = unknown = false; missingGeometry = Set.of(); frontierSuggestion = Optional.empty();
@@ -869,7 +871,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 if (regions.size() + 4 > MAX_REGIONS || distance.size() + reverseDistance.size() > MAX_NODES)
                     return finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "REGIONAL_SEARCH_SAFETY_LIMIT");
                 expanding = candidate; expansionObserved = false;
-                expansionKnowledge = null; expansionGaps = null; expansionBestGap = null; expansionGap = 0; expansionKnowledgeReady = false;
+                expansionKnowledge = null; expansionProof = null; expansionCrossingFallback = false; expansionGaps = null; expansionBestGap = null; expansionGap = 0; expansionKnowledgeReady = false;
                 macroDirection = expandingReverse ? 4 : 0;
                 expansionNode = expansionEdge = expansionPortal = 0;
                 expansionDirection = -1; expansionLinks = null; expansionExits.clear();
@@ -1193,7 +1195,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 var next = expansionKnowledge.advance(Math.toIntExact(turnLimit - work), mayContinue); work += next.work();
                 if (next.limited()) { finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "FRONTIER_CATALOGUE_SAFETY_LIMIT"); return; }
                 if (next.result() == null) return;
-                expansionGaps = next.result().gaps(); expansionKnowledge = null;
+                expansionProof = next.result(); expansionGaps = expansionProof.gaps(); expansionKnowledge = null;
                 return;
             }
             work++;
@@ -1245,18 +1247,36 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             int direction = expansionDirection;
             // If this known component never reaches the border, a neighboring
             // interior cannot supply an edge. Its graph need not be built.
-            if ((local.boundaryMask(candidate.node().component()) & (1 << direction)) == 0) {
+            if ((local.boundaryMask(candidate.node().component()) & PedestrianRegion.boundaryBit(direction)) == 0) {
                 work++; nextDirection(); return;
             }
             int tileX = local.tile.x() + (direction == 0 ? 1 : direction == 2 ? -1 : 0);
-            int tileZ = local.tile.z() + (direction == 3 ? 1 : direction == 1 ? -1 : 0);
+            int tileZ = local.tile.z() + (direction == 1 ? 1 : direction == 3 ? -1 : 0);
             int minX = Math.multiplyExact(tileX, PedestrianRegion.SIDE), minZ = Math.multiplyExact(tileZ, PedestrianRegion.SIDE);
             if (minX >= bounds.maxXExclusive() || minX + PedestrianRegion.SIDE <= bounds.minX()
                     || minZ >= bounds.maxZExclusive() || minZ + PedestrianRegion.SIDE <= bounds.minZ()) {
                 work++; nextDirection(); return;
             }
+            var proved = expansionProof != null && expansionProof.complete() && !expansionCrossingFallback ? expansionProof.crossings().get(direction) : null;
+            if (proved != null && proved.isEmpty()) {
+                work++; regionCache.closedBoundarySkipped(); nextDirection(); return;
+            }
             var neighbour = region(new PedestrianRegion.Tile(tileX, tileZ));
             if (neighbour == null || work >= turnLimit) return;
+            if (proved != null) {
+                work++;
+                if (expansionPortal == proved.size()) { nextDirection(); return; }
+                var crossing = proved.get(expansionPortal++);
+                var exit = expandingReverse ? crossing.neighbor() : crossing.reached();
+                var entrance = expandingReverse ? crossing.reached() : crossing.neighbor();
+                if (neighbour.component(expandingReverse ? exit : entrance) < 0) {
+                    // Do not turn a mapping contradiction into a closed seam.
+                    // The complete legacy boundary still has all admitted levels.
+                    expansionCrossingFallback = true; expansionPortal = 0; expansionLinks = null; return;
+                }
+                regionCache.componentCrossingUsed(); recordPortal(candidate, neighbour, exit, entrance);
+                return;
+            }
             if (expansionLinks == null) {
                 observeFrontier(neighbour.tile, expandingReverse);
                 var links = regionCache.boundary(geometry, expandingReverse ? neighbour : local, expandingReverse ? local : neighbour, Math.toIntExact(turnLimit - work), mayContinue);
@@ -1271,7 +1291,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             return;
         }
         if (expandingReverse) reverseExpanded++; else forwardExpanded++;
-        expanding = null; expansionExits.clear();
+        expanding = null; expansionExits.clear(); expansionProof = null;
     }
     private void recordPortal(Candidate candidate, PedestrianRegion neighbour, SurfaceAnchor exit, SurfaceAnchor entrance) {
         Node node = new Node(neighbour.tile, neighbour.component(expandingReverse ? exit : entrance));
@@ -1391,7 +1411,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "REACHABLE_TRANSITION_NEEDS_GEOMETRY");
     }
     private void nextDirection() {
-        expansionDirection++; expansionPortal = 0; expansionLinks = null;
+        expansionDirection++; expansionPortal = 0; expansionLinks = null; expansionCrossingFallback = false;
     }
     private long portalScore(Edge edge) {
         return goalBounds.distance(edge.entrance().x(), edge.entrance().z())

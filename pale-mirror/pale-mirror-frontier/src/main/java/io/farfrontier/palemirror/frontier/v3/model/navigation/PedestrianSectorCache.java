@@ -202,6 +202,8 @@ final class PedestrianSectorCache {
         final Map<Node,Node> areas = new HashMap<>();
         Map<Node,List<PedestrianRegionFrontiers.Gap>> areaUnknownOut = new HashMap<>(), areaUnknownIn = new HashMap<>();
         PedestrianRegionFrontiers.Cursor frontier;
+        PedestrianRegionFrontiers.Result boundaryProof;
+        boolean boundaryFallback;
         Image result; boolean limited, needsTopology, prepareTerrain;
         Build(Key key,PedestrianRouteGeometry geometry) {
             this.key=key;this.geometry=geometry;
@@ -230,6 +232,9 @@ final class PedestrianSectorCache {
             if(prior!=null) {if(midpoint(portal)<midpoint(prior))representatives.put(pair,portal);return;}
             if(++portals>MAX_PORTALS) {limited=true;return;}
             representatives.put(pair,portal);
+        }
+        private void nextBoundaryDirection() {
+            direction++;component=edge=0;boundaryProof=null;frontier=null;boundaryFallback=false;
         }
         int midpoint(Portal portal) {
             return Math.abs(Math.floorMod(portal.exit().x(),16)*2-15)+Math.abs(Math.floorMod(portal.exit().z(),16)*2-15);
@@ -264,24 +269,47 @@ final class PedestrianSectorCache {
                     if(++frontierDirection==2) {frontierDirection=0;component++;edge=0;}
                 } else if(phase==2) {
                     var from=graphs.get(tiles.get(tileIndex));
-                    if(direction==8) {tileIndex++;direction=edge=0;continue;}
+                    if(direction==8) {tileIndex++;direction=component=edge=0;continue;}
                     int d=direction%4;boolean reverse=direction>=4;
                     var tile=new PedestrianRegion.Tile(from.tile.x()+(d==0?1:d==2?-1:0),from.tile.z()+(d==1?1:d==3?-1:0));
-                    if(!intersects(tile)) {spent++;direction++;edge=0;continue;}
-                    int mask=masks.getOrDefault(from.tile,0);
-                    // Boundary masks follow EAST,NORTH,WEST,SOUTH.
-                    int bit=d==1?8:d==3?2:1<<d;
-                    if((mask&bit)==0) {spent++;direction++;edge=0;continue;}
-                    int[] used={0};var other=graph(tile,budget-spent,mayContinue,used);spent+=used[0];
-                    if(other==null)break;
-                    if(spent>=budget)break;
-                    PedestrianBoundaryCache.Lookup links;
-                    if(prepareTerrain)links=regions.boundary(geometry,reverse?other:from,reverse?from:other,budget-spent,mayContinue);
-                    else {links=new PedestrianBoundaryCache.Lookup(regions.completedBoundary(geometry,reverse?other:from,reverse?from:other),1);if(links.portals()==null)needsTopology=true;}
-                    spent+=links.work();
-                    if(links.portals()==null)break;
-                    if(edge<links.portals().size()) {if(spent>=budget)break;spent++;add(links.portals().get(edge++));}
-                    else {direction++;edge=0;}
+                    if(!intersects(tile) || (masks.getOrDefault(from.tile,0)&PedestrianRegion.boundaryBit(d))==0) {
+                        spent++;nextBoundaryDirection();continue;
+                    }
+                    if (!boundaryFallback) {
+                        if (component==from.componentCount()) {spent++;nextBoundaryDirection();continue;}
+                        if (boundaryProof==null) {
+                            if(frontier==null)frontier=regions.frontiers.cursor(geometry,from,component,reverse);
+                            PedestrianRegionFrontiers.Lookup proof;
+                            if(prepareTerrain)proof=frontier.advance(budget-spent,mayContinue);
+                            else {proof=new PedestrianRegionFrontiers.Lookup(frontier.completed(),1,false);if(proof.result()==null)needsTopology=true;}
+                            spent+=proof.work();limited|=proof.limited();
+                            if(proof.result()==null)break;
+                            boundaryProof=proof.result();frontier=null;
+                            if(!boundaryProof.complete()) {boundaryFallback=true;edge=0;continue;}
+                        }
+                        if(spent>=budget)break;
+                        var crossings=boundaryProof.crossings().get(d);
+                        if(edge==crossings.size()) {spent++;component++;edge=0;boundaryProof=null;continue;}
+                        int[] used={0};var other=graph(tile,budget-spent,mayContinue,used);spent+=used[0];
+                        if(other==null || spent>=budget)break;
+                        spent++;var crossing=crossings.get(edge++);
+                        int otherComponent=other.component(crossing.neighbor());
+                        if(otherComponent<0) {boundaryFallback=true;edge=0;continue;}
+                        add(reverse ? new Portal(crossing.neighbor(),crossing.reached(),otherComponent,component)
+                                : new Portal(crossing.reached(),crossing.neighbor(),component,otherComponent));
+                    } else {
+                        // A truncated or unmappable component proof cannot stand
+                        // for a complete boundary. Keep the existing full producer.
+                        int[] used={0};var other=graph(tile,budget-spent,mayContinue,used);spent+=used[0];
+                        if(other==null || spent>=budget)break;
+                        PedestrianBoundaryCache.Lookup links;
+                        if(prepareTerrain)links=regions.boundary(geometry,reverse?other:from,reverse?from:other,budget-spent,mayContinue);
+                        else {links=new PedestrianBoundaryCache.Lookup(regions.completedBoundary(geometry,reverse?other:from,reverse?from:other),1);if(links.portals()==null)needsTopology=true;}
+                        spent+=links.work();
+                        if(links.portals()==null)break;
+                        if(edge<links.portals().size()) {if(spent>=budget)break;spent++;add(links.portals().get(edge++));}
+                        else nextBoundaryDirection();
+                    }
                 } else if(phase==3) {
                     spent++;
                     if(groups==null) {groups=new UnionFind<>(Set.of());membership=nodes.iterator();}

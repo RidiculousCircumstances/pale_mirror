@@ -15,6 +15,10 @@ final class PedestrianRegionCache {
     final PedestrianRegionFrontiers frontiers = new PedestrianRegionFrontiers();
     private final PedestrianGoalFields goalFields = new PedestrianGoalFields();
     private final PedestrianRegionTopologyCache topologies = new PedestrianRegionTopologyCache();
+    private final java.util.concurrent.atomic.LongAdder closedBoundarySkips = new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder componentCrossings = new java.util.concurrent.atomic.LongAdder();
+    void closedBoundarySkipped() { closedBoundarySkips.increment(); }
+    void componentCrossingUsed() { componentCrossings.increment(); }
     private final java.util.concurrent.atomic.LongAdder localGraphEdges = new java.util.concurrent.atomic.LongAdder();
     private final java.util.concurrent.atomic.LongAdder localGeometryEdges = new java.util.concurrent.atomic.LongAdder();
     private final java.util.concurrent.atomic.LongAdder localDepartureEdges = new java.util.concurrent.atomic.LongAdder();
@@ -414,6 +418,8 @@ final class PedestrianRegionCache {
         }
         var compilation = new LinkedHashMap<>(topologies.diagnostic());
         compilation.putAll(reachability.diagnostic()); compilation.putAll(frontiers.diagnostic());
+        compilation.put("closedBoundaryPreparationsAvoided", closedBoundarySkips.sum());
+        compilation.put("componentCrossingsUsed", componentCrossings.sum());
         compilation.put("regionBusyLookups", busyLookups.sum());
         compilation.put("boundaryBusyLookups", boundaries.busyLookups());
         compilation.put("localGraphEdges", localGraphEdges.sum()); compilation.put("localGeometryEdges", localGeometryEdges.sum());
@@ -438,6 +444,7 @@ final class PedestrianRegionCache {
         for (var bucket : scoped.values()) forget(bucket);
         for (var bucket : unversionedBuckets) forget(bucket);
         views.clear(); unversionedBuckets.clear(); scoped.clear(); probation.clear(); reused.clear(); building.clear(); slots = reusedSlots = 0;
+        closedBoundarySkips.reset(); componentCrossings.reset();
         boundaries.clear(); reachability.clear(); frontiers.clear(); goalFields.clear(); topologies.clear(); closedComponents.clear();
         lookups = buildsStarted = evictions = certifiedPlanes = layeredGraphs = 0;
         completedHits = layeredCacheMisses = newVersionMisses = recentEvictedRebuilds = weakGraphHits = 0; recentEvictions.invalidateAll(); recentDemand.invalidateAll();

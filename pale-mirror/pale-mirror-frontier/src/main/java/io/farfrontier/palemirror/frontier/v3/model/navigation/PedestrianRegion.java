@@ -146,6 +146,8 @@ final class PedestrianRegion {
     List<Integer> incoming(int index) { return topology.incoming(index); }
     record Transition(int from, int to) { }
     int boundaryMask(int component) { return topology.boundaryMask(component); }
+    /** Algorithms enumerate E,S,W,N; stored masks enumerate E,N,W,S. */
+    static int boundaryBit(int direction) { return direction == 1 ? 8 : direction == 3 ? 2 : 1 << direction; }
     static int boundaryMask(Tile tile, SurfaceAnchor point) {
         int x = point.x() - tile.x() * SIDE, z = point.z() - tile.z() * SIDE;
         return (x == SIDE - 1 ? 1 : 0) | (z == 0 ? 2 : 0) | (x == 0 ? 4 : 0) | (z == SIDE - 1 ? 8 : 0);
