@@ -42,6 +42,8 @@ public final class GeographicPassageDetour {
         Objects.requireNonNull(from); Objects.requireNonNull(to);
         if (!Double.isFinite(from.x()) || !Double.isFinite(from.z())
                 || !Double.isFinite(to.x()) || !Double.isFinite(to.z())
+                || Math.abs(from.x()) > Integer.MAX_VALUE-385L || Math.abs(from.z()) > Integer.MAX_VALUE-385L
+                || Math.abs(to.x()) > Integer.MAX_VALUE-385L || Math.abs(to.z()) > Integer.MAX_VALUE-385L
                 || Math.hypot(from.x()-to.x(), from.z()-to.z()) > 2048)
             throw new IllegalArgumentException("hint is outside one bounded coarse transition");
         int step = 32, halo = 384;

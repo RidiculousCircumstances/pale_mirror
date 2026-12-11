@@ -376,6 +376,13 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (value.future().join().isPresent()) return Optional.of(true);
         return !value.cursor().wider && fundedCrossings.contains(key) ? Optional.empty() : Optional.of(false);
     }
+    /** Called only by navigation workers; shares the existing bounded sampler
+     * cache and thread-confined noise interpolation with geographic travel. */
+    Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeographicSurface.Column> navigationSurface(int x, int z) {
+        if (closed.get()) return Optional.empty();
+        var value = surface(new GeographicSurfacePassage.Column(x,z));
+        return Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeographicSurface.Column(value.firstAir(),value.wet()));
+    }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3NoiseColumnSampler.Surface surface(GeographicSurfacePassage.Column column) {
         synchronized (dryColumns) {

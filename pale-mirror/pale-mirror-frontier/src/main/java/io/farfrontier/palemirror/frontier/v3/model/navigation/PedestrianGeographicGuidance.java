@@ -14,6 +14,7 @@ final class PedestrianGeographicGuidance {
     private final PedestrianRouteGeometry geometry;
     private final BoundedLongMemo<Column> columns = new BoundedLongMemo<>(8192);
     private final NavigationCollisionView collisions;
+    private final PedestrianGeographicSurface forecast;
     private final SurfaceAnchor start;
     private final List<SurfaceAnchor> targets;
     private GeographicPassageDetour search;
@@ -24,13 +25,17 @@ final class PedestrianGeographicGuidance {
     private final Set<PedestrianRegion.Tile> tiles = new HashSet<>();
     private int segment, x, z, endX, endZ;
     private boolean rasterizing, finished;
-    private int work;
+    private int work, forecastColumns;
 
     static PedestrianGeographicGuidance create(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets) {
-        if (geometry.collisions().isEmpty()) return null;
-        return new PedestrianGeographicGuidance(geometry, start, targets);
+        return create(geometry, start, targets, PedestrianGeographicSurface.NONE);
     }
-    private PedestrianGeographicGuidance(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets) {
+    static PedestrianGeographicGuidance create(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets, PedestrianGeographicSurface forecast) {
+        if (geometry.collisions().isEmpty()) return null;
+        return new PedestrianGeographicGuidance(geometry, start, targets, forecast);
+    }
+    private PedestrianGeographicGuidance(PedestrianRouteGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets, PedestrianGeographicSurface forecast) {
+        this.forecast = forecast;
         this.geometry = geometry;
         this.collisions = geometry.collisions().orElseThrow();
         this.start = start;
@@ -41,14 +46,32 @@ final class PedestrianGeographicGuidance {
     private Column column(GeographicSurfacePassage.Column at) {
         long key = (long)at.x()<<32 | (at.z()&0xffffffffL);
         var prior = columns.get(key); if (prior != null) return prior;
-        var support = geometry.bounds().contains(new BlockPosition(at.x(),0,at.z())) ? geometry.supportAt(at.x(),at.z()) : null;
-        boolean dry = support != null;
-        if (dry) for (int y=0;y<=2;y++) {
-            var cell = collisions.cell(at.x(),support.y()+y,at.z());
-            if (cell.isEmpty() || !cell.orElseThrow().dry()) { dry=false; break; }
-        }
-        var result = new Column(dry, support==null?0:support.y()+1); columns.put(key,result); return result;
+        Column result = readColumn(at);
+        columns.put(key,result); return result;
     }
+    private Column readColumn(GeographicSurfacePassage.Column at) {
+        if (!geometry.bounds().contains(new BlockPosition(at.x(),0,at.z()))) return new Column(false,0);
+        var support = geometry.supportAt(at.x(),at.z());
+        // Native known water/hazards dominate generator advice. Missing column
+        // facts can use the existing world's forecast without becoming observations.
+        var advice = support == null ? forecast(at) : Optional.<PedestrianGeographicSurface.Column>empty();
+        int firstAir = support == null ? advice.map(PedestrianGeographicSurface.Column::firstAir).orElse(0) : support.y()+1;
+        boolean missing = support == null;
+        for (int y=firstAir-1;y<=firstAir+1;y++) {
+            var cell = collisions.cell(at.x(),y,at.z());
+            if (cell.isPresent() && !cell.orElseThrow().dry()) return new Column(false,firstAir);
+            missing |= cell.isEmpty();
+        }
+        if (missing && support != null) advice = forecast(at);
+        boolean dry = !missing || advice.isPresent() && !advice.orElseThrow().wet();
+        return new Column(dry,firstAir);
+    }
+    private Optional<PedestrianGeographicSurface.Column> forecast(GeographicSurfacePassage.Column at) {
+        if (forecast == PedestrianGeographicSurface.NONE) return Optional.empty();
+        forecastColumns++;
+        return forecast.sample(at.x(),at.z());
+    }
+    int forecastColumns() { return forecastColumns; }
     private void add(PedestrianRegion.Tile tile) {
         for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) tiles.add(new PedestrianRegion.Tile(tile.x()+dx,tile.z()+dz));
     }

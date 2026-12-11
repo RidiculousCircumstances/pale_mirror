@@ -130,14 +130,19 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
     }
     private static final Observer NO_OBSERVER = new Observer() { };
     private final Observer observer;
+    private final PedestrianGeographicSurface geographicSurface;
     private final Map<PedestrianRouteRequest, Long> traceIds = new LinkedHashMap<>();
 
-    public CooperativePedestrianPlanner() { executor = null; observer = NO_OBSERVER; }
+    public CooperativePedestrianPlanner() { executor = null; observer = NO_OBSERVER; geographicSurface = PedestrianGeographicSurface.NONE; }
     /** The adapter owns a bounded executor. This planner owns deterministic admission/publication. */
     public CooperativePedestrianPlanner(java.util.concurrent.Executor executor) {
         this(executor, NO_OBSERVER);
     }
     public CooperativePedestrianPlanner(java.util.concurrent.Executor executor, Observer observer) {
+        this(executor, observer, PedestrianGeographicSurface.NONE);
+    }
+    public CooperativePedestrianPlanner(java.util.concurrent.Executor executor, Observer observer, PedestrianGeographicSurface geographicSurface) {
+        this.geographicSurface = java.util.Objects.requireNonNull(geographicSurface);
         this.executor = java.util.Objects.requireNonNull(executor);
         this.observer = java.util.Objects.requireNonNull(observer);
     }
@@ -153,7 +158,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         if (id != null) observer.phase(id, phase, detail, value);
     }
     private PedestrianSearchTask task(PedestrianRouteRequest request) {
-        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries));
+        var task = new PedestrianSearchTask(request, value -> new HierarchicalPedestrianSearch(value, regions, corridors, itineraries, geographicSurface));
         reservationLanes.put(task, fairness.lane(request));
         return task;
     }

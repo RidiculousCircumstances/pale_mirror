@@ -11,14 +11,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class PedestrianGeographicGuidanceTest {
     private static final SurfaceAnchor START=SurfaceAnchor.at(1,63,32), GOAL=SurfaceAnchor.at(1025,63,32);
     private static final NavigationCell WATER=new NavigationCell(NavigationShape.EMPTY,false);
-    private static PedestrianRouteGeometry river(boolean misleading) {
+    private static PedestrianRouteGeometry river(boolean misleading) { return river(misleading,true); }
+    private static PedestrianRouteGeometry river(boolean misleading,boolean crossing) {
         var revision=PedestrianGeometryRevision.initial();
         return new PedestrianRouteGeometry() {
             public WorldBounds bounds(){return new WorldBounds(0,0,1040,512);}
             public Optional<PedestrianGeometryRevision> regionalRevision(){return Optional.of(revision);}
             public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
             public boolean supportColumnKnown(int x,int z){return true;}
-            private boolean water(int x,int z){return x>=128&&x<176&&(z<320||z>=352);}
+            private boolean water(int x,int z){return x>=128&&x<176&&(!crossing||z<320||z>=352);}
             public boolean blocked(SurfaceAnchor p){return water(p.x(),p.z());}
             public Optional<NavigationCollisionView> collisions(){return Optional.of(new NavigationCollisionView(){
                 public Optional<NavigationCell> cell(BlockPosition p){return Optional.of(p.y()==63?NavigationCell.SOLID:
@@ -70,6 +71,41 @@ class PedestrianGeographicGuidanceTest {
         assertTrue(cursor.finished());assertTrue(total<=32768);
         // Its output only orders tile preparation; it contains no cell-route result.
         assertFalse(cursor.result().isEmpty());
+    }
+    @Test void generatorAdviceCannotOpenKnownNativeWater() {
+        var cursor=PedestrianGeographicGuidance.create(river(false,false),START,List.of(GOAL),
+                (x,z)->Optional.of(new PedestrianGeographicSurface.Column(64,false)));
+        while(!cursor.finished())cursor.advance(257,()->true);
+        assertTrue(cursor.result().isEmpty());
+    }
+    @Test void adviceAcrossUncapturedColumnsStillRequiresPhysicalKnowledge() {
+        var revision=PedestrianGeometryRevision.initial();
+        var geometry=new PedestrianRouteGeometry(){
+            boolean missing(int x){return x>=512&&x<528;}
+            public WorldBounds bounds(){return new WorldBounds(0,0,1040,32);}
+            public Optional<PedestrianGeometryRevision> regionalRevision(){return Optional.of(revision);}
+            public SurfaceAnchor supportAt(int x,int z){return missing(x)?null:SurfaceAnchor.at(x,63,z);}
+            public boolean supportColumnKnown(int x,int z){return !missing(x);}
+            public boolean blocked(SurfaceAnchor p){return missing(p.x());}
+            public boolean clearanceKnown(SurfaceAnchor p){return !missing(p.x());}
+            public boolean blockKnown(BlockPosition p){return !missing(p.x());}
+            public Optional<NavigationCollisionView> collisions(){return Optional.of(new NavigationCollisionView(){
+                public Optional<NavigationCell> cell(BlockPosition p){return missing(p.x())?Optional.empty():Optional.of(p.y()==63?NavigationCell.SOLID:NavigationCell.AIR);}
+                public boolean detailedAt(int x,int z){return false;}
+            });}
+        };
+        var start=SurfaceAnchor.at(1,63,8);var goal=SurfaceAnchor.at(1025,63,8);
+        PedestrianGeographicSurface advice=(x,z)->Optional.of(new PedestrianGeographicSurface.Column(64,false));
+        var hint=PedestrianGeographicGuidance.create(geometry,start,List.of(goal),advice);
+        while(!hint.finished())hint.advance(257,()->true);
+        assertFalse(hint.result().isEmpty());
+        try(var query=new HierarchicalPedestrianSearch(PedestrianRouteRequest.of(geometry,start,goal),new PedestrianRegionCache(),null,null,advice)){
+            var result=finish(query);
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,result.status(),result::reason);
+            assertTrue(result.route().isEmpty());
+            assertFalse(result.missingGeometry().isEmpty());
+            assertNull(geometry.supportAt(520,8));
+        }
     }
     private static List<SurfaceAnchor> finish(PedestrianRouteGeometry geometry){
         try(var query=new HierarchicalPedestrianSearch(geometry,START,GOAL)){

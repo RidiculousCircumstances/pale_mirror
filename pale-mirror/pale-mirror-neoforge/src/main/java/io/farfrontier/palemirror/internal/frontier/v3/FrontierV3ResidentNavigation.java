@@ -45,7 +45,8 @@ final class FrontierV3ResidentNavigation {
             }
         });
         var traceWorld = environment.geometry().bootstrap().worldId().value();
-        planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld));
+        planner = new CooperativePedestrianPlanner(sliced, routeObserver(traceWorld),
+                (x,z) -> environment.geographicTravel().flatMap(travel -> travel.navigationSurface(x,z)));
         binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
         var captured = planner;
         var coordinator = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
