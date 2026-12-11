@@ -12,14 +12,15 @@ class PedestrianGeographicGuidanceTest {
     private static final SurfaceAnchor START=SurfaceAnchor.at(1,63,32), GOAL=SurfaceAnchor.at(1025,63,32);
     private static final NavigationCell WATER=new NavigationCell(NavigationShape.EMPTY,false);
     private static PedestrianRouteGeometry river(boolean misleading) { return river(misleading,true); }
-    private static PedestrianRouteGeometry river(boolean misleading,boolean crossing) {
+    private static PedestrianRouteGeometry river(boolean misleading,boolean crossing) { return river(misleading,crossing,320,512); }
+    private static PedestrianRouteGeometry river(boolean misleading,boolean crossing,int crossingZ,int depth) {
         var revision=PedestrianGeometryRevision.initial();
         return new PedestrianRouteGeometry() {
-            public WorldBounds bounds(){return new WorldBounds(0,0,1040,512);}
+            public WorldBounds bounds(){return new WorldBounds(0,0,1040,depth);}
             public Optional<PedestrianGeometryRevision> regionalRevision(){return Optional.of(revision);}
             public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
             public boolean supportColumnKnown(int x,int z){return true;}
-            private boolean water(int x,int z){return x>=128&&x<176&&(!crossing||z<320||z>=352);}
+            private boolean water(int x,int z){return x>=128&&x<176&&(!crossing||z<crossingZ||z>=crossingZ+32);}
             public boolean blocked(SurfaceAnchor p){return water(p.x(),p.z());}
             public Optional<NavigationCollisionView> collisions(){return Optional.of(new NavigationCollisionView(){
                 public Optional<NavigationCell> cell(BlockPosition p){return Optional.of(p.y()==63?NavigationCell.SOLID:
@@ -116,6 +117,46 @@ class PedestrianGeographicGuidanceTest {
             assertFalse(result.missingGeometry().isEmpty());
             assertNull(geometry.supportAt(520,8));
         }
+    }
+    @Test void regionalHintWaitReleasesTheWorkerAndSharedProducerSurvivesAnotherQueryClosing() {
+        var geometry=river(false,true,768,1024);
+        var points=List.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(1.5,64,32.5),
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(64.5,64,768.5),
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(192.5,64,768.5),
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(1025.5,64,32.5));
+        var corridor=new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor("regional-test",points,
+                List.of(points.get(0).distance(points.get(1)),points.get(1).distance(points.get(2)),points.get(2).distance(points.get(3))));
+        var producer=new java.util.concurrent.CompletableFuture<Void>();int[] calls={0};
+        PedestrianGeographicSurface provider=new PedestrianGeographicSurface(){
+            public Optional<Column> sample(int x,int z){return Optional.empty();}
+            public Optional<CorridorCursor> corridor(SurfaceAnchor from,List<SurfaceAnchor> targets){return Optional.of(()->{
+                calls[0]++;
+                return producer.isDone()?Hint.ready(corridor):Hint.waiting(producer,"IMAGE");
+            });}
+        };
+        var request=PedestrianRouteRequest.of(geometry,START,GOAL);
+        try(var first=new HierarchicalPedestrianSearch(request,new PedestrianRegionCache(),null,null,provider)){
+            awaitProducer(first);
+            try(var second=new HierarchicalPedestrianSearch(request,new PedestrianRegionCache(),null,null,provider)){awaitProducer(second);}
+            assertFalse(producer.isCancelled());
+            long work=first.workUnits();int callsBefore=calls[0];
+            for(int i=0;i<5;i++)assertEquals(PedestrianRouteResult.Status.PLANNING,first.advance(257).status());
+            assertEquals(work,first.workUnits());assertEquals(callsBefore,calls[0]);
+            producer.complete(null);
+            var result=finish(first);assertEquals(PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
+            assertTrue(result.route().stream().anyMatch(p->p.x()>=128&&p.x()<176&&p.z()>=768&&p.z()<800));
+            KnownPedestrianNavigation.requireRoute(geometry,result.route());
+        }
+        var hint=PedestrianGeographicGuidance.create(geometry,START,List.of(GOAL),provider);
+        while(!hint.finished())hint.advance(257,()->true);
+        // A steep oblique leg must cover its actual midpoint rather than a diagonal-then-straight shortcut.
+        assertTrue(hint.result().contains(new PedestrianRegion.Tile(2,25)));
+    }
+    private static void awaitProducer(HierarchicalPedestrianSearch query){
+        for(int i=0;i<4096&&query.preparationReadiness()==null;i++){
+            var result=query.advance(257);assertEquals(PedestrianRouteResult.Status.PLANNING,result.status(),result::reason);
+        }
+        assertNotNull(query.preparationReadiness());assertFalse(query.preparationReadiness().isDone());
     }
     private static List<SurfaceAnchor> finish(PedestrianRouteGeometry geometry){
         try(var query=new HierarchicalPedestrianSearch(geometry,START,GOAL)){

@@ -22,8 +22,12 @@ final class PedestrianGeographicGuidance {
     private int targetIndex;
     private long nearestDistance = Long.MAX_VALUE;
     private TravelCorridor corridor;
+    private PedestrianGeographicSurface.CorridorCursor regional;
+    private java.util.concurrent.CompletableFuture<?> regionalWait;
+    private boolean localFinished, regionalRequested;
+    private String regionalStage = "NOT_REQUESTED";
     private final Set<PedestrianRegion.Tile> tiles = new HashSet<>();
-    private int segment, x, z, endX, endZ;
+    private int segment, x, z, endX, endZ, fromX, fromZ, rasterStep, rasterSteps;
     private boolean rasterizing, finished;
     private int work, forecastColumns;
 
@@ -90,14 +94,27 @@ final class PedestrianGeographicGuidance {
             if (target == null || nearestDistance > 1024) { tiles.clear(); finished = true; }
             else search = GeographicPassageDetour.forNavigationHint(point(start), point(target));
         }
-        if (!finished && search != null && corridor==null) {
+        if (!finished && !localFinished && search != null && corridor==null) {
             var next=search.advance(at->column(at).dry(),at->column(at).firstAir(),()-> {
                 if (work>=limit || !mayContinue.getAsBoolean())return false;
                 work++;return true;
             });
             if (next.isPresent()) {
-                if (next.orElseThrow().isEmpty()) { tiles.clear();finished=true; }
+                if (next.orElseThrow().isEmpty()) localFinished=true;
                 else corridor=next.orElseThrow().orElseThrow();
+            }
+        }
+        if (localFinished && corridor == null && !finished && work < limit && mayContinue.getAsBoolean()) {
+            if (regionalWait != null && !regionalWait.isDone()) return work-before;
+            regionalWait = null;
+            work++;
+            if (!regionalRequested) { regional = forecast.corridor(start,targets).orElse(null); regionalRequested = true; }
+            if (regional == null) { regionalStage = "UNAVAILABLE"; tiles.clear(); finished = true; }
+            else {
+                var hint = regional.advance(); regionalStage = hint.stage();
+                if (hint.corridor().isPresent()) corridor = hint.corridor().orElseThrow();
+                else if (hint.pending().isPresent()) regionalWait = hint.pending().orElseThrow();
+                else { tiles.clear(); finished = true; }
             }
         }
         while (!finished && corridor!=null && work<limit && mayContinue.getAsBoolean()) {
@@ -106,11 +123,15 @@ final class PedestrianGeographicGuidance {
                 if (segment==corridor.points().size()-1) {finished=true;break;}
                 var from=corridor.points().get(segment);var to=corridor.points().get(segment+1);
                 x=Math.floorDiv((int)Math.floor(from.x()),16);z=Math.floorDiv((int)Math.floor(from.z()),16);
-                endX=Math.floorDiv((int)Math.floor(to.x()),16);endZ=Math.floorDiv((int)Math.floor(to.z()),16);rasterizing=true;
+                endX=Math.floorDiv((int)Math.floor(to.x()),16);endZ=Math.floorDiv((int)Math.floor(to.z()),16);
+                fromX=x;fromZ=z;rasterStep=0;rasterSteps=Math.max(Math.abs(endX-fromX),Math.abs(endZ-fromZ));rasterizing=true;
             }
+            double fraction=rasterSteps==0?0:(double)rasterStep/rasterSteps;
+            x=fromX+(int)Math.round(((long)endX-fromX)*fraction);
+            z=fromZ+(int)Math.round(((long)endZ-fromZ)*fraction);
             add(new PedestrianRegion.Tile(x,z));
-            if (x==endX && z==endZ) {segment++;rasterizing=false;}
-            else {x+=Integer.compare(endX,x);z+=Integer.compare(endZ,z);}
+            if (rasterStep==rasterSteps) {segment++;rasterizing=false;}
+            else rasterStep++;
         }
         if (!finished && work==MAX_WORK) {tiles.clear();finished=true;}
         return work-before;
@@ -129,9 +150,12 @@ final class PedestrianGeographicGuidance {
         }
         if (work == MAX_WORK && tiles.isEmpty()) result.put("outcome", "WORK_LIMIT");
         if (search == null) result.put("outcome", "DISTANCE_LIMIT");
+        result.put("regionalStage", regionalStage);
+        result.put("regionalPending", regionalWait != null && !regionalWait.isDone());
         result.put("work", work); result.put("preferredTiles", tiles.size()); result.put("forecastColumns", forecastColumns);
         return Map.copyOf(result);
     }
+    java.util.concurrent.CompletableFuture<?> readiness() { return regionalWait; }
     boolean finished() {return finished;}
     Set<PedestrianRegion.Tile> result() {return finished?Set.copyOf(tiles):Set.of();}
     long retainedBytes() {return 2L*1024*1024+64L*tiles.size();}

@@ -280,7 +280,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         image.put("regionalWindow", window.diagnostic(deferred.size(), reverseDeferred.size()));
         image.put("geographicGuidanceWork", geographicGuidanceWork);
         image.put("geographicForecastColumns", geographicForecastColumns);
-        image.put("geographicGuidance", geographicGuidanceDiagnostic);
+        image.put("geographicGuidance", geographicGuidance == null ? geographicGuidanceDiagnostic : geographicGuidance.diagnostic());
         image.put("deferredForwardHead", head(deferred.peek())); image.put("deferredReverseHead", head(reverseDeferred.peek()));
         return Map.copyOf(image);
     }
@@ -813,7 +813,12 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             if (geographicGuidance != null) {
                 int spent = geographicGuidance.advance(Math.toIntExact(limit - work), mayContinue);
                 work += spent; geographicGuidanceWork += spent; geographicForecastColumns = geographicGuidance.forecastColumns();
-                if (!geographicGuidance.finished()) return result(PedestrianRouteResult.Status.PLANNING, "GEOGRAPHIC_GUIDANCE_IN_PROGRESS");
+                if (!geographicGuidance.finished()) {
+                    var pending = geographicGuidance.readiness();
+                    if (pending != null) preparationReadiness = pending.handle((ignored,error) -> null);
+                    return result(PedestrianRouteResult.Status.PLANNING, pending == null
+                            ? "GEOGRAPHIC_GUIDANCE_IN_PROGRESS" : "REGIONAL_GEOGRAPHY_WAIT");
+                }
                 geographicGuidanceDiagnostic = geographicGuidance.diagnostic();
                 window.guide(geographicGuidance.result()); geographicGuidance = null;
             }

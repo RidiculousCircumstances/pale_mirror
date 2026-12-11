@@ -3,6 +3,9 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.WorldBounds;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeographicSurface;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeographicSurface.Hint;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.travel.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -382,6 +385,24 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
         if (closed.get()) return Optional.empty();
         var value = surface(new GeographicSurfacePassage.Column(x,z));
         return Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeographicSurface.Column(value.firstAir(),value.wet()));
+    }
+    PedestrianGeographicSurface.CorridorCursor navigationCorridor(
+            SurfaceAnchor start,
+            List<SurfaceAnchor> targets) {
+        var read = new Read(owner, ScheduledExecutionUrgency.ORDINARY);
+        return () -> {
+            if (closed.get()) return Hint.none("WORLD_CLOSED");
+            try {
+                return Hint.ready(estimate(point(start),targets,read).corridor());
+            } catch (Waiting pending) {
+                return pending.dependency.map(future -> Hint.waiting(future,read.stage))
+                        .orElseGet(() -> Hint.none("ADMISSION_UNAVAILABLE"));
+            } catch (Unavailable unavailable) {
+                return Hint.none(unavailable.getMessage());
+            } catch (CompletionException | CancellationException failed) {
+                return Hint.none("REGIONAL_PRODUCER_UNAVAILABLE");
+            }
+        };
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3NoiseColumnSampler.Surface surface(GeographicSurfacePassage.Column column) {
