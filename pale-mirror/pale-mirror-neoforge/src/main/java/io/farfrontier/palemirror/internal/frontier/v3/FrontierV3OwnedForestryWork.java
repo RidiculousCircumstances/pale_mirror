@@ -890,7 +890,7 @@ final class FrontierV3OwnedForestryWork {
         if (job != null && grant != null && (job.phase() == ForestryJob.Phase.RETURN_TOOL || job.phase() == ForestryJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
             var available = FrontierV3OwnedEquipmentTransactions.receiverAvailable(level, bindings, resources, item, job.toolReturn(), hot.isPresent());
-            if (available.equals(Optional.of(false))) returnDestination = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready))
+            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available, movementFailure)) returnDestination = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(home.ready))
                     .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
             else { var prior = home.returning.remove(actor); if (prior != null) prior.clear(); }
         }

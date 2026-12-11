@@ -21,6 +21,15 @@ public record NavigationObservation(Kind kind, Optional<NavigationCell> cell, Ma
         private final int tag;
         Kind(int tag) { this.tag = tag; }
         public int wireTag() { return tag; }
+        /** Loading/positional observation can resolve these facts. Adapter
+         * capability limits cannot be repaired by reloading the same column. */
+        public boolean retryable() {
+            return switch (this) {
+                case ENTITY_CONTEXT_REQUIRED, BLOCK_ENTITY_REQUIRED, SHAPE_LIMIT,
+                        DEPENDENCY_LIMIT, DYNAMIC_SHAPE_UNSUPPORTED -> false;
+                default -> true;
+            };
+        }
         public static Kind requireWireTag(int tag) {
             for (var kind : values()) if (kind.tag == tag) return kind;
             throw new IllegalArgumentException("unknown navigation evidence kind: " + tag);

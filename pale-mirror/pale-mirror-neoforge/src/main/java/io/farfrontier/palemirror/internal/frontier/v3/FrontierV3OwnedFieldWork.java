@@ -685,6 +685,7 @@ final class FrontierV3OwnedFieldWork {
             }
         }
         var action = Optional.<ExactEquipmentChange>empty();
+        var navigator = home.navigation.get(actor);
         var returnDestination = Optional.<CultivationJob.ToolReturn>empty();
         if (job != null && grant != null && (job.phase() == CultivationJob.Phase.RETURN_TOOL || job.phase() == CultivationJob.Phase.TO_RETURN_TOOL)
                 && job.toolRequest().isEmpty() && !item.nativePending() && item.item().custody().equals(new InventoryCustody.Actor(actor))) {
@@ -692,7 +693,8 @@ final class FrontierV3OwnedFieldWork {
             ActivityTrace.record(home.traceScope, job.admission().successor(), "field-tool-return", ActivityTrace.Kind.DECISION,
                     available.map(space -> space ? "READY" : "RESELECTING").orElse("WAITING"), "RECEIVER_CAPACITY", job.toolReturn().endpoint().containerId().value(),
                     level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", Map.of("item", item.owner().subject().value()));
-            if (available.equals(Optional.of(false))) {
+            if (FrontierV3OwnedEquipmentReceiving.needsReselection(available,
+                    navigator == null ? Optional.empty() : navigator.movementFailure(environment.geometry()))) {
                 var replacement = home.returning.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> home.wake(actor)))
                         .advanceAvailable(level, environment, bindings, resources, grant, authority.profile().orElseThrow(), facts, item, hot.isPresent(), level.getGameTime());
                 returnDestination = replacement.map(endpoint -> new CultivationJob.ToolReturn(endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0)));
@@ -830,7 +832,6 @@ final class FrontierV3OwnedFieldWork {
                         job.stock().orElseThrow().access(), new ResourceStockColdChange.Actor(body, coldActor.orElseThrow().vacancy()), order, source, capacity));
             }
         }
-        var navigator = home.navigation.get(actor);
         boolean deliveryRouteRejected = job != null && job.phase() == CultivationJob.Phase.TO_STORE && navigator != null
                 && navigator.movementFailure(environment.geometry()).filter(status -> status == PedestrianRouteResult.Status.NO_PATH).isPresent();
         if (deliveryRouteRejected) home.cargo.rejectedContact(job.delivery().orElseThrow(), environment.geometry());

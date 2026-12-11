@@ -6,6 +6,24 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlaceSearchTest {
+    @Test void anUnknownSideBranchCannotHideAKnownDetourOutsideThePlaceRectangle() {
+        var version = PedestrianGeometryRevision.initial();
+        var unknown = at(4, 0);
+        PedestrianRouteGeometry terrain = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 80, 80); }
+            public SurfaceAnchor supportAt(int x, int z) { return at(x, z); }
+            public boolean blocked(SurfaceAnchor point) { return point.x() == 5 && point.z() < 25; }
+            public boolean clearanceKnown(SurfaceAnchor point) { return !point.equals(unknown); }
+            public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(version); }
+        };
+        try (var query = search(terrain, List.of(at(40, 40)), at(0, 0), List.of(at(10, 0)), PedestrianRouteExtent.COMPLETE)) {
+            var result = finish(query);
+            assertEquals(PedestrianRouteResult.Status.FOUND, result.status());
+            assertTrue(result.route().stream().anyMatch(point -> point.z() >= 25));
+            assertFalse(result.route().contains(unknown));
+            KnownPedestrianNavigation.requireRoute(terrain, result.route());
+        }
+    }
     @Test void anOffNetworkDepartureDoesNotProbeEveryRemoteDestinationBeforeLocalMovement() {
         var terrain = ground(Set.of(), Set.of());
         var remoteReads = new java.util.concurrent.atomic.AtomicInteger();

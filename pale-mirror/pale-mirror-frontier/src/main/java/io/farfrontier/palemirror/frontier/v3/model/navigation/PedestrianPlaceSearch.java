@@ -99,10 +99,16 @@ final class PedestrianPlaceSearch {
                     witness.clear(); witness.addAll(probe.result()); selectedTarget = witness.getLast(); return found();
                 }
                 rememberMissing(probe.missingGeometry());
-                if (probe.disconnected() && probe.reached().stream().noneMatch(point ->
+                boolean scopeReached = probe.reached().stream().anyMatch(point ->
                         point.x() == fallbackBounds.minX() || point.z() == fallbackBounds.minZ()
-                        || point.x() == fallbackBounds.maxXExclusive() - 1 || point.z() == fallbackBounds.maxZExclusive() - 1))
+                        || point.x() == fallbackBounds.maxXExclusive() - 1 || point.z() == fallbackBounds.maxZExclusive() - 1);
+                if (probe.disconnected() && !scopeReached)
                     return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_CLOSED_LOCAL_PLACE_COMPONENT");
+                // An unknown side branch cannot make a scoped failure a global
+                // knowledge wait. The route may leave this advisory rectangle and
+                // return through entirely known terrain. Refine outside it first.
+                if (scopeReached) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED,
+                        "LOCAL_PLACE_SCOPE_BOUNDARY_REACHED");
                 return unavailable("LOCAL_PLACE_EXACT_SCOPE_EXHAUSTED");
             }
             if (endpoint < targets.size()) {

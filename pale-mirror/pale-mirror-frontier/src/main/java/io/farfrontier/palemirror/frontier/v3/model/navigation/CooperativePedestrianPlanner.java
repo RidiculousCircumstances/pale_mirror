@@ -769,6 +769,34 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
         }
     }
+    /** A native observation can establish an adapter limit without establishing
+     * collision or disconnection. Deliver that limit to the original consumer;
+     * repeatedly loading the same unsupported block cannot resolve its wait. */
+    public synchronized void geometryUnavailable(java.util.Map<BlockPosition,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind> observed) {
+        for (var entry : java.util.List.copyOf(completed.entrySet())) {
+            var answer = entry.getValue(); var prior = answer.result();
+            if (prior.status() != PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) continue;
+            var unsupported = prior.missingGeometry().stream().map(observed::get)
+                    .filter(java.util.Objects::nonNull).filter(kind -> !kind.retryable())
+                    .sorted(java.util.Comparator.comparingInt(kind -> kind.wireTag())).findFirst();
+            if (unsupported.isEmpty()) continue;
+            var request = entry.getKey();
+            var result = new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, java.util.List.of(),
+                    prior.workUnits(), prior.regions(), "UNSUPPORTED_GEOMETRY/" + unsupported.orElseThrow());
+            completed.put(request, new Completed(result, answer.dependencies(),
+                    java.util.Optional.of(PedestrianCalculationMemory.Read.regional(request, result, answer.dependencies()))));
+            var key = PedestrianDemandKey.of(request);
+            var retained = knowledgeWaits.asMap().remove(key);
+            if (retained != null) { knowledgeRegions -= retained.dependencies().revisions().size(); retained.cancel(); }
+            retrySurveys.remove(key); earlySurveys.remove(key);
+            completedView = null; knowledgeDemandCache = null;
+            changes.put(request, PedestrianPlanningChange.Kind.RESULT_AVAILABLE);
+            trace(request, "RESULT_PUBLISHED", result.reason(), prior.workUnits());
+            progressRevision++;
+        }
+    }
+
     /** Exact samples and new links into an endpoint component can change a
      * gap. Surveys in disconnected areas keep their independent waits. */
     public synchronized void coverageObserved(java.util.Set<PedestrianGeometryRevision.Region> regions) {

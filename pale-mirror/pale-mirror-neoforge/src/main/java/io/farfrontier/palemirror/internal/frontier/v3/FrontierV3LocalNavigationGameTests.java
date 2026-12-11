@@ -29,6 +29,28 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @PrefixGameTestTemplate(false)
 public final class FrontierV3LocalNavigationGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
+    public static void positionalDripstoneCollisionIsKnownWithoutInventingAnEntityContext(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var position = helper.absolutePos(new BlockPos(5, 31, 5));
+        var state = Blocks.POINTED_DRIPSTONE.defaultBlockState();
+        level.setBlock(position.below(), Blocks.DRIPSTONE_BLOCK.defaultBlockState(), 3);
+        level.setBlock(position, state, 3);
+        var point = new BlockPosition(position.getX(), position.getY(), position.getZ());
+        var observation = FrontierV3NavigationShapes.capture(level, point);
+        helper.assertTrue(observation.cell().isPresent(), "positional native dripstone must not remain a permanent survey demand");
+        var expected = state.getCollisionShape(level, position).toAabbs().stream()
+                .map(box -> new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.Box(
+                        box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)).toList();
+        helper.assertTrue(observation.cell().orElseThrow().shape().boxes().equals(expected), "capture preserves the real positional collision");
+        helper.assertTrue(FrontierV3NavigationShapes.declared(state, point, level.getHeight(), level.getMinBuildHeight()).kind()
+                        == io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.POSITION_REQUIRED,
+                "offset-dependent collision cannot become a state-only declaration");
+        level.setBlock(position, Blocks.POWDER_SNOW.defaultBlockState(), 3);
+        helper.assertTrue(FrontierV3NavigationShapes.capture(level, point).cell().isEmpty(), "entity-dependent collision stays unavailable");
+        helper.succeed();
+    }
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 180)
     public static void lowRoofPocketUsesTheExitBeforeClimbingTheAdjacentRiser(GameTestHelper helper) {
         var level = helper.getLevel();

@@ -13,6 +13,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The actual native-adapter advice must agree with the COLD placement port;
  * no Minecraft body or fake native completion is needed for this boundary. */
 class FrontierV3EquipmentReceiverAvailabilityTest {
+    @Test void anAvailableReceiverStillNeedsAnAlternativeWhenItsApproachWasRejected() {
+        var f = fixture(false);
+        var capacity = FrontierV3OwnedEquipmentTransactions.receiverAvailable(null, f.bindings(), f.stock(), f.item(), f.endpoint(), false);
+        assertTrue(FrontierV3OwnedEquipmentReceiving.needsReselection(capacity,
+                Optional.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)));
+        assertTrue(FrontierV3OwnedEquipmentReceiving.needsReselection(capacity,
+                Optional.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT)));
+        assertFalse(FrontierV3OwnedEquipmentReceiving.needsReselection(capacity,
+                Optional.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY)),
+                "unresolved knowledge is not a rejected approach");
+        assertEquals(new InventoryCustody.Actor(ACTOR), f.item().item().custody());
+    }
     private static final WorldId WORLD = new WorldId("test:receiver");
     private static final SubjectId HOME = new SubjectId("settlement:one"), BOX = new SubjectId("container:receiver"), ACTOR = new SubjectId("resident:courier");
     private static final CanonicalOwnerId STOCK = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);

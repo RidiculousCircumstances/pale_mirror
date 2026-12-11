@@ -320,6 +320,11 @@ final class FrontierV3ResidentNavigation {
         require(environment);
         planner.geometryObserved(positions); calculationPump.signal(); calculationReady.set(true); ready.run();
     }
+    static synchronized void geometryUnavailable(FrontierV3ResidentEnvironment environment,
+            Map<BlockPosition, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind> observations) {
+        require(environment);
+        planner.geometryUnavailable(observations); calculationPump.signal(); calculationReady.set(true); ready.run();
+    }
     static synchronized void shortcutGeometryObserved(Set<BlockPosition> positions) {
         int pending = shortcutSurveys.size();
         shortcutSurveys.values().removeIf(value -> positions.contains(value.point()));

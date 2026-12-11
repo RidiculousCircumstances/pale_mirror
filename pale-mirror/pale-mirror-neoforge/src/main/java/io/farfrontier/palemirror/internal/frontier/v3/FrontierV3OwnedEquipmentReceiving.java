@@ -13,6 +13,12 @@ import java.util.concurrent.CompletableFuture;
 /** Shared receiving advice for an exact item already carried by its declared
  * borrower. No knowledge of the borrower's work family or original destination. */
 final class FrontierV3OwnedEquipmentReceiving {
+    /** Space is only one receiving dependency. A rejected approach must also
+     * re-enter the shared contact selection, retaining the same item and loan. */
+    static boolean needsReselection(Optional<Boolean> capacity, Optional<PedestrianRouteResult.Status> movement) {
+        return capacity.equals(Optional.of(false)) || movement.filter(status -> status == PedestrianRouteResult.Status.NO_PATH
+                || status == PedestrianRouteResult.Status.SAFETY_LIMIT).isPresent();
+    }
     record Input(FrontierWorldState geometry, ResidentAuthorityState.Grant grant, ResidentProfile profile, ActorActuationFacts actor,
             ExactEquipmentState item, List<ResourceStockGenesis.Source> stores, Set<SubjectId> excluded) { }
     private static final class Planning {
@@ -47,7 +53,7 @@ final class FrontierV3OwnedEquipmentReceiving {
                     PreparationSliceBudget.bounded(128));
             progress = approaches.progress();
             return chosen.flatMap(value -> value).map(value -> value.value().container().storage().orElseThrow()
-                    .endpoint().withStation(value.route().route().getLast()));
+                    .endpoint().withStation(value.route().destination().orElseThrow()));
         }
     }
     private final Runnable ready; private Planning task; private long retryAfter;

@@ -245,6 +245,13 @@ final class FrontierV3ResidentWorldContent {
     void close() { terrain.close(); }
     private void publish(FrontierV3ResidentEnvironment environment, Map<BlockPosition, NavigationObservation> observations) {
         var before = geometry.navigationGeometry(); var after = before.observe(before.revision(), observations);
+        var unsupported = new HashMap<BlockPosition, NavigationObservation.Kind>();
+        observations.forEach((point, observation) -> {
+            if (!observation.kind().retryable()) unsupported.put(point, observation.kind());
+        });
+        // Close an impossible knowledge wait before ordinary invalidation removes
+        // its identity. A limitation is not collision evidence or NO_PATH.
+        if (!unsupported.isEmpty()) FrontierV3ResidentNavigation.geometryUnavailable(environment, unsupported);
         if (after != before) {
             geometry = geometry.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(after));
             FrontierV3ResidentNavigation.geometryObserved(environment, observations.keySet());

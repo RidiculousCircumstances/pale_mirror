@@ -915,6 +915,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         return Map.copyOf(facts);
     }
     private void retire(Planning cursor) {
+        if (observed == cursor) observed = null;
         cursor.trace.mark("PREPARATION_RETIRED");
         if (cursor.future != null) cursor.future.cancel(false);
         FrontierV3ResidentNavigation.releaseNative(cursor.key);

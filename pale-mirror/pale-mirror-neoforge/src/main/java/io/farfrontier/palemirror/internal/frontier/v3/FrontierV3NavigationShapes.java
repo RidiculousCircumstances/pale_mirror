@@ -77,7 +77,13 @@ final class FrontierV3NavigationShapes extends net.minecraft.world.level.pathfin
             // Contextual blocks can branch on the concrete CollisionContext class
             // without calling any of its methods (e.g. powder snow). A synthetic
             // context therefore cannot establish a universal dynamic shape.
-            if (state.getBlock().hasDynamicShape()) throw unavailable(NavigationObservation.Kind.DYNAMIC_SHAPE_UNSUPPORTED);
+            // Dynamic means vanilla must not cache by BlockState, not necessarily
+            // entity-dependent. This exact native implementation only reads state
+            // and positional offset (PointedDripstoneBlock.getShape). Subclasses
+            // may override that contract; catalogue capture still rejects offsets.
+            if (state.getBlock().hasDynamicShape()
+                    && state.getBlock().getClass() != net.minecraft.world.level.block.PointedDripstoneBlock.class)
+                throw unavailable(NavigationObservation.Kind.DYNAMIC_SHAPE_UNSUPPORTED);
             var collision = state.getCollisionShape(reader, origin, STATIC_CONTEXT);
             if (collision.toAabbs().size() > NavigationShape.MAX_BOXES) throw unavailable(NavigationObservation.Kind.SHAPE_LIMIT);
             var boxes = new ArrayList<NavigationShape.Box>();

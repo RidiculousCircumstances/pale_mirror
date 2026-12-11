@@ -521,6 +521,8 @@ final class FrontierV3OwnedCargo {
         if (plan != null && !plan.departureObservation.isEmpty()) facts.put("departureObservation", plan.departureObservation);
         var cargo = resource.state().orElseThrow().resources().accounts().get(job.cargoAccount());
         facts.put("cargo", cargo == null ? 0 : cargo.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
+        facts.put("cargoClaims", cargo == null ? 0 : cargo.claimQuantities().size());
+        if (choice != null && choice.key != null) facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(choice.key, 2));
         if (choice != null && !choice.lastSearch.isEmpty()) facts.put("lastSearch", choice.lastSearch);
         if (progress != null) {
             facts.put("next", progress.next()); facts.put("discovered", progress.discovered()); facts.put("pending", progress.pending());

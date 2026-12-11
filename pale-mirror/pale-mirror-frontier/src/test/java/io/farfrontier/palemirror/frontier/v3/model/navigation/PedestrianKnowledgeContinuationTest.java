@@ -6,6 +6,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianKnowledgeContinuationTest {
+    @Test void anUnsupportedObservationReleasesItsKnowledgeWaitWithoutClaimingDisconnection() {
+        var revision = PedestrianGeometryRevision.initial();
+        var geometry = corridor(revision, Set.of(), false);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            var pending = finish(planner, geometry);
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, pending.status());
+            var point = pending.missingGeometry().iterator().next();
+            planner.drainChanges();
+            planner.geometryUnavailable(Map.of(point,
+                    io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.CHUNK_UNAVAILABLE));
+            assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, finish(planner, geometry).status());
+            planner.geometryUnavailable(Map.of(point,
+                    io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.Kind.DYNAMIC_SHAPE_UNSUPPORTED));
+            planner.geometryObserved(Set.of(point));
+            var limited = finish(planner, geometry);
+            assertEquals(PedestrianRouteResult.Status.SAFETY_LIMIT, limited.status());
+            assertFalse(limited.awaitable());
+            assertTrue(limited.reason().contains("DYNAMIC_SHAPE_UNSUPPORTED"));
+            assertTrue(planner.knowledgeDemands().isEmpty(), "reloading an unchanged unsupported block cannot resolve a capability limit");
+            assertTrue(planner.drainChanges().stream().anyMatch(change -> change.kind() == PedestrianPlanningChange.Kind.RESULT_AVAILABLE));
+            var query = PedestrianRouteRequest.of(geometry, START, TARGET, PedestrianRouteExtent.ESTIMATE);
+            assertTrue(planner.readFact(query).isPresent(), "the waiting operation receives a completed limitation, not a lost wakeup");
+            var changed = Set.of(new PedestrianGeometryRevision.Region(40, 0), new PedestrianGeometryRevision.Region(64, 0));
+            planner.coverageObserved(changed);
+            assertEquals(PedestrianRouteResult.Status.ESTIMATED,
+                    finish(planner, corridor(revision.changed(changed), Set.of(40, 64), false)).status(),
+                    "new collision facts must retire the old capability limit");
+        }
+    }
     private static final SurfaceAnchor START = SurfaceAnchor.at(1, 70, 0), TARGET = SurfaceAnchor.at(1400, 70, 0);
     private static final int BUDGET = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
     private static PedestrianRouteGeometry corridor(PedestrianGeometryRevision revision, Set<Integer> known, boolean wall) {
