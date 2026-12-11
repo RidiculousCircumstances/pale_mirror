@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(30)
 class PedestrianSectorConnectivityTest {
+    @Test void aBusyOptionalUpperFieldCannotParkThePrimaryRoute() {
+        var geometry=floor(PedestrianGeometryRevision.initial(),false);var cache=new PedestrianRegionCache();
+        image(geometry,cache,0,0);var tail=image(geometry,cache,1,0);
+        var goal=SurfaceAnchor.at(100,63,1);
+        var root=new PedestrianSectorSearch.Vertex(tail.key,tail.area(new PedestrianItineraryCache.Node(PedestrianRegion.Tile.at(goal),0)));
+        var field=cache.sectors.goals.acquire(geometry,Map.of(root,List.of(goal)),Map.of(tail.key.sector(),tail));
+        assertTrue(field.lease.tryAcquire());
+        try {
+            var search=PedestrianSectorSearch.prepared(geometry,SurfaceAnchor.at(1,63,1),List.of(goal),cache);
+            for(int turn=0;turn<1000&&!search.needsTopology()&&search.result()==null;turn++)
+                assertDoesNotThrow(()->search.advance(257,()->true),"an optional busy proof must not register a blocking dependency");
+            assertTrue(search.needsTopology());
+            assertNull(search.result(),"a busy accelerator is neither a path nor a no-path proof");
+        } finally {field.lease.release();}
+    }
+
     @Test void aCapacityStoppedReverseFieldCannotVetoACheaperUnknownConnection() throws Exception {
         var revision = PedestrianGeometryRevision.initial(); var cache = new PedestrianRegionCache();
         java.util.function.BiFunction<PedestrianGeometryRevision, Boolean, PedestrianRouteGeometry> terrain = (image, known) -> new PedestrianRouteGeometry() {
@@ -76,7 +92,7 @@ class PedestrianSectorConnectivityTest {
     @Test void observingAGapAndClosingAKnownPassageCannotReuseItsOldSectorWitness() throws Exception {
         refreshGap(true);
     }
-    @Test void anUpperKnowledgeWaitResumesItsActualTaskWithoutReplayingTheLocalProbe() {
+    @Test void anUpperCacheMissPreservesTheRegionalKnowledgeContinuation() {
         var revision = PedestrianGeometryRevision.initial(); var before = gap(revision, false, false);
         var cache = new PedestrianRegionCache();
         image(before, cache, 0, 0); image(before, cache, 3, 0);
@@ -91,7 +107,8 @@ class PedestrianSectorConnectivityTest {
                 if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
             }
             assertEquals(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, result.status());
-            assertTrue(result.reason().startsWith("SECTOR_"), "fixture must reach the actual upper-stage wait");
+            assertTrue(result.missingGeometry().stream().allMatch(point -> point.x() >= 64 && point.x() < 80),
+                    "only the actual unknown strip may request geometry, not an absent upper image");
             long retainedWork = task.progress().workSinceReset();
             var changed = new HashSet<PedestrianGeometryRevision.Region>();
             for (int z = 0; z < 8; z++) changed.add(new PedestrianGeometryRevision.Region(4, z));

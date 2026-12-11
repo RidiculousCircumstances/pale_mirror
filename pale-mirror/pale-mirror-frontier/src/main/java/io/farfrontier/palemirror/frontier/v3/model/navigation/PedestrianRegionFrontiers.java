@@ -55,6 +55,8 @@ final class PedestrianRegionFrontiers {
                     List.copyOf(collected.values()))).orElse(null);
         }
         Map<PedestrianRegion.Tile, Object> dependencies() { return facts; }
+        /** Passive exact lookup for optional upper compilation. */
+        Result completed() { return key == null ? null : ready.getIfPresent(key); }
         Lookup advance(int budget, BooleanSupplier mayContinue) {
             if (budget < 1) return new Lookup(null, 0, false);
             if (key == null) {

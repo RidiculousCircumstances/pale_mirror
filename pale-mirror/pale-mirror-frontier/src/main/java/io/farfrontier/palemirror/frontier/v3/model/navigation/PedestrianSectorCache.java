@@ -22,7 +22,7 @@ final class PedestrianSectorCache {
         public int compareTo(Sector other) { int c = Integer.compare(x, other.x); return c != 0 ? c : Integer.compare(z, other.z); }
     }
     record Key(Object scope, Object baseline, WorldBounds bounds, Sector sector, List<Object> facts) { }
-    record Lookup(Image image, int work, boolean limited) { }
+    record Lookup(Image image, int work, boolean limited, boolean needsTopology) { }
     private record Pair(Node from, Node to) { }
     static final class Image {
         final Key key;
@@ -84,7 +84,9 @@ final class PedestrianSectorCache {
     private final Cache<Slot,Integer> lastKeys=CacheBuilder.newBuilder().maximumSize(MAX_RECENT_IMAGES).build();
     private final LinkedHashMap<Key,Entry> building = new LinkedHashMap<>();
     private final int maximumBytes;
-    private long hits, builds, work, busy, limited, weakHits, changedVersions, repeatedBuilds, firstBuilds;
+    private long hits, builds, work, busy, limited, weakHits, changedVersions, repeatedBuilds, firstBuilds, unavailableDiscards;
+    private volatile long publications;
+    long publications() { return publications; }
     PedestrianSectorCache(PedestrianRegionCache regions) {this(regions,MAX_BYTES);}
     PedestrianSectorCache(PedestrianRegionCache regions,int maximumBytes) {
         if(maximumBytes<1)throw new IllegalArgumentException("positive sector image allowance required");
@@ -110,16 +112,27 @@ final class PedestrianSectorCache {
         return true;
     }
     Lookup lookup(PedestrianRouteGeometry geometry, Sector sector, int budget, BooleanSupplier mayContinue) {
-        if (budget < 1) return new Lookup(null,0,false);
+        return lookup(geometry, sector, budget, mayContinue, true);
+    }
+    /** Compile an optional upper image from existing regional proofs only.
+     * Missing topology is an accelerator miss, never a terrain request. */
+    Lookup prepared(PedestrianRouteGeometry geometry, Sector sector, int budget, BooleanSupplier mayContinue) {
+        return lookup(geometry, sector, budget, mayContinue, false);
+    }
+    private Lookup lookup(PedestrianRouteGeometry geometry, Sector sector, int budget, BooleanSupplier mayContinue, boolean prepareTerrain) {
+        if (budget < 1) return new Lookup(null,0,false,false);
         var key = key(geometry,sector); Entry entry; Key producer; boolean helping;
         synchronized(this) {
             var image = ready.getIfPresent(key);
-            if(image != null) { hits++; return new Lookup(image,1,false); }
+            if(image != null) { hits++; return new Lookup(image,1,false,false); }
             image=liveImages.getIfPresent(key);
-            if(image!=null) {weakHits++;ready.put(key,image);return new Lookup(image,1,false);}
+            if(image!=null) {weakHits++;ready.put(key,image);return new Lookup(image,1,false,false);}
             entry = building.get(key); producer = key; helping = false;
             if(entry == null) {
-                if(building.size() >= MAX_BUILDERS) { var first = building.firstEntry(); producer = first.getKey(); entry = first.getValue(); helping = true; }
+                if(building.size() >= MAX_BUILDERS) {
+                    if(!prepareTerrain)return new Lookup(null,1,false,true);
+                    var first = building.firstEntry(); producer = first.getKey(); entry = first.getValue(); helping = true;
+                }
                 else {
                     var previous=lastKeys.getIfPresent(new Slot(key));
                     if(previous==null)firstBuilds++;else if(previous==key.hashCode())repeatedBuilds++;else changedVersions++;
@@ -129,15 +142,24 @@ final class PedestrianSectorCache {
             }
         }
         Lookup result;
-        try { result = entry.advance(budget,mayContinue); }
+        try { result = entry.advance(budget,mayContinue,prepareTerrain); }
         catch(SharedPreparationLease.Pending pending) { synchronized(this) {work+=pending.reportedWork();} throw pending; }
         synchronized(this) {
             work += result.work();
+            // A cache-only miss has no producer that will fill its prerequisites.
+            // Do not let it occupy one of the bounded shared builder slots forever.
+            if(result.needsTopology() && entry.lease.tryAcquire()) {
+                try {
+                    if(entry.build!=null && entry.build.needsTopology && building.remove(producer,entry)) {
+                        entry.abandoned=true;unavailableDiscards++;
+                    }
+                } finally {entry.lease.release();}
+            }
             if((result.image()!=null || result.limited()) && building.remove(producer,entry)) {
-                if(result.image()!=null) {liveImages.put(producer,result.image());ready.put(producer,result.image());} else limited++;
+                if(result.image()!=null) {liveImages.put(producer,result.image());ready.put(producer,result.image());publications++;} else limited++;
             }
         }
-        return helping ? new Lookup(null,result.work(),false) : result;
+        return helping ? new Lookup(null,result.work(),false,result.needsTopology()) : result;
     }
     Image peek(PedestrianRouteGeometry geometry,Sector sector) {
         var key=key(geometry,sector);var image=ready.getIfPresent(key);return image!=null?image:liveImages.getIfPresent(key);
@@ -145,15 +167,21 @@ final class PedestrianSectorCache {
     boolean completed(PedestrianRouteGeometry geometry,PedestrianRegion.Tile tile) {return peek(geometry,Sector.at(tile))!=null;}
     private final class Entry {
         final SharedPreparationLease lease = new SharedPreparationLease();
-        Build build; Image image; boolean limited;
+        Build build; Image image; boolean limited, abandoned;
         Entry(Build build) { this.build = build; }
-        Lookup advance(int budget,BooleanSupplier mayContinue) {
-            if(!lease.tryAcquire()) { synchronized(PedestrianSectorCache.this) { busy++; } throw lease.pending(); }
+        Lookup advance(int budget,BooleanSupplier mayContinue,boolean prepareTerrain) {
+            if(!lease.tryAcquire()) {
+                synchronized(PedestrianSectorCache.this) { busy++; }
+                if(!prepareTerrain)return new Lookup(null,1,false,true);
+                throw lease.pending();
+            }
             try {
-                if(image!=null || limited) return new Lookup(image,1,limited);
-                int spent=build.advance(budget,mayContinue); image=build.result; limited=build.limited;
+                if(abandoned)return new Lookup(null,1,false,true);
+                if(image!=null || limited) return new Lookup(image,1,limited,false);
+                int spent=build.advance(budget,mayContinue,prepareTerrain); image=build.result; limited=build.limited;
+                boolean missing=build.needsTopology;
                 if(image!=null || limited) build=null;
-                return new Lookup(image,spent,limited);
+                return new Lookup(image,spent,limited,missing);
             } finally { lease.release(); }
         }
     }
@@ -174,7 +202,7 @@ final class PedestrianSectorCache {
         final Map<Node,Node> areas = new HashMap<>();
         Map<Node,List<PedestrianRegionFrontiers.Gap>> areaUnknownOut = new HashMap<>(), areaUnknownIn = new HashMap<>();
         PedestrianRegionFrontiers.Cursor frontier;
-        Image result; boolean limited;
+        Image result; boolean limited, needsTopology, prepareTerrain;
         Build(Key key,PedestrianRouteGeometry geometry) {
             this.key=key;this.geometry=geometry;
             for(int x=0;x<SIDE;x++)for(int z=0;z<SIDE;z++) {
@@ -188,6 +216,12 @@ final class PedestrianSectorCache {
         }
         PedestrianRegion graph(PedestrianRegion.Tile tile,int budget,BooleanSupplier mayContinue,int[] spent) {
             var graph=graphs.get(tile);if(graph!=null)return graph;
+            if (!prepareTerrain) {
+                spent[0]++;
+                graph=regions.completed(geometry,tile);
+                if(graph==null || !graph.compiled()) {needsTopology=true;return null;}
+                graphs.put(tile,graph);if(graph.certifiedPlane())planes.put(tile,graph.surface(0).y());return graph;
+            }
             var next=regions.topology(geometry,tile,budget,mayContinue);spent[0]+=next.work();limited|=next.limited();
             if(next.region()!=null) {graphs.put(tile,next.region());if(next.region().certifiedPlane())planes.put(tile,next.region().surface(0).y());}return next.region();
         }
@@ -200,7 +234,8 @@ final class PedestrianSectorCache {
         int midpoint(Portal portal) {
             return Math.abs(Math.floorMod(portal.exit().x(),16)*2-15)+Math.abs(Math.floorMod(portal.exit().z(),16)*2-15);
         }
-        int advance(int budget,BooleanSupplier mayContinue) {
+        int advance(int budget,BooleanSupplier mayContinue,boolean prepareTerrain) {
+            this.prepareTerrain=prepareTerrain;needsTopology=false;
             int spent=0;
             try {
             while(spent<budget && result==null && !limited && mayContinue.getAsBoolean()) {
@@ -219,7 +254,10 @@ final class PedestrianSectorCache {
                     if(links==null)throw new IllegalStateException("upper connectivity requires compiled regional arcs");
                     if(edge<links.size()) {spent++;var link=links.get(edge++);add(new Portal(graph.surface(link.from()),graph.surface(link.to()),component,graph.componentAt(link.to())));continue;}
                     if(frontier==null)frontier=regions.frontiers.cursor(geometry,graph,component,frontierDirection==1);
-                    var next=frontier.advance(budget-spent,mayContinue);spent+=next.work();limited|=next.limited();
+                    PedestrianRegionFrontiers.Lookup next;
+                    if(prepareTerrain)next=frontier.advance(budget-spent,mayContinue);
+                    else {next=new PedestrianRegionFrontiers.Lookup(frontier.completed(),1,false);if(next.result()==null)needsTopology=true;}
+                    spent+=next.work();limited|=next.limited();
                     if(next.result()==null)break;
                     if(!next.result().gaps().isEmpty())(frontierDirection==0?unknownOut:unknownIn).put(new Node(graph.tile,component),next.result().gaps());
                     frontier=null;
@@ -237,7 +275,10 @@ final class PedestrianSectorCache {
                     int[] used={0};var other=graph(tile,budget-spent,mayContinue,used);spent+=used[0];
                     if(other==null)break;
                     if(spent>=budget)break;
-                    var links=regions.boundary(geometry,reverse?other:from,reverse?from:other,budget-spent,mayContinue);spent+=links.work();
+                    PedestrianBoundaryCache.Lookup links;
+                    if(prepareTerrain)links=regions.boundary(geometry,reverse?other:from,reverse?from:other,budget-spent,mayContinue);
+                    else {links=new PedestrianBoundaryCache.Lookup(regions.completedBoundary(geometry,reverse?other:from,reverse?from:other),1);if(links.portals()==null)needsTopology=true;}
+                    spent+=links.work();
                     if(links.portals()==null)break;
                     if(edge<links.portals().size()) {if(spent>=budget)break;spent++;add(links.portals().get(edge++));}
                     else {direction++;edge=0;}
@@ -278,13 +319,17 @@ final class PedestrianSectorCache {
         ready.asMap().keySet().removeIf(key->key.scope().equals(scope));building.keySet().removeIf(key->key.scope().equals(scope));
         liveImages.asMap().keySet().removeIf(key->key.scope().equals(scope));lastKeys.asMap().keySet().removeIf(key->key.scope().equals(scope));
     }
-    synchronized void clear() {goals.clear();ready.invalidateAll();liveImages.invalidateAll();lastKeys.invalidateAll();building.clear();evictions.reset();hits=builds=work=busy=limited=weakHits=changedVersions=repeatedBuilds=firstBuilds=0;}
+    synchronized void clear() {
+        goals.clear();ready.invalidateAll();liveImages.invalidateAll();lastKeys.invalidateAll();building.clear();evictions.reset();
+        hits=builds=work=busy=limited=weakHits=changedVersions=repeatedBuilds=firstBuilds=unavailableDiscards=0;publications++;
+    }
     synchronized Map<String,Long> diagnostic() {
         var result=new LinkedHashMap<String,Long>(goals.diagnostic());
         result.putAll(Map.of("sectorEntries",ready.size(),"sectorBuilders",(long)building.size(),"sectorHits",hits,"sectorBuilds",builds,
                 "sectorPreparationWork",work,"sectorBusy",busy,"sectorLimited",limited,"sectorMaximumBytes",(long)maximumBytes));
         result.putAll(Map.of("sectorEvictions",evictions.sum(),"sectorWeakHits",weakHits,"sectorChangedVersionBuilds",changedVersions,
                 "sectorRepeatedBuilds",repeatedBuilds,"sectorFirstBuilds",firstBuilds,"sectorWeakEntries",liveImages.size()));
+        result.put("sectorUnavailableDiscards",unavailableDiscards);
         return Map.copyOf(result);
     }
 }

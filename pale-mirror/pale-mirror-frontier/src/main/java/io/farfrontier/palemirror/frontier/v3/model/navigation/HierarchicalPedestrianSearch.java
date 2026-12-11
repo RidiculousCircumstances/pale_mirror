@@ -122,14 +122,14 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private boolean reusePrepared;
     private boolean corridorPrepared;
     private PedestrianSectorSearch sectorSearch;
-    private Boolean upperGraphsReady;
+    private int upperAttemptRegions = -1;
+    private long upperAttemptPublication = -1;
     private long retentionBeforeSectors;
     private boolean sectorWitnessReady;
     private boolean itineraryPublished, itineraryPrepared;
     private java.util.Optional<PedestrianItineraryCache.Prepared> preparedItinerary = java.util.Optional.empty();
     private Map<PedestrianRegion.Tile, Object> terminalProof, itineraryProof;
     private PedestrianKnowledgeRefresh knowledgeRefresh;
-    private PedestrianRouteGeometry sectorRefresh;
     private int sectorRefreshes;
     private Iterator<Edge> knowledgeEdges;
     private Iterator<Uncertain> knowledgeGaps;
@@ -402,13 +402,16 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
 
     /** Rebase only untouched surveyed dependencies. Future expansion consumes the new immutable view. */
     public synchronized boolean rebase(PedestrianRouteGeometry current) {
-        if (knowledgeRefresh != null || sectorRefresh != null) return false;
+        if (knowledgeRefresh != null) return false;
         if (!compatible(current)) return false;
         geometry = current;
         if (placeConnections != null) placeConnections.rebase(((PedestrianPlaceGeometry) current).source());
         if (placeSearch != null) placeSearch.rebase((PedestrianPlaceGeometry) current);
         if (exactPlaceFallback != null && !exactPlaceFallback.rebase(((PedestrianPlaceGeometry) current).source())) return false;
-        if (sectorSearch != null) sectorSearch.rebase(current);
+        if (sectorSearch != null) {
+            if (sectorSearch.dependenciesMatch(current)) sectorSearch.rebase(current);
+            else { discardUpper(); sectorRefreshes++; }
+        }
         var localGeometry = new PedestrianCompiledGeometry(current, regionCache);
         if (localSearch != null) localSearch.rebase(localGeometry);
         if (reverseLocalSearch != null) reverseLocalSearch.rebase(localGeometry);
@@ -420,7 +423,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return knowledgeRestart || exactPlaceFallback != null && exactPlaceFallback.restartRequired();
     }
     @Override public synchronized boolean resumeKnowledge(PedestrianRouteGeometry current) {
-        if (knowledgeRefresh != null || sectorRefresh != null || knowledgeRestart) return false;
+        if (knowledgeRefresh != null || knowledgeRestart) return false;
         var before = geometry.regionalRevision(); var after = current.regionalRevision();
         if (!geometry.bounds().equals(current.bounds()) || before.isEmpty() || after.isEmpty()
                 || !before.orElseThrow().scope().equals(after.orElseThrow().scope())
@@ -431,11 +434,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             geometry = current; terminal = null; preparedRead = null; preparedDependencies = null; terminalProof = null;
             return true;
         }
-        if (sectorSearch != null && itinerary == null && rewind == null && suffixCursor == null
-                && (terminal == null || terminal.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY)) {
-            sectorRefresh = current; terminal = null; preparedRead = null; preparedDependencies = null; terminalProof = null;
-            return true;
-        }
+        if (sectorSearch != null && !sectorWitnessReady) discardUpper();
         if (!initialized || sectorSearch != null || itinerary != null || rewind != null || suffixCursor != null || !missingTargets.isEmpty()
                 || terminal != null && terminal.status() != PedestrianRouteResult.Status.UNKNOWN_GEOMETRY) return false;
         knowledgeRefresh = new PedestrianKnowledgeRefresh(geometry, current, regionCache, regions, dependencies, compactTopology);
@@ -581,22 +580,6 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianRouteResult advanceAvailable(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         currentHeavyPermit = allowHeavy;
-        if (sectorRefresh != null) {
-            // All scratch disposal and image validation belongs to this worker.
-            // Preserve the compiled upper images, not obsolete rooted witnesses.
-            sectorSearch = sectorSearch.refresh(sectorRefresh); geometry = sectorRefresh; sectorRefresh = null; sectorRefreshes++;
-            regions.clear(); dependencies.clear(); forwardFacts.clear(); reverseFacts.clear();
-            distance.clear(); previous.clear(); reverseDistance.clear(); next.clear(); queue.clear(); reverseQueue.clear();
-            regionalTargets.clear(); missingTargets.clear(); nextTarget = 0;
-            expanding = null; expansionExits.clear(); publishingExits = null; expansionLinks = null; expansionKnowledge = null; expansionGaps = null;
-            bestMeeting = null; bestCost = Long.MAX_VALUE; reverseSeeds = null; destination = null;
-            initialized = reverseStarted = sectorWitnessReady = false;
-            forwardUnknown = reverseUnknown = unknown = false; uncertainty.clear(); missingGeometry = Set.of(); frontierSuggestion = Optional.empty();
-            target = multipleTargets() ? null : targets.getFirst();
-            retainedSurfaces = 0; retentionBeforeSectors = 0; retainedTopologyBytes = sectorSearch.retainedBytes();
-            work++;
-            if (--budget == 0 || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "SECTOR_KNOWLEDGE_REFRESH");
-        }
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (knowledgeRefresh != null) {
             long refreshLimit = work + budget;
@@ -761,16 +744,16 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
         if (itineraryJoin != null && !advanceItinerary(limit))
             return result(PedestrianRouteResult.Status.PLANNING, "ITINERARY_CONNECTION_IN_PROGRESS");
-        // Cheap first-level searches need not pay to prepare a whole cold sector.
-        // Promote genuinely broad two-sided exploration, or reuse ready upper images.
-        if (upperGraphsReady == null) upperGraphsReady = compactTopology
-                && regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(start))
-                && targets.stream().anyMatch(goal -> regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(goal)));
+        // Upper connectivity accelerates discovery; it cannot replace a saved
+        // regional frontier with a demand to prepare unrelated cold sectors.
+        boolean newUpperEvidence = regions.size() != upperAttemptRegions || regionCache.sectors.publications() != upperAttemptPublication;
         if (compactTopology && !sectorWitnessReady && itinerary == null && rewind == null
-                && (sectorSearch != null || upperGraphsReady || broadDetour())) {
+                && (sectorSearch != null || newUpperEvidence && (broadDetour()
+                    || regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(start))
+                    && targets.stream().anyMatch(goal -> regionCache.sectors.completed(geometry, PedestrianRegion.Tile.at(goal)))))) {
             if (sharedReachability()) return terminal;
             if (sectorSearch == null) {
-                sectorSearch = new PedestrianSectorSearch(geometry, start, targets, regionCache, dependencies);
+                sectorSearch = PedestrianSectorSearch.prepared(geometry, start, targets, regionCache);
                 sectorSearch.notePreparedRegions(regions.keySet()); retentionBeforeSectors = retainedTopologyBytes;
             }
             long priorWork = sectorSearch.work();
@@ -780,18 +763,22 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 retainedTopologyBytes = retentionBeforeSectors + sectorSearch.retainedBytes();
             }
             if (retainedTopologyBytes > LIGHT_TOPOLOGY_BYTES && !allowHeavy) {
-                topologyPermitNeeded = true;
-                return result(PedestrianRouteResult.Status.PLANNING, "PLANNING_HEAVY_CAPACITY");
+                discardUpper(); topologyPermitNeeded = false;
+                return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
             }
             topologyPermitNeeded = false;
             var prepared = sectorSearch.result();
-            if (prepared == null) return result(PedestrianRouteResult.Status.PLANNING, "SECTOR_CONNECTIVITY_IN_PROGRESS");
-            if (prepared.status() != PedestrianRouteResult.Status.FOUND) {
-                missingGeometry = prepared.missing();
-                return finish(prepared.status(), prepared.reason());
+            if (prepared == null && !sectorSearch.needsTopology())
+                return result(PedestrianRouteResult.Status.PLANNING, "SECTOR_CONNECTIVITY_IN_PROGRESS");
+            if (prepared != null && prepared.status() == PedestrianRouteResult.Status.FOUND) {
+                dependencies.putAll(sectorSearch.dependencies());
+                itinerary = prepared.itinerary(); target = prepared.target(); refinementStart = start;
+                sectorWitnessReady = initialized = reverseStarted = true;
+            } else {
+                // An absent accelerator is neither missing world knowledge nor
+                // a negative route result. Resume the same directed search now.
+                discardUpper();
             }
-            itinerary = prepared.itinerary(); target = prepared.target(); refinementStart = start;
-            sectorWitnessReady = initialized = reverseStarted = true;
         }
         if (multipleTargets() && !initialized) {
             heavyRetention = true;
@@ -954,15 +941,18 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return result(PedestrianRouteResult.Status.PLANNING, "REGIONAL_SEARCH_IN_PROGRESS");
     }
 
-    /** Preparing complete sectors pays off when the first level is exploring
-     * a broad detour, not merely walking a long direct corridor. Keep ordinary
-     * frontier/observation progress until at least one sector-width diversion is
-     * unavoidable on both sides. Ready shared images need no such investment. */
+    /** Broad two-sided discovery may benefit from already prepared upper
+     * connectivity. Its absence never authorizes surveying a whole sector. */
     private boolean broadDetour() {
         if (forwardExpanded < 16 || reverseExpanded < 16 || queue.size() < 16 || reverseQueue.size() < 16) return false;
         long direct = goalBounds.distance(start.x(), start.z());
         long diversion = 2L * PedestrianSectorCache.SIDE * PedestrianRegion.SIDE;
         return Math.min(queue.peek().estimate(), reverseQueue.peek().estimate()) > direct + diversion;
+    }
+
+    private void discardUpper() {
+        sectorSearch = null; retainedTopologyBytes = retentionBeforeSectors;
+        upperAttemptRegions = regions.size(); upperAttemptPublication = regionCache.sectors.publications();
     }
 
     private int regionCount() {if (exactPlaceFallback != null) return exactPlaceFallback.regionCount(); return sectorSearch == null ? regions.size() : sectorSearch.preparedRegions();}

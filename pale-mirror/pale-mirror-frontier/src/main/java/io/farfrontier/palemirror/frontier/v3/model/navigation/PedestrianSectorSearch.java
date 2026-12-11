@@ -17,6 +17,8 @@ final class PedestrianSectorSearch {
     record Unknown(PedestrianRegionFrontiers.Gap gap,boolean reverse,long cost) { }
     static final Comparator<Open> ORDER=Comparator.comparingLong(Open::estimate).thenComparingInt(Open::distance);
     private PedestrianRouteGeometry geometry;
+    private final boolean prepareTerrain;
+    private boolean needsTopology;
     private final SurfaceAnchor start;
     private final List<SurfaceAnchor> targets;
     private int goalMinX=Integer.MAX_VALUE,goalMinZ=Integer.MAX_VALUE,goalMaxX=Integer.MIN_VALUE,goalMaxZ=Integer.MIN_VALUE;
@@ -66,11 +68,24 @@ final class PedestrianSectorSearch {
      * immediately, before any yield or failed preparation; never recopy its prefix. */
     PedestrianSectorSearch(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,
             PedestrianRegionCache regions,Map<PedestrianRegion.Tile,Object> dependencies) {
+        this(geometry,start,targets,regions,dependencies,true);
+    }
+    static PedestrianSectorSearch prepared(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,PedestrianRegionCache regions) {
+        return new PedestrianSectorSearch(geometry,start,targets,regions,new LinkedHashMap<>(),false);
+    }
+    private PedestrianSectorSearch(PedestrianRouteGeometry geometry,SurfaceAnchor start,List<SurfaceAnchor> targets,
+            PedestrianRegionCache regions,Map<PedestrianRegion.Tile,Object> dependencies,boolean prepareTerrain) {
+        this.prepareTerrain=prepareTerrain;
         this.dependencies=Objects.requireNonNull(dependencies);
         this.geometry=geometry;this.start=start;this.targets=List.copyOf(targets);this.regions=regions;
         for(var target:targets) {goalMinX=Math.min(goalMinX,target.x());goalMaxX=Math.max(goalMaxX,target.x());goalMinZ=Math.min(goalMinZ,target.z());goalMaxZ=Math.max(goalMaxZ,target.z());}
     }
     void rebase(PedestrianRouteGeometry current) {geometry=current;}
+    boolean dependenciesMatch(PedestrianRouteGeometry current) {
+        var revision=geometry.regionalRevision().orElseThrow();
+        return new PedestrianRegionDependencies(geometry.bounds(),revision.scope(),revision.geometryScope(),dependencies).matches(current);
+    }
+    boolean needsTopology() {return needsTopology;}
     Map<PedestrianRegion.Tile,Object> dependencies() {return dependencies;}
     int sectors() {return images.size();}
     int preparedRegions() {return preparedTiles.size();} int expanded() {return expanded;}
@@ -87,7 +102,8 @@ final class PedestrianSectorSearch {
     int queued() {return left.size()+(shared==null?0:shared.queue.size());}
     private PedestrianSectorCache.Image image(PedestrianSectorCache.Sector sector,int budget,BooleanSupplier mayContinue,int[] spent) {
         var prior=images.get(sector);if(prior!=null)return prior;
-        var lookup=regions.sectors.lookup(geometry,sector,budget,mayContinue);spent[0]+=lookup.work();
+        var lookup=prepareTerrain?regions.sectors.lookup(geometry,sector,budget,mayContinue):regions.sectors.prepared(geometry,sector,budget,mayContinue);
+        spent[0]+=lookup.work();needsTopology|=lookup.needsTopology();
         if(lookup.limited()) {finish(PedestrianRouteResult.Status.SAFETY_LIMIT,"SECTOR_PREPARATION_LIMIT",Set.of());return null;}
         if(lookup.image()!=null)retain(lookup.image());
         return lookup.image();
@@ -139,7 +155,15 @@ final class PedestrianSectorSearch {
     }
     private Node contact(SurfaceAnchor point,int budget,BooleanSupplier mayContinue,int[] spent) {
         var prior=contacts.get(point);if(prior!=null)return prior;
-        var tile=PedestrianRegion.Tile.at(point);var lookup=regions.topology(geometry,tile,budget,mayContinue);spent[0]+=lookup.work();
+        var tile=PedestrianRegion.Tile.at(point);
+        PedestrianRegionCache.Lookup lookup;
+        if(prepareTerrain)lookup=regions.topology(geometry,tile,budget,mayContinue);
+        else {
+            var ready=regions.completed(geometry,tile);
+            if(ready==null || !ready.compiled()) {needsTopology=true;spent[0]++;return null;}
+            lookup=new PedestrianRegionCache.Lookup(ready,1,false);
+        }
+        spent[0]+=lookup.work();
         dependencies.put(tile,geometry.regionalRevision().orElseThrow().at(tile.x(),tile.z()));
         if(lookup.limited()) {finish(PedestrianRouteResult.Status.SAFETY_LIMIT,"SECTOR_ENDPOINT_LIMIT",Set.of());return null;}
         if(lookup.region()==null)return null;
@@ -165,10 +189,10 @@ final class PedestrianSectorSearch {
     }
     private long heuristic(Vertex vertex) {return goalDistance(vertex.key().sector());}
     int advance(int budget,BooleanSupplier mayContinue) {
-        int spent=0;
+        int spent=0;needsTopology=false;
         PedestrianSectorGoals.Entry locked=null;
         try {
-        while(spent<budget && result==null && mayContinue.getAsBoolean()) {
+        while(spent<budget && result==null && !needsTopology && mayContinue.getAsBoolean()) {
             if(seedImages!=null) {
                 spent++;
                 if(seedImages.hasNext()) {
@@ -178,7 +202,10 @@ final class PedestrianSectorSearch {
                 continue;
             }
             if(shared!=null && locked==null) {
-                if(!shared.lease.tryAcquire())throw shared.lease.pending();
+                if(!shared.lease.tryAcquire()) {
+                    if(!prepareTerrain) {needsTopology=true;spent++;break;}
+                    throw shared.lease.pending();
+                }
                 locked=shared;
                 if(!shared.matches(geometry)) {
                     locked.lease.release();locked=null;shared=null;meeting=null;scan=-1;reverseGeneration=-1;
