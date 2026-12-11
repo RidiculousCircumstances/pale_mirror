@@ -16,7 +16,18 @@ public interface PedestrianSearchCursor extends AutoCloseable {
             long retainedTopologyBytes, int frontierTileX, int frontierTileZ,
             long frontierCost, long frontierHeuristic, int maximumPortalPenalty, long penalizedPortals, int reverseNodes, int reverseQueued,
             int forwardExpanded, int reverseExpanded, boolean reverseFrontier, long forwardLowerBound, long reverseLowerBound,
-            int sectors, int sectorAreas, int sectorQueued, long sectorWork) { }
+            int sectors, int sectorAreas, int sectorQueued, long sectorWork) {
+        /** A wrapper adds its own work/phase, never substitutes its empty queues
+         * for the active child's frontier and knowledge state. */
+        Progress wrapped(String outerPhase, long outerWork) {
+            return new Progress(outerPhase, outerWork, regions, nodes, queued, refinement, itinerarySize,
+                    routeSurfaces, expansionDirection, expansionPortal, optimisticWork, unknownFrontiers,
+                    itineraryReusePending, retainedTopologyBytes, frontierTileX, frontierTileZ, frontierCost,
+                    frontierHeuristic, maximumPortalPenalty, penalizedPortals, reverseNodes, reverseQueued,
+                    forwardExpanded, reverseExpanded, reverseFrontier, forwardLowerBound, reverseLowerBound,
+                    sectors, sectorAreas, sectorQueued, sectorWork);
+        }
+    }
     long workUnits();
     Progress progress();
     /** Passive estimate for a parked, non-running cursor. Shared payload may

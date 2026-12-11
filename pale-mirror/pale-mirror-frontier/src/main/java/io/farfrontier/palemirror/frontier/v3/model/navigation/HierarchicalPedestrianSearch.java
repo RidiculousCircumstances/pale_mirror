@@ -56,6 +56,10 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             .thenComparingInt(value -> -value.distance()).thenComparing(value -> value.node().tile())
             .thenComparingInt(value -> value.node().component());
     private final PriorityQueue<Candidate> queue = new PriorityQueue<>(ORDER), reverseQueue = new PriorityQueue<>(ORDER);
+    private final PriorityQueue<Candidate> deferred = new PriorityQueue<>(ORDER), reverseDeferred = new PriorityQueue<>(ORDER);
+    private final PedestrianSearchWindow window;
+    private Iterator<Candidate> windowCandidates;
+    private boolean windowReverse;
     private final Map<Node, Integer> reverseDistance = new HashMap<>();
     /** Original directed edge from this node to Edge.previous (toward a goal). */
     private final Map<Node, Edge> next = new HashMap<>();
@@ -95,8 +99,6 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianRegion.Refinement segmentRefinement;
     private long turnLimit;
     private int retainedSurfaces;
-    private List<Map.Entry<Node, Edge>> publishingExits;
-    private int publication;
     private java.util.function.BooleanSupplier mayContinue = () -> true;
     private PedestrianRegion.Refinement sharedLocal;
     private PedestrianPlaceSearch placeSearch;
@@ -212,6 +214,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         target = request.multipleTargets() ? null : request.target();
         goalBounds = PedestrianLocalSearch.GoalBounds.covering(targets);
         goalTiles = goalBounds.tiles();
+        window = new PedestrianSearchWindow(geometry.bounds(), start, targets);
         this.regionCache = Objects.requireNonNull(regionCache);
         this.corridors = corridors;
         this.extent = request.extent();
@@ -262,6 +265,8 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 destination, bestMeeting, head(queue.peek()), head(reverseQueue.peek()),
                 expanding == null ? null : expanding.node(), regionCache, work));
         image.put("calculationIdentity",System.identityHashCode(this)); image.put("phase",progress().phase());
+        image.put("regionalWindow", window.diagnostic(deferred.size(), reverseDeferred.size()));
+        image.put("deferredForwardHead", head(deferred.peek())); image.put("deferredReverseHead", head(reverseDeferred.peek()));
         return Map.copyOf(image);
     }
     private static Map<String, Object> head(Candidate value) {
@@ -271,7 +276,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     public synchronized long workUnits() { return work; }
     @Override public synchronized long retainedMemoryEstimate() {
         long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
-                + queue.size() + reverseQueue.size();
+                + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
         long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size());
         if (exactPlaceFallback != null)
             return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
@@ -282,24 +287,29 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
      * from Minecraft. Work here excludes prior discarded search generations. */
 
     public synchronized Progress progress() {
-        String phase = terminal != null ? "TERMINAL:" + terminal.status() + (exactPlaceFallback == null ? "" : ":PLACE_REFINED")
+        if (exactPlaceFallback != null) {
+            var child = exactPlaceFallback.progress();
+            String phase = terminal == null ? "PLACE_REFINED:" + child.phase() : "TERMINAL:" + terminal.status() + ":PLACE_REFINED";
+            return child.wrapped(phase, work);
+        }
+        String phase = terminal != null ? "TERMINAL:" + terminal.status()
                 : placeConnections != null ? "PLACE_CONNECTIONS"
-                : exactPlaceFallback != null ? "PLACE_REFINED:" + exactPlaceFallback.progress().phase()
                 : placeSearch != null && localSearch == null && reverseLocalSearch == null ? placeSearch.phase()
                 : sharedLocal != null ? "LOCAL"
                 : corridorJoin != null ? "CORRIDOR_JOIN" : itineraryJoin != null && warmItinerary ? "ITINERARY_JOIN"
                 : localSearch != null || reverseLocalSearch != null ? "LOCAL"
                 : itineraryJoin != null ? "ITINERARY_JOIN" : !initialized ? "ENDPOINT_REGIONS"
                 : sectorSearch != null && !sectorWitnessReady ? "SECTOR_CONNECTIVITY"
-                : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND" : "REGIONAL_EXPANSION";
+                : itinerary != null ? "REFINEMENT" : rewind != null ? "REWIND"
+                : windowCandidates != null ? "REGIONAL_WINDOW_WIDENING" : "REGIONAL_EXPANSION";
         var frontier = expanding != null ? expanding : queue.peek();
-        return new Progress(phase, work, regionCount(), (placeSearch == null ? distance.size() + reverseDistance.size() : placeSearch.nodes()), queue.size() + reverseQueue.size(), refinement,
+        return new Progress(phase, work, regionCount(), (placeSearch == null ? distance.size() + reverseDistance.size() : placeSearch.nodes()), queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size(), refinement,
                 itinerary == null ? 0 : itinerary.size(), route.size(), expansionDirection, expansionPortal,
                 optimisticWork, uncertainty.size(), itineraryJoin != null, retainedTopologyBytes,
                 frontier == null ? 0 : frontier.node().tile().x(), frontier == null ? 0 : frontier.node().tile().z(),
                 frontier == null ? -1 : frontier.distance(), frontier == null ? -1 : frontier.estimate() - frontier.distance(),
-                maximumPortalPenalty, penalizedPortals, reverseDistance.size(), reverseQueue.size(), forwardExpanded, reverseExpanded, expanding != null && expandingReverse,
-                queue.isEmpty() ? -1 : queue.peek().estimate(), reverseQueue.isEmpty() ? -1 : reverseQueue.peek().estimate(),
+                maximumPortalPenalty, penalizedPortals, reverseDistance.size(), reverseQueue.size() + reverseDeferred.size(), forwardExpanded, reverseExpanded, expanding != null && expandingReverse,
+                lowerBound(queue, deferred), lowerBound(reverseQueue, reverseDeferred),
                 sectorSearch == null ? 0 : sectorSearch.sectors(), sectorSearch == null ? 0 : sectorSearch.areas(),
                 sectorSearch == null ? 0 : sectorSearch.queued(), sectorSearch == null ? 0 : sectorSearch.work());
     }
@@ -476,7 +486,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                         if (compactTopology) retainedTopologyBytes -= removed.routingSummaryBytes();
                     }
                 }
-                queue.clear(); reverseQueue.clear();
+                queue.clear(); reverseQueue.clear(); deferred.clear(); reverseDeferred.clear();
                 bestMeeting = null; bestCost = Long.MAX_VALUE;
                 // Re-establish exact endpoint roots in the new component IDs.
                 initialized = false; reverseStarted = false; reverseSeeds = null; destination = null;
@@ -497,13 +507,15 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             reverseFacts.replaceAll((tile, ignored) -> revision.at(tile.x(), tile.z()));
             // A popped unfinished expansion must not disappear at the handoff.
             if (!knowledgeDamaged && expanding != null) (expandingReverse ? reverseQueue : queue).add(expanding);
-            expanding = null; expansionExits.clear(); publishingExits = null;
+            expanding = null; expansionExits.clear(); windowCandidates = null;
             expansionKnowledge = null; expansionGaps = null; expansionLinks = null;
             expansionDirection = -1; expansionObserved = false;
             knowledgeGaps = knowledgeDamaged ? Collections.emptyIterator() : new ArrayList<>(uncertainty).iterator(); uncertainty.clear();
             forwardUnknown = reverseUnknown = unknown = false; missingGeometry = Set.of(); frontierSuggestion = Optional.empty();
             queue.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
             reverseQueue.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
+            deferred.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
+            reverseDeferred.removeIf(candidate -> refresh.affected.contains(candidate.node().tile()));
             knowledgeNodes = distance.keySet().iterator(); knowledgeReverse = false; knowledgeApplied = true;
         }
         while (work < limit && mayContinue.getAsBoolean() && knowledgeGaps.hasNext()) {
@@ -523,8 +535,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             }
             var node = knowledgeNodes.next();
             if (!knowledgeDamaged && !refresh.affected.contains(node.tile())) continue;
-            if (knowledgeReverse) reverseQueue.add(reverseCandidate(node, reverseDistance.get(node)));
-            else queue.add(candidate(node, distance.get(node)));
+            enqueue(knowledgeReverse ? reverseCandidate(node, reverseDistance.get(node)) : candidate(node, distance.get(node)), knowledgeReverse);
             if (knowledgeDamaged) considerMeeting(node);
         }
         return false;
@@ -827,16 +838,23 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             if (missingTargets.isEmpty() && sharedReachability()) return terminal;
         }
         while (work < limit && mayContinue.getAsBoolean() && itinerary == null && rewind == null) {
+            // A proven joining edge is usable even while the current region
+            // still has other sides awaiting preparation.
+            if (bestMeeting != null) { beginMeeting(); break; }
+            if (windowCandidates != null) { advanceWindow(limit); continue; }
             if (expanding == null) {
-                // A complete known witness is usable now; unknown alternatives
-                // and a proof of optimality cannot hold movement admission.
-                if (bestMeeting != null) {
-                    beginMeeting(); break;
+                if (queue.isEmpty() || reverseQueue.isEmpty()) {
+                    boolean reverse = reverseQueue.isEmpty();
+                    if (!(reverse ? reverseDeferred : deferred).isEmpty()) { widenWindow(); continue; }
+                    return exhaustedFrontier(reverse);
                 }
-                if (queue.isEmpty() || reverseQueue.isEmpty())
-                    return exhaustedFrontier(reverseQueue.isEmpty());
-                if (!uncertainty.isEmpty() && uncertainty.peek().estimate() < Math.min(queue.peek().estimate(), reverseQueue.peek().estimate()))
+                if (!uncertainty.isEmpty() && uncertainty.peek().estimate() < Math.min(queue.peek().estimate(), reverseQueue.peek().estimate())) {
+                    // A preferred window must not turn an available known
+                    // outside detour into a premature knowledge wait.
+                    long outside = minimumEstimate(deferred, reverseDeferred);
+                    if (outside <= uncertainty.peek().estimate()) { widenWindow(); continue; }
                     return awaitKnowledge(uncertainty.peek());
+                }
                 // Cardinality alone can keep a narrow, expensive frontier
                 // running indefinitely while a cheaper opposite head waits.
                 // Both estimates are lower bounds for the same complete path.
@@ -854,7 +872,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 expansionKnowledge = null; expansionGaps = null; expansionBestGap = null; expansionGap = 0; expansionKnowledgeReady = false;
                 macroDirection = expandingReverse ? 4 : 0;
                 expansionNode = expansionEdge = expansionPortal = 0;
-                expansionDirection = -1; expansionLinks = null; expansionExits.clear(); publishingExits = null; publication = 0;
+                expansionDirection = -1; expansionLinks = null; expansionExits.clear();
                 lastReverse = expandingReverse;
                 observeFrontier(candidate.node().tile(), expandingReverse);
             }
@@ -1199,7 +1217,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             macroDirection++;
             shortcut.ifPresent(proof -> {
                 for (var tile : proof.covered()) { observeTile(tile); forwardFacts.put(tile, dependencies.get(tile)); }
-                expansionExits.put(new Node(proof.target(), 0), new Edge(candidate.node(), proof));
+                publishExit(candidate, new Node(proof.target(), 0), new Edge(candidate.node(), proof));
             });
             return;
         }
@@ -1252,38 +1270,62 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 recordPortal(candidate, neighbour, portal.exit(), portal.entrance());
             return;
         }
-        // At most one exit per bounded component. Stable ordering keeps map iteration irrelevant.
-        if (publishingExits == null) publishingExits = expansionExits.entrySet().stream().sorted(Comparator
-                    .comparing((Map.Entry<Node, Edge> value) -> value.getKey().tile())
-                    .thenComparingInt(value -> value.getKey().component())).toList();
-        work++;
-        if (publication < publishingExits.size()) {
-            var entry = publishingExits.get(publication++);
-            Node node = entry.getKey(); var edge = entry.getValue();
-            int penalty = Math.addExact(geometry.traversalPenalty(edge.exit()), geometry.traversalPenalty(edge.entrance()));
-            maximumPortalPenalty = Math.max(maximumPortalPenalty, penalty);
-            if (penalty > 0) penalizedPortals++;
-            // Regional spans are tiles; soft penalties are cell-step costs.
-            // Keep both g and h in cell units, as local search/refinement do.
-            int nextDistance = Math.addExact(candidate.distance(), Math.addExact(Math.multiplyExact(edge.span(), PedestrianRegion.SIDE), penalty));
-            var distances = expandingReverse ? reverseDistance : distance;
-            if (distances.getOrDefault(node, Integer.MAX_VALUE) <= nextDistance) return;
-            if (!distances.containsKey(node) && distance.size() + reverseDistance.size() >= MAX_NODES) {
-                finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "REGIONAL_NODE_SAFETY_LIMIT"); return;
-            }
-            distances.put(node, nextDistance);
-            if (expandingReverse) { next.put(node, edge); reverseQueue.add(reverseCandidate(node, nextDistance)); }
-            else { previous.put(node, edge); queue.add(candidate(node, nextDistance)); }
-            considerMeeting(node);
-            return;
-        }
         if (expandingReverse) reverseExpanded++; else forwardExpanded++;
-        expanding = null; expansionExits.clear(); publishingExits = null;
+        expanding = null; expansionExits.clear();
     }
     private void recordPortal(Candidate candidate, PedestrianRegion neighbour, SurfaceAnchor exit, SurfaceAnchor entrance) {
         Node node = new Node(neighbour.tile, neighbour.component(expandingReverse ? exit : entrance));
-        var edge = new Edge(candidate.node(), exit, entrance); Edge prior = expansionExits.get(node);
-        if (prior == null || portalScore(edge) < portalScore(prior)) expansionExits.put(node, edge);
+        publishExit(candidate, node, new Edge(candidate.node(), exit, entrance));
+    }
+    private void publishExit(Candidate candidate, Node node, Edge edge) {
+        Edge prior = expansionExits.get(node);
+        if (prior != null && portalScore(prior) <= portalScore(edge)) return;
+        expansionExits.put(node, edge);
+        int penalty = Math.addExact(geometry.traversalPenalty(edge.exit()), geometry.traversalPenalty(edge.entrance()));
+        maximumPortalPenalty = Math.max(maximumPortalPenalty, penalty);
+        if (penalty > 0) penalizedPortals++;
+        int nextDistance = Math.addExact(candidate.distance(), Math.addExact(Math.multiplyExact(edge.span(), PedestrianRegion.SIDE), penalty));
+        var distances = expandingReverse ? reverseDistance : distance;
+        if (distances.getOrDefault(node, Integer.MAX_VALUE) <= nextDistance) return;
+        if (!distances.containsKey(node) && distance.size() + reverseDistance.size() >= MAX_NODES) {
+            finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "REGIONAL_NODE_SAFETY_LIMIT"); return;
+        }
+        distances.put(node, nextDistance);
+        if (expandingReverse) next.put(node, edge); else previous.put(node, edge);
+        enqueue(expandingReverse ? reverseCandidate(node, nextDistance) : candidate(node, nextDistance), expandingReverse);
+        considerMeeting(node);
+    }
+    private void enqueue(Candidate candidate, boolean reverse) {
+        (window.contains(candidate.node().tile()) ? reverse ? reverseQueue : queue
+                : reverse ? reverseDeferred : deferred).add(candidate);
+    }
+    private static long minimumEstimate(PriorityQueue<Candidate> first, PriorityQueue<Candidate> second) {
+        return Math.min(first.isEmpty() ? Long.MAX_VALUE : first.peek().estimate(),
+                second.isEmpty() ? Long.MAX_VALUE : second.peek().estimate());
+    }
+    private static long lowerBound(PriorityQueue<Candidate> first, PriorityQueue<Candidate> second) {
+        long bound = minimumEstimate(first, second); return bound == Long.MAX_VALUE ? -1 : bound;
+    }
+    private void widenWindow() {
+        work++; window.widen(); windowReverse = false; windowCandidates = deferred.iterator();
+    }
+    /** Moving a saved frontier does not inspect geometry or re-expand a node.
+     * The scan, including stale-entry removal, shares the caller's work grant. */
+    private void advanceWindow(long limit) {
+        while (work < limit && mayContinue.getAsBoolean() && windowCandidates != null) {
+            work++;
+            if (!windowCandidates.hasNext()) {
+                if (windowReverse) windowCandidates = null;
+                else { windowReverse = true; windowCandidates = reverseDeferred.iterator(); }
+                continue;
+            }
+            var candidate = windowCandidates.next();
+            var distances = windowReverse ? reverseDistance : distance;
+            if (distances.getOrDefault(candidate.node(), Integer.MAX_VALUE) != candidate.distance()) windowCandidates.remove();
+            else if (window.contains(candidate.node().tile())) {
+                windowCandidates.remove(); (windowReverse ? reverseQueue : queue).add(candidate);
+            }
+        }
     }
     private Candidate reverseCandidate(Node node, int distance) {
         var origin = PedestrianRegion.Tile.at(start);
