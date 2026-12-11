@@ -16,7 +16,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
-/** Operator-selected destination candidate for an ordinary stroll. Does not grant
+/** Operator-selected destination for a prepared walk. Does not grant
  * an activity, fabricate a route, change needs or move a body. Once admitted the
  * existing persistent personal owner owns the job, including after restart. */
 @EventBusSubscriber(modid=PaleMirrorMod.MOD_ID)
@@ -53,7 +53,7 @@ final class FrontierV3WalkPreparation {
                             if(requests.size()>=MAX_REQUESTS)return reply(source,"REFUSED too many retained walk requests");
                             requests.put(id,new Request(target));
                             WAKEUPS.getOrDefault(server,Map.of()).getOrDefault(id,()->{}).run();
-                            PaleMirrorMod.LOGGER.info("PMV3_OPERATOR_WALK_REQUEST actor={} target={} policy=NORMAL_LEISURE_ADMISSION",id.value(),target);
+                            PaleMirrorMod.LOGGER.info("PMV3_OPERATOR_WALK_REQUEST actor={} target={} policy=FREE_BODY_OPERATOR_WALK budgetTicks={}",id.value(),target,ResidentBehaviourState.Purpose.OPERATOR_WALK_BUDGET_TICKS);
                             return reply(source,status(server,id));
                         }))))));
     }
@@ -63,7 +63,7 @@ final class FrontierV3WalkPreparation {
     static void observe(MinecraftServer server,SubjectId actor,ResidentBehaviourState.Job job,boolean ordinaryNeed,Runnable wake){
         WAKEUPS.computeIfAbsent(server,key->new HashMap<>()).putIfAbsent(actor,wake);
         var request=REQUESTS.getOrDefault(server,Map.of()).get(actor);if(request==null)return;
-        if(job!=null&&job.purpose()==ResidentBehaviourState.Purpose.LEISURE&&job.target().equals(request.target)){
+        if(job!=null&&job.purpose()==ResidentBehaviourState.Purpose.OPERATOR_WALK&&job.target().equals(request.target)){
             request.admitted=true;request.phase=job.phase().name();
         }else if(request.admitted)request.phase="JOB_ENDED";
         else if(System.nanoTime()>=request.expires)request.phase="EXPIRED";

@@ -14,11 +14,14 @@ import java.util.*;
 public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<SubjectId> residents,
         Map<SubjectId, Job> jobs, Map<SubjectId, Threat> threats, Map<SubjectId, Cooldown> cooldowns, long sequence) {
     public enum Purpose {
-        LEISURE(1, ActorActivityKind.LEISURE), SAFETY(2, ActorActivityKind.SAFETY);
+        LEISURE(1, ActorActivityKind.LEISURE), SAFETY(2, ActorActivityKind.SAFETY),
+        /** Explicit operator scenario, carried by the ordinary behaviour/activity owners. */
+        OPERATOR_WALK(3, ActorActivityKind.LEISURE);
+        public static final long OPERATOR_WALK_BUDGET_TICKS = 12_000;
         private final int tag; private final ActorActivityKind activity;
         Purpose(int tag, ActorActivityKind activity) { this.tag = tag; this.activity = activity; }
         public int wireTag() { return tag; } public ActorActivityKind activity() { return activity; }
-        public static Purpose require(int tag) { return switch (tag) { case 1 -> LEISURE; case 2 -> SAFETY; default -> throw new IllegalArgumentException("unknown personal purpose"); }; }
+        public static Purpose require(int tag) { return switch (tag) { case 1 -> LEISURE; case 2 -> SAFETY; case 3 -> OPERATOR_WALK; default -> throw new IllegalArgumentException("unknown personal purpose"); }; }
     }
     public enum Phase {
         ADMITTING(1), WALKING(2), PAUSING(3), SEATING(4), EXITING(5), CLEARING(6), RELEASING(7), SELECTING(8), ESCAPING(9);
@@ -55,7 +58,8 @@ public record ResidentBehaviourState(CanonicalOwnerId owner, long revision, Set<
                 throw new IllegalArgumentException("personal route hint exceeds its bounded target");
             if (startedAt < 0 || phaseAt < startedAt || goalRevision < 1
                     || admission.operation().producer().kind() != CanonicalOwnerId.Kind.RESIDENT_BEHAVIOUR
-                    || admission.activity().kind() != purpose.activity() || (purpose == Purpose.LEISURE) != routine.isPresent()
+                    || admission.activity().kind() != purpose.activity() || (purpose != Purpose.SAFETY) != routine.isPresent()
+                    || purpose == Purpose.OPERATOR_WALK && (routine.filter(value -> value == ResidentRoutine.Kind.STROLL).isEmpty() || seat.isPresent())
                     || (routine.filter(value -> value == ResidentRoutine.Kind.SIT).isPresent()) != seat.isPresent()
                     || seat.filter(value -> !value.execution().equals(admission.successor())).isPresent()
                     || release.filter(value -> !value.execution().equals(admission.successor())).isPresent()

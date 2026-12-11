@@ -69,6 +69,7 @@ public final class ResidentBehaviourReview {
         } else if (job == null && input.offer().isPresent()) {
             var offered = input.offer().orElseThrow();
             boolean wanted = offered.purpose() == Purpose.SAFETY ? danger(current, person, safety, tick)
+                    : offered.purpose() == Purpose.OPERATOR_WALK ? !input.ordinaryNeed() && !danger(current, person, safety, tick)
                     : routines.enabled() && !input.ordinaryNeed() && !danger(current, person, safety, tick)
                         && tick >= cooldowns.getOrDefault(actor, new Cooldown(0, routines.admissionInterval() * (1 + Math.floorMod(actor.hashCode(), 40)))).eligibleAt()
                         && jobs.values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < routines.activeLimit();
@@ -90,7 +91,7 @@ public final class ResidentBehaviourReview {
                         .filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent() ? Phase.EXITING : Phase.CLEARING, tick));
                 else if (authority.permitsActuation(job.admission().successor())) {
                     var next = job.purpose() == Purpose.SAFETY ? Phase.SELECTING : Phase.WALKING;
-                    if (job.purpose() == Purpose.LEISURE && input.ordinaryNeed()) next = job.seat()
+                    if (job.purpose() != Purpose.SAFETY && input.ordinaryNeed()) next = job.seat()
                             .filter(value -> value.phase() == SeatUse.Phase.SEATED || value.pendingBody().isPresent()).isPresent() ? Phase.EXITING : Phase.CLEARING;
                     jobs.put(actor, job.phase(next, tick));
                 }
@@ -104,11 +105,13 @@ public final class ResidentBehaviourReview {
                 }
             } else {
                 var currentJob = job;
-                boolean finish = currentJob.purpose() == Purpose.LEISURE
+                boolean finish = currentJob.purpose() != Purpose.SAFETY
                         ? input.ordinaryNeed() || danger(current, person, safety, tick) || authority.pending().isPresent()
                             // Admission and prior completed phases cannot spend this phase's window.
                             // A pending walk/seat still expires if its own phase stops progressing.
-                            || tick >= currentJob.phaseAt() + (currentJob.phase() == Phase.PAUSING ? routines.pauseTicks() : routines.walkingBudgetTicks())
+                            || currentJob.purpose() == Purpose.OPERATOR_WALK && currentJob.phase() == Phase.PAUSING
+                            || tick >= currentJob.phaseAt() + (currentJob.purpose() == Purpose.OPERATOR_WALK ? Purpose.OPERATOR_WALK_BUDGET_TICKS
+                                : currentJob.phase() == Phase.PAUSING ? routines.pauseTicks() : routines.walkingBudgetTicks())
                         : !danger(current, person, safety, tick);
                 if (input.settledSeat().filter(value -> value.accepted(person, job, tick)).isPresent()) {
                     var next = input.settledSeat().orElseThrow().next();
@@ -167,7 +170,7 @@ public final class ResidentBehaviourReview {
     private static boolean admissible(Job job, ResidentAuthorityState authority) {
         var current = authority.current(); var admission = job.admission().admission();
         if (current.isEmpty()) return job.admission().acceptsVacancy(!authority.continuations().isEmpty());
-        if (job.purpose() == Purpose.LEISURE) return admission == ResidentAuthorityChange.Admission.REPLACE && current.orElseThrow().execution().activityKind() == ActorActivityKind.PRESENCE;
+        if (job.purpose() != Purpose.SAFETY) return admission == ResidentAuthorityChange.Admission.REPLACE && current.orElseThrow().execution().activityKind() == ActorActivityKind.PRESENCE;
         if (current.orElseThrow().execution().activityKind() == ActorActivityKind.GUARD) return false;
         return switch (current.orElseThrow().request().activity().interruption()) {
             case RELEASE -> admission == ResidentAuthorityChange.Admission.REPLACE;

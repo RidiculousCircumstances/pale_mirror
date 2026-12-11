@@ -148,7 +148,11 @@ final class FrontierV3OwnedResidentBehaviour {
             var householdPerson = household.people().get(actor);
             boolean food = householdPerson.nutrition().accrueThrough(tick, bootstrap.ruleset().residentLife(), metabolism).wantsFood(bootstrap.ruleset().residentLife());
             boolean work = economy.permissions().priorities().values().stream().anyMatch(people -> people.containsKey(actor));
-            boolean ordinaryNeed = food || work || householdPerson.meal().isPresent() || householdPerson.production().isPresent();
+            boolean preparedWalk = job != null && job.purpose() == Purpose.OPERATOR_WALK
+                    || job == null && FrontierV3WalkPreparation.preferred(level.getServer(), actor).isPresent();
+            // An explicit free-body scenario does not depend on optional leisure's
+            // economic priority eligibility. Concrete needs and authority still apply.
+            boolean ordinaryNeed = food || !preparedWalk && work || householdPerson.meal().isPresent() || householdPerson.production().isPresent();
             FrontierV3WalkPreparation.observe(level.getServer(),actor,job,ordinaryNeed,()->wake(actor));
             var offer = Optional.<Job>empty(); var target = Optional.<SurfaceAnchor>empty(); var settledSeat = Optional.<ResidentSeatProgress>empty();
             var saferRoute = Optional.<PedestrianPathProof>empty();
@@ -171,12 +175,18 @@ final class FrontierV3OwnedResidentBehaviour {
                 // Admit safety before discovery: the former owner checkpoints motion once;
                 // route preparation cannot endlessly chase a still-moving work origin.
                 offer = Optional.of(offer(state, authority, facts.location().supportingSurface(), Purpose.SAFETY, Optional.empty(), Optional.empty(), Optional.empty(), tick));
-            } else if (job == null && free && !ordinaryNeed && !danger && tick >= state.cooldowns().getOrDefault(actor,
+            } else if (job == null && free && preparedWalk && !ordinaryNeed && !danger) {
+                var selected = plan(environment, state, authority, facts, Purpose.OPERATOR_WALK, ResidentRoutine.Kind.STROLL, threat, nativeBody, tick);
+                if (selected.isPresent()) {
+                    var value = selected.orElseThrow();
+                    offer = Optional.of(offer(state, authority, value.target(), Purpose.OPERATOR_WALK, value.routine(), Optional.empty(),
+                            Optional.of(value.routeHint()).filter(path -> path.destination().equals(value.target())), tick));
+                }
+            } else if (job == null && free && !preparedWalk && !ordinaryNeed && !danger && tick >= state.cooldowns().getOrDefault(actor,
                     new Cooldown(0, rules.admissionInterval() * (1 + Math.floorMod(actor.hashCode(), 40)))).eligibleAt()
                     && state.jobs().values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < rules.activeLimit()) {
                 long ordinal = state.cooldowns().getOrDefault(actor, new Cooldown(0, 0)).completedSequence() + 1;
                 var kind = ResidentRoutines.selectKind(actor, ordinal, rules.seatedRest());
-                if(FrontierV3WalkPreparation.preferred(level.getServer(),actor).isPresent())kind=ResidentRoutine.Kind.STROLL;
                 // Choosing a seat needs a real body, not a pre-existing activity grant.
                 // A vacant resident acquires LEISURE before movement or ENTER is permitted.
                 boolean nativeSeatCandidate = facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING)
@@ -232,7 +242,7 @@ final class FrontierV3OwnedResidentBehaviour {
             var calculator = planning.computeIfAbsent(authority.owner().subject(), actor -> new FrontierV3OwnedBehaviourPlanning(() -> wake(actor)));
             var selected = calculator.advance(environment, new FrontierV3OwnedBehaviourPlanning.Input(environment.geometry(), owner.owner, authority, facts, purpose, kind, threat,
                     purpose == Purpose.SAFETY ? Set.of() : reserved, protection,
-                    purpose == Purpose.LEISURE?FrontierV3WalkPreparation.preferred(nativeLevel.getServer(),authority.owner().subject()):Optional.empty()), tick);
+                    purpose == Purpose.OPERATOR_WALK?FrontierV3WalkPreparation.preferred(nativeLevel.getServer(),authority.owner().subject()):Optional.empty()), tick);
             var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
             if (scope != null) {
                 var diagnostic = new HashMap<>(calculator.diagnostic()); diagnostic.put("requestedRoutine", kind == null ? "" : kind.name());

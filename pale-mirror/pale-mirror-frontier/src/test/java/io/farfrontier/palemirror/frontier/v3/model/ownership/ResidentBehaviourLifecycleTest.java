@@ -119,6 +119,41 @@ class ResidentBehaviourLifecycleTest {
         assertTrue(state.jobs().isEmpty()); assertTrue(admitted.current().isEmpty());
     }
 
+    @Test void preparedWalkRetainsItsGoalAcrossRecoveryBeyondTheLeisureWindowButStillYieldsToNeedOrExpiry() {
+        var vacant = authority();
+        var acquire = request(vacant, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
+        var destination = SurfaceAnchor.at(30, 70, 0);
+        var prepared = new Job(Purpose.OPERATOR_WALK, Optional.of(ResidentRoutine.Kind.STROLL), acquire, destination, ORIGIN,
+                Phase.ADMITTING, 1000, 1000, 1, Optional.empty(), Optional.empty());
+        var input = new ResidentBehaviourReview.Input(person(vacant, body(), Optional.empty()), Optional.of(prepared), Optional.empty(),
+                false, Optional.empty(), Optional.empty(), Set.of(), 1000);
+        var initial = ResidentBehaviourState.fresh(BEHAVIOUR, Set.of(PERSON));
+        var state = ResidentBehaviourReview.review(initial, ROUTINES, EvasionRules.initial(), input).orElseThrow().apply(initial);
+        var admitted = complete(vacant, acquire);
+        state = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), false, 1001);
+        state = ResidentBehaviourCodec.snapshot(ResidentBehaviourCodec.snapshot(state));
+        state = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), false, 2000);
+        assertEquals(Phase.WALKING, state.jobs().get(PERSON).phase());
+        assertEquals(destination, state.jobs().get(PERSON).target());
+        assertEquals(acquire.successor(), state.jobs().get(PERSON).grant().execution());
+        var hungry = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), true, 2001);
+        assertEquals(Phase.RELEASING, hungry.jobs().get(PERSON).phase());
+        var expired = review(state, person(admitted, body(), Optional.empty()), Optional.empty(), Optional.empty(), false,
+                1001 + Purpose.OPERATOR_WALK_BUDGET_TICKS);
+        assertEquals(Phase.RELEASING, expired.jobs().get(PERSON).phase());
+    }
+
+    @Test void preparedWalkCannotReplaceAnActualProductionGrant() {
+        var active = complete(authority(), request(authority(), HOUSE, ActorActivityKind.PRODUCTION, 1, ResidentAuthorityChange.Admission.VACANT));
+        var acquire = request(active, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.REPLACE);
+        var prepared = new Job(Purpose.OPERATOR_WALK, Optional.of(ResidentRoutine.Kind.STROLL), acquire, SurfaceAnchor.at(10, 70, 0), ORIGIN,
+                Phase.ADMITTING, 1000, 1000, 1, Optional.empty(), Optional.empty());
+        var initial = ResidentBehaviourState.fresh(BEHAVIOUR, Set.of(PERSON));
+        assertTrue(ResidentBehaviourReview.review(initial, ROUTINES, EvasionRules.initial(),
+                new ResidentBehaviourReview.Input(person(active, body(), Optional.empty()), Optional.of(prepared), Optional.empty(), false,
+                        Optional.empty(), Optional.empty(), Set.of(), 1000)).isEmpty());
+    }
+
     @Test void pendingHandoffCanExitItsRetainedSeatButCannotEnterANewOneOrAcceptAnOldBodyResult() {
         var authority = authority(); var request = request(authority, BEHAVIOUR, ActorActivityKind.LEISURE, 1, ResidentAuthorityChange.Admission.VACANT);
         authority = complete(authority, request); var job = job(request, Purpose.LEISURE, Phase.SEATING); var body = live(); var state = state(job);

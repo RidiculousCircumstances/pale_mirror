@@ -615,12 +615,16 @@ question still needs the native pilot. No direct database or world-file edit is 
 ### Player-free prepared movement
 
 `pale_mirror v3 prepare_walk request <resident-id> <x> <support-y> <z>`
-submits one preferred STROLL destination through the ordinary personal owner.
-`prepare_walk status <resident-id>` reports the request/admitted phase. Work,
-hunger, threats, existing activities and normal admission/time budgets still
-apply. It does not grant movement, supply a path or acknowledge arrival. A
-retained request is bounded/ephemeral; an admitted job uses normal persistence.
-A completed request can be replaced after its ordinary job ends.
+submits one explicit operator walk through the existing personal owner.
+`prepare_walk status <resident-id>` reports the request/admitted phase. Only a
+free actor or ordinary PRESENCE can admit it; active work, meals, hunger, threats
+and pending handoffs still prevent admission. Economic priority membership alone
+does not block this prepared scenario. It has a finite12000tick walking window
+and releases on actual arrival, concrete need, threat, handoff or expiry. Ordinary
+leisure selection/cooldowns remain unchanged. It does not grant movement, supply
+a path or acknowledge arrival. Requests are bounded/ephemeral; the admitted
+operator purpose and goal use existing persistence across restart. A completed
+request can be replaced after its job ends.
 
 Prepare a free/fed actor and a suitable public contact, observe actual WALKING
 admission, then use existing `hot_region` and activity tracing to test movement.
