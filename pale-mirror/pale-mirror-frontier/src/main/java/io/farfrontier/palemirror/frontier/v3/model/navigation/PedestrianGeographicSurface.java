@@ -15,13 +15,18 @@ public interface PedestrianGeographicSurface {
     Optional<Column> sample(int x, int z);
     /** Optional regional producer, retained by one query while shared atlas work waits. */
     default Optional<CorridorCursor> corridor(SurfaceAnchor from, List<SurfaceAnchor> targets) { return Optional.empty(); }
-    interface CorridorCursor { Hint advance(); }
-    record Hint(Optional<TravelCorridor> corridor, Optional<CompletableFuture<?>> pending, String stage) {
+    interface CorridorCursor {
+        Hint advance();
+        default long retainedBytes() { return 0; }
+    }
+    record Hint(Optional<TravelCorridor> corridor, Optional<CompletableFuture<?>> pending, String stage, boolean continuing) {
         public Hint {
-            if (corridor.isPresent() && pending.isPresent()) throw new IllegalArgumentException("hint cannot be ready and pending");
+            if ((corridor.isPresent() ? 1 : 0) + (pending.isPresent() ? 1 : 0) + (continuing ? 1 : 0) > 1)
+                throw new IllegalArgumentException("hint cannot be ready, pending and runnable together");
         }
-        public static Hint ready(TravelCorridor route) { return new Hint(Optional.of(route),Optional.empty(),"READY"); }
-        public static Hint none(String reason) { return new Hint(Optional.empty(),Optional.empty(),reason); }
-        public static Hint waiting(CompletableFuture<?> future,String stage) { return new Hint(Optional.empty(),Optional.of(future),stage); }
+        public static Hint ready(TravelCorridor route) { return new Hint(Optional.of(route),Optional.empty(),"READY",false); }
+        public static Hint none(String reason) { return new Hint(Optional.empty(),Optional.empty(),reason,false); }
+        public static Hint waiting(CompletableFuture<?> future,String stage) { return new Hint(Optional.empty(),Optional.of(future),stage,false); }
+        public static Hint progress(String stage) { return new Hint(Optional.empty(),Optional.empty(),stage,true); }
     }
 }

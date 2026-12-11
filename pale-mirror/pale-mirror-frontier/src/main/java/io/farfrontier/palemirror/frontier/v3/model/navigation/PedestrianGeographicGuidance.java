@@ -114,7 +114,7 @@ final class PedestrianGeographicGuidance {
                 var hint = regional.advance(); regionalStage = hint.stage();
                 if (hint.corridor().isPresent()) corridor = hint.corridor().orElseThrow();
                 else if (hint.pending().isPresent()) regionalWait = hint.pending().orElseThrow();
-                else { tiles.clear(); finished = true; }
+                else if (!hint.continuing()) { tiles.clear(); finished = true; }
             }
         }
         while (!finished && corridor!=null && work<limit && mayContinue.getAsBoolean()) {
@@ -164,5 +164,5 @@ final class PedestrianGeographicGuidance {
     java.util.concurrent.CompletableFuture<?> readiness() { return regionalWait; }
     boolean finished() {return finished;}
     Set<PedestrianRegion.Tile> result() {return finished?Set.copyOf(tiles):Set.of();}
-    long retainedBytes() {return 2L*1024*1024+64L*tiles.size();}
+    long retainedBytes() {return 2L*1024*1024+64L*tiles.size()+(regional==null?0:regional.retainedBytes());}
 }

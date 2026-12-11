@@ -390,10 +390,54 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             SurfaceAnchor start,
             List<SurfaceAnchor> targets) {
         var read = new Read(owner, ScheduledExecutionUrgency.ORDINARY);
-        return () -> {
-            if (closed.get()) return Hint.none("WORLD_CLOSED");
+        return new NavigationAdvice(read, () -> estimate(point(start),targets,read),
+                link -> passage(link.from(),link.to(),read), (proposal,link) -> {
+                    if (link.endpoint()) read.refusedConnectors.add(passageKey(link.from(),link.to()));
+                    else excludeArc(proposal.leg().image(),link.from(),link.to(),"NAVIGATION_ADVICE_EXHAUSTED");
+                }, proposal -> {
+                    if (closed.get()) throw new CancellationException("geographic world closed");
+                    synchronized (this) { return !proposal.leg().image().affected(proposal.leg().centres(),excludedArcs); }
+                });
+    }
+    /** Validates one forecast link per grant. The cursor never promotes a dry
+     * generator footprint into a collision proof or a resident arrival. */
+    static final class NavigationAdvice implements PedestrianGeographicSurface.CorridorCursor {
+        private final Read read;
+        private final java.util.function.Supplier<Estimate> estimates;
+        private final java.util.function.Function<ForecastConnection,Optional<TravelCorridor>> passage;
+        private final java.util.function.BiConsumer<Estimate,ForecastConnection> refused;
+        private final java.util.function.Predicate<Estimate> current;
+        private Estimate proposal;
+        private int next;
+        private final ArrayList<TravelCorridor.Point> points = new ArrayList<>();
+        private final ArrayList<Double> costs = new ArrayList<>();
+        NavigationAdvice(Read read, java.util.function.Supplier<Estimate> estimates,
+                java.util.function.Function<ForecastConnection,Optional<TravelCorridor>> passage,
+                java.util.function.BiConsumer<Estimate,ForecastConnection> refused,
+                java.util.function.Predicate<Estimate> current) {
+            this.read=read; this.estimates=estimates; this.passage=passage; this.refused=refused; this.current=current;
+        }
+        @Override public Hint advance() {
             try {
-                return Hint.ready(estimate(point(start),targets,read).corridor());
+                if (proposal == null) { proposal=estimates.get(); points.add(proposal.corridor().points().getFirst()); }
+                if (!current.test(proposal)) { reset(); return Hint.progress("REGIONAL_ADVICE_RECONSIDERING"); }
+                var raw=proposal.corridor().points();
+                if (next==raw.size()-1) return Hint.ready(new TravelCorridor(proposal.corridor().geography(),points,costs));
+                var link=new ForecastConnection(raw.get(next),raw.get(next+1),
+                        next==0&&proposal.leg().sourceConnector() || next==raw.size()-2&&proposal.leg().destinationConnector());
+                var prepared=passage.apply(link);
+                if (prepared.isEmpty()) {
+                    refused.accept(proposal,link); reset();
+                    return Hint.progress("REGIONAL_ADVICE_RECONSIDERING");
+                }
+                var path=prepared.orElseThrow();
+                if (!path.points().getFirst().equals(points.getLast()) || !path.points().getLast().equals(link.to())
+                        || !path.geography().equals(proposal.corridor().geography()))
+                    throw new IllegalArgumentException("foreign geographic advisory refinement");
+                if ((long)points.size()+path.points().size()-1>TravelCorridor.MAX_POINTS)
+                    return Hint.none("REGIONAL_ADVICE_POINT_LIMIT");
+                points.addAll(path.points().subList(1,path.points().size())); costs.addAll(path.costs()); next++;
+                return Hint.progress("REGIONAL_ADVICE_REFINING");
             } catch (Waiting pending) {
                 return pending.dependency.map(future -> Hint.waiting(future,read.stage))
                         .orElseGet(() -> Hint.none("ADMISSION_UNAVAILABLE"));
@@ -402,7 +446,11 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             } catch (CompletionException | CancellationException failed) {
                 return Hint.none("REGIONAL_PRODUCER_UNAVAILABLE");
             }
-        };
+        }
+        private void reset() { proposal=null; next=0; points.clear(); costs.clear(); }
+        @Override public long retainedBytes() {
+            return 96L*points.size()+(proposal==null?0:128L*proposal.corridor().points().size());
+        }
     }
     private boolean dry(GeographicSurfacePassage.Column column) { return !surface(column).wet(); }
     private FrontierV3NoiseColumnSampler.Surface surface(GeographicSurfacePassage.Column column) {
@@ -442,7 +490,10 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             super(reason, null, false, false); this.status = status; this.attachments = List.copyOf(attachments);
         }
     }
-    record ForecastLeg(Image image, TravelCorridor centres, Read read) { }
+    /** Endpoint roles are retained when constructing the polyline. A connector
+     * rejection must not remove a centre arc merely because coordinates match. */
+    record ForecastConnection(TravelCorridor.Point from, TravelCorridor.Point to, boolean endpoint) { }
+    record ForecastLeg(Image image, TravelCorridor centres, Read read, boolean sourceConnector, boolean destinationConnector) { }
     record Estimate(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor destination, TravelCorridor corridor, ForecastLeg leg) {
         long equivalentEdges() { return Math.max(0, (long) Math.ceil(corridor.totalCost())); }
     }
@@ -520,14 +571,19 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
             var target = targetByCell.get(goalZ*atlas.width()+goalX);
             if (target == null) throw new IllegalStateException("prepared geographic goal lost its validated endpoint connector");
             var points = new ArrayList<TravelCorridor.Point>(); var costs = new ArrayList<Double>(); points.add(from);
+            boolean sourceConnector=false;
             for (int index = 0; index < route.points().size(); index++) {
                 var next = route.points().get(index);
                 if (points.getLast().equals(next) || index==0
                         && Math.hypot(from.x()-next.x(),from.z()-next.z())<1e-7) continue;
+                if (index==0) sourceConnector=true;
                 costs.add(index == 0 ? points.getLast().distance(next) : route.costs().get(index - 1)); points.add(next);
             }
             var end = point(target);
-            if (!points.getLast().equals(end)) { costs.add(points.getLast().distance(end)); points.add(end); }
+            boolean destinationConnector=!points.getLast().equals(end);
+            if (destinationConnector) {
+                costs.add(points.getLast().distance(end)); points.add(end);
+            }
             var full = new TravelCorridor(atlas.identity(), points, costs);
             var accepted = full;
             if (movement && points.size()>1) {
@@ -552,7 +608,7 @@ final class FrontierV3GeographicTravel implements AutoCloseable {
                     catch (Waiting pending) { /* final connector is only lookahead */ }
                 if(rejected)throw reconsider(atlas,targets,avoided,read);
             }
-            var estimate = new Estimate(target, accepted, new ForecastLeg(atlas, route, read));
+            var estimate = new Estimate(target, accepted, new ForecastLeg(atlas, route, read,sourceConnector,destinationConnector));
             if (movement) {
                 read.selection = Map.of("origin", from, "startCell", start, "start", centre,
                         "next", accepted.points().getLast(), "destination", target,

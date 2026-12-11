@@ -129,9 +129,13 @@ class PedestrianGeographicGuidanceTest {
         var producer=new java.util.concurrent.CompletableFuture<Void>();int[] calls={0};
         PedestrianGeographicSurface provider=new PedestrianGeographicSurface(){
             public Optional<Column> sample(int x,int z){return Optional.empty();}
-            public Optional<CorridorCursor> corridor(SurfaceAnchor from,List<SurfaceAnchor> targets){return Optional.of(()->{
-                calls[0]++;
-                return producer.isDone()?Hint.ready(corridor):Hint.waiting(producer,"IMAGE");
+            public Optional<CorridorCursor> corridor(SurfaceAnchor from,List<SurfaceAnchor> targets){return Optional.of(new CorridorCursor(){
+                int refinements;
+                public Hint advance(){
+                    calls[0]++;
+                    if(refinements++<2)return Hint.progress("REGIONAL_ADVICE_REFINING");
+                    return producer.isDone()?Hint.ready(corridor):Hint.waiting(producer,"IMAGE");
+                }
             });}
         };
         var request=PedestrianRouteRequest.of(geometry,START,GOAL);
