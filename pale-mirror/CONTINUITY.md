@@ -2,105 +2,100 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Current delivery — 2026-12-11 16:25 UTC
+## Current delivery — 2026-12-11 17:22 UTC
 
-User accepted remaining-wide-search proposal. Delivered first coherent stage:
-points1–2, immediate physical join + correct nested progress + widening demand
-window. Points3–4 (minimal neighbor preparation/compact proof retention) remain.
-Broad autonomous-economy goal remains paused. Main implements; only read-only
-progress-reviewer db_retention_review authorized. No push.
+User accepted point3: prepare less neighboring geometry. Completed coherent
+incident component crossing slice. Broader autonomous-economy goal remains paused.
+Main implements; only /root/db_retention_review read-only authorized. No push.
+Source clean d91d0e1b5f60122da5c6714a36ec12aa5efa5a15, tree
+3380262a405d875ef6dd1135bf6ac89b56ddb189; main91587d5f9, baseline494fba410.
+Report docs/analysis/component-boundary-20261211.md;
+proof build/component-boundary-20261211. E02 remains open.
 
-Source clean commit494fba410791e294ff08b1fe49734ed2ceb17f99, tree
-5ef561e31ef8d2edcc79d4a342041e0c38f03afa, baselinefac9e443b.
-Report docs/analysis/regional-window-20261211.md; proof build/regional-window-20261211.
+Frontiers now retain compact OPEN crossings already physically checked while
+collecting UNKNOWN. Complete zeroOPEN side skips full neighbor preparation;
+UNKNOWN remains knowledge wait. Positive entry prepares neighbor and maps exact
+anchor/component, avoiding repeated full BoundaryCache scan. Truncated4096gap
+catalog has complete=false; unmappable entry/full truncated proof falls back
+existing complete boundary producer. Not support for an old simulation model.
+Upper Sector composes all component witnesses; missing ready proof=>MISS,
+not fabricated closure. Planes retain existing positive halo certificate/bounds.
+Arrays privately frozen, size bounded4*16*64*64 hops and actual capacity weighed.
+Active proof included in retainedMemoryEstimate and released at join/terminal/close.
+No new actor/pool/cache/schema/ABI. Direction iteration standardized E,S,W,N with
+explicit conversion to stored mask E,N,W,S; old Hierarchy was internally correct,
+not an old north/south bug. Reviewer found no decisive correctness/progress flaw;
+its memory-accounting concern incorporated.
 
-recordPortal immediately publishes physical parent/distance and checks meeting;
-main loop starts witness before remaining region sides. Progress delegates all
-child fields plus outer phase/work. PedestrianSearchWindow starts at endpoint
-bbox+1tile; outside proven candidates remain in forward/reverse deferred PQs.
-Margin doubles as needed; migration uses retained iterator and common budget,
-without re-expanding completed nodes. Geometry bounds unchanged. Competitive
-UNKNOWN considers cheaper/equal deferred heads before waiting. Refresh handles
-both queue pairs and resets iterator; memory includes deferred labels.
-One-region full-preparation halo remains for point3. No new actor/pool/cache
-limit/ABI/schema/economy changes. Reviewer found no decisive implementation flaw.
+## Verification and limits
 
-## Verification and measured scope
+Related74checks pass across sector16/invalidation13/window4/component5/topology12/
+interior4/continuation10/architecture10. Five new cases check closed neighbor,
+UNKNOWN second level, directed negative-coordinate drop, plane bounds and real
+4096gap truncation. Exact original494f five-class override fails two public
+regressions on the unwanted neighbor-interior read, not API incompatibility.
+Package clean jar+verifyPackagedJar pass. Old unrelated estimate/full-work,
+Snapshot turncap and guardrail failures not fixed/full-suite green not claimed.
 
-Related batch88checks:87pass, old estimate/full-work line52fails. Exact original
-fac9 Hierarchy+Cursor override reproduces same failure; test not weakened.
-Four new tests pass: ready join avoids unrelated southern interior; only known
-physical detour outside initial window remains reachable; child progress is real;
-knowledge revision during sliced widening preserves iterator continuation and
-finishes validated FOUND. Two first tests fail meaningfully on original classes.
-Latest Gradle report intentionally contains baseline failures; retained current
-XML/log prove current scope. Jar+verifyPackagedJar pass from clean494f.
-
-Matched immutable checkpoint5099722/forFrontier, 298block pair:
-(-529,66,5132)→(-238,65,5139). Original/current BOTH341regions/UNKNOWN_GEOMETRY,
-same12missingfacts x-235..-233,y62..65,z5232. Work4164970→4163900, no useful
-reduction; single cold-fork CPU5.34→5.95s not stable server regression percentage.
-Not exact live permission snapshot. Window3expansions to margin8.
-
-Bounded known-route fixture:16barriers with onlyz0gates, approach penalties12,
-1040×512world. Original/current FOUND, SAME1025routeNodes/384penalty/z0,
-every edge validated. Regions515→298, geometryReads1154496→661824,
-work4832783→2751059. About42%less preparation in this scene, not universal
-speedup. Single-fork CPU556→481ms informational. This evidence justified keeping
-the window; no further comparison campaign. First valid path generally needn't
-be globally optimal. Probes ignored build-only, no second simulation harness.
+Matched closed-side corridor baseline/current:
+regions192→65; geometryReads409500→147648; work1679675→719964.
+Both same physical validated FOUND/1025nodes/384penalty/z0.
+Existing broad16gate fixture: same298regions/661824reads, work2751059→2709863.
+Singlefork CPU345→297ms and375→411ms informational, no global CPU speedup claim.
+Actual saved checkpoint5256870/forFrontier/VILLAGER, pair(-529,66,5132)→(-238,65,5139):
+both PLANNING at8004000work,605/619regions, CPU9.48/9.72s. No terminal
+reachability result or useful native reduction demonstrated. Not live permission
+snapshot; do not compare with prior checkpoint5099722 (file changed at restart).
 
 ## Actual runtime
 
-Pack preflight/publish/checksum/install/native clean-stop/joint compatible resume/
-fresh deploy-verify passed. SAME geographic world natural-joint-food-seed140-20261208,
+Pack preflight/publish/checksum/native clean-stop/joint compatible resume/install/
+fresh deploy-verify succeeded. SAME world natural-joint-food-seed140-20261208,
 DB pm_main_joint_food_20261208, namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed.
-Installed SHA256 ff5d933240935ba8fc99b795a7bfe0bc33a3e970f45b439fa5517f024da2c32b.
-Process3706088a-1ab7-4da2-97f0-a173d3562716, actual JVM1599442 (wrapper1599399),
-REGISTERED/recovered330/failed0, players0/nativeBodies0/20TPS/RustABI6.
-Native8snapshots5257912..5258355:147FOUND/30SEGMENT_READY/11ESTIMATED/
-10NO_PATH/1UNKNOWN. Real PLACE_REFINED nodes/queues nonzero. Worker window
-3expansions/margin8/53forward+31reverse deferred; another4/margin16.
-Still8pending and searches up to1390regions. No global CPU reduction, allroute
-latency, HOT passage or economy acceptance claim. No resource grants, job changes,
-reset or accelerated ticks. All task test/package/deploy/probe/observation/index
-sessions ended. Delivery complete; remaining boundary is stated below.
+Installed SHA256 32b56686a3eb86e370a480c4c1dbd5f342b809aee0579e6e45e38f8e7c24096c.
+Process6b86ebcf-bc4c-416d-b119-98d55c50c096, JVM1866445/wrapper1866420;
+REGISTERED/recovered330/failed0/players0/nativeBodies0/20TPS. Java22/RustABI6,
+GenZGC12GiBheap/hard20GiB unchanged.
+Native4snapshots5325555..5325746: closed-side skips30→78,
+componentCrossings44617→124996; FOUND63→76/segments18→19/estimates42→57/
+NO_PATH8→15, pending5→3, max active/waitingregions222→537. Adoption proved,
+not all-latency/CPU/HOT passage/economy acceptance. No resource grants,
+assignments, reset or acceleration. Task tests/package/deploy/probes ended.
 
-## Retained findings and next boundary
+## Remaining boundary and retained evidence
 
-E02 main map docs/analysis/economy-obstacle-map-20261211.md remains open.
-Source causes and physical-barrier evidence in docs/analysis/wide-search-causes-20261211.md,
-proof build/wide-search-causes-20261211 (no game mutation). Previous no-progress
-claim corrected: old3wide queries left queue, no addressed proof allFOUND;
-55s window had no wide pending,405FOUND+139segments. Episodic cost remains.
+Positive entry still needs full neighboring graph. Point4 repeated compact-proof
+building/cache pressure remains next separate question. Broad searches still
+occur. Overall E02 not closed; E04 accepted-plan→physical oven inputs follows
+navigation in docs/analysis/economy-obstacle-map-20261211.md.
 
-Previous fac9 retained per-node directed interior knowledge; 59focused pass,
-original known-interior reread fails correctly. Report
- docs/analysis/region-preparation-20261211.md. Before JFR attributed35.6% samples
-Frontiers/15%Boundary, firstregion1.5%; afterrestart differentcoldworkload is not
-paired CPU proof. Repeated40passes reads46760→0, first+1826reads. BoundaryPORTAL
-pressure and broad area remain. Raw JFR retained; verbose1.4GiB JSON removed.
+Previous point1–2 494f: immediate physical join, wrapped child progress, progressive
+window bbox+1tile; deferred forward/reverse PQ labels survive widening/refresh,
+competitive UNKNOWN considers deferred lowerbound. Report
+ docs/analysis/regional-window-20261211.md; bounded fixture regions515→298,
+reads1154496→661824, same physical path. Nativeoldcheckpoint341regions bothUNKNOWN,
+same12missingfacts; no universal speedup. 87/88checks with old line52 failure
+reproduced on originalfac9. New4passes.
 
-Previous64d58 made uppersector graph optional accelerator over existing physical
-proofs. Report docs/analysis/navigation-demand-20261211.md. Native settlement8
-trace proved1log extraction+4log delivery, not whole cycle. E01/E03 prior
-9631a2235+fefbd0c6a closed3oldfieldjobs and forest2-134 with real11log/toolreturn;
- docs/analysis/production-progress-20261211.md. Don't rerun unchanged evidence.
-E04 accepted-plan→physical oven inputs follows navigation. Original5day economy
-mean1081.4grain/383bread versus~667needed/day, stock drawdown; balance not proved.
-Oldf43c productive mean75/min62hungry also deteriorated84→178; no onebadcommit proof.
-Old Snapshot4096turncap and unrelated style/file-size guardrail failures remain.
+Previous fac9 retained directed known interior proof (59focused pass; old reread
+regression fails). docs/analysis/region-preparation-20261211.md. Previous64d58
+made upper topology optional, docs/analysis/navigation-demand-20261211.md.
+E01/E03 9631a2235+fefbd0c6a finished3oldfieldjobs and forest2-134 with actual11logs/
+toolreturn; docs/analysis/production-progress-20261211.md. Reuse these results.
+Old5day economy mean1081.4grain/383bread against~667bread/day; stability unproved.
+Oldf43c lowerhungry mean75 also deteriorated84→178; no singlebadcommit proof.
 
-## Tool / operation pointers
+## Tools and operation pointers
 
-Serena correct root/manual retained. Codebase indexed494f/contentcurrent, Java
-usable/7non-Java partial/0unusable; no refresh for governance-only writes.
-Runtime /home/rd/far-frontier-server, user far-frontier-v3-live.service; game25565,
-admin192.168.0.103:8093/artifact8092. PGcontainerpm-persistent-owner-combined-20261112,
-userprobe. Java22/RustABI6/GenZGC12GiBheap/hard20GiB/highinfinity. FullJDK
-/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2; runtime Java is JRE.
-Use build/hunger-live-20261127/observe.py; exact planning_queue, not queue.
-Resolve actual JVM before jcmd, wrapper is not Java. Preserve experiment world/DB.
-Source clean; pack tracked clean, longstanding .f0v-baseline preserved. Governance
-report/map/ledger recorded. New proof about1MiB/no new JFR; free123GiB/floor64,
-retained proof cap64GiB. Last substantive16:20UTC/material16:25UTC.
+Serena correct root/manual retained. Codebase indexed d91d0e1b5/content_current=true/refresh_required=false.
+Java usable/7nonJava partial/0unusable. Canonical governance is here, source local files redirects.
+Runtime /home/rd/far-frontier-server, service far-frontier-v3-live.service;
+game25565/admin192.168.0.103:8093/artifact8092. PGcontainer
+pm-persistent-owner-combined-20261112/userprobe. FullJDK
+/home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2; runtimeJava22 is JRE.
+Use build/hunger-live-20261127/observe.py, exact planning_queue; actual JVM notwrapper
+forjcmd. Read current knowledge checkpoint tick; retained files get overwritten
+on native stop. Preserve experiment world/DB for paired observations.
+Source clean; pack tracked clean, longstanding .f0v-baseline preserved. New proof
+about1MiB/free123GiB/floor64GiB/retainedrawproofcap64GiB. No JFR/largecopies.
+Last material17:23UTC/substantive17:14UTC; delivered this slice, no idle reports.
