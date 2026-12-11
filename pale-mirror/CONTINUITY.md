@@ -2,111 +2,98 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Current result — 2026-12-11 19:31 UTC
+## Assignment — 2026-12-11 21:19 UTC
 
-User authorized FIX geographic guidance before detailed navigation preparation.
-Delivered and deployed common navigation slice. Main implemented; sole adviser
-/root/db_retention_review read-only GPT-6.1-Sol/high. No push. Broad autonomous
-food/trade goal remains paused; do not restart a food-balance campaign by default.
-Report: docs/analysis/geographic-guidance-20261211.md. Ignored evidence:
-implementation build/geographic-guidance-20261211 (1.8MiB).
+User authorized continuing real wide production navigation through route→movement→work→delivery.
+Latest steering: SYSTEMIC corrections, first compare how earlier implementation worked.
+Main implements; only authorized read-only adviser /root/db_retention_review, GPT-6.1-Sol/high.
+Broad autonomous food/trade goal remains paused. No push. Never claim original forestry
+case solved by fixture/another resident/old delivery. New factual report:
+[history/root analysis](docs/analysis/navigation-history-20261212.md).
 
-Source clean c24463ca5d330bc06c645cf5c90758eed96e7365, tree
- d92eec421b2a000d00a473478364c8b0311438da. Three scoped commits: f5206bcb1,
-6b54261ca, c24463ca5. Package and87 selected checks passed, including7 new
-meaningful physical/fallback/unknown/cooperative cases. Source/package/pack
-histories stay separate; pack tracked clean, longstanding .f0v-baseline preserved.
+## Source and result
 
-## Implemented boundary
+Source clean c9178da018b0d9a2ea012265c105ae032ec54d24, tree
+b0bb89576493a8b98475eb975375205c3c62940c. Earlier current-task commits28c675bc5
+bounded diagnostics, ee660f9f8 regional advice fallback,037619753 selected-advice
+points. 37 focused guidance/knowledge/window/native cursor/field/orientation/architecture
+checks passed; verifyPackagedJar passed. Codebase indexedc917/current true,
+Java usable/7nonJava partial/0unusable. Serena correct source root/manual retained.
+Pack tracked clean; longstanding untracked .f0v-baseline preserved. Governance own WIP.
 
-CooperativePedestrianPlanner injects world-scoped optional
-PedestrianGeographicSurface into Hierarchy, including exactPlaceFallback.
-After cheap local/place/warm preparation fails, PedestrianGeographicGuidance
-reuses existing GeographicPassageDetour/JGraphT at32/64-cell lattice/384halo,
-1024vertices. Captured columns first; missing facts can use existing geographic
-travel's8192-cache/thread-local noise sampler. Native known wet/hazards dominate.
-No chunk loading, geometry publication, owner mutation, new pool/cache library,
-new movement model, schema or Rust ABI change.
+Historical finding: original Oct6 Hierarchy proves whole regional connectivity before
+refining cells. PreNov27 already outputs bounded SEGMENT_READY after that discovery.
+Dec5 PlaceSearch separately can validate only64prefix along its proposed whole corridor.
+54d3ca1ae changed local-place exhaustion from terminal answer to retained exact refinement.
+A formerly quick FORECAST_EXHAUSTED does NOT prove same route used to work. No matched
+healthy historical-native success/regression established. Do not blame actors generally.
 
-Endpoint selection, graph/column work and tile rasterization share32768work and
-existing worker cancellation/CPU slices. Suggestion plus one-tile halo only orders
-physical preparation. Outside candidates remain pending. On exhaustion drop the
-suggestion, resume original expanding rectangle. Missing/failed hint is never
-NO_PATH or movement permission. Retained state is bounded/accounted/released.
-Removed min96distance exclusion: nearby endpoints can require a distant detour
-after local preparation failed. Kept upper1024distance cap.
+Actual ee660 Southgate query766941394 start1777,80,3140,1761targets: regionalREADY186tiles,
+exact still8.86Mwork/no meeting. Local coarse endpoints degree6/3; finer/larger lattices
+failed. Exact prepared floods INCOMPLETE, not closed. Local32768nodes probes bothdirections
+and actual1725target query417492 no witness. These are not exact live facility scopes.
+No global physical NO_PATH proved. Do not repeat bigger cap/halo probes without new question.
 
-First noise miss may construct generator state synchronously on worker; work
-counts are not CPU-time guarantees. Existing world registration enables producer
-before navigation; existing close/cancellation retires it.
+Diagnostic037619 nativequery1295294966 gives full4pointREADYpolyline from1777,80,3140
+via1856,72,3008→1856,68,2880→1769,67,2783. Existing footprint checker overcaptured
+checkpoint5568883 finds191nativewet/0unknown onfinalconnector(firstwet1824,2845 y61),
+1wet onfirstconnector/middleclear. Macro estimate(movement=false) onlyjoined dry128centres;
+passages=0. Thus actual suggested corridor was bad, not only a hypothetical quality issue.
 
-## Evidence and open problem
+Finalc917 fix: NativeAdvice checks ONE proposed coarsecorridor viaEXISTING asynchronous
+passage/detour cache; retainsindex/prefix whilepending. Refusedendpoint staysquerylocal;
+centrearc usesexistingcoarseexclusion. Refused/externallyobsolete advice terminatesNO_HINT,
+not exhaustivealternativeenumeration. Two primitive connectorroles avoidper-edgequotealloc.
+HierarchycontinuesPHYSICALsearchwhile regionaladvicepending/runnable; NEVERsetsoptional
+futureaspreparationReadiness. Laterguidebudget-rescansdeferred, preservesordinaryqueues
+andactiveexpansion (weakerpreference, notimmediatefullreorder). Testsphysicalprogresswhile
+pending,nopoll/cancelsharedfuture,lateadviceafterbothfrontiersprogressed→validphysicalroute.
+Earliercfb37 DID causeadditionalminuteblocking(218fields/473passages/416failedetours);
+correctedinc917. Sourceprovesprotocol, nativenewlatencyimprovementstillunmeasured.
 
-Paired baseline ee75 vs new, same input/profile, total work includes guidance:
-- River1024span: baseline stillPLANNING at12.001Mwork/1278regions; new FOUND
-  valid1601-support path at3.624M/399regions. Single-query CPU0.750 vs0.590s,
-  baseline unfinished: not a full-latency/global speedup claim.
-- Short river80span: both FOUND valid657-support path;4.281M→1.507Mwork,
-  453→161regions, CPU0.592→0.491s. Both exhausted23552local work first.
-- Saved native584956/71contacts/checkpoint5342247: both stillPLANNING at12M,
-  831/830regions, CPU19.388/19.740s, empty4997work hint without noise provider.
-  Raw endpoints dry; refused columns water/NO_TOP, including1774,3135 near source.
-  Halos384/768/1536 and source/target lattice shifts all NO_HINT. Catalogue
-  fallback supplied no surfaces. This justified generator fallback, not larger
-  detailed search. Saved forFrontier/VILLAGER is not exact live facility scope.
-  Old live request4.765s cannot be compared directly with that replay.
+LATEST USER: allowresident swimming up to **64 blocks continuous water section**, FINAL
+correction replaces32. This is newsharedmovementcapability, NOT implemented. Read mapped
+[water crossing scope](docs/analysis/water-crossing-20261212.md) beforecode. Need actual
+watermedium/type/level,typedshore→swim→shoreconnection,differentcost,andconsistentbody
+HOT/COLD/recovery; do notsetwetcellstodry orreset64limitperprefix/materialization. No invented
+SurfaceAnchorwaterground. CurrentTimedKnownRoute and nonwalkingGeographicJourneycasts are
+importantboundaries. Existingnavigation/bodymechanisms shouldbereused; noforestry-onlylogic.
 
-Native adoption on6b: actual worker snapshot444022855 guided40tiles/5776work;
-426498702 consumed7183guidance work/5forecast columns then ordinary fallback.
-Final c244 snapshot63712396 consumed8587guidance work/8forecast columns and
-returned to ordinary fallback without a hint. These prove actual wiring, not
-terminal route completion or native acceleration. The original584956 physical
-resolution remains unproved. Exact production delays/E02 and economic stability
-are still open. Do not claim that the whole economy or every wide search is fixed.
-A new task should investigate actual remaining case, not repeat fixture proofs.
+## Live and active observation
 
-## Live deployment
+Runtime /home/rd/far-frontier-server, far-frontier-v3-live.service. Deployedc917,
+process44f71c85-cb3c-455c-bf7b-094132ec26a4, fresh5603362, latest5610568,
+330recovered/0failed,0players/nativebodies,20TPSrestored,P99.3ms/100ticks (notloadproof).
+Sameworldnatural-joint-food-seed140-20261208, DBpm_main_joint_food_20261208,
+namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed. Java22/RustABI6/GenZGC12GiB/hard20GiB.
+SHA256ec3b93102d5cd20772d17b3fcc65f6d96980295a69bc86fd8eefdea0d523cb5f.
+Latestdeliveryproof/nonblocking, cfbproof/refined,037proof/inspection. LocaldeployNO SSH.
 
-Runtime /home/rd/far-frontier-server; service far-frontier-v3-live.service.
-Actual JVM2523126, wrapper2523083; process
-f51a8aee-a2f5-43c9-8cc5-9fab80a8c4f7. Java22/RustABI6, GenZGC12GiB,
-hard20GiB. Same world natural-joint-food-seed140-20261208, DB
-pm_main_joint_food_20261208, namespace7248c987-6f98-4b2e-9dd4-b6070124a6ed.
-Installed SHA25630289d58f2151f7d3a0f59d36c0db038c94dc30a21d449837e8b93b7e075b438;
-SHA5128b21fa2b88c4cb90b027b80d824b12ecc46c25ed46de018947ea31f2fba6df7dd176725e729e8fdf48e905049e2bde72ceae7b8357830aa53466408abe5e5bee.
-Final delivery receipts: build/geographic-guidance-20261211/final-delivery.
-Native clean-stop/joint compatible resume; fresh registered5476854. Final5477337,
-330recovered/0failed,20TPS, P99=1.3ms/100ticks,0players/native bodies. Not load proof.
-No acceleration/grants/assignments/resource edits. No active task-owned JFR,
-activity trace, client or observer; no idle reports. Last substantive19:27UTC,
-material19:30UTC. Delivery complete; next broad result cannot be timed honestly
-without pinning the remaining production search.
+ChronologicalCOLD120TPS5584148→5592318 reachednextworkwindow; restored20beforenativetrace.
+refined/work-window-acceleration.json recordsintervention, noresources/assignments/grants.
+Complete3596eventmorningtrace:9-11/forest537 extractedanddelivered4oaklogs at5594615,
+source73→69logs. Thisdifferentretainedreachabletree isNOToriginalnorthbankrequestfixed.
+9-10/539 tooktoolthenTO_TREE; wide461234538still12.14Mwork. Alltracesstopped/exported;
+noactiveJFR/client/trace/accelerator/observer. Deployment sessions44037 etc completed.
 
-## Earlier evidence to reuse
+Next: continue acceptednavigationfix with shared64-blockwatercrossing map; dry-only
+physicalwidecase remainsunresolved, butusernowpermitsboundedwater. Do not repeatdryonly
+halo/cap tuning orclaimallwatercrossable. Swimfeature needsconnectedHOT/COLD+economiccost
+andrealgeographicwitness. No honestfullestimatebeforemappingtypedmixedtraversalboundary.
 
-- docs/analysis/production-route-latency-20261211.md: actual584956 CPU4.599s,
-  wall4.765s, worker queue0.119s, UNKNOWN_GEOMETRY at2137,64,2748.
-  Dawnbridge courier3-14/job482 actually delivered7planks before this fix;
-  do not attribute that old success to guidance.
-- docs/analysis/proof-retention-20261211.md: ee75 weighted16MiB frontier retention
-  removed artificial4096entry ceiling;55checks, native adoption over4096entries.
-- docs/analysis/component-boundary-20261211.md: d91 physical OPEN crossings and
-  complete closed-side skips;74checks, fixture192→65regions. No native win claimed.
-- docs/analysis/regional-window-20261211.md:494f immediate join/progressive window,
-  preserved deferred/UNKNOWN; old test failure also on baseline.
-- docs/analysis/region-preparation-20261211.md and navigation-demand-20261211.md:
-  retained directed interior/optional upper accelerator; do not publish incomplete
-  Sector images as complete. production-progress-20261211.md has E01/E03 closures.
+## Evidence/tools/capacity
 
-## Tools and capacity
+Proof build/route-guidance-root-20261212 ~140MiB. Earlier comparative fixtures/report
+[geographic advice](docs/analysis/geographic-guidance-20261211.md), actual CPU breakdown
+[route latency](docs/analysis/production-route-latency-20261211.md). Source ee75/current
+matched saved native bothunfinished12Mwork; native acceleration remainsunproved.
+AvoidverboseDeliveryPointsJFR alongside smallactivitytrace; itevictsleadingevents.
+Runtimecheckpoint overwrittenoncleanstop; retaininputtick/hashesbeforereplay.
 
-Canonical rules here. Serena correct root/manual retained. Codebase indexedc244,
-content_current true/refresh_required false; Java usable,7nonJava partial,0unusable.
-FullJDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2 (runtime JRE).
-Reuse build/hunger-live-20261127/observe.py and exact planning_queue diagnostic.
-Its worker-captured connectivity can outlive a query: don't treat cached image
-as proof that the same query is still active. Native checkpoint is overwritten
-on clean stop: record input tick/hash before replay.
-Game25565/admin192.168.0.103:8093/artifacts8092. PG container
-pm-persistent-owner-combined-20261112/userprobe. Free122GiB (floor64), RAMavailable
-20GiB, swapfull; raw-proof cap64GiB. No new top-level checkouts or large captures.
+Reuse build/hunger-live-20261127/observe.py; planning_search homefilters capturedworker,
+queueaggregatesstillglobal; connectivitycanoutlivequery. Hostview performance(not host).
+FullJDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2. Game25565/admin8093/
+artifacts8092. PGcontainerpm-persistent-owner-combined-20261112/userprobe. Free122GiB
+(floor64), RAMavailable17GiB/swapfull. Rawproofcap64GiB; no newtop-leveldirectories.
+Lastsubstantivereport21:10, material21:17. Latest64-blockcorrectionacceptedandmapped;
+nearestmilestone is mixed-traversal design/implementation, timingdependsonreuse/HOTboundary.
