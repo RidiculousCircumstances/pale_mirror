@@ -26,6 +26,17 @@ public final class GeographicPassageDetour {
     private GeographicSurfacePassage checking;
     private DefaultWeightedEdge checkedEdge;
     private Optional<TravelCorridor> result;
+    private String outcome = "PENDING";
+    public record ConnectorFailure(TravelCorridor.Point from, TravelCorridor.Point to, GeographicSurfacePassage.Column column) { }
+    private final List<ConnectorFailure> connectorFailures = new ArrayList<>();
+    private int rejectedCentres, rejectedEdges;
+    public List<ConnectorFailure> connectorFailures() { return List.copyOf(connectorFailures); }
+    /** Coarse graph diagnostics only; no physical connectivity conclusion. */
+    public Map<String,Object> diagnostic() {
+        return Map.of("outcome", outcome, "step", step, "vertices", graph.vertexSet().size(),
+                "edges", graph.edgeSet().size(), "sourceDegree", graph.degreeOf(0), "targetDegree", graph.degreeOf(1),
+                "rejectedCentres", rejectedCentres, "rejectedEdges", rejectedEdges, "from", from, "to", to);
+    }
 
     public GeographicPassageDetour(TravelCorridor.Point from, TravelCorridor.Point to, double width) {
         this(from, to, width, HALO);
@@ -60,7 +71,7 @@ public final class GeographicPassageDetour {
         minZ = Math.floorDiv((int)Math.floor(Math.min(from.z(), to.z())) - halo, step);
         columns = Math.floorDiv((int)Math.floor(Math.max(from.x(), to.x())) + halo, step) - minX + 1;
         rows = Math.floorDiv((int)Math.floor(Math.max(from.z(), to.z())) + halo, step) - minZ + 1;
-        if ((long)columns * rows + 2 > MAX_VERTICES) result = Optional.empty();
+        if ((long)columns * rows + 2 > MAX_VERTICES) { result = Optional.empty(); outcome = "GRID_LIMIT"; }
         add(new Position(from.x(), from.z())); add(new Position(to.x(), to.z()));
         elevated.put(0, from); elevated.put(1, to);
     }
@@ -109,7 +120,7 @@ public final class GeographicPassageDetour {
             if (candidate == null) {
                 if (!allowance.getAsBoolean()) return Optional.empty();
                 var path = new AStarShortestPath<>(graph, (Integer a, Integer b) -> flat(a).distance(flat(b))).getPath(0,1);
-                if (path == null) { result = Optional.empty(); continue; }
+                if (path == null) { result = Optional.empty(); outcome = "GRAPH_EXHAUSTED"; continue; }
                 candidate = path.getVertexList(); probe = segment = height = 0; accepted.clear();
             }
             // Every incident footprint contains its vertex's centre column. One wet
@@ -123,9 +134,9 @@ public final class GeographicPassageDetour {
                 if (dry.test(new GeographicSurfacePassage.Column((int) Math.floor(point.x()), (int) Math.floor(point.z())))) {
                     dryVertices.add(id);
                 } else if (id == 0 || id == 1) {
-                    result = Optional.empty();
+                    result = Optional.empty(); outcome = id == 0 ? "SOURCE_COLUMN_REFUSED" : "TARGET_COLUMN_REFUSED";
                 } else {
-                    graph.removeVertex(id);
+                    rejectedCentres++; graph.removeVertex(id);
                     candidate = null;
                 }
                 continue;
@@ -136,9 +147,14 @@ public final class GeographicPassageDetour {
                 if (checking == null) { checkedEdge = graph.getEdge(a,b); checking = new GeographicSurfacePassage(flat(a),flat(b),width); }
                 var answer = checking.advance(dry, allowance);
                 if (answer.isEmpty()) return Optional.empty();
-                checking = null;
-                if (!answer.orElseThrow()) { graph.removeEdge(checkedEdge); candidate = null; }
+                if (!answer.orElseThrow()) {
+                    rejectedEdges++;
+                    if ((a < 2 || b < 2) && connectorFailures.size() < 32)
+                        checking.refusedColumn().ifPresent(at -> connectorFailures.add(new ConnectorFailure(flat(a),flat(b),at)));
+                    graph.removeEdge(checkedEdge); candidate = null;
+                }
                 else { validated.add(checkedEdge); segment++; }
+                checking = null;
                 continue;
             }
             if (height < candidate.size()) {
@@ -158,7 +174,7 @@ public final class GeographicPassageDetour {
                 var a = accepted.get(i-1); var b = accepted.get(i); double rise = b.y()-a.y();
                 costs.add(a.distance(b) + Math.max(0,rise)*2 + Math.max(0,-rise)*.5);
             }
-            result = Optional.of(new TravelCorridor("generator-detour", accepted,costs));
+            result = Optional.of(new TravelCorridor("generator-detour", accepted,costs)); outcome = "READY";
         }
         return Optional.ofNullable(result);
     }

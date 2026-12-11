@@ -10,7 +10,7 @@ import java.util.function.BooleanSupplier;
  * missing-geometry dependency, closed component or permission to move. */
 final class PedestrianGeographicGuidance {
     private static final int MAX_WORK = 32_768;
-    private record Column(boolean dry, int firstAir) { }
+    private record Column(boolean dry, int firstAir, String basis) { }
     private final PedestrianRouteGeometry geometry;
     private final BoundedLongMemo<Column> columns = new BoundedLongMemo<>(8192);
     private final NavigationCollisionView collisions;
@@ -50,7 +50,7 @@ final class PedestrianGeographicGuidance {
         columns.put(key,result); return result;
     }
     private Column readColumn(GeographicSurfacePassage.Column at) {
-        if (!geometry.bounds().contains(new BlockPosition(at.x(),0,at.z()))) return new Column(false,0);
+        if (!geometry.bounds().contains(new BlockPosition(at.x(),0,at.z()))) return new Column(false,0,"OUTSIDE");
         var support = geometry.supportAt(at.x(),at.z());
         // Native known water/hazards dominate generator advice. Missing column
         // facts can use the existing world's forecast without becoming observations.
@@ -59,12 +59,12 @@ final class PedestrianGeographicGuidance {
         boolean missing = support == null;
         for (int y=firstAir-1;y<=firstAir+1;y++) {
             var cell = collisions.cell(at.x(),y,at.z());
-            if (cell.isPresent() && !cell.orElseThrow().dry()) return new Column(false,firstAir);
+            if (cell.isPresent() && !cell.orElseThrow().dry()) return new Column(false,firstAir,"NATIVE_WET");
             missing |= cell.isEmpty();
         }
         if (missing && support != null) advice = forecast(at);
         boolean dry = !missing || advice.isPresent() && !advice.orElseThrow().wet();
-        return new Column(dry,firstAir);
+        return new Column(dry,firstAir,!missing ? "CAPTURED_DRY" : advice.isEmpty() ? "UNKNOWN" : dry ? "FORECAST_DRY" : "FORECAST_WET");
     }
     private Optional<PedestrianGeographicSurface.Column> forecast(GeographicSurfacePassage.Column at) {
         if (forecast == PedestrianGeographicSurface.NONE) return Optional.empty();
@@ -114,6 +114,23 @@ final class PedestrianGeographicGuidance {
         }
         if (!finished && work==MAX_WORK) {tiles.clear();finished=true;}
         return work-before;
+    }
+    Map<String,Object> diagnostic() {
+        var result = new LinkedHashMap<String,Object>();
+        if (search != null) {
+            result.putAll(search.diagnostic());
+            var failures = new ArrayList<Map<String,Object>>();
+            for (var rejected : search.connectorFailures()) {
+                var at = rejected.column();
+                var facts = columns.get((long)at.x()<<32 | (at.z()&0xffffffffL));
+                failures.add(Map.of("connector", rejected, "basis", facts == null ? "EVICTED_FACT" : facts.basis()));
+            }
+            result.put("connectorFailures", List.copyOf(failures));
+        }
+        if (work == MAX_WORK && tiles.isEmpty()) result.put("outcome", "WORK_LIMIT");
+        if (search == null) result.put("outcome", "DISTANCE_LIMIT");
+        result.put("work", work); result.put("preferredTiles", tiles.size()); result.put("forecastColumns", forecastColumns);
+        return Map.copyOf(result);
     }
     boolean finished() {return finished;}
     Set<PedestrianRegion.Tile> result() {return finished?Set.copyOf(tiles):Set.of();}

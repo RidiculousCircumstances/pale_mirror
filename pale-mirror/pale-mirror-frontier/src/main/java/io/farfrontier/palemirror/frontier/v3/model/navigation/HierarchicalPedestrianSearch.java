@@ -95,6 +95,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianGeographicGuidance geographicGuidance;
     private boolean geographicGuidanceTried;
     private long geographicGuidanceWork, geographicForecastColumns;
+    private Map<String,Object> geographicGuidanceDiagnostic = Map.of();
     private Optional<BlockPosition> frontierSuggestion = Optional.empty();
     private PedestrianRouteResult terminal;
     private Candidate expanding;
@@ -279,6 +280,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         image.put("regionalWindow", window.diagnostic(deferred.size(), reverseDeferred.size()));
         image.put("geographicGuidanceWork", geographicGuidanceWork);
         image.put("geographicForecastColumns", geographicForecastColumns);
+        image.put("geographicGuidance", geographicGuidanceDiagnostic);
         image.put("deferredForwardHead", head(deferred.peek())); image.put("deferredReverseHead", head(reverseDeferred.peek()));
         return Map.copyOf(image);
     }
@@ -291,7 +293,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
                 + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
         long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size())
-                + (expansionProof == null ? 0 : expansionProof.weight()) + window.retainedBytes()
+                + (expansionProof == null ? 0 : expansionProof.weight()) + window.retainedBytes() + (geographicGuidanceDiagnostic.isEmpty() ? 0 : 16384)
                 + (geographicGuidance == null ? 0 : geographicGuidance.retainedBytes());
         if (exactPlaceFallback != null)
             return own + Math.max(retainedTopologyBytes, exactPlaceFallback.retainedMemoryEstimate());
@@ -812,6 +814,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 int spent = geographicGuidance.advance(Math.toIntExact(limit - work), mayContinue);
                 work += spent; geographicGuidanceWork += spent; geographicForecastColumns = geographicGuidance.forecastColumns();
                 if (!geographicGuidance.finished()) return result(PedestrianRouteResult.Status.PLANNING, "GEOGRAPHIC_GUIDANCE_IN_PROGRESS");
+                geographicGuidanceDiagnostic = geographicGuidance.diagnostic();
                 window.guide(geographicGuidance.result()); geographicGuidance = null;
             }
             geographicGuidanceTried = true;

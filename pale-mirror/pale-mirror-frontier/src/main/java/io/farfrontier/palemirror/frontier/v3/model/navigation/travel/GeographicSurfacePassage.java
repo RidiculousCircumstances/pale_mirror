@@ -25,6 +25,7 @@ public final class GeographicSurfacePassage {
     private final List<Column> columns;
     private int next;
     private Boolean result;
+    private Column refused;
     public GeographicSurfacePassage(TravelCorridor.Point a, TravelCorridor.Point b, double width) {
         if (!Double.isFinite(width) || width <= 0 || width > 8 || Math.abs(a.x()-b.x()) + Math.abs(a.z()-b.z()) > 2048)
             throw new IllegalArgumentException("forecast connector exceeds bounded footprint/length");
@@ -54,10 +55,12 @@ public final class GeographicSurfacePassage {
     }
     public Optional<Boolean> advance(Predicate<Column> dry, BooleanSupplier allowance) {
         while (result == null && next < columns.size() && allowance.getAsBoolean()) {
-            if (!dry.test(columns.get(next++))) result = false;
+            var column = columns.get(next++);
+            if (!dry.test(column)) { refused = column; result = false; }
         }
         if (next == columns.size() && result == null) result = true;
         return Optional.ofNullable(result);
     }
+    public Optional<Column> refusedColumn() { return Optional.ofNullable(refused); }
     public List<Column> columns() { return columns; }
 }
