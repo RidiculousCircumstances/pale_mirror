@@ -75,16 +75,16 @@ public final class WaterCrossingSearch {
             else if(!cell.orElseThrow().dry()&&cell.orElseThrow().observedState().isEmpty())remember(at);
             return cell;
         };
-        // Raw collision space alone does not include task/territory/occupancy
-        // policy. Reuse the same captured point facts exported to native search.
+        // Shore contact restrictions are not solid volumes: known AIR and water
+        // are normally excluded as supports. Apply those at shoreAllowed only;
+        // the interior consumes actual collision boxes and occupied volumes.
         // A legacy provider without this policy seam cannot authorize swimming.
         policy=geometry.nativeInput();
         bodyView=at->{
             var cell=view.cell(at);
             if(cell.isEmpty())return cell;
             if(policy.isEmpty())return Optional.empty();
-            var facts=policy.orElseThrow().blockFacts(at);
-            return facts.excluded()||!facts.available()||policy.orElseThrow().occupied(at)
+            return policy.orElseThrow().occupied(at)
                     ?Optional.of(NavigationCell.SOLID):cell;
         };
         start=node(entry,1);
@@ -155,7 +155,7 @@ public final class WaterCrossingSearch {
                     if(x==end.x&&z==end.z&&shoreJoin(at,exit,reverse))link(from,end,WaterCrossing.shoreDistance(from.block(),exit));
                 }else{
                     for(var support:geometry.surfacesAt(x,z)) {
-                        if(support.equals(entry.support())||!geometry.supportAvailable(support)||geometry.blocked(support))continue;
+                        if(support.equals(entry.support())||geometry.supportExcluded(support)||!geometry.supportAvailable(support)||geometry.blocked(support))continue;
                         for(var contact:NavigationBodyGeometry.contacts(view,support,profile,.5,.5)) {
                             if(!acceptsExit.test(contact)||!shoreJoin(at,contact,reverse))continue;
                             var shore=node(contact,2);shores.putIfAbsent(shore,contact);
@@ -183,7 +183,7 @@ public final class WaterCrossingSearch {
         }
     }
     private boolean shoreAllowed(NavigationContact shore) {
-        return geometry.bounds().contains(shore.support().support())&&geometry.supportAvailable(shore.support())
+        return geometry.bounds().contains(shore.support().support())&&!geometry.supportExcluded(shore.support())&&geometry.supportAvailable(shore.support())
                 &&!geometry.blocked(shore.support())&&NavigationBodyGeometry.supports(bodyView,profile,shore);
     }
     private void link(Node a,Node b,double distance) {

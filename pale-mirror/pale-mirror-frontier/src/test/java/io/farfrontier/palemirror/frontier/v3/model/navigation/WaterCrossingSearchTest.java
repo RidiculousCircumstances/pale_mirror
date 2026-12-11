@@ -18,13 +18,17 @@ class WaterCrossingSearchTest {
     }
     private static PedestrianRouteGeometry river(int width,java.util.function.Function<BlockPosition,Optional<NavigationCell>> replace,
             java.util.function.Predicate<BlockPosition> denied){
+        return river(width,replace,denied,at->false);
+    }
+    private static PedestrianRouteGeometry river(int width,java.util.function.Function<BlockPosition,Optional<NavigationCell>> replace,
+            java.util.function.Predicate<BlockPosition> denied,java.util.function.Predicate<BlockPosition> occupied){
         return new PedestrianRouteGeometry(){
             public WorldBounds bounds(){return new WorldBounds(-2,-2,width+6,5);}
             public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,x>0&&x<=width?62:63,z);}
             public boolean supportColumnKnown(int x,int z){return true;}
             public boolean blocked(SurfaceAnchor at){return false;}
             public boolean supportExcluded(SurfaceAnchor at){return denied.test(at.support());}
-            public Optional<PedestrianGeometryExport> nativeInput(){return Optional.of(PedestrianGeometryExport.raw(this,at->false));}
+            public Optional<PedestrianGeometryExport> nativeInput(){return Optional.of(PedestrianGeometryExport.raw(this,occupied::test));}
             public Optional<NavigationCollisionView> collisions(){return Optional.of(at->{
                 var replaced=replace.apply(at);if(replaced!=null)return replaced;
                 return Optional.of(at.y()<63?NavigationCell.SOLID:at.y()>63?NavigationCell.AIR:
@@ -36,7 +40,11 @@ class WaterCrossingSearchTest {
         assertEquals(WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING,
                 finish(river(4,at->null,at->at.x()==5),4).status());
         assertEquals(WaterCrossingSearch.Status.NO_SUPPORTED_CROSSING,
-                finish(river(4,at->null,at->at.x()==2),4).status());
+                finish(river(4,at->null,at->false,at->at.x()==2),4).status());
+    }
+    @Test void AirAndWaterBeingExcludedAsSupportsDoesNotMakeThemSolidVolumes() {
+        assertEquals(WaterCrossingSearch.Status.FOUND,
+                finish(river(4,at->null,at->at.y()!=63||at.x()>0&&at.x()<5),4).status());
     }
     @Test void ConnectionDiscoveryFindsRealFarBankWithoutARequestedDryFloorInWater() {
         var geometry=river(12,at->null);
