@@ -52,6 +52,11 @@ systemd-run --user --unit=far-frontier-v3-live --collect \
   /home/rd/far-frontier-server/scripts/run-server-java22.sh
 ```
 
+A genuinely fresh database must already contain the matching Pekko Persistence
+`event_journal` and `snapshot` tables. The first-start hook checks their presence
+in the selected database before admitting world generation. An empty database
+created without the plugin SQL schema is not a ready persistence backend.
+
 A genuinely fresh world has no checkpoint pointer. The start hook requires an
 empty `ops.json` and `whitelist.json` plus enforced whitelist before this initial
 bootstrap. Preserve prior access settings, wait for **fresh** registration/ready

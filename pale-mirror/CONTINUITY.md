@@ -11,55 +11,64 @@ Broad autonomous food/trade goal remains paused. No push. Never claim original f
 case solved by fixture/another resident/old delivery. New factual report:
 [history/root analysis](docs/analysis/navigation-history-20261212.md).
 
-## Source and result
+## Source and result — 2026-12-12 22:45 UTC
 
-Source clean c9178da018b0d9a2ea012265c105ae032ec54d24, tree
-b0bb89576493a8b98475eb975375205c3c62940c. Earlier current-task commits28c675bc5
-bounded diagnostics, ee660f9f8 regional advice fallback,037619753 selected-advice
-points. 37 focused guidance/knowledge/window/native cursor/field/orientation/architecture
-checks passed; verifyPackagedJar passed. Codebase indexedc917/current true,
-Java usable/7nonJava partial/0unusable. Serena correct source root/manual retained.
-Pack tracked clean; longstanding untracked .f0v-baseline preserved. Governance own WIP.
+Latest user: continue shared shore/swim/shore capability, maximum64horizontal wet
+blocks per complete section. Broad autonomous economy/trade goal stays paused.
+Implementation clean HEAD e5d1fdf316e80b42e0baf26b94f19b7e6a4c4839, tree
+26089788de73392fc23627e57a565a3931d06094. Earlier171c5244629/59c400235 water
+discovery/policy checkpoints retained. ActorBodyTravel replaces ColdTravel;
+WaterJourney retains exact unsupported XYZ, original crossing/goal, paused native
+progress and positive-absence-only COLD clock. Codecs/schema370 (fresh world).
+Native materialization/observation, shared body egress/retreat, activity/steering
+handoff connected. VILLAGER SWIMMING enabled IN SOURCE; not yet deployed.
 
-Historical finding: original Oct6 Hierarchy proves whole regional connectivity before
-refining cells. PreNov27 already outputs bounded SEGMENT_READY after that discovery.
-Dec5 PlaceSearch separately can validate only64prefix along its proposed whole corridor.
-54d3ca1ae changed local-place exhaustion from terminal answer to retained exact refinement.
-A formerly quick FORECAST_EXHAUSTED does NOT prove same route used to work. No matched
-healthy historical-native success/regression established. Do not blame actors generally.
+Saved native geometry5603338: actual Southgate1777,80,3140→1769,67,2783 query
+SEGMENT_READY after1,686,960work/116regions/8,434ms. Walking407supports followed
+by53block crossing1746,62,2883→1744,62,2831, retained original goal. Offline
+connectivity proof only, NOT live traversal/latency/economy proof. Log owning
+build/water-crossing-20261212/native-hierarchy-policy-corrected.log.
 
-Actual ee660 Southgate query766941394 start1777,80,3140,1761targets: regionalREADY186tiles,
-exact still8.86Mwork/no meeting. Local coarse endpoints degree6/3; finer/larger lattices
-failed. Exact prepared floods INCOMPLETE, not closed. Local32768nodes probes bothdirections
-and actual1725target query417492 no witness. These are not exact live facility scopes.
-No global physical NO_PATH proved. Do not repeat bigger cap/halo probes without new question.
+Focused enabled-profile frontier checks passed (water/bodies/memory/departure).
+Connected NeoForge custody/admission/storage/resource/architecture checks and
+verifyPackagedJar passed, owning build/water-crossing-20261212/connected-package-checks.log.
+Native full-block bank GameTest PASSED: entered6blockwater, traversed, exited on
+actual dry bank after old provider handoff. native-water-bank-exact.log. Previous
+failed runs show consumed-gravity/early-waypoint defect, fixed exact endpoints.
+New native executor pace=trajectory.workPerTick/2; existing entity boundary gives
+it exclusive steering; current activity navigation waits for body transition.
+PathValidation includes native impulse connector; refused exit can validate return
+to original entry. New tests reject blocked connector and retain return over snapshot.
+Historical hierarchy strict work comparison fails baseline/current equally824690.
 
-Diagnostic037619 nativequery1295294966 gives full4pointREADYpolyline from1777,80,3140
-via1856,72,3008→1856,68,2880→1769,67,2783. Existing footprint checker overcaptured
-checkpoint5568883 finds191nativewet/0unknown onfinalconnector(firstwet1824,2845 y61),
-1wet onfirstconnector/middleclear. Macro estimate(movement=false) onlyjoined dry128centres;
-passages=0. Thus actual suggested corridor was bad, not only a hypothetical quality issue.
+Source proof does not prove actual geographic HOT/COLD/restart/cargo continuation.
+Next: diagnostic deployment from clean e5d1fdf on FRESH natural seed140 world/db,
+then real geographic crossing + original work and repeated native residence.
+Old main runtime stopped normally, native/joint save confirmed. New artifact
+installed55fc0db26aa9e8f49ec6e544d7f6811fdfe0cc5f9772fd39b7b8e46c97885663.
+Fresh natural-swim-seed140-20261212 / pm_main_swim_20261212 CREATED and starting;
+12settlement genesis9060columns under Chunky/C2ME. Deployment script still active
+First startup failed: new database lacked Pekko snapshot/event_journal tables.
+No owner history existed. Failed new world deleted exactly; matching empty SQL
+schema copied from prior plugin table definitions (no data) and positively checked.
+Second truly fresh startup active, exec68156 start-with-schema.py/log. Failed
+startup logs/threads retained under same proof; no repeated unbounded readiness wait.
+Pack24b6cad adds first-bootstrap table check,6hook tests pass, installed hook updated.
+This prevents expensive future generation against an unprepared empty database.
+Whitelist/ops TEMPORARILY CLOSED for first joint point: restore original values
+from build/water-crossing-20261212/previous-runtime-boundary after initial clean
+stop/checkpoint and verified same-artifact restart. Do not leave player access shut.
+Fresh checkpoint images /home/rd/proj/pale-mirror-work/main-swim-checkpoints-20261212.
+No task trace/client/JFR/accelerator. Pack scripts used for publish/install/preflight;
+old world/db retained separately, no old save migration. Fresh deployment still
+needs registration/process/world proof then initial joint stop/reopen access.
+Serena current/manual read; Codebase indexed e5d1fdf/currenttrue usableJava,
+7nonJava partial/0unusable. /tmp only549inodesfree; do notdeleteunrelatedtemps.
+Last substantive report23:06UTC, material23:15UTC; second fresh generation in progress.
+Nearest milestone deployment/startup ordinarily minutes, geographic work witness
+not estimable until actual selected resident/route is ready. Broad goal paused.
 
-Finalc917 fix: NativeAdvice checks ONE proposed coarsecorridor viaEXISTING asynchronous
-passage/detour cache; retainsindex/prefix whilepending. Refusedendpoint staysquerylocal;
-centrearc usesexistingcoarseexclusion. Refused/externallyobsolete advice terminatesNO_HINT,
-not exhaustivealternativeenumeration. Two primitive connectorroles avoidper-edgequotealloc.
-HierarchycontinuesPHYSICALsearchwhile regionaladvicepending/runnable; NEVERsetsoptional
-futureaspreparationReadiness. Laterguidebudget-rescansdeferred, preservesordinaryqueues
-andactiveexpansion (weakerpreference, notimmediatefullreorder). Testsphysicalprogresswhile
-pending,nopoll/cancelsharedfuture,lateadviceafterbothfrontiersprogressed→validphysicalroute.
-Earliercfb37 DID causeadditionalminuteblocking(218fields/473passages/416failedetours);
-correctedinc917. Sourceprovesprotocol, nativenewlatencyimprovementstillunmeasured.
-
-LATEST USER: allowresident swimming up to **64 blocks continuous water section**, FINAL
-correction replaces32. This is newsharedmovementcapability, NOT implemented. Read mapped
-[water crossing scope](docs/analysis/water-crossing-20261212.md) beforecode. Need actual
-watermedium/type/level,typedshore→swim→shoreconnection,differentcost,andconsistentbody
-HOT/COLD/recovery; do notsetwetcellstodry orreset64limitperprefix/materialization. No invented
-SurfaceAnchorwaterground. CurrentTimedKnownRoute and nonwalkingGeographicJourneycasts are
-importantboundaries. Existingnavigation/bodymechanisms shouldbereused; noforestry-onlylogic.
-
-## Live and active observation
+## Previous runtime and retained observation (superseded by fresh startup above)
 
 Runtime /home/rd/far-frontier-server, far-frontier-v3-live.service. Deployedc917,
 process44f71c85-cb3c-455c-bf7b-094132ec26a4, fresh5603362, latest5610568,
@@ -95,5 +104,4 @@ queueaggregatesstillglobal; connectivitycanoutlivequery. Hostview performance(no
 FullJDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2. Game25565/admin8093/
 artifacts8092. PGcontainerpm-persistent-owner-combined-20261112/userprobe. Free122GiB
 (floor64), RAMavailable17GiB/swapfull. Rawproofcap64GiB; no newtop-leveldirectories.
-Lastsubstantivereport21:10, material21:17. Latest64-blockcorrectionacceptedandmapped;
-nearestmilestone is mixed-traversal design/implementation, timingdependsonreuse/HOTboundary.
+Last substantive report22:37UTC; resumed22:45UTC. Native/body integration active.
