@@ -87,7 +87,7 @@ final class PedestrianGeographicGuidance {
             if (distance < nearestDistance) { nearestDistance = distance; target = next; }
         }
         if (targetIndex == targets.size() && search == null) {
-            if (target == null || nearestDistance < 96 || nearestDistance > 1024) { tiles.clear(); finished = true; }
+            if (target == null || nearestDistance > 1024) { tiles.clear(); finished = true; }
             else search = GeographicPassageDetour.forNavigationHint(point(start), point(target));
         }
         if (!finished && search != null && corridor==null) {

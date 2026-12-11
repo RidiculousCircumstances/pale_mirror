@@ -34,6 +34,16 @@ class PedestrianGeographicGuidanceTest {
         assertTrue(route.stream().anyMatch(p->p.x()>=128&&p.x()<176&&p.z()>=320&&p.z()<352));
         KnownPedestrianNavigation.requireRoute(geometry,route);
     }
+    @Test void aNearbyGoalCanRequireADistantPhysicalCrossing() {
+        var geometry=river(false);var start=SurfaceAnchor.at(97,63,32);var goal=SurfaceAnchor.at(177,63,32);
+        try(var query=new HierarchicalPedestrianSearch(geometry,start,goal)){
+            var result=finish(query);
+            assertEquals(PedestrianRouteResult.Status.FOUND,result.status(),result::reason);
+            assertEquals(goal,result.route().getLast());
+            assertTrue(result.route().stream().anyMatch(p->p.x()>=128&&p.x()<176&&p.z()>=320&&p.z()<352));
+            KnownPedestrianNavigation.requireRoute(geometry,result.route());
+        }
+    }
     @Test void aMisleadingDryHintCannotHideThePhysicalDetourOutsideItsCorridor() {
         var geometry=river(true);var route=finish(geometry);
         assertEquals(GOAL,route.getLast());
