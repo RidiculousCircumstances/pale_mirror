@@ -31,6 +31,7 @@ final class PedestrianRegionFrontiers {
             .weigher((Key key, Result value) -> Math.max(MAX_WEIGHT / MAX_ENTRIES, 1024 + value.weight())).build();
     private final LinkedHashMap<Key, Entry> building = new LinkedHashMap<>();
     private long hits, builds, waits;
+    private final java.util.concurrent.atomic.LongAdder knownInteriorSkips = new java.util.concurrent.atomic.LongAdder();
 
     final class Cursor {
         private final Key key;
@@ -103,7 +104,9 @@ final class PedestrianRegionFrontiers {
             if (!lease.tryAcquire()) { synchronized (PedestrianRegionFrontiers.this) { waits++; } throw lease.pending(); }
             try {
                 if (result != null || limited) return new Lookup(result, 1, limited);
+                long priorSkips = build.knownInteriorSkips;
                 int spent = build.advance(budget, mayContinue); result = build.result; limited = build.limited;
+                knownInteriorSkips.add(build.knownInteriorSkips - priorSkips);
                 if (result != null || limited) build = null;
                 return new Lookup(result, spent, limited);
             } finally { lease.release(); }
@@ -116,10 +119,11 @@ final class PedestrianRegionFrontiers {
         ready.asMap().keySet().removeIf(key -> key.scope().equals(scope));
         building.keySet().removeIf(key -> key.scope().equals(scope));
     }
-    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; }
+    synchronized void clear() { ready.invalidateAll(); building.clear(); hits = builds = waits = 0; knownInteriorSkips.reset(); }
     synchronized Map<String, Long> diagnostic() {
         return Map.of("frontierHits", hits, "frontierBuilds", builds, "frontierWaits", waits,
-                "frontierEntries", ready.size(), "frontierMaximumEntries", (long) MAX_ENTRIES, "frontierBuilders", (long) building.size());
+                "frontierEntries", ready.size(), "frontierMaximumEntries", (long) MAX_ENTRIES, "frontierBuilders", (long) building.size(),
+                "frontierKnownInteriorSkips", knownInteriorSkips.sum());
     }
 
     /** Reads candidate heights only within one physical hop of a reached
@@ -137,6 +141,7 @@ final class PedestrianRegionFrontiers {
         private List<SurfaceAnchor> candidates;
         private Result result;
         private boolean limited;
+        private long knownInteriorSkips;
         Build(PedestrianRouteGeometry geometry, PedestrianRegion region, int component, boolean reverse) {
             this.geometry = geometry; this.region = region; this.component = component; this.reverse = reverse;
         }
@@ -167,6 +172,11 @@ final class PedestrianRegionFrontiers {
                 int x = reached.x() + (direction == 0 ? 1 : direction == 2 ? -1 : 0);
                 int z = reached.z() + (direction == 1 ? 1 : direction == 3 ? -1 : 0);
                 if (!geometry.bounds().contains(new BlockPosition(x, reached.y(), z))) { direction++; candidates = null; continue; }
+                if (region.interiorKnown(node, direction, reverse)
+                        && Math.floorDiv(x, PedestrianRegion.SIDE) == region.tile.x()
+                        && Math.floorDiv(z, PedestrianRegion.SIDE) == region.tile.z()) {
+                    knownInteriorSkips++; direction++; candidates = null; continue;
+                }
                 if (candidates == null) {
                     long key = ((long) x << 32) | (z & 0xffffffffL);
                     candidates = columns.get(key);

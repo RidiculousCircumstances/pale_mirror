@@ -30,6 +30,9 @@ final class PedestrianRegion {
         int index(SurfaceAnchor surface);
         int component(int index);
         int componentCount();
+        /** Complete internal knowledge: outgoing E,S,W,N in bits0..3,
+         * incoming in bits4..7. Zero means unproved, never blocked. */
+        default int interiorKnowledge(int index) { return 0; }
         /** Next scan candidate, or -1. Compiled indices can skip nonmembers;
          * raw graphs leave each membership check charged to the caller's grant. */
         default int nextComponentCandidate(int previous, int component) {
@@ -55,6 +58,7 @@ final class PedestrianRegion {
         }
         public int component(int index) { return 0; }
         public int componentCount() { return 1; }
+        public int interiorKnowledge(int index) { return 255; }
         public List<Integer> outgoing(int index) { return flatOutgoing(index); }
         public List<Integer> incoming(int index) { return flatOutgoing(index); }
         public List<Transition> transitions(int component) { return List.of(); }
@@ -67,17 +71,20 @@ final class PedestrianRegion {
         private final List<Integer>[] columns, edges;
         private final int[] components;
         private final int componentCount;
-        Layered(List<SurfaceAnchor> surfaces, List<Integer>[] columns, List<Integer>[] edges, int[] components) {
+        private final byte[] interiorKnowledge;
+        Layered(List<SurfaceAnchor> surfaces, List<Integer>[] columns, List<Integer>[] edges, int[] components, byte[] interiorKnowledge) {
             this.surfaces = List.copyOf(surfaces); this.columns = columns; this.edges = edges; this.components = components;
             var lookup = new HashMap<SurfaceAnchor, Integer>(); int maximum = -1;
             for (int i = 0; i < surfaces.size(); i++) { lookup.put(surfaces.get(i), i); maximum = Math.max(maximum, components[i]); }
             indices = Collections.unmodifiableMap(lookup); componentCount = maximum + 1;
+            this.interiorKnowledge = interiorKnowledge;
         }
         public int size() { return surfaces.size(); }
         public SurfaceAnchor surface(int index) { return surfaces.get(index); }
         public int index(SurfaceAnchor surface) { return indices.getOrDefault(surface, -1); }
         public int component(int index) { return components[index]; }
         public int componentCount() { return componentCount; }
+        public int interiorKnowledge(int index) { return Byte.toUnsignedInt(interiorKnowledge[index]); }
         public List<Integer> outgoing(int index) { return edges[index]; }
         public List<SurfaceAnchor> surfaces(int x, int z) { return columns[z * SIDE + x].stream().map(surfaces::get).toList(); }
     }
@@ -94,7 +101,11 @@ final class PedestrianRegion {
 
     PedestrianRegion(Tile tile, List<SurfaceAnchor> surfaces, List<Integer>[] columns,
                      List<Integer>[] edges, int[] components, int[] penalties, boolean unknown) {
-        this(tile, new Layered(surfaces, columns, edges, components), penalties, unknown);
+        this(tile, surfaces, columns, edges, components, penalties, unknown, new byte[surfaces.size()]);
+    }
+    PedestrianRegion(Tile tile, List<SurfaceAnchor> surfaces, List<Integer>[] columns,
+                     List<Integer>[] edges, int[] components, int[] penalties, boolean unknown, byte[] interiorKnowledge) {
+        this(tile, new Layered(surfaces, columns, edges, components, interiorKnowledge), penalties, unknown);
     }
     private PedestrianRegion(Tile tile, Topology topology, int[] penalties, boolean unknown) {
         this.tile = tile; this.topology = topology; this.unknown = unknown; this.penalties = penalties.clone();
@@ -108,6 +119,10 @@ final class PedestrianRegion {
     int size() { return topology.size(); }
     int componentAt(int index) { return topology.component(index); }
     int componentCount() { return topology.componentCount(); }
+    int interiorKnowledge(int index) { return topology.interiorKnowledge(index); }
+    boolean interiorKnown(int index, int direction, boolean reverse) {
+        return (interiorKnowledge(index) & (1 << (direction + (reverse ? 4 : 0)))) != 0;
+    }
     int nextComponentCandidate(int previous, int component) { return topology.nextComponentCandidate(previous, component); }
     boolean certifiedPlane() { return topology instanceof Plane; }
     boolean compiled() { return topology instanceof Plane || topology instanceof PedestrianRegionTopology || topology instanceof PedestrianDepartureTopology; }
