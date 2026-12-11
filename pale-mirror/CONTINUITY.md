@@ -2,7 +2,31 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Delivered assignment — 2026-12-11 14:17 UTC
+## Current result — 2026-12-11 14:59 UTC
+
+Latest user requested exact causes of remaining wide searches. Read-only analysis
+complete; source unchangedfac9e443b/serverunchanged/noreset/restart/tests. Report
+ docs/analysis/wide-search-causes-20261211.md; proof build/wide-search-causes-20261211.
+Live5146825 (-529,66,5132)→(-238,65,5139),298XZblocks/469regions/2.963mwork,
+PLACE_REFINED,rest0,ACTIVE MOVEMENT/cold-route1consumer. Workerimage659003804:
+child2.708m +placeprep298443, noF/Roverlap/bestmeeting, endpointsvalid.
+Defect progress():phase+regionCount delegatechild, otherfieldsremainouterzeros;
+zeroqueue/nodes/unknownFrontiers inPLACE_REFINED cannotbeusedasfacts.
+Sourcecauses:localmargin16probe→onexhaustionfullworldbounds (no gradualscope);
+Manhattan tileh cannotanticipatebarrierdetours; boundaryMask→fullneighborgraph
+beforeactualportals; recordPortal onlypublishesafterall4directions (reviewerconfirmed,
+notprovedshareof469). Cachespressure6615recentrebuilds/34494starts and116258PORTAL
+evictions amplifycost, don'tchoosearea. Exactreverseorientationreviewnoerror.
+Physicalcutcheckpoint+genesis:waterx-293..-249 atz5132; no fullbridgeclosureclaim.
+Boundedcheckpoint5099722/forFrontier replay(notlivepermission):341regions/4.165mwork
+thenUNKNOWN reachabletransition;x-235..-233,y62..65,z5232missing. Notactualterminalreceipt.
+18slices55sec5151570..5152624:nowidewaiting,FOUND+405/SEGMENT_READY+139/ESTIMATED+28/
+NO_PATH+7,UNKNOWNandSAFETYunchanged. Final5156846waiting0/20TPS/330recovered0failed.
+Old3widequeriesleftqueue, noaddressedproofallFOUND. Needfirstfixdelegateddiagnostics/
+earlywitnesspublication, then demand-localregion/linkpreparation whilepreserving
+legitimatephysicaldetours; broadgoalstillpaused. Findings/map/ledgercomplete; final userreport next. Lastsubstantive/material14:58UTC.
+
+## Previous delivery — 2026-12-11 14:17 UTC
 
 User accepted measuring/fixing expensive regional preparation after E02 demand
 search. Main implements; only read-only progress-reviewer db_retention_review
@@ -60,7 +84,7 @@ First+40work128476→56412; geometricread amortization after2repeats, notnativeC
 Finaltick5106880:75,175,284skips/7900graphs/2253FOUND/906SEGMENT_READY;3heavyqueries
 1960/1838/1044regions,restarts0. Separate20snoJFRCPU112.85s=5.64cores,20TPS,
 recovered330/failed0. Residualbroadsearch/boundarychurn notfixed; E02stillopen.
-Reports/map/ledger complete; governancecommit+final userreport next.
+Reports/map/ledger committed38a11eeea.
 
 ## Retained milestones / limitations
 
@@ -93,6 +117,6 @@ fullJDK /home/rd/.gradle/jdks/eclipse_adoptium-22-amd64-linux.2 for jcmd/export.
 Established observe helper build/hunger-live-20261127/observe.py; exactdiagnostic
 planning_queue (not queue); adminview maytimeout, not restart gate. Preserve same
 experimental world/DB. Sourceclean/packtrackedclean; longstanding untracked
-pack.f0v-baseline preserved. Governance report/map/ledger WIP tocommit.
+pack.f0v-baseline preserved.
 Proofcurrently~152MiB; deleted exact regenerable1.4GiBJSON, streamed analysisinstead.
-Free122GiB/floor64; retainedproofcap64GiB. Last substantive14:10UTC; material14:15UTC.
+Free122GiB/floor64; retainedproofcap64GiB. Previous substantive14:10UTC/material14:15UTC.
