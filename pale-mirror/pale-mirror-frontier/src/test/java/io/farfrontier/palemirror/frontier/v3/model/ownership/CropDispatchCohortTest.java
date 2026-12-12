@@ -26,6 +26,21 @@ class CropDispatchCohortTest {
         assertTrue(OwnedCropDemand.dispatchProducers(batch, 4, 19, Map.of(c, 3), 18).isEmpty());
     }
 
+    @Test void lowBufferRefillsFromAsynchronousUsefulOffersWithoutWaitingForAFullCohort() {
+        var batch = new OwnedCropDemand.DeliveryBatch(3, 112);
+        int committed = 0;
+        for (int offer = 0; offer < 5; offer++) {
+            var actor = new SubjectId("resident:ready-" + offer);
+            assertEquals(Set.of(actor), OwnedCropDemand.dispatchProducers(batch, 4, committed, Map.of(actor, 3), 18),
+                    "each useful ready load can advance refill while its peers work on their next cells");
+            committed += 3;
+        }
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 4, committed, Map.of(new SubjectId("resident:next"), 3), 18).isEmpty(),
+                "admitted cargo covers one normal load without recalling every remaining pocket");
+        assertTrue(OwnedCropDemand.dispatchProducers(batch, 4, 0, Map.of(new SubjectId("resident:partial"), 2), 18).isEmpty(),
+                "ordinary buffer refill does not dispatch less than a consumer recipe");
+    }
+
     @Test void aggregateLeadReserveCanRequireSeveralBoundedProducerLoads() {
         var rules = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
         long lead = rules.goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks();
