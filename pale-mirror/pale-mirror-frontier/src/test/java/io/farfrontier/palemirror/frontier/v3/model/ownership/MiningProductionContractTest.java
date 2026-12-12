@@ -120,6 +120,57 @@ class MiningProductionContractTest {
         var plan = planner.allocateAll(List.of(new ProductionChainAllocation.Request(stone.product(), 1, 1, Set.of(stone.id()), 0))).next();
         assertTrue(plan.plannedProcesses().stream().anyMatch(process -> process.process().equals(stone.id()) && process.batches() == 1));
     }
+    @Test void equivalentToolSubstitutionCannotSpendAnotherCutsBackingEvenWhenAnotherToolIsLost() {
+        var owner = mines(2, true); var person = worker();
+        var original = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L),
+                cell -> 0, requirement -> 0, healthyTools(), List.of(person), 0));
+        var a = exactTool("a", "stone_pickaxe", 2); var b = exactTool("b", "stone_pickaxe", 0);
+        var shovel = healthyTools().get(1);
+        var cuts = new HashMap<MiningProductionWitness.Key, MiningProductionWitness.Cut>();
+        original.cuts().forEach((key, cut) -> {
+            var tool = cut.material().before().kind().equals("minecraft:dirt") ? shovel.id()
+                    : key.site().value().endsWith("0") ? a.id() : b.id();
+            cuts.put(key, new MiningProductionWitness.Cut(cut.sourceRevision(), cut.material(), tool, cut.minimumRate(),
+                    cut.workTicks(), cut.travelTicks(), cut.continuation()));
+        });
+        var quote = new MiningProductionWitness(original.producer(), original.process(), original.item(), original.outputPerBatch(),
+                original.capturedAtTick(), original.labourCapacity(), cuts, original.targets(), original.releases(), original.finite(), original.development());
+        var stock = admit(owner, SourceProductionRequest.selected(quote, 2));
+        var key = cuts.entrySet().stream().filter(entry -> entry.getValue().tool().equals(b.id())).map(Map.Entry::getKey).findFirst().orElseThrow();
+        java.util.function.Function<ExactItemStack, ExactEquipmentState> equipment = item -> ExactEquipmentState.fresh(
+                new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item,
+                Map.of(owner.owner(), Set.of(ActorActivityKind.EXTRACTION)));
+        var support = new MiningToolSupport(owner, stock, RULES, List.of(equipment.apply(a), equipment.apply(b), equipment.apply(shovel)));
+        assertTrue(support.impaired(), "B no longer backs its own cuts");
+        assertFalse(support.allows(key, cuts.get(key), a), "B's existing deficit must not hide stealing A's promised wear");
+        var spare = exactTool("a", "stone_pickaxe", 3);
+        assertTrue(new MiningToolSupport(owner, stock, RULES, List.of(equipment.apply(spare), equipment.apply(b), equipment.apply(shovel)))
+                .allows(key, cuts.get(key), spare), "genuinely spare A wear can advance a cut without worsening any other promise");
+        // A retained substitution is now actual pending wear on A, not the
+        // original B assignment. A second cut cannot spend that wear again.
+        var current = cuts.keySet().stream().filter(value -> value.site().equals(key.site()) && value.cell() == 1).findFirst().orElseThrow();
+        var next = cuts.keySet().stream().filter(value -> value.site().equals(key.site()) && value.cell() == 3).findFirst().orElseThrow();
+        var at = owner.sources().get(current.site()).deposit().site().layout().require(current.cell()).workstation();
+        var held = spare.withCustody(new InventoryCustody.Actor(person.id()));
+        var authority = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id());
+        var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0,
+                Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, new SubjectId("mining-work:substituted"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var endpoint = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:mine"), new SubjectId("container:mining-tools"), at);
+        var actual = equipment.apply(spare);
+        var claim = new ExactEquipmentChange.Reserve(actual.owner(), new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1),
+                0, spare, admission, endpoint);
+        var work = MiningJob.prepare(owner.sources().get(current.site()), owner.sources().get(current.site()).deposit().site().layout().require(1),
+                3, admission.successor(), admission.activity().owner(), RULES, 0).source(SourceProductionRequest.selected(quote, 2).use());
+        var job = new MiningJob(admission, MiningJob.Phase.TO_TOOL, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0),
+                Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), at, Optional.empty(), 1, 0);
+        var active = new ExtractionOwnerState(owner.owner(), 1, owner.sources(), owner.pending(), 0, 1, Map.of(person.id(), job));
+        assertFalse(new MiningToolSupport(active, stock, RULES, List.of(actual.apply(claim), equipment.apply(b), equipment.apply(shovel)))
+                .allows(next, cuts.get(next), held), "the previous substituted cut already encumbers A's spare wear");
+        var faster = exactTool("a", "iron_pickaxe", 100);
+        assertFalse(new MiningToolSupport(owner, stock, RULES, List.of(equipment.apply(faster), equipment.apply(b), equipment.apply(shovel)))
+                .allows(key, cuts.get(key), faster), "a different tool kind is a new economic alternative, not an equivalent substitution");
+    }
     @Test void forecastProductiveTimeUsesTheCapturedWorkerAndAssignedTool() {
         var owner = mines(1, true); var person = worker(); var tools = healthyTools();
         var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, tools, List.of(person), 0));

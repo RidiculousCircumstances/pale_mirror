@@ -23,7 +23,7 @@ public final class MiningProductionRequests {
                 .flatMap(work -> work.completed().stream()).flatMap(value -> value.output().stream())
                 .anyMatch(output -> output.equals(stock.extractions().get(output.operation().producer())));
     }
-    private static boolean produced(MiningProductionWitness.Key key, MiningProductionWitness.Cut quote,
+    static boolean produced(MiningProductionWitness.Key key, MiningProductionWitness.Cut quote,
             ExtractionOwnerState owner, ResourceStockState stock) {
         var source = owner.sources().get(key.site()); if (source == null) return false;
         var cell = source.deposit().cells().get(key.cell());
@@ -52,7 +52,7 @@ public final class MiningProductionRequests {
         }
         return new Progress(left, ready, output, awaiting);
     }
-    private static boolean clearedPrerequisite(MiningProductionWitness.Key key, ExtractionOwnerState owner) {
+    static boolean clearedPrerequisite(MiningProductionWitness.Key key, ExtractionOwnerState owner) {
         var source = owner.sources().get(key.site()); if (source == null) return false;
         var cell = source.deposit().cells().get(key.cell());
         return cell != null && cell.knownBlock().equals(source.deposit().site().layout().require(key.cell()).definition().after());
@@ -115,11 +115,15 @@ public final class MiningProductionRequests {
         }
         public Optional<SourceProductionRequest.Use> bind(ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules,
                 SubjectId site, long cell, long targetCell) {
+            return bind(worker, tool, rules, site, cell, targetCell, cut -> cut.tool().equals(tool.id()));
+        }
+        private Optional<SourceProductionRequest.Use> bind(ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules,
+                SubjectId site, long cell, long targetCell, java.util.function.Predicate<MiningProductionWitness.Cut> toolBinding) {
             var key = new MiningProductionWitness.Key(site, cell);
             for (var bound : selected) if (bound.target().key().equals(new MiningProductionWitness.Key(site, targetCell)) && bound.target().required().contains(key)) {
                 var quote = (MiningProductionWitness) bound.request().witness(); var cut = quote.cuts().get(key);
                 if (quote.labourCapacity().containsKey(worker.id().value()) && worker.settlementId().equals(owner.owner().subject())
-                        && cut.tool().equals(tool.id()) && available(key, cut, owner)
+                        && toolBinding.test(cut) && available(key, cut, owner)
                         && !produced(bound.target().key(), quote.cuts().get(bound.target().key()), owner, stock)
                         && rules.tools().serviceable(tool, cut.material().toolRequirement())
                         && MiningWorkEstimate.rate(rules, worker, tool, cut.material()) >= cut.minimumRate()) return Optional.of(bound.request().use());
@@ -135,11 +139,12 @@ public final class MiningProductionRequests {
     }
     public record Following(ExtractionLayout.Cell cell, long target, SourceProductionRequest.Use use) { }
     public static Optional<Following> following(FrontierRuleset rules, ExtractionOwnerState owner, MiningJob job,
-            ResourceStockState stock, ResidentProfile worker, ExactItemStack tool, boolean freePocket) {
+            ResourceStockState stock, ResidentProfile worker, ExactItemStack tool, boolean freePocket, List<ExactEquipmentState> equipment) {
         var prior = job.work().orElseThrow(); var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
         var source = owner.sources().get(prior.site());
         boolean targetComplete = source != null && source.deposit().cells().get(prior.targetCell()).extractionOperation().isPresent();
         var selection = new Selection(stock, owner, Optional.of(job.actor()));
+        var support = new MiningToolSupport(owner, stock, rules, equipment);
         for (var candidate : selection.advance(PreparationSliceBudget.inline()).orElseThrow()) {
             var cell = candidate.cell(); var output = cell.definition().coldOutput();
             if (!candidate.source().deposit().site().id().equals(prior.site())) continue;
@@ -149,7 +154,9 @@ public final class MiningProductionRequests {
                     || !output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
                     || output.getFirst().quantity() > 64 - carried.orElseThrow().quantity())) continue;
             if (!output.isEmpty() && carried.isEmpty() && !freePocket) continue;
-            var use = selection.bind(worker, tool, rules, prior.site(), cell.id(), candidate.targetCell());
+            var key = new MiningProductionWitness.Key(prior.site(), cell.id());
+            var use = selection.bind(worker, tool, rules, prior.site(), cell.id(), candidate.targetCell(),
+                    cut -> cut.tool().equals(tool.id()) || support.allows(key, cut, tool));
             if (use.isPresent()) return Optional.of(new Following(cell, candidate.targetCell(), use.orElseThrow()));
         }
         return Optional.empty();
@@ -170,33 +177,10 @@ public final class MiningProductionRequests {
     public enum SupportChange { TOOL_CAPACITY_LOST, DEPLETED }
     public static Optional<SupportChange> supportChange(ExtractionOwnerState owner, ResourceStockState stock,
             FrontierRuleset rules, List<ExactEquipmentState> equipment) {
-        var tools = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(item -> tools.put(item.owner().subject(), item));
-        var required = new HashMap<SubjectId, Long>(); var seen = new HashSet<MiningProductionWitness.Key>();
         for (var request : read(stock, owner)) {
-            var quote = (MiningProductionWitness) request.witness(); var progress = progress(request, stock, owner);
+            var progress = progress(request, stock, owner);
             if (progress.availableBatches() + progress.awaitingAdmission() < progress.remainingBatches()) return Optional.of(SupportChange.DEPLETED);
-            for (var target : quote.prefix(request.quantity())) {
-                if (produced(target.key(), quote.cuts().get(target.key()), owner, stock)) continue;
-                for (var key : target.required()) {
-                    var cut = quote.cuts().get(key);
-                    if (!seen.add(key) || produced(key, cut, owner, stock) || clearedPrerequisite(key, owner)) continue;
-                    var item = tools.get(cut.tool());
-                    boolean paid = item != null && owner.jobs().values().stream().flatMap(job -> job.work().stream())
-                            .filter(work -> work.site().equals(key.site()) && work.cell() == key.cell()).flatMap(work -> work.completed().stream())
-                            .anyMatch(completion -> completion.tool().use().after().equals(item.lastItem()));
-                    if (paid) continue;
-                    if (item == null || item.currentItem().isEmpty() || !item.item().economicOwnerId().equals(owner.owner().subject())
-                            || !(item.item().custody() instanceof InventoryCustody.Actor
-                                || item.item().custody() instanceof InventoryCustody.ContainerSlot slot && stock.sources().containers().containsKey(slot.containerId()))
-                            || item.reservation().filter(loan -> !loan.operation().producer().equals(owner.owner())).isPresent())
-                        return Optional.of(SupportChange.TOOL_CAPACITY_LOST);
-                    required.merge(cut.tool(), (long) cut.material().toolRequirement().wear(), Math::addExact);
-                }
-            }
         }
-        return required.entrySet().stream().anyMatch(entry -> {
-            var item = tools.get(entry.getKey()).item();
-            return item.condition().remaining() - rules.tools().require(item.itemKind()).maintenanceReserve() < entry.getValue();
-        }) ? Optional.of(SupportChange.TOOL_CAPACITY_LOST) : Optional.empty();
+        return new MiningToolSupport(owner, stock, rules, equipment).impaired() ? Optional.of(SupportChange.TOOL_CAPACITY_LOST) : Optional.empty();
     }
 }

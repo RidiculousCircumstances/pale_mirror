@@ -201,13 +201,13 @@ public final class OwnedMiningWork {
     }
     /** Pure acknowledgement decision shared by the live owner and edge checks. */
     public static MiningJob acknowledged(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
-            ExactEquipmentState tool, ResourceStockState stock, Optional<ResidentProfile> worker, long tick) {
+            ExactEquipmentState tool, ResourceStockState stock, Optional<ResidentProfile> worker, List<ExactEquipmentState> equipment, long tick) {
         var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site());
         if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
             var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
             boolean freePocket = carried.isEmpty() && stock != null && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
             var cell = stock == null ? Optional.<MiningProductionRequests.Following>empty() : worker.flatMap(person ->
-                    MiningProductionRequests.following(rules, state, job, stock, person, tool.item(), freePocket));
+                    MiningProductionRequests.following(rules, state, job, stock, person, tool.item(), freePocket, equipment));
             if (cell.isPresent()) {
                 var selected = cell.orElseThrow(); var next = selected.cell();
                 var work = MiningJob.prepare(source, next, selected.target(), job.admission().successor(), job.id(), rules, tick).source(selected.use());
