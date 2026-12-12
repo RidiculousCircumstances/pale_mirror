@@ -10,6 +10,9 @@ import java.util.*;
 
 /** Field owner supplies finite biological capacity and labour separately; never starts work or routes. */
 public final class FieldSupplyCapacity implements SupplyCapacityPort {
+    public static String processId(SubjectId home, ResourceSiteKind kind) {
+        return "field-capacity:" + home.value() + ":" + kind.wireTag();
+    }
     private static final ImmutableKeyedInputView<SubjectId, List<Cell>> CELLS =
             new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
     private static final ImmutableKeyedInputView<SubjectId, List<ProductionCost>> VALUATIONS =
@@ -187,7 +190,7 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
         var finite = new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity(usable, wear);
         var capacity = new TreeMap<String, Long>(); long work = window.workTicks(schedule);
         workers.forEach(worker -> capacity.put(worker.id().value(), work));
-        return List.of(new SupplyPlanner.Process("field-capacity:" + home.value() + ":" + kind.wireTag(), kind.resourceKind(), 1,
+        return List.of(new SupplyPlanner.Process(processId(home, kind), kind.resourceKind(), 1,
                 Map.of(), 0, Map.of(), 0, releases.getFirst().afterTicks(), period,
                 releases.getLast().recipes(), labour, capacity, 1, releases, Optional.of(finite), labourLimits));
     }

@@ -578,6 +578,13 @@ final class FrontierV3OwnedTrade {
         result.add("externalSupplyChoices", externalChoices);
         current.ifPresent(assessment -> {
             var json = new com.google.gson.Gson();
+            result.addProperty("equipmentNeedCount", assessment.equipmentNeeds().size());
+            result.addProperty("equipmentNeedsTruncated", assessment.equipmentNeeds().size() > 32);
+            result.add("decisionEquipmentNeeds", json.toJsonTree(assessment.equipmentNeeds().stream().limit(32).map(need -> Map.of(
+                    "pool", need.pool(), "concurrentUnits", need.concurrentUnits(), "plannedWear", need.plannedWear(),
+                    "capacityConsumers", need.capacityConsumers())).toList()));
+            result.add("projectedEquipmentDeficits", json.toJsonTree(assessment.toolDeficits().stream().limit(32).map(deficit -> Map.of(
+                    "pool", deficit.demand().pool(), "missingUnits", deficit.missingUnits(), "missingWear", deficit.missingWear())).toList()));
             assessment.definition().ifPresent(definition -> {
                 result.addProperty("productionDecisionWindow", definition.window().ticks());
                 result.add("productionDecisionProcesses", FrontierV3ServerDiagnostic.jsonTree(assessment.chain()));

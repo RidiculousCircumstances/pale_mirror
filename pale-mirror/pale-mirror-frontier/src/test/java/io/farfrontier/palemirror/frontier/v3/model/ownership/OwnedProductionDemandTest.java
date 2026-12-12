@@ -584,13 +584,15 @@ class OwnedProductionDemandTest {
                 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)),
                 Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
 
-        var equipment = OwnedFieldEquipmentDemand.read(RULES, state, List.of(worker), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), permissions);
+        var equipment = CultivationWorkload.assess(BOOTSTRAP, SettlementDailySchedule.from(RULES.residentLife()), state.fields(), HOME, List.of(worker),
+                Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), permissions, Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(FLOOR.support())), Map.of()).equipmentNeeds();
         var production = demand(Map.of("minecraft:oak_planks", 2, "minecraft:stick", 2),
                 new ResourceCustody.Container(STORE), equipment.getFirst(), false);
         assertEquals(Set.of("minecraft:wheat", FoodCatalog.BREAD), production.capacityRestoration().get("minecraft:wooden_hoe"));
         assertTrue(production.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:wooden_hoe")
                 && request.inputsReady()));
-        assertTrue(OwnedFieldEquipmentDemand.read(RULES, state, List.of(worker), Map.of(), permissions).isEmpty());
+        assertTrue(CultivationWorkload.assess(BOOTSTRAP, SettlementDailySchedule.from(RULES.residentLife()), state.fields(), HOME, List.of(worker),
+                Map.of(), permissions, Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(FLOOR.support())), Map.of()).equipmentNeeds().isEmpty());
     }
 
     @ParameterizedTest @ValueSource(strings = {"hoe", "axe", "pickaxe", "shovel"})

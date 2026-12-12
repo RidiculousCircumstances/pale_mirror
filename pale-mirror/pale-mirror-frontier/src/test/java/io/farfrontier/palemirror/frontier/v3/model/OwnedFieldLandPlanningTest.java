@@ -13,6 +13,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A viable crop may mature after the demand stability period. That period
  * cannot prevent all development while the declared economic horizon covers it. */
 class OwnedFieldLandPlanningTest {
+    private static CultivationWorkload.Staffing staffing(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, SubjectId home, List<ResidentProfile> workers, Map<ResourceSiteKind, Long> missing,
+            List<BlockPosition> stores) {
+        return staffing(bootstrap, schedule, fields, home, workers, missing, stores, Map.of());
+    }
+    private static CultivationWorkload.Staffing staffing(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, SubjectId home, List<ResidentProfile> workers, Map<ResourceSiteKind, Long> missing,
+            List<BlockPosition> stores, Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+                    io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
+        var ports = new EnumMap<ResourceSiteKind, List<BlockPosition>>(ResourceSiteKind.class);
+        bootstrap.ruleset().fields().crops().forEach(crop -> ports.put(crop.kind(), stores));
+        return CultivationWorkload.assess(bootstrap, schedule, fields, home, workers, missing,
+                ResidentWorkPermissions.none(), ports, surveys).staffing();
+    }
+
     @Test void aFieldOutsideGenesisUsesItsObservedClimateForStaffingCapacityAndGrowth() {
         var state=NaturalFirstFieldTest.world(new SurfaceClimate("test:wet",700,700,true,false));
         var boot=state.bootstrap();var home=boot.settlements().getFirst();var data=boot.terrain().surveyedTerrain().orElseThrow().data();
@@ -30,8 +45,8 @@ class OwnedFieldLandPlanningTest {
         var worker=HumanPopulation.initialProfile(boot,home.residents().getFirst(),0);var workers=List.of(worker);
         var schedule=SettlementDailySchedule.from(boot.ruleset().residentLife());var stores=List.of(soil.support());var need=Map.of(ResourceSiteKind.WHEAT_FIELD,1L);
         assertEquals(0,FieldAgronomy.yield(boot,ResourceSiteKind.WHEAT_FIELD,layout.cells().getFirst().crop()));
-        assertEquals(0,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores).targetWorkers());
-        assertEquals(1,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores,surveys).targetWorkers());
+        assertEquals(0,staffing(boot,schedule,fields,home.id(),workers,need,stores).targetWorkers());
+        assertEquals(1,staffing(boot,schedule,fields,home.id(),workers,need,stores,surveys).targetWorkers());
         var tool=boot.ruleset().tools().require("minecraft:wooden_hoe");
         var held=new ExactItemStack(new SubjectId("item:survey-only-hoe"),home.id(),tool.itemKind(),1,new InventoryCustody.Actor(worker.id()),tool.pristine());
         var window=new SupplyPlanningWindow(96_000);var ports=Map.of(ResourceSiteKind.WHEAT_FIELD,stores);
@@ -41,7 +56,13 @@ class OwnedFieldLandPlanningTest {
         assertEquals(0,FieldAgronomy.growthStagesBetween(boot,crop,0,24_000));
         assertTrue(FieldAgronomy.growthStagesBetween(boot,crop,0,24_000,surveys)>0);
         var dry=new io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain(data.minY(),data.maxY(),data.palette(),List.of(new SurfaceClimate("test:dry",1600,0,false,false)),wet.tiles());
-        assertEquals(0,FieldWorkDemand.staffing(boot,schedule,fields,home.id(),workers,need,stores,Map.of(region,dry)).targetWorkers());
+        assertEquals(0,staffing(boot,schedule,fields,home.id(),workers,need,stores,Map.of(region,dry)).targetWorkers());
+        assertTrue(CultivationWorkload.assess(boot, schedule, fields, home.id(), workers, need, ResidentWorkPermissions.none(),
+                ports, Map.of(region, dry)).equipmentNeeds().isEmpty(), "unproductive soil must not fund tools for nonexistent output");
+        var foreign = new ResidentProfile(worker.id(), worker.householdId(), new SubjectId("settlement:foreign"), worker.role(),
+                worker.name(), worker.birthTick(), worker.skills(), worker.capabilities(), worker.characteristics(), worker.combatStyle(), worker.combatProfile());
+        assertTrue(CultivationWorkload.assess(boot, schedule, fields, home.id(), List.of(foreign), need,
+                ResidentWorkPermissions.none(), ports, surveys).potentialWorkers().isEmpty());
         assertEquals(0,FieldAgronomy.growthStagesBetween(boot,crop,0,24_000,Map.of(region,dry)));
     }
     @Test void observedDryParcelDoesNotSpendTheWalkingBudgetOrMasqueradeAsAnUnreachableField() {
@@ -139,16 +160,46 @@ class OwnedFieldLandPlanningTest {
         var shortWork = new SettlementDailySchedule(rules.residentLife().dayTicks(), List.of(
                 new SettlementDailySchedule.Segment(0, 1, SettlementDailySchedule.Window.WORK),
                 new SettlementDailySchedule.Segment(1, rules.residentLife().dayTicks(), SettlementDailySchedule.Window.FREE)));
-        var workload = FieldWorkDemand.staffing(bootstrap, shortWork, selected.fields(), home.id(), workers,
+        var workload = staffing(bootstrap, shortWork, selected.fields(), home.id(), workers,
                 Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), stores);
         assertTrue(workload.targetWorkers() > rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers(),
                 "admitted preparation exceeding the work calendar needs additional workers, independently of present tools");
+        var ports = Map.of(ResourceSiteKind.WHEAT_FIELD, stores);
+        var assessed = CultivationWorkload.assess(bootstrap, shortWork, selected.fields(), home.id(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), ResidentWorkPermissions.none(), ports, Map.of());
+        assertEquals(workload.targetWorkers(), assessed.potentialWorkers().size(),
+                "equipment preparation must see the requested field workforce before permissions catch up");
+        assertEquals(workload.targetWorkers(), assessed.equipmentNeeds().getFirst().concurrentUnits());
+        assertTrue(FieldSupplyCapacity.read(bootstrap, home.id(), selected.fields(), assessed.potentialWorkers(), List.of(),
+                ports, Map.of(), new SupplyPlanningWindow(96_000)).isEmpty(), "unprovided tool demand is not actual dated grain");
         var growing = selected.fields();
         for (var entry : selected.fields().cycles().entrySet()) growing = growing.replace(growing.site(entry.getKey()),
                 ResourceFieldCycle.seeded(entry.getKey(), entry.getValue().layout(), entry.getValue().epoch()));
-        assertEquals(0, FieldWorkDemand.staffing(bootstrap, shortWork, growing, home.id(), workers,
+        assertEquals(0, staffing(bootstrap, shortWork, growing, home.id(), workers,
                 Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), stores).targetWorkers(),
                 "a large planted area waiting for biological growth cannot hire workers for nonexistent work");
+        var nextHarvest = CultivationWorkload.assess(bootstrap, shortWork, growing, home.id(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), ResidentWorkPermissions.none(), ports, Map.of());
+        assertFalse(nextHarvest.equipmentNeeds().isEmpty(), "waiting for growth must not erase admitted tool renewal");
+        assertTrue(nextHarvest.equipmentNeeds().getFirst().plannedWear() > 0);
+        var mature = growing;
+        for (var entry : growing.cycles().entrySet()) {
+            var cycle = entry.getValue();
+            for (int stage = 0; stage < ResourceSiteLifecycle.MATURE_STAGE; stage++) cycle = cycle.advanceGrowthStage();
+            mature = mature.replace(mature.site(entry.getKey()), cycle);
+        }
+        var initial = CultivationWorkload.assess(bootstrap, shortWork, mature, home.id(), workers,
+                Map.of(), ResidentWorkPermissions.none(), ports, Map.of());
+        var refined = CultivationWorkload.assess(bootstrap, shortWork, mature, home.id(), workers,
+                Map.of(ResourceSiteKind.WHEAT_FIELD, demand.wheatMissing()), ResidentWorkPermissions.none(), ports, Map.of());
+        var holder = refined.potentialWorkers().stream().filter(person -> !initial.potentialWorkers().contains(person)).findFirst().orElseThrow();
+        var definition = rules.tools().require("minecraft:wooden_hoe");
+        var hoe = new ExactItemStack(new SubjectId("item:refined-field-hoe"), home.id(), definition.itemKind(), 1,
+                new InventoryCustody.Actor(holder.id()), definition.pristine());
+        var window = new SupplyPlanningWindow(96_000);
+        assertTrue(FieldSupplyCapacity.read(bootstrap, home.id(), mature, initial.potentialWorkers(), List.of(hoe), ports, Map.of(), window).isEmpty());
+        assertFalse(FieldSupplyCapacity.read(bootstrap, home.id(), mature, refined.potentialWorkers(), List.of(hoe), ports, Map.of(), window).isEmpty(),
+                "refined equipment demand must also refresh dated capacity when an actual holder enters the candidate pool");
         var forecast = new FieldWorkForecast(bootstrap, SettlementDailySchedule.from(rules.residentLife()), workers, rules.fields().cultivationCrop(), stores);
         var cell = selected.fields().cycles().values().iterator().next().layout().cells().getFirst();
         var remote = bootstrap.settlements().getLast().structures().getFirst().anchor();

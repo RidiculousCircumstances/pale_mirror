@@ -1,0 +1,97 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import java.util.*;
+
+/** One captured cultivation assessment for staffing, equipment and supply candidates.
+ * Upcoming admitted crops require tool renewal but do not create current labour.
+ * Candidate workers and equipment needs are intentions, never execution grants. */
+public record CultivationWorkload(Staffing staffing, List<ResidentProfile> potentialWorkers,
+                                  List<EquipmentDemand> equipmentNeeds) {
+    public record Staffing(long workTicks, int cells, int targetWorkers) { }
+    public CultivationWorkload {
+        Objects.requireNonNull(staffing);
+        potentialWorkers = List.copyOf(potentialWorkers); equipmentNeeds = List.copyOf(equipmentNeeds);
+    }
+    public static Map<ResourceSiteKind, List<BlockPosition>> receivingStores(FrontierRuleset rules, SubjectId home,
+                                                                          Collection<ContainerRecord> containers) {
+        var result = new EnumMap<ResourceSiteKind, List<BlockPosition>>(ResourceSiteKind.class);
+        for (var crop : rules.fields().crops()) result.put(crop.kind(), containers.stream()
+                .filter(store -> ResourceStorageSelection.permits(store, home, crop.kind().resourceKind(),
+                        Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                .map(store -> store.storage().orElseThrow().endpoint().station().support()).distinct().toList());
+        return Map.copyOf(result);
+    }
+    public static CultivationWorkload assess(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, SubjectId home, List<ResidentProfile> living,
+            Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions,
+            Map<ResourceSiteKind, List<BlockPosition>> stores, Map<Region, SurveyedTerrain> surveys) {
+        var rules = bootstrap.ruleset(); var workKind = ResidentWorkKind.AGRICULTURE;
+        var policy = rules.labour().entries().get(workKind);
+        var workers = living.stream().filter(worker -> worker.settlementId().equals(home)
+                && worker.capability(HumanCapability.AGRICULTURE) > 0).toList();
+        long dailyWork = SupplyPlanningWindow.dailyWork(schedule);
+        if (policy == null || workers.isEmpty() || dailyWork == 0)
+            return new CultivationWorkload(new Staffing(0, 0, 0), List.of(), List.of());
+        var forecasts = new EnumMap<ResourceSiteKind, FieldWorkForecast>(ResourceSiteKind.class);
+        var cells = new HashMap<ToolRequirement, Integer>(); var wear = new HashMap<ToolRequirement, Long>();
+        var requirements = new HashMap<ToolRequirement, List<EquipmentRequirement>>();
+        var effort = new HashMap<ToolRequirement, Long>(); var consumers = new HashMap<ToolRequirement, Set<String>>();
+        long readyWork = 0; int readyCells = 0;
+        for (var declaration : fields.declarations().values()) {
+            if (!declaration.settlementId().equals(home)) continue;
+            var phase = fields.site(declaration.id()).phase();
+            if (phase == ResourceSitePhase.DESTROYED || phase == ResourceSitePhase.CONFLICT) continue;
+            var cycle = fields.cycle(declaration.id()); var kind = declaration.kind(); var tool = kind.crop().harvestTool();
+            boolean cropNeeded = missing.getOrDefault(kind, 0L) > 0;
+            for (var cell : cycle.layout().cells()) {
+                var condition = cycle.cell(cell.id());
+                if (condition.workAccessBlocked() || cycle.pendingPlayerBreaks().containsKey(cell.id())
+                        || !condition.soil().cultivable() && !condition.soil().untilled()
+                        || FieldAgronomy.yield(bootstrap, kind, cell.crop(), surveys) <= 0) continue;
+                boolean actionable = FieldWorkDemand.allowed(cycle, cell.id(), cropNeeded);
+                if (!actionable && condition.crop() != ResourceFieldCycle.Crop.GROWING) continue;
+                cells.merge(tool, 1, Math::addExact);
+                long neededWear = tool.wear();
+                if (condition.soil().untilled()) neededWear = Math.addExact(neededWear,
+                        ResourceFieldCycle.Soil.catalog().step(condition.soil()).tool().wear());
+                wear.merge(tool, neededWear, Math::addExact);
+                if (cropNeeded) {
+                    var supported = consumers.computeIfAbsent(tool, ignored -> new TreeSet<>());
+                    supported.add(kind.resourceKind());
+                    if (kind == ResourceSiteKind.WHEAT_FIELD) supported.add(FoodCatalog.BREAD);
+                }
+                if (!actionable || fields.hasPendingCellMutation(declaration.id(), cell.id())
+                        || stores.getOrDefault(kind, List.of()).isEmpty()) continue;
+                var forecast = forecasts.computeIfAbsent(kind, crop -> new FieldWorkForecast(bootstrap, schedule,
+                        workers, crop, Optional.empty(), stores.get(kind), surveys));
+                var source = forecast.source(new FieldSupplyCapacity.Cell(cell.crop(), condition,
+                        cycle.sowing().cells().contains(cell.id()), kind));
+                readyWork = Math.addExact(readyWork, condition.crop() == ResourceFieldCycle.Crop.MATURE
+                        ? Math.addExact(source.harvest(), source.renew() ? source.repeatPreparation() : 0) : source.preparation());
+                readyCells = Math.incrementExact(readyCells);
+            }
+            requirements.put(tool, List.copyOf(FieldEquipment.requirements(kind).alternatives().getFirst()));
+            effort.merge(tool, rules.workCatalog().require(kind.resourceKind(), WorkOperation.HARVEST).workUnits(), Math::max);
+        }
+        long desired = Math.max(policy.targetWorkers(), Math.ceilDiv(readyWork, dailyWork));
+        int target = Math.toIntExact(Math.min(Math.min(readyCells, workers.size()),
+                Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, desired)));
+        boolean mayStaff = rules.goodsTrade().supplyPlanning().economics().isPresent();
+        int limit = mayStaff ? Math.max(target, Math.max(permissions.workers(workKind).size(), policy.targetWorkers()))
+                : permissions.workers(workKind).size();
+        var candidates = workers.stream().filter(worker -> mayStaff || permissions.permits(workKind, worker.id()))
+                .sorted(Comparator.comparingInt((ResidentProfile worker) -> permissions.permits(workKind, worker.id()) ? 0 : 1)
+                        .thenComparing(Comparator.comparingInt((ResidentProfile worker) -> worker.capability(HumanCapability.AGRICULTURE)).reversed())
+                        .thenComparing(ResidentProfile::id)).limit(limit).toList();
+        var equipment = new ArrayList<EquipmentDemand>();
+        if (!candidates.isEmpty()) for (var tool : cells.keySet().stream().sorted(Comparator.comparing(ToolRequirement::canonicalText)).toList())
+            equipment.add(new EquipmentDemand("field:" + tool.canonicalText(), requirements.get(tool), Math.min(candidates.size(), cells.get(tool)),
+                    Optional.of(new EquipmentDemand.Wear(wear.get(tool), Math.max(1, Math.ceilDiv(effort.get(tool), tool.wear())))),
+                    EquipmentDemand.Acquisition.PRODUCE_LOCAL, consumers.getOrDefault(tool, Set.of()), Optional.empty()));
+        return new CultivationWorkload(new Staffing(readyWork, readyCells, target), candidates, equipment);
+    }
+}

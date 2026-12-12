@@ -26,7 +26,7 @@ final class FrontierV3ResidentStaffing {
         private ProtectionObligations.Calculation coverage;
         private final List<SettlementStaffingPort.Demand> demands = new ArrayList<>();
         private int phase, guardTarget;
-        private FieldWorkDemand.Staffing agriculturalWork;
+        private CultivationWorkload.Staffing agriculturalWork;
         Preparation(Input input) { this.input = input; }
         Optional<SettlementEconomyEvent.Staffed> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -81,9 +81,9 @@ final class FrontierV3ResidentStaffing {
                     var accepted = production.manufacturing().economy().production().orElse(null);
                     var crops = accepted == null ? Map.<ResourceSiteKind,Long>of()
                             : OwnedCropDemand.read(rules, food, accepted.shortfalls(), accepted.supply());
-                    var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
-                            field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
-                                    .map(storage -> storage.endpoint().station().support()).toList(),production.manufacturing().surveys());
+                    var workload = CultivationWorkload.assess(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
+                            field.fields(), home, living, crops, input.economy().permissions(),
+                            CultivationWorkload.receivingStores(rules, home, production.containers()), production.manufacturing().surveys()).staffing();
                     agriculturalWork = workload;
                     var policy = rules.labour().entries().get(ResidentWorkKind.AGRICULTURE);
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
