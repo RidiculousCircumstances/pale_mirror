@@ -607,6 +607,7 @@ final class FrontierV3OwnedTrade {
         result.add("sourceRequests", sourceRequests(bindings, home, production, rules));
         var current = production.flatMap(economic::productionAssessment);
         result.add("acceptedExecution", FrontierV3ServerDiagnostic.jsonTree(economic.productionExecution));
+        result.add("stockExecution", stockExecution(bindings, home));
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
         // Keep the latest same-capture pair accessible independently of the
         // large discovery/offer lists in the ordinary trade diagnostic.
@@ -682,6 +683,56 @@ final class FrontierV3OwnedTrade {
         });
         return result;
     }
+    /** Independent published images, not a synthesized globally consistent state. */
+    private static com.google.gson.JsonObject stockExecution(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+        var result = new com.google.gson.JsonObject();
+        var stock = Optional.ofNullable(bindings.resources().get(home)).flatMap(value -> value.state());
+        if (stock.isEmpty()) { result.addProperty("status", "PENDING_STOCK_PUBLICATION"); return result; }
+        var read = stock.orElseThrow(); var allocations = read.allocations();
+        result.addProperty("stockRevision", read.revision());
+        result.addProperty("admittedPlanSequence", allocations.sequence());
+        result.addProperty("consistency", "INDEPENDENT_OWNER_PUBLICATIONS");
+        var steps = allocations.plan().map(SettlementProductionPlan::steps).orElse(List.of());
+        result.addProperty("stepCount", steps.size()); result.addProperty("stepsTruncated", steps.size() > 16);
+        var rows = new com.google.gson.JsonArray();
+        for (var step : steps.stream().limit(16).toList()) {
+            var row = new com.google.gson.JsonObject();
+            row.addProperty("id", step.id().value()); row.addProperty("producer", step.producer().subject().value());
+            row.addProperty("recipe", step.recipe().value()); row.addProperty("phase", step.phase().name());
+            row.addProperty("shortfall", allocations.shortfalls().contains(step.id()));
+            row.addProperty("preparationAdmitted", step.preparation().filter(allocations::acceptsPreparation).isPresent());
+            row.addProperty("currentHeat", step.currentHeat()); row.addProperty("targetHeat", step.heat());
+            row.add("materials", FrontierV3ServerDiagnostic.jsonTree(step.materials()));
+            row.addProperty("preferredFuel", step.preferredFuel().orElse(""));
+            var granted = allocations.remaining().entrySet().stream().filter(entry -> entry.getKey().step().equals(step.id())
+                    && entry.getKey().producer().equals(step.producer())).sorted(Comparator.comparing(entry -> entry.getKey().toString())).toList();
+            row.addProperty("grantCount", granted.size()); row.addProperty("grantsTruncated", granted.size() > 8);
+            row.add("grants", FrontierV3ServerDiagnostic.jsonTree(granted.stream().limit(8).map(entry -> Map.of(
+                    "item", entry.getKey().item(), "destination", entry.getKey().destination(), "remaining", entry.getValue())).toList()));
+            var groups = allocations.plan().orElseThrow().allocations().stream().filter(group -> group.step().equals(step.id())).toList();
+            row.addProperty("groupCount", groups.size()); row.addProperty("groupsTruncated", groups.size() > 4);
+            row.add("groups", FrontierV3ServerDiagnostic.jsonTree(groups.stream().limit(4).toList()));
+            rows.add(row);
+        }
+        result.add("steps", rows);
+        var courier = bindings.logistics().get(home);
+        if (courier != null) {
+            var demands = courier.demands;
+            result.addProperty("deliveryNeedCount", demands.size()); result.addProperty("deliveryNeedsTruncated", demands.size() > 8);
+            result.add("deliveryNeeds", FrontierV3ServerDiagnostic.jsonTree(demands.stream().limit(8).map(need -> Map.of(
+                    "id", need.id().value(), "requester", need.requester().subject().value(), "payload", need.payload(),
+                    "route", need.route(), "priority", need.priority().name())).toList()));
+            courier.state().ifPresent(state -> {
+                result.addProperty("logisticsRevision", state.revision());
+                result.addProperty("jobCount", state.jobs().size()); result.addProperty("jobsTruncated", state.jobs().size() > 8);
+                result.add("jobs", FrontierV3ServerDiagnostic.jsonTree(state.jobs().values().stream().sorted(Comparator.comparing(LogisticsJob::id)).limit(8)
+                        .map(job -> Map.of("id", job.id().value(), "actor", job.actor().value(), "phase", job.phase().name(),
+                                "request", job.request().value(), "economicUse", job.economicUse(), "target", job.target())).toList()));
+            });
+        }
+        return result;
+    }
+
     private Optional<ActorActuationId> actuation(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person, ActorActuationFacts facts) {
         var binding = facts.body().orElse(null); var execution = facts.execution().orElse(null); if (binding == null || execution == null || !facts.executionAdmitted()) return Optional.empty();
         var id = new ActorActuationId(new ActorBodyId(person.declaration().id(), binding.authorityEpoch()), execution); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), person.declaration().id()));
