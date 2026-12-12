@@ -104,7 +104,11 @@ public final class FrontierV3ServerLifecycle {
     }
 
     public static String diagnostic(MinecraftServer server, String view, String id) {
-        return FrontierV3ServerDiagnostic.render(server, view, id);
+        try { return FrontierV3ServerDiagnostic.render(server, view, id); }
+        catch (RuntimeException failure) {
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_DIAGNOSTIC_FAILED view={} id={}", view, id, failure);
+            throw failure;
+        }
     }
 
     public static boolean chunkPresentationReady(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
