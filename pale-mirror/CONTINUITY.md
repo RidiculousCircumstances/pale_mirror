@@ -21,24 +21,32 @@ Original pack/source/governance histories remain separate; no repository migrati
 
 ## Current source and deployed process
 
-HEADf44087357b403d3ce7ba8fa4887d520d1c763f87;
-tree997b25640132fc293854b2071300c5c57533cc37. Source clean, M2A committed.
-Index refreshed to this source;7nonJava partial/0unusable. Pack tracked clean;
-pre-existing untracked.f0v-baseline preserved. Governance has this task's map/ledger.
+HEAD6e28778a18a3f0fb38ecbadc9c72d43266e5230f;
+tree742bae3745a997a44fee3a932f254f557ced23b6. Source clean; M2B committed and deployed.
+Index current at6e287 (18:22UTC),7nonJava partial/0unusable. Pack tracked clean;
+pre-existing untracked.f0v-baseline preserved. Histories remain separate.
 
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
-World natural-tool-service-seed140-20261212; DBpm_main_tool_service_20261212;
-namespace684adae0-3a16-4f6f-b0fc-cd11b6c1142b;
-process410961cd-21d3-444b-938d-239ea0874fdb. Fresh165516 REGISTERED330/recovered330/
+World natural-source-contract-seed140-20261212; DBpm_main_source_contract_20261212;
+namespace56caa1fc-fabd-4526-9397-708964aba837;
+processe3cca79b-ede9-4b8a-9bbf-c371b36d50b2. Fresh4401 REGISTERED330/recovered330/
 failed0/bodyconflicts0. Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB;
-schema370/checkpoint7/ExtractionCodec6.20TPS, no task HOT/force/capture.
+schema371/checkpoint7/ForestryOwner5/ResourceStock31/SettlementEconomy10.
+Old schema370 world/DB preserved after native joint save. New schema-only DB and
+ordinary geographic seed140 genesis; no resources/assignments/owner state imported.
+Initial fresh joint checkpoint stop-1797099698-3bd14f66; normal access restored;
+verified restart kept namespace and changed process. Deployment93495 collected exit0.
 
-Installed/published SHA256f22c12b23681751d996cf4ce3dc9c17b62fbac1711ff07df15b0e15973b84921.
-SHA512/source/tree/notBefore1797096123 in ignored
-build/economy-causality-migration/m2a-witness-deployment.json. Pack preflight,
-publish/install/fresh-start verification passed. Compatible native joint save/
-restart, SAME world/DB, no rollback/gifts/assignments. Build83526, deploy40398,
-indexg2:1311, model41504 and trade95717 all collected; no active task command process/adviser.
+Installed/published SHA256ac1e411ad96a00fed1b91b0be76b37cd00b6cd2982c8d479200fc4c026391e4a.
+SHA512/source/notBefore1797099705 in ignored
+build/economy-causality-migration/m2b-fresh/fresh-deployment.json(stageVERIFIED).
+Pack preflight/publish/install/fresh verification passed. Source native observation
+session1556 active: one settlement:1 activity trace, COLD100TPS,150s wall bound,
+finally restores20TPS/stops trace. No player/HOT/force loading/resource intervention.
+Initial all12 source requests empty at4880..4902; first actual forest commitment
+not yet selected. This is not failed execution or native M2B acceptance. Graph8078:
+wheat64ABSENT/nojob, cotton2GROWING/retainedjob; need causal startup observation.
+Evidence build/economy-causality-migration/m2b-native/. Session74458 collected.
 
 ## M1: concrete result and proof limits
 
@@ -72,38 +80,32 @@ settlements at140234..140252 (gear concurrency2..30), actual ready330 verified.
 This proves adoption/inputs, NOT achieved food throughput, exact worker assignment
 or sustainable regional balance. Raw evidence build/economy-causality-migration/.
 
-## M2A delivered / M2B next
+## M2A delivered / M2B component-verified and deployed
 
-Map/results and source/shipment/consumption inventory:
-docs/analysis/economic-witness-cut-20261212.md.
-ProductionWorkplace/Release replaces nested OwnedProductionDemand witness, keyed
-station+recipe+exact maintenance target. ScopedAllocation no longer drops selected
-RepairService station/material/fuel/release. Projection preserves valid repair
-without stale dates/another solve; cancellation removes selected inputs. New station
-work requires matching witness; selected actual materials can reduce batch size,
-never silently substitute. Deleted no-witness ingredient expansion. Recover stock-
-admitted orders before station/economy publication. Traces/diagnostics include repair
-target and selected inputs. Existing actors/stock/custody own execution; transient
-witness adds no store/schema. Read-only adviser confirmed design, completed.
+Map/current code/checks: docs/analysis/economic-witness-cut-20261212.md.
+M2A f440 selected repair station/material/target preserved;101checks pass, sameworld
+native all12 selected workplaces visible. No natural repair/food balance claim.
 
-101checks pass:77OwnedProductionDemand,14EconomicResourceAllocation,10architecture.
-New scenario: two stations/exact target, appearing/disappearing alternative,
-condition change, no new solver, unpublished stock admission. Two prior handwritten
-unwitnessed fixtures updated while preserving split-stock/finite-arrival obligations.
-jar/verifyPackagedJar and clean identified rebuild pass. All12 native production
-models ok by166928; all12 trade queries expose selected workplaces167196..167220.
-No native repair selected then: no claim of natural repair execution or food balance.
+M2B6e287 committed/deployed. Source witness -> selected
+SourceProductionRequest in Definition/accepted plan -> ForestryJob.sourceUse ->
+existing resource operation/lot trace. Actual source progress derives tree extraction
+operations and ledger-confirmed unacknowledged child; no second completion store.
+Native forestry bounds selected tool/tree/prefix and uses compatible workers with
+explicit productive-rate check; actual worker substitution triggers bounded renewal.
+Forestry staffing counts tool positions and ranks compatible workers. Execution caps
+old source forecast by real remainder; depleted/lost source requests can renew without
+new station orders. Capture-clock-only changes do not restart physical preparation.
+Retained forecast visits reference prior job cause. Diagnostics expose bounded source
+requests/progress/continuing links; existing traces join request/job/effect/lot.
 
-M2B next: selected forestry process -> ordinary ForestryJob -> existing
-OwnedWorkEffect/ResourceExtractionAccrued receipt. Adviser confirmed lost worker/
-tool/visit witness. Map job/receipt/codec lifecycle, then persist accepted source
-request and live job causal reference; no parallel phases/store. Existing EconomicResourceUse identifies deliveries and
-ResourceConsumptionCommitment identifies uses. SourceUse validates catalogs, while
-source executors still consume aggregate plan shortfalls plus domain policy.
-Fields group by crop; forestry has virtual product/tool visits; do not invent exact-cell/tree
-selection. Mining already retains selected opportunity project ID. Complete mapping
-of admission/continuation/result before new typed links; keep urgent unmet need,
-independent siblings and one canonical owner per phase. Full M2–M6 remain active.
+Formats Frontier371/ForestryOwner5/ResourceStock31/SettlementEconomy10;
+fresh paired deployment above verified.153connected checks passed (frontier114/
+native39), later source/departure26 incl equivalence/continued reference passed.
+Final semantic comparison helper compiled/packaged; clean identified rebuild passed
+(build/economy-causality-migration/m2b-clean-package.log). Full source diff reviewed
+and committed6e287. Native selected request -> job -> lot -> storage -> renewed
+request still unproved. Adviser pending-child baseline and exhausted source capacity
+findings addressed. No adviser active. Full rest of M2, M3–M6 remain active.
 
 ## Economic evidence / old corrections
 
@@ -138,11 +140,9 @@ Diagnostics use status.worldTick, item.condition.maximumDamage, custody.actorId.
 Tool arrays can truncate at32; absence is not nonexistence. API latest publication
 is separate from requested flow end; requery SAME endpoints after collector lag.
 
-Disk83GiB free/floor64; RAMavailable~20GiB/swap~8GiB nearly full. Watch runtime
-MemoryMax20GiB (before restart~18.3GiB RSS/cgroup). Leave unrelated services alone.
-Raw new proof modest; do not expand captures/checkouts without capacity accounting.
-Last substantive report17:29UTC: M2A tested/committed/deployed sameworld;
-all12 inputs/selected workplaces visible, no native repair then. M2B inventory
-starts. Nearest milestone: agree mapped source/result join and implement connected
-source-stock adoption. ETA needs that remaining lifecycle inventory; full goal
-estimate remains uncertain until actual M2/M3 replacement scope is known.
+Disk79GiB free/floor64; host available~29GiB before new ready; swap~8GiB full.
+Watch MemoryMax20GiB and capacity. No large new raw captures/checkouts.
+Last substantive report18:09UTC; latest18:23UTC deployment complete/330owners
+registered; tracing source selection next. Nearest: bounded accelerated native
+source proof or concrete upstream blocker; full migration ETA depends on closing
+remaining M2/M3 joins. Current session1556 is active, must collect/restore20TPS.

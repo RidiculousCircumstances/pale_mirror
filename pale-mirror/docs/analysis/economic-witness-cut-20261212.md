@@ -146,3 +146,80 @@ Fields/mining then use the same source-result join at their actual witness detai
 This is the next implementation assignment, not a delivered M2B claim. Required
 map completion: ForestryJob/owner admission, retained-work capture, extraction stock
 receipt and exact codec callers, including interruption with cargo and joint restart.
+
+## M2B implementation (recorded before delivery at18:09UTC)
+
+Historical pre-delivery inventory; the delivery section below supersedes runtime
+and remaining-build statements here. Implemented selected-source pipeline:
+- ProductionSourceWitness sealed contract with TimberProductionWitness leaf:
+  producer/process/product/capture, quoted worker and exact axe, work kind/rate,
+  dated tree-generation visits and extraction baseline. SourceProductionRequest
+  keeps a stable immutable selected prefix; supply projection preserves it.
+- Native Input.Prepared supplies actual source metadata; Definition keeps selected
+  requests, SettlementProductionPlan publishes them. Shared codecs persist them;
+  ForestryJob.sourceUse preserves the reference through all continuations.
+- Native new/next forestry work uses one per-preparation source index and bounds
+  felling to selected remaining logs. Source owner revalidates actual work prefix
+  against current selected request before a new tree. Existing authority/tool/
+  custody/effect ownership remains authoritative.
+- Worker is a quotation basis, not a permanent reservation. Owner may admit a
+  vacant permitted equivalent worker with the same tool/source and no worse
+  productive rate; actual assignment requests bounded local renewal to reprice
+  future shared labour. Shared staffing offers compatible workers, keeping the
+  quoted worker preferred and counting actual selected tool positions.
+- Source progress is derived from ForestTree extraction operations plus current
+  ledger-confirmed pending child. Reuse ForestrySupplyContinuation.credited;
+  captured Cut carries that offset into future visit baseline. Foreign loss is
+  unavailable capacity, never completed production. No second progress ledger.
+- Constrain execution's old source allowance by actual finite remainder; depleted/
+  unavailable source with unmet need triggers existing bounded local renewal.
+  Source-only changed witness can be admitted without another station order;
+  capture-clock churn alone is not new work. Retained station obligations stay.
+- Prepared forestry routes compare semantic source work (not full capture revision)
+  and retire obsolete source selections; concrete work is checked again on adoption.
+- A new forecast's retained visit references the already admitted source use;
+  replacing a quotation cannot orphan the physical job it expects to finish.
+- production_model/trade expose bounded source rows (count/truncation), remaining,
+  physically available amount, review/produced/publication-pending state and prior
+  source references. Existing forestry job/effect traces join source request,
+  resource operation and actual lot.
+
+Format changes: Frontier371, ForestryOwner5, ResourceStock31, SettlementEconomy10.
+Fresh paired world/DB required; current runtime is STILL deployed f440/schema370.
+Do not resume that old save under new formats. Proposed fresh world
+natural-source-contract-seed140-20261212, DBpm_main_source_contract_20261212;
+confirm absent and exact current runtime before use. Existing fresh-world pipeline
+build/tool-renewal-20261212/deploy-fresh.py provides schema-only DB/bootstrap/joint
+initial-save procedure; reuse pack publish/install/preflight/verify and adapt facts.
+
+Checks so far: connected set153passed (frontier114 incl77production/18departure/
+7source-capacity/2source-owner/10architecture, native39 crop/renewal), packaging pass.
+Later source-equivalence test and continued-reference edge passed in focused
+source/departure checks (8+18), with packaging. Last semantic selection helper needs
+final compile/package before clean-ref build. No native M2B proof or sustainability
+claim. Tests cover selected prefix projection/recovery, exhausted physical allowance,
+foreign loss, pending-child ack, equivalent/foreign tool/unskilled worker, interrupted
+job cause, source-only renewal and clock-churn rejection. Original fixtures retain
+physical authority and custody obligations; no game resources were injected.
+
+Remaining before connected M2B acceptance: inspect final diff, commit/rebuild exact
+clean ref, fresh paired deployment and accelerated bounded native source trace.
+Check selected request -> actual job -> resource operation/lot -> warehouse delivery
+and renewed source request. Do not infer it from startup/source rows alone.
+
+
+## M2B delivery 18:23UTC
+
+Committed6e28778a18a3f0fb38ecbadc9c72d43266e5230f/tree742bae3745a997a44fee3a932f254f557ced23b6;
+final semantic helper compiled, packaged and clean identified rebuild passed.
+Installed SHA256ac1e411ad96a00fed1b91b0be76b37cd00b6cd2982c8d479200fc4c026391e4a.
+Fresh schema371 geographic world natural-source-contract-seed140-20261212 and
+schema-only DBpm_main_source_contract_20261212, no old owner/resource state imported.
+Initial native joint save/restart verified; ordinary player access restored.
+Namespace56caa1fc-fabd-4526-9397-708964aba837, process e3cca79b-ede9-4b8a-9bbf-c371b36d50b2;
+330 registered/recovered,0failed; all12 production_model source rows exposed.
+Initial4880..4902 all requests empty; no native forestry proof from startup.
+Bounded COLD100TPS trace settlement:1 underway using established recorder/helper,
+no gifts/forced assignments. Graph8078 has wheat64ABSENT/nojob and cotton2GROWING;
+follow source selection prerequisite before claiming actual selected forestry work.
+Receipt/evidence in build/economy-causality-migration/m2b-fresh/ and m2b-native/.
