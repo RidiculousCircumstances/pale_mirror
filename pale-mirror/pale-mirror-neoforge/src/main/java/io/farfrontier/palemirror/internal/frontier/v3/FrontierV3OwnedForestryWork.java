@@ -149,6 +149,11 @@ final class FrontierV3OwnedForestryWork {
                     ? Optional.empty() : Optional.of(Optional.empty());
         }
     }
+    /** A selected work contact must survive the exact cut, just as its exit proof requires. */
+    static boolean stableWorkStation(KnownPedestrianRouteKnowledge knowledge, TreeFelling felling, SurfaceAnchor point) {
+        return knowledge.clearStation(point) && ExitPreparation.stableFooting(knowledge, point)
+                && felling.batch().effects().stream().noneMatch(effect -> effect.target().equals(point.support()));
+    }
     private record Result(Optional<ForestryJob> job, Set<TreeId> explorationSources) {
         Result(Optional<ForestryJob> job) { this(job, Set.of()); }
         Result { explorationSources = Set.copyOf(explorationSources); }
@@ -323,7 +328,7 @@ final class FrontierV3OwnedForestryWork {
                         io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN);
                 contactCoverageComplete = access.coverageComplete();
                 observedContacts = access.candidates().size();
-                var station = access.candidates().stream().filter(knowledge::clearStation)
+                var station = access.candidates().stream().filter(point -> stableWorkStation(knowledge, felling, point))
                         .filter(point -> !input.rejected().contains(new TreeContact(selected.declaration().id(), point)))
                         .min(Comparator.comparingLong(point -> point.support().manhattanDistance(pickup.support())));
                 if (station.isPresent())
@@ -820,7 +825,8 @@ final class FrontierV3OwnedForestryWork {
             if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, job.admission().successor(), "forestry-exit", ActivityTrace.Kind.DECISION,
                     exitReady ? "READY" : result.isPresent() ? "UNAVAILABLE" : "PLANNING", "CUT_SUPPORTS_EXCLUDED",
                     job.id().value(), reviewTick, state.revision(), hot.isPresent() ? "HOT" : "COLD",
-                    Map.of("station", felling.batch().workStation().toString(), "exit", "STABLE_LOCAL_FOOTING"));
+                    Map.of("station", felling.batch().workStation().toString(), "exit", "STABLE_LOCAL_FOOTING",
+                            "detail", check.check().reason, "routeStatus", check.check().routeStatus, "routeReason", check.check().routeReason));
         }
         if (job != null && job.phase() == ForestryJob.Phase.TO_STORE && routeRejected)
             home.cargo.rejectedContact(job.delivery().orElseThrow(), geometry);
@@ -862,7 +868,7 @@ final class FrontierV3OwnedForestryWork {
                     var rejected = new HashSet<>(tried.stations());
                     home.rejected.keySet().stream().filter(contact -> contact.tree().equals(tree)).map(TreeContact::station).forEach(rejected::add);
                     var preparation = new TreeApproachPreparation(authority.profile().orElseThrow(), facts,
-                            work.felling().batch().contact(), departure, Set.copyOf(rejected));
+                            work.felling(), departure, Set.copyOf(rejected));
                     alternate = new AlternateApproach(rerouted, new RouteWork<>(home.key.owner(), job.id(), "alternate", preparation::advance));
                     home.alternateApproaches.put(actor, alternate);
                     ActivityTrace.record(scope, execution,
@@ -1069,7 +1075,7 @@ final class FrontierV3OwnedForestryWork {
     private static final class TreeApproachPreparation {
         private final ResidentProfile profile;
         private final ActorActuationFacts facts;
-        private final BlockPosition log;
+        private final TreeFelling felling;
         private final SurfaceAnchor origin;
         private final Set<SurfaceAnchor> rejected;
         private final Set<PedestrianGeometryRevision.Region> regions;
@@ -1078,13 +1084,13 @@ final class FrontierV3OwnedForestryWork {
         private PedestrianContactSet contacts;
 
         TreeApproachPreparation(ResidentProfile profile, ActorActuationFacts facts,
-                BlockPosition log, SurfaceAnchor origin, Set<SurfaceAnchor> rejected) {
+                TreeFelling felling, SurfaceAnchor origin, Set<SurfaceAnchor> rejected) {
             this.profile = profile;
             this.facts = facts;
-            this.log = log;
+            this.felling = felling;
             this.origin = origin;
             this.rejected = rejected;
-            regions = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(new SurfaceAnchor(log)), 6);
+            regions = KnownPedestrianRouteKnowledge.geometryFootprint(List.of(new SurfaceAnchor(felling.batch().contact())), 6);
         }
 
         Optional<Optional<SurfaceAnchor>> advance(FrontierWorldState geometry) {
@@ -1095,10 +1101,10 @@ final class FrontierV3OwnedForestryWork {
                 priorGeometry = geometry;
             }
             if (contacts == null) {
-                contacts = new PedestrianContactSet(knowledge.interactionAccess(log,
+                contacts = new PedestrianContactSet(knowledge.interactionAccess(felling.batch().contact(),
                         io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).candidates());
             }
-            if (!contacts.advance(point -> !rejected.contains(point) && knowledge.clearStation(point), PreparationSliceBudget.bounded(24))) return Optional.empty();
+            if (!contacts.advance(point -> !rejected.contains(point) && stableWorkStation(knowledge, felling, point), PreparationSliceBudget.bounded(24))) return Optional.empty();
             return workContact(knowledge, profile.settlementId(), origin, contacts.targets());
         }
     }
@@ -1108,6 +1114,7 @@ final class FrontierV3OwnedForestryWork {
      * supports is conservative while the logs still block their volumes. */
     private static final class ExitPreparation {
         private final TreeFelling felling;
+        private volatile String reason = "NOT_STARTED", routeStatus = "", routeReason = "";
         private final ResidentProfile profile;
         private final ActorActuationFacts facts;
         private final Set<SurfaceAnchor> removed = new HashSet<>();
@@ -1122,9 +1129,9 @@ final class FrontierV3OwnedForestryWork {
                     : KnownPedestrianRouteKnowledge.sameGeometryInputs(basis, geometry, footprint));
         }
         Optional<Optional<SurfaceAnchor>> advance(FrontierWorldState geometry) {
-            basis = geometry;
+            basis = geometry; reason = "CHECKING_FOOTING"; routeStatus = ""; routeReason = "";
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()).withTaskExclusions(removed);
-            if (!stableFooting(knowledge, felling.batch().workStation())) return Optional.of(Optional.empty());
+            if (!stableWorkStation(knowledge, felling, felling.batch().workStation())) { reason = "UNSTABLE_WORK_STATION"; return Optional.of(Optional.empty()); }
             var targets = knowledge.interactionAccess(felling.batch().contact(),
                     io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
                     .candidates().stream().filter(point -> point.y() < felling.batch().contact().y())
@@ -1133,18 +1140,22 @@ final class FrontierV3OwnedForestryWork {
                     // Persistent authored foliage is not an expiring footing.
                     .filter(point -> stableFooting(knowledge, point))
                     .toList();
-            if (targets.isEmpty()) return Optional.of(Optional.empty());
+            if (targets.isEmpty()) { reason = "NO_STABLE_EXIT_CONTACT"; return Optional.of(Optional.empty()); }
             try {
                 var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(profile.settlementId(),
                         felling.batch().workStation(), targets, PedestrianRouteExtent.COMPLETE));
+                routeStatus = route.status().name(); routeReason = route.reason(); reason = "EXIT_READY";
                 var unstable = route.route().stream().filter(point -> !stableFooting(knowledge, point)).toList();
                 if (!unstable.isEmpty()) {
-                    if (removed.size() + unstable.size() > TraversalRejoin.MAX_SURFACES) return Optional.of(Optional.empty());
+                    if (removed.size() + unstable.size() > TraversalRejoin.MAX_SURFACES) { reason = "UNSTABLE_EXIT_LIMIT"; return Optional.of(Optional.empty()); }
+                    reason = "REFINING_UNSTABLE_EXIT";
                     removed.addAll(unstable); PedestrianRoutePlanning.retireCompletedReadPhase(); return Optional.empty();
                 }
                 footprint = KnownPedestrianRouteKnowledge.geometryFootprint(route.route(), 2);
                 return Optional.of(Optional.of(felling.batch().workStation()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                routeStatus = unavailable.status().name(); routeReason = unavailable.getMessage();
+                reason = unavailable.awaitable() ? "WAITING_EXIT_ROUTE" : "EXIT_ROUTE_UNAVAILABLE";
                 return unavailable.awaitable() ? Optional.empty() : Optional.of(Optional.empty());
             }
         }
@@ -1257,13 +1268,15 @@ final class FrontierV3OwnedForestryWork {
             var tree = source.tree();
             int logs = TreeFelling.affordableLogs(tree, tool.item(), rules);
             if (logs == 0) return List.of();
-            var batch = felling(tree, origin, logs).batch();
+            var prepared = felling(tree, origin, logs);
+            var batch = prepared.batch();
             var product = batch.effects().getFirst().output().getFirst().itemKind();
             if (requested.getOrDefault(product, 0L) <= 0) return List.of();
             examined.put(tree.declaration().id(), source);
             return knowledge.interactionAccess(batch.contact(),
                     io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
-                    .candidates().stream().filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
+                    .candidates().stream().filter(point -> stableWorkStation(knowledge, prepared, point))
+                    .filter(point -> !rejected.contains(new TreeContact(tree.declaration().id(), point))).toList();
         }
 
         private ForestryJob.Work work(PedestrianRouteCandidates.Selected<ForestryOwnerState.Source> result) {
