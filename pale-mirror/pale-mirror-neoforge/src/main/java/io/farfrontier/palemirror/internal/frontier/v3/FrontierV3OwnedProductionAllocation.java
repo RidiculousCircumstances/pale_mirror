@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3OwnedManufacturing.Market.DomesticCheckpoint;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
@@ -108,7 +109,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private record Snapshot(FrontierV3OwnedManufacturing.Input input, FrontierV3OwnedManufacturing.Market market,
             List<LogisticsJob> couriers, Basis basis) { }
-    private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse) { }
+    private record Advice(OwnedProductionDemand.Result demand, long validUntil, ProductionSourceCatalog.SourceUse sourceUse, DomesticCheckpoint checkpoint) { }
     private sealed interface Calculation permits ExecutionCalculated, ForecastCalculated, IncompleteCalculation { }
     private record ExecutionCalculated(Advice advice) implements Calculation { }
     private record ForecastCalculated(ProductionForecast forecast) implements Calculation { }
@@ -181,6 +182,11 @@ final class FrontierV3OwnedProductionAllocation {
                     Long.toString(prepared.plan().sequence()), tick, prepared.plan().sequence(), "OWNER_ADMITTED",
                     Map.of("rawRequirements", prepared.plan().shortfalls(), "choiceGeneration", prepared.choice().programme().generation(),
                             "remainingBatches", prepared.choice().programme().remaining()));
+        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "production-checkpoint",
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "ACCEPTED", "OWNER_RECEIPT",
+                Long.toString(prepared.choice().programme().generation()), tick, prepared.plan().sequence(), "OWNER_ADMITTED",
+                Map.of("checkpoint", prepared.choice().advice().checkpoint().name(), "pending", prepared.demand().pendingAssessments(),
+                        "continuation", prepared.continuation(), "remaining", prepared.choice().programme().remaining()));
         for (var step : prepared.plan().steps()) {
             var order = step.preparation().orElse(null); if (order == null || order.maintenance().isPresent()) continue;
             var workplace = prepared.demand().workplaces().stream().filter(value -> value.station().equals(step.producer().subject())
@@ -299,6 +305,24 @@ final class FrontierV3OwnedProductionAllocation {
             if (!prefix && !localRenewal) incomplete(home, preparation, calculation);
             home.outcome = prefix ? "PREFIX_REVIEW_REQUIRED" : "INCOMPLETE_DOMESTIC"; describe(home, economy); return;
         }
+        // A due-only witness has not compared the rest of the programme yet.
+        // Keep executing accepted work until the common choice can replace it.
+        // Bootstrap/expired/exhausted programmes still admit urgent work early.
+        var incumbent = Optional.ofNullable(home.choice).filter(choice ->
+                choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse()).equals("READY")
+                && choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false).equals("READY"));
+        if (keepsIncumbent(selected.orElseThrow().checkpoint(), incumbent.map(Choice::programme),
+                incumbent.map(choice -> choice.advice().demand().requests()).orElse(List.of()), tick)) {
+            home.outcome = "KEEPING_PROGRAMME_DURING_URGENT_PREFIX";
+            var scope = FrontierV3ActivityTrace.scope(level, home.id);
+            if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "production-checkpoint",
+                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "DEFERRED", "INCUMBENT_REMAINDER",
+                    Long.toString(home.choiceGeneration), tick, economy.state().orElseThrow().revision(), "ADVISORY",
+                    Map.of("checkpoint", selected.orElseThrow().checkpoint().name(), "pending", selected.orElseThrow().demand().pendingAssessments(),
+                            "remaining", home.choice.programme().remaining()));
+            describe(home, economy); return;
+        }
         home.incomplete.remove(preparation.purpose());
         home.incompleteReasons.remove(preparation.purpose());
         var before = preparation.snapshot();
@@ -353,7 +377,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && !addsSupplyWork(plan, input.economy().production())) {
             home.outcome = "LOCAL_RENEWAL_NO_NEW_ORDER"; describe(home, economy); return;
         }
-        var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse()), snapshot.basis(), snapshot.market(), allowance.orElseThrow());
+        var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow());
         submit(home, economy, new Prepared(plan, result, snapshot.basis(), reproject, choice, false, prefix || localRenewal ? preparation : null));
         describe(home, economy);
     }
@@ -518,7 +542,7 @@ final class FrontierV3OwnedProductionAllocation {
         // Cleanup-only admits no new source work. Do not rediscover capacities
         // on the native thread just to rebuild this dependency descriptor.
         var sources = physicalBasisCurrent ? choice.advice().sourceUse() : ProductionSourceCatalog.SourceUse.NONE;
-        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources) : choice.advice();
+        var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources, choice.advice().checkpoint()) : choice.advice();
         if (withdraw) home.nextAudit = 0;
         submit(home, economy, new Prepared(plan, execution.demand(), snapshot.basis(), true,
                 new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow()), true));
@@ -619,15 +643,29 @@ final class FrontierV3OwnedProductionAllocation {
         }
         return result;
     }
+    /** A partial food witness cannot cancel still-authorized recipe work.
+     * Source forecast limits are not charged as station orders; they alone
+     * cannot keep an otherwise exhausted programme alive. */
+    static boolean keepsIncumbent(DomesticCheckpoint checkpoint, Optional<ProductionExecutionProgramme> incumbent,
+            Collection<OwnedProductionDemand.Request> requests, long tick) {
+        if (checkpoint != DomesticCheckpoint.URGENT || incumbent.isEmpty()) return false;
+        var programme = incumbent.orElseThrow();
+        if (!programme.current(programme.generation(), tick)) return false;
+        var remaining = programme.remaining();
+        return requests.stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0);
+    }
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
     private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result) {
+        return qualify(home, snapshot, result, DomesticCheckpoint.COMPLETE);
+    }
+    private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result, DomesticCheckpoint checkpoint) {
         var current = home.latestMarket.get();
         if (current != null) result = snapshot.market().refreshForeignIntents(home.id, current, result, true);
         if (current != null) {
             String gate = snapshot.market().selectedGate(current, result, true);
             if (!gate.equals("READY")) return new IncompleteCalculation(gate);
         }
-        return new ExecutionCalculated(new Advice(result, snapshot.market().validUntil(result), snapshot.input().sourceUse(result)));
+        return new ExecutionCalculated(new Advice(result, snapshot.market().validUntil(result), snapshot.input().sourceUse(result), checkpoint));
     }
     private void start(FrontierV3ResidentEnvironment environment, Home home, Snapshot snapshot, OwnedProductionDemand.Purpose purpose, String reason) {
         start(environment, home, snapshot, purpose, reason, false);
@@ -640,7 +678,7 @@ final class FrontierV3OwnedProductionAllocation {
                 ? new ProductionPlanningContinuation(ProductionForecast.FoodCapacity.class, value -> {
                     foodCapacity.set(value); bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                 }) : new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, value -> {
-                    prefix.set(qualify(home, snapshot, value.demand()));
+                    prefix.set(qualify(home, snapshot, value.demand(), value.checkpoint()));
                     bindings.economicCompletionReady(bindings.economies().get(home.id).owner); ready.run();
                 });
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
@@ -720,7 +758,8 @@ final class FrontierV3OwnedProductionAllocation {
         economy.productionExecution = home.choice == null ? Map.of() : Map.of(
                 "generation", home.choice.programme().generation(), "expiresAt", home.choice.programme().expiresAt(),
                 "processes", home.choice.advice().demand().chain(), "limits", home.choice.programme().limits(),
-                "charges", home.choice.programme().charges(), "remaining", home.choice.programme().remaining());
+                "charges", home.choice.programme().charges(), "remaining", home.choice.programme().remaining(),
+                "checkpoint", home.choice.advice().checkpoint().name(), "pendingAssessments", home.choice.advice().demand().pendingAssessments());
         facts.put("startReasons", Map.copyOf(home.startReasons));
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));

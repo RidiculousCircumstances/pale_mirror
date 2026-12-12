@@ -464,13 +464,26 @@ class FrontierV3OwnedCropDemandTest {
         var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
         var market = market(input, optional);
-        var first = new java.util.concurrent.atomic.AtomicReference<OwnedProductionDemand.Result>();
+        var first = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
         var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
-                prefix -> first.compareAndSet(null, prefix.demand()));
+                prefix -> first.compareAndSet(null, prefix));
         Optional<OwnedProductionDemand.Result> complete = Optional.empty();
         for (int visit = 0; visit < 512 && first.get() == null && complete.isEmpty(); visit++)
             complete = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
-        var ready = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
+        var early = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
+        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT, early.checkpoint());
+        var accepted = market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC);
+        var programme = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, accepted);
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.of(programme), accepted.requests(), 0),
+                "a due-only frame cannot cancel the unstarted remainder of an accepted programme");
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.empty(), List.of(), 0),
+                "bootstrap must still start backed urgent work early");
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.of(programme), accepted.requests(), 100_000),
+                "an expired programme cannot block the new urgent witness");
+        var exhausted = new ProductionExecutionProgramme(programme.owner(), 1, 100_000, Map.of("field-capacity:old", 58L), Map.of());
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.of(exhausted), accepted.requests(), 0),
+                "unspent virtual source limits do not mean more station orders remain");
+        var ready = early.demand();
         assertTrue(complete.isEmpty(), "the prefix crosses the real continuation before the optional calculation finishes");
         assertTrue(ready.pendingAssessments().contains("DOMESTIC_OPTIMIZATION"));
         assertTrue(ready.chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
@@ -497,6 +510,11 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(completed.isPresent());
         assertTrue(checkpoints.getFirst().demand().sourcingSelections().isEmpty());
         assertEquals(2, checkpoints.size(), "replaying nested trials must not republish or regress either stage");
+        var refined = checkpoints.getLast();
+        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.SUPPLY, refined.checkpoint());
+        var previous = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, checkpoints.getFirst().demand());
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(refined.checkpoint(), Optional.of(previous), checkpoints.getFirst().demand().requests(), 0),
+                "a common supply comparison may replace the incumbent while optional transport still waits");
         assertTrue(checkpoints.stream().skip(1).anyMatch(checkpoint -> checkpoint.demand().sourcingSelections().stream()
                 .anyMatch(selection -> selection.offer().equals(supplier.reference().value())
                         && selection.departure() == ProcurementSelection.Departure.READY)),

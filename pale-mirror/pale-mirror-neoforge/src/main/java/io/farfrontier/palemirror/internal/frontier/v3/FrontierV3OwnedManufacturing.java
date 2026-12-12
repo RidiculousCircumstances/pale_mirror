@@ -72,7 +72,8 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
-        record DomesticPrefix(OwnedProductionDemand.Result demand) { }
+        enum DomesticCheckpoint { URGENT, SUPPLY, COMPLETE }
+        record DomesticPrefix(OwnedProductionDemand.Result demand, DomesticCheckpoint checkpoint) { }
         record QuoteCapacity(int quantity, String gate) {
             static QuoteCapacity available(int quantity) { return new QuoteCapacity(quantity, quantity > 0 ? "AVAILABLE" : "UNAVAILABLE"); }
             static QuoteCapacity refused(String gate) { return new QuoteCapacity(0, gate); }
@@ -755,7 +756,6 @@ final class FrontierV3OwnedManufacturing {
         }
         private record DomesticBaseline(OwnedProductionDemand.Result decision, HouseholdServiceValuation values,
                 Optional<ProductionPortfolioChoice.Result> choice) { }
-        private enum DomesticCheckpoint { URGENT, SUPPLY }
         private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending) {
             boolean localWork = decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty()
                     && (!decision.requests().isEmpty() || !decision.chain().isEmpty());
@@ -764,7 +764,7 @@ final class FrontierV3OwnedManufacturing {
                 // Ordered checkpoints suppress replay, but a later confirmed
                 // supplier or improved local witness can supersede this one.
                 ProductionPlanningContinuation.publishStage(DomesticPrefix.class, checkpoint.ordinal(), new DomesticPrefix(
-                        decision.consumptions(activeConsumptions).withPendingAssessment(pending).withoutPortfolio()));
+                        decision.consumptions(activeConsumptions).withPendingAssessment(pending).withoutPortfolio(), checkpoint));
         }
         private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
                 long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
