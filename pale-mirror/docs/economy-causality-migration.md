@@ -60,6 +60,11 @@ from their names. Move a real retained consumer before removing its old path.
 
 - A root records quantity, service horizon/deadline, policy priority and actual
   coverage. Prices/utility and worker opportunity cost retain their current units.
+- Essential household service is explicit, distinct from discretionary monetary
+  utility. Compare attainable essential coverage before money in the SAME local
+  and trade models; retain real cash/material/crew/deadline constraints. The
+  current metabolic target names service over the common horizon; early dated
+  obligations remain separate. It does not prove continuous timely feeding.
 - A selected commitment records stable identity, economic generation, responsible
   owner, intended output and dated input/capacity prerequisites.
 - Actual owner results distinguish proposed, admitted, executing, completed,

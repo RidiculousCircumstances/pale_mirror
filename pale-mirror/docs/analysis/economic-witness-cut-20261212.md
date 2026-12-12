@@ -223,3 +223,87 @@ Bounded COLD100TPS trace settlement:1 underway using established recorder/helper
 no gifts/forced assignments. Graph8078 has wheat64ABSENT/nojob and cotton2GROWING;
 follow source selection prerequisite before claiming actual selected forestry work.
 Receipt/evidence in build/economy-causality-migration/m2b-fresh/ and m2b-native/.
+
+## Native M2B result and next connected chooser boundary,18:40UTC
+
+Fresh-start settlement1 trace5458..16917 planted25cells but selected no wood.
+Its early frozen model05120605 had only cotton, so forcing bread was INFEASIBLE;
+that startup frame did not test forestry execution. Do not infer a universal gate.
+Home7 later selected050b4680 qty11 (actual compatible worker7-11,quoted7-1) and
+produced it before trace. New ordinary renewal5a78e73f selected12 with11already
+produced; capturecbeea0ef then observed forest-work:settlement-7-3 offered30232,
+EXTRACTED31427 operationFORESTRY/RESOURCE_EXTRACTION_ACCRUED/17, lot timber-f614f1f8-
+15e0-300b-82a5-9a6ea30a58e2 quantity1; DRAIN31893 delivered1; tool returned/released.
+Request/process reference is the same across admission/effect/delivery. COLD100TPS,
+no gifts/assignments; restored20TPS. Isolated lifecycle evidenced, not whole qty11
+history or sustainable food. Capture reports6producer errors, so no complete-trace
+claim; retained source/effect/delivery events themselves are explicit observations.
+
+Separate proved chooser defect: frozen home8 model5646b8e9-f7f3-4e03-8dcb-4ece752c3b73
+native material-bound/joint-value OPTIMAL score0. Offline SAME physical model,
+removing only monetary incumbent domains/floor and requiring1bread at its existing
+late deadline: OPTIMAL score-29000132 with3wheat/field8:1 +1acacia/exactaxe8-1 +1bread
+at bakery8. Source operation is possible but discretionary monetary objective
+rejects it. Evidence m2b-native/frozen-home8-food.log and native-solves.json.
+No source price/utility coefficients will be raised to conceal the policy boundary.
+
+Connected M2C: carry explicit essential household service target from SAME
+metabolism/household root into PortfolioAdvice and every domestic/trip Alternative.
+Use existing bounded PortfolioCalculation: maximize achievable essential service,
+then money, then dates; missing capacity yields0 and leaves independent work alive.
+Target initially names service by planning HORIZON; existing early obligations
+still protect their dates. This is not a full dated consumption guarantee.
+Preserve lexicographic incumbents for each frame/global choice/expansion/final
+selection, not unconditional monetary floors. Score domains derive finite physical
+expression bounds. Separate essential and monetary upper bounds/optimality;
+restricted-event OPTIMAL cannot establish absence; keep existing event expansion.
+Counterfactual monetary refinement retains each captured frame's essential service.
+No new actor/store or save format. Map real constructors/copies/diagnostic consumers
+before edit. Focus checks: costly-but-possible food, netfood vs cash trade, impossible
+food with independent work, and urgent+late release with essential service.
+
+
+## M2C delivered / native connected result19:12UTC
+
+Commit3cbc0ee32493afa8bc97205b111d186a675e748d/tree6cf46fd7e5bf0402d09f5cebfdbce817a68a8522.
+Source clean, same-world compatible deployment verified. SHA2561d55491f39427148d8e2a252b84e8de068802a9d6813df130285d687a6c555f2;
+namespace56caa1fc-fabd-4526-9397-708964aba837 unchanged, process7e6f58aa-57f2-4cd4-ae6b-028ed7ee42f5.
+Receipt m2c-essential-deployment.json; no gifts/forced assignments/reset.
+
+Implemented explicit essentialServices horizon target in PortfolioAdvice/Alternative;
+existing CP lexicographic essential coverage -> money -> dates. Per-frame/global
+incumbents, expansion fallback and native3adoption sites use same comparator.
+Real cash, materials, fixed load, crew absence and early household deadlines stay.
+Finite physical monetary domains allow more essential service at negative score.
+Essential and monetary bounds remain separate; restricted events don't prove absence.
+Counterfactual refinement keeps both worlds' essential prefix. UNKNOWN after a
+feasible primary witness keeps it; child delegation releases ancestor variable handles.
+Targets/coverage join ordinary choice diagnostics. No new workflow/state owner/schema.
+This is horizon food coverage, not a fully dated consumption guarantee.
+
+12portfolio/3finite-service/10architecture +39nativecomposition pass; earlier77
+production demand checks passed. Verified jar +clean identified rebuild pass.
+Old expensive-food fixture changed with explicit semantics: essential affordable
+food may exceed catalogue utility; over-budget invoice still denied, foreign crew
+costs don't become ours. Actual budget remains finite. No production-price inflation.
+
+All12native views64378..64396 inspected;1/3/6 show essential food selected at
+negative money. Before/after counts are NOT A/B: crops continued maturing. Home6
+trace8bcc2a20 contains selected successors0f241/7ef ->14actuallogs/2deliveries ->
+conversion/tool manufacture -> crop lots ->bread at77594/78339 -> meal77961.
+Other meal phases disappear after authority release, not permanent waiting; current
+actors6-16/18 at93303 each have2meals, home total4. No claim of full original50bread
+order or recurrent balance. Trace quality:1producerError,0JFRloss/duplicate/conflict;
+individual correlated lifecycle events established, whole capture not complete.
+COLD100TPS210s; restored20, no active observer. Detail m2c-native/home6/.
+
+Next mapping before implementation: FieldSupplyCapacity -> RenewableWorkForecast
+currently returns only coarse crop process, actual CultivationOwnerState/Job owns
+cell generation/output and stock-confirmed CellApplied. Cell.generation changes
+for more than harvest; current yielded flag resets; consumed lots disappear;
+ResourceStock.extractions retains current child, not lifetime quantities. Do not
+infer cumulative crop production from those partial states. Decide source-owned
+confirmed result accounting/reference before a selected crop witness. Preserve
+sowing/land preparation even without funded future food. Mining follows same
+source/result contract with its existing opportunity/project identity. No field
+contract implementation yet; full M2–M6 scope remains.
