@@ -61,6 +61,23 @@ class ProductionPortfolioChoiceTest {
         assertEquals(0, choice.selected(), "an expensive loaf cannot inherit an unrelated domestic improvement");
         assertTrue(choice.alternatives().getFirst().score() >= improved.score());
     }
+    @Test void anUrgentFirstLoadDoesNotCapLaterDomesticProductionAtItsDeadline() {
+        var local = kitchen(false);
+        var urgent = List.of(new ProductionChainAllocation.Request("bread", 10, 12, BAKE, 0));
+        var early = local.allocateAll(urgent);
+        var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(),
+                early.coverageOptimal(), early.quantities());
+        assertEquals(10, firstLoad.quantities().get("bread"));
+        var problem = local.portfolioProblem(NEED, urgent, firstLoad, firstLoad.next());
+        var choice = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(problem,
+                Map.of(), Map.of("bread", 32L), 0), Map.of("bread", 10L));
+        var selected = choice.alternatives().getFirst();
+        assertTrue(choice.commonWitness());
+        assertEquals(32, selected.allocation().quantities().get("bread"),
+                "ten urgent loaves must leave the same oven able to bake the next load later");
+        assertEquals(10, selected.allocation().nearTerm().get("bread"));
+        assertEquals(32, selected.materials().get("grain").productionUse());
+    }
     @Test void aBetterFoundDomesticProgrammeCannotBeAttributedToAnUnprofitablePurchase() {
         var local = kitchen(false);
         var travel = kitchen(false).withPurchases(Map.of("bread", List.of(new SupplyPlanner.Arrival(1, 100))));

@@ -983,7 +983,14 @@ final class CpSatProductionPlanning {
             optimal |= Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
             var proven = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
                     Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
-            if (frames.size() > 1 && selected == 0 && !optimal) {
+            // A local programme also needs separate early and later releases.
+            // One aggregate event cannot supply an urgent load and finish the
+            // rest after its deadline. Refine the same physical programme,
+            // retaining its useful witness, just as for a trade comparison.
+            // Once every event is represented, more slots cannot close a
+            // remaining solver gap and must not rebuild the identical model.
+            if ((frames.size() == 1 || selected == 0) && !optimal
+                    && frames.stream().anyMatch(frame -> !frame.draft().completeExpansion)) {
                 int retained = frames.stream().flatMap(frame -> frame.alternative().production().retainedEvents.values().stream())
                         .mapToInt(Integer::intValue).max().orElse(1);
                 int next = Math.multiplyExact(Math.max(eventSlots, retained), 2);
