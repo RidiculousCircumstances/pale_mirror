@@ -149,30 +149,34 @@ public final class OwnedMiningWork {
             return Optional.of(Map.copyOf(assigned));
         }
     }
-    /** Prefer the newly exposed cut of this project. A carried byproduct can
-     * be deposited before that cut without ending the worker/tool loan. */
-    public static Optional<ExtractionLayout.Cell> followingCut(FrontierRuleset rules, MiningJob.Work finished,
+    /** Retain the admitted productive target across clearance cuts. Once it
+     * completes, batch only ready same-product cuts at the same contact, as
+     * forecast by capacity(); do not open another project to keep this tool. */
+    public record NextCut(ExtractionLayout.Cell cell, long targetCell) { }
+    public static Optional<NextCut> followingCut(FrontierRuleset rules, MiningJob.Work finished,
             ExtractionOwnerState.Source source, ExactItemStack tool, boolean freePocket, Map<String, Long> missing) {
-        var needed = neededCuts(source.deposit(), missing);
+        var deposit = source.deposit(); var layout = deposit.site().layout();
+        var target = layout.require(finished.targetCell());
+        if (target.definition().coldOutput().stream().noneMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0)) return Optional.empty();
         var carried = finished.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
-        ExtractionLayout.Cell closest = null, successor = null; long distance = Long.MAX_VALUE, successorDistance = Long.MAX_VALUE;
-        for (var cell : source.deposit().available(Set.of())) {
-            if (!needed.contains(cell.id()) || !rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
+        boolean completed = deposit.cells().get(target.id()).disposition() == ExtractionDeposit.Disposition.EXTRACTED;
+        var remaining = deposit.remainingCuts(target.id());
+        ExtractionLayout.Cell selected = null; long distance = Long.MAX_VALUE;
+        for (var cell : deposit.available(Set.of())) {
+            if (!rules.tools().serviceable(tool, cell.definition().toolRequirement())) continue;
             var output = cell.definition().coldOutput();
+            if (completed) {
+                if (carried.isEmpty() || !sameProductAt(cell, new Workfront(finished.site(), finished.station()), carried.orElseThrow().itemKind())
+                        || output.getFirst().quantity() > 64 - carried.orElseThrow().quantity()
+                        || missing.getOrDefault(output.getFirst().itemKind(), 0L) <= 0) continue;
+            } else if (!remaining.contains(cell.id()) || !(output.isEmpty()
+                    || (carried.isPresent() || freePocket) && output.size() == 1 && output.getFirst().quantity() <= 64)) continue;
             long next = finished.station().manhattanDistance(cell.workstation());
-            if (cell.prerequisites().contains(finished.cell())
-                    && (output.isEmpty() || (carried.isPresent() || freePocket) && output.size() == 1 && output.getFirst().quantity() <= 64)) {
-                if (next < successorDistance || next == successorDistance && (successor == null || cell.id() < successor.id())) {
-                    successor = cell; successorDistance = next;
-                }
-            } else if (carried.isPresent() && output.size() == 1 && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
-                    && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity()) {
-                if (next < distance || next == distance && (closest == null || cell.id() < closest.id())) {
-                    closest = cell; distance = next;
-                }
+            if (next < distance || next == distance && (selected == null || cell.id() < selected.id())) {
+                selected = cell; distance = next;
             }
         }
-        return Optional.ofNullable(successor != null ? successor : closest);
+        return selected == null ? Optional.empty() : Optional.of(new NextCut(selected, completed ? selected.id() : finished.targetCell()));
     }
     /** Pure acknowledgement decision shared by the live owner and edge checks. */
     public static MiningJob acknowledged(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
@@ -184,8 +188,8 @@ public final class OwnedMiningWork {
             var cell = followingCut(rules, prior, source, tool.item(), freePocket,
                     stock == null ? Map.of() : stock.allocations().rawRequirements());
             if (cell.isPresent()) {
-                var next = cell.orElseThrow();
-                var work = MiningJob.prepare(source, next, job.admission().successor(), job.id(), rules, tick);
+                var selected = cell.orElseThrow(); var next = selected.cell();
+                var work = MiningJob.prepare(source, next, selected.targetCell(), job.admission().successor(), job.id(), rules, tick);
                 var output = next.definition().coldOutput();
                 boolean fits = output.isEmpty() || carried.isPresent() && output.size() == 1
                         && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())

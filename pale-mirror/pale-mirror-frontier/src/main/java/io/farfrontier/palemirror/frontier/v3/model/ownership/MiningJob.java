@@ -58,12 +58,12 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 throw new IllegalArgumentException("mining child mixed different resource effects");
         }
     }
-    public record Work(SubjectId site, long cell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
+    public record Work(SubjectId site, long cell, long targetCell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
             WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
         public Work {
             Objects.requireNonNull(site); Objects.requireNonNull(station); Objects.requireNonNull(extraction); Objects.requireNonNull(progress);
             Objects.requireNonNull(execution); Objects.requireNonNull(completed);
-            if (cell < 1 || sourceRevision < 1 || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
+            if (cell < 1 || targetCell < 1 || sourceRevision < 1 || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("mining work lost its exact paid source");
             execution.ifPresent(value -> {
                 if (!value.extraction().equals(extraction)) throw new IllegalArgumentException("mining execution replaced its declared cut");
@@ -85,16 +85,18 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
         }
         public ExtractionLayout.Cell requireCurrent(ExtractionOwnerState.Source source) {
             if (!site.equals(source.deposit().site().id())) throw new IllegalArgumentException("mining work lost its admitted site");
+            source.deposit().site().layout().require(targetCell);
             var declaration = source.deposit().site().layout().require(cell); var current = source.deposit().cells().get(cell);
             if (current.revision() != sourceRevision || current.disposition() != ExtractionDeposit.Disposition.PRESENT
                     || !declaration.workstation().equals(station) || !declaration.source().equals(extraction.target()) || !declaration.definition().equals(extraction.definition())
+                    || !source.deposit().remainingCuts(targetCell).contains(cell)
                     || source.deposit().available(Set.of()).stream().noneMatch(value -> value.id() == cell))
                 throw new IllegalArgumentException("mining work source changed or clearance is not ready");
             return declaration;
         }
-        public Work labour(WorkProgress next) { return new Work(site, cell, sourceRevision, station, extraction, next, execution, completed); }
-        public Work prepare(Execution next) { return new Work(site, cell, sourceRevision, station, extraction, progress, Optional.of(next), Optional.empty()); }
-        public Work finish(Completion next) { return new Work(site, cell, sourceRevision, station, extraction, progress, execution, Optional.of(next)); }
+        public Work labour(WorkProgress next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, next, execution, completed); }
+        public Work prepare(Execution next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, Optional.of(next), Optional.empty()); }
+        public Work finish(Completion next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, execution, Optional.of(next)); }
     }
     public MiningJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(phase); Objects.requireNonNull(toolClaim); Objects.requireNonNull(toolReturn); Objects.requireNonNull(returnSlot);
@@ -114,14 +116,14 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 || (phase == Phase.TO_STORE || phase == Phase.DEPOSIT) && delivery.isEmpty())
             throw new IllegalArgumentException("mining continuation lost its nominal worker, tree, item or phase");
     }
-    public static Work prepare(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell, ActorExecutionId execution,
+    public static Work prepare(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell, long targetCell, ActorExecutionId execution,
             SubjectId job, FrontierRuleset rules, long tick) {
         var current = source.deposit().cells().get(cell.id());
         var extraction = BlockExtraction.prepareKnown(job.value() + "/cell-" + cell.id() + "/r" + current.revision() + "/g" + execution.generation(),
                 execution, cell.source(), cell.definition(), current.knownBlock());
         var definition = rules.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT);
         if (definition.capability() != HumanCapability.EXTRACTION) throw new IllegalArgumentException("mining labour has another capability");
-        var work = new Work(source.deposit().site().id(), cell.id(), current.revision(), cell.workstation(), extraction,
+        var work = new Work(source.deposit().site().id(), cell.id(), targetCell, current.revision(), cell.workstation(), extraction,
                 WorkProgress.pending(definition.workUnits(), tick), Optional.empty(), Optional.empty());
         work.requireCurrent(source); return work;
     }

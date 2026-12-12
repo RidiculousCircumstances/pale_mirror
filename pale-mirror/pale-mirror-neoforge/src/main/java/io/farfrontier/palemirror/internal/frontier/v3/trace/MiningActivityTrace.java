@@ -26,7 +26,7 @@ public final class MiningActivityTrace {
                 Map.of("sources", state.sources().size(), "jobs", state.jobs().size(), "coldSources", state.sources().values().stream().filter(source -> source.surface().filter(MiningSurface::cold).isPresent()).count()));
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); job.goal().ifPresent(value -> facts.put("goal", value.toString()));
-            job.work().ifPresent(work -> { facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("generation", work.sourceRevision()); facts.put("block", work.extraction().definition().before().kind()); });
+            job.work().ifPresent(work -> { facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision()); facts.put("block", work.extraction().definition().before().kind()); });
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(work -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,
                     work.progress().running() ? "RUNNING" : "WAITING", "", "work", tick, state.revision(), "",
@@ -37,7 +37,7 @@ public final class MiningActivityTrace {
         if (!ActivityTrace.enabled(scope)) return;
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
         var facts = new LinkedHashMap<String, Object>();
-        facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("generation", work.sourceRevision());
+        facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision());
         facts.put("position", work.extraction().target().toString());
         completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); });
         ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT,

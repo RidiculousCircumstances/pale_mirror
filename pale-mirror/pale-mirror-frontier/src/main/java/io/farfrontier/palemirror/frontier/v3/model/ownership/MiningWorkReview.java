@@ -239,7 +239,7 @@ public final class MiningWorkReview {
                     prior.requireCurrent(source);
                     var extraction = new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction(
                             job.id().value() + "/resume-" + grant.execution().generation(), grant.execution(), prior.extraction().target(), prior.extraction().definition(), prior.extraction().output());
-                    work = Optional.of(new MiningJob.Work(prior.site(), prior.cell(), prior.sourceRevision(), prior.station(), extraction,
+                    work = Optional.of(new MiningJob.Work(prior.site(), prior.cell(), prior.targetCell(), prior.sourceRevision(), prior.station(), extraction,
                             prior.progress().pause(input.tick()), Optional.empty(), Optional.empty()));
                 } catch (IllegalArgumentException sourceChanged) { /* Drain current cargo and release the tool. */ }
             }

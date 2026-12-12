@@ -44,7 +44,7 @@ public final class MiningJobCodec {
         return new MiningJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, in.readLong(), in.readLong());
     }
     private static void work(DataOutputStream out, MiningJob.Work value) throws IOException {
-        CombatWire.id(out, value.site()); out.writeLong(value.cell()); out.writeLong(value.sourceRevision());
+        CombatWire.id(out, value.site()); out.writeLong(value.cell()); out.writeLong(value.targetCell()); out.writeLong(value.sourceRevision());
         FrontierWorldStateCodec.writePosition(out, value.station().support()); BlockExtractionStateCodec.write(out, value.extraction()); WorkStateCodec.writeProgress(out, Optional.of(value.progress()));
         out.writeBoolean(value.execution().isPresent()); if (value.execution().isPresent()) execution(out, value.execution().orElseThrow());
         out.writeBoolean(value.completed().isPresent()); if (value.completed().isPresent()) {
@@ -54,7 +54,7 @@ public final class MiningJobCodec {
         }
     }
     private static MiningJob.Work work(DataInputStream in) throws IOException {
-        var site = CombatWire.id(in); long cell = in.readLong(), revision = in.readLong();
+        var site = CombatWire.id(in); long cell = in.readLong(), target = in.readLong(), revision = in.readLong();
         var station = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var extraction = BlockExtractionStateCodec.read(in); var progress = WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("mining lost its paid work"));
         var execution = in.readBoolean() ? Optional.of(execution(in)) : Optional.<MiningJob.Execution>empty();
         var completed = Optional.<MiningJob.Completion>empty();
@@ -63,7 +63,7 @@ public final class MiningJobCodec {
             if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.WorkUsed tool)) throw new IOException("mining completion lost its exact tool consequence");
             completed = Optional.of(new MiningJob.Completion(effect, tool, in.readBoolean() ? Optional.of(ResourceExtractionCodec.read(in)) : Optional.empty()));
         }
-        return new MiningJob.Work(site, cell, revision, station, extraction, progress, execution, completed);
+        return new MiningJob.Work(site, cell, target, revision, station, extraction, progress, execution, completed);
     }
     private static void execution(DataOutputStream out, MiningJob.Execution value) throws IOException {
         CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.worker()); out.writeBoolean(value.hot().isPresent());

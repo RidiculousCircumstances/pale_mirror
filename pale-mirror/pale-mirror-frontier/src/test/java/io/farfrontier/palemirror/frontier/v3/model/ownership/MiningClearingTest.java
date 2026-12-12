@@ -55,7 +55,7 @@ class MiningClearingTest {
         saved.put(at.support(), stone.before()); layout.cells().forEach(cell -> saved.put(cell.source(), cell.definition().before()));
         var source = new ExtractionOwnerState.Source(deposit, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, sourceId), Map.of(areaId, area),
                 Set.of(new SiteUseState.Grant(areaId, SiteUseState.Kind.EXTRACTION, home, 1)), Optional.of(new MiningSurface(sourceId, 1, saved, Set.of(), Set.of(), true)));
-        var work = MiningJob.prepare(source, layout.require(1), acquire.successor(), acquire.activity().owner(), rules, 0);
+        var work = MiningJob.prepare(source, layout.require(1), 3, acquire.successor(), acquire.activity().owner(), rules, 0);
         work = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
         var job = new MiningJob(acquire, MiningJob.Phase.WORK, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), Optional.empty(),
                 Optional.of(work), Optional.of(access), Optional.empty(), at, Optional.empty(), 1, 10);
@@ -80,12 +80,18 @@ class MiningClearingTest {
         state = new ExtractionOwnerState.JobChanged(actor, Optional.of(job), Optional.of(effect)).apply(state);
         state = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(state));
         var restored = state.jobs().get(actor);
+        assertEquals(effect, restored, "the paid cut and its productive target survive a checkpoint");
         var after = new ExtractionOwnerState.ChildApplied(restored, 11).apply(state);
         assertEquals(MiningJob.Phase.ACKNOWLEDGE, after.jobs().get(actor).phase());
         assertEquals(List.of(2L, 3L), after.sources().get(sourceId).deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
         var finished = after.jobs().get(actor).work().orElseThrow();
         var opened = after.sources().get(sourceId);
-        assertEquals(3L, OwnedMiningWork.followingCut(rules, finished, opened, used.item(), true, Map.of("minecraft:dirt", 1L)).orElseThrow().id(),
+        var stoneTarget = MiningJob.prepare(source, layout.require(1), 2, acquire.successor(), acquire.activity().owner(), rules, 0)
+                .labour(work.progress()).prepare(prepared).finish(completion);
+        assertTrue(OwnedMiningWork.followingCut(rules, stoneTarget, opened, used.item(), true,
+                Map.of(stone.coldOutput().getFirst().itemKind(), 1L, "minecraft:dirt", 1L)).isEmpty(),
+                "an exposed target requiring a pick must not send its shovel to another wanted project");
+        assertEquals(3L, OwnedMiningWork.followingCut(rules, finished, opened, used.item(), true, Map.of("minecraft:dirt", 1L)).orElseThrow().cell().id(),
                 "the shovel can work the newly exposed soil on this visit");
         assertTrue(OwnedMiningWork.followingCut(rules, finished, opened, used.item(), false, Map.of("minecraft:dirt", 1L)).isEmpty(),
                 "bringing up soil needs a free pocket");
@@ -96,7 +102,7 @@ class MiningClearingTest {
         for (var party : ResidentAuthorityChange.Party.values()) authority = authority.checkpointed(new ResidentAuthorityChange.Checkpoint(acquire, party,
                 party == ResidentAuthorityChange.Party.PHYSICAL ? physical : mine));
         authority = authority.completed();
-        var nextWork = MiningJob.prepare(opened, layout.require(3), acquire.successor(), acquire.activity().owner(), rules, 12);
+        var nextWork = MiningJob.prepare(opened, layout.require(3), 3, acquire.successor(), acquire.activity().owner(), rules, 12);
         var drained = restored.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.of(nextWork),
                 Optional.empty(), Optional.empty(), Optional.empty(), 12);
         var resumedState = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(new ExtractionOwnerState(after.owner(), after.revision(),
@@ -215,9 +221,10 @@ class MiningClearingTest {
         var mixedLayout = ExtractionLayout.surveyed(List.of(
                 new ExtractionLayout.Cell(1, new BlockPosition(1, 65, 0), at, stone, Set.of()),
                 new ExtractionLayout.Cell(2, new BlockPosition(0, 64, 1), at, iron, Set.of(1L)),
-                new ExtractionLayout.Cell(3, new BlockPosition(1, 64, 0), at, coal, Set.of(1L))), List.of(at), at, Map.of(at.support(), stone.before()));
+                new ExtractionLayout.Cell(3, new BlockPosition(1, 64, 0), at, coal, Set.of(1L)),
+                new ExtractionLayout.Cell(4, new BlockPosition(-1, 64, 0), at, coal, Set.of(3L))), List.of(at), at, Map.of(at.support(), stone.before()));
         var mixedSite = new ExtractionSite(sourceId, home, mixedLayout, Set.of(), site.origin());
-        var mixedDeposit = ExtractionDeposit.initial(mixedSite, Set.of(1L, 2L, 3L));
+        var mixedDeposit = ExtractionDeposit.initial(mixedSite, Set.of(1L, 2L, 3L, 4L));
         var mixedImage = new HashMap<BlockPosition, BlockExtraction.Block>();
         MiningSurface.footprint(mixedDeposit).forEach(point -> mixedImage.put(point, new BlockExtraction.Block("minecraft:air", Map.of())));
         mixedImage.put(at.support(), stone.before()); mixedLayout.cells().forEach(cell -> mixedImage.put(cell.source(), cell.definition().before()));
@@ -233,7 +240,7 @@ class MiningClearingTest {
                 pickReserved.permittedUses(), pickReserved.acceptedSequences(), pickReserved.reservation(), pickReserved.lastAccepted(), pickReserved.transfer(), pickReserved.lastSettled(),
                 pickReserved.meleeUse(), pickReserved.death(), pickReserved.rangedUse(), pickReserved.groundPickup(), pickReserved.playerToss(), pickReserved.groundLoss(),
                 pickReserved.containerMove(), pickReserved.actorDrop(), pickReserved.coldUse(), pickReserved.lastWork());
-        var stoneWork = MiningJob.prepare(mixedSource, mixedLayout.require(1), acquire.successor(), acquire.activity().owner(), rules, 0);
+        var stoneWork = MiningJob.prepare(mixedSource, mixedLayout.require(1), 3, acquire.successor(), acquire.activity().owner(), rules, 0);
         stoneWork = stoneWork.labour(new WorkProgress(stoneWork.progress().requiredMilliWork(), stoneWork.progress().requiredMilliWork(), 10, 0, 10));
         var stoneJob = new MiningJob(acquire, MiningJob.Phase.WORK, pickClaim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0), Optional.empty(),
                 Optional.of(stoneWork), Optional.of(access), Optional.empty(), at, Optional.empty(), 1, 10);
@@ -274,7 +281,9 @@ class MiningClearingTest {
                 new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(endpoint.containerId()), at, stoneEffect.cargo().orElseThrow().slot(), 2, 1);
         var afterStoneDeposit = stoneStock.resources().transferActorOrderCold(stoneOrder);
         var depositedStock = ResourceStockState.fresh(stoneStock.owner(), afterStoneDeposit, stoneStock.controllers(),
-                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stoneStock.owner(), endpoint.containerId()))));
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stoneStock.owner(), endpoint.containerId()))))
+                .apply(new ResourceAllocationChanged(stoneStock.owner(),
+                        new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), rawCoalPlan));
         var postDeposit = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), pendingCoal.work(), Optional.empty(), Optional.empty(), Optional.empty(), 13);
         var postState = new ExtractionOwnerState.JobChanged(actor, Optional.of(pendingCoal), Optional.of(postDeposit)).apply(savedState);
         var coalResume = MiningWorkReview.review(postState, rules, new MiningWorkReview.Input(actor, Optional.of(postDeposit), authority, body,
@@ -293,6 +302,15 @@ class MiningClearingTest {
         assertEquals(1, finalStock.resources().totalQuantity(home, "minecraft:cobblestone"));
         assertEquals(1, finalStock.resources().totalQuantity(home, "minecraft:coal"));
         assertEquals(Map.of(stoneLot.id(), 1), finalStock.resources().accounts().get(warehouse).lotQuantities());
-
+        var coalApplied = coalReady.transition(MiningJob.Phase.EFFECT, Optional.empty(),
+                Optional.of(coalReady.work().orElseThrow().prepare(coalEffect).finish(coalCompletion)), coalReady.stock(), Optional.empty(), Optional.empty(), 20);
+        var coalAppliedState = new ExtractionOwnerState.ChildApplied(coalApplied, 21).apply(
+                new ExtractionOwnerState.JobChanged(actor, Optional.of(postDeposit), Optional.of(coalApplied)).apply(postState));
+        var coalAck = coalAppliedState.jobs().get(actor);
+        var batched = OwnedMiningWork.acknowledged(rules, coalAppliedState, coalAck, cutPick.apply(coalCompletion.tool()), finalStock, 22);
+        assertEquals(MiningJob.Phase.TO_FACE, batched.phase(), "finishing a target must preserve a same-contact coal batch");
+        assertEquals(4, batched.work().orElseThrow().cell());
+        assertEquals(4, batched.work().orElseThrow().targetCell());
+        assertEquals(coalAck.toolClaim(), batched.toolClaim());
     }
 }
