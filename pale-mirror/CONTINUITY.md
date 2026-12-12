@@ -16,10 +16,10 @@ AGENTS/protocol, Serena manual, release/server skills read; retain context.
 
 ## Current source / installed runtime
 
-HEADdedfed3928f5b23a728364f205666ea62251b0bb; tree75b600dd6d8607d5012970cbe8d7678a49cb4817;
-source clean. b0e307b63 implements shared crop backing, dedfed392 separates its
-new counterexamples from the old continuation test (now970lines). Governance
-map/ledger retain current delivery and M2E cut inventory. Pack tracked clean, pre-existing untracked
+HEAD7285d02c4ffcbcc4d1caff1bbf5947160a9205dc; treeeb59a4ac8a29e35907990405fb8f9e6085ab65e8; source clean.
+7285d02c4 implements M2E mining contract; CURRENT INSTALLED remains dedfed392/schema373
+until the prepared deployment below. b0e307b63/dedfed392 crop backing retained.
+Pack tracked clean, pre-existing untracked
 .f0v-baseline preserved. Index g2:1721 completed/content current for dedfed392;7nonJava partial/0unusable.
 
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
@@ -34,7 +34,7 @@ Pack preflight/publication/install/bootstrap+native save+normal resume VERIFIED.
 330registered/recovered/0failed/bodyConflicts0 at3697,12economic and
 12security owners. This is recovery proof, not sustained food output.
 No players, gifts, forced jobs/HOT/force loading;20TPS, no trace/observer active.
-Deployment exec52804 collected0; no test/build/index/capture handle running.
+Deployment exec52804 collected0; no native observer/capture running. M2E tests7057 and clean-package86880 collected0; only index g2:1779 pending.
 Never rerun deployment bootstrap after completed receipt.
 
 ## Delivered / current boundary
@@ -105,7 +105,7 @@ source ACK, foreign depletion and renewal must agree. ChildApplied marks actual
 ExtractionDeposit.EXTRACTED+extractionOperation, unlike EXTERNALLY_CHANGED.
 Use retained effects for progress, not another lifetime/request ledger. Preserve
 opportunity mineral-admission constraint; selected request counts process batches,
-mining outputPerBatch need not1. No mining implementation yet. Do not invent a
+mining outputPerBatch need not1. M2E implementation now WIP; see active block below. Do not invent a
 new source witness by re-running project selection AFTER the economic solve.
 
 Proceed M2E from the exact inventory with current index. No second biological wait
@@ -122,3 +122,52 @@ inventory prepared. Nearest next milestone M2E connected source contract; honest
 ETA needs its bounded-prefix/admission shape, fullgoal ETA remains unknown.
 Previous explanatory goal turn NO PROGRESS; current turn PROGRESS (source+native
 recovery+next causal map), no goal completion claim.
+
+## M2E connected implementation / pending deployment (21:57UTC)
+
+Committed7285d02c4: MiningProductionWitness/Requests/WorkEstimate. SAME ordered
+prospect/cut assignments, exact tool IDs, source revisions, target/dependency keys,
+whole release boundaries, outputPerBatch and real worker/tool rates flow through
+Prepared.sourceWitnesses -> stock-admitted requests -> native MiningJob.Work.Use.
+Native admission no longer reranks raw deficits. ACK finishes current target
+before batching other admitted same-contact targets; retool preserves source.
+Source depletion/effect IDs are authority; pending stock child once, foreign loss
+not production, later changes cannot erase extractionOperation. Conditional
+project admission distinguished from depletion. Actual lost tool/source support
+renews existing local plan. Changed source inputs invalidate volatile chooser;
+capture-only churn ignored and owner rebinds against current exact admission.
+Staffing and existing trace/diagnostics consume this contract. No second ledger.
+
+Reviewer found/fixed retained paid work jumping to a faster tool (ToolBudget fixes
+job.toolClaim and caps at retained running rate) and unfinished-target abandonment.
+Shared SupplyPlanner now allows explicit cumulative labour0 for paid prefixes;
+no fabricated labour1. Equal-time releases merge. Per immutable snapshot rate and
+ready-cut indexes avoid repeated worker-stat/site scans. Existing raw candidates/
+followingCut are test/offline-only M6 removal candidates, never native fallbacks.
+Cross-material not-yet-paid common opening may still be conservatively priced
+more than once; no claimed cross-material optimization/sustainability proof.
+
+Schema374/extraction7/resource34/economy13 requires fresh pair.35frontier+8native
+checks pass0failed/0skipped: chosen project, changed cheaper alternative, tool
+switch, partial paid rate, real CP allocation of zero remaining labour, output
+batches vs multi-item ore, foreign loss, pending cumulative cargo2 credits only1,
+stock/job snapshot, tool return and economic publication/opportunity invalidation.
+Log m2e-final-connected-check.log (7057 collected0); package/isolated-runtime/verify
+pass7s m2e-clean-package.log (86880 collected0). No full guardrails pass: previous
+existing style/size debt retained. Source clean, index g2:1779 final refresh pending.
+
+Prepared build/economy-causality-migration/deploy-m2e.py + m2e-fresh/bootstrap.py;
+source-ref pinned7285d02c4. Next execute driver once. It verifies current373 old
+checksum74f41a958eb84ce1ede873432c1eafffd2eee073c0485c1e62932190ed96a8a8,
+native-stops old harvest-backing pair, installs verified artifact, bootstraps new
+natural-mining-contract-seed140-20261212/pm_main_mining_contract_20261212,
+images main-mining-contract-checkpoints-20261212, native-saves and resumes normal
+access. Before state at m2e-fresh/before-status.json: tick56830,330recovered0failed,
+0players,20TPS/no trace. Do not load373 save with374 or rerun partial bootstrap.
+Need native selected request -> job -> cut/output proof after deployment; not
+registration alone. No capture/speedup active. Disk70GiBfree/floor64,RAM16GiBavailable.
+Then continue M2 logistics/consumption and full goal. Nearest verified deployment
+~10-15min from normal bootstrap; autonomous mining timing depends real selected
+need, no resource gifts/manual assignments for regional proof. Latest substantive
+report21:56UTC:43checks pass, coherent code committed, package ready; fullgoal ETA
+unknown until remaining joins and recurrent autonomous output.
