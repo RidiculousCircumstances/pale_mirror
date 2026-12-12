@@ -1,0 +1,137 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import static io.farfrontier.palemirror.frontier.v3.model.ownership.MiningToolRenewalTest.*;
+
+class MiningProductionContractTest {
+    private static ResidentProfile worker() { return LIVING.stream().filter(person -> person.capability(HumanCapability.EXTRACTION) > 0).findFirst().orElseThrow(); }
+    private static MiningProductionWitness coal(OwnedMiningWork.Capacity capacity) {
+        return capacity.witnesses().values().stream().filter(quote -> quote.item().equals("minecraft:coal")).findFirst().orElseThrow();
+    }
+    private static ResourceStockState admit(ExtractionOwnerState owner, SourceProductionRequest request) {
+        var stockOwner = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+        var economic = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var container = new SubjectId("container:mining-tools");
+        var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(owner.owner(), Set.of(ActorActivityKind.EXTRACTION)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(stockOwner, container))));
+        var plan = new SettlementProductionPlan(economic, 1, Set.of(container), Set.of(request.witness().item()), List.of(),
+                Map.of(request.witness().item(), request.quantity()), List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(), List.of(request));
+        return stock.apply(new ResourceAllocationChanged(stockOwner, new OwnerOperationId(economic, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+    }
+    private static ExtractionOwnerState replace(ExtractionOwnerState owner, ExtractionDeposit deposit) {
+        var sources = new HashMap<>(owner.sources()); var before = sources.get(deposit.site().id());
+        sources.put(deposit.site().id(), new ExtractionOwnerState.Source(deposit, before.operation(), before.areas(), before.grants(), Optional.empty()));
+        return new ExtractionOwnerState(owner.owner(), owner.revision() + 1, sources, owner.pending(), owner.nextReviewTick(), owner.workSequence(), owner.jobs());
+    }
+    @Test void acceptedProjectDoesNotSwitchToANewCheaperProjectAndClearanceIsNotOreOutput() {
+        var owner = mines(2, true); var person = worker(); var tools = healthyTools();
+        var capacity = OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L),
+                cell -> cell.source().x() < 16 ? 0 : 1000, requirement -> 0, tools, List.of(person), 0);
+        var quote = coal(capacity); var request = SourceProductionRequest.selected(quote, 1); var stock = admit(owner, request);
+        var selection = new MiningProductionRequests.Selection(stock, owner);
+        var chosen = selection.advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
+        assertEquals(new SubjectId("mine:renewal-0"), chosen.source().deposit().site().id());
+        var newlyCheaper = OwnedMiningWork.candidates(RULES, owner, Map.of("minecraft:coal", 1L),
+                cell -> cell.source().x() < 16 ? 1000 : 0, tools).getFirst();
+        assertNotEquals(chosen.source().deposit().site().id(), newlyCheaper.source().deposit().site().id());
+        var pick = tools.stream().filter(tool -> tool.itemKind().endsWith("pickaxe")).findFirst().orElseThrow();
+        var shovel = tools.stream().filter(tool -> tool.itemKind().endsWith("shovel")).findFirst().orElseThrow();
+        assertEquals(Optional.of(request.use()), selection.bind(person, pick, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()));
+        assertTrue(selection.bind(person, shovel, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()).isEmpty());
+        var opened = replace(owner, chosen.source().deposit().extracted(1, 1, "test:stone-cleared"));
+        assertEquals(0, MiningProductionRequests.progress(request, stock, opened).outputItems(), "access coproduct is not coal production");
+        var next = new MiningProductionRequests.Selection(stock, opened).advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
+        assertEquals(2, next.cell().id()); assertEquals(chosen.targetCell(), next.targetCell());
+        assertEquals(Optional.of(request.use()), new MiningProductionRequests.Selection(stock, opened)
+                .bind(person, shovel, RULES, next.source().deposit().site().id(), next.cell().id(), next.targetCell()), "tool change retains the selected ore project");
+    }
+    @Test void externalLossIsNotProductionButLaterChangesCannotUndoProducedOre() {
+        var owner = mines(1, true); var person = worker();
+        var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, healthyTools(), List.of(person), 0));
+        var request = SourceProductionRequest.selected(quote, 1); var stock = admit(owner, request); var target = quote.prefix(1).getFirst().key();
+        var deposit = owner.sources().get(target.site()).deposit();
+        var foreign = replace(owner, deposit.observe(target.cell(), 1, new BlockExtraction.Block("minecraft:air", Map.of())));
+        assertEquals(1, MiningProductionRequests.progress(request, stock, foreign).remainingBatches());
+        assertEquals(Optional.of(MiningProductionRequests.SupportChange.DEPLETED), MiningProductionRequests.supportChange(foreign, stock, RULES, List.of()));
+        var produced = deposit.extracted(1, 1, "test:stone").extracted(2, 1, "test:soil").extracted(target.cell(), 1, "test:ore");
+        var changed = replace(owner, produced.observe(target.cell(), 2, RULES.extraction().source().before()));
+        assertEquals(0, MiningProductionRequests.progress(request, stock, changed).remainingBatches());
+        assertEquals(1, MiningProductionRequests.progress(request, stock, changed).outputItems());
+    }
+    @Test void multiItemOreCountsProductiveCutsSeparatelyFromItemsAndSurvivesStockSnapshot() {
+        var owner = mines(2, true, 3); var person = worker();
+        var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, healthyTools(), List.of(person), 0));
+        var request = SourceProductionRequest.selected(quote, 2); var stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(admit(owner, request)));
+        assertEquals(request, MiningProductionRequests.read(stock, owner).getFirst());
+        var target = quote.prefix(2).getFirst().key(); var deposit = owner.sources().get(target.site()).deposit();
+        var one = replace(owner, deposit.extracted(1, 1, "test:stone").extracted(2, 1, "test:soil").extracted(target.cell(), 1, "test:ore"));
+        var progress = MiningProductionRequests.progress(request, stock, one);
+        assertEquals(1, progress.remainingBatches(), "three items do not complete two selected productive cuts"); assertEquals(3, progress.outputItems());
+    }
+    @Test void paidCutCannotAcquireTheSpeedOrIdentityOfANewerTool() {
+        var owner = mines(1, true); var person = worker(); var source = owner.sources().values().iterator().next();
+        var at = source.deposit().site().layout().require(1).workstation();
+        var borrowed = exactTool("borrowed", "stone_pickaxe", 5);
+        var newer = exactTool("newer", "iron_pickaxe", 100);
+        var tools = List.of(borrowed, healthyTools().get(1));
+        var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, tools, List.of(person), 0));
+        var use = SourceProductionRequest.selected(quote, 1).use();
+        var authority = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id());
+        var admission = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0,
+                Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, new SubjectId("mining-work:retained"),
+                    ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var endpoint = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:mine"), new SubjectId("container:mining-tools"), at);
+        var toolOwner = new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, borrowed.id());
+        var claim = new ExactEquipmentChange.Reserve(toolOwner, new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1),
+                0, borrowed, admission, endpoint);
+        var work = MiningJob.prepare(source, source.deposit().site().layout().require(1), 3, admission.successor(), admission.activity().owner(), RULES, 0).source(use);
+        int currentRate = MiningWorkEstimate.rate(RULES, person, borrowed, work.extraction().definition());
+        assertTrue(MiningWorkEstimate.rate(RULES, person, newer, work.extraction().definition()) > currentRate);
+        long half = work.progress().requiredMilliWork() / 2;
+        work = work.labour(new WorkProgress(work.progress().requiredMilliWork(), half, 10, currentRate, 20));
+        var job = new MiningJob(admission, MiningJob.Phase.WORK, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0),
+                Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), at, Optional.empty(), 1, 10);
+        var retained = new ExtractionOwnerState(owner.owner(), 1, owner.sources(), owner.pending(), 0, 1, Map.of(person.id(), job));
+        var next = coal(OwnedMiningWork.capacity(RULES, retained, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
+                List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10));
+        var cut = next.cuts().get(new MiningProductionWitness.Key(source.deposit().site().id(), 1));
+        assertEquals(borrowed.id(), cut.tool(), "already admitted work cannot silently change to the fresh faster item");
+        assertTrue(cut.minimumRate() <= currentRate); assertTrue(cut.workTicks() >= Math.ceilDiv(work.progress().requiredMilliWork() - half, currentRate));
+        assertEquals(Optional.of(use), cut.continuation());
+        var paid = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
+        var paidJob = job.transition(job.phase(), job.toolRequest(), Optional.of(paid), job.stock(), job.delivery(), job.release(), 10);
+        var paidOwner = new ExtractionOwnerState.JobChanged(person.id(), Optional.of(job), Optional.of(paidJob)).apply(retained);
+        var paidCapacity = OwnedMiningWork.capacity(RULES, paidOwner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
+                List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10);
+        var stone = paidCapacity.processes().stream().filter(process -> process.product().equals("minecraft:cobblestone")).findFirst().orElseThrow();
+        assertEquals(0, stone.labourTicks(1), "paid work must not be charged again to satisfy a positive-cost guard");
+        var planner = new ProductionChainAllocation(List.of(stone), Map.of(stone.product(), 0L), Map.of(), stone.labourCapacity(), Map.of(), Map.of(stone.product(), 1L));
+        var plan = planner.allocateAll(List.of(new ProductionChainAllocation.Request(stone.product(), 1, 1, Set.of(stone.id()), 0))).next();
+        assertTrue(plan.plannedProcesses().stream().anyMatch(process -> process.process().equals(stone.id()) && process.batches() == 1));
+    }
+    @Test void forecastProductiveTimeUsesTheCapturedWorkerAndAssignedTool() {
+        var owner = mines(1, true); var person = worker(); var tools = healthyTools();
+        var quote = coal(OwnedMiningWork.capacity(RULES, owner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0, tools, List.of(person), 0));
+        long expected = 0, nominal = 0;
+        for (var cut : quote.cuts().values()) {
+            var tool = tools.stream().filter(item -> item.id().equals(cut.tool())).findFirst().orElseThrow();
+            var definition = RULES.workCatalog().require(cut.material().before().kind(), WorkOperation.EXTRACT);
+            int actualRate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(person, definition, RULES.workCatalog()), RULES.tools(), tool, cut.material().toolRequirement());
+            var clock = WorkProgress.pending(definition.workUnits(), 0).resume(0, actualRate, 100_000);
+            assertEquals(clock.activeUntilTick(), cut.workTicks()); expected += clock.activeUntilTick(); nominal += definition.workUnits();
+        }
+        assertNotEquals(nominal, expected, "the fixture must expose the former nominal-speed mismatch");
+        assertEquals(SettlementDailySchedule.from(RULES.residentLife()).workCompletionTick(0, expected), quote.releases().getFirst().afterTicks());
+    }
+}

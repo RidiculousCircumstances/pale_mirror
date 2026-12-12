@@ -414,6 +414,7 @@ final class FrontierV3OwnedTrade {
         var stock = Optional.ofNullable(bindings.resources().get(home)).flatMap(handle -> handle.state());
         var forest = Optional.ofNullable(bindings.forestries().get(home)).flatMap(handle -> handle.state());
         var fields = Optional.ofNullable(bindings.cultivations().get(home)).flatMap(handle -> handle.state());
+        var mines = Optional.ofNullable(bindings.extractions().get(home)).flatMap(handle -> handle.state());
         production.stream().flatMap(plan -> plan.sourceRequests().stream()).limit(32).forEach(request -> {
             var row = new com.google.gson.JsonObject(); var witness = request.witness();
             row.addProperty("id", request.id().value()); row.addProperty("producer", witness.producer().subject().value());
@@ -424,6 +425,18 @@ final class FrontierV3OwnedTrade {
             row.addProperty("stockOwnerAdmitted", admitted);
             row.addProperty("stockPlanSequence", stock.map(value -> value.allocations().sequence()).orElse(0L));
             switch (witness) {
+                case MiningProductionWitness mining -> {
+                    row.addProperty("producerKind", "EXTRACTION"); row.addProperty("outputPerBatch", mining.outputPerBatch());
+                    row.addProperty("selectedTargetCount", mining.prefix(request.quantity()).size()); row.addProperty("cutCount", mining.cuts().size());
+                    if (stock.isPresent() && mines.isPresent()) {
+                        var progress = MiningProductionRequests.progress(request, stock.orElseThrow(), mines.orElseThrow());
+                        row.addProperty("remainingBatches", progress.remainingBatches()); row.addProperty("availableBatches", progress.availableBatches());
+                        row.addProperty("producedQuotedItems", progress.outputItems());
+                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : progress.remainingBatches() == 0 ? "PRODUCED"
+                                : progress.awaitingAdmission() > 0 ? "WAITING_PROJECT_ADMISSION"
+                                : progress.availableBatches() < progress.remainingBatches() ? "SOURCE_REVIEW_REQUIRED" : "SELECTED");
+                    } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
+                }
                 case CultivationProductionWitness crop -> {
                     row.addProperty("producerKind", "CULTIVATION"); row.addProperty("producedBefore", crop.producedBefore());
                     row.addProperty("workerCount", crop.labourCapacity().size()); row.addProperty("toolCount", crop.tools().available().size());

@@ -282,7 +282,8 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
         completed.forEach(sourceLoads::remove);
     }
     private MiningJob acknowledged(ExtractionOwnerState state, MiningJob job, long tick) {
-        return OwnedMiningWork.acknowledged(rules, state, job, equipment.get(job.toolClaim().target().subject()), stock, tick);
+        return OwnedMiningWork.acknowledged(rules, state, job, equipment.get(job.toolClaim().target().subject()), stock,
+                Optional.ofNullable(authorities.get(job.actor())).flatMap(value -> value.state().profile()), tick);
     }
     private void resume(ExtractionOwnerState state) {
         resumeSourceLoads(state); resumeWork(state);

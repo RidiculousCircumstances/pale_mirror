@@ -107,8 +107,11 @@ final class FrontierV3ResidentStaffing {
             if (phase == 4) {
                 if (input.production().isPresent() && input.extraction().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.EXTRACTION)) {
                     var mines = input.extraction().orElseThrow();
-                    var missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
-                    long available = mines.sources().values().stream().filter(source -> OwnedMiningWork.needed(source.deposit(), missing)).count();
+                    var stock = input.production().orElseThrow().stock();
+                    long available = MiningProductionRequests.read(stock, mines).stream()
+                            .filter(request -> MiningProductionRequests.progress(request, stock, mines).availableBatches() > 0)
+                            .flatMap(request -> ((MiningProductionWitness) request.witness()).prefix(request.quantity()).stream())
+                            .map(target -> target.key().site()).filter(mines.sources()::containsKey).distinct().count();
                     int target = Math.max(mines.jobs().size(), Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())));
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION, target, target,
                             rules.labour().entries().get(ResidentWorkKind.EXTRACTION).priority(), mines.jobs().keySet()));

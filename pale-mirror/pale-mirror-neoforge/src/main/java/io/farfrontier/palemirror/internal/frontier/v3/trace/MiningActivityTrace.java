@@ -27,6 +27,7 @@ public final class MiningActivityTrace {
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); job.goal().ifPresent(value -> facts.put("goal", value.toString()));
             job.work().ifPresent(work -> { facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision()); facts.put("block", work.extraction().definition().before().kind()); });
+            job.work().flatMap(MiningJob.Work::sourceUse).ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(work -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,
                     work.progress().running() ? "RUNNING" : "WAITING", "", "work", tick, state.revision(), "",
@@ -39,7 +40,8 @@ public final class MiningActivityTrace {
         var facts = new LinkedHashMap<String, Object>();
         facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision());
         facts.put("position", work.extraction().target().toString());
-        completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); });
+        work.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
+        completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); facts.put("resourceOperation", output.operation().toString()); facts.put("lot", output.part().id().toString()); });
         ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT,
                 completion.output().isPresent() ? "EXTRACTED" : "CLEARED", "OWNER_APPLIED", completion.effect().intent().toString(), job.changedAt(), revision,
                 completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", facts);

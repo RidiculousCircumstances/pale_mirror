@@ -118,8 +118,16 @@ public final class OwnedMiningWork {
         final Map<String, Long> usable = new TreeMap<>();
         final Map<ToolRequirement, List<String>> availability = new HashMap<>();
         final Map<String, Long> versatility = new HashMap<>();
+        private final Map<String, ExactItemStack> exact = new TreeMap<>();
+        private final FrontierRuleset rules;
+        private final List<ResidentProfile> workers;
+        private final Map<String, Map<BlockExtraction.Definition, Integer>> rates = new HashMap<>();
+        private record Assignment(Map<String, Long> spent, Map<Long, String> cells) { }
         ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits) {
-            var exact = new TreeMap<String, ExactItemStack>();
+            this(rules, home, tools, deposits, List.of());
+        }
+        ToolBudget(FrontierRuleset rules, SubjectId home, List<ExactItemStack> tools, List<ExtractionDeposit> deposits, List<ResidentProfile> workers) {
+            this.rules = rules; this.workers = List.copyOf(workers);
             for (var tool : tools) {
                 if (!tool.economicOwnerId().equals(home)) continue;
                 var definition = rules.tools().definitions().get(tool.itemKind());
@@ -135,18 +143,31 @@ public final class OwnedMiningWork {
                                 && usable.get(entry.getKey()) >= requirement.wear()).map(Map.Entry::getKey).toList()));
             availability.values().forEach(pool -> pool.forEach(id -> versatility.merge(id, 1L, Math::addExact)));
         }
-        Optional<Map<String, Long>> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining) {
-            var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>();
+        int rate(ExtractionLayout.Cell cell, String tool) {
+            return rates.computeIfAbsent(tool, ignored -> new HashMap<>()).computeIfAbsent(cell.definition(),
+                    material -> MiningWorkEstimate.minimumRate(rules, workers, exact.get(tool), material));
+        }
+        long work(ExtractionLayout.Cell cell, String tool, long completed) { return MiningWorkEstimate.duration(rules, cell.definition(), rate(cell, tool), completed); }
+        long cost(List<ExtractionLayout.Cell> cuts, Assignment assignment, ToLongFunction<ExtractionLayout.Cell> travel) {
+            return cuts.stream().mapToLong(cell -> Math.addExact(travel.applyAsLong(cell), work(cell, assignment.cells().get(cell.id()), 0))).reduce(0, Math::addExact);
+        }
+        Optional<Assignment> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining) {
+            return assign(cuts, remaining, Map.of());
+        }
+        Optional<Assignment> assign(List<ExtractionLayout.Cell> cuts, Map<String, Long> remaining, Map<Long, String> retained) {
+            var trial = new HashMap<>(remaining); var assigned = new HashMap<String, Long>(); var cells = new HashMap<Long, String>();
             for (var cut : cuts) {
                 var requirement = cut.definition().toolRequirement();
                 var chosen = availability.getOrDefault(requirement, List.of()).stream().filter(id -> trial.get(id) >= requirement.wear())
+                        .filter(id -> !retained.containsKey(cut.id()) || retained.get(cut.id()).equals(id))
                         .min(Comparator.<String>comparingLong(versatility::get)
                                 .thenComparing(Comparator.<String>comparingLong(trial::get).reversed()).thenComparing(Comparator.naturalOrder()));
                 if (chosen.isEmpty()) return Optional.empty();
                 trial.merge(chosen.orElseThrow(), -(long) requirement.wear(), Math::addExact);
                 assigned.merge(chosen.orElseThrow(), (long) requirement.wear(), Math::addExact);
+                cells.put(cut.id(), chosen.orElseThrow());
             }
-            return Optional.of(Map.copyOf(assigned));
+            return Optional.of(new Assignment(Map.copyOf(assigned), Map.copyOf(cells)));
         }
     }
     /** Retain the admitted productive target across clearance cuts. Once it
@@ -180,16 +201,16 @@ public final class OwnedMiningWork {
     }
     /** Pure acknowledgement decision shared by the live owner and edge checks. */
     public static MiningJob acknowledged(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
-            ExactEquipmentState tool, ResourceStockState stock, long tick) {
+            ExactEquipmentState tool, ResourceStockState stock, Optional<ResidentProfile> worker, long tick) {
         var prior = job.work().orElseThrow(); var source = state.sources().get(prior.site());
         if (source != null && tool != null && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))) {
             var carried = prior.execution().orElseThrow().cargo().map(MiningJob.Cargo::part);
             boolean freePocket = carried.isEmpty() && stock != null && ActorConsumables.freePocket(stock.resources(), job.actor()).isPresent();
-            var cell = followingCut(rules, prior, source, tool.item(), freePocket,
-                    stock == null ? Map.of() : stock.allocations().rawRequirements());
+            var cell = stock == null ? Optional.<MiningProductionRequests.Following>empty() : worker.flatMap(person ->
+                    MiningProductionRequests.following(rules, state, job, stock, person, tool.item(), freePocket));
             if (cell.isPresent()) {
                 var selected = cell.orElseThrow(); var next = selected.cell();
-                var work = MiningJob.prepare(source, next, selected.targetCell(), job.admission().successor(), job.id(), rules, tick);
+                var work = MiningJob.prepare(source, next, selected.target(), job.admission().successor(), job.id(), rules, tick).source(selected.use());
                 var output = next.definition().coldOutput();
                 boolean fits = output.isEmpty() || carried.isPresent() && output.size() == 1
                         && output.getFirst().itemKind().equals(carried.orElseThrow().itemKind())
@@ -223,11 +244,14 @@ public final class OwnedMiningWork {
         }
         // Labour and wear remain active-work prefixes. Only availability is
         // projected onto the same WORK/FREE calendar used by execution.
-        releases.add(new SupplyPlanner.OutputRelease(Math.subtractExact(calendar.workCompletionTick(tick, labour), tick), completed));
+        long after = Math.subtractExact(calendar.workCompletionTick(tick, labour), tick);
+        if (!releases.isEmpty() && releases.getLast().afterTicks() == after) releases.removeLast();
+        releases.add(new SupplyPlanner.OutputRelease(after, completed));
     }
 
-    public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) {
-        public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); }
+    public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses, Map<String, MiningProductionWitness> witnesses) {
+        public Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) { this(processes, wearExpenses, Map.of()); }
+        public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); witnesses = Map.copyOf(witnesses); }
     }
 
     /** Outstanding prerequisite cuts are shared within a known lot at one site.
@@ -235,15 +259,25 @@ public final class OwnedMiningWork {
     public static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
             List<ExactItemStack> tools, long tick) {
-        return capacity(rules, state.owner().subject(), state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
-                labour, travel, wearPrice, tools, cell -> true, tick);
+        return capacity(rules, state, labour, travel, wearPrice, tools, List.of(), tick);
+    }
+    public static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, Map<String, Long> labour,
+            ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
+            List<ExactItemStack> tools, List<ResidentProfile> workers, long tick) {
+        return capacity(rules, state, state.sources().values().stream().map(ExtractionOwnerState.Source::deposit).toList(),
+                labour, travel, wearPrice, tools, workers, cell -> true, tick);
     }
     public static Capacity opportunityCapacity(FrontierRuleset rules, ExtractionOwnerState state, MiningSourceOpportunity opportunity,
             Map<String, Long> labour, ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
             List<ExactItemStack> tools, long tick) {
+        return opportunityCapacity(rules, state, opportunity, labour, travel, wearPrice, tools, List.of(), tick);
+    }
+    public static Capacity opportunityCapacity(FrontierRuleset rules, ExtractionOwnerState state, MiningSourceOpportunity opportunity,
+            Map<String, Long> labour, ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
+            List<ExactItemStack> tools, List<ResidentProfile> workers, long tick) {
         var outputs = opportunity.addedOutputCells();
-        var value = capacity(rules, state.owner().subject(), List.of(opportunity.projected(state)), labour, travel, wearPrice,
-                tools, cell -> outputs.contains(cell.id()), tick);
+        var value = capacity(rules, state, List.of(opportunity.projected(state)), labour, travel, wearPrice,
+                tools, workers, cell -> outputs.contains(cell.id()), tick);
         var processes = value.processes().stream().map(p -> new SupplyPlanner.Process(opportunity.processId(), p.product(),
                 p.outputPerBatch(), p.inputs(), p.burnTicksPerBatch(), p.fuels(), p.availableFuelTicks(),
                 p.firstOutputDelayTicks(), p.operationTicks(), p.maximumBatches(), p.labourTicksPerOperation(), p.labourCapacity(),
@@ -253,11 +287,17 @@ public final class OwnedMiningWork {
                         List.of(new FiniteProductionCapacity.Limit(p.maximumBatches(), 1))))),
                 p.labourLimits())).toList();
         long wear = value.wearExpenses().values().stream().mapToLong(Long::longValue).max().orElse(0);
-        return new Capacity(processes, processes.isEmpty() ? Map.of() : Map.of(opportunity.processId(), wear));
+        var witnesses = new HashMap<String, MiningProductionWitness>();
+        for (var process : processes) {
+            var quote = value.witnesses().values().stream().filter(w -> w.item().equals(process.product())).findFirst().orElseThrow();
+            witnesses.put(process.id(), quote.named(process.id(), process.finite().orElseThrow()));
+        }
+        return new Capacity(processes, processes.isEmpty() ? Map.of() : Map.of(opportunity.processId(), wear), witnesses);
     }
-    private static Capacity capacity(FrontierRuleset rules, SubjectId home, List<ExtractionDeposit> deposits, Map<String, Long> labour,
+    private static Capacity capacity(FrontierRuleset rules, ExtractionOwnerState state, List<ExtractionDeposit> deposits, Map<String, Long> labour,
             ToLongFunction<ExtractionLayout.Cell> travel, ToLongFunction<ToolRequirement> wearPrice,
-            List<ExactItemStack> tools, Predicate<ExtractionLayout.Cell> outputAllowed, long tick) {
+            List<ExactItemStack> tools, List<ResidentProfile> workers, Predicate<ExtractionLayout.Cell> outputAllowed, long tick) {
+        var home = state.owner().subject();
         if (tick < 0) throw new IllegalArgumentException("negative mining forecast tick");
         var calendar = SettlementDailySchedule.from(rules.residentLife());
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
@@ -266,10 +306,15 @@ public final class OwnedMiningWork {
         long crewWork = labour.values().stream().sorted(Comparator.reverseOrder()).limit(staffing.targetWorkers())
                 .reduce(0L, Math::addExact);
         var planning = rules.goodsTrade().supplyPlanning();
-        var toolBudget = new ToolBudget(rules, home, tools, deposits);
+        var toolBudget = new ToolBudget(rules, home, tools, deposits, workers);
         var usable = toolBudget.usable;
         var work = new HashMap<BlockExtraction.Definition, List<Prospect>>();
-        var cutLabour = cutLabour(rules, travel);
+        var bySite = new HashMap<SubjectId, ExtractionDeposit>(); deposits.forEach(deposit -> bySite.put(deposit.site().id(), deposit));
+        var retained = new HashMap<MiningProductionWitness.Key, MiningJob.Work>();
+        state.jobs().values().forEach(job -> job.work().ifPresent(held -> retained.put(new MiningProductionWitness.Key(held.site(), held.cell()), held)));
+        var retainedTools = new HashMap<SubjectId, Map<Long, String>>();
+        state.jobs().values().forEach(job -> job.work().ifPresent(held -> retainedTools.computeIfAbsent(held.site(), ignored -> new HashMap<>())
+                .put(held.cell(), job.toolClaim().target().subject().value())));
         for (var deposit : deposits.stream().sorted(Comparator.comparing(value -> value.site().id())).toList()) {
             var layout = deposit.site().layout();
             for (var material : layout.materialCells().entrySet()) {
@@ -278,15 +323,16 @@ public final class OwnedMiningWork {
                 for (long cell : material.getValue().stream().sorted().toList()) {
                     if (!outputAllowed.test(layout.require(cell))) continue;
                     var cuts = deposit.remainingWork(cell).stream().map(layout::require).toList();
-                    if (cuts.isEmpty() || toolBudget.assign(cuts, usable).isEmpty()) continue;
+                    var assigned = toolBudget.assign(cuts, usable, retainedTools.getOrDefault(deposit.site().id(), Map.of()));
+                    if (cuts.isEmpty() || assigned.isEmpty()) continue;
                     work.computeIfAbsent(material.getKey(), ignored -> new ArrayList<>()).add(new Prospect(
                             new Workfront(deposit.site().id(), layout.require(cell).workstation()), cell,
-                            cuts, cuts.stream().mapToLong(cutLabour).sum()));
+                            cuts, toolBudget.cost(cuts, assigned.orElseThrow(), travel)));
                 }
             }
         }
         var result = new ArrayList<SupplyPlanner.Process>();
-        var expenses = new HashMap<String, Long>();
+        var expenses = new HashMap<String, Long>(); var quotes = new HashMap<String, MiningProductionWitness>();
         for (var entry : work.entrySet().stream().sorted(Comparator.comparing(value -> value.getKey().id())).toList()) {
             var material = entry.getKey(); var output = material.coldOutput().getFirst();
             var ordered = new ArrayList<>(entry.getValue().stream().sorted(projectOrder(entry.getValue())).toList());
@@ -297,6 +343,8 @@ public final class OwnedMiningWork {
             var prefixes = new ArrayList<Map<String, Long>>();
             var releases = new ArrayList<SupplyPlanner.OutputRelease>();
             var labourLimits = new ArrayList<FiniteProductionCapacity.Limit>();
+            var selectedCuts = new HashMap<MiningProductionWitness.Key, MiningProductionWitness.Cut>();
+            var selectedTargets = new ArrayList<MiningProductionWitness.Target>();
             int completed = 0, batchStart = 0, batchItems = 0; Workfront batchFront = null;
             for (int candidate = 0; candidate < ordered.size(); candidate++) {
                 var front = ordered.get(candidate).front();
@@ -313,12 +361,12 @@ public final class OwnedMiningWork {
                 var prospect = ordered.get(candidate);
                 var previousCuts = paidCuts.getOrDefault(prospect.site(), Set.of());
                 var newCuts = prospect.cuts().stream().filter(cut -> !previousCuts.contains(cut.id())).toList();
-                var funded = toolBudget.assign(newCuts, remaining);
+                var funded = toolBudget.assign(newCuts, remaining, retainedTools.getOrDefault(prospect.site(), Map.of()));
                 // A rejected prospect leaves both its opening and its tools
                 // untouched for a later feasible prospect.
                 if (funded.isEmpty()) continue;
                 var assigned = funded.orElseThrow(); var trial = new HashMap<>(remaining);
-                assigned.forEach((id, units) -> trial.merge(id, -units, Math::addExact));
+                assigned.spent().forEach((id, units) -> trial.merge(id, -units, Math::addExact));
                 boolean joins = prospect.front().equals(batchFront) && batchItems + output.quantity() <= 64
                         && newCuts.stream().allMatch(cut -> sameProductAt(cut, prospect.front(), output.itemKind()));
                 // The order cap must not invent a partial visit's release.
@@ -329,14 +377,24 @@ public final class OwnedMiningWork {
                     batchStart = completed; batchItems = 0; batchFront = prospect.front();
                 }
                 remaining = trial;
-                assigned.forEach((id, units) -> consumed.merge(id, units, Math::addExact));
+                assigned.spent().forEach((id, units) -> consumed.merge(id, units, Math::addExact));
                 var siteCuts = paidCuts.computeIfAbsent(prospect.site(), ignored -> new HashSet<>());
                 for (var cut : newCuts) {
                     siteCuts.add(cut.id());
-                    labourCost = Math.addExact(labourCost, cutLabour.applyAsLong(cut));
+                    var key = new MiningProductionWitness.Key(prospect.site(), cut.id()); var tool = assigned.cells().get(cut.id());
+                    var prior = retained.get(key); long paid = prior == null ? 0 : prior.progress().completedAt(tick);
+                    int rate = toolBudget.rate(cut, tool);
+                    if (prior != null && prior.progress().running()) rate = Math.min(rate, prior.progress().ratePermille());
+                    long duration = MiningWorkEstimate.duration(rules, cut.definition(), rate, paid), journey = travel.applyAsLong(cut);
+                    labourCost = Math.addExact(labourCost, Math.addExact(duration, journey));
+                    selectedCuts.put(key, new MiningProductionWitness.Cut(bySite.get(prospect.site()).cells().get(cut.id()).revision(),
+                            cut.definition(), new SubjectId(tool), rate, duration, journey,
+                            prior == null ? Optional.empty() : prior.sourceUse()));
                     var requirement = cut.definition().toolRequirement();
                     wear = Math.addExact(wear, Math.multiplyExact(wearPrice.applyAsLong(requirement), requirement.wear()));
                 }
+                selectedTargets.add(new MiningProductionWitness.Target(new MiningProductionWitness.Key(prospect.site(), prospect.cell()),
+                        prospect.cuts().stream().map(cut -> new MiningProductionWitness.Key(prospect.site(), cut.id())).toList()));
                 lastVisit = prospect.labour();
                 prefixes.add(Map.copyOf(consumed));
                 // The opening is charged only on its first dependent output.
@@ -365,8 +423,10 @@ public final class OwnedMiningWork {
             result.add(new SupplyPlanner.Process(id, output.itemKind(), output.quantity(), Map.of(), 0, Map.of(), 0,
                     first, period, completed, labourPerBatch, labour, 1, releases, Optional.of(finite), labourLimits));
             expenses.put(id, Math.ceilDiv(wear, completed));
+            quotes.put(id, new MiningProductionWitness(state.owner(), id, output.itemKind(), output.quantity(), tick, labour,
+                    selectedCuts, selectedTargets, releases, finite, Optional.empty()));
         }
-        return new Capacity(result, expenses);
+        return new Capacity(result, expenses, quotes);
     }
     public static Optional<MiningJob.Execution> cold(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
             ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor) {

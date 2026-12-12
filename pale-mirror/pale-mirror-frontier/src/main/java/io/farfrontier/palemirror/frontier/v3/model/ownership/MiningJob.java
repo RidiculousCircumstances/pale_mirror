@@ -59,10 +59,14 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
         }
     }
     public record Work(SubjectId site, long cell, long targetCell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
-            WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
+            WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed, Optional<SourceProductionRequest.Use> sourceUse) {
+        public Work(SubjectId site, long cell, long targetCell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
+                WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
+            this(site, cell, targetCell, sourceRevision, station, extraction, progress, execution, completed, Optional.empty());
+        }
         public Work {
             Objects.requireNonNull(site); Objects.requireNonNull(station); Objects.requireNonNull(extraction); Objects.requireNonNull(progress);
-            Objects.requireNonNull(execution); Objects.requireNonNull(completed);
+            Objects.requireNonNull(execution); Objects.requireNonNull(completed); Objects.requireNonNull(sourceUse);
             if (cell < 1 || targetCell < 1 || sourceRevision < 1 || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("mining work lost its exact paid source");
             execution.ifPresent(value -> {
@@ -94,9 +98,10 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 throw new IllegalArgumentException("mining work source changed or clearance is not ready");
             return declaration;
         }
-        public Work labour(WorkProgress next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, next, execution, completed); }
-        public Work prepare(Execution next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, Optional.of(next), Optional.empty()); }
-        public Work finish(Completion next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, execution, Optional.of(next)); }
+        public Work labour(WorkProgress next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, next, execution, completed, sourceUse); }
+        public Work prepare(Execution next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, Optional.of(next), Optional.empty(), sourceUse); }
+        public Work finish(Completion next) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, execution, Optional.of(next), sourceUse); }
+        public Work source(SourceProductionRequest.Use use) { return new Work(site, cell, targetCell, sourceRevision, station, extraction, progress, execution, completed, Optional.of(use)); }
     }
     public MiningJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(phase); Objects.requireNonNull(toolClaim); Objects.requireNonNull(toolReturn); Objects.requireNonNull(returnSlot);

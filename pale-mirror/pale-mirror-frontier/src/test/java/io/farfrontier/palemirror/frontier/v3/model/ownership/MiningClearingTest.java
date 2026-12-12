@@ -248,8 +248,18 @@ class MiningClearingTest {
         var stoneEffect = OwnedMiningWork.cold(rules, mixedState, stoneJob, grant, heldPick, borrowed, cold).orElseThrow();
         var stoneCompletion = OwnedMiningWork.completion(stoneJob, stoneEffect, heldPick, borrowed, Optional.empty());
         var cutPick = heldPick.apply(stoneCompletion.tool());
+        var seedBoot = FrontierBootstrapper.create(world, 140);
+        var seedPerson = HumanPopulation.initialProfile(seedBoot, seedBoot.settlements().getFirst().residents().getFirst(), 0);
+        var person = new ResidentProfile(actor, seedPerson.householdId(), home, seedPerson.role(), seedPerson.name(), seedPerson.birthTick(),
+                seedPerson.skills(), seedPerson.capabilities(), seedPerson.characteristics(), seedPerson.combatStyle(), seedPerson.combatProfile());
+        var capacity = OwnedMiningWork.capacity(rules, mixedState, Map.of(actor.value(), 100_000L), cell -> 0, requirement -> 0,
+                List.of(heldPick.item()), List.of(person), 10);
+        var coalWitness = capacity.witnesses().values().stream().filter(value -> value.item().equals("minecraft:coal")).findFirst().orElseThrow();
+        var selectedSource = SourceProductionRequest.selected(coalWitness, 1);
+        assertEquals(2, coalWitness.prefix(1).size(), "the selected one-unit minimum retains its whole two-coal visit");
         var rawCoalPlan = new SettlementProductionPlan(economy.owner(), 1, Set.of(endpoint.containerId()), Set.of("minecraft:coal"),
-                List.of(), Map.of("minecraft:coal", 1L), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of());
+                List.of(), Map.of("minecraft:coal", 1L), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                List.of(), List.of(), List.of(), List.of(selectedSource));
         var stoneStock = borrowed.apply(stoneCompletion.output().orElseThrow()).apply(new ResourceAllocationChanged(borrowed.owner(),
                 new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), rawCoalPlan));
         var appliedJob = stoneJob.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(stoneWork.prepare(stoneEffect).finish(stoneCompletion)),
@@ -257,14 +267,15 @@ class MiningClearingTest {
         mixedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(stoneJob), Optional.of(appliedJob)).apply(mixedState);
         mixedState = new ExtractionOwnerState.ChildApplied(appliedJob, 11).apply(mixedState);
         var ack = mixedState.jobs().get(actor);
-        var pendingCoal = OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, stoneStock, 12);
+        var pendingCoal = OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, stoneStock, Optional.of(person), 12);
         assertEquals(MiningJob.Phase.DRAIN, pendingCoal.phase(), "a common contact must not mix coal into the carried stone");
         assertEquals(3L, pendingCoal.work().orElseThrow().cell(), "unrequested earlier-ID iron is not the coal project");
         assertEquals(0, pendingCoal.work().orElseThrow().progress().completedMilliWork());
         assertEquals(1, stoneStock.resources().totalQuantity(home, "minecraft:cobblestone"));
         assertEquals(0, stoneStock.resources().totalQuantity(home, "minecraft:coal"));
         assertEquals(pickClaim, pendingCoal.toolClaim());
-        assertTrue(OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, borrowed, 12).work().isEmpty(),
+        assertEquals(Optional.of(selectedSource.use()), pendingCoal.work().orElseThrow().sourceUse());
+        assertTrue(OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, borrowed, Optional.of(person), 12).work().isEmpty(),
                 "withdrawn raw demand must not start an unrelated successor");
         assertTrue(OwnedMiningWork.followingCut(rules, ack.work().orElseThrow(), mixedState.sources().get(sourceId), used.item(), true, Map.of("minecraft:coal", 1L)).isEmpty(),
                 "the shovel cannot replace the pick just to retain a continuation");
@@ -274,6 +285,7 @@ class MiningClearingTest {
         var savedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(ack), Optional.of(pendingCoal)).apply(mixedState);
         savedState = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(savedState));
         pendingCoal = savedState.jobs().get(actor);
+        assertEquals(Optional.of(selectedSource.use()), pendingCoal.work().orElseThrow().sourceUse());
         var stoneLot = stoneEffect.cargo().orElseThrow().part();
         var stoneOrder = new ActorContainerItemOrder(stoneJob.id(), actor, ActorContainerItemOrder.Direction.PLACE,
                 new ActorContainerItemOrder.Portion.Fungible(stoneJob.cargoAccount(), new ResourceCustody.Actor(actor), warehouse,
@@ -304,13 +316,34 @@ class MiningClearingTest {
         assertEquals(Map.of(stoneLot.id(), 1), finalStock.resources().accounts().get(warehouse).lotQuantities());
         var coalApplied = coalReady.transition(MiningJob.Phase.EFFECT, Optional.empty(),
                 Optional.of(coalReady.work().orElseThrow().prepare(coalEffect).finish(coalCompletion)), coalReady.stock(), Optional.empty(), Optional.empty(), 20);
-        var coalAppliedState = new ExtractionOwnerState.ChildApplied(coalApplied, 21).apply(
-                new ExtractionOwnerState.JobChanged(actor, Optional.of(postDeposit), Optional.of(coalApplied)).apply(postState));
+        var beforeSourceAck = new ExtractionOwnerState.JobChanged(actor, Optional.of(postDeposit), Optional.of(coalApplied)).apply(postState);
+        var pendingProgress = MiningProductionRequests.progress(selectedSource, finalStock, beforeSourceAck);
+        assertEquals(1, pendingProgress.remainingBatches(), "stock-confirmed pending output leaves only the second target in the full visit");
+        assertEquals(1, pendingProgress.outputItems(), "credit uses this extraction, not the cumulative carried portion");
+        var coalAppliedState = new ExtractionOwnerState.ChildApplied(coalApplied, 21).apply(beforeSourceAck);
+        assertEquals(pendingProgress, MiningProductionRequests.progress(selectedSource, finalStock, coalAppliedState), "source ACK replaces pending credit once");
         var coalAck = coalAppliedState.jobs().get(actor);
-        var batched = OwnedMiningWork.acknowledged(rules, coalAppliedState, coalAck, cutPick.apply(coalCompletion.tool()), finalStock, 22);
+        var batched = OwnedMiningWork.acknowledged(rules, coalAppliedState, coalAck, cutPick.apply(coalCompletion.tool()), finalStock, Optional.of(person), 22);
         assertEquals(MiningJob.Phase.TO_FACE, batched.phase(), "finishing a target must preserve a same-contact coal batch");
         assertEquals(4, batched.work().orElseThrow().cell());
         assertEquals(4, batched.work().orElseThrow().targetCell());
         assertEquals(coalAck.toolClaim(), batched.toolClaim());
+        var releasedStock = finalStock.apply(batched.stock().orElseThrow());
+        var secondAccess = new ResourceStockChange.Borrow(finalStock.owner(), new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_BORROW,
+                releasedStock.accessSequences().getOrDefault(mine, 0L) + 1), mine, grant);
+        var secondStock = releasedStock.apply(secondAccess);
+        var secondWork = batched.work().orElseThrow();
+        secondWork = secondWork.labour(new WorkProgress(secondWork.progress().requiredMilliWork(), secondWork.progress().requiredMilliWork(), 30, 0, 30));
+        var secondJob = batched.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(secondWork), Optional.of(secondAccess), Optional.empty(), Optional.empty(), 30);
+        var secondState = new ExtractionOwnerState.JobChanged(actor, Optional.of(coalAck), Optional.of(secondJob)).apply(coalAppliedState);
+        var secondTool = cutPick.apply(coalCompletion.tool());
+        var secondEffect = OwnedMiningWork.cold(rules, secondState, secondJob, grant, secondTool, secondStock, cold).orElseThrow();
+        assertEquals(2, secondEffect.cargo().orElseThrow().part().quantity());
+        var secondCompletion = OwnedMiningWork.completion(secondJob, secondEffect, secondTool, secondStock, Optional.empty());
+        var secondFinished = secondJob.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(secondWork.prepare(secondEffect).finish(secondCompletion)),
+                secondJob.stock(), Optional.empty(), Optional.empty(), 30);
+        var secondPending = new ExtractionOwnerState.JobChanged(actor, Optional.of(secondJob), Optional.of(secondFinished)).apply(secondState);
+        var two = MiningProductionRequests.progress(selectedSource, secondStock.apply(secondCompletion.output().orElseThrow()), secondPending);
+        assertEquals(0, two.remainingBatches()); assertEquals(2, two.outputItems(), "pending second extraction credits one new item, not the carried stack of two again");
     }
 }

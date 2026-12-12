@@ -52,6 +52,7 @@ public final class MiningJobCodec {
             ExactEquipmentCodec.change(out, completed.tool()); out.writeBoolean(completed.output().isPresent());
             if (completed.output().isPresent()) ResourceExtractionCodec.write(out, completed.output().orElseThrow());
         }
+        out.writeBoolean(value.sourceUse().isPresent()); if (value.sourceUse().isPresent()) SourceProductionRequestCodec.use(out, value.sourceUse().orElseThrow());
     }
     private static MiningJob.Work work(DataInputStream in) throws IOException {
         var site = CombatWire.id(in); long cell = in.readLong(), target = in.readLong(), revision = in.readLong();
@@ -63,7 +64,8 @@ public final class MiningJobCodec {
             if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.WorkUsed tool)) throw new IOException("mining completion lost its exact tool consequence");
             completed = Optional.of(new MiningJob.Completion(effect, tool, in.readBoolean() ? Optional.of(ResourceExtractionCodec.read(in)) : Optional.empty()));
         }
-        return new MiningJob.Work(site, cell, target, revision, station, extraction, progress, execution, completed);
+        var sourceUse = in.readBoolean() ? Optional.of(SourceProductionRequestCodec.use(in)) : Optional.<SourceProductionRequest.Use>empty();
+        return new MiningJob.Work(site, cell, target, revision, station, extraction, progress, execution, completed, sourceUse);
     }
     private static void execution(DataOutputStream out, MiningJob.Execution value) throws IOException {
         CombatWire.uuid(out, value.intent()); ResidentAuthorityCodec.grant(out, value.worker()); out.writeBoolean(value.hot().isPresent());

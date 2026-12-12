@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSite;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -31,7 +32,7 @@ final class FrontierV3OwnedMiningWork {
         FrontierWorldState geometry;
         List<Person> people;
         List<OwnedMiningWork.Candidate> faces;
-        OwnedMiningWork.CandidateSelection selection;
+        MiningProductionRequests.Selection selection;
         Map<String, Long> missing = Map.of();
         KnownPedestrianRouteKnowledge knowledge;
         int person, tool, face;
@@ -68,17 +69,13 @@ final class FrontierV3OwnedMiningWork {
                 if (people.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())
                     return Optional.of(new Result(Optional.empty()));
                 if (!people.isEmpty()) missing = input.economy().production().map(SettlementProductionPlan::shortfalls).orElse(Map.of());
-                var origin = FrontierWorldStateSupport.settlement(geometry.bootstrap(), home).anchor();
-                selection = new OwnedMiningWork.CandidateSelection(rules, input.mines(), missing,
-                        OwnedMiningWork.travelEstimate(rules, home, origin, input.stock(), input.stores()),
-                        input.tools().stream().filter(tool -> (tool.hot() || tool.cold()) && !tool.state().nativePending() && tool.state().reservation().isEmpty())
-                                .flatMap(tool -> tool.state().currentItem().stream()).toList());
+                selection = new MiningProductionRequests.Selection(input.stock(), input.mines());
                 return Optional.empty();
             }
             if (faces == null) {
                 var ordered = selection.advance();
                 if (ordered.isEmpty()) { traceGate = "PROJECT_ORDERING"; return Optional.empty(); }
-                faces = ordered.orElseThrow(); selection = null;
+                faces = ordered.orElseThrow();
             }
             if (person >= people.size() || faces.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
             if (face >= faces.size()) { PedestrianRoutePlanning.retireCompletedReadPhase(); person++; tool = 0; face = 0; knowledge = null; return Optional.empty(); }
@@ -97,6 +94,9 @@ final class FrontierV3OwnedMiningWork {
             if (!(source.hot() || source.cold()) || item.retired() || item.nativePending() || item.reservation().isPresent()
                     || !(item.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(source.storage().container().id())
                     || !rules.tools().serviceable(item.item(), selected.cell().definition().toolRequirement())) { traceGate = "TOOL_UNAVAILABLE"; rejectTool(); return Optional.empty(); }
+            var sourceUse = selection.bind(worker.authority().profile().orElseThrow(), item.item(), rules,
+                    selected.source().deposit().site().id(), selected.cell().id(), selected.targetCell());
+            if (sourceUse.isEmpty()) { traceGate = "SOURCE_NOT_ADMITTED"; rejectTool(); return Optional.empty(); }
             var declared = EquipmentSourceAccess.pickup(source.storage(), item.item(), input.geometry().bootstrap());
             if (declared.isEmpty()) { traceGate = "TOOL_SOURCE_UNAVAILABLE"; rejectTool(); return Optional.empty(); }
             var endpoint = declared.orElseThrow(); var returnEndpoint = source.returning().container().storage().orElseThrow().endpoint();
@@ -130,7 +130,7 @@ final class FrontierV3OwnedMiningWork {
                         ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
                     item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
-            var work = MiningJob.prepare(selected.source(), selected.cell(), selected.targetCell(), acquire.successor(), acquire.successor().activityOwnerId(), rules, input.tick());
+            var work = MiningJob.prepare(selected.source(), selected.cell(), selected.targetCell(), acquire.successor(), acquire.successor().activityOwnerId(), rules, input.tick()).source(sourceUse.orElseThrow());
             traceGate = "WORKER_AND_FACE_SELECTED";
             return Optional.of(new Result(Optional.of(new MiningJob(acquire, MiningJob.Phase.ADMITTING, claim, returnEndpoint, returnSlot, Optional.empty(), Optional.of(work),
                     Optional.empty(), Optional.empty(), worker.body().body().location().supportingSurface(), Optional.empty(), 1, input.tick()))));
@@ -149,6 +149,8 @@ final class FrontierV3OwnedMiningWork {
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
         boolean waiting, admissionRetired;
+        List<SourceProductionRequest> sourceRequests = List.of();
+        Map<SubjectId, ExtractionSite> declarations = Map.of();
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
         boolean currentReceipt;
@@ -192,6 +194,14 @@ final class FrontierV3OwnedMiningWork {
         });
         boolean replyOnly = adoptCompleted(level, owner, resources, home);
         var state = owner.state().orElseThrow();
+        var requests = MiningProductionRequests.read(resources.state().orElseThrow(), state);
+        if (!MiningProductionRequests.sameSelection(requests, home.sourceRequests) || !state.hasDeclarations(home.declarations)) {
+            home.sourceRequests = requests; home.declarations = state.sourceDeclarations();
+            home.admissionRetired = true; home.nextPlan = level.getGameTime();
+            if (home.planning == null) {
+                home.preparation = null; home.waiting = false; FrontierV3ResidentNavigation.releaseNative(home.key);
+            }
+        }
         home.returning.entrySet().removeIf(entry -> {
             var retained = state.jobs().get(entry.getKey());
             if (retained != null && (retained.phase() == MiningJob.Phase.RETURN_TOOL || retained.phase() == MiningJob.Phase.TO_RETURN_TOOL)) return false;

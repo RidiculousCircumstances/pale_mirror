@@ -1213,13 +1213,14 @@ final class FrontierV3OwnedManufacturing {
             var timber = forest.map(value -> timberCapacity(value, wearCosts)).orElseGet(() -> new OwnedForestrySupplyCapacity.Capacity(List.of(), Map.of(), Map.of()));
             var sources = new ArrayList<>(timber.processes()); expenses.putAll(timber.wearExpenses());
             var sourceUses = new HashMap<String, ProductionSourceCatalog.SourceUse>();
+            var mineralWitnesses = new HashMap<String, ProductionSourceWitness>();
             // A virtual timber worker's itinerary can cross product kinds;
             // preserve the contributing domain, not just the final log species.
             sources.forEach(source -> sourceUses.put(source.id(), new ProductionSourceCatalog.SourceUse(Set.of(), true, false, Set.of())));
             mining.ifPresent(value -> {
                 var capacity = mineralCapacity(value, wearCosts);
                 sources.addAll(capacity.processes());
-                expenses.putAll(capacity.wearExpenses());
+                expenses.putAll(capacity.wearExpenses()); mineralWitnesses.putAll(capacity.witnesses());
                 var proposals = mineralOpportunities.stream().map(MiningSourceOpportunity::processId).collect(java.util.stream.Collectors.toSet());
                 capacity.processes().forEach(source -> sourceUses.put(source.id(), new ProductionSourceCatalog.SourceUse(Set.of(), false, true,
                         proposals.contains(source.id()) ? Set.of(source.id()) : Set.of())));
@@ -1238,7 +1239,7 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            var witnesses = new HashMap<String, ProductionSourceWitness>(timber.witnesses());
+            var witnesses = new HashMap<String, ProductionSourceWitness>(timber.witnesses()); witnesses.putAll(mineralWitnesses);
             field.ifPresent(value -> witnesses.putAll(CultivationProductionRequests.witnesses(value, stock, fieldSources, tick)));
             return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses);
         }
@@ -1431,7 +1432,8 @@ final class FrontierV3OwnedManufacturing {
                     .orElse(remainingBatches);
             var remainingSources = field.map(value -> CultivationProductionRequests.constrain(definition.sourceRequests(), stock, value, sourceRemainder))
                     .orElse(sourceRemainder);
-            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), remainingSources);
+            var mineralRemainder = mining.map(value -> MiningProductionRequests.constrain(definition.sourceRequests(), stock, value, remainingSources)).orElse(remainingSources);
+            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), mineralRemainder);
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();
@@ -1456,13 +1458,17 @@ final class FrontierV3OwnedManufacturing {
                     rules().tools().definitions().values().stream().filter(tool -> tool.supports(requirement))
                     .filter(tool -> wearCosts.containsKey(tool.itemKind()))
                     .mapToLong(tool -> wearCosts.get(tool.itemKind())).min().orElse(0);
-            var known = OwnedMiningWork.capacity(rules(), input, labour, travel, wear, tools, tick);
+            var profiles = living.stream().filter(worker -> labour.containsKey(worker.id().value())).toList();
+            tools = MiningProductionRequests.forecastTools(input, tools);
+            var projected = MiningProductionRequests.forecastSources(input, stock);
+            var known = OwnedMiningWork.capacity(rules(), projected, labour, travel, wear, tools, profiles, tick);
             var processes = new ArrayList<>(known.processes()); var expenses = new HashMap<>(known.wearExpenses());
+            var witnesses = new HashMap<>(known.witnesses());
             for (var opportunity : mineralOpportunities) {
-                var candidate = OwnedMiningWork.opportunityCapacity(rules(), input, opportunity, labour, travel, wear, tools, tick);
-                processes.addAll(candidate.processes()); expenses.putAll(candidate.wearExpenses());
+                var candidate = OwnedMiningWork.opportunityCapacity(rules(), projected, opportunity, labour, travel, wear, tools, profiles, tick);
+                processes.addAll(candidate.processes()); expenses.putAll(candidate.wearExpenses()); witnesses.putAll(candidate.witnesses());
             }
-            return new OwnedMiningWork.Capacity(processes, expenses);
+            return new OwnedMiningWork.Capacity(processes, expenses, witnesses);
         }
 
         private List<BlockPosition> storageContacts(String item) {

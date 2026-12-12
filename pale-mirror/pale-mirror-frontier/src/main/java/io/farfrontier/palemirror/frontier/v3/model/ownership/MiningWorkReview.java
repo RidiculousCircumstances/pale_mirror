@@ -3,7 +3,6 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
-import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
 import java.util.*;
 
 /** Pure mining decisions over current independent owner views. Route choices
@@ -30,7 +29,10 @@ public final class MiningWorkReview {
                     || tool.retired() || tool.nativePending() || tool.reservation().isPresent() || !rules.tools().serviceable(tool.item(), offered.work().orElseThrow().extraction().definition().toolRequirement())) return Optional.empty();
             var work = offered.work().orElseThrow(); var source = state.sources().get(work.site());
             if (source == null || !work.matchesCurrent(source)) return Optional.empty();
-            return change(input, offered);
+            var use = input.authority().profile().flatMap(worker -> MiningProductionRequests.bind(work, worker, tool.item(), rules, input.stock(), state));
+            if (use.isEmpty()) return Optional.empty();
+            return change(input, offered.transition(offered.phase(), offered.toolRequest(), Optional.of(work.source(use.orElseThrow())),
+                    offered.stock(), offered.delivery(), offered.release(), offered.changedAt()));
         }
         if (!job.toolClaim().target().equals(tool.owner()) || job.phase() == MiningJob.Phase.EFFECT || job.phase() == MiningJob.Phase.ACKNOWLEDGE) return Optional.empty();
         if (job.stock().isPresent()) {
@@ -224,8 +226,7 @@ public final class MiningWorkReview {
             if (prepared.cold().isPresent()) ready = ready.finish(OwnedMiningWork.completion(job, prepared, tool, input.stock(), Optional.empty()));
             return change(input, job.transition(MiningJob.Phase.EFFECT, Optional.empty(), Optional.of(ready), job.stock(), job.delivery(), job.release(), tick));
         }
-        var definition = rules.workCatalog().require(work.extraction().definition().before().kind(), WorkOperation.EXTRACT);
-        int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, rules.workCatalog()), rules.tools(), tool.item(), job.work().orElseThrow().extraction().definition().toolRequirement());
+        int rate = MiningWorkEstimate.rate(rules, authority.profile().orElseThrow(), tool.item(), work.extraction().definition());
         progress = progress.resume(tick, rate, SettlementDailySchedule.from(rules.residentLife()).nextWindowBoundaryAfter(tick));
         return change(input, job.transition(MiningJob.Phase.WORK, job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
     }
@@ -240,7 +241,7 @@ public final class MiningWorkReview {
                     var extraction = new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction(
                             job.id().value() + "/resume-" + grant.execution().generation(), grant.execution(), prior.extraction().target(), prior.extraction().definition(), prior.extraction().output());
                     work = Optional.of(new MiningJob.Work(prior.site(), prior.cell(), prior.targetCell(), prior.sourceRevision(), prior.station(), extraction,
-                            prior.progress().pause(input.tick()), Optional.empty(), Optional.empty()));
+                            prior.progress().pause(input.tick()), Optional.empty(), Optional.empty(), prior.sourceUse()));
                 } catch (IllegalArgumentException sourceChanged) { /* Drain current cargo and release the tool. */ }
             }
         }

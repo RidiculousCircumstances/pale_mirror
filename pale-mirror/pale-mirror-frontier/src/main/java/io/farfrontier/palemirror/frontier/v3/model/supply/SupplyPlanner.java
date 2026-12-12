@@ -129,7 +129,7 @@ public final class SupplyPlanner {
                     || burnTicksPerBatch < 0 || availableFuelTicks < 0 || firstOutputDelayTicks < 0
                     || operationTicks < 1 || maximumBatches < 1 || labourTicksPerOperation < 0
                     || labourCapacity.size() > 256 || labourCapacity.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 0)
-                    || !labourCapacity.isEmpty() && labourTicksPerOperation == 0
+                    || !labourCapacity.isEmpty() && labourTicksPerOperation == 0 && labourLimits.isEmpty()
                     || fuels.entrySet().stream().anyMatch(e -> e.getKey().isBlank() || e.getValue() < 1)
                     || burnTicksPerBatch > 0 && fuels.isEmpty())
                 throw new IllegalArgumentException("invalid supplied production capacity");

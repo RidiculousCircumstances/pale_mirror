@@ -560,7 +560,9 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.choice == null || home.localRenewal != null || home.delivery != null || tail == null || tail.future().isDone()
                 || snapshot.basis().sameRenewalInputs(home.localRenewalBasis)) return;
         var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
-                snapshot.input().rules(), snapshot.input().equipment()));
+                snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name))
+                .or(() -> snapshot.input().mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, snapshot.input().stock(),
+                        snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name)));
         boolean sourceLost = sourceChange.isPresent();
         if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the
@@ -583,7 +585,7 @@ final class FrontierV3OwnedProductionAllocation {
                             new java.util.concurrent.atomic.AtomicLong(generation), false, true);
                     home.localRenewalBasis = snapshot.basis();
                     home.nextLocalRenewal = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
-                    home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change.name()).orElse("DOMESTIC/LOCAL_ALLOWANCE_RENEWAL"), 1L, Math::addExact);
+                    home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change).orElse("DOMESTIC/LOCAL_ALLOWANCE_RENEWAL"), 1L, Math::addExact);
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
                 });
     }
@@ -594,6 +596,9 @@ final class FrontierV3OwnedProductionAllocation {
         if (hasUnbackedWork(input)) return true;
         if (input.forest().filter(forest -> TimberProductionRequests.needsRenewal(
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), forest,
+                input.stock().allocations().rawRequirements())).isPresent()) return true;
+        if (input.mining().filter(mines -> MiningProductionRequests.needsRenewal(
+                demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), mines,
                 input.stock().allocations().rawRequirements())).isPresent()) return true;
         if (input.field().filter(field -> CultivationProductionRequests.needsRenewal(
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), field,

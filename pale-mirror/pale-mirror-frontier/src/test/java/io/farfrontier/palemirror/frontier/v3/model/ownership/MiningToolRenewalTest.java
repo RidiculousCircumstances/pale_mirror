@@ -14,10 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual mixed-source tool coverage, not native mining or manufactured stock. */
 class MiningToolRenewalTest {
-    private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:mining-renewal"), 140);
-    private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
-    private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();
-    private static final List<ResidentProfile> LIVING = BOOTSTRAP.settlements().getFirst().residents().stream()
+    static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:mining-renewal"), 140);
+    static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
+    static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();
+    static final List<ResidentProfile> LIVING = BOOTSTRAP.settlements().getFirst().residents().stream()
             .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
     @Test void independentMaterialsCannotEachSpendTheWholeMiningCrew() {
         var materials = RULES.extraction().nativeSources().orElseThrow().materials();
@@ -60,8 +60,9 @@ class MiningToolRenewalTest {
                     "three full-shift outputs cannot fit two extraction posts; an absent second worker cannot be invented");
         }
     }
-    private static ExtractionOwnerState mines(int count) { return mines(count, false); }
-    private static ExtractionOwnerState mines(int count, boolean fuel) {
+    static ExtractionOwnerState mines(int count) { return mines(count, false); }
+    static ExtractionOwnerState mines(int count, boolean fuel) { return mines(count, fuel, 1); }
+    static ExtractionOwnerState mines(int count, boolean fuel, int outputQuantity) {
         var materials = RULES.extraction().nativeSources().orElseThrow().materials();
         var stone = RULES.extraction().source();
         var dirt = materials.stream().filter(value -> value.before().kind().equals("minecraft:dirt")).findFirst().orElseThrow();
@@ -72,6 +73,8 @@ class MiningToolRenewalTest {
             var areaId = new SubjectId("area:mine-" + n); var id = new SubjectId("mine:renewal-" + n);
             var origin = new BlockPosition(n * 32, 64, 0); var standing = new SurfaceAnchor(origin.offset(-1, 0, 0));
             var material = fuel ? coal : iron;
+            if (outputQuantity != 1) material = new BlockExtraction.Definition(material.id(), material.before(), material.after(),
+                    material.toolRequirement(), material.lootTable(), List.of(new BlockExtraction.Output(material.coldOutput().getFirst().itemKind(), outputQuantity)), material.outputPolicy());
             var cuts = new ArrayList<>(List.of(new ExtractionLayout.Cell(1, origin.offset(0, 2, 0), standing, stone, Set.of()),
                     new ExtractionLayout.Cell(2, origin.offset(0, 1, 0), standing, dirt, Set.of(1L)),
                     new ExtractionLayout.Cell(3, origin, standing, material, Set.of(2L))));
@@ -93,12 +96,12 @@ class MiningToolRenewalTest {
         return new EquipmentStockProjection.Unit(new SubjectId("item:" + id), definition.itemKind(),
                 new ItemCondition(definition.durability(), definition.durability() - definition.maintenanceReserve() - usableWear));
     }
-    private static ExactItemStack exactTool(String id, String kind, int usableWear) {
+    static ExactItemStack exactTool(String id, String kind, int usableWear) {
         var unit = tool(id, kind, usableWear);
         return new ExactItemStack(unit.id(), HOME, unit.kind(), 1,
                 new InventoryCustody.ContainerSlot(new SubjectId("container:mining-tools"), 0), unit.condition());
     }
-    private static List<ExactItemStack> healthyTools() {
+    static List<ExactItemStack> healthyTools() {
         return List.of(exactTool("pick", "stone_pickaxe", 100), exactTool("shovel", "stone_shovel", 100));
     }
     private static List<EquipmentDemand> demands(int sources) {

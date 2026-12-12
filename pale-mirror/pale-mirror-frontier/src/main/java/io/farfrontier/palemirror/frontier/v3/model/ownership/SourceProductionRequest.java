@@ -21,6 +21,7 @@ public record SourceProductionRequest(SubjectId id, ProductionSourceWitness witn
     public boolean sameWorkAs(SourceProductionRequest other) {
         if (quantity != other.quantity) return false;
         return switch (witness) {
+            case MiningProductionWitness mining -> other.witness() instanceof MiningProductionWitness next && mining.sameWorkAs(next);
             case CultivationProductionWitness crop -> other.witness() instanceof CultivationProductionWitness next && crop.sameWorkAs(next);
             case TimberProductionWitness timber -> other.witness() instanceof TimberProductionWitness next
                     && timber.producer().equals(next.producer()) && timber.process().equals(next.process()) && timber.item().equals(next.item())

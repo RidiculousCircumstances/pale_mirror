@@ -12,6 +12,23 @@ final class SourceProductionRequestCodec {
     static void write(DataOutputStream out, SourceProductionRequest request) throws IOException {
         CombatWire.id(out, request.id()); out.writeLong(request.quantity());
         switch (request.witness()) {
+            case MiningProductionWitness mining -> {
+                out.writeByte(3); ResidentAuthorityCodec.owner(out, mining.producer()); out.writeUTF(mining.process()); out.writeUTF(mining.item());
+                out.writeInt(mining.outputPerBatch()); out.writeLong(mining.capturedAtTick()); quantities(out, mining.labourCapacity());
+                out.writeInt(mining.cuts().size());
+                for (var entry : new TreeMap<>(mining.cuts()).entrySet()) {
+                    key(out, entry.getKey()); var cut = entry.getValue(); out.writeLong(cut.sourceRevision());
+                    ExtractionSiteStateCodec.writeDefinition(out, cut.material()); CombatWire.id(out, cut.tool()); out.writeInt(cut.minimumRate());
+                    out.writeLong(cut.workTicks()); out.writeLong(cut.travelTicks()); out.writeBoolean(cut.continuation().isPresent());
+                    if (cut.continuation().isPresent()) use(out, cut.continuation().orElseThrow());
+                }
+                out.writeInt(mining.targets().size());
+                for (var target : mining.targets()) { key(out, target.key()); out.writeInt(target.required().size()); for (var cut : target.required()) key(out, cut); }
+                out.writeInt(mining.releases().size()); for (var release : mining.releases()) { out.writeLong(release.afterTicks()); out.writeInt(release.recipes()); }
+                out.writeInt(mining.finite().requirements().size());
+                for (var requirement : mining.finite().requirements()) { quantities(out, requirement.available()); limits(out, requirement.cumulative()); }
+                out.writeBoolean(mining.development().isPresent()); if (mining.development().isPresent()) out.writeUTF(mining.development().orElseThrow());
+            }
             case CultivationProductionWitness crop -> {
                 out.writeByte(2); ResidentAuthorityCodec.owner(out, crop.producer()); out.writeByte(crop.crop().wireTag());
                 out.writeLong(crop.capturedAtTick()); out.writeLong(crop.producedBefore()); out.writeLong(crop.harvestsBefore()); out.writeInt(crop.minimumWorkerSpeed());
@@ -40,6 +57,26 @@ final class SourceProductionRequestCodec {
     static SourceProductionRequest read(DataInputStream in) throws IOException {
         var id = CombatWire.id(in); long quantity = in.readLong();
         int type = in.readUnsignedByte();
+        if (type == 3) {
+            var owner = ResidentAuthorityCodec.owner(in); var process = in.readUTF(); var item = in.readUTF(); int output = in.readInt(); long tick = in.readLong();
+            var workers = quantities(in); int count = UnitGroupStateCodec.count(in, 4096); var cuts = new TreeMap<MiningProductionWitness.Key, MiningProductionWitness.Cut>();
+            for (int i = 0; i < count; i++) {
+                var key = key(in); long revision = in.readLong(); var material = ExtractionSiteStateCodec.readDefinition(in); var tool = CombatWire.id(in);
+                int rate = in.readInt(); long work = in.readLong(), travel = in.readLong(); var continuation = in.readBoolean() ? Optional.of(use(in)) : Optional.<SourceProductionRequest.Use>empty();
+                if (cuts.putIfAbsent(key, new MiningProductionWitness.Cut(revision, material, tool, rate, work, travel, continuation)) != null) throw new IOException("duplicate mining cut");
+            }
+            count = UnitGroupStateCodec.count(in, 4096); var targets = new ArrayList<MiningProductionWitness.Target>(count);
+            for (int i = 0; i < count; i++) {
+                var key = key(in); int size = UnitGroupStateCodec.count(in, 4096); var required = new ArrayList<MiningProductionWitness.Key>(size);
+                for (int j = 0; j < size; j++) required.add(key(in)); targets.add(new MiningProductionWitness.Target(key, required));
+            }
+            count = UnitGroupStateCodec.count(in, 4096); var releases = new ArrayList<SupplyPlanner.OutputRelease>(count);
+            for (int i = 0; i < count; i++) releases.add(new SupplyPlanner.OutputRelease(in.readLong(), in.readInt()));
+            count = UnitGroupStateCodec.count(in, 256); var requirements = new ArrayList<FiniteProductionCapacity.Requirement>(count);
+            for (int i = 0; i < count; i++) requirements.add(new FiniteProductionCapacity.Requirement(quantities(in), limits(in)));
+            var development = in.readBoolean() ? Optional.of(in.readUTF()) : Optional.<String>empty();
+            return new SourceProductionRequest(id, new MiningProductionWitness(owner, process, item, output, tick, workers, cuts, targets, releases, new FiniteProductionCapacity(requirements), development), quantity);
+        }
         if (type == 2) {
             var owner = ResidentAuthorityCodec.owner(in); var kind = ResourceSiteKind.fromWireTag(in.readUnsignedByte());
             long tick = in.readLong(), before = in.readLong(), harvests = in.readLong(); int speed = in.readInt();
@@ -70,6 +107,8 @@ final class SourceProductionRequestCodec {
     static void use(DataOutputStream out, SourceProductionRequest.Use use) throws IOException {
         CombatWire.id(out, use.id()); ResidentAuthorityCodec.owner(out, use.producer()); out.writeUTF(use.process()); out.writeLong(use.capturedAtTick());
     }
+    private static void key(DataOutputStream out, MiningProductionWitness.Key key) throws IOException { CombatWire.id(out, key.site()); out.writeLong(key.cell()); }
+    private static MiningProductionWitness.Key key(DataInputStream in) throws IOException { return new MiningProductionWitness.Key(CombatWire.id(in), in.readLong()); }
     static SourceProductionRequest.Use use(DataInputStream in) throws IOException {
         return new SourceProductionRequest.Use(CombatWire.id(in), ResidentAuthorityCodec.owner(in), in.readUTF(), in.readLong());
     }
