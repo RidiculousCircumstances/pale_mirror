@@ -142,23 +142,26 @@ public final class OwnedProductionDemand {
         private final ProductionChainAllocation.PortfolioProblem problem;
         private final AllocationProjection projection;
         private final ExportRetention retained;
-        private final Map<String, Long> credits, limits;
+        private final Map<String, Long> credits, limits, essentialServices;
         private final Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues;
         private PortfolioAdvice(ProductionChainAllocation.PortfolioProblem problem,
-                AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits, Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues) {
+                AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits,
+                Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues, Map<String, Long> essentialServices) {
             this.problem = problem; this.projection = projection; this.retained = retained;
             this.credits = Map.copyOf(credits); this.limits = Map.copyOf(limits); this.serviceValues = Map.copyOf(serviceValues);
+            this.essentialServices = Map.copyOf(essentialServices);
         }
         public ProductionChainAllocation.PortfolioProblem problem() { return problem; }
         public Map<String, Long> credits() { return credits; }
         public Map<String, Long> limits() { return limits; }
         public Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues() { return serviceValues; }
+        public Map<String, Long> essentialServices() { return essentialServices; }
         public Result project(ProductionChainAllocation.JointSelection selected) {
             return projection.project(selected, Optional.of(retained))
-                    .withPortfolio(new PortfolioAdvice(problem.withIncumbent(selected), projection, retained, credits, limits, serviceValues));
+                    .withPortfolio(new PortfolioAdvice(problem.withIncumbent(selected), projection, retained, credits, limits, serviceValues, essentialServices));
         }
-        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && serviceValues.equals(advice.serviceValues); }
-        @Override public int hashCode() { return Objects.hash(problem, credits, limits, serviceValues); }
+        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && serviceValues.equals(advice.serviceValues) && essentialServices.equals(advice.essentialServices); }
+        @Override public int hashCode() { return Objects.hash(problem, credits, limits, serviceValues, essentialServices); }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -1368,11 +1371,19 @@ public final class OwnedProductionDemand {
             serviceLimits.replaceAll((item, quantity) -> Math.max(0, quantity - repairInputs.getOrDefault(item, 0L)
                     - input.commitments().addedTargets().getOrDefault(item, 0L)));
             serviceValues.keySet().forEach(key -> serviceLimits.put(key, 1L));
+            // Metabolic service is a need, not optional resale profit. Keep it
+            // distinct from reserve targets, road provisions and monetary values.
+            // This target is for the shared horizon; early household commitments
+            // above retain their own real deadlines.
+            var essential = input.consumableTargets().containsKey(FoodCatalog.BREAD) && serviceLimits.containsKey(FoodCatalog.BREAD)
+                    ? Map.of(FoodCatalog.BREAD, Math.max(foodRate.over(input.window().ticks()),
+                            HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()))
+                    : Map.<String, Long>of();
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
                     independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
                             SourceProductionRequest.select(input.sourceWitnesses(), selectedChain))), Optional.of(coverage))
-                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, serviceValues));
+                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, serviceValues, essential));
         }
         };
         if (comparisonFrame) {

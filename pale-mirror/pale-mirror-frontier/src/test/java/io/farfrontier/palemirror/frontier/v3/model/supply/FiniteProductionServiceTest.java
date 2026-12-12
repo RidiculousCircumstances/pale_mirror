@@ -26,7 +26,7 @@ class FiniteProductionServiceTest {
                 new ProductionChainAllocation.Request(REPAIR, 1, 100, service().processes(), 1));
         var incumbent = planner.allocateAll(roots);
         var alternative = new ProductionPortfolioChoice.Alternative(planner.portfolioProblem(roots, List.of(), incumbent, incumbent.next()),
-                Map.of(), Map.of("secondary", 2L, REPAIR, 1L), 0, Map.of(REPAIR, service().value()));
+                Map.of(), Map.of("secondary", 2L, REPAIR, 1L), 0, Map.of(REPAIR, service().value()), Map.of());
         return ProductionPortfolioChoice.optimize(alternative, Map.of("secondary", 20L)).alternatives().getFirst();
     }
     @Test void fullServiceCompetesForTheSameInputsWithoutCreatingATool() {

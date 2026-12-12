@@ -778,7 +778,7 @@ final class CpSatProductionPlanning {
      * Only the selected witness can be projected into ordinary owner advice. */
     static final class PortfolioCalculation implements ProductionPlanningContinuation.Calculation<ProductionPortfolioChoice.Result> {
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
-                List<Root> roots, LinearExpr service, LinearExpr score, IntVar zero) { }
+                List<Root> roots, LinearExpr service, LinearExpr essential, LinearExpr score, IntVar zero) { }
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
@@ -786,15 +786,19 @@ final class CpSatProductionPlanning {
         private final List<Frame> frames = new ArrayList<>();
         private IntVar choice;
         private LinearExpr objective;
+        private IntVar essentialObjective;
         private CpSolver witness;
         private ProductionPortfolioChoice.Result result;
         private ProductionPortfolioChoice.Result retainedWitness;
         private int phase = -1;
         private final boolean relaxed;
         private final int eventSlots;
+        private final boolean hasEssential;
         private PortfolioCalculation expanded;
         private double scale = 1, upper = Double.POSITIVE_INFINITY;
         private boolean optimal;
+        private boolean essentialOptimal;
+        private double essentialUpper = Double.POSITIVE_INFINITY;
         PortfolioCalculation(ProductionPortfolioChoice.Query query) {
             this(query, ignored -> solver());
         }
@@ -805,11 +809,14 @@ final class CpSatProductionPlanning {
                 java.util.function.Function<String, CpSolver> solvers) {
             Native.load(); this.query = query; this.solvers = Objects.requireNonNull(solvers);
             this.relaxed = relaxed; this.eventSlots = eventSlots; this.upper = upper;
+            hasEssential = query.alternatives().getFirst().essentialServices().values().stream().anyMatch(value -> value > 0);
+            essentialOptimal = !hasEssential;
             if (relaxed || Double.isFinite(upper)) phase = 0;
+            if (hasEssential && !relaxed) phase = -3;
             for (var alternative : query.alternatives()) frames.add(build(alternative));
             choice = model.newIntVar(0, frames.size() - 1, "portfolio-selected");
             var scores = new ArrayList<IntVar>();
-            long scoreLower = Long.MIN_VALUE, scoreUpper = Long.MIN_VALUE;
+            long scoreLower = hasEssential ? Long.MAX_VALUE : Long.MIN_VALUE, scoreUpper = Long.MIN_VALUE;
             for (var frame : frames) {
                 long incumbent = incumbent(frame).score();
                 // Every service quantity is capped and expenditure is
@@ -821,26 +828,57 @@ final class CpSatProductionPlanning {
                             .multiply(java.math.BigInteger.valueOf(frame.alternative().value(limit.getKey(), query.values()))));
                 long maximum = ceiling.min(java.math.BigInteger.valueOf(Long.MAX_VALUE / 8)).longValueExact();
                 if (incumbent > maximum) throw new IllegalArgumentException("portfolio incumbent exceeds finite monetary score capacity");
-                var variable = model.newIntVar(incumbent, maximum, "portfolio-score");
+                long minimum = hasEssential ? lowerBound(frame.score()) : incumbent;
+                var variable = model.newIntVar(minimum, maximum, "portfolio-score");
                 model.addEquality(variable, frame.score()); scores.add(variable);
-                scoreLower = Math.max(scoreLower, incumbent); scoreUpper = Math.max(scoreUpper, maximum);
+                scoreLower = hasEssential ? Math.min(scoreLower, minimum) : Math.max(scoreLower, incumbent);
+                scoreUpper = Math.max(scoreUpper, maximum);
+                if (hasEssential) retain(frame.essential(), frame.score(), incumbent(frame));
             }
             var selectedScore = model.newIntVar(scoreLower, scoreUpper, "portfolio-value");
-            if (frames.size() == 1) model.addEquality(selectedScore, scores.getFirst());
+            long essentialMaximum = query.alternatives().getFirst().essentialServices().values().stream().reduce(0L, Math::addExact);
+            essentialObjective = model.newIntVar(0, essentialMaximum, "portfolio-essential");
+            if (frames.size() == 1) {
+                model.addEquality(selectedScore, scores.getFirst());
+                model.addEquality(essentialObjective, frames.getFirst().essential());
+            }
             else {
                 var trip = model.newBoolVar("portfolio-trip"); model.addEquality(choice, trip);
                 model.addEquality(selectedScore, scores.get(0)).onlyEnforceIf(trip.not());
                 model.addEquality(selectedScore, scores.get(1)).onlyEnforceIf(trip);
+                model.addEquality(essentialObjective, frames.get(0).essential()).onlyEnforceIf(trip.not());
+                model.addEquality(essentialObjective, frames.get(1).essential()).onlyEnforceIf(trip);
             }
             // A useful already captured plan never regresses after another
             // short search. Equal values prefer staying home.
             objective = LinearExpr.newBuilder().addTerm(selectedScore, 2).addTerm(choice, -1).build();
             int preferred = 0;
-            if (frames.size() > 1 && incumbent(frames.get(1)).score() > incumbent(frames.get(0)).score()) preferred = 1;
+            if (frames.size() > 1 && ProductionPortfolioChoice.compare(incumbent(frames.get(1)), incumbent(frames.get(0))) > 0) preferred = 1;
             long prior = Math.subtractExact(Math.multiplyExact(incumbent(frames.get(preferred)).score(), 2), preferred);
-            model.addGreaterOrEqual(objective, prior);
+            if (hasEssential) retain(essentialObjective, selectedScore, incumbent(frames.get(preferred)));
+            else model.addGreaterOrEqual(objective, prior);
             model.addHint(choice, preferred);
             constrainUpperBound();
+        }
+        private long lowerBound(LinearExpr expression) {
+            var bound = java.math.BigInteger.valueOf(expression.getOffset());
+            for (int term = 0; term < expression.numElements(); term++) {
+                long coefficient = expression.getCoefficient(term);
+                var variable = model.getBuilder().getVariables(expression.getVariableIndex(term));
+                long extreme = coefficient >= 0 ? variable.getDomain(0) : variable.getDomain(variable.getDomainCount() - 1);
+                bound = bound.add(java.math.BigInteger.valueOf(coefficient).multiply(java.math.BigInteger.valueOf(extreme)));
+            }
+            return bound.longValueExact();
+        }
+        /** More essential service may cost more money. At the same service
+         * level the complete incumbent must still remain available. */
+        private void retain(LinearArgument essential, LinearArgument score, ProductionPortfolioChoice.Evaluation incumbent) {
+            long minimum = incumbent.essentialService();
+            model.addGreaterOrEqual(essential, minimum);
+            var improved = model.newBoolVar("essential-improved");
+            model.addGreaterOrEqual(essential, Math.addExact(minimum, 1)).onlyEnforceIf(improved);
+            model.addEquality(essential, minimum).onlyEnforceIf(improved.not());
+            model.addGreaterOrEqual(score, incumbent.score()).onlyEnforceIf(improved.not());
         }
         private void constrainUpperBound() {
             // The relaxed material model already bounds this same objective.
@@ -866,6 +904,7 @@ final class CpSatProductionPlanning {
             for (var request : requests) roots.add(draft.root(request, 0, problem.arrivals));
             draft.connect();
             var service = LinearExpr.newBuilder();
+            var essential = LinearExpr.newBuilder();
             for (var limit : alternative.serviceLimits().entrySet()) {
                 long value = alternative.value(limit.getKey(), query.values()); if (value == 0) continue;
                 var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(limit.getKey(), 0L))
@@ -874,6 +913,15 @@ final class CpSatProductionPlanning {
                 var served = draft.integer(limit.getValue(), "portfolio-served:" + limit.getKey());
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(limit.getValue())});
                 service.addTerm(served, value);
+            }
+            for (var requirement : alternative.essentialServices().entrySet()) {
+                String item = requirement.getKey(); long maximum = Math.min(requirement.getValue(), alternative.serviceLimits().get(item));
+                var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(item, 0L))
+                        .add(problem.nearTerm.getOrDefault(item, 0L));
+                roots.stream().filter(root -> root.goal().item().equals(item)).forEach(root -> amount.add(root.quantity()));
+                var served = draft.integer(maximum, "essential-served:" + item);
+                model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(maximum)});
+                essential.add(served);
             }
             var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1).build();
             for (var root : roots) model.addHint(root.quantity(), Math.max(0, problem.incumbent.quantities().getOrDefault(root.goal().item(), 0L)
@@ -885,16 +933,20 @@ final class CpSatProductionPlanning {
             // Reuse the same frame's complete captured release schedule, not
             // just its totals. These are hints; all physical constraints remain.
             draft.hintSchedule(problem.incumbent.next());
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), score, model.newConstant(0));
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), essential.build(), score, model.newConstant(0));
         }
         private ProductionPortfolioChoice.Evaluation incumbent(Frame frame) {
             var allocation = frame.alternative().production().incumbent;
             long service = frame.alternative().service(allocation.quantities(), query.values());
             long cost = allocation.next().expenditure().orElseThrow().total();
             long score = Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost);
-            return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, score, Map.of());
+            return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, score, Map.of(),
+                    frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()));
         }
-        @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) { case -1 -> "material-bound"; case 0 -> "joint-value/events:" + eventSlots; case 1 -> "counterfactual-refinement"; default -> "release-refinement"; }; }
+        @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) {
+            case -3 -> "essential-bound"; case -2 -> "essential-service/events:" + eventSlots;
+            case -1 -> "material-bound"; case 0 -> "joint-value/events:" + eventSlots;
+            case 1 -> "counterfactual-refinement"; default -> "release-refinement"; }; }
         @Override public boolean complete() { return result != null || expanded != null && expanded.complete(); }
         @Override public ProductionPortfolioChoice.Result result() {
             if (expanded != null) {
@@ -902,13 +954,48 @@ final class CpSatProductionPlanning {
                 // Refinement may exhaust its search before reconstructing the
                 // two physical worlds. Its UNKNOWN cannot erase the complete
                 // allocation witnesses obtained from the same captured inputs.
-                return refined.commonWitness() ? refined : retainedWitness;
+                return refined.commonWitness() && ProductionPortfolioChoice.compare(refined.alternatives().get(refined.selected()),
+                        retainedWitness.alternatives().get(retainedWitness.selected())) >= 0 ? refined : retainedWitness;
             }
             if (result == null) throw new IllegalStateException("unfinished portfolio"); return result;
         }
         @Override public boolean advance() {
             if (complete()) return true;
             if (expanded != null) return expanded.advance();
+            if (phase == -3) {
+                var bound = new PortfolioCalculation(query, true, 1, upper, solvers);
+                bound.model.maximize(bound.essentialObjective);
+                var solver = solvers.apply("portfolio-essential-bound");
+                var status = run(solver, bound.model, "portfolio-essential-bound", id);
+                if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid essential bound: " + bound.model.validate());
+                if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) essentialUpper = Math.ceil(solver.bestObjectiveBound());
+                phase = -2; return false;
+            }
+            if (phase == -2) {
+                model.maximize(essentialObjective);
+                var solver = solvers.apply(nextPhase()); solver.getParameters().setMaxTimeInSeconds(.2 * scale);
+                var status = run(solver, model, nextPhase(), id);
+                if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid essential service: " + model.validate());
+                if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
+                    witness = solver;
+                    model.addGreaterOrEqual(essentialObjective, solver.value(essentialObjective));
+                    frames.getFirst().draft().hint(solver);
+                    if (status == CpSolverStatus.FEASIBLE && scale < 10 && solver.bestObjectiveBound() > solver.objectiveValue()) {
+                        scale = Math.min(10, scale * 4); return false;
+                    }
+                    essentialOptimal = status == CpSolverStatus.OPTIMAL && (frames.stream().allMatch(frame -> frame.draft().completeExpansion)
+                            || solver.value(essentialObjective) >= essentialUpper);
+                    phase = -1; scale = 1; return false;
+                }
+                if (status == CpSolverStatus.UNKNOWN && scale < 10) { scale = Math.min(10, scale * 4); return false; }
+                if (witness != null) {
+                    essentialOptimal = false; phase = -1; scale = 1; return false;
+                }
+                var retained = frames.stream().map(this::incumbent).toList();
+                int selected = retained.size() > 1 && ProductionPortfolioChoice.compare(retained.get(1), retained.get(0)) > 0 ? 1 : 0;
+                result = new ProductionPortfolioChoice.Result(selected, retained, false, false, Optional.empty(), id);
+                return true;
+            }
             if (phase == -1) {
                 var bound = new PortfolioCalculation(query, true, 1, upper, solvers); bound.model.maximize(bound.objective);
                 var solver = solvers.apply("portfolio-material-bound"); var status = run(solver, bound.model, "portfolio-material-bound", id);
@@ -948,16 +1035,23 @@ final class CpSatProductionPlanning {
                     }
                 }
                 if (phase == 0) {
-                    optimal = status == CpSolverStatus.OPTIMAL && (frames.stream().allMatch(frame -> frame.draft().completeExpansion)
+                    optimal = essentialOptimal && status == CpSolverStatus.OPTIMAL && (frames.stream().allMatch(frame -> frame.draft().completeExpansion)
                             || solver.value(objective) >= upper);
                     if (frames.stream().allMatch(frame -> frame.draft().completeExpansion)) upper = solver.bestObjectiveBound();
+                    // Counterfactual money refinement cannot erase service in
+                    // the other independently feasible world.
+                    if (hasEssential) for (var frame : frames)
+                        model.addGreaterOrEqual(frame.essential(), solver.value(frame.essential()));
                     phase = frames.size() == 1 ? 2 : 1; scale = 1; return false;
                 }
             } else if ((phase == 0 || phase == 1 && witness != null) && status == CpSolverStatus.UNKNOWN && scale < 10) {
                 scale = Math.min(10, scale * 4); return false;
             }
             if (phase == 1 && witness != null) {
-                for (var frame : frames) model.addGreaterOrEqual(frame.score(), witness.value(frame.score()));
+                for (var frame : frames) {
+                    model.addGreaterOrEqual(frame.score(), witness.value(frame.score()));
+                    if (hasEssential) model.addGreaterOrEqual(frame.essential(), witness.value(frame.essential()));
+                }
                 frames.getFirst().draft().hint(witness); phase++; scale = 1; return false;
             }
             if (witness == null) {
@@ -975,12 +1069,13 @@ final class CpSatProductionPlanning {
                         first == null ? null : first.need(), false, false, id);
                 var allocation = frame.alternative().production().selection(outcome, quantities, id);
                 evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), frame.alternative().cash(),
-                        outcome.monetaryCost(), witness.value(frame.score()), frame.draft().materials(witness)));
+                        outcome.monetaryCost(), witness.value(frame.score()), frame.draft().materials(witness),
+                        frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities())));
             }
             // Refining the other frame can find a better stay-home plan. Its
             // actual value wins even if the selector's old tied choice differs.
-            int selected = evaluated.size() > 1 && evaluated.get(1).score() > evaluated.get(0).score() ? 1 : 0;
-            optimal |= Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
+            int selected = evaluated.size() > 1 && ProductionPortfolioChoice.compare(evaluated.get(1), evaluated.get(0)) > 0 ? 1 : 0;
+            optimal |= essentialOptimal && Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
             var proven = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
                     Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
             // A local programme also needs separate early and later releases.
@@ -999,14 +1094,14 @@ final class CpSatProductionPlanning {
                     for (int i = 0; i < frames.size(); i++) {
                         var old = frames.get(i).alternative();
                         alternatives.add(new ProductionPortfolioChoice.Alternative(old.production().withIncumbent(evaluated.get(i).allocation()),
-                                old.serviceCredits(), old.serviceLimits(), old.cash(), old.serviceValues()));
+                                old.serviceCredits(), old.serviceLimits(), old.cash(), old.serviceValues(), old.essentialServices()));
                     }
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);
                         retainedWitness = proven;
                         // The child now owns the suspended search. No old
                         // IntVar/expression may keep its ancestor model alive.
-                        frames.clear(); witness = null; model = null; choice = null; objective = null;
+                        frames.clear(); witness = null; model = null; choice = null; objective = null; essentialObjective = null;
                         return false;
                     } catch (ProductionPlanningIncomplete capacity) { /* Retain the useful bounded result as unknown. */ }
                 }

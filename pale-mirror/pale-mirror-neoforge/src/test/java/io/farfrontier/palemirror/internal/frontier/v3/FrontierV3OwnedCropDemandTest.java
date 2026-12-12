@@ -345,7 +345,7 @@ class FrontierV3OwnedCropDemandTest {
                 "refusing food below its local value cannot veto a profitable surplus delivery to another buyer");
         assertTrue(result.coverage().orElseThrow().obligationsCovered());
     }
-    @Test void foreignSupplyUsesFiniteValueAndChargesOnlyOurActualObligations() {
+    @Test void essentialFoodRespectsActualCashAndChargesOnlyOurOwnObligations() {
         var peer = BOOT.settlements().get(1).id();
         var scarce = bakery(1, 0, 0, 4);
         var costly = new TradeMarketPricing.Offer(new SubjectId("trade:costly-foreign-loaf"), HOME, peer, peer,
@@ -353,8 +353,13 @@ class FrontierV3OwnedCropDemandTest {
                 new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
                 100, 0, 100_000).organizationApproved(true);
         var costlyMarket = market(scarce, costly);
-        var declined = runMarket(scarce, costlyMarket);
-        assertTrue(declined.sourcingSelections().isEmpty(), () -> "one additional loaf cannot bypass a finite invoice merely by improving coverage: " + costlyMarket.publications().orElseThrow().assessments());
+        var essential = runMarket(scarce, costlyMarket);
+        assertTrue(essential.sourcingSelections().stream().anyMatch(value -> value.offer().equals(costly.reference().value())),
+                "affordable essential food is not refused solely for exceeding the catalogue monetary value");
+        var unaffordable = new TradeMarketPricing.Offer(costly.reference(), HOME, peer, peer, FoodCatalog.BREAD, 1,
+                new FixedScalar(1_000_000_001L), costly.delivery(), false, 100, 0, 100_000).organizationApproved(true);
+        var declined = runMarket(scarce, market(scarce, unaffordable));
+        assertTrue(declined.sourcingSelections().isEmpty(), "essential service cannot invent cash or bypass the real invoice");
 
         var input = bakery(64, 0, 4, 4);
         var fuel = new TradeMarketPricing.Offer(new SubjectId("trade:foreign-fuel"), HOME, peer, peer,

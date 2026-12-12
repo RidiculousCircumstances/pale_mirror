@@ -717,7 +717,7 @@ class OwnedProductionDemandTest {
         assertEquals(Optional.of(before), repair.maintenance()); assertEquals(1, repair.batches()); assertTrue(repair.inputsReady());
         var advice = selected.portfolio().orElseThrow();
         var chosen = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(),
-                advice.limits(), 0, advice.serviceValues()), Map.of("minecraft:stone_hoe", 1_000_000_000L));
+                advice.limits(), 0, advice.serviceValues(), advice.essentialServices()), Map.of("minecraft:stone_hoe", 1_000_000_000L));
         var projected = advice.project(chosen.alternatives().getFirst().allocation());
         assertEquals(List.of(before), projected.requests().stream().flatMap(request -> request.maintenance().stream()).toList(),
                 () -> "services=" + advice.serviceValues() + "; quantities=" + chosen.alternatives().getFirst().allocation().quantities() + "; " + diagnostic(projected));
@@ -806,7 +806,7 @@ class OwnedProductionDemandTest {
         assertEquals(249, sword.item().condition().damage(), "demand projection cannot repair the actual item");
         var advice = result.portfolio().orElseThrow();
         var common = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(),
-                advice.limits(), 0, advice.serviceValues()), Map.of("minecraft:iron_sword", 1_000_000_000L));
+                advice.limits(), 0, advice.serviceValues(), advice.essentialServices()), Map.of("minecraft:iron_sword", 1_000_000_000L));
         var selected = advice.project(common.alternatives().getFirst().allocation());
         assertEquals(List.of(sword.item()), selected.requests().stream().flatMap(request -> request.maintenance().stream()).toList(),
                 "a concurrent weapon need retains its unit value even without a forecast of work wear");

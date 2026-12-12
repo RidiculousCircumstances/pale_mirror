@@ -22,15 +22,19 @@ public final class ProductionPortfolioChoice {
         }
     }
     public record Alternative(ProductionChainAllocation.PortfolioProblem production,
-            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash, Map<String, ServiceValue> serviceValues) {
+            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash, Map<String, ServiceValue> serviceValues,
+            Map<String, Long> essentialServices) {
         public Alternative(ProductionChainAllocation.PortfolioProblem production,
                 Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash) {
-            this(production, serviceCredits, serviceLimits, cash, Map.of());
+            this(production, serviceCredits, serviceLimits, cash, Map.of(), Map.of());
         }
         public Alternative {
             serviceValues = Map.copyOf(serviceValues);
+            essentialServices = Map.copyOf(essentialServices);
             if (!serviceLimits.keySet().containsAll(serviceValues.keySet()))
                 throw new IllegalArgumentException("invalid service values");
+            if (!serviceLimits.keySet().containsAll(essentialServices.keySet()) || essentialServices.values().stream().anyMatch(value -> value < 0))
+                throw new IllegalArgumentException("invalid essential service");
             Objects.requireNonNull(production); serviceCredits = Map.copyOf(serviceCredits); serviceLimits = Map.copyOf(serviceLimits);
             if (serviceCredits.values().stream().anyMatch(value -> value < 0) || serviceLimits.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("negative household service");
@@ -46,6 +50,14 @@ public final class ProductionPortfolioChoice {
             }
             return result;
         }
+        /** Household allocation only: loading/export roots are not service.
+         * Targets name service at this frame's horizon, not a guarantee of earlier delivery. */
+        public Map<String, Long> essentialCoverage(Map<String, Long> quantities) {
+            var result = new TreeMap<String, Long>();
+            essentialServices.forEach((item, maximum) -> result.put(item, Math.min(maximum, Math.min(serviceLimits.get(item),
+                    Math.addExact(quantities.getOrDefault(item, 0L), serviceCredits.getOrDefault(item, 0L))))));
+            return Map.copyOf(result);
+        }
     }
     /** Consumer allocation includes loading/export/household roots; it is not
      * a claim that every issued item has already been eaten or destroyed. */
@@ -57,8 +69,14 @@ public final class ProductionPortfolioChoice {
         }
     }
     public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long score,
-            Map<String, MaterialBalance> materials) {
-        public Evaluation { materials = Map.copyOf(materials); }
+            Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
+        public Evaluation { materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); }
+        public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
+    }
+    /** The same order governs solver incumbents, refinements and actual adoption. */
+    public static int compare(Evaluation first, Evaluation second) {
+        int essential = Long.compare(first.essentialService(), second.essentialService());
+        return essential != 0 ? essential : Long.compare(first.score(), second.score());
     }
     /** commonWitness=false retains the domestic incumbent without proving a
      * rejection or projecting independently obtained alternative witnesses. */
@@ -69,6 +87,8 @@ public final class ProductionPortfolioChoice {
         Query {
             alternatives = List.copyOf(alternatives); values = Map.copyOf(values);
             if (alternatives.isEmpty() || alternatives.size() > 2) throw new IllegalArgumentException("one programme or two alternatives required");
+            if (alternatives.size() == 2 && !alternatives.get(0).essentialServices().equals(alternatives.get(1).essentialServices()))
+                throw new IllegalArgumentException("alternatives have different essential service targets");
         }
         @Override public String label() { return alternatives.size() == 1 ? "portfolio-baseline" : "portfolio-choice"; }
     }

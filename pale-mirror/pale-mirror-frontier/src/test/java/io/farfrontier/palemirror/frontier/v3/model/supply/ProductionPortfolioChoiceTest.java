@@ -146,4 +146,86 @@ class ProductionPortfolioChoiceTest {
         assertEquals(1, selected.selected());
         assertTrue(selected.alternatives().get(1).allocation().quantities().isEmpty(), "no new household demand was invented");
     }
+    private static ProductionPortfolioChoice.Alternative essential(ProductionPortfolioChoice.Alternative alternative, long quantity) {
+        return new ProductionPortfolioChoice.Alternative(alternative.production(), alternative.serviceCredits(), alternative.serviceLimits(),
+                alternative.cash(), alternative.serviceValues(), Map.of("bread", quantity));
+    }
+    @Test void attainableEssentialFoodIsNotRejectedForHavingNegativeMonetaryMargin() {
+        var local = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
+        var empty = local.allocateAll(List.of());
+        var result = ProductionPortfolioChoice.optimize(essential(alternative(local, empty, 0), 12), Map.of("bread", 1L));
+        var chosen = result.alternatives().getFirst();
+        assertTrue(result.commonWitness());
+        assertEquals(12, chosen.essentialService());
+        assertEquals(12, chosen.allocation().quantities().get("bread"));
+        assertTrue(chosen.score() < 0, "physically possible household food must survive its real labour and material bill");
+        assertEquals(12, chosen.materials().get("grain").productionUse());
+    }
+    @Test void laterEssentialSearchTimeoutCannotEraseItsAlreadyFeasibleWitness() {
+        var local = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
+        var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 2, 200, BAKE, 0)));
+        var frame = essential(alternative(local, weak, 0), 32);
+        var first = new java.util.concurrent.atomic.AtomicReference<com.google.ortools.sat.CpSolver>();
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 1L)), phase -> {
+            var solver = new com.google.ortools.sat.CpSolver();
+            solver.getParameters().setNumSearchWorkers(1).setRandomSeed(1).setCpModelProbingLevel(0);
+            if (phase.startsWith("essential-service")) {
+                if (first.compareAndSet(null, solver)) solver.getParameters().setCpModelPresolve(false).setLinearizationLevel(0)
+                        .setSearchBranching(com.google.ortools.sat.SatParameters.SearchBranching.HINT_SEARCH).setStopAfterFirstSolution(true);
+                else solver.getParameters().setMaxDeterministicTime(0);
+            }
+            return solver;
+        });
+        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) calculation.advance();
+        assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
+        assertTrue(calculation.result().commonWitness(), "expiry of a later attempt does not invalidate the captured feasible plan");
+        assertTrue(calculation.result().alternatives().getFirst().essentialService() >= 2);
+    }
+    @Test void commonFoodPrioritySurvivesTradeChoiceAndAlreadyCoveredFoodStillAllowsTrade() {
+        var local = kitchen(true);
+        var travel = local.withPurchases(Map.of("coal", List.of(new SupplyPlanner.Arrival(1, 10))));
+        var home = local.allocateAll(NEED); var away = travel.allocateAll(NEED);
+        var choice = ProductionPortfolioChoice.choose(essential(alternative(local, home, 100_000), 12),
+                essential(alternative(travel, away, -100_000), 12), Map.of("bread", 1L));
+        assertEquals(1, choice.selected(), "cash cannot outweigh attainable essential food");
+        assertEquals(12, choice.alternatives().get(1).essentialService());
+        assertTrue(choice.alternatives().get(1).score() < choice.alternatives().get(0).score());
+        assertTrue(ProductionPortfolioChoice.compare(choice.alternatives().get(1), choice.alternatives().get(0)) > 0);
+
+        var credits = Map.of("bread", 32L);
+        var covered = ProductionPortfolioChoice.choose(new ProductionPortfolioChoice.Alternative(alternative(local, home, 0).production(),
+                        credits, credits, 0, Map.of(), Map.of("bread", 12L)),
+                new ProductionPortfolioChoice.Alternative(alternative(local, home, 0).production(), credits, credits, 1, Map.of(), Map.of("bread", 12L)),
+                Map.of("bread", 1L));
+        assertEquals(1, covered.selected(), "covered households leave the same ordinary cash comparison available");
+        assertEquals(12, covered.alternatives().get(1).essentialService(), "credits are capped and never counted twice");
+    }
+    @Test void impossibleFoodDoesNotFenceIndependentWorkAndEarlyFoodLeavesRoomForLaterService() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 1, Map.of("coal", 1L),
+                0, 1, 1, 64, 1, Map.of("worker", 300L));
+        var weave = new SupplyPlanner.Process("weave", "cloth", 1, Map.of("thread", 1), 0, Map.of(),
+                0, 1, 1, 4, 1, Map.of("worker", 300L));
+        var local = new ProductionChainAllocation(List.of(bake, weave), Map.of("grain", 64L, "thread", 4L, "bread", 0L, "cloth", 0L, "coal", 0L), Map.of(),
+                Map.of("worker", 300L), Map.of(), Map.of("grain", 1L, "thread", 1L, "bread", 1L, "cloth", 10L, "coal", 1L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var roots = new ArrayList<>(NEED); roots.add(new ProductionChainAllocation.Request("cloth", 4, 200, Set.of("weave"), 2));
+        var empty = local.allocateAll(List.of());
+        var independent = new ProductionPortfolioChoice.Alternative(local.portfolioProblem(roots, List.of(), empty, empty.next()),
+                Map.of(), Map.of("bread", 32L, "cloth", 4L), 0, Map.of(), Map.of("bread", 12L));
+        var impossible = ProductionPortfolioChoice.optimize(independent, Map.of("bread", 1L, "cloth", 10L));
+        assertTrue(impossible.commonWitness());
+        assertEquals(0, impossible.alternatives().getFirst().essentialService());
+        assertEquals(4, impossible.alternatives().getFirst().allocation().quantities().get("cloth"));
+
+        var available = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
+        var urgent = List.of(new ProductionChainAllocation.Request("bread", 10, 12, BAKE, 0));
+        var early = available.allocateAll(urgent);
+        var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(), early.coverageOptimal(), early.quantities());
+        var frame = new ProductionPortfolioChoice.Alternative(available.portfolioProblem(NEED, urgent, firstLoad, firstLoad.next()),
+                Map.of(), Map.of("bread", 32L), 0, Map.of(), Map.of("bread", 32L));
+        var chosen = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 1L)).alternatives().getFirst();
+        assertEquals(32, chosen.essentialService());
+        assertEquals(10, chosen.allocation().nearTerm().get("bread"));
+        assertEquals(32, chosen.materials().get("grain").productionUse(), "event refinement retains the urgent load and adds the later load");
+    }
 }

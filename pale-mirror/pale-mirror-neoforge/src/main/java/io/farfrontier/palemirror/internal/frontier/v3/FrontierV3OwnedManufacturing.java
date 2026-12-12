@@ -426,7 +426,7 @@ final class FrontierV3OwnedManufacturing {
                     var choice = evaluate(input, best, future, values, cashValue(input, best), cycleCash);
                     observeChoice(purpose, input, "linkedExchangeChoice", choice);
                     if (!choice.commonWitness() || choice.selected() != 1
-                            || choice.alternatives().get(1).score() <= choice.alternatives().get(0).score()) continue;
+                            || ProductionPortfolioChoice.compare(choice.alternatives().get(1), choice.alternatives().get(0)) <= 0) continue;
                     first = first.protectUrgent(floors);
                     // Publish only the first executable obligation. Conditional
                     // imported cargo never enters today's stock or allocations.
@@ -647,7 +647,7 @@ final class FrontierV3OwnedManufacturing {
                             ? candidate.sourcingSelections().stream().anyMatch(selection -> selection.offer().equals(lane.reference().value()))
                             : peerSale.isPresent() || candidate.exportOrders().stream().anyMatch(sale -> sale.order().lane().reference().equals(lane.reference()));
                     boolean chosen = retained && coverage.obligationsCovered() && jointChoice
-                            .filter(choice -> choice.commonWitness() && choice.selected() == 1 && choice.alternatives().get(1).score() > choice.alternatives().get(0).score()).isPresent();
+                            .filter(choice -> choice.commonWitness() && choice.selected() == 1 && ProductionPortfolioChoice.compare(choice.alternatives().get(1), choice.alternatives().get(0)) > 0).isPresent();
                     assessment.put("candidateCoverage", coverage); assessment.put("withoutTripCoverage", withoutOwnTrip.coverage().orElseThrow());
                     assessment.put("benefit", benefit); assessment.put("retained", retained);
                     assessment.put("candidateValueRaw", candidateValue.contribution());
@@ -785,7 +785,7 @@ final class FrontierV3OwnedManufacturing {
                 if (!frame.chain().isEmpty())
                     publishDomesticPrefix(frame, DomesticCheckpoint.URGENT, "DOMESTIC_OPTIMIZATION");
                 var advice = frame.portfolio().orElseThrow();
-                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame), advice.serviceValues());
+                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame), advice.serviceValues(), advice.essentialServices());
                 // A domestic incumbent needs one bounded feasible improvement,
                 // not a proof that its identical copy is a losing journey.
                 var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues());
@@ -871,7 +871,7 @@ final class FrontierV3OwnedManufacturing {
         private record PortfolioComparison(OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
                 ProductionPortfolioChoice.Result choice) {
             boolean selected() { return choice.commonWitness() && choice.selected() == 1
-                    && choice.alternatives().get(1).score() > choice.alternatives().get(0).score(); }
+                    && ProductionPortfolioChoice.compare(choice.alternatives().get(1), choice.alternatives().get(0)) > 0; }
         }
         private static PortfolioComparison compare(Input input, OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
                 HouseholdServiceValuation values, long domesticCash, long proposedCash) {
@@ -888,13 +888,14 @@ final class FrontierV3OwnedManufacturing {
                 throw new IllegalArgumentException("economic alternatives have different captured windows");
             var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
             return ProductionPortfolioChoice.choose(
-                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash, home.serviceValues()),
-                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash, candidate.serviceValues()), values.unitValues());
+                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash, home.serviceValues(), home.essentialServices()),
+                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash, candidate.serviceValues(), candidate.essentialServices()), values.unitValues());
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
             return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
                     "alternatives", choice.alternatives().stream().map(value -> Map.of("serviceValueRaw", value.service(), "cashRaw", value.cash(),
-                            "productionExpenseRaw", value.expenditure(), "scoreRaw", value.score(), "materials", value.materials())).toList());
+                            "productionExpenseRaw", value.expenditure(), "scoreRaw", value.score(), "materials", value.materials(),
+                            "essentialTargets", value.essentialTargets(), "essentialCoverage", value.essentialCoverage())).toList());
         }
         private static Map<String, Object> attempt(Map<String, Object> assessment) {
             var result = new LinkedHashMap<String, Object>();
