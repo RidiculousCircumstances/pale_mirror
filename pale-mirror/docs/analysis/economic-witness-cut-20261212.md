@@ -530,3 +530,116 @@ shared access and coproduct effects, pending stock/source ACK, external depletio
 changed tool and resumed paid work. Reuse existing mining fixture family instead
 of replaying the entire biological food cycle to prove these pure boundaries.
 No mining code changed yet; finish/verify current schema373 deployment first.
+
+### M2E implementation7285d02c4 (native evidence pending)
+
+The above exact inventory is implemented: same funded Prospect/cut-level item
+assignments and ordered target/dependency keys survive as MiningProductionWitness
+through existing source requests, stock admission, native preparation and retained
+MiningJob.Work.Use/codec. Initial/refined native plans retain mining witnesses.
+No raw-shortfall project reranking in native admission. Captured real worker/tool
+rates feed the SAME productive-duration helper as execution; partial paid work
+retains its item and cannot acquire a fresh tool's faster rate. Whole release
+prefix rounds selected minimum up to an existing full contact release. Request
+quantity is productive cuts, outputPerBatch converts to item quantity. Source
+dependency/coproduct is not a completed ore target.
+
+Pending stock/source ACK credit once; EXTERNALLY_CHANGED without extraction
+operation remains a deficit, later observation after real production cannot
+erase that output. Actual deposit/operation remains progress authority. No new
+completion ledger. Current target precedes other admitted compatible batches;
+retool uses normal drain/deposit/return/admission. Conditional project absence
+is WAITING_PROJECT_ADMISSION, distinct from depleted known source. Lost source
+or exact-tool backing triggers existing local renewal. Stock/source changes wake
+and retire speculative preparation; current owner rebinds against current valid
+request rather than rejecting capture-only identity churn.
+
+Explicit cumulative labour0 now represents already paid work in SupplyPlanner,
+without fake labour1; real CP allocation tested. Simultaneous releases merge.
+Rate and ready-cut indexes are bounded to immutable preparation snapshots. Native
+staffing/trace/diagnostics use the accepted projects. Schema374/extraction7/
+resource34/economy13 intentionally fresh.35frontier+8native checks pass,0fail/skip,
+clean package/verify7s. Broad old format/size guardrails remain known debt.
+Exact native request->job->cut proof still pending deployment/observation.
+
+Source admission LandAnswered authorizes every declared cut for development;
+physical prerequisites still control deposit.available/MiningJob.requireCurrent.
+Opportunity projection itself remains conditional, not an actual source. No new
+source consumer may bypass this admission. Raw candidates/followingCut helpers
+now have no native producer and remain test/offline M6 removal candidates; do
+not reconnect them as fallback. Cross-material unperformed shared opening may
+still be conservatively priced twice; no optimization claim beyond existing
+per-material paid prefix and actual once-only source effects.
+
+### M2F initial logistics/consumption map (read-only; not a defect claim)
+
+An existing typed delivery contract was found; do not invent a parallel source
+witness/workflow for transport before tracing it.
+
+| Boundary | Existing authority / flow | Next question |
+|---|---|---|
+| Accepted inputs | SettlementProductionPlan.Step + ResourceAllocationState.remaining keyed EconomicResourceUse(step,producer,destination,item) | Same chosen recipe/heat amount and existing batch retained through each allocation successor? |
+| Demand | FrontierV3OwnedLogistics.DemandBasis(allocation sequence, station orders/ports, exports) -> StationDeliveryNeeds.read -> CargoDeliveryNeed | Identify guaranteed wakes for newly usable input/source/receiver; distinguish existing supply need from optional food lookahead/replenishment. |
+| Worker/trip | Native logistics preparation -> LogisticsJob.economicUse -> PersistentLogistics -> LogisticsReview | Preparation and actual pickup bind same accepted use; independent ready siblings advance while another route waits? |
+| Withdrawal | LogisticsReview.permittedPickup checks retainsDelivery, permitsStationPickup, claim and pickupLimit | Trace every material/equipment/consumption withdrawal through its real stock-owner authority; current code already checks accepted use, not merely raw shortage. |
+| Retained cargo | LogisticsReview/LogisticsJob and shared cargo/body ports; ResourceAllocationState.retainsDelivery distinguishes execution versus delivery lifetime | Withdrawal/changed receiver has explicit alternate/return while cargo and paid work retained? |
+| Result | ResourceStock transfer receipts -> confirmedMaterialPlacement -> actual station ports -> owner work/consumption | Exact causal references/age from assigned material through delivery, transformation and meal; no double counting paper supply or carried food as consumed. |
+
+StationDeliveryNeeds already enumerates allocation.remaining plus carried/pinned
+shipments, supports first-batch inputs+heat and urgency. LogisticsReview already
+rejects unretained purposes on pickup; retainsDelivery outlives the short batch
+without granting a second manufacture. Food buffer/heat lookahead and staging
+are additional policy paths, not yet proved wrong. Need finish their actual
+callers/wakes/funding/result map before changing code or asserting a blocker.
+Codebase graph current7285, Java LSP references checked; semantic edge lookup for
+LogisticsReview.review returned no related edges (not proof of no relation).
+
+
+### M2E retained-tool continuation / delivered 6ed69d486
+
+Source counterexample: ToolBudget assigns greatest remaining exact wear, so
+identical items can alternate between cuts. Strict following() binding then
+requires an unnecessary return/retool despite spare wear in the held item.
+The prior native four-cut trace does not establish that this caused its returns.
+
+MiningToolSupport derives ORIGINAL per-tool outstanding claims from admitted
+prefixes and actual equipment/jobs. Pending physical cuts release their nominal
+claims in all requests and encumber the actual pending tool once. Prepared
+before->after wear is projected only against its matching current before-image.
+An equivalent same-kind item can replace the quoted item only on retained
+continuation, at the quoted rate, without increasing ANY exact-tool pool deficit.
+Aggregate deficit is insufficient: a lost B cannot compensate consuming wear
+already promised on A. New worker admission stays exact. Exact continuation and
+selected productive target guards remain. No reassignment ledger/solver added;
+singleton fixed-tool pools are checked directly. Cross-request shared-cut claims
+remain conservatively summed, potentially rejecting useful substitutions.
+
+Connected regression: real COLD cut/effect/source+stock ACK, then selected coal
+prefix quoted with another identical pick; retained tool continues and batches
+actual coal. Negative cases cover occupied future A wear, impaired B, different
+kind and actual pending substituted wear. Four named mining suites:32cases,
+0fail/skip; NeoForge compile passes. Final log m2e-tool-continuation-final.log.
+Package/isolated-runtime/verify pass11s m2e-tool-clean-package.log. Adviser reviewed
+actual source, no material blocker; previous A/B counterexample incorporated.
+Compatible native save/restart, SAME schema374/world/database/namespace, no gifts
+or forced jobs: m2e-tool-deployment.json, m2e-tool-deploy-verify.log,
+m2e-tool-after-status.json. 330recovered/0failed/bodyConflicts0. This is not a
+recurrent food/trade proof.
+
+### M2F delivery and consumption continuation inventory
+
+Current source 6ed69d486, existing delivery mechanisms retained:
+
+| Boundary | Actual continuation / authority | Remaining obligation |
+|---|---|---|
+| Production need | Native updateDemands captures allocation sequence + station order/operation/ports/exports in DemandBasis, then bounded owner preparation; StationDeliveryNeeds reads remaining EconomicResourceUse, actual carried/pinned transfers and first-batch inputs/heat | Confirm accepted full-prefix quantities versus rolling batch and optional food replenishment without duplicate funding. |
+| Work admission | Native submitOffer -> retained ask -> PersistentLogistics.Review -> LogisticsReview binds purpose from allocation and validates source evidence/pickup limit | No second independent raw-shortage decision. Verify withdraw/replan and claim collision cases through current composition. |
+| Wait / wake | Future completion signals economicCompletionReady; body arrival and authority changes signal exact execution; cargo stock callbacks signal stock request execution | Review refusal/route wait and owner publication paths for missed re-evaluation; existence of wake wiring alone is not progress proof. |
+| Shared stock publication | FrontierV3SecurityOwners ResourcePublished publishes immutable handle, sends StockChanged to concerned logistics/cultivation/mining/forestry/household owners, wakes economic client; shared change also wakes stations/staffing | Narrow dependency invalidation must include accepted plan and newly usable supply, not require unrelated polling. |
+| Actual handoff | PersistentLogistics persists accepted transition, publishAndResume; native adoptCompleted publishes receipt, wakes same job and prepared sibling. confirmedMaterialPlacement requires APPLIED real transfer and PLACE->CLEARING same job | Join actual destination stock to consumer start; no credit for requested/retained cargo alone. |
+| Household assignment | ResourceConsumptionCommitment.Use/Slice from accepted plan; ResourceConsumptionPlanning reads actual reserved claims, splitting stays stock-owned | Trace accepted consumption ID to exact meal/claim and reassignment/cancellation behavior. |
+| Meal result | SettlementMealReview handles real COLD/HOT Consume receipt, validates same portion/phase, then increments mealsConsumed and nutrition; TAKE merely advances CLEAR_ACCESS | Confirm no barrier between possession and safe consumption; food in pocket is not nutrition. |
+
+No newly observed M2F defect or code change is claimed from this inventory.
+Old unplanned station behavior (plan.isEmpty) is a separate M6 reachability/removal
+question; do not introduce another fallback while connecting admitted chains.
