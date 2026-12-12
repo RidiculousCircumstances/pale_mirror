@@ -416,3 +416,192 @@ with4325wear;WheatABSENT3502/GROWING2220/MATURE474 in FREEendcut. No claim of
 ignoredMATURE duringWORK or causal19x speedup vsstartup9bread; conditionschanged.
 Stabilitynotmet (need667/day). Next2growth/harvest windows trace1then7 to separate
 youngland rollout from recurring productive loss; stop on concrete block.
+
+
+## Renewal and downstream discriminator (13:57 UTC)
+
+2b3 observer70983 completed:120040–144451 wheat711/used732,bread244/meals246;
+144451–168879 wheat1015/used876,bread292/meals282. Need667bread/day not met.
+Observer89433 exact witnesses same site/cell/crop position+generation: Northwatch
+385 and387 HARVEST gen2→PLANT gen3 at120860/120573→HARVEST gen4 at193289/193402.
+Growth repeats autonomously, climate stage periods1..3 imply21k..63k, not universal
+48k proof. Native20TPS168879–180119 exactAPI:1124wheat/648used/216bread/210meals.
+Sequential end cuts wheat687=186stored+364ovenINPUT+137other; all grain trapped in
+farmer pockets hypothesis disproved. No drain redesign implemented.
+Current198k graph all12 westbakery revision0; not yet a proven defect. Northwatch
+main/east at200060–201995 run actual work at essentially their declared rate,
+partial delivered orders already supported by StationSupplyOrder/Planning. Main
+10bread work3200000,1170rate; east4 then3bread1370rate. No all-batch-start gating
+or general clock stall proved. Existing2b3 change not causally benchmarked against
+prior state (tools/land/stocks differ). Current104? no use guessed totals.
+Next bounded scope4 capture00208f67-929f-4904-8091-7c66dd73264c follows accumulated
+grain through next day boundary216000,100TPS/finally20. Read-only adviser examines
+third workplace nonselection and finite decision capacity. No speculative fix.
+
+
+## Retained C2ME inactive columns (14:25 UTC)
+
+Native root: Maya10-17 stayed TAKE_TOOL202993..219963 at depot goal, settled
+reservedaxe/no pending action. Depot HOT but nativeabsent/no FULL, column not
+fullyunloaded. BODY_UNAVAILABLE from HOT navigator is normal in COLD and not the
+cause. Later diagnostic736f at225083 establishes retainedholder current/target34,
+initialize_light, no pendingunload. Restart briefly detached depot; that recovery
+alone is NOT a behavior fix.
+
+019c connects common coldReadable snapshots to stock/field/forest/mining. Native
+C2ME completedFULLdowngrade marks exact weak Imposter wrapper, both current/target
+mustremain belowFULL andno nativeFULL/pendingunload. Reader serializes immutable
+inactive image on owner; no older backingdisk fallback or new writer. Shared
+cachekeys weakly reference native origins; snapshot fenceswrapper/holder/write
+stamp; beforeFULLinvalidatesstamp before private projection (ABA). Prefetchedraw
+FULL with pendingpostLoad is not marked, avoiding entity-loading by inspection.
+Source/unload owner checks and ownchannel.pending ordering remain; no extra HOT
+refreeze (could deadlock actual pending native effects). Independent adviser
+confirmed these boundaries and weakref equality condition.
+
+Native019c two20TPS cycles pinned depot209,270 with forcedneighbor212,270 keeping
+targetpartial34 afterdowngrade. HOT239739→DETACHED239852 despiteholderpresent/
+columnUnloadedfalse; secondHOT239875→DETACHED240851, gen10537→10727, eight exact
+native slots preserved. BothregionSTOPPED/zeroremainingbodies, neighborforce
+removed/queryconfirmed. No resource gifts/forcedjobs. Evidence inactive-source-
+native-probe.json/log. ActualC2MEmixin applied; no speculative engine-only claim.
+Five existing focused checks pass; packageverified and deployed sameworld.
+
+Followup cea4decea retains downgrade release after observer cancellation via
+existing CompletionStage/Rx owner boundary. Two new edge checks (cancelled interest
+still releases on owner; native failure never grants COLD), plus two existing
+thread checks pass. Packaged and deployed compatible same world, process7dae4e71,
+SHA25624b2c2e85a56a16ebc1e61331d82be7ed24a6bab98c3398bba061cc334e284a8.
+Ordinary scope10 trace242719..264610 completed. Maya finished woodwork→store→tool
+return→jobremoved by250451; sourceHOT81→4/COLD151→228 by264610. Full exact
+240000..264000 flow1048wheat/1113used/371bread/370meals vs667needed. Mossbrook94grain/
+25bread;248hungry latest cut. This is not a controlled causal throughput comparison.
+
+## Immediate food shortage versus reserve replenishment (14:42 UTC)
+
+Source map: HouseholdFoodDemand computes net wheatSafety after ALL actual owned
+bread/wheat. OwnedCropDemand.read retains at least this amount even when imports
+are quoted. Advice previously discarded the distinction between that immediate
+shortage and reserve/recovery deficit. FieldWorkRules then retracted HARVEST
+priority whenever a small current buffer was covered. Actual scope10 trace had
+missing268/deadline0/359eligible ripe cells but SPATIAL choice. At277870+ graph
+Mossbrook owns119wheat/0bread; breadImmediate77 implies231wheat, net immediate112.
+A small buffer cannot cover this residual requirement. Inventory downstream or
+in producer cargo does not itself imply usable food, but is already counted once.
+
+Rejected broader fix: removing the buffer condition for every dated deficit
+would apply the earliest meal deadline to the entire long reserve. Instead a17cbfbce
+projects generic immediateMissing by crop into the existing Drools Demand.
+Positive residual immediate demand survives buffer coverage; reserve-only/other
+crop behavior remains. Local reached-cell renewal, occupied cells, claims,
+recipe/resource authority and owned-stock arithmetic are unchanged. No new owner,
+queue, framework or persistence format. Trace includes the separate fact.
+
+Connected regression uses actual HouseholdFoodDemand→Advice→Drools cell selection:
+30grain with a non-immediate reserve selects near sowing; current hunger with the
+same30grain selects ripe harvest; enough actual bread retracts that urgency while
+reserve demand remains. Old urgency predicate fails; fixed passes. All44 affected
+checks pass (38crop-demand,5field-rules,1yielded-cohort). Existing local-renewal and
+no-double-booking checks retained. Scope jar/verify pass15s. Compatible deployment
+completed sameworld. Runtime3b0574c5-ea05-4a85-93e0-2f00a4312ed8,
+REGISTERED280793/330/0failed/0bodyconflicts;
+SHA256410ad5174587828fe95c0bdd7c2bda9b9b75705b9befddde8d78bc4ddff6e166.
+Receipt immediate-crop-deployment.json. Adviser corrected its initial overly broad
+deadline suggestion and confirmed separate net-immediate fact/access limitation.
+
+Observer60216 completed/collected:100TPS functional281192..305514,finally20,
+capture9b0cb696-557f-4d81-993d-438b927ea7c6. All85 observed urgent cell decisions
+had UNCOVERED_CONSUMER_BATCH, no harvest-eligible unprioritized decisions.86unique
+HARVESTED/73PLANTED effects; no TILL during scope. Exact API requery same interval
+(after initial42tick clipping)1419wheat/1173used/391bread/396meals.55snapshot_skipped
+gaps in requested interval retained; these are not proof of lost flow events.
+Latest publication307139 has222hungry (not the requested endpoint). No controlled
+causal throughput comparison, no sustainablefood/trade claim.
+
+Next boundary mapped: endcut10 has344ripe/3fieldjobs, but endcut is FREE. ActualWORK
+field-selection had14..17eligible people and repeated0tool candidates, not a proven
+work-permission cap. Four usablewoodenhoes/3loaned,25otherwoodenhoesusable0. Forge
+idle, woodshop order386 sticks3 holds unboundcharge; remaining0means admitted,
+NOT already produced12sticks. Acceptedprogrammegen4 stillallows6newwoodenhoes.
+11unclaimedplanks exist; courier10-23 carries planned6planks TO_SOURCE, admitted
+304648/route304652→306802/215edges. This snapshot alone is not a stall. Do NOT
+infer source distance from displayed receiver target while courier heads to source.
+
+Adviser independently found no circular prohibition on these alreadyaccepted hoes.
+Field capacity forecasts only actualtools; futuretool coupling remains a forecast
+limitation, not established cause of nonexecution. Discriminator: exactwoodshop386
+sixplanks delivery→sticks→newhoe→ordinaryfieldadmission. Observer88814 started311597,
+100TPS +12000tick/max240s, scope10 capture65bc153c-b37f-412c-99b8-d87cf21832d3;
+finally20, stop on a newly produced usable hoe under CULTIVATION custody at worker.
+No resource/role gifts. Nearest milestone2–3min; wholebalance ETAunknown.
+
+
+## Partial economic answer versus accepted programme (15:08 UTC)
+
+Renewal observer88814 completed/collected311597..323910/100TPS/finally20,
+capture65bc153c-b37f-412c-99b8-d87cf21832d3; no newhoe at worker by boundedend.
+Order386 had completed before trace started: firstcut311604 has12sticks/1plank,
+woodshop400; by321561 stock44planks/12sticks, woodshop437, forge still506idle.
+Thus no claim of a failedplankroute: material production/delivery actually ran.
+At307158 acceptedGEN4 stillallows6newhoes. Model322155 GEN6 contains only
+field94/bread40; nohoe/plank/stick recipes. Full trace contains19hoe process
+batches through4147around316k, then disappears. NewprogrammeGEN6 accepted317430
+while DOMESTIC capture313646 stillpending. Exact past checkpoint was not exported;
+cannot attribute GEN6 definitely toURGENT versusSUPPLY from these data alone.
+
+Source-reachable defect: Market publishes an URGENT due-only witness before
+ProductionPortfolioChoice.optimize, thenSUPPLY after common comparison. Allocation
+previously discarded this distinction and opened a fresh wholeprogramme for either,
+replacing unchargedrestoration work without comparing its remainder. Localrenewal
+also exists and is a completed commondomesticchoice, not necessarily this bug.
+No circular prohibition of alreadyacceptedhoes established. Fixedactualtool-only
+capacity also lacks futuretool credit, but that is a separate forecast limitation.
+
+412eb5dcb carries typedURGENT/SUPPLY/COMPLETE through qualification/adoption/advice.
+URGENT cannot erase an actuallycontinuable, unexpiredprogramme with positive
+recipe allowances. Uses the SAME continuationGate/selectedGate as ordinary resume.
+Bootstrap, invalid, expired and recipe-exhausted incumbents still allowearly work;
+unchargedvirtualfieldlimits alone do not keep a programme alive. SUPPLY/COMPLETE
+canreplace normally. No merging old/new budgets, inventedresourceclaims, or priority
+swap forcingtools. Sharedboundary applies allsettlements/productionchains.
+Existing diagnostic/trace now exposescheckpoint/pendingassessments onacceptance
+andexplicitdeferredcheckpoint+retainedremaining.38focusedchecks pass, including
+realMarketearly frame/bootstrap/expiry/source-only residual andlaterconfirmedSUPPLY.
+Scopejar/verify pass20s. Cleanidentifiedsource deploymentinprogress, sameworld/DB.
+Next verifyactualtypedcheckpoint/progression, then keep diagnosis of capacity
+investment separate if fullcommonchoice still omits replenishment. No stableclaim.
+
+
+## Shared-boundary delivery and claim limits (15:18 UTC)
+
+412eb deployed, then251e77174 fixesreviewer's reachablepartial-bind edge: observe
+stationbinding/refund before decidingincumbent exhausted, usingexistingordinary
+resume mechanism. ExistingpartialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot
+passes. A smalleractualbinding canreturn5ofcharged6; stale0remaining mustnot let
+URGENT erase5stillunstartedorders.38crop/Market checks hadpassed; scoped251e jar/
+verify pass20s. No newpersistenceformat. Independentreviewerconfirmsstage1SUPPLY
+callback/wake notlost. Explicitlivenesslimit: an unbacked butsemanticallyvalid
+remainder maydelay freshurgentwork untilcommoncomparison/expiry. No currentnative
+example established; thisisnot universal immediate-urgency handling.
+
+251e installed samepairedworld, process96b65467-38f7-4faa-9a1a-bb0eecc62eed,
+REGISTERED345966/330recovered/0fail/0bodyconflict.
+SHA25695bb82a7e2554d2907026684bedd481ce04e77d2a18963535761bcd48c751406.
+Receipt programme-refund-deployment.json/afterstatus/deployverify. Indexcurrent251e,
+7nonJava partial/0unusable. Sourceclean, packtrackedclean/.f0v-baseline preserved.
+
+Probe23250 ended immediately: its old323915baseline meantnewhoes507/525/543 were
+ALREADY atfarmers in initial338839cut (plus561courier). Thisprovesautonomous
+replenishment sinceoldcut, NOT post-installcausality or their fullmanufacturing
+lifecycle insideprobe. No repeatlongtoolrunusedtohidebadpremise. Model340064 actual
+COMPLETEprogramme2newhoes, onebound581/oneleft, showsordinarycurrentmanufacturing.
+
+Targetedcheckpointprobe63832 completed346108..352167/100TPS/finally20,capture
+033edac8-bd07-4bc7-a306-7c095db39987.9288events;42ACCEPTEDcheckpointsURGENT,
+allcontinuation=true, noDEFERRED/newchoice transition. Generation1 retained and
+breadremaining19→12. Thisprovesactualcurrentcontinuations/diagnosticwiring,
+NOTnativeguardexercise or fullfoodbalance. Endmodel retainsDOMESTIC_OPTIMIZATION.
+No othertrace/HOTregion/forceleft, allcommandhandlescollected. Latestexactdaystill
+281192..305514:391bread versus667needed, so remainingglobalgoalopen. Next measure
+connectedrenewal/production withoutrestartingagain; source-supported/shared fixes
+areinstalled, noarbitrarygearpriority/unsafeold+newgrantunionintroduced.
