@@ -177,7 +177,7 @@ final class FrontierV3OwnedMealPlanning {
         rejectionBasis = input;
         if (task == null) task = new Planning(input, meal, rejectedDining);
         var cursor = task;
-        if (cursor.future == null) cursor.latestGeometry = input.geometry();
+        if (cursor.future == null || cursor.future.isDone()) cursor.latestGeometry = input.geometry();
         cursor.occupied = Set.copyOf(input.occupied());
         if (cursor.completed != null) {
             var choice = cursor.completed.choice();

@@ -226,7 +226,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         if (negative != null && matches(negative, input) && samePlanningGeometry(negative.geometry(), input.geometry(),
                 input.purpose() == ResidentBehaviourState.Purpose.SAFETY ? safetyArea(input) : null) && tick < retryAfter) return Optional.empty();
         if (task == null) task = new Planning(input); var current = task;
-        if (current.future == null) current.latest = input.geometry();
+        if (current.future == null || current.future.isDone()) current.latest = input.geometry();
         if (current.waiting && !FrontierV3ResidentNavigation.nativeReady(current.key) && samePlanningGeometry(current.geometry, current.latest, current.safetyArea)) return Optional.empty();
         current.waiting = false;
         if (current.future != null) {

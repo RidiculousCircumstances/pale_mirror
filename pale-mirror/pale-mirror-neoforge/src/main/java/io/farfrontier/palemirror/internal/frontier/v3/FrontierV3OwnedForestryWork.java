@@ -634,7 +634,7 @@ final class FrontierV3OwnedForestryWork {
                     && job.work().filter(work -> work.felling().equals(entry.getValue().felling())).isPresent()) return false;
             entry.getValue().preparation().clear(); return true;
         });
-        if (home.preparation != null && home.planning == null) home.preparation.latestGeometry = environment.geometry();
+        if (home.preparation != null && (home.planning == null || home.planning.isDone())) home.preparation.latestGeometry = environment.geometry();
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(ForestryJob::actor)).toList();
         if (!nativeJobs.isEmpty()) {
             home.nativeCursor = Math.floorMod(home.nativeCursor, nativeJobs.size()); var job = nativeJobs.get(home.nativeCursor++);

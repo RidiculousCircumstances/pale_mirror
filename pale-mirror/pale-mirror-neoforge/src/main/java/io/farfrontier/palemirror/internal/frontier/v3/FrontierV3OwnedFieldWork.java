@@ -416,7 +416,7 @@ final class FrontierV3OwnedFieldWork {
                 resources, bindings, residents, system, home.ready, execution -> home.wake(execution.actorId()));
         home.cargo.advance(level);
         if (home.delivery==null) retainSourceLeases(level,home,state);
-        if (home.preparation != null) { if (home.planning == null) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
+        if (home.preparation != null) { if (home.planning == null || home.planning.isDone()) home.preparation.latestGeometry = environment.geometry(); home.preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); }
         home.equipment.values().forEach(executor -> executor.retainNativeSources(level));
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList();
         for (var job : nativeJobs) {

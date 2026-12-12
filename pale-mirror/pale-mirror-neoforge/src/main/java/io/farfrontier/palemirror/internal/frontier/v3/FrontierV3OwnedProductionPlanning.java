@@ -129,7 +129,7 @@ final class FrontierV3OwnedProductionPlanning {
                 || task.input.geometry().bootstrap() != input.geometry().bootstrap())) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input, tick); stage = "SELECTING_SUPPLIED_STATION"; }
         var cursor = task;
-        if (cursor.future == null) { cursor.latest = input.geometry(); cursor.latestInput = input; }
+        if (cursor.future == null || cursor.future.isDone()) { cursor.latest = input.geometry(); cursor.latestInput = input; }
         if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)
                 && cursor.offered.equals(offers(input))) return Optional.empty();

@@ -46,8 +46,10 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     }
     boolean staticVisibilityComplete(ChunkPos column) { return visible.test(column); }
     /** One admitted future keeps its captured geometry across all CPU yields.
-     * Refresh a cursor's geometry only between futures, after its result/dependency
-     * publication. Rebasing an in-flight cursor on every native observation can
+     * Refresh a cursor's geometry when its future is absent or already completed,
+     * before draining and immediately resubmitting the continuation. A completed
+     * future is still a boundary even when no visit observes a null future.
+     * Rebasing an in-flight cursor on every native observation can
      * spend every renewed grant rebuilding the prefix instead of advancing it. */
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);

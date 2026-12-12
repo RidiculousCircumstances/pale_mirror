@@ -375,7 +375,10 @@ final class FrontierV3OwnedCargo {
         // cargo lifetime. Preserve custody and wake through ordinary owner
         // publications; unchanged input must not launch the whole scan again.
         if (choice.exhausted) return Optional.empty();
-        if (choice.plan != null && choice.preparing == null) choice.plan.latestGeometry = environment.geometry();
+        // Drain may immediately resubmit: a completed future is the input boundary,
+        // even if no owner visit ever observes preparing == null. Keep running
+        // futures stable across their internal CPU yields.
+        if (choice.plan != null && (choice.preparing == null || choice.preparing.isDone())) choice.plan.latestGeometry = environment.geometry();
         if (choice.waitsForForecast()) return Optional.empty();
         if (choice.waiting && FrontierV3ResidentNavigation.nativeReady(choice.key)) choice.waiting = false;
         if (choice.preparing != null && choice.preparing.isDone()) {
