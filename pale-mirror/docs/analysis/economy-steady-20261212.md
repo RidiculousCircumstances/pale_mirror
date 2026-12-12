@@ -371,3 +371,48 @@ expected first harvest;100TPS/finally20,bound480s,exec55829. Source forecast
 subtracts actual growthStage; retained model's42kfirstRelease alone does not prove
 a full-growth forecast bug. Initial3hoes7→4 real manufacturing; prior14+tools
 disproves permanent3cap. No crop-priority patch from the opening cotton-first cut.
+
+## Independent crop refill offers (13:11 UTC)
+
+Second fresh interval32555–56921:120wheatEXTRACTION,27used,9breadproduced/eaten.
+A chosen4trace saw no grain (others3/5/8/10 harvested), so it cannot diagnose bakery
+in those producers. Both exact API endpoints/collector complete,no intervalgaps.
+New targeted3capture85e9f298-be7e-4170-af2d-db570ece0a5d,61176–76029,100TPS/finally20,
+74436completed. Eastorder35 materials6/heat0 →approachready61783 →worker62460 →
+operation~62465 →640000workcomplete62973. Main143 starts~62767 and completes~63070.
+3bread produced/eaten here; no cancel-loop established. Revisions are not counts
+of new supply orders. Actual handoff progressed. Positive events valid; recording
+not fully complete due generic producerErrors (source unclassified).
+
+Concrete additional seam: OwnedCropDemand.dispatchProducers under low coverage
+called urgentProducers(normal-replenishment-target,ready), accepting no subset
+unless whole target was simultaneously SELECT_CELL-ready. At75890buffer87,
+stored8,downstream3,cargo18,dispatch63. Source permits useful3/5-item offers to
+be repeatedly rejected because other producers are briefly ready on other ticks.
+This is avoidable delay, not proven infinite deadlock; full pockets/shift end can
+eventually drain. Read-only adviser endorsed changing only artificial reserve
+cohort target; preserve real first-recipe restart and normal covered-buffer cases.
+
+2b3bf999d caps low-coverage refill target by actual ready cargo, only if useful
+part≥consumer minimum; largest-first/committed/downstream and normal bulk remain.
+Shared function serves every registered crop/all settlements; no new queue/owner.
+New asynchronous-offers regression fails on8aec (ready3/target18), passes fixed;
+coverage accumulates via admitted shipments and then stops additional recalls.
+41/47related checks pass (7dispatch,11surface,4area,10architecture included);6legacy
+CultivationPlanningTest checks fail outside changed dispatch path (fixture/old
+engine land assumptions); no full-suite green or retained-baseline reproduction
+claim for these6. Source call map: dispatchProducers only via owned dispatch and
+its focused test; old CultivationPlanning process does not call changed dispatch.
+Scoped jar/verifyPackagedJar pass15s. Compatibledeploy32815running; no stateformat
+change and no reset/resources/assignments. Follow actual refill then baking/meal.
+
+2b3 delivered compatible sameworld/DB,32815collected; installedSHA256
+6ac7220a4574dc93183e8e380ed5704d05d055356969754b31fe48db289e9d73,
+processb36ee0d0-28d7-4858-acb6-9731444d015a,REGISTERED90961/330/0fail/conflict.
+Codebase indexcurrent2b3(7nonJava partial,0unusable). Observer13308completed,
+92293–116650exactAPIcoverage/0intervalgaps:485grainEXTRACTION/525used/175breadoutput
+=175MEAL. Wheat140→100,bread0→0;318hungry.12newwoodenhoes.116totalhoes/83usable
+with4325wear;WheatABSENT3502/GROWING2220/MATURE474 in FREEendcut. No claim of
+ignoredMATURE duringWORK or causal19x speedup vsstartup9bread; conditionschanged.
+Stabilitynotmet (need667/day). Next2growth/harvest windows trace1then7 to separate
+youngland rollout from recurring productive loss; stop on concrete block.

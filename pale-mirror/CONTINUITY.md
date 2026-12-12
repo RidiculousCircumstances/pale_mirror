@@ -13,8 +13,8 @@ permitted. It reviewed mining target design/diff; completed static baseline tria
 
 ## Current increment and checks
 
-Clean detached source HEAD8aec6072662f7574df5b43b289e51acf5ebe13dd,
-tree780554f85bc05ba4da04ee1600f5c0e721349b19. Codebase index current at this ref:
+Clean detached source HEAD2b3bf999d9f0137dcc2211a2428892cfff8252ce,
+tree35db056a894a4954b1624e32206fe746e7e70d4a. Codebase index current2b3bf999d:
 Java usable,7nonJava partial/0unusable. Serena precise references used.
 
 Earlier committed/deployed this task:
@@ -52,19 +52,21 @@ verifyPackagedJar PASS (8s); exec56860completed/collected. Baseline28Nov already
 has exact HarvestRetainedHandEvidenceTest,InspectionCardsTest,NavigationScopeTest
 failures; remaining broad failures unclassified. No broad-suite green claim.
 
-## Actual runtime (new8aec)
+## Actual runtime (new2b3)
 
 far-frontier-v3-live.service, /home/rd/far-frontier-server;
 world natural-project-cut-seed140-20261212; database pm_main_project_cut_20261212;
 namespace4f8b66e5-9fa0-4467-93d8-04c4f3001cbe;
-processc642b79c-96f6-4a24-b31f-5834d1528d04, registered3318.
+processb36ee0d0-28d7-4858-acb6-9731444d015a,registered90961.
 330recovered/0failed/0bodyconflicts. SHA256
-f1e33eac93d3c4608894a7b06cf00bfd91660f0a2eaad1ee6fa4e84ad19dc383.
+6ac7220a4574dc93183e8e380ed5704d05d055356969754b31fe48db289e9d73.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB, checkpointFORMAT7/schema370 unchanged,
 ExtractionOwnerCodec6. Fresh deployment12394completed/collected. Initial native
 jointcheckpoint captured, player access restored, cleanresume verified. Same
 seed140/catalog, no resource/worker gifts; full terrain generated9060chunks.
-Receipt mining-project-fresh-deployment.json;final-deploy-status.json.
+2b3 compatibledeploy32815completed/collected, no world reset/resources/grants.
+Receipt crop-refill-deployment.json/crop-refill-after-status.json. First8aec
+fresh world delivery remains mining-project-fresh-deployment.json.
 
 Old paired world natural-swim-seed140-20261212 /pm_main_swim_20261212 retained
 stopped.47caba on old namespace93227ec2-7f82-4c3f-84bc-bba5537ef238 proved exact
@@ -102,10 +104,31 @@ Fresh deployment finished. First observer61892completed/collected,100TPS/finally
 4031–28121 exact full API coverage, no within-interval gaps;0bread/0grain (young
 fields),6rawiron extraction,2ingots produced/2used,1newwoodenhoe,228planks/136sticks.
 Live target12 handoff: job7-1 clears11dirt, pickjob7-3 extractsrawiron11094.
-Second observer55829 ACTIVE: observe-project-first-harvest.py/log, settlement4
-capture103b1f26-8124-498e-a5cd-16b22984cf61,32555→56555target,100TPS/finally20,
-480sec bound. Checks expected first harvest in next WORK, not stablebalance yet.
-Do not launch another activitytrace. Actual elapsed growth:3000tickstage times
+Second observer55829completed/collected,32555–56921APIexact/0intervalgaps,
+120grain/27grainused/9bread+meals. Trace4 did not harvest (others3/5/8/10 did),
+so it cannot diagnose their bakery delays. Targeted74436completed/collected,
+61176–76029home3,3bread+meals. East35 retained→grain6/heat600/start62465→complete
+62973;main143start62767→complete63070. No cancel-loop proved; revision≠ordercount.
+Only3grain storedUnclaimed of29owned at76070; rest mostly producer cargo.
+New source-proven avoidablewait: dispatchProducers reserve fallback required an
+entire replenishment cohort simultaneously SELECT_CELL-ready.2b3 caps only low
+coverage reserve target by actuallyready cargo≥consumer minimum. Largest-first,
+committed/downstream, true-recipe restart and normal bulk unchanged. Applies all
+registered crops/all settlements. Async-ready3/target18regression fails8aec, passes
+fixed; enough admitted coverage stops extra recalls.41/47relatedchecks pass;
+6old CultivationPlanning tests fail outside changed dispatch path, not classified
+by retainedbaseline; no full-suitegreen.7dispatch/11surface/4area/10architecture
+pass. Scoped packagePASS15s. No newqueue/owner/stateformat.
+Observer13308completed/collected,92293–116650exactAPI/0intervalgaps:485grain,
+525used,175breadoutput/175meals. Grain140→100,bread0→0;318hungry.12newwoodenhoes,
+2ingotsproduced/5used. End fieldwheatABSENT3502/GROWING2220/MATURE474 (FREEcut,
+not proof of ignored mature work);116hoes/83serviceable/4325usablewear. No stable
+balance: maintenance667/day. No causal speedup claim vs earlier young-crop days.
+New observer observe-crop-refill-cycle.py/log ACTIVE,2full24kintervals at100TPS,
+finally20,480s bound perday,firsttrace1/second7. Collect exec70983. Purpose: full
+growth/harvest renewal and whether current workplaces actually consume ripe crop,
+not another fixedquota reassurance run. Stop/redirect on a decisive blocker.
+Actual elapsed growth:3000tickstage times
 climate growthPeriods,7stages. CPsource4 firstRelease41209 attick32132 is a retained
 model forecast, not proof that actual existing plants need another full42kticks.
 FieldWorkForecast DOES subtract observed growthStage (no always-full-growth bug).
@@ -113,7 +136,11 @@ At first end all wheat fields exceptStonefield have64cells; mostseeded,growing,
 noMATURE. Threeinitialhoes perhome;7hasfourth via real manufacturing. Crop/source
 capacity depends on actual tools; priorworldhad14+ so no permanent3cap proved.
 Last substantive report12:46UTC: firstday nofood yet/crops growing; narrownext
-first-harvest window (~5min at100TPS). Fullbalance ETAunknown until recurring flow.
+first-harvest window (~5min at100TPS).
+First-day JFR completeCapture=false:118producerErrors,statesTruncated=true,
+45908/45908events,no sequencegaps/JFRloss/duplicate/conflictingeffects. Positive
+mining effects remain valid; no exhaustive absence/timing claim. ActivityTrace
+counts oversizedfacts and recorderRuntimeExceptions generically; originnotclassified. Fullbalance ETAunknown until recurring flow.
 Source clean; pack tracked clean/original untracked.f0v-baseline preserve;
 governance map/ledger dirty. No push. Disk87GiBfree/floor64, availableRAM~18GiB,
 swapfull8GiB. Oldworld500MiB/checkpoint425MiB. Leave unrelatedservices alone.
