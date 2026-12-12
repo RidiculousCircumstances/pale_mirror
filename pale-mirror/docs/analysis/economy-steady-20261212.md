@@ -163,3 +163,79 @@ Source/package clean22e/tree5c9741c881df0ff128c1770dc92d9cba970117bb deployed in
 same namespace93227...;330recovered/0failed. No migration, gift or assignment.
 Actual ordinary repair and productive successor now observed with retained
 Mossbrook trace, start890408, exec65781; no outcome claim yet.
+
+## Live renewal and remaining agricultural question
+
+Ordinary exact tool lot:station-station-structure-6-forge-1582 had remaining1 at
+890381; repair operation2305 completed905962 and same item had remaining66.
+Later trace907705–931814 joins field loans actor6-23/job593 and6-7/job601 to20
+actual wheat resource credits; remaining reached46 by last equipment event.
+Proof verified-repaired-field-tool.json. Repair predates the focused JFR and is
+linked by machine/condition snapshots, not claimed as full-JFR/native HOT proof.
+No resources, condition or assignment were injected. Regional907705–931814:
+375bread/382eaten/1167grain,236hungry. Stable balance not achieved.
+
+Scope switched from Mossbrook because current plan there chose manufacture,
+whereas Hearthvale had real repair inputs. Observer65781 stopped/exported
+normally with SIGINT/finally20; focused85525 completed,81044events/errors3. No
+exhaustive no-stall claim from that capture.
+
+Source review rejects an inevitable3worker loop: OwnedCultivation passes all
+capable residents to land planning; admitted sowing becomes actionable and
+FieldWorkDemand can request>3. Hearthvale actually had4occupied cells. There is
+a conservative forecast limit in potentialWorkers while current permissions<=3,
+but its causal role is unproved. Next cheapest discriminator is one captured
+workload/target/selected/published-permission cut with mature/sow cells and tools.
+70a5feb47 adds those read-only facts to existing tracing; no staffing policy change.
+Northwatch6000tick WORK window940575+ now records them (exec98439), NOT a whole-day
+production comparison. Source/package verified and same paired world restarted.
+
+## Followup and frozen-choice diagnosis (11:38UTC)
+
+70a5 full intervals962888–987183:462bread/453meals/1417grain;
+987183–1011581:409/383/1392. Both below667dailymaintenance.
+3695cbb8d adds shared aggregate mining-crew work across mineral sources; focused
+mining/allocation tests pass. Not a proof of early-deadline crew schedules.
+4f719f962 adds full crop-state and exact-tool usable-wear counts (detail list32).
+Healthy33rdtool regression passes; pre-existing graph cyclicWearDependencies...
+fails on unchanged70a5 as well; baseline logs retained. Artifact verified/deployed
+4f719,processf8593b44-956e-4fc3-9c12-b75b0da63537,sameworld/namespace,330recovered.
+
+Correction: full renewal-followup-model-1 at1006638 already includes wheat829,
+9workers/607wear. A truncated prefix hid it. There is no demonstrated missing
+wheat source or restart-only freeze. Current1038390 baseline targets430bread
+and accepted105, so a fixed100 household cap is also disproven.
+
+Frozen solver models captured by existing ProblemEvent, read-only60sec20TPS,
+fuel-choice-capture-live/recording.jfr (2.6MiB). Capture completed; generic causal
+reporter failed because this solver-only config intentionally has no monotonic
+simulation anchors. Raw CP models extracted/replayed successfully. Five economic
+programmes mostly close restricted-model optimum; some can physically serve more
+food at lower policy score. Roots exclude early quantities, so root0 is NOT
+zero total bread. Query/settlement identity must be joined before town claims.
+
+Concrete source contradiction: native domesticBaseline prepares early-only
+comparisonFrame. PortfolioProblem retains early due as hard goal. A single event
+has one output-ready time; hard urgent load therefore caps all aggregate output
+at that early deadline. PortfolioCalculation only progressively expands event
+slots for two-world trade comparisons; a single local programme is omitted.
+Main implementing common expansion for single programmes, stopping expansion when
+all events already represented or objective upper bound reached, retaining useful
+witness and all physical budgets. Reviewer independently confirmed source premise.
+Regression must reproduce native nearTerm=early.quantities() wrapper; initial
+fixture omitted it and failed on null nearTerm, not on product defect. Corrected
+fixture pending original-code failure and fixed-code verification; no claim yet.
+
+Current stock92608 separately confirms logs42 in warehouse,19+2 in oven fuel,
+5 carried courier. Earlier67owned/0stored cut was not permanent lost custody.
+Short activitytrace f8f1a730... recorded ordinary5+21log PLACE to ovens; no gifts.
+All captures/trace stopped and collected; no HOT/client. Test exec61682 active.
+
+Original/fixed proof now complete: corrected native-equivalent urgent10@12,
+ordinary32@200 one-oven case returns12 on original4f719,32 on063ee6421,
+retaining10nearTerm and consuming32grain.124focused business tests pass,0skips.
+Shared progressive expansion now applies to domestic single frame too; fully
+expanded models are not rebuilt for a mere solver gap. Useful witnesses, hard
+urgent commitments, resource budgets and CP event-retention bounds stay intact.
+Exact originalfailure urgent-batch-original-test.log; fixed urgent-batch-fixed-tests.log.
+Package/deploy and actual repeatable production still pending.
