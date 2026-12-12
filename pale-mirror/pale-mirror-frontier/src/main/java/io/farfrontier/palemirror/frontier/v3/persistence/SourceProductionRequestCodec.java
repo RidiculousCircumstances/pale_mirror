@@ -14,7 +14,7 @@ final class SourceProductionRequestCodec {
         switch (request.witness()) {
             case CultivationProductionWitness crop -> {
                 out.writeByte(2); ResidentAuthorityCodec.owner(out, crop.producer()); out.writeByte(crop.crop().wireTag());
-                out.writeLong(crop.capturedAtTick()); out.writeLong(crop.producedBefore()); out.writeInt(crop.minimumWorkerSpeed());
+                out.writeLong(crop.capturedAtTick()); out.writeLong(crop.producedBefore()); out.writeLong(crop.harvestsBefore()); out.writeInt(crop.minimumWorkerSpeed());
                 out.writeInt(crop.layouts().size());
                 for (var entry : new TreeMap<>(crop.layouts()).entrySet()) { CombatWire.id(out, entry.getKey()); out.writeLong(entry.getValue()); }
                 quantities(out, crop.labourCapacity());
@@ -22,6 +22,7 @@ final class SourceProductionRequestCodec {
                 limits(out, crop.labourLimits());
                 out.writeInt(crop.tools().requirements().size());
                 for (var requirement : crop.tools().requirements()) { quantities(out, requirement.available()); limits(out, requirement.cumulative()); }
+                limits(out, crop.harvestWear());
                 out.writeInt(crop.continuations().size()); for (var use : crop.continuations()) use(out, use);
             }
             case TimberProductionWitness timber -> {
@@ -41,17 +42,18 @@ final class SourceProductionRequestCodec {
         int type = in.readUnsignedByte();
         if (type == 2) {
             var owner = ResidentAuthorityCodec.owner(in); var kind = ResourceSiteKind.fromWireTag(in.readUnsignedByte());
-            long tick = in.readLong(), before = in.readLong(); int speed = in.readInt();
+            long tick = in.readLong(), before = in.readLong(), harvests = in.readLong(); int speed = in.readInt();
             int count = UnitGroupStateCodec.count(in, 256); var layouts = new TreeMap<io.farfrontier.palemirror.frontier.v3.api.SubjectId, Long>();
             for (int i = 0; i < count; i++) if (layouts.putIfAbsent(CombatWire.id(in), in.readLong()) != null) throw new IOException("duplicate crop layout");
             var workers = quantities(in); count = UnitGroupStateCodec.count(in, 4096); var releases = new ArrayList<SupplyPlanner.OutputRelease>(count);
             for (int i = 0; i < count; i++) releases.add(new SupplyPlanner.OutputRelease(in.readLong(), in.readInt()));
             var labour = limits(in); count = UnitGroupStateCodec.count(in, 256); var requirements = new ArrayList<FiniteProductionCapacity.Requirement>(count);
             for (int i = 0; i < count; i++) requirements.add(new FiniteProductionCapacity.Requirement(quantities(in), limits(in)));
+            var harvestWear = limits(in);
             count = UnitGroupStateCodec.count(in, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
             var continuing = new ArrayList<SourceProductionRequest.Use>(count); for (int i = 0; i < count; i++) continuing.add(use(in));
-            return new SourceProductionRequest(id, new CultivationProductionWitness(owner, kind, tick, before, layouts, speed,
-                    workers, releases, labour, new FiniteProductionCapacity(requirements), continuing), quantity);
+            return new SourceProductionRequest(id, new CultivationProductionWitness(owner, kind, tick, before, harvests, layouts, speed,
+                    workers, releases, labour, new FiniteProductionCapacity(requirements), harvestWear, continuing), quantity);
         }
         if (type != 1) throw new IOException("unknown accepted source witness");
         var owner = ResidentAuthorityCodec.owner(in); var process = in.readUTF(); var item = in.readUTF(); long tick = in.readLong();

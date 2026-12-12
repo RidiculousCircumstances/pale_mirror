@@ -558,7 +558,11 @@ final class FrontierV3OwnedProductionAllocation {
             FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot, long tick) {
         var tail = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
         if (home.choice == null || home.localRenewal != null || home.delivery != null || tail == null || tail.future().isDone()
-                || tick < home.nextLocalRenewal || snapshot.basis().sameRenewalInputs(home.localRenewalBasis)) return;
+                || snapshot.basis().sameRenewalInputs(home.localRenewalBasis)) return;
+        var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
+                snapshot.input().rules(), snapshot.input().equipment()));
+        boolean sourceLost = sourceChange.isPresent();
+        if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the
         // optional search that this renewal is allowed to supersede.
         var demand = home.choice.advice().demand();
@@ -566,7 +570,7 @@ final class FrontierV3OwnedProductionAllocation {
                 || demand.definition().flatMap(OwnedProductionDemand.Definition::exchange).isPresent()) return;
         home.choice = home.choice.observed(snapshot.input().stations(), bootstrap.ruleset().production());
         var programme = home.choice.programme();
-        if (!needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(), snapshot.basis().foodDemand())) return;
+        if (!sourceLost && !needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(), snapshot.basis().foodDemand())) return;
         var continuation = new ProductionPlanningContinuation();
         long generation = home.choiceGeneration;
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
@@ -579,7 +583,7 @@ final class FrontierV3OwnedProductionAllocation {
                             new java.util.concurrent.atomic.AtomicLong(generation), false, true);
                     home.localRenewalBasis = snapshot.basis();
                     home.nextLocalRenewal = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
-                    home.startReasons.merge("DOMESTIC/LOCAL_ALLOWANCE_RENEWAL", 1L, Math::addExact);
+                    home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change.name()).orElse("DOMESTIC/LOCAL_ALLOWANCE_RENEWAL"), 1L, Math::addExact);
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
                 });
     }
@@ -593,7 +597,7 @@ final class FrontierV3OwnedProductionAllocation {
                 input.stock().allocations().rawRequirements())).isPresent()) return true;
         if (input.field().filter(field -> CultivationProductionRequests.needsRenewal(
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), field,
-                input.stock().allocations().rawRequirements())).isPresent()) return true;
+                input.stock().allocations().rawRequirements(), input.rules(), input.equipment())).isPresent()) return true;
         // Execution projection deliberately drops diagnostic coverage. Targets
         // survive it; current household demand also renews a formerly unmet
         // food goal even when the old witness authorized no bread at all.

@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 11, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 12, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
         return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick());
@@ -17,7 +17,7 @@ public final class CultivationOwnerCodec {
             for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); }
             CultivationSurfaceCodec.surfaces(out, state.surfaces()); out.writeLong(state.plantTick());
             out.writeInt(state.produced().size());
-            for (var entry : new TreeMap<>(state.produced()).entrySet()) { out.writeByte(entry.getKey().wireTag()); out.writeLong(entry.getValue()); } });
+            for (var entry : new TreeMap<>(state.produced()).entrySet()) { out.writeByte(entry.getKey().wireTag()); out.writeLong(entry.getValue()); out.writeLong(state.harvests(entry.getKey())); } });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
@@ -28,9 +28,13 @@ public final class CultivationOwnerCodec {
             var surfaces = CultivationSurfaceCodec.surfaces(in); long plantTick = in.readLong();
             int totalCount = UnitGroupStateCodec.count(in, ResourceSiteKind.values().length);
             var totals = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
-            for (int i = 0; i < totalCount; i++) if (totals.putIfAbsent(ResourceSiteKind.fromWireTag(in.readUnsignedByte()), in.readLong()) != null)
-                throw new IOException("duplicate crop output total");
-            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, surfaces, plantTick, totals);
+            var harvestCounts = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
+            for (int i = 0; i < totalCount; i++) {
+                var kind = ResourceSiteKind.fromWireTag(in.readUnsignedByte());
+                if (totals.putIfAbsent(kind, in.readLong()) != null) throw new IOException("duplicate crop output total");
+                harvestCounts.put(kind, in.readLong());
+            }
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, surfaces, plantTick, totals, harvestCounts);
         });
     }
     private static void fieldCells(DataOutputStream out, Map<ResourceFieldLayout.CellId,ResourceFieldCycle.CellState> cells) throws IOException {

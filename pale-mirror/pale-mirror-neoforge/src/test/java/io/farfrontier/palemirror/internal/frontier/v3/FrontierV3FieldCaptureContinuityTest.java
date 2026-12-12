@@ -51,10 +51,10 @@ class FrontierV3FieldCaptureContinuityTest {
             grants.put(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(new SiteUseState.Grant(new SubjectId("land:" + site.value().replace(':', '-')), SiteUseState.Kind.CULTIVATION, HOME, 1)));
         }
         return new CultivationOwnerState(new CanonicalOwnerId(new WorldId("test:capture"), CanonicalOwnerId.Kind.CULTIVATION, HOME), 1, 1, fields,
-                grants, Optional.empty(), 0, 0, Map.of(), Map.of(), 0, Map.of());
+                grants, Optional.empty(), 0, 0, Map.of(), Map.of(), 0, Map.of(), Map.of());
     }
 
     private static CultivationOwnerState copy(CultivationOwnerState state, long revision, ResourceSiteState fields, Map<SubjectId, CultivationSurface> surfaces) {
-        return new CultivationOwnerState(state.owner(), revision, state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick(), state.produced());
+        return new CultivationOwnerState(state.owner(), revision, state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick(), state.produced(), state.harvests());
     }
 }

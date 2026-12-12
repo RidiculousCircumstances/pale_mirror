@@ -7,7 +7,7 @@ import java.util.*;
 /** Crop source/result boundary. Jobs, custody, cells and output totals stay with their owners. */
 public final class CultivationProductionRequests {
     private CultivationProductionRequests() { }
-    private static boolean credited(CultivationJob job, ResourceStockState stock) {
+    static boolean credited(CultivationJob job, ResourceStockState stock) {
         return job.phase() == CultivationJob.Phase.EFFECT && job.work().flatMap(CultivationJob.CellWork::completed)
                 .flatMap(CultivationJob.Completion::output).filter(value -> value.equals(stock.extractions().get(value.operation().producer()))).isPresent();
     }
@@ -16,6 +16,9 @@ public final class CultivationProductionRequests {
         for (var job : owner.jobs().values()) if (owner.fields().declarations().get(job.site()).kind() == crop && credited(job, stock))
             total = Math.addExact(total, job.work().orElseThrow().completed().orElseThrow().output().orElseThrow().output().quantity());
         return total;
+    }
+    public static long harvests(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
+        return owner.harvests(crop) + owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop && credited(job, stock)).count();
     }
     /** Pending stock-confirmed harvest is already output, not another mature crop.
      * Its next renewal remains a normal future source in this pure planning view. */
@@ -45,9 +48,9 @@ public final class CultivationProductionRequests {
             var continuing = owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
                     .flatMap(job -> job.work().stream()).flatMap(work -> work.sourceUse().stream()).distinct()
                     .sorted(Comparator.comparing(SourceProductionRequest.Use::id)).toList();
-            result.put(process.id(), new CultivationProductionWitness(owner.owner(), crop, tick, output(owner, stock, crop),
+            result.put(process.id(), new CultivationProductionWitness(owner.owner(), crop, tick, output(owner, stock, crop), harvests(owner, stock, crop),
                     quote.layouts(), quote.minimumWorkerSpeed(), process.labourCapacity(), process.releases(), process.labourLimits(),
-                    process.finite().orElseThrow(), continuing));
+                    process.finite().orElseThrow(), quote.harvestWear(), continuing));
         });
         return Map.copyOf(result);
     }
@@ -74,16 +77,25 @@ public final class CultivationProductionRequests {
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
             if (!compatible(witness, owner, site, worker, tool, rules)) continue;
-            long pending = owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == witness.crop())
+            long pending = pendingOutput(owner, stock, witness.crop());
+            if (remaining(request, owner, stock) > pending) return Optional.of(request.use());
+        }
+        return Optional.empty();
+    }
+    static long pendingOutput(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
+        return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
                     .filter(job -> job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK || job.phase() == CultivationJob.Phase.EFFECT)
                     .filter(job -> !credited(job, stock)).flatMap(job -> job.work().stream())
                     .filter(work -> work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED)
                     .filter(work -> work.sourceUse().isPresent())
                     .mapToLong(work -> work.execution().flatMap(CultivationJob.Execution::output)
                             .map(value -> (long) value.extraction().output().getFirst().quantity()).orElse((long) work.expectedOutput())).sum();
-            if (remaining(request, owner, stock) > pending) return Optional.of(request.use());
-        }
-        return Optional.empty();
+    }
+    static long pendingHarvests(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
+        return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
+                .filter(job -> job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK || job.phase() == CultivationJob.Phase.EFFECT)
+                .filter(job -> !credited(job, stock)).flatMap(job -> job.work().stream())
+                .filter(work -> work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED && work.sourceUse().isPresent()).count();
     }
     public static Map<String, Long> constrain(List<SourceProductionRequest> requests, ResourceStockState stock,
             CultivationOwnerState owner, Map<String, Long> allowances) {
@@ -92,11 +104,21 @@ public final class CultivationProductionRequests {
             result.computeIfPresent(request.witness().process(), (ignored, quantity) -> Math.min(quantity, remaining(request, owner, stock)));
         return Map.copyOf(result);
     }
-    public static boolean needsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock, CultivationOwnerState owner, Map<String, Long> needed) {
-        return requests.stream().filter(request -> request.witness() instanceof CultivationProductionWitness && request.witness().producer().equals(owner.owner())
+    public static boolean needsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock, CultivationOwnerState owner, Map<String, Long> needed,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        return supportChange(owner, stock, rules, equipment).isPresent() || requests.stream().filter(request -> request.witness() instanceof CultivationProductionWitness && request.witness().producer().equals(owner.owner())
                         && needed.getOrDefault(request.witness().item(), 0L) > 0)
                 .anyMatch(request -> remaining(request, owner, stock) == 0 || owner.jobs().values().stream().anyMatch(job -> job.work()
                         .flatMap(CultivationJob.CellWork::sourceUse).filter(use -> use.id().equals(request.id())).isPresent()
                         && !((CultivationProductionWitness) request.witness()).labourCapacity().containsKey(job.actor().value())));
+    }
+    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST }
+    public static Optional<SupportChange> supportChange(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        for (var request : read(stock, owner)) if (remaining(request, owner, stock) > 0) {
+            var witness = (CultivationProductionWitness) request.witness();
+            if (witness.layouts().entrySet().stream().anyMatch(entry -> !owner.fields().declarations().containsKey(entry.getKey())
+                    || owner.fields().cycle(entry.getKey()).layout().revision() != entry.getValue())) return Optional.of(SupportChange.FIELD_LAYOUT_CHANGED);
+        }
+        return CultivationToolSupport.visiblyLost(owner, stock, rules, equipment) ? Optional.of(SupportChange.TOOL_CAPACITY_LOST) : Optional.empty();
     }
 }

@@ -26,6 +26,117 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Cross-owner completion, not a native farming claim. In particular a direct
  * consumer reply must not substitute for adopted directory/index publication. */
 class CultivationOwnerContinuationTest {
+    @Test void creditedHighYieldHarvestKeepsTheCostlySuffixBacked() {
+        var f = fixture(); var supply = cropSupply(f); var base = (CultivationProductionWitness) supply.request().witness();
+        var curve = List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(3, 1),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(4, 2),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(5, 3));
+        var witness = new CultivationProductionWitness(base.producer(), base.crop(), 0, 0, 0, base.layouts(), base.minimumWorkerSpeed(), base.labourCapacity(),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.OutputRelease(10, 3),
+                        new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.OutputRelease(20, 4),
+                        new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.OutputRelease(30, 5)), curve,
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity(base.tools().available(), curve), curve, List.of());
+        var request = SourceProductionRequest.selected(witness, 5); var previous = supply.stock().allocations().plan().orElseThrow();
+        var plan = new SettlementProductionPlan(previous.owner(), previous.sequence() + 1, previous.stores(), previous.managedItems(), List.of(), Map.of(witness.item(), 5L),
+                List.of(), previous.supply(), Map.of(witness.item(), 5L), List.of(), List.of(), List.of(), List.of(request));
+        var stock = supply.stock().apply(new ResourceAllocationChanged(supply.stock().owner(),
+                new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var original = f.resources().tool();
+        var low = original.apply(new ExactEquipmentChange.WorkUsed(original.owner(), new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
+                f.resources().claim().operation(), new ToolUse(original.item(), 128), f.completion().effect()));
+        var credited = new CultivationOwnerState(f.fields().owner(), 3, f.fields().landRevision(), f.fields().fields(), f.fields().grants(), Optional.empty(), 0, 1,
+                Map.of(), f.fields().surfaces(), 0, Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), Map.of(ResourceSiteKind.WHEAT_FIELD, 1L));
+        var support = new CultivationToolSupport(credited, stock, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(low));
+        assertEquals(2, CultivationProductionRequests.remaining(request, credited, stock)); assertEquals(0, support.deficit());
+        assertFalse(support.allows(low.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.WorkOutcome.TILLED, 0),
+                "the two remaining one-item harvests need two wear, not the first three-item harvest's one wear");
+        assertTrue(support.allows(low.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.WorkOutcome.HARVESTED, 1));
+        var uncredited = new CultivationOwnerState(credited.owner(), 3, credited.landRevision(), credited.fields(), credited.grants(), Optional.empty(), 0, 1,
+                Map.of(), credited.surfaces(), 0, Map.of(), Map.of());
+        var threeWear = original.apply(new ExactEquipmentChange.WorkUsed(original.owner(), new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
+                f.resources().claim().operation(), new ToolUse(original.item(), 127), f.completion().effect()));
+        assertTrue(new CultivationToolSupport(uncredited, stock, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(threeWear))
+                .allows(threeWear.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.WorkOutcome.HARVESTED, 1),
+                "a cheaper-yield cell may precede the quoted high-yield cell when the whole promise remains backed");
+        var twoSmall = new CultivationOwnerState(credited.owner(), 3, credited.landRevision(), credited.fields(), credited.grants(), Optional.empty(), 0, 1,
+                Map.of(), credited.surfaces(), 0, Map.of(ResourceSiteKind.WHEAT_FIELD, 2L), Map.of(ResourceSiteKind.WHEAT_FIELD, 2L));
+        var oneWear = original.apply(new ExactEquipmentChange.WorkUsed(original.owner(), new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
+                f.resources().claim().operation(), new ToolUse(original.item(), 129), f.completion().effect()));
+        var last = new CultivationToolSupport(twoSmall, stock, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(oneWear));
+        assertFalse(last.allows(oneWear.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.WorkOutcome.HARVESTED, 1));
+        assertTrue(last.allows(oneWear.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.WorkOutcome.HARVESTED, 3),
+                "the remaining whole harvest still has to cover the promised output");
+        var better = new CultivationOwnerState(credited.owner(), 3, credited.landRevision(), credited.fields(), credited.grants(), Optional.empty(), 0, 1,
+                Map.of(), credited.surfaces(), 0, Map.of(ResourceSiteKind.WHEAT_FIELD, 4L), Map.of(ResourceSiteKind.WHEAT_FIELD, 1L));
+        assertTrue(new CultivationToolSupport(better, stock, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(low))
+                .allows(low.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.WorkOutcome.HARVESTED, 1),
+                "a better actual harvest can finish the promise without spending the original action budget");
+        var reordered = List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(1, 1),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(2, 2),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(5, 3),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(6, 4),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(7, 5));
+        var five = new CultivationProductionWitness(base.producer(), base.crop(), 0, 0, 0, base.layouts(), base.minimumWorkerSpeed(), base.labourCapacity(),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.OutputRelease(30, 7)), reordered,
+                new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity(base.tools().available(), reordered), reordered, List.of());
+        var fivePlan = new SettlementProductionPlan(plan.owner(), plan.sequence() + 1, plan.stores(), plan.managedItems(), List.of(), Map.of(five.item(), 7L),
+                List.of(), plan.supply(), Map.of(five.item(), 7L), List.of(), List.of(), List.of(), List.of(SourceProductionRequest.selected(five, 7)));
+        var fiveStock = stock.apply(new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(fivePlan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, fivePlan.sequence()), fivePlan));
+        var fourWear = original.apply(new ExactEquipmentChange.WorkUsed(original.owner(), new OwnerOperationId(f.fields().owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
+                f.resources().claim().operation(), new ToolUse(original.item(), 126), f.completion().effect()));
+        assertFalse(new CultivationToolSupport(credited, fiveStock, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(fourWear))
+                .allows(fourWear.item().id(), ResourceSiteKind.WHEAT_FIELD, ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.WorkOutcome.TILLED, 0),
+                "harvesting the third high-yield cell first leaves four low-yield harvests, not three");
+    }
+    @Test void optionalTillingCannotSpendPromisedHarvestWearButPlantingAndThatHarvestStillAdvance() {
+        var f = fixture(); var first = f.job().work().orElseThrow().cell(); var secondPoint = first.workstation().offset(1, 0, 0);
+        var second = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(2), secondPoint.support().offset(0, 1, 0), secondPoint, secondPoint);
+        var layout = new ResourceFieldLayout(1, 3, List.of(first, second), List.of());
+        var old = f.fields().fields().declarations().get(f.job().site());
+        var declaration = new ResourceSiteDeclaration(old.id(), old.settlementId(), old.facilityId(), old.kind(),
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(first.id(), ResourceFieldCycle.Soil.DIRT, second.id(), ResourceFieldCycle.Soil.DIRT)));
+        var cycle = ResourceFieldCycle.restore(old.id(), layout, 1, Map.of(
+                first.id(), new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false),
+                second.id(), new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+        var fields = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, cycle);
+        cycle = cycle.tilled(first.id()).planted(first.id()).advanceGrowth(first.id()); fields = fields.replace(fields.site(old.id()), cycle);
+        var selected = f.job().transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        var owner = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1,
+                Map.of(selected.actor(), selected), Map.of(), 0, Map.of(), Map.of());
+        var setup = new Fixture(f.resources(), owner, selected, f.completion(), f.stock()); var supply = cropSupply(setup);
+        var effect = f.completion().effect(); var original = f.resources().tool();
+        var low = original.apply(new ExactEquipmentChange.WorkUsed(original.owner(), new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
+                f.resources().claim().operation(), new ToolUse(original.item(), 129), effect));
+        assertEquals(2, low.item().condition().remaining());
+        var authority = new ResidentAuthorityState(selected.admission().target(), Optional.empty(), Map.of(owner.owner(), selected.admission().operation().sequence()),
+                Map.of(owner.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), selected.admission().successor().generation(), Optional.of(f.resources().grant()),
+                List.of(), Optional.empty(), Optional.of(selected.admission()), Optional.of(supply.person()));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(selected.actor()))));
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        java.util.function.BiFunction<ExactEquipmentState, ResourceFieldWorkTarget, CultivationWorkReview.Input> input = (tool, target) ->
+                new CultivationWorkReview.Input(selected.actor(), Optional.of(selected), authority, f.resources().body(), economy, tool, supply.stock(), Optional.empty(),
+                    Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(target), Optional.empty(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty(),
+                    target.cellId().equals(first.id()) ? 1 : 0, List.of(tool));
+        assertTrue(CultivationWorkReview.review(owner, rules, input.apply(low, cycle.target(second.id()))).isEmpty(),
+                "known replacement demand does not fund spending the last promised harvest wear");
+        assertEquals(CultivationJob.Phase.TO_CELL, CultivationWorkReview.review(owner, rules, input.apply(original, cycle.target(second.id())))
+                .orElseThrow().next().orElseThrow().phase(), "actual free wear permits independent preparation");
+        var tilled = cycle.tilled(second.id());
+        var prepared = new CultivationOwnerState.Changed(owner.revision(), fields.replace(fields.site(old.id()), tilled), owner.grants(), Optional.empty(), 0).apply(owner);
+        assertEquals(ResourceFieldCycle.WorkOutcome.PLANTED, CultivationWorkReview.review(prepared, rules, input.apply(low, tilled.target(second.id())))
+                .orElseThrow().next().orElseThrow().work().orElseThrow().outcome(), "sowing already prepared soil consumes no protected wear");
+        var ripe = cycle;
+        for (int stage = 1; stage < 7; stage++) ripe = ripe.advanceGrowth(first.id());
+        var matured = new CultivationOwnerState.Changed(owner.revision(), fields.replace(fields.site(old.id()), ripe), owner.grants(), Optional.empty(), 0).apply(owner);
+        var harvest = CultivationWorkReview.review(matured, rules, input.apply(low, ripe.target(first.id()))).orElseThrow().next().orElseThrow();
+        assertEquals(Optional.of(supply.request().use()), harvest.work().orElseThrow().sourceUse());
+        var worn = low.apply(new ExactEquipmentChange.WorkUsed(low.owner(), new OwnerOperationId(owner.owner(), OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 4),
+                f.resources().claim().operation(), new ToolUse(low.item(), 1), new OwnedWorkEffect(UUID.randomUUID(), effect.activity(), effect.actor(), effect.source())));
+        assertTrue(CultivationProductionRequests.needsRenewal(List.of(supply.request()), supply.stock(), owner, Map.of(supply.request().witness().item(), 1L), rules, List.of(worn)),
+                "lost backing must renew a still-positive source allowance");
+    }
     private record CropSupply(ResidentProfile person, SourceProductionRequest request, ResourceStockState stock) { }
     private static CropSupply cropSupply(Fixture f) {
         return cropSupply(f, 1);
@@ -84,7 +195,7 @@ class CultivationOwnerContinuationTest {
         assertEquals(0, CultivationProductionRequests.remaining(request, pending, credited));
         var finished = new CultivationOwnerState.CellApplied(job, 2).apply(pending);
         assertEquals(0, CultivationProductionRequests.remaining(request, finished, credited));
-        assertTrue(CultivationProductionRequests.needsRenewal(List.of(request), credited, finished, Map.of(witness.item(), 1L)));
+        assertTrue(CultivationProductionRequests.needsRenewal(List.of(request), credited, finished, Map.of(witness.item(), 1L), rules, List.of(f.resources().tool())));
     }
     @Test void nativeInterferenceRetiresUnpreparedHarvestAndReleasesItsLoanWithoutCreditingWork() {
         var f = fixture(); var before = f.job().work().orElseThrow(); var cycle = f.fields().fields().cycle(f.job().site());
@@ -95,7 +206,7 @@ class CultivationOwnerContinuationTest {
         var nativeSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), surface.saved(), Set.of(),
                 Map.of(column, new CultivationSurface.Column(1, CultivationSurface.Residence.NATIVE)), surface.savedGenerations());
         var working = new CultivationOwnerState(f.fields().owner(), f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(),
-                f.fields().pending(), f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), 0, f.fields().produced());
+                f.fields().pending(), f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), 0, f.fields().produced(), f.fields().harvests());
         var missing = new ResourceFieldCycle.CellState(before.before().soil(), ResourceFieldCycle.Crop.ABSENT, 0,
                 before.before().accounted(), before.before().yielded(), before.before().workAccessBlocked());
         var observed = new CultivationOwnerState.CellObserved(before.target(), before.before(), missing);
@@ -121,7 +232,7 @@ class CultivationOwnerContinuationTest {
         assertEquals(f.stock().resources(), released.resources(), "observing a missing crop issues no harvest");
         assertTrue(releasing.work().isEmpty());
         var protectedState = new CultivationOwnerState(working.owner(), working.revision(), working.landRevision(), working.fields(), working.grants(),
-                working.pending(), working.nextReviewTick(), working.workSequence(), Map.of(f.job().actor(), f.job()), working.surfaces(), 0, working.produced());
+                working.pending(), working.nextReviewTick(), working.workSequence(), Map.of(f.job().actor(), f.job()), working.surfaces(), 0, working.produced(), working.harvests());
         assertThrows(IllegalArgumentException.class, () -> observed.apply(protectedState), "a prepared effect remains protected");
     }
     @Test void unusedNativeAttemptPreservesPaidCellButCannotReuseItsPhysicalIdentity() {
@@ -142,7 +253,7 @@ class CultivationOwnerContinuationTest {
         var job=f.job().transition(CultivationJob.Phase.EFFECT,Optional.empty(),Optional.of(work.finish(completion)),f.job().stock(),Optional.empty(),Optional.empty(),2);
         var state=new CultivationOwnerState(f.fields().owner(),f.fields().revision(),f.fields().landRevision(),f.fields().fields(),f.fields().grants(),f.fields().pending(),
                 f.fields().nextReviewTick(),f.fields().workSequence(),Map.of(job.actor(),job),Map.of(job.site(),new CultivationSurface(1,source.layoutRevision(),
-                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)),f.fields().surfaces().get(job.site()).savedGenerations())),0, f.fields().produced());
+                    f.fields().surfaces().get(job.site()).saved(),Set.of(),Map.of(source.column(),new CultivationSurface.Column(1,CultivationSurface.Residence.NATIVE)),f.fields().surfaces().get(job.site()).savedGenerations())),0, f.fields().produced(), f.fields().harvests());
         var next=new CultivationOwnerState.CellApplied(job,2).apply(state);var cycle=next.fields().cycle(job.site());
         assertEquals(ResourceFieldCycle.Crop.ABSENT,cycle.cell(work.target().cellId()).crop());
         assertEquals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(work.target().cellId())),next.surfaces().get(job.site()).saved().get(work.target().cellId()));
@@ -166,7 +277,7 @@ class CultivationOwnerContinuationTest {
         var arriving = working.phase(CultivationJob.Phase.TO_CELL, 0);
         var unseen = CultivationSurface.empty(cycle);
         var unobserved = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(), current.fields(), current.grants(),
-                current.pending(), current.nextReviewTick(), current.workSequence(), Map.of(arriving.actor(), arriving), Map.of(arriving.site(), unseen), current.plantTick(), current.produced());
+                current.pending(), current.nextReviewTick(), current.workSequence(), Map.of(arriving.actor(), arriving), Map.of(arriving.site(), unseen), current.plantTick(), current.produced(), current.harvests());
         assertTrue(OwnedFieldColdWork.retainsNativeSource(unobserved, arriving, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
                 "arrival at an unseen field must request its first real observation before WORK can start");
         assertFalse(OwnedFieldColdWork.retainsNativeSource(unobserved, arriving, Optional.empty(), Optional.of(f.resources().body())),
@@ -177,14 +288,14 @@ class CultivationOwnerContinuationTest {
         coldColumns.replaceAll((column, value) -> new CultivationSurface.Column(value.generation(), CultivationSurface.Residence.DETACHED));
         var partial = new CultivationSurface(unseen.generation(), unseen.layoutRevision(), Map.of(), Set.of(), coldColumns, Map.of());
         var missingCell = new CultivationOwnerState(unobserved.owner(), unobserved.revision(), unobserved.landRevision(), unobserved.fields(), unobserved.grants(),
-                unobserved.pending(), unobserved.nextReviewTick(), unobserved.workSequence(), unobserved.jobs(), Map.of(arriving.site(), partial), unobserved.plantTick(), unobserved.produced());
+                unobserved.pending(), unobserved.nextReviewTick(), unobserved.workSequence(), unobserved.jobs(), Map.of(arriving.site(), partial), unobserved.plantTick(), unobserved.produced(), unobserved.harvests());
         assertTrue(OwnedFieldColdWork.retainsNativeSource(missingCell, arriving, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
                 "a new cell inside a previously detached column still needs its own real preimage");
         assertFalse(partial.permitsCold(cycle, unpaid.target().cellId()));
         var changed = cycle.worked(unpaid.target().cellId(), unpaid.outcome());
         var changedState = new CultivationOwnerState(current.owner(), current.revision(), current.landRevision(),
                 current.fields().replace(current.fields().site(working.site()), changed), current.grants(), current.pending(), current.nextReviewTick(),
-                current.workSequence(), current.jobs(), current.surfaces(), current.plantTick(), current.produced());
+                current.workSequence(), current.jobs(), current.surfaces(), current.plantTick(), current.produced(), current.harvests());
         assertFalse(OwnedFieldColdWork.retainsNativeSource(changedState, working, Optional.of(f.resources().grant()), Optional.of(f.resources().body())),
                 "another plant generation cannot retain the former work's reservation");
         var execution = before.execution().orElseThrow(); var source = execution.source();
@@ -203,7 +314,7 @@ class CultivationOwnerContinuationTest {
         var nativeSurface = new CultivationSurface(surface.generation(), surface.layoutRevision(), surface.saved(), Set.of(),
                 Map.of(column, new CultivationSurface.Column(surface.generation(), CultivationSurface.Residence.NATIVE)), surface.savedGenerations());
         return new CultivationOwnerState(original.owner(), original.revision(), original.landRevision(), original.fields(), original.grants(), original.pending(),
-                original.nextReviewTick(), original.workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), original.plantTick(), original.produced());
+                original.nextReviewTick(), original.workSequence(), Map.of(job.actor(), job), Map.of(job.site(), nativeSurface), original.plantTick(), original.produced(), original.harvests());
     }
     private record Fixture(CompletedWorkConsequenceTest.Fixture resources, CultivationOwnerState fields,
             CultivationJob job, CultivationJob.Completion completion, ResourceStockState stock) { }
@@ -346,7 +457,7 @@ class CultivationOwnerContinuationTest {
                 Optional.empty(), Optional.of(work), Optional.of(new CultivationJob.Stock(loan)), Optional.empty(), support, Optional.empty(), 1);
         var grant = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, controller.subject(), 1);
         var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(site,
-                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)),Map.of(cellId,cycle.generation(cellId)))), 0, Map.of());
+                new CultivationSurface(1,layout.revision(),Map.of(cellId,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))),Set.of(),Map.of(ResourceFieldPhysicalSurface.chunkOf(cell),new CultivationSurface.Column(1,CultivationSurface.Residence.DETACHED)),Map.of(cellId,cycle.generation(cellId)))), 0, Map.of(), Map.of());
         var completed = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
                 f.claim().operation(), tool, effect)), Optional.of(new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1),
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));
@@ -631,6 +742,7 @@ class CultivationOwnerContinuationTest {
         long quantity = f.completion().output().orElseThrow().output().quantity();
         assertEquals(0, CultivationProductionRequests.output(state, f.stock(), ResourceSiteKind.WHEAT_FIELD));
         assertEquals(quantity, CultivationProductionRequests.output(state, creditedStock, ResourceSiteKind.WHEAT_FIELD), "stock-confirmed child is visible before field publication");
+        assertEquals(1, CultivationProductionRequests.harvests(state, creditedStock, ResourceSiteKind.WHEAT_FIELD));
         assertEquals(ResourceFieldCycle.Crop.ABSENT, CultivationProductionRequests.forecastFields(state, creditedStock).cycle(f.job().site()).cell(work.target().cellId()).crop(),
                 "a confirmed pending harvest cannot also remain forecast as mature crop");
         var applied = new CultivationOwnerState.CellApplied(completed, 2);
@@ -640,8 +752,10 @@ class CultivationOwnerContinuationTest {
         assertThrows(IllegalArgumentException.class, () -> applied.apply(next), "a repeated receipt cannot affect the next cell generation");
         assertNotEquals(work.target().generation(), next.fields().cycle(f.job().site()).generation(work.target().cellId()));
         assertEquals(quantity, next.produced(ResourceSiteKind.WHEAT_FIELD));
+        assertEquals(1, next.harvests(ResourceSiteKind.WHEAT_FIELD));
         assertEquals(quantity, CultivationProductionRequests.output(next, creditedStock, ResourceSiteKind.WHEAT_FIELD), "field publication replaces pending credit without doubling output");
         var restored = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(next));
+        assertEquals(1, restored.harvests(ResourceSiteKind.WHEAT_FIELD));
         assertEquals(quantity, CultivationProductionRequests.output(restored, f.stock(), ResourceSiteKind.WHEAT_FIELD), "progress does not require a remaining lot or current child receipt");
         var changed = new CultivationOwnerState.Changed(restored.revision(), restored.fields(), restored.grants(), restored.pending(), 30).apply(restored);
         assertEquals(quantity, changed.produced(ResourceSiteKind.WHEAT_FIELD), "land review preserves confirmed crop production");
@@ -662,7 +776,7 @@ class CultivationOwnerContinuationTest {
         var completedWork = new CultivationJob.CellWork(work.intent(), work.target(), work.cell(), work.before(), work.outcome(), work.progress(), Optional.of(prepared), Optional.of(completion));
         var completed = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(completedWork), f.job().stock(), Optional.empty(), Optional.empty(), 2);
         var initial = new CultivationOwnerState(f.fields().owner(), f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(), f.fields().pending(),
-                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(completed.actor(), completed), f.fields().surfaces(), 0, f.fields().produced());
+                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(completed.actor(), completed), f.fields().surfaces(), 0, f.fields().produced(), f.fields().harvests());
         var column = ResourceFieldPhysicalSurface.chunkOf(work.cell()); var loading = new CultivationOwnerState.SurfaceLoading(completed.site(), column).apply(initial);
         var frozen = loading.surfaces().get(completed.site());
         assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.SurfacePresented(completed.site(), frozen, column, Map.of(work.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(work.before())),
@@ -701,7 +815,7 @@ class CultivationOwnerContinuationTest {
         var acknowledged = applied.jobs().get(completed.actor());
         var job = acknowledged.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 3);
         var fields = applied.fields().planSowing(job.site(), Set.of(work.target().cellId()));
-        var state = new CultivationOwnerState(applied.owner(), applied.revision(), applied.landRevision(), fields, applied.grants(), applied.pending(), applied.nextReviewTick(), applied.workSequence(), Map.of(job.actor(), job), applied.surfaces(), applied.plantTick(), applied.produced());
+        var state = new CultivationOwnerState(applied.owner(), applied.revision(), applied.landRevision(), fields, applied.grants(), applied.pending(), applied.nextReviewTick(), applied.workSequence(), Map.of(job.actor(), job), applied.surfaces(), applied.plantTick(), applied.produced(), applied.harvests());
         assertTrue(fields.cycle(job.site()).hasAvailableWork(), "the consumer, not exhaustion of field work, triggers this trip");
         var stock = f.stock().apply(f.completion().output().orElseThrow()); var cargo = stock.resources().accounts().get(job.cargoAccount());
         var destination = new ResourceCustody.Container(job.toolReturn().endpoint().containerId());
@@ -792,7 +906,7 @@ class CultivationOwnerContinuationTest {
                 WorkProgress.pending(1, 2), Optional.empty(), Optional.empty());
         var job = f.job().transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var fields = f.fields().fields().replace(f.fields().fields().site(job.site()), cycle); var surface = f.fields().surfaces().get(job.site()).changed(cycle, next.target().cellId(), false);
-        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface), 0, f.fields().produced());
+        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface), 0, f.fields().produced(), f.fields().harvests());
         var stock = f.stock().apply(f.completion().output().orElseThrow()); var access = f.job().stock().orElseThrow().access();
         stock = stock.apply(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
         var authority = new ResidentAuthorityState(job.admission().target(), Optional.empty(), Map.of(state.owner(), job.admission().operation().sequence()),
@@ -861,7 +975,7 @@ class CultivationOwnerContinuationTest {
                 visit, endpoint, f.job().toolReturn().slot(), f.resources().sourceCustody(), source);
         var job = f.job().transition(CultivationJob.Phase.RETURN_TOOL, Optional.of(request), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 1);
         var state = new CultivationOwnerState(controller, f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(), f.fields().pending(),
-                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), f.fields().surfaces(), f.fields().plantTick(), f.fields().produced());
+                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(job.actor(), job), f.fields().surfaces(), f.fields().plantTick(), f.fields().produced(), f.fields().harvests());
         var unused = tool.apply(request).apply(new ExactEquipmentChange.Unattempted(request, f.resources().body().body().owner()));
         var household = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, controller.subject());
         var authority = ResidentAuthorityState.vacant(grant.request().target(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST), household, Set.of(ActorActivityKind.MEAL)))

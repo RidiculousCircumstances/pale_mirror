@@ -16,7 +16,16 @@ public final class CultivationWorkReview {
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
-                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield) {
+                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield, List<ExactEquipmentState> tools) {
+        public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+                Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
+                Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+                Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable, boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity,
+                long tick, Optional<CultivationJob.ToolReturn> toolReturn, Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, selection, toolAction, effect, deposit,
+                    transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, selectedHarvestYield, List.of(tool));
+        }
         public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
                 SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
                 Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
@@ -27,6 +36,7 @@ public final class CultivationWorkReview {
                     transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, 0);
         }
         public Input {
+            tools = List.copyOf(tools);
             Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
             if (selectedHarvestYield < 0 || selectedHarvestYield > 64) throw new IllegalArgumentException("invalid selected whole-cell yield");
@@ -253,6 +263,8 @@ public final class CultivationWorkReview {
             if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
                     .flatMap(value -> value.work().stream()).anyMatch(value -> value.target().siteId().equals(target.siteId()) && value.target().cellId().equals(target.cellId()))) return Optional.empty();
             var outcome = cycle.expectedWorkOutcome(target.cellId()); var before = cycle.cell(target.cellId());
+            if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
+                    state.fields().declarations().get(job.site()).kind(), before.soil(), outcome, input.selectedHarvestYield())) return Optional.empty();
             var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
                     ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.bind(input.stock(), state, job.site(), worker, tool.item(), rules))
                     : Optional.<SourceProductionRequest.Use>empty();

@@ -20,8 +20,10 @@ final class FrontierV3FieldSelections {
         }
     }
     record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
-            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted) {
-        Request { occupied = Set.copyOf(occupied); }
+            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted, Set<ResourceFieldLayout.CellId> unsupported) {
+        Request { occupied = Set.copyOf(occupied); unsupported = Set.copyOf(unsupported); }
+        Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin, FieldWorkRules.Demand demand,
+                Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted) { this(actor, cycle, origin, demand, occupied, harvestAdmitted, Set.of()); }
         Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin, FieldWorkRules.Demand demand,
                 Set<ResourceFieldLayout.CellId> occupied) { this(actor, cycle, origin, demand, occupied, true); }
     }
@@ -75,13 +77,14 @@ final class FrontierV3FieldSelections {
             }).toList());
             var occupied = new HashSet<>(request.occupied()); occupied.addAll(tentative.getOrDefault(site, Set.of()));
             var selector = rules.computeIfAbsent(site, ignored -> new FieldWorkRules());
-            var eligible = selector.update(cells, request.demand(), occupied, request.harvestAdmitted());
+            var eligible = selector.update(cells, request.demand(), occupied, request.harvestAdmitted(), request.unsupported());
             var target = selector.select(cycle, request.origin());
             target.ifPresent(value -> tentative.computeIfAbsent(site, ignored -> new HashSet<>()).add(value.cellId()));
             var choice = new Choice(request, target,
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), occupied.size(),
-                    (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(), selector.selectionReason());
+                    (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(),
+                    target.isEmpty() && !request.unsupported().isEmpty() ? "SOURCE_TOOL_CAPACITY" : selector.selectionReason());
             computed.accept(choice);
         }
         return next == requests.size() ? Optional.of(next) : Optional.empty();

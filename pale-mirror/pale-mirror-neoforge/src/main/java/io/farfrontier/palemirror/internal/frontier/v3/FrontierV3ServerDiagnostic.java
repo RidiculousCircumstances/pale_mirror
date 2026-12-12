@@ -67,8 +67,8 @@ final class FrontierV3ServerDiagnostic {
             if (owners == null) result = head + ",\"status\":\"pending\"}";
             else {
                 var facts = view.equals("production_model")
-                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id))
-                        : FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime());
+                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id), host.diagnosticRules())
+                        : FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime(), host.diagnosticRules());
                 var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue()));
                 result = view.equals("trade") ? encodeTrade(value) : JSON.toJson(value);
             }

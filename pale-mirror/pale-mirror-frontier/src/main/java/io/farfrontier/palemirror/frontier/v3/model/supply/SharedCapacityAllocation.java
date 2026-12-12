@@ -8,7 +8,22 @@ import org.pcollections.TreePMap;
 
 /** Immutable hypothetical allocation over overlapping eligible resource pools.
  * Uses the existing integral Dinic matching for contested assignments. */
-final class SharedCapacityAllocation {
+public final class SharedCapacityAllocation {
+    /** Uncovered shared units after maximum integral matching. This is a pure
+     * capacity fact, not a reservation or a second resource ledger. */
+    public static long deficit(Map<String, Long> capacity, Map<String, Set<String>> eligibility, Map<String, Long> demand) {
+        var actual = new HashMap<>(capacity);
+        eligibility.values().forEach(ids -> ids.forEach(id -> actual.putIfAbsent(id, 0L)));
+        var allocation = new SharedCapacityAllocation(eligibility, actual);
+        long missing = 0;
+        for (var id : new TreeSet<>(demand.keySet())) {
+            long wanted = demand.get(id), supplied = Math.min(wanted, allocation.available(id));
+            if (wanted < 0) throw new IllegalArgumentException("negative shared capacity demand");
+            allocation = allocation.allocate(id, supplied).orElseThrow();
+            missing = Math.addExact(missing, wanted - supplied);
+        }
+        return missing;
+    }
     private record Crew(int id, List<String> people) { }
     private final Map<String, Crew> jobs;
     private final List<Crew> crews;

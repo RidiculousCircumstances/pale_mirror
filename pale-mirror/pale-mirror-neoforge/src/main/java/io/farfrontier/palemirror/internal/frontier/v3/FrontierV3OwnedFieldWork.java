@@ -207,12 +207,20 @@ final class FrontierV3OwnedFieldWork {
         final Set<SubjectId> readyActors = java.util.concurrent.ConcurrentHashMap.newKeySet();
         final Set<SubjectId> readyNativeActors = java.util.concurrent.ConcurrentHashMap.newKeySet();
         final Set<SubjectId> watchedTools = new HashSet<>();
+        final Map<SubjectId, Optional<ToolCapacityImage>> toolImages = new HashMap<>();
         final Map<SubjectId, WorkBoundary> dispatchedWork = new HashMap<>();
         final Map<SubjectId, WorkBoundary> tracedDue = new HashMap<>();
         ActivityTrace.Scope traceScope;
         long visitTick, sentTick;
         Map<SubjectId, CultivationJob> previousJobs = Map.of();
         List<SourceProductionRequest> observedSourceRequests = List.of();
+        Map<ResourceSiteKind, Long> observedProduced = Map.of();
+        Map<SubjectId, WorkCapacityImage> observedWorkCapacity = Map.of();
+        void invalidateCapacity(CultivationOwnerState state) {
+            state.jobs().values().stream().filter(job -> job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.ACKNOWLEDGE).forEach(job -> {
+                selections.remove(job.actor()); selectionJobs.remove(job.actor()); markReady(job.actor());
+            });
+        }
         void sync(CultivationOwnerState state, long tick) {
             readyActors.removeIf(actor -> !state.jobs().containsKey(actor));
             readyNativeActors.removeIf(actor -> !state.jobs().containsKey(actor));
@@ -239,9 +247,15 @@ final class FrontierV3OwnedFieldWork {
                 observedSourceRequests = requests;
                 // Admission is a dependency of the retained chooser, including
                 // an empty result prepared before the new crop tranche arrived.
-                selections.clear();
-                state.jobs().values().stream().filter(job -> job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
-                        .map(CultivationJob::actor).forEach(this::markReady);
+                invalidateCapacity(state);
+            }
+            var workCapacity = new HashMap<SubjectId, WorkCapacityImage>();
+            state.jobs().values().forEach(job -> job.work().ifPresent(work -> workCapacity.put(job.actor(), new WorkCapacityImage(job.toolClaim().target().subject(),
+                    work.outcome(), job.phase() == CultivationJob.Phase.ACKNOWLEDGE,
+                    work.execution().flatMap(CultivationJob.Execution::output).map(value -> value.extraction().output().getFirst().quantity()).orElse(work.expectedOutput()),
+                    work.execution().flatMap(CultivationJob.Execution::tool).map(CultivationJob.Tool::use)))));
+            if (!workCapacity.equals(observedWorkCapacity) || !state.produced().equals(observedProduced)) {
+                observedWorkCapacity = Map.copyOf(workCapacity); observedProduced = state.produced(); invalidateCapacity(state);
             }
             if (currentStockRevision != stock.revision()) {
                 currentStockRevision = stock.revision();
@@ -369,6 +383,8 @@ final class FrontierV3OwnedFieldWork {
                 });
                 ActivityTrace.record(home.traceScope, null, "field-batch", ActivityTrace.Kind.DECISION, "ADOPTED", "BOUNDED_READY_COHORT", owner.owner.subject().value(),
                         level.getGameTime(), result.state().revision(), "", Map.of("inputs", home.reviewInputs.size(), "accepted", result.reviews().values().stream().filter(Boolean::booleanValue).count()));
+                for (var input : home.reviewInputs) if (!result.accepted(input.actor()) && input.selection().isPresent()
+                        && input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))) home.markReady(input.actor());
                 home.reviewInputs = List.of();
                 owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
                 if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
@@ -430,11 +446,10 @@ final class FrontierV3OwnedFieldWork {
         home.equipment.values().forEach(executor -> executor.retainNativeSources(level));
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList();
         for (var job : nativeJobs) {
-            var item = bindings.equipment().get(job.toolClaim().target().subject());
-            if (item != null && home.watchedTools.add(item.owner.subject())) item.onChange(owner.owner, () ->
-                owner.state().stream().flatMap(current -> current.jobs().values().stream())
-                    .filter(current -> current.toolClaim().target().equals(item.owner)).forEach(current -> home.wake(current.actor())));
+            watchTool(home, owner, job.toolClaim().target().subject());
         }
+        CultivationProductionRequests.read(resources.state().orElseThrow(), state).forEach(request ->
+                ((CultivationProductionWitness) request.witness()).tools().available().keySet().forEach(id -> watchTool(home, owner, new SubjectId(id))));
         var nativeVisited = new HashSet<SubjectId>();
         if (!nativeJobs.isEmpty()) {
             var job = home.nativeTurns.nextReady(nativeJobs, CultivationJob::actor, value -> home.readyNativeActors.contains(value.actor())).orElseThrow();
@@ -876,7 +891,7 @@ final class FrontierV3OwnedFieldWork {
                 .map(target -> FieldAgronomy.yield(bootstrap, cropKind, state.fields().cycle(target.siteId()).layout().requireCell(target.cellId()).crop(), bindings.landSurveys())).orElse(0);
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
-                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield);
+                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield, toolFacts(state, currentStock));
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
@@ -1009,6 +1024,41 @@ final class FrontierV3OwnedFieldWork {
                 || preparedFor.phase() == CultivationJob.Phase.ACKNOWLEDGE && current.phase() == CultivationJob.Phase.SELECT_CELL
                     && preparedFor.admission().successor().equals(current.admission().successor()) && preparedFor.site().equals(current.site());
     }
+    private record WorkCapacityImage(SubjectId tool, ResourceFieldCycle.WorkOutcome outcome, boolean acknowledged,
+            int output, Optional<io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse> prepared) { }
+    private record ToolCapacityImage(String kind, SubjectId home, ItemCondition condition, boolean assignedElsewhere, boolean availableCustody) {
+        static Optional<ToolCapacityImage> of(ExactEquipmentState item, CanonicalOwnerId owner, Optional<ResourceStockState> stock) {
+            return item.currentItem().map(value -> new ToolCapacityImage(value.itemKind(), value.economicOwnerId(), value.condition(),
+                    item.reservation().filter(loan -> !loan.operation().producer().equals(owner)).isPresent(),
+                    value.custody() instanceof InventoryCustody.Actor || value.custody() instanceof InventoryCustody.ContainerSlot slot
+                            && stock.filter(resources -> resources.sources().containers().containsKey(slot.containerId())).isPresent()));
+        }
+    }
+    private void watchTool(Home home, FrontierV3SecurityOwners.CultivationHandle owner, SubjectId id) {
+        var item = bindings.equipment().get(id);
+        if (item == null || !home.watchedTools.add(id)) return;
+        home.toolImages.put(id, item.state().flatMap(value -> ToolCapacityImage.of(value, owner.owner, bindings.resources().get(owner.owner.subject()).state())));
+        item.onChange(owner.owner, () -> {
+            var image = item.state().flatMap(value -> ToolCapacityImage.of(value, owner.owner, bindings.resources().get(owner.owner.subject()).state()));
+            boolean changed = !image.equals(home.toolImages.put(id, image));
+            owner.state().ifPresent(current -> current.jobs().values().forEach(job -> {
+                if (job.toolClaim().target().equals(item.owner)) home.wake(job.actor());
+            }));
+            if (changed) {
+                owner.state().ifPresent(home::invalidateCapacity);
+                var economy = bindings.economies().get(owner.owner.subject());
+                if (economy != null) bindings.economicCompletionReady(economy.owner);
+                home.ready.run();
+            }
+        });
+    }
+    private List<ExactEquipmentState> toolFacts(CultivationOwnerState owner, ResourceStockState stock) {
+        var ids = new HashSet<SubjectId>();
+        CultivationProductionRequests.read(stock, owner).forEach(request ->
+                ((CultivationProductionWitness) request.witness()).tools().available().keySet().forEach(id -> ids.add(new SubjectId(id))));
+        owner.jobs().values().forEach(job -> ids.add(job.toolClaim().target().subject()));
+        return ids.stream().sorted().map(bindings.equipment()::get).filter(Objects::nonNull).flatMap(item -> item.state().stream()).toList();
+    }
     private void prepareSelections(ServerLevel level, FrontierV3ResidentEnvironment environment, Home home,
             CultivationOwnerState state, FrontierV3SecurityOwners.ResourceHandle resources) {
         adoptSelections(home);
@@ -1062,11 +1112,24 @@ final class FrontierV3OwnedFieldWork {
             var equipment = Optional.ofNullable(bindings.equipment().get(job.toolClaim().target().subject())).flatMap(value -> value.state());
             boolean harvestAdmitted = advice.missing().getOrDefault(kind, 0L) > 0 && authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.flatMap(item ->
                     CultivationProductionRequests.bind(stock, state, job.site(), profile, item.item(), bootstrap.ruleset()))).isPresent();
+            var tools = toolFacts(state, stock); var surveys = bindings.landSurveys();
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
+                var support = new CultivationToolSupport(state, stock, bootstrap.ruleset(), tools);
+                var unsupported = new HashSet<ResourceFieldLayout.CellId>();
+                var decisions = new HashMap<List<Object>, Boolean>();
+                if (equipment.isPresent()) for (var cell : cycle.layout().cells()) {
+                    if (!FieldWorkDemand.allowed(cycle, cell.id(), harvestAdmitted)) continue;
+                    var outcome = cycle.expectedWorkOutcome(cell.id());
+                    int output = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? FieldAgronomy.yield(bootstrap, kind, cell.crop(), surveys) : 0;
+                    var soil = cycle.cell(cell.id()).soil();
+                    boolean permitted = decisions.computeIfAbsent(List.of(outcome, soil, output), ignored ->
+                            support.allows(equipment.orElseThrow().item().id(), kind, soil, outcome, output));
+                    if (!permitted) unsupported.add(cell.id());
+                }
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
                 var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
-                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted);
+                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted, unsupported);
             });
             expected.put(job.actor(), job);
         }
@@ -1076,7 +1139,7 @@ final class FrontierV3OwnedFieldWork {
         var calculation = new FrontierV3FieldSelections(requests, home.fieldRules, choice -> {
             if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, expected.get(choice.request().actor()).admission().successor(),
                     "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_COMPUTED", "CURRENT_COHORT", "cohort:" + cohort,
-                    tick, state.revision(), "", Map.of("inputTick", tick, "actors", expected.size(),
+                    tick, state.revision(), "", Map.of("inputTick", tick, "actors", expected.size(), "unsupportedCells", choice.request().unsupported().size(),
                             "sinceRequestMicros", Math.max(0, System.nanoTime() - requestedNanos) / 1000));
             home.computedSelections.add(choice);
             home.currentReady.run();

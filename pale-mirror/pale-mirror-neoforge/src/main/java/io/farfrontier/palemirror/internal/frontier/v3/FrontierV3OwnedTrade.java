@@ -409,7 +409,7 @@ final class FrontierV3OwnedTrade {
         }
     }
     private static com.google.gson.JsonArray sourceRequests(FrontierV3SecurityOwners.Bindings bindings, SubjectId home,
-            Optional<SettlementProductionPlan> production) {
+            Optional<SettlementProductionPlan> production, FrontierRuleset rules) {
         var rows = new com.google.gson.JsonArray();
         var stock = Optional.ofNullable(bindings.resources().get(home)).flatMap(handle -> handle.state());
         var forest = Optional.ofNullable(bindings.forestries().get(home)).flatMap(handle -> handle.state());
@@ -434,7 +434,10 @@ final class FrontierV3OwnedTrade {
                         long remaining = CultivationProductionRequests.remaining(request, fields.orElseThrow(), stock.orElseThrow());
                         row.addProperty("cropOutputSinceCapture", Math.max(0, output - crop.producedBefore()));
                         row.addProperty("remaining", remaining);
-                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : remaining == 0 ? "PRODUCED" : "SELECTED");
+                        var tools = bindings.equipment().values().stream().flatMap(item -> item.state().stream())
+                                .filter(item -> item.lastItem().economicOwnerId().equals(home)).toList();
+                        var change = CultivationProductionRequests.supportChange(fields.orElseThrow(), stock.orElseThrow(), rules, tools);
+                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : remaining == 0 ? "PRODUCED" : change.map(value -> "SOURCE_" + value.name()).orElse("SELECTED"));
                     } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
                 }
                 case TimberProductionWitness timber -> {
@@ -453,7 +456,7 @@ final class FrontierV3OwnedTrade {
         });
         return rows;
     }
-    static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
+    static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick, FrontierRuleset rules) {
         var result = new com.google.gson.JsonObject(); var handle = bindings.trades().get(home);
         if (handle == null) { result.addProperty("status", "unknown_settlement"); return result; }
         var state = handle.state().orElse(null); var finance = bindings.finance().state().orElse(null);
@@ -464,7 +467,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         result.addProperty("sourceRequestCount", production.map(plan -> plan.sourceRequests().size()).orElse(0));
         result.addProperty("sourceRequestsTruncated", production.map(plan -> plan.sourceRequests().size() > 32).orElse(false));
-        result.add("sourceRequests", sourceRequests(bindings, home, production));
+        result.add("sourceRequests", sourceRequests(bindings, home, production, rules));
         if (economic != null) result.add("productionPreparation", FrontierV3ServerDiagnostic.jsonTree(economic.productionPreparation));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         result.addProperty("productionForecastReady", economic != null && economic.forecast(tick).isPresent());
@@ -580,7 +583,7 @@ final class FrontierV3OwnedTrade {
         return result;
     }
     /** Already admitted planning facts; inspecting never starts a forecast or changes a plan. */
-    static com.google.gson.JsonObject productionModel(FrontierV3SecurityOwners.Bindings bindings, SubjectId home) {
+    static com.google.gson.JsonObject productionModel(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, FrontierRuleset rules) {
         var result = new com.google.gson.JsonObject();
         var economic = bindings.economies().get(home);
         if (economic == null) { result.addProperty("status", "unknown_settlement"); return result; }
@@ -588,7 +591,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         result.addProperty("sourceRequestCount", production.map(plan -> plan.sourceRequests().size()).orElse(0));
         result.addProperty("sourceRequestsTruncated", production.map(plan -> plan.sourceRequests().size() > 32).orElse(false));
-        result.add("sourceRequests", sourceRequests(bindings, home, production));
+        result.add("sourceRequests", sourceRequests(bindings, home, production, rules));
         var current = production.flatMap(economic::productionAssessment);
         result.add("acceptedExecution", FrontierV3ServerDiagnostic.jsonTree(economic.productionExecution));
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");

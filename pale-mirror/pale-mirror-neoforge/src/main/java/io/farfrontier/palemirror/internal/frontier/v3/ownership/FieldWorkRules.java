@@ -17,6 +17,7 @@ public final class FieldWorkRules implements AutoCloseable {
             boolean accounted, boolean blocked, boolean pendingBreak, boolean sowingAdmitted) { }
     public record Occupied(CellId id) { }
     public record HarvestAdmission(boolean allowed) { }
+    public record CapacityUnavailable(CellId id) { }
     /** Economic coverage is advice, never permission to spend these resources.
      * Immediate missing is already net of owned resources; never subtract coverage
      * from it again. Coverage only moderates reserve replenishment, not hunger. */
@@ -50,12 +51,14 @@ public final class FieldWorkRules implements AutoCloseable {
             var occupied = DSL.declarationOf(Occupied.class);
             var demand = DSL.declarationOf(Demand.class);
             var admission = DSL.declarationOf(HarvestAdmission.class);
+            var unsupported = DSL.declarationOf(CapacityUnavailable.class);
             var eligible = DSL.declarationOf(Eligible.class);
             var position = DSL.declarationOf(WorkerAt.class);
             return KieBaseBuilder.createKieBaseFromModel(new ModelImpl()
                 .addRule(PatternDSL.rule("admitted sowing is independent of ripe crops").build(
                     PatternDSL.pattern(cell).expr("accessible empty admitted seedbed", value -> !value.blocked() && !value.pendingBreak()
                         && value.crop() == ResourceFieldCycle.Crop.ABSENT && value.soil().cultivable() && value.sowingAdmitted()),
+                    DSL.not(PatternDSL.pattern(unsupported).expr("equipment capacity is backing another accepted source", cell, (held, value) -> held.id().equals(value.id()))),
                     DSL.not(PatternDSL.pattern(occupied).expr("cell reserved by another worker", cell, (held, value) -> held.id().equals(value.id()))),
                     DSL.on(cell).execute((drools, value) -> drools.logicalInsert(new Eligible(value.id(), Kind.PREPARE_OR_SOW)))))
                 .addRule(PatternDSL.rule("harvest needs current crop demand").build(
@@ -63,6 +66,7 @@ public final class FieldWorkRules implements AutoCloseable {
                         && value.crop() == ResourceFieldCycle.Crop.MATURE && !value.accounted()),
                     PatternDSL.pattern(demand).expr("consumer demand", value -> value.missing() > 0),
                     PatternDSL.pattern(admission).expr("accepted crop production request", HarvestAdmission::allowed),
+                    DSL.not(PatternDSL.pattern(unsupported).expr("harvest preserves remaining source backing", cell, (held, value) -> held.id().equals(value.id()))),
                     DSL.not(PatternDSL.pattern(occupied).expr("cell reserved by another worker", cell, (held, value) -> held.id().equals(value.id()))),
                     DSL.on(cell).execute((drools, value) -> drools.logicalInsert(new Eligible(value.id(), Kind.HARVEST)))))
                 .addRule(PatternDSL.rule("collect uncovered near-term consumer batch before further investment").build(
@@ -78,6 +82,7 @@ public final class FieldWorkRules implements AutoCloseable {
     private final KieSession session = Model.BASE.newKieSession();
     private final Map<CellId, Cell> cells = new HashMap<>();
     private final Map<CellId, FactHandle> cellHandles = new HashMap<>(), occupiedHandles = new HashMap<>();
+    private final Map<CellId, FactHandle> unsupportedHandles = new HashMap<>();
     private Demand demand;
     private FactHandle demandHandle;
     private HarvestAdmission admission;
@@ -93,8 +98,13 @@ public final class FieldWorkRules implements AutoCloseable {
         return update(projected, nextDemand, occupied, true);
     }
     public Map<CellId, Kind> update(List<Cell> projected, Demand nextDemand, Set<CellId> occupied, boolean harvestAdmitted) {
+        return update(projected, nextDemand, occupied, harvestAdmitted, Set.of());
+    }
+    public Map<CellId, Kind> update(List<Cell> projected, Demand nextDemand, Set<CellId> occupied, boolean harvestAdmitted, Set<CellId> unsupported) {
         if (closed) throw new IllegalStateException("field rules closed");
         boolean changed = false;
+        for (var id : new HashSet<>(unsupportedHandles.keySet())) if (!unsupported.contains(id)) { session.delete(unsupportedHandles.remove(id)); changed = true; }
+        for (var id : unsupported) if (!unsupportedHandles.containsKey(id)) { unsupportedHandles.put(id, session.insert(new CapacityUnavailable(id))); changed = true; }
         var nextAdmission = new HarvestAdmission(harvestAdmitted);
         if (!nextAdmission.equals(admission)) {
             if (admissionHandle == null) admissionHandle = session.insert(nextAdmission); else session.update(admissionHandle, nextAdmission);

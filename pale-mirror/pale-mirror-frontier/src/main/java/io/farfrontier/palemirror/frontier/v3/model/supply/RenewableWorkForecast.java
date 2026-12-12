@@ -19,8 +19,8 @@ public final class RenewableWorkForecast {
     }
     private record Task(int source, boolean harvest, long readyAt, long work) { }
     public record Forecast(List<SupplyPlanner.OutputRelease> releases, List<FiniteProductionCapacity.Limit> wear,
-                           List<FiniteProductionCapacity.Limit> labour) {
-        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); }
+                           List<FiniteProductionCapacity.Limit> labour, List<FiniteProductionCapacity.Limit> harvestWear) {
+        public Forecast { releases = List.copyOf(releases); wear = List.copyOf(wear); labour = List.copyOf(labour); harvestWear = List.copyOf(harvestWear); }
     }
     private record Harvest(long completed, int source, int yield, long wear, long work) { }
     private record Input(List<Source> sources, int workers, long day, long dailyWork, long horizon,
@@ -116,12 +116,15 @@ public final class RenewableWorkForecast {
         }
         var result = new ArrayList<SupplyPlanner.OutputRelease>(); var limits = new ArrayList<FiniteProductionCapacity.Limit>();
         var labour = new ArrayList<FiniteProductionCapacity.Limit>();
-        int total = 0; long worn = 0, worked = 0;
+        var harvestWear = new ArrayList<FiniteProductionCapacity.Limit>();
+        int total = 0; long worn = 0, worked = 0, harvestWorn = 0;
         // Keep each completed harvest prefix even when several workers finish
         // together. A one-item request must not spend both workers' tools.
         for (var harvest : harvested.stream().sorted(Comparator.comparingLong(Harvest::completed).thenComparingInt(Harvest::source)).toList()) {
             total = Math.addExact(total, harvest.yield()); worn = Math.addExact(worn, harvest.wear());
             limits.add(new FiniteProductionCapacity.Limit(total, worn));
+            harvestWorn = Math.addExact(harvestWorn, sources.get(harvest.source()).harvestWear());
+            harvestWear.add(new FiniteProductionCapacity.Limit(total, harvestWorn));
             worked = Math.addExact(worked, harvest.work());
             labour.add(new FiniteProductionCapacity.Limit(total, worked));
         }
@@ -130,7 +133,7 @@ public final class RenewableWorkForecast {
             total = Math.addExact(total, release.getValue());
             result.add(new SupplyPlanner.OutputRelease(release.getKey(), total));
         }
-        return new Forecast(result, limits, labour);
+        return new Forecast(result, limits, labour, harvestWear);
     }
     /** Pessimistic unknown phase: day's non-work time precedes its work window. */
     private static long finish(long at, long work, long day, long dailyWork) {

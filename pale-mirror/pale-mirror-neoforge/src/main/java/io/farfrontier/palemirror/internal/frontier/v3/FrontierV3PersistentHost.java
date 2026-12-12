@@ -503,6 +503,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void outputReady(){ready.run();}
     FrontierV3SecurityOwners.Bindings equipmentBindings(){return diagnosticOwners().orElse(null);}
     FrontierV3PlayerInformation playerInformation() { return playerInformation; }
+    io.farfrontier.palemirror.frontier.v3.model.FrontierRuleset diagnosticRules() { return genesis.bootstrap().ruleset(); }
     WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }
     String database() { return database; }
