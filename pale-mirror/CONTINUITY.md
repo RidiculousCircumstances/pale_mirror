@@ -2,126 +2,130 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and authority
+## Assignment / authority
 
-Autonomous connected economy across12 geographic settlements: wood/fuel/grain→
-baking→actualeating→recurringbalance, ultimatelytrade. Latest user reiterates
-systemic fixes over local bypasses. No gifts/forcedjobs. Old goal object explicitly
-cleared; do not infer a new goal object. No push authority. Main implements;
-only read-only adviser /root/db_retention_review permitted. Canonical AGENTS,
-protocol, current server/release skills and Serena manual read; retain context.
+Autonomous connected economy across twelve geographic settlements: wood/fuel/grain
+→ baking → actual eating → recurring balance, ultimately trade. No gifts/forced
+jobs for this claim. Latest user approved wooden tool servicing and proactive
+renewal through existing economic mechanisms. Old goal object explicitly cleared;
+do not infer a new goal object. No push authority. Main implements; only read-only
+adviser /root/db_retention_review permitted, currently completed. Canonical AGENTS,
+protocol, server/release skills and Serena manual read; retain unchanged context.
 
-## Source and actual runtime
+## Current increment and source
 
-HEAD251e77174b8b2a66f6fd1d2914cf766cfb5b4615;
-tree957317a471e97cc179767819687c8168a0e98880; clean. Indexcurrent251e/Javausable,7nonJava partial/0unusable. Serena usedfor callers.
+HEAD419f62c8a1f4cdef9b4ec0b059f9d3ffa218f30d;
+tree1928857b872cae9cc7d5262b00a79fd372c8c670, source clean. Index current/Java
+usable, seven nonJava partial/zero unusable. Four generic wooden tool repairs
+(hoe/axe/pick/shovel): one admitted plank restores29 durability through existing
+exact-target maintenance. Funding rows now prefer a complete available material
+mix, fixing absent cheap reference/acacia selected despite actual spruce.
 
-Deployed via pack-owned scripts/compatible sameworld jointsave/restart, no reset.
+Causal map [tool-renewal](docs/analysis/tool-renewal-20261212.md); ignored proof
+build/tool-renewal-20261212/. Four real natural-catalog regressions failed without
+recipes and again with recipes alone due unfunded material mismatch. Both fixes
+pass; 109 connected/architecture checks pass; scoped NeoForge jar/verify pass.
+Existing economic selection retains repair/manufacture/purchase tradeoffs. Useful
+wear deficit can trigger renewal despite enough current tools. No stealing occupied
+field/mining loans, no mandatory repair priority/new manager.
+
+Adviser confirms connected exact servicing path. Remaining completeness limitation:
+one frozen material row/recipe can underuse a mixed material pool until refresh;
+finite shared stock still prevents double spending. No live blocker established.
+
+## Actual deployed runtime
+
 far-frontier-v3-live.service, /home/rd/far-frontier-server.
-World natural-project-cut-seed140-20261212; DB pm_main_project_cut_20261212;
-namespace4f8b66e5-9fa0-4467-93d8-04c4f3001cbe;
-process96b65467-38f7-4faa-9a1a-bb0eecc62eed, REGISTERED345966/330recovered/0failed/
-0bodyconflicts. Receipt programme-refund-deployment.json, verifylog/afterstatus.
-SHA25695bb82a7e2554d2907026684bedd481ce04e77d2a18963535761bcd48c751406.
-Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB; schema370/checkpoint7/ExtractionCodec6.
-Pack trackedclean, original untracked.f0v-baseline preserved. Governanceledger/map
-committed. No active HOTregion/forcedchunks. Source/backing data disposable byauthority.
+World natural-tool-service-seed140-20261212; DB pm_main_tool_service_20261212;
+namespace684adae0-3a16-4f6f-b0fc-cd11b6c1142b;
+process7be02772-7f4c-4edc-be94-cf3c6020e7c3. REGISTERED330/recovered330/failed0/
+bodyconflicts0. Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB; schema370/checkpoint7/
+ExtractionCodec6. Pack tracked clean; original untracked.f0v-baseline preserved.
 
-## Completed shared corrections and evidence
+Artifact SHA25628d544f1f6e3abc9a1dd9872a6e3e5f6f6e1b3a17f0a084288b3fb951dae4b1d;
+SHA512 in fresh-deployment.json. Installed/published/verified via pack scripts.
+Sameworld startup first failed: applied natural genesis retains content fingerprint,
+so changed r43 recipes reject old manifest. NOT a cache; no rewriting/deleting
+manifest or bypass. Fresh geographic seed140/twelve settlements used schema-only
+DB and copied datapacks only, no canonical owner/inventory/food imports. Initial
+joint checkpoint stop-1797090659-8f3f1e27 saved/resumed, normal player access restored.
+Deploy session21260 collected exit0. New images root
+/home/rd/proj/pale-mirror-work/main-tool-service-checkpoints-20261212.
+Previous world natural-project-cut-seed140-20261212/DB pm_main_project_cut_20261212
+retained for evidence; namespace4f8b66e5-9fa0-4467-93d8-04c4f3001cbe is superseded.
 
-Full retained map docs/analysis/economy-steady-20261212.md; ignored evidence
-build/economy-steady-20261212. Older47caba paidmining DRAIN keeps work;8aec retains
-productive mining target through clearing/retool(Codec6/freshworld);2b3 independent
-useful croprefill rather than a whole-cohort reserve barrier. Relevant proof/map
-retained;6older CultivationPlanning fixture failures unclassified, no fullsuitegreen.
+## Native servicing result / user's new hunger observation
 
-019c fixes a real C2ME ownership stall across stock/fields/forestry/mining. Maya10-17
-stayed TAKE_TOOL202993..219963: reservedsettledaxe/exactdepotgoal, sourceHOT but
-no nativeFULL, holderretained. C2ME keeps an Imposter wrapping priorFULL after
-completed downgrade for neighborlighting. Strict holder-absent reads neverhanded
-sourcebacktoCOLD. Completed-downgrade weakmarker on exactwrapper, both C2MEtarget/
-current belowFULL and no pendingunload/nativeFULL, now permits shared immutable
-privateimage reads on ownerthread. No older diskfallback/newwriter/postLoadcall.
-Snapshotfences holder/wrapper/writestamp; beforeFULLinvalidatesstamp(ABA). Raw
-prefetched unhydrated wrappers are nevermarked. Existing sourcecapture/Detached
-and beforeFULLprojection remain canonical. Do NOT addHOTrefreeze: existingpending
-orders it, extra refreeze maydeadlock actualnativeeffect. Advisercheckedboundary.
+All task command sessions collected; no active observer/trace/HOT/force,20TPS.
+First traceb13c1ab0-b6b8-4269-b6b9-31cc41d4c5c0,4887..64102: hoes naturally wear
+59→2/4/7; stone replacement manufactured in advance. Next-shift25663 ended early
+on item35 inspection error (trace dab734f1-ac57-43ca-b303-7cf7dd6ef77e saved/20restored).
+Mossbrook old hoes reach1 and ordinary new wooden hoes35/54 manufactured. Do NOT
+call these repairs. Manufacture can economically beat repair (58vs29 usefulwear,
+both160work); actual comparative prices not captured. Adviser confirms no further
+substantive source servicing defect; two natural repairs not mandatory policy.
 
-Native019c two20TPS HOT→COLD→HOT→COLD cycles at depot209,270 with forcedneighbor
-212,270 holdtargetlevel34. DETACHED239852 and240851 whileholderpresent/
-columnUnloadedfalse, eight exactnativeinventory slots preserved. BothregionsSTOPPED/
-0bodies;force removed/queryconfirmed. No resource/jobgifts. Fivefocusedchecks pass.
-cea4decea retains sourcehandoff after observercancellation usingexisting completion
-boundary;4thread/cancel/failure checks pass. Packagesverified/bothdeployed earlier.
-BODY_UNAVAILABLE from HOT-onlynavigator is NORMAL for COLD bodies, not itselfstall.
+Actual native repair→productive successor then found in Northwatch: graph-1 in
+build/food-startup-20261212 at81902 publishes original tool1-0 remaining1 and forge
+repair of sameID transformed/complete81899. repair-follow-up-1 in tool-renewal at
+86074 shows SAME item remaining28 in farmer1-34 custody under cultivation. Repair
+restores29: postrepair30 is inferred, current28 is observed. Independent owner
+publications, not atomic timing. One actual productive repair established, no gifts/
+forced jobs. Dawnbridge3/Ashcross5 repair supplies selected, not yet proved complete.
 
-## Food priority and latest measured balance
+Known diagnostic limitation (not fixed in this slice): item inspect of a reserved
+ProductionPort tool can throw because Gson lacks OptionalInt adapter for nested
+ProductionStationSpec slots. Not evidence that execution stopped. Current fields:
+status.worldTick; condition.maximumDamage; custody.actorId (no kind). Earlier
+short method failure on misnamed fields retained as method-field-failure-*.
 
-a17cb projects existing netHouseholdFoodDemand.wheatSafety as per-cropimmediateMissing
-into existing DroolsDemand. Before, buffercoverage suppressed harvest even with
-remaining currentmeal deficit. Reserve-only behavior/local reached-seedbedrenewal,
-occupiedcells/claims/recipeauthority unchanged. No newframework/queue/format.
-Regression actualfoodprojection→Advice→cellselection failsoldpredicate/passesfixed;
-44relatedchecks pass. Scope jar/verify pass, deployed earlier. Ownership of grain
-is not proof of physicallyreadyfood; do not broaden this into that claim.
+Latest user: “и голодных стало328”. Main acknowledged this is not working food
+balance, fresh reset invalidates old-world comparison. Full current interval
+56802..80802 (requeried)334wheat extraction/195used/65bread output/69consumed,
+need~660bread/day. Earlier clipped80687cut331/64 is NOT full day. At81902..81917
+fields4367ABSENT/1405GROWING/221MATURE (5993total). Northwatch's0jobs/unusablehoes
+is a cut immediately at repair completion; productive successor later confirmed.
+Evidence build/food-startup-20261212; map tool-renewal section. No food sustainability
+claim. Next: determine slow equipped field capacity deployment AND underuse of
+harvested grain from actual plan/stock/staffing/attendance/supply conditions. Source
+mapping begun: FrontierV3OwnedManufacturing.Input.prepare reads OwnedFieldEquipmentDemand
+and current real-tool FieldSupplyCapacity; staffing separately computes workload via
+FieldWorkDemand.staffing. Future capital/supply bottleneck is a candidate, not a
+proved root. Do not arbitrarily force repairs/worker numbers/field expansion.
 
-ExactAPI240000..264000:1048grain/1113used/371bread/370meals versus667bread/dayneeded.
-Afterpriorityfix100TPS281192..305514/finally20:1419grain/1173used/391bread/396meals.
-55snapshot_skipped gaps ininterval retained; not proof of lost flowevents.
-Latest222hungry at307139, not requestedendpoint. No controlled causal comparison,
-no stablebalance/trade claim. Scope10:85urgentchoices allharvestpriority,
-86HARVESTED/73PLANTED. Previousplant→nextmatureharvest samecells385/387 provesrenewal;
-climatefullgrowth21k..63k,48knotuniversalrenewalproof. Grain exists inwarehouse/oven
-inputs, not alltrappedinpockets. Suppliedovenclocks advancenormally; no2ovencap.
+## Broader economy: retained evidence and limits
 
-## Economic checkpoint boundary
+[Connected map](docs/analysis/economy-steady-20261212.md) owns prior causal history.
+019c fixes C2ME completed FULL downgrade ownership stall across stock/fields/forest/
+mining with exact-wrapper weak marker and write fence. Do not add HOT refreeze:
+existing pending projection orders it; an extra freeze can deadlock actual effect.
+Native two HOT/COLD cycles retained exact inventory while holder remained. cea4
+retains handoff after observer cancellation through existing completion boundary.
 
-Endcut10 had344ripe/3fieldjobs, but FREE. ActualWORK14..17eligiblepeople,
-0toolcandidates repeated.4usablewoodenhoes,25othersusable0. AcceptedGEN4 allows6new
-hoes. Woodshop386 actuallydelivered6planks/produced12sticks before311597; not a
-failedcourierroute. By32156144planks/12sticks, forgeidle506. GEN6 at317430 dropshoes
-while capture313646pending. Pastcheckpointnotexported, cannot attribute definitely
-URGENT versusSUPPLY. Do not impose arbitrarytoolpriority/retainalloldintentions.
+Inherited a17 net immediate food demand drives harvest urgency, retaining local
+resow/claims/recipe authority. 412eb typed URGENT/SUPPLY/COMPLETE checkpoint prevents
+due-only URGENT erasing a continuable unexpired positive recipe allowance; ordinary
+supply/full comparison still replaces. 251e observes partial bind refund before
+guard. Component regressions pass; last42 native URGENT continuations had no
+DEFERRED/new-choice transition, so do not claim native exercise of retention guard.
+Valid unbacked remainder can delay urgency until comparison/expiry; no live example
+proven. Existing ordinary new-hoe replenishment observed, not this repair proof.
 
-412eb carries typedURGENT/SUPPLY/COMPLETE throughqualification/adoption. A due-only
-URGENT cannot erase a continuable unexpiredprogramme with positive actualrecipe
-allowances before commoncomparison. Uses SAMEcontinuationGate/selectedGate asresume.
-Bootstrap/stale/expired/recipe-exhausted permitURGENT; virtualsource residualalone
-cannotkeep programmealive. SUPPLY/COMPLETE stillreplace. No unionofresourcegrants.
-38relatedchecks pass, including realMarketbootstrap/expiry/source-onlyresidual and
-laterconfirmedSUPPLY. Trace/diagnostic showaccepted/deferredcheckpoint/pendingfacts.
-251e observes existingpartial-bind refund BEFOREguard, as ordinaryresumealreadydoes;
-existing partialBindingReturnsUnusedAllowanceOnceButMissingWorkAndOldGenerationsDoNot
-passes. Scopepackagesverified. Adviserfoundthisedge, confirmslatersupplywake notlost.
-Livenesslimit: an unbacked butvalid remainder can delay urgentnewwork until common
-comparison/expiry. No currentnativeexample proven; no blanketimmediateurgencyclaim.
+Old namespace full24000tick interval:1419wheat/1173used/391bread/396meals versus
+~667bread daily need; 55snapshot_skipped gaps retained. Not controlled causal
+comparison, not stable balance/trade. New world reset invalidates comparison with
+those hungry counts. After servicing proof continue actual recurring productive
+flow and distinguish delivery/choice stalls from real capacity. Whole goal ETA
+unknown until next limiting flow. Last substantive report16:16UTC:one actual wooden repair/productive successor confirmed;
+user328hungry observed, full-day current insufficiency quantified. Whole food balance ETA
+unknown until production deployment/underuse causes are discriminated; no long wait queued.
 
-Probe23250 stoppedimmediately because newhoes507/525/543alreadyatfarmers ininitial
-cut338839, plus561courier. Earlierbaseline323915 madeit an invalidpostinstallcausal
-probe; autonomousreplenishment is real, timingnotclaimed. Current340064 COMPLETE
-programme2hoes, onebound581,oneleft; ordinarymanufacturingworks.
+## Tools / capacity
 
-Probe63832 completed/collected346108..352167,100TPS/finally20,
-capture033edac8-bd07-4bc7-a306-7c095db39987.9288events/42ACCEPTEDcheckpointURGENT
-allcontinuation=true. Samegeneration1/remainingbread19→12. NoDEFERRED ornewchoice
-transition observed; do not claim nativeproof oftheguard. Component/sourcemap
-supportguard; actualreadiness/continuations work. Endmodel+analysis inprogramme-
-checkpoint-native*.json. All commandsessions collected, noactiveobserver/trace/
-HOTregion/force. No backgroundmonitoring claim.
-
-Next: full recurringfood/tool flow on thisversion WITHOUTadditionalrestart, separate
-slow commoncomparison fromactualsupply/wearcapacity and any remainingproducer
-bottleneck. Alreadyavailable currentprogramme/forecast state givesdiscriminators;
-do not redesign investmentutility merelyfromoldshortsnapshots. Sourcehasfuturetool
-creditlimit, but not yetproven currentcause. Nearestfull-dayfunctionalwindow~5–6min
-at100TPS; wholebalanceETAunknown untilnextlimitingflow. Last substantive report
-15:18UTC:completedsharedblock,actual42continuations,guardnotnativeexercised.
-
-## Tools and capacity
-
-RCONhelper build/hunger-live-20261127/observe.py requiresimplementationcwd; redirect
-save.__globals__[evidence] to currentproof directory. One trace atatime; sharedgraph
-exportersequential. Requery SAME API intervalaftercollectorlag; latestpublication
-is independent ofrequestedto. ModLens CLIkeypath stale(removedequipmentcheckout);
-used exactlocalNeoForge sourcejar/C2ME0.4.0alpha124bytecode, never exposedkeys.
-Disk85GiBfree/floor64, RAMavailable19GiB/swapfull8. Leave unrelatedservicesalone.
+RCON helper build/hunger-live-20261127/observe.py requires implementation cwd;
+redirect save.__globals__[evidence] to current proof. One trace at a time; shared
+exporter sequential. observedTools cap32 may truncate: absence is not nonexistence.
+Admin latest publication differs from requested interval; requery SAME interval
+following collector lag. ModLens keypath stale; local engine source/C2ME bytecode
+used where necessary. Disk~84GiB free/floor64; RAMavailable~23GiB/swapfull8.
+Leave unrelated services alone. All deployment sessions collected; no task-owned observers or running adviser.
