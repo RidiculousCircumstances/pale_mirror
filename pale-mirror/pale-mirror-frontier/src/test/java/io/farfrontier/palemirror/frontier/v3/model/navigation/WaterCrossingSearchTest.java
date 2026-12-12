@@ -75,6 +75,36 @@ class WaterCrossingSearchTest {
         search.preparePublication();
         assertEquals(result.waterCrossing(),search.preparedRead().orElseThrow().result().waterCrossing());
     }
+    @Test void aClosedDryPlaceComponentCannotRefuseAnAllowedWaterConnection() {
+        for (boolean swimming : List.of(false, true)) {
+            var capabilities = swimming ? Set.of(TraversalCapability.PEDESTRIAN, TraversalCapability.SWIMMING)
+                    : Set.of(TraversalCapability.PEDESTRIAN);
+            var profile = new UnitNavigationProfile(PROFILE.widthMicros(), PROFILE.heightMicros(), 1, 1, capabilities, true);
+            // The departure is one isolated dry column, wholly inside the
+            // probe bounds. Only the real water section can connect its bank.
+            var terrain = river(4, at -> null, at -> at.x() < 0 || at.z() != 0);
+            var geometry = new PedestrianPlaceGeometry(new ProfiledPedestrianGeometry(terrain, profile, at -> false),
+                    new PedestrianPlaceNetwork(List.of()));
+            var search = new HierarchicalPedestrianSearch(PedestrianRouteRequest.toAny(geometry, shore(0).support(),
+                    List.of(shore(5).support()), PedestrianRouteExtent.ACTIVITY_SEGMENT),
+                    new PedestrianRegionCache(), new PedestrianCorridorCache(), new PedestrianItineraryCache());
+            PedestrianRouteResult result = null;
+            for (int i = 0; i < 10_000; i++) {
+                result = search.advance(127);
+                if (result.status() != PedestrianRouteResult.Status.PLANNING) break;
+            }
+            assertNotNull(result);
+            if (!swimming) {
+                assertEquals(PedestrianRouteResult.Status.NO_PATH, result.status(), result.reason());
+                assertTrue(result.waterCrossing().isEmpty());
+            } else {
+                assertEquals(PedestrianRouteResult.Status.SEGMENT_READY, result.status(), result.reason());
+                assertEquals(Optional.of(shore(5).support()), result.destination());
+                assertEquals(4, result.waterCrossing().orElseThrow().waterDistance(), 1e-7);
+                assertEquals(shore(0).support(), result.route().getLast());
+            }
+        }
+    }
     private static WaterCrossingSearch.Result finish(PedestrianRouteGeometry g,int width){
         var search=new WaterCrossingSearch(g,PROFILE,shore(0),shore(width+1));
         for(int i=0;i<30000;i++){

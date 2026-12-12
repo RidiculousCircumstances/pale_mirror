@@ -102,8 +102,15 @@ final class PedestrianPlaceSearch {
                 boolean scopeReached = probe.reached().stream().anyMatch(point ->
                         point.x() == fallbackBounds.minX() || point.z() == fallbackBounds.minZ()
                         || point.x() == fallbackBounds.maxXExclusive() - 1 || point.z() == fallbackBounds.maxZExclusive() - 1);
-                if (probe.disconnected() && !scopeReached)
-                    return finish(PedestrianRouteResult.Status.NO_PATH, "KNOWN_CLOSED_LOCAL_PLACE_COMPONENT");
+                if (probe.disconnected() && !scopeReached) {
+                    // This probe only follows dry surfaces. A closed walking
+                    // component cannot disprove an allowed water connection.
+                    // Let the common hierarchy refine it with the same profile.
+                    boolean swimming = geometry.nativeInput().flatMap(PedestrianGeometryExport::profile)
+                            .filter(profile -> profile.capabilities().contains(TraversalCapability.SWIMMING)).isPresent();
+                    return finish(swimming ? PedestrianRouteResult.Status.FORECAST_EXHAUSTED : PedestrianRouteResult.Status.NO_PATH,
+                            swimming ? "LOCAL_PLACE_REQUIRES_MULTIMODAL_REFINEMENT" : "KNOWN_CLOSED_LOCAL_PLACE_COMPONENT");
+                }
                 // An unknown side branch cannot make a scoped failure a global
                 // knowledge wait. The route may leave this advisory rectangle and
                 // return through entirely known terrain. Refine outside it first.
