@@ -151,7 +151,10 @@ final class FrontierV3OwnedForestryWork {
     }
     /** A selected work contact must survive the exact cut, just as its exit proof requires. */
     static boolean stableWorkStation(KnownPedestrianRouteKnowledge knowledge, TreeFelling felling, SurfaceAnchor point) {
-        return knowledge.clearStation(point) && ExitPreparation.stableFooting(knowledge, point)
+        return knowledge.clearStation(point) && retainedWorkSupport(knowledge, felling, point);
+    }
+    private static boolean retainedWorkSupport(KnownPedestrianRouteKnowledge knowledge, TreeFelling felling, SurfaceAnchor point) {
+        return ExitPreparation.stableFooting(knowledge, point)
                 && felling.batch().effects().stream().noneMatch(effect -> effect.target().equals(point.support()));
     }
     private record Result(Optional<ForestryJob> job, Set<TreeId> explorationSources) {
@@ -1112,7 +1115,7 @@ final class FrontierV3OwnedForestryWork {
     /** The shared task-exclusion geometry removes future footing without
      * changing the world or crediting extraction. A route that avoids these
      * supports is conservative while the logs still block their volumes. */
-    private static final class ExitPreparation {
+    static final class ExitPreparation {
         private final TreeFelling felling;
         private volatile String reason = "NOT_STARTED", routeStatus = "", routeReason = "";
         private final ResidentProfile profile;
@@ -1131,17 +1134,27 @@ final class FrontierV3OwnedForestryWork {
         Optional<Optional<SurfaceAnchor>> advance(FrontierWorldState geometry) {
             basis = geometry; reason = "CHECKING_FOOTING"; routeStatus = ""; routeReason = "";
             var knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()).withTaskExclusions(removed);
-            if (!stableWorkStation(knowledge, felling, felling.batch().workStation())) { reason = "UNSTABLE_WORK_STATION"; return Optional.of(Optional.empty()); }
-            var targets = knowledge.interactionAccess(felling.batch().contact(),
-                    io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
-                    .candidates().stream().filter(point -> point.y() < felling.batch().contact().y())
-                    .filter(knowledge::clearStation)
-                    // Natural leaf support may decay when the tree is cut.
-                    // Persistent authored foliage is not an expiring footing.
-                    .filter(point -> stableFooting(knowledge, point))
-                    .toList();
-            if (targets.isEmpty()) { reason = "NO_STABLE_EXIT_CONTACT"; return Optional.of(Optional.empty()); }
+            if (!retainedWorkSupport(knowledge, felling, felling.batch().workStation())) {
+                reason = "UNSTABLE_WORK_SUPPORT"; return Optional.of(Optional.empty());
+            }
             try {
+                // A missing neighbouring observation is not an unusable contact.
+                // Acquire its existing profiled endpoint dependency before making
+                // a definitive footing decision; this parks the retained work.
+                var station = felling.batch().workStation();
+                if (!knowledge.geometry().clearanceKnown(station))
+                    KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(profile.settlementId(),
+                            station, List.of(station), PedestrianRouteExtent.COMPLETE));
+                if (!knowledge.clearStation(station)) { reason = "BLOCKED_WORK_STATION"; return Optional.of(Optional.empty()); }
+                var targets = knowledge.interactionAccess(felling.batch().contact(),
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN)
+                        .candidates().stream().filter(point -> point.y() < felling.batch().contact().y())
+                        .filter(knowledge::clearStation)
+                        // Natural leaf support may decay when the tree is cut.
+                        // Persistent authored foliage is not an expiring footing.
+                        .filter(point -> stableFooting(knowledge, point))
+                        .toList();
+                if (targets.isEmpty()) { reason = "NO_STABLE_EXIT_CONTACT"; return Optional.of(Optional.empty()); }
                 var route = KnownPedestrianNavigation.approach(knowledge.localPlaceRequest(profile.settlementId(),
                         felling.batch().workStation(), targets, PedestrianRouteExtent.COMPLETE));
                 routeStatus = route.status().name(); routeReason = route.reason(); reason = "EXIT_READY";
