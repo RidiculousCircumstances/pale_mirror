@@ -25,7 +25,7 @@ class FrontierV3FieldSelectionsTest {
         assertTrue(FrontierV3FieldSelections.localRenewal(cycle, origin.offset(0, 0, 1), Set.of()).isEmpty());
         var before = cycle;
         var first = new SubjectId("resident:first"); var second = new SubjectId("resident:second");
-        var demand = new FieldWorkRules.Demand(100, 0, 100, 3, 30, 0, 0, 0);
+        var demand = new FieldWorkRules.Demand(100, 0, 0, 100, 3, 30, 0, 0, 0);
         var sessions = new FrontierV3FieldSelections.Sessions();
         try {
             var delivered = new LinkedHashMap<SubjectId, FrontierV3FieldSelections.Choice>();

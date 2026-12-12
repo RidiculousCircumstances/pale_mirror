@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.FieldWorkRules;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,6 +20,37 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void currentFoodDeficitSurvivesAFullRecipeBufferButReserveOnlyDoesNotPreemptSowing() {
+        var origin = SurfaceAnchor.at(0, 63, 0);
+        var near = origin.offset(1, 0, 0); var far = origin.offset(8, 0, 0);
+        var cells = List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), near.support().offset(0, 1, 0), near, near),
+                new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(2), far.support().offset(0, 1, 0), far, far));
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:dated-food"), new ResourceFieldLayout(1, 3, cells, List.of()), 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        cycle = cycle.harvested(cells.getFirst().id());
+        var projected = List.of(new FieldWorkRules.Cell(cells.getFirst().id(),
+                ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, true, false, false, true),
+                new FieldWorkRules.Cell(cells.getLast().id(),
+                ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.MATURE, false, false, false, false));
+        var stocked = bakery(30, 2, 0, 25);
+        var hungry = at(stocked, RULES.residentLife().dayTicks() * 2L);
+        var fed = at(bakery(30, 2, 64, 25), hungry.tick());
+        var coverage = new OwnedCropDemand.Dispatch(3, 30, 30, 0, 0, 0, 0);
+        try (var rules = new FieldWorkRules()) {
+            for (var input : List.of(stocked, hungry, fed)) {
+                var advice = FrontierV3OwnedCropDemand.Advice.calculate(input);
+                var immediate = advice.immediateMissing().get(ResourceSiteKind.WHEAT_FIELD);
+                assertEquals(input == hungry, immediate > 0, "only the actual net current meal shortage is immediate");
+                assertTrue(advice.missing().get(ResourceSiteKind.WHEAT_FIELD) > 0, "reserve deficit remains in each case");
+                var demand = FieldWorkRules.Demand.from(
+                        advice.missing().get(ResourceSiteKind.WHEAT_FIELD), immediate, 0, 100, coverage);
+                rules.update(projected, demand, Set.of());
+                var chosen = rules.select(cycle, origin).orElseThrow();
+                assertEquals(input == hungry ? ResourceFieldCycle.WorkOutcome.HARVESTED : ResourceFieldCycle.WorkOutcome.PLANTED,
+                        cycle.expectedWorkOutcome(chosen.cellId()), "a full small buffer must not cancel a separately calculated residual meal deficit");
+            }
+        }
+    }
     @Test void blockedAcceptedBatchRefreshesItsSupplyWithoutAnotherFreeOvenOrRecipeAllowance() {
         var ready = bakery(3, 1, 0, 2);
         var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();

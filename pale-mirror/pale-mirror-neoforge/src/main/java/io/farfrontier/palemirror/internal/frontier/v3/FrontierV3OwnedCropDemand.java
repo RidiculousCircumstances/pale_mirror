@@ -9,13 +9,14 @@ import java.util.function.Supplier;
 
 /** One coalesced economic projection per home. Route continuations never own it. */
 final class FrontierV3OwnedCropDemand {
-    record Advice(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> deadlines,
+    record Advice(Map<ResourceSiteKind, Long> missing, Map<ResourceSiteKind, Long> immediateMissing, Map<ResourceSiteKind, Long> deadlines,
             Map<ResourceSiteKind, OwnedCropDemand.DeliveryBatch> batches, long atTick) {
-        Advice { missing = Map.copyOf(missing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
+        Advice { missing = Map.copyOf(missing); immediateMissing = Map.copyOf(immediateMissing); deadlines = Map.copyOf(deadlines); batches = Map.copyOf(batches); }
         static Advice calculate(FrontierV3OwnedManufacturing.Input input) {
             var food = HouseholdFoodDemand.calculate(input.rules(), input.living(), input.activities(), input.stock(), input.tick());
             var production = input.economy().production().orElseThrow();
             return new Advice(OwnedCropDemand.read(input.rules(), food, production.shortfalls(), production.supply()),
+                    Map.of(ResourceSiteKind.WHEAT_FIELD, food.wheatSafety()),
                     OwnedCropDemand.deadlines(input.rules(), food, production.supply()), OwnedCropDemand.deliveryBatches(input.rules(), production, food), input.tick());
         }
     }

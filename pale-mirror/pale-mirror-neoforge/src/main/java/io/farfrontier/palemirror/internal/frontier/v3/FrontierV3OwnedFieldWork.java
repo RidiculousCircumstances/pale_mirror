@@ -679,7 +679,7 @@ final class FrontierV3OwnedFieldWork {
                     ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
                             level.getGameTime(), state.revision(), "", Map.of("sowEligible", prepared.sowEligible(), "harvestEligible", prepared.harvestEligible(), "occupied", waitingCells,
                                 "matureRemaining", prepared.mature(), "preferred", prepared.reason(), "missing", prepared.request().demand().missing(),
-                                "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
+                                "immediateMissing", prepared.request().demand().immediateMissing(), "deadlineTicks", prepared.request().demand().deadlineTicks(), "preparedOffThread", true,
                                 "preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE));
                 }
             }
@@ -1047,7 +1047,7 @@ final class FrontierV3OwnedFieldWork {
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
-                var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
+                var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
                 return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded);
             });
             expected.put(job.actor(), job);
@@ -1096,7 +1096,7 @@ final class FrontierV3OwnedFieldWork {
                 ActivityTrace.record(home.traceScope, null, "field-demand", ActivityTrace.Kind.DECISION, "PUBLISHED", "ECONOMIC_PROJECTION_INDEPENDENT_OF_ROUTES",
                         owner.owner.subject().value(), level.getGameTime(), owner.state().orElseThrow().revision(), "",
                         Map.of("adviceTick", advice.atTick(), "ageTicks", Math.max(0, level.getGameTime() - advice.atTick()),
-                                "missing", advice.missing(), "deadlines", advice.deadlines(), "batches", advice.batches())));
+                                "missing", advice.missing(), "immediateMissing", advice.immediateMissing(), "deadlines", advice.deadlines(), "batches", advice.batches())));
     }
     void releaseNativeSources(ServerLevel level) {
         homes.values().forEach(home -> {home.sourceLeases.retain(level,Set.of()); home.equipment.values().forEach(executor -> executor.releaseNativeSources(level)); if(home.cargo!=null)home.cargo.releaseNativeSources(level);

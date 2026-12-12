@@ -17,23 +17,24 @@ public final class FieldWorkRules implements AutoCloseable {
             boolean accounted, boolean blocked, boolean pendingBreak, boolean sowingAdmitted) { }
     public record Occupied(CellId id) { }
     /** Economic coverage is advice, never permission to spend these resources.
-     * Carried/committed grain relieves collection urgency, not recipe readiness. */
-    public record Demand(long missing, long deadlineTicks, long leadTicks, int minimum, int buffer,
+     * Immediate missing is already net of owned resources; never subtract coverage
+     * from it again. Coverage only moderates reserve replenishment, not hunger. */
+    public record Demand(long missing, long immediateMissing, long deadlineTicks, long leadTicks, int minimum, int buffer,
             int stored, int committed, int carried) {
         public Demand {
-            if (missing < 0 || deadlineTicks < 0 || leadTicks < 1 || minimum < 1 || buffer < minimum
+            if (missing < 0 || immediateMissing < 0 || immediateMissing > missing || deadlineTicks < 0 || leadTicks < 1 || minimum < 1 || buffer < minimum
                     || stored < 0 || committed < 0 || carried < 0) throw new IllegalArgumentException("invalid field consumer demand");
         }
-        public static Demand from(long missing, long deadlineTicks, long leadTicks,
+        public static Demand from(long missing, long immediateMissing, long deadlineTicks, long leadTicks,
                 io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCropDemand.Dispatch dispatch) {
             // Producer cargo includes departing jobs. Count their admitted
             // departures once, rather than adding them again as carried stock.
-            return new Demand(missing, deadlineTicks, leadTicks, dispatch.consumerBatch(), dispatch.desiredBuffer(),
+            return new Demand(missing, immediateMissing, deadlineTicks, leadTicks, dispatch.consumerBatch(), dispatch.desiredBuffer(),
                     Math.addExact(dispatch.stored(), dispatch.downstream()), dispatch.committed(), Math.max(0, dispatch.producerCargo() - dispatch.committed()));
         }
         boolean urgent() {
             long covered = (long) stored + committed + carried;
-            return missing > 0 && (covered < minimum || deadlineTicks <= leadTicks && covered < buffer);
+            return immediateMissing > 0 || missing > 0 && (covered < minimum || deadlineTicks <= leadTicks && covered < buffer);
         }
     }
     public enum Kind { PREPARE_OR_SOW, HARVEST }
