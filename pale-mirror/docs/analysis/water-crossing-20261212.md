@@ -2,8 +2,9 @@
 
 User accepted up to **64 horizontal blocks of one continuous water section**,
 replacing the intermediate32. This is shared resident navigation, not forestry
-policy. Source e5d1fdf316e8 enables it in VILLAGER. Fresh geographic deployment is
-in progress; live geographic execution is not yet verified.
+policy. Source e0bb5953f is deployed with VILLAGER swimming enabled. A real
+57block geographic crossing now completes through persistent HOT/COLD handoffs
+and continuation to the original goal beyond the bank.
 
 ## Physical contract
 
@@ -75,7 +76,50 @@ One historical hierarchy strict work assertion fails baseline and current equall
 824690/824690; not a new regression. Evidence under owning
 `build/water-crossing-20261212/`.
 
-Still open: fresh geographic native/COLD/native/restart continuity with original
-work/output continuation and changed-exit physical recovery. Use the existing
-native pilot/hot_region/activity trace and accelerated COLD when faithful. Do
-not claim the old forestry operation fixed from a different resident/tree/delivery.
+## Geographic execution and discovered boundary defects
+
+Actual resident:9-20, same worldnamespace93227ec2-7f82-4c3f-84bc-bba5537ef238,
+schema370 natural seed140. Operator selected a goal; existing personal/authority,
+shared movement planner, body owner and native physics performed the movement.
+No route, arrival, food or resource result was supplied. The operator walk is a
+finite persisted purpose of the existing behaviour owner, admitted only for a
+free/PRESENCE actor without actual food/meal/production/threat. It does not use
+the optional leisure admission gate or race a second destination planner.
+
+First outward trip reached the north-bank goal1769,67,2783 after recovery. Its
+57block crossing1775,62,2868→1774,62,2815 exposed two concrete integration defects:
+
+- Variable crossing/shore hashes were placed in CommandId's namespace. A slash
+  and excessive namespace length threw during geometry revalidation and quarantined
+  the body adapter. b0b17688d uses the existing central command factory with a fixed
+  namespace and variable path; extreme keys retain distinct body/revision identity.
+- Native NBT contained an exact unsupported pose, but StoredBodyImage decoded only
+  supported contacts and lost that pose. Saved entity and unload receipt therefore
+  differed, blocking positive vacancy. e0bb5953f decodes the spatial pose, retaining
+  exact XYZ and identity without inventing floor/work arrival. Both the actual
+  saved NBT before/after and a storage regression demonstrate the correction.
+
+Reverse crossing retained the same57block section and target1778,68,2896:
+
+| Tick | Actual transition |
+| --- | --- |
+|22696|Restart recovered the paused in-water pose1774.5,62.088889,2818.8 and original order|
+|22770–22843|Native incarnation2 admitted at that pose and moved horizontally in water|
+|22931–22958|Saved departure confirmed; COLD resumed at2820.4 and advanced to2821.75|
+|23004–23076|Native incarnation3 admitted on the same crossing and moved in water|
+|24104|Actual supported dry exit1775.5,63,2868.5; water journey ended|
+|24529|Original target beyond the bank reached at body1778,69,2896|
+|25347|Personal job released; body RETIRED, travel NONE, no native entity|
+
+The final observed lifecycle took94.54seconds at ordinary20TPS, including both
+native admissions, saved unload/COLD movement, final water leg and dry continuation.
+This is a functional observation, not a navigation performance comparison.
+Both successful activity traces closed without errors. Final hot_region STOPPED,
+heldTickets0/remainingBodies0;20TPS retained, no observer/client/capture running.
+Evidence owningbuild/water-crossing-20261212/verified-water-lifecycle.json,
+prepared-water-lifecycle.jsonl, saved-water-pose*.log and trace exports.
+
+Still unverified physically: changed-exit retreat, carried cargo and the original
+autonomously chosen forestry operation/output. Model/storage checks cover their
+affected invariants, but this operator scenario does not establish autonomous
+economic selection or restored regional production/trade.
