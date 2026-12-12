@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3TerrainStorageOwner;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3PhysicalWorld;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3C2meSourceCompletion;
+import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3InactiveChunkAccess;
 import io.reactivex.rxjava3.core.Completable;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,6 +37,14 @@ abstract class FrontierV3C2meSourceFullAdmissionMixin {
             return FrontierV3C2meSourceCompletion.onOwner(completed,
                     ((FrontierV3UnloadingTerrainAccessor) storage).frontierV3$getMainThreadExecutor());
         });
+    }
+    @WrapMethod(method = "downgradeFromThis(Lcom/ishland/c2me/rewrites/chunksystem/common/ChunkLoadingContext;Lcom/ishland/flowsched/scheduler/Cancellable;)Lio/reactivex/rxjava3/core/Completable;", remap = false)
+    private Completable frontierV3$release(@Coerce Object context, @Coerce Object cancellation, Operation<Completable> original) {
+        return original.call(context, cancellation).andThen(Completable.fromAction(() -> {
+            var holder = invoke(context, "holder");
+            var vanilla = ((AtomicReference<?>) invoke(holder, "getUserData")).get();
+            if (vanilla instanceof FrontierV3InactiveChunkAccess inactive) inactive.frontierV3$sourceDowngraded();
+        }));
     }
     @Unique private static Object invoke(Object target, String method) {
         try { return target.getClass().getMethod(method).invoke(target); }

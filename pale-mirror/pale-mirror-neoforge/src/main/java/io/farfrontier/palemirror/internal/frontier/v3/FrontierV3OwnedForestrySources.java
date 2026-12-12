@@ -65,7 +65,7 @@ final class FrontierV3OwnedForestrySources {
             captures.put(id, new Capture(source)); bindings.signalEconomicReady(owner.owner, ready); return;
         }
         if (!capture.expected.equals(state.sources().get(capture.expected.tree().declaration().id())) || capture.columns.stream().anyMatch(column ->
-                !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) { captures.remove(id); return; }
+                !FrontierV3StoredTerrainInspection.coldReadable(level, new ChunkPos(column.x(), column.z())))) { captures.remove(id); return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {

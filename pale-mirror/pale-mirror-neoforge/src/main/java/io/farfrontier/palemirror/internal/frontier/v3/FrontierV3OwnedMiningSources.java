@@ -119,7 +119,7 @@ final class FrontierV3OwnedMiningSources {
             discard(level, owner, capture, "SOURCE_CHANGED");
             return;
         }
-        if (capture.columns.stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
+        if (capture.columns.stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.coldReadable(level, new ChunkPos(column.x(), column.z())))) {
             discard(level, owner, capture, "NATIVE_COLUMNS_BUSY");
             return;
         }

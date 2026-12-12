@@ -60,6 +60,7 @@
     "FrontierV3CombinedItemHandlerMixin",
     "FrontierV3CombinedInvWrapperMixin",
     "FrontierV3SourceFullAdmissionMixin",
-    "FrontierV3C2meSourceFullAdmissionMixin"
+    "FrontierV3C2meSourceFullAdmissionMixin",
+    "FrontierV3C2meInactiveChunkMixin"
   ]
 }

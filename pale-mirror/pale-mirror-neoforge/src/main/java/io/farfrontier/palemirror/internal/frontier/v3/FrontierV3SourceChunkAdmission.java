@@ -25,6 +25,9 @@ final class FrontierV3SourceChunkAdmission {
                 return null;
             }
             FrontierV3ChunkTrace.record(level, privateChunk.getPos(), "ADMISSION_REQUIRED", null);
+            // Invalidate reads even if FULL reuses the same cached LevelChunk
+            // and has not autosaved since its previous inactive incarnation.
+            FrontierV3StoredTerrainInspection.wrote(level, privateChunk.getPos());
             var target = privateChunk instanceof ImposterProtoChunk wrapped ? wrapped.getWrapped() : privateChunk;
             // Saved FULL chunks retain block-entity NBT in their one-shot
             // post-load processor. Hydrate that private image before taking

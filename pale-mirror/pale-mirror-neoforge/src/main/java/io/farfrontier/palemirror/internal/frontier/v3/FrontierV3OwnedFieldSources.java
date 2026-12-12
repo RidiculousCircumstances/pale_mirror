@@ -88,7 +88,7 @@ final class FrontierV3OwnedFieldSources {
                     captures.put(site,nativeCapture);bindings.signalEconomicReady(owner.owner,ready);return;
                 }
                 if(part.residence()==CultivationSurface.Residence.DETACHED || part.residence()==CultivationSurface.Residence.LOADING
-                        || !FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(region.x(),region.z()))
+                        || !FrontierV3StoredTerrainInspection.coldReadable(level,new ChunkPos(region.x(),region.z()))
                         || state.jobs().values().stream().filter(job -> job.site().equals(site)).flatMap(job -> job.work().stream())
                             .anyMatch(work -> ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(region) && (work.execution().isPresent() || work.progress().running())))continue;
                 captures.put(site,new Capture(state,site,region));bindings.signalEconomicReady(owner.owner,ready);return;
@@ -110,7 +110,7 @@ final class FrontierV3OwnedFieldSources {
             var change=CultivationOwnerState.SurfaceCaptured.from(capture.expected,site,capture.region,capture.cells).nativeObservation();
             capture.delivery=ask(owner,reply -> new PersistentCultivation.ObserveSurface(change,reply));return;
         }
-        if(!capture.current(state) || !FrontierV3StoredTerrainInspection.unloaded(level,new ChunkPos(capture.region.x(),capture.region.z()))) { captures.remove(site);return; }
+        if(!capture.current(state) || !FrontierV3StoredTerrainInspection.coldReadable(level,new ChunkPos(capture.region.x(),capture.region.z()))) { captures.remove(site);return; }
         if (capture.column < capture.columns.size()) {
             var column = capture.columns.get(capture.column);
             if (capture.reading == null) {

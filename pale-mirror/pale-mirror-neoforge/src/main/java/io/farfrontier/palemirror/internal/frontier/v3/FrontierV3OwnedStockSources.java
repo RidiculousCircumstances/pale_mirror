@@ -73,6 +73,7 @@ final class FrontierV3OwnedStockSources {
         var at=channel.declaration.surface().position();var column=new ChunkPos(at.x()>>4,at.z()>>4);
         result.put("nativeFullColumn",FrontierV3LoadedWorld.readyAtBlockColumn(level,at.x(),at.z()));
         result.put("columnUnloaded",FrontierV3StoredTerrainInspection.unloaded(level,column));
+        result.put("coldReadable",FrontierV3StoredTerrainInspection.coldReadable(level,column));
         var ownership=(io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3UnloadingTerrainAccessor)level.getChunkSource().chunkMap;
         var holder=ownership.frontierV3$getUpdatingChunk(column.toLong());
         result.put("updatingHolder",holder!=null);
@@ -169,7 +170,7 @@ final class FrontierV3OwnedStockSources {
             return;
         }
         if (source.phase() != ResourceStockSource.Phase.HOT && source.phase() != ResourceStockSource.Phase.LOADING) return;
-        if (!FrontierV3StoredTerrainInspection.unloaded(level, column)) {
+        if (!FrontierV3StoredTerrainInspection.coldReadable(level, column)) {
             // A native unload event precedes the end of its save. Retain this
             // address for a later bounded native turn, without self-waking a busy loop.
             initial.ready(plan.container().id()); return;
