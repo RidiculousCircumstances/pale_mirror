@@ -14,7 +14,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
  * shared stock/exact owners remain the sole inventory authorities. */
 public final class PersistentLogistics extends EventSourcedBehavior<PersistentLogistics.Command, LogisticsOwnerState.Changed, LogisticsOwnerState> {
     public sealed interface Command permits OwnerStop, Review, Read, AuthorityChanged, StockChanged, AuthorityDelivered, StockDelivered, CheckpointDelivered, Retry { }
-    public record Review(long revision, LogisticsReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record Review(long revision, LogisticsReview.Input input, ActorRef<ReviewReceipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record AuthorityChanged(PersistentResidentAuthority.Projection publication) implements Command { }
     public record StockChanged(ResourceStockState publication) implements Command { }
@@ -23,6 +23,9 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
     private record CheckpointDelivered(UUID lifetime, ResidentAuthorityChange.Checkpoint request, Throwable error) implements Command { }
     private enum Retry implements Command { INSTANCE }
     public record Receipt(boolean accepted, LogisticsOwnerState state) { }
+    public record ReviewReceipt(OwnerReviewOutcome<LogisticsOwnerState.Changed, LogisticsReview.Dependency> outcome, LogisticsOwnerState state) {
+        public boolean accepted() { return outcome.change().isPresent(); }
+    }
     public record Projection(long sequence, LogisticsOwnerState state, Optional<ResourceStockChange> refusedStock, Set<ExactEquipmentChange> refusedEquipment) {
         public Projection { refusedEquipment = Set.copyOf(refusedEquipment); }
     }
@@ -54,11 +57,11 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
                 .onCommand(Review.class, (state, command) -> {
-                    if (command.revision() != state.revision()) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (command.revision() != state.revision()) return Effect().reply(command.reply(), new ReviewReceipt(OwnerReviewOutcome.superseded("OWNER_REVISION_CHANGED"), state));
                     var decision = LogisticsReview.review(state, command.input());
-                    if (decision.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    decision.orElseThrow().apply(state);
-                    return Effect().persist(decision.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    if (decision.change().isEmpty()) { resume(state); return Effect().reply(command.reply(), new ReviewReceipt(decision, state)); }
+                    decision.change().orElseThrow().apply(state);
+                    return Effect().persist(decision.change().orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new ReviewReceipt(decision, next));
                 })
                 .onCommand(AuthorityChanged.class, (state, command) -> {
                     var value = command.publication(); var actor = value.state().owner().subject(); var old = authorities.get(actor);

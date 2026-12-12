@@ -79,7 +79,7 @@ final class FrontierV3OwnedLogistics {
         final Map<SubjectId, FrontierV3FollowingApproach> onward = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> pins = new HashMap<>();
         final Map<SubjectId, ResourceStockSourceTransfer> sourcePins = new HashMap<>();
-        CompletableFuture<PersistentLogistics.Receipt> reply;
+        CompletableFuture<PersistentLogistics.ReviewReceipt> reply;
         LogisticsOwnerState replyBasis;
         ResourceStockState replyStock;
         ActorExecutionId replyExecution;
@@ -189,6 +189,7 @@ final class FrontierV3OwnedLogistics {
                 var execution = replyExecution;
                 replyBasis = null; replyStock = null; replyExecution = null; reply = null;
                 owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment()));
+                adoptReviewOutcome(level, execution, receipt);
                 if (execution != null && (receipt.accepted() || overtaken)) {
                     var currentJob = owner.state().map(state -> state.jobs().get(execution.actorId())).orElse(null);
                     if (currentJob != null && currentJob.id().equals(execution.activityOwnerId()))
@@ -210,6 +211,34 @@ final class FrontierV3OwnedLogistics {
                     level.getGameTime(), canAdmit);
             offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
         }
+        private void adoptReviewOutcome(ServerLevel level, ActorExecutionId execution, PersistentLogistics.ReviewReceipt receipt) {
+            if (execution == null) return;
+            var current = owner.state().orElse(null);
+            if (current == null || current.revision() != receipt.state().revision()) return;
+            var job = current.jobs().get(execution.actorId());
+            if (job == null || !job.admission().successor().equals(execution)) return;
+            var dependency = receipt.outcome().dependency().orElse(null);
+            if (dependency instanceof LogisticsReview.Dependency.Operation operation) {
+                receipt.state().stock().filter(request -> request.operation().equals(operation.operation().operation()))
+                        .ifPresent(request -> waitForStock(level, receipt.state(), request));
+            }
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (!ActivityTrace.enabled(scope)) return;
+            var facts = new TreeMap<String, Object>();
+            String status, reason;
+            if (dependency != null) {
+                status = "WAITING"; reason = dependency.reason().name();
+                if (dependency instanceof LogisticsReview.Dependency.Operation operation) {
+                    facts.put("producer", operation.operation().producer().toString());
+                    facts.put("operation", operation.operation().operation().toString());
+                } else if (dependency instanceof LogisticsReview.Dependency.Publication publication)
+                    facts.put("producer", publication.producer().toString());
+            } else if (receipt.outcome() instanceof OwnerReviewOutcome.Superseded<?, ?> superseded) {
+                status = "SUPERSEDED"; reason = superseded.reason();
+            } else { status = "CHANGED"; reason = "TRANSITION"; }
+            ActivityTrace.record(scope, execution, "logistics-review", ActivityTrace.Kind.DECISION, status, reason,
+                    job.id().value(), level.getGameTime(), receipt.state().revision(), "OWNER_REPLY", facts);
+        }
         private void submitPreparedOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy, LogisticsJob offer) {
             var person = residents.get(offer.actor());
             if (person == null || person.authorityView().isEmpty() || person.bodyView().isEmpty()) return;
@@ -221,7 +250,7 @@ final class FrontierV3OwnedLogistics {
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     owner.refusedStock(), Optional.of(offer), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     Optional.empty(), false, owner.demands.stream().filter(need -> need.requester().equals(offer.requester())
-                        && need.id().equals(offer.request()) && (need.materialDestination().isPresent() || need.fungibleCollection())).findFirst(), level.getGameTime(), false);
+                        && need.id().equals(offer.request()) && (need.materialDestination().isPresent() || need.fungibleCollection())).findFirst(), level.getGameTime(), LogisticsReview.Receiving.READY);
             submitReview(state, input);
         }
         void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
@@ -366,7 +395,7 @@ final class FrontierV3OwnedLogistics {
             var arrival = Optional.<ActorStationArrival>empty(); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
             if (job != null && hot.isPresent() && entity instanceof Villager resident && FrontierV3SemanticMovement.arrived(level, resident, job.target()))
                 arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.target()));
-            var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false, receivingPending = false;
+            var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false; var receivingState = LogisticsReview.Receiving.READY;
             FrontierV3FollowingApproach.Readiness onwardReadiness = null, onwardRoute = null;
             Optional<SurfaceAnchor> onwardContact = Optional.empty();
             var allocations = stock.state().orElseThrow().allocations();
@@ -383,10 +412,15 @@ final class FrontierV3OwnedLogistics {
                 }
                 onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE : onwardRoute;
                 if (job.phase() == LogisticsJob.Phase.TAKE) {
+                    if (onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING)
+                        receivingState = LogisticsReview.Receiving.APPROACH;
                     if (onwardReadiness == FrontierV3FollowingApproach.Readiness.REACHABLE
-                            && job.cargo() instanceof LogisticsJob.Materials material)
-                        onwardReadiness = receivingCapacity(material.trip().place(), level.getGameTime());
-                    receivingPending = onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING || onwardContact.isPresent();
+                            && job.cargo() instanceof LogisticsJob.Materials material) {
+                        var capacity = receivingCapacity(material.trip().place(), level.getGameTime());
+                        onwardReadiness = capacity.readiness();
+                        if (onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING) receivingState = capacity.waiting();
+                    }
+                    if (!receivingState.pending() && onwardContact.isPresent()) receivingState = LogisticsReview.Receiving.CONTACT_ADOPTION;
                 }
                 // The materials owner can abandon before any withdrawal, or
                 // send already gathered cargo through its existing fallback.
@@ -437,12 +471,12 @@ final class FrontierV3OwnedLogistics {
                     var advice = cargo.retainedContact(level, environment, contactJob, place, hot.isEmpty(),
                             rejectedReceivers.contains(actor) || sharedWorkContact(place), receiverFull,
                             !withdrawn && fuelReception == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY);
-                    receivingPending = advice.capacityPending();
+                    receivingState = advice.capacityPending() ? LogisticsReview.Receiving.CAPACITY : LogisticsReview.Receiving.READY;
                     boolean alternate = withdrawn || place.equals(alternativeReceivers.get(actor));
                     if (!alternate) alternativeReceivers.remove(actor);
-                    unavailable = receiverFull || receivingPending || advice.receiverUnavailable() || alternate;
+                    unavailable = receiverFull || receivingState.pending() || advice.receiverUnavailable() || alternate;
                     var endpoint = advice.refreshed();
-                    if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && !receivingPending
+                    if (job.phase() == LogisticsJob.Phase.TO_DESTINATION && !receivingState.pending()
                             && (alternate || advice.action() == CargoReceivingRules.Action.SELECT_RECEIVER)) {
                         if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation && !unavailable) {
                             endpoint = cargo.fixedContact(level, environment, contactJob, place, hot.isEmpty());
@@ -464,7 +498,7 @@ final class FrontierV3OwnedLogistics {
                 }
                 var access = state.stock().filter(value -> value instanceof ResourceStockChange.Borrow).map(ResourceStockChange.Borrow.class::cast)
                         .filter(value -> value.activity().execution().actorId().equals(actor) && stock.state().orElseThrow().accepted(value)).orElse(null);
-                if (access != null && !unavailable && !receivingPending
+                if (access != null && !unavailable && !receivingState.pending()
                         && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE && !changedPortion)) {
                     var order = job.interaction();
                     if (hot.isPresent() && arrival.isPresent()) {
@@ -510,7 +544,7 @@ final class FrontierV3OwnedLogistics {
                         exactRejected.remove(actor);
                         var prior = exactReceiving.remove(actor); if (prior != null) prior.clear();
                     } else {
-                        receivingPending = true;
+                        receivingState = LogisticsReview.Receiving.EQUIPMENT_RECEIVER;
                         if (rejected != null || available.equals(Optional.of(false))) {
                             var endpoint = exactReceiving.computeIfAbsent(actor, ignored -> new FrontierV3OwnedEquipmentReceiving(() -> wakeCourier(actor)))
                                     .advanceAvailable(level, environment, bindings, stock, grant, authority.profile().orElseThrow(), facts,
@@ -520,7 +554,7 @@ final class FrontierV3OwnedLogistics {
                     }
                 }
                 if (grant != null && exact.item().isPresent() && item.reservation().isPresent() && item.pending().isEmpty()
-                        && !unavailable && !receivingPending && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE))
+                        && !unavailable && !receivingState.pending() && (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE))
                     exactAction = FrontierV3OwnedEquipmentTransactions.prepare(level, bindings, stock, exact.item().orElseThrow(), item.reservation().orElseThrow(), grant,
                             job.phase() == LogisticsJob.Phase.TAKE ? item.pickup() : item.receiving(), job.phase() == LogisticsJob.Phase.TAKE, ServiceAccessDemand.Kind.COURIER,
                             hot, body, coldActor.map(ResourceStockColdChange.Actor::vacancy));
@@ -557,11 +591,11 @@ final class FrontierV3OwnedLogistics {
             }
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
-                    Optional.empty(), level.getGameTime(), receivingPending, clearance, nativeBodyAbsent);
+                    Optional.empty(), level.getGameTime(), receivingState, clearance, nativeBodyAbsent);
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
-                diagnostic.put("receivingPending", receivingPending);
+                diagnostic.put("receivingStatus", receivingState.name());
                 var exit = parking.get(actor);
                 if (exit != null) diagnostic.put("parking", exit.diagnostic());
                 if (onwardReadiness != null) {
@@ -604,28 +638,29 @@ final class FrontierV3OwnedLogistics {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
                     level.getGameTime() + Math.max(1, bootstrap.ruleset().cadence().resourceHarvestRetryInterval()));
         }
-        private FrontierV3FollowingApproach.Readiness receivingCapacity(ActorContainerItemOrder place, long tick) {
+        private record ReceivingCapacity(FrontierV3FollowingApproach.Readiness readiness, LogisticsReview.Receiving waiting) { }
+        private ReceivingCapacity receivingCapacity(ActorContainerItemOrder place, long tick) {
             var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
             var receiver = (ResourceCustody.Container) portion.destinationCustody();
             var read = stock.state().orElseThrow();
             var source = read.sources().containers().get(receiver.containerId());
             if (source == null || source.phase() == ResourceStockSource.Phase.CONFLICT)
-                return FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
+                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.UNAVAILABLE, LogisticsReview.Receiving.READY);
             if (source.phase() == ResourceStockSource.Phase.HOT)
-                return FrontierV3FollowingApproach.Readiness.REACHABLE;
-            if (!source.permitsCold()) return FrontierV3FollowingApproach.Readiness.WAITING;
+                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.REACHABLE, LogisticsReview.Receiving.READY);
+            if (!source.permitsCold()) return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.SOURCE_PUBLICATION);
             var capacity = FrontierV3ColdStorageCapacity.capture(bindings, stock, source, portion.itemKind());
-            if (capacity.isEmpty()) return FrontierV3FollowingApproach.Readiness.WAITING;
+            if (capacity.isEmpty()) return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.SOURCE_PUBLICATION);
             if (capacity.orElseThrow().remaining(read.resources(), receiver, portion.itemKind()) >= portion.quantity())
-                return FrontierV3FollowingApproach.Readiness.REACHABLE;
+                return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.REACHABLE, LogisticsReview.Receiving.READY);
             if (place.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port) {
                 var station = bindings.stations().get(port.spec().id());
                 if (station != null && station.state().map(value -> StationFuelReceiving.decide(value, read.resources(), place,
                         Optional.ofNullable(fuelRequirements.get(port.spec().id())), bootstrap.ruleset().production(), tick))
                         .filter(value -> value == StationFuelReceiving.Decision.WAIT_FOR_CAPACITY).isPresent())
-                    return FrontierV3FollowingApproach.Readiness.WAITING;
+                    return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.WAITING, LogisticsReview.Receiving.CAPACITY);
             }
-            return FrontierV3FollowingApproach.Readiness.UNAVAILABLE;
+            return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.UNAVAILABLE, LogisticsReview.Receiving.READY);
         }
         private FrontierV3FollowingApproach.Result receivingApproach(FrontierWorldState geometry,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, LogisticsJob job) {
@@ -673,7 +708,7 @@ final class FrontierV3OwnedLogistics {
             replyBasis = state; replyStock = input.resources();
             var existing = state.jobs().get(input.authority().owner().subject());
             replyExecution = existing == null ? input.offer().map(job -> job.admission().successor()).orElse(null) : existing.admission().successor();
-            reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.Receipt>ask(owner.actor,
+            reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.ReviewReceipt>ask(owner.actor,
                     answer -> new PersistentLogistics.Review(state.revision(), input, answer), system,
                     owner::failed, error -> io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_LOGISTICS_REPLY_WAIT owner={} result=UNKNOWN retaining=true", owner.owner), Duration.ofSeconds(3));
             reply.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
