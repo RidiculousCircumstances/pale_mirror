@@ -19,8 +19,8 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedBehaviourPlanning {
     record Input(FrontierWorldState geometry, CanonicalOwnerId owner, ResidentAuthorityState authority, ActorActuationFacts facts,
             ResidentBehaviourState.Purpose purpose, ResidentRoutine.Kind routine, Optional<ResidentBehaviourState.Threat> threat,
-            Set<SeatPlace.Id> reserved, List<SurfaceAnchor> protection,Optional<SurfaceAnchor> preferred) {
-        Input { reserved = Set.copyOf(reserved); protection = List.copyOf(protection);Objects.requireNonNull(preferred); }
+            Set<SeatPlace.Id> reserved, List<SurfaceAnchor> protection) {
+        Input { reserved = Set.copyOf(reserved); protection = List.copyOf(protection); }
     }
     record Selection(Optional<ResidentRoutine.Kind> routine, SurfaceAnchor target, Optional<SeatPlace> seat, PedestrianPathProof routeHint, boolean reusedCompletedRead) { }
     private record Step(Optional<Selection> selected) { }
@@ -61,17 +61,6 @@ final class FrontierV3OwnedBehaviourPlanning {
                 }
                 if (knowledge == null) knowledge = PedestrianLocalDeparture.forOwnedResident(geometry, basis.authority().profile().orElseThrow(), basis.facts(),
                         PedestrianLocalDeparture.interiorPassages(geometry, home, origin));
-                if(!safety&&basis.preferred().isPresent()){
-                    var target=basis.preferred().orElseThrow();
-                    // Loading a chunk is not a captured navigation observation.
-                    // Resolve this destination's missing contact through the same
-                    // addressed geometry-read continuation as an ordinary route.
-                    if (!knowledge.geometry().clearanceKnown(target))
-                        KnownPedestrianNavigation.approach(knowledge.routeRequest(target, target, PedestrianRouteExtent.COMPLETE));
-                    if(!permitted(target)){refusedOrigin=true;return Optional.of(new Step(Optional.empty()));}
-                    var result=KnownPedestrianNavigation.approach(knowledge.routeToAnyRequest(origin,List.of(target),PedestrianRouteExtent.ACTIVITY_SEGMENT));
-                    return selection(target,result.route(),false,false);
-                }
                 if (candidates == null) {
                     if (safety) {
                         int radius = geometry.bootstrap().ruleset().evasion().searchRadius();
@@ -296,7 +285,7 @@ final class FrontierV3OwnedBehaviourPlanning {
         return left.owner().equals(right.owner()) && left.authority().generation() == right.authority().generation()
                 && left.authority().current().equals(right.authority().current()) && left.facts().location().supportingSurface().equals(right.facts().location().supportingSurface())
                 && left.facts().location().departurePose().equals(right.facts().location().departurePose()) && left.facts().location().navigationProfile().equals(right.facts().location().navigationProfile())
-                && left.purpose() == right.purpose() && left.routine() == right.routine() && left.preferred().equals(right.preferred())
+                && left.purpose() == right.purpose() && left.routine() == right.routine()
                 && sameThreat(left, right) && left.reserved().equals(right.reserved())
                 && left.geometry().bootstrap() == right.geometry().bootstrap();
     }

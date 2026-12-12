@@ -176,12 +176,12 @@ final class FrontierV3OwnedResidentBehaviour {
                 // route preparation cannot endlessly chase a still-moving work origin.
                 offer = Optional.of(offer(state, authority, facts.location().supportingSurface(), Purpose.SAFETY, Optional.empty(), Optional.empty(), Optional.empty(), tick));
             } else if (job == null && free && preparedWalk && !ordinaryNeed && !danger) {
-                var selected = plan(environment, state, authority, facts, Purpose.OPERATOR_WALK, ResidentRoutine.Kind.STROLL, threat, nativeBody, tick);
-                if (selected.isPresent()) {
-                    var value = selected.orElseThrow();
-                    offer = Optional.of(offer(state, authority, value.target(), Purpose.OPERATOR_WALK, value.routine(), Optional.empty(),
-                            Optional.of(value.routeHint()).filter(path -> path.destination().equals(value.target())), tick));
-                }
+                // The operator has already chosen the semantic goal. Acquire
+                // its free activity before the common movement owner prepares
+                // geometry and a route; do not race another preparatory planner.
+                offer = FrontierV3WalkPreparation.preferred(level.getServer(), actor).map(destination ->
+                        offer(state, authority, destination, Purpose.OPERATOR_WALK, Optional.of(ResidentRoutine.Kind.STROLL),
+                                Optional.empty(), Optional.empty(), tick));
             } else if (job == null && free && !preparedWalk && !ordinaryNeed && !danger && tick >= state.cooldowns().getOrDefault(actor,
                     new Cooldown(0, rules.admissionInterval() * (1 + Math.floorMod(actor.hashCode(), 40)))).eligibleAt()
                     && state.jobs().values().stream().filter(value -> value.purpose() == Purpose.LEISURE).count() < rules.activeLimit()) {
@@ -241,8 +241,7 @@ final class FrontierV3OwnedResidentBehaviour {
                     .map(value -> value.state().body().location().supportingSurface()).toList();
             var calculator = planning.computeIfAbsent(authority.owner().subject(), actor -> new FrontierV3OwnedBehaviourPlanning(() -> wake(actor)));
             var selected = calculator.advance(environment, new FrontierV3OwnedBehaviourPlanning.Input(environment.geometry(), owner.owner, authority, facts, purpose, kind, threat,
-                    purpose == Purpose.SAFETY ? Set.of() : reserved, protection,
-                    purpose == Purpose.OPERATOR_WALK?FrontierV3WalkPreparation.preferred(nativeLevel.getServer(),authority.owner().subject()):Optional.empty()), tick);
+                    purpose == Purpose.SAFETY ? Set.of() : reserved, protection), tick);
             var scope = FrontierV3ActivityTrace.scope(nativeLevel, owner.owner.subject());
             if (scope != null) {
                 var diagnostic = new HashMap<>(calculator.diagnostic()); diagnostic.put("requestedRoutine", kind == null ? "" : kind.name());
