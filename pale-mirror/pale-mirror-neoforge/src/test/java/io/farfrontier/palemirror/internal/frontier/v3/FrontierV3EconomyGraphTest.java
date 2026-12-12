@@ -54,6 +54,26 @@ class FrontierV3EconomyGraphTest {
         return ContainerRecord.storage(id, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
                 new ShipmentEndpoint.Storage(HOME, id, at, Optional.empty(), at), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
     }
+    @Test void exhaustedDisplayedToolsDoNotHideServiceableItemsOutsideTheSample() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var items = new ArrayList<ExactEquipmentState>();
+        for (int i = 0; i < 33; i++) {
+            var id = new SubjectId(i == 32 ? "item:zz-healthy" : "item:old-" + String.format("%02d", i));
+            var tool = new ExactItemStack(id, HOME, "minecraft:wooden_hoe", 1,
+                    new InventoryCustody.Actor(resident().id()), new ItemCondition(59, i == 32 ? 0 : 58));
+            items.add(ExactEquipmentState.fresh(owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, id), tool,
+                    Map.of(owner(CanonicalOwnerId.Kind.CULTIVATION, HOME), Set.of(ActorActivityKind.FIELD_HARVEST))));
+        }
+        var complete = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(),
+                input.bindings(), input.publications(), input.stock(), input.stores(), input.household(), input.living(), input.staffing(),
+                input.stations(), input.fields(), input.forest(), input.mining(), input.clinical(), input.security(), items);
+        var facts = node(FrontierV3EconomyGraph.build(complete), "source:field:WHEAT_FIELD/tool").facts();
+        assertEquals(true, facts.get("observedToolsTruncated"));
+        assertEquals(33, facts.get("observedToolCount"));
+        assertEquals(1L, facts.get("serviceableObservedToolCount"));
+        assertEquals(58L, facts.get("observedUsableWear"));
+        assertFalse(facts.get("observedTools").toString().contains("zz-healthy"), "the complete count must not depend on the displayed prefix");
+    }
     @Test void installedMachineDoesNotInventRecipePlannerAndMissingPublicationsStayUnknown() {
         var graph = FrontierV3EconomyGraph.build(snapshot(false, new ResourceCustody.Actor(resident().id()), List.of()));
         var smelting = RULES.production().recipes().stream().filter(recipe -> recipe.capability() == ProductionStationSpec.Capability.SMELTING).findFirst().orElseThrow();

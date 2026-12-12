@@ -279,17 +279,28 @@ final class FrontierV3EconomyGraph {
         for (var policy : snapshot.rules().fields().crops()) {
             var kind = policy.kind(); String id = "source:field:" + kind.name();
             var state = snapshot.fields().orElse(null); var reasons = new ArrayList<String>(); var jobs = new ArrayList<Map<String, Object>>();
-            long cells = 0;
+            long cells = 0, pendingCells = 0, blockedCells = 0, sowingCells = 0;
+            var crops = new TreeMap<String, Long>();
             if (state != null) {
                 var sites = state.fields().declarations().values().stream().filter(value -> value.kind() == kind).map(value -> value.id()).collect(java.util.stream.Collectors.toSet());
                 cells = sites.stream().mapToLong(site -> state.fields().cycle(site).layout().cells().size()).sum();
+                for (var site : sites) {
+                    var cycle = state.fields().cycle(site); sowingCells += cycle.sowing().cells().size();
+                    for (var cell : cycle.layout().cells()) {
+                        var condition = cycle.cell(cell.id()); crops.merge(condition.crop().name(), 1L, Long::sum);
+                        if (condition.workAccessBlocked()) blockedCells++;
+                        if (state.fields().hasPendingCellMutation(site, cell.id())) pendingCells++;
+                    }
+                }
+
                 state.jobs().forEach((actor, job) -> { if (sites.contains(job.site())) jobs.add(row("actor", actor.value(), "execution", job.admission().successor().toString(), "phase", job.phase().name(), "changedAt", job.changedAt())); });
                 if (cells == 0) reasons.add("NO_ADMITTED_FIELD");
                 if (state.pending().isPresent()) reasons.add("LAND_REPLY_PENDING");
             } else reasons.add("FIELD_PUBLICATION_UNKNOWN");
             var requirements = FieldEquipment.requirements(kind);
             tool(id, requirements, "field tool", reasons);
-            var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", policy.marketArea());
+            var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", policy.marketArea(),
+                    "cropStates", crops, "pendingMutationCells", pendingCells, "workAccessBlockedCells", blockedCells, "sowingCells", sowingCells);
             if (food != null && kind.resourceKind().equals("minecraft:wheat")) facts.put("missingOutput", food.wheatMissing());
             node(id, "EXTRACTION", kind.name(), service(CanonicalOwnerId.Kind.CULTIVATION) ? "CONNECTED" : "NOT_CONNECTED",
                     state == null ? "UNKNOWN" : jobs.isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);
@@ -357,7 +368,9 @@ final class FrontierV3EconomyGraph {
     private void tool(String consumer, EquipmentRequirements requirements, String label, List<String> reasons) {
         String group = consumer + "/tool";
         var candidates = snapshot.rules().tools().definitions().values().stream().filter(requirements::supports).sorted(Comparator.comparing(ToolDefinition::itemKind)).toList();
-        boolean serviceable = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream()).anyMatch(value -> requirements.serviceable(snapshot.rules().tools(), value));
+        long serviceableCount = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream())
+                .filter(value -> requirements.serviceable(snapshot.rules().tools(), value)).count();
+        boolean serviceable = serviceableCount > 0;
         var observed = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream()
                 .filter(item -> Optional.ofNullable(snapshot.rules().tools().definitions().get(item.itemKind())).filter(requirements::supports).isPresent())
                 .map(item -> {
@@ -369,7 +382,9 @@ final class FrontierV3EconomyGraph {
                 })).sorted(Comparator.comparing(value -> value.get("id").toString())).toList();
         node(group, "TOOL_CHOICE", label, "NOT_APPLICABLE", complete ? serviceable ? "OBSERVED" : "WAITING" : "UNKNOWN", List.of(),
                 row("serviceableItemObserved", serviceable, "availability", "Home item condition only; custody, loans and reachability are not admission", "renewalDemand", "UNKNOWN", "requirements", requirements,
-                        "observedTools", observed.stream().limit(32).toList(), "observedToolCount", observed.size(), "observedToolsTruncated", observed.size() > 32));
+                        "observedTools", observed.stream().limit(32).toList(), "observedToolCount", observed.size(), "observedToolsTruncated", observed.size() > 32,
+                        "serviceableObservedToolCount", serviceableCount,
+                        "observedUsableWear", observed.stream().mapToLong(value -> ((Number) value.get("usableWear")).longValue()).sum()));
         if (complete && !serviceable) reasons.add("NO_SERVICEABLE_TOOL_IN_HOME_PUBLICATIONS");
         for (var candidate : candidates) edge(item(candidate.itemKind()), group, "TOOL_ALTERNATIVE", 0, "equipment");
         edge(group, consumer, "REQUIRES_TOOL", 1, "serviceable_tool");
