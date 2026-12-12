@@ -423,8 +423,8 @@ sustainable food.17186events,3producerErrors,0JFRloss/duplicate/conflict:
 completeCapture=false, retain individual event scope. Details m2d-native/findings.json.
 Ordinary new field preparation missed much of first WORK window; actual sowing
 started next WORK. Biological first release forecast far ahead; do not idle-wait
-this warm-up trace as a harvest proof. A bounded first-harvest COLD observer now
-runs while the next source map is developed; no resource/prepared-harvest gifts.
+this warm-up trace as a harvest proof. The subsequent bounded COLD observation completed with actual harvests; see below.
+No resource/prepared-harvest gifts were used.
 
 ### M2D follow-up: shared tool backing before more preparation
 
@@ -460,5 +460,38 @@ request-history ledger. Carry bounded immutable support facts through existing
 field preparation/owner review, keeping expensive matching off Minecraft apply.
 Source-proven counterexample allows a pure connected check without waiting for
 current native biology: selected growing crop + scarce wear + optional extra TILL
-+ unbacked replacement; sowing and valid harvest must still progress. No code for
-this follow-up yet; native first-harvest observer remains on b242/old paired state.
++ unbacked replacement; sowing and valid harvest must still progress. The follow-up now derives support in CultivationToolSupport from existing stock,
+owner jobs, exact equipment and accepted source requests. The SAME renewable
+forecast supplies a harvest-only wear curve, separate from soil preparation.
+Actual output and actual completed harvest count are paired bounded counters
+per crop kind, including confirmed pending children once. Output quantity cannot
+substitute for harvest count: reordered yields[1,1,3,1,1], first actual3, still
+leave four harvests. Until the quota is covered, retain the quoted action budget
+minus real/pending harvest wear plus a lower bound for outstanding output. This
+can conservatively retain optional preparation wear after better-than-forecast
+yield; it does not prevent the finishing harvest or add a yield-history ledger.
+Existing shared integral matching checks the exact eligible pools; preparation
+and owner review use the same fact. Zero-wear planting remains independent.
+Lost serviceable support/layout generates typed local renewal; changes to actual
+tool/work/output invalidate and wake affected existing choosers. Prepared advice
+is rechecked by the canonical owner. Exact matching stays off Minecraft apply;
+its renewal hint uses necessary per-pool/union checks (complete for current two
+crop pools; not a general arbitrary-subset Hall test).
+
+Snapshot373/cultivation12/resource33/economy12 intentionally requires a fresh
+joint world/database. No old save migration or new canonical budget state.
+
+### M2D native actual source/result evidence (b242 schema372)
+
+COLD observation28903->82528 on world natural-crop-contract-seed140-20261212,
+namespace436b8b6b-caa5-4540-90ae-e596d62a5f23, process447fe745-0db3-4ed4-b2f9-7e7857aa2707
+completed/stopped,20TPS restored. Capture2eae595d-67b3-47a6-9324-c5778e1ed8da
+has seven actual HARVESTED effects/output7, plus287plants/283tills. Retained effect
+72f24cbb-3e71-4b17-b249-59dad0293fec links actual crop lot, resource operation and
+source-work:5bfdb053-d7d8-3c28-8d63-5df8cc64f4ef. A newer accepted request324
+captured77715 reports remaining317 at82528. This is fungible progress since the
+capture, not exact attribution of all output to that newer request. Evidence in
+build/economy-causality-migration/m2d-native/harvest/crop-handoff-effects.json.
+76428events/12producerErrors/0duplicates/conflicts,completeCapture=false: retained
+individual handoffs valid, whole execution coverage unproved. No observer active.
+Does not establish a recurrent crop cycle, final bread/meal or regional balance.

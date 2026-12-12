@@ -8,7 +8,7 @@ Goal1797093220 ACTIVE: full causal economic planning/execution migration and
 proved autonomous food/tool/fuel/trade. Plan docs/economy-causality-migration.md;
 current detailed dependency/evidence map docs/analysis/economic-witness-cut-20261212.md.
 M0 map/M1 common workload/M2A station+repair/M2B timber/M2C essential-food choice
-delivered. M2D crop source contract implemented/deployed, native observation RUNNING.
+delivered. M2D crop source contract implemented/deployed, native first harvest confirmed; shared tool-backing follow-up WIP.
 Remaining M2 mining/logistics/consumption, M3 explicit waits, M4 fullfood/admin,
 M5 remaining active chains/trade, M6 obsolete-path removal remain. Hive excluded.
 Do not complete from startup, one job, types or short food output.
@@ -20,8 +20,10 @@ Canonical AGENTS/protocol, Serena manual, release/server skills read; reuse cont
 
 ## Source and verified runtime
 
-HEADb242ed8c6621cfc9f79324436c76ada00c4bcd74;
-tree1456998c93000db757860839bf95923a459fcb8d; source clean.
+HEADdedfed3928f5b23a728364f205666ea62251b0bb;
+tree75b600dd6d8607d5012970cbe8d7678a49cb4817; source clean.
+b0e307b63 implements crop backing/schema373, dedfed392 splits new two-case
+backing test from old continuation class (970lines); NOT deployed yet.
 166652c36 is M2D main commit; b242 aligns prepared/adopted demand. Index refresh
 g2:1612 collected: final coherent content current,7nonJava partial/0unusable.
 Earlier in-flight refresh aborted on edits, later clean refresh succeeded.
@@ -94,40 +96,56 @@ new land, so this is field setup/sowing evidence, not completed crop production.
 Trace6a8ab5f5-e189-442d-b583-3143ec1bfc74:17186events,3producerErrors,
 0JFRloss/duplicate/conflict; completeCapture=false. Individual effects retained.
 
-ACTIVE exec40696: same established observer copied to
-build/economy-causality-migration/m2d-native/harvest/observe.py;
-log harvest/observe.log; capture/start/pair in harvest/observation.json.
-Zero players/gifts/jobs/HOT/force loading. COLD100TPS, stop on sampled confirmed
-crop output or85k ticks/1200wall seconds;22min32MiB capture. Finally restores20,
-stops/saves trace and graph. DO NOT start a second capture, restart/deploy or
-change rate while it runs. Poll exact handle/log; timeout does not mean stopped.
-While it matures, continue M2E source dependency mapping/code; no idle biological
-wait or gifted harvest. First natural harvest remains unproved. Preserve current
-pair for this causal question; any later mining-format fresh pair follows after
-collecting this observation.
+Observer40696 COLLECTED0: evidence m2d-native/harvest/, capture
+2eae595d-67b3-47a6-9324-c5778e1ed8da,28903->82528. Native COLD100 target,
+20TPS restored, trace+graph saved. No observer/acceleration active. Seven actual
+HARVESTED effects/output7, earliest retained81915; example81936(actor6-7/field-work:settlement-6-11),
+effect72f24cbb-3e71-4b17-b249-59dad0293fec -> lot:crop-<effect>.
+Current request a43f417f-3ab2-3107-9b5c-77e9ce64b90b qty324 captured77715,
+remaining317 at82528. First effect retains OLD source-work:5bfdb053-d7d8-3c28-8d63-5df8cc64f4ef
+qty237; output-since-capture is fungible quota progress, NOT exact origin attribution.
+Extracted refs in harvest/crop-handoff-effects.json.76428events/12producerErrors,
+0duplicates/conflicts,completeCapture=false. Individual native effects prove
+handoff/output credit; no recurrent crop cycle or region food balance proof.
+287PLANTED/283TILLED,16forestry/5mining extractions,5manufacture events retained.
 Prior M2C native home6 evidence:6+8logs delivered,16harvests/51plantings, bread
 77594/78339, meal77961 and later2meals each for actors6-16/18. Trace1producerError,
 no lost/duplicate/conflict; individual lifecycle valid, whole capture incomplete.
 No full50bread order or recurrent balance proof. Details m2c-native/home6/ and map.
 
-Next PRIORITY before M2E code: close source-reachable shared tool backing gap
-identified by adviser. Selected GROWING crop can need last harvest wear, but
-independent additional TILL can consume it; replenishment demand is not funded
-replacement. needsRenewal also misses tool support loss at positive output
-remainder. No proof this caused current native run; quoted tools3->5 is only a
-pool observation, not a manufacture receipt. Map appended to witness-cut document.
-Complete fact boundary then use existing shared finite-capacity/JGraphT matching,
-real/pending wear and explicit source deviation/local renewal. Don't fence all
-sowing, charge paid TILL twice, treat unrelated TILL as quota progress, or add a
-second canonical budget/workflow. A pure growing-crop/last-wear/unfunded-TILL check
-can establish this before native maturation. Expensive support work stays outside
-Minecraft apply. Actual paid work/cargo keeps its existing owner/continuation.
-No implementation yet. M2E map leads retained; finish this M2D backing and actual
-crop handoff before coherent mining implementation. Read-only M2E leads appended to map:
-OwnedMiningWork.capacity discards ordered Prospect/cut/tool prefix after Process;
-ChildApplied uses ExtractionDeposit.EXTRACTED/extractionOperation, distinct from
-EXTERNALLY_CHANGED. Verify shared prerequisite/project/pending child before code;
-no M2E implementation yet. Rest of full migration stays open.
+Next PRIORITY before M2E code: finish shared crop tool backing WIP.
+CultivationToolSupport derives free wear from actual eligible tools minus pending
+work, matches against harvest-only prefixes from SAME forecast via existing
+SharedCapacityAllocation/JGraphT. No new owner/reservation store. Both actual
+output and actual harvest-count baselines persist (owner codec12/global373,
+resource33/economy12). All42 state constructor sites mapped/updated. Typed
+SOURCE_TOOL_CAPACITY_LOST/FIELD_LAYOUT_CHANGED renew locally; tool/work capacity
+changes invalidate/wake affected chooser, owner rechecks prepared advice. Matching
+on preparation/owner lanes; Minecraft renewal uses cheap necessary pool checks.
+Source proof only for backing defect; do not claim it caused the native trace.
+
+Adviser concrete reorder counterexample fixed: output quantity no longer stands in
+for actual harvest count. Existing test covers yields[1,1,3,1,1] reordered. No
+per-request yield ledger; conservative optional wear retained until quota covered.
+Final connected:4full-state codec+39native cases,0failed/1journal-env skipped;
+82production/forecast checks earlier passed. After test split30cases/0failed/
+1skipped pass. Logs m2d-backing-connected-final.log, m2d-backing-organized-tests.log.
+Packaged clean dedfed392 verify+isolated-runtime PASS7s, log m2d-backing-clean-package.log.
+Broader guardrails m2d-backing-guardrails.log FAIL existing Java250column/1000line
+debt. New own test size violation removed by scoped split; do not claim allgreen.
+Index g2:1698 completed/current b0 logic,7nonJava partial/0unusable; only later test
+split currently stale. No test/build/capture running. Deployment script prepared
+build/economy-causality-migration/deploy-m2d-backing.py + m2d-backing-fresh/bootstrap.py:
+old crop pair -> new natural-harvest-backing-seed140-20261212/
+pm_main_harvest_backing_20261212, images main-harvest-backing-checkpoints-20261212.
+Run exact script after source-ref pin; inspect receipt/handle before retrying.
+Next fresh joint schema373 pair through prepared pack scripts; retain exact native
+stop/bootstrap/resume boundaries. Preserve current b242 native evidence; do not load schema372
+world with373. Before a long experiment preserve source WIP. After backing closes,
+M2E mapped leads: OwnedMiningWork.capacity drops ordered Prospect/cut/tool prefix;
+ChildApplied EXTRACTED+extractionOperation differs from EXTERNALLY_CHANGED.
+Retain chosen project/prerequisites/coproducts/finite tools and pending progress;
+map output batch units before generic changes. No M2E implementation yet.
 
 ## Operations
 
@@ -137,10 +155,8 @@ arrays may truncate32. Status clock is worldTick, not tick. One capture/graph
 export at a time. Admin192.168.0.103:8093 uses namespace UUID; latest publication
 is not requested endpoint. Current memory17GiB available, disk77GiBfree/floor64;
 swap8GiBfull. No heavy/unrelated service actions. Retained proof ~80MiB.
-Latest substantive report19:51UTC: M2D source/checks ready,10–20min to first native
-result if ordinary startup.20:01UTC ready/update:330 recovered; COLD observation
-starts.20:06UTC substantive:accepted crop63->81 observed; no harvest yet because
-new field/first work-window setup. M2 implemented, native recurrence remains open. Full-goal ETA unknown until remaining joins and recurrent region output.
-
-20:09UTC update: first trace saved;12till/12plant confirmed, no harvest; bounded
-first-harvest observer40696 live. M2E mapping continues during natural maturation.
+Latest substantive report21:07UTC: M2 crop backing committed, meaningful checks
+pass. Existing broad format/size debt separate from diagnostic packaging; new
+own test oversize fixed. Nearest milestone fresh deploy ~10-20min; fullgoal ETA
+unknown until remaining joins/recurrent regional output. Previous goal question
+turn was NO PROGRESS (explanation only); this continuation changes source/evidence.
