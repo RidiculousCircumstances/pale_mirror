@@ -1060,7 +1060,7 @@ final class FrontierV3OwnedFieldWork {
             var excluded = Set.copyOf(occupied);
             var authority = person.authorityView().map(value -> value.state());
             var equipment = Optional.ofNullable(bindings.equipment().get(job.toolClaim().target().subject())).flatMap(value -> value.state());
-            boolean harvestAdmitted = authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.flatMap(item ->
+            boolean harvestAdmitted = advice.missing().getOrDefault(kind, 0L) > 0 && authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.flatMap(item ->
                     CultivationProductionRequests.bind(stock, state, job.site(), profile, item.item(), bootstrap.ruleset()))).isPresent();
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
