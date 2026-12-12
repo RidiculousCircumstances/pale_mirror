@@ -26,6 +26,7 @@ final class FrontierV3ResidentStaffing {
         private ProtectionObligations.Calculation coverage;
         private final List<SettlementStaffingPort.Demand> demands = new ArrayList<>();
         private int phase, guardTarget;
+        private FieldWorkDemand.Staffing agriculturalWork;
         Preparation(Input input) { this.input = input; }
         Optional<SettlementEconomyEvent.Staffed> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -83,6 +84,7 @@ final class FrontierV3ResidentStaffing {
                     var workload = FieldWorkDemand.staffing(input.geometry().bootstrap(), SettlementDailySchedule.from(rules.residentLife()),
                             field.fields(), home, living, crops, production.containers().stream().flatMap(container -> container.storage().stream())
                                     .map(storage -> storage.endpoint().station().support()).toList(),production.manufacturing().surveys());
+                    agriculturalWork = workload;
                     var policy = rules.labour().entries().get(ResidentWorkKind.AGRICULTURE);
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE,
                             workload.targetWorkers(), Math.min(workload.targetWorkers(), policy.minimumLocalStaff()), policy.priority(), field.jobs().keySet(), field.jobs().keySet()));
@@ -317,6 +319,20 @@ final class FrontierV3ResidentStaffing {
             }
             if (!plan.future.isDone()) return;
             var decision = plan.future.join(); plans.remove(home.id());
+            var scope = FrontierV3ActivityTrace.scope(level, home.id());
+            if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope)) {
+                var preparation = plan.preparation; var field = preparation.agriculturalWork;
+                var demands = preparation.demands.stream().map(demand -> Map.of(
+                        "kind", demand.kind().name(), "target", demand.targetWorkers(), "minimum", demand.minimumLocalStaff(),
+                        "retained", demand.retainedWorkers().size(), "selected", decision.permissions().workers(demand.kind()).stream()
+                                .sorted().map(SubjectId::value).toList())).toList();
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "staffing-allocation",
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "PREPARED",
+                        decision.current(state) ? "CURRENT_PREDECESSOR" : "STALE_PREDECESSOR", home.id().value(),
+                        level.getGameTime(), state.revision(), "ADVISORY", Map.of("capturedAtTick", preparation.input.tick(),
+                                "demands", demands, "fieldWorkTicks", field == null ? 0 : field.workTicks(),
+                                "fieldActionableCells", field == null ? 0 : field.cells()));
+            }
             send(home.id(), economy, decision, plan.readiness); return;
         }
         var people = new ArrayList<Person>();
@@ -400,7 +416,9 @@ final class FrontierV3ResidentStaffing {
                     level.getGameTime(), state.revision(), "", Map.of("suppliedStations", supplied.stream().sorted().map(SubjectId::value).toList(),
                             "vacantResidents", vacant.size(), "deliveryNeeds", deliveryNeeds.size(), "previousDeadline", nextReview.getOrDefault(home.id(), 0L),
                             "rawNeeds", new TreeSet<>(rawNeeds), "stockPlan", resource.state().orElseThrow().allocations().sequence(),
-                            "economyPlan", state.production().map(SettlementProductionPlan::sequence).orElse(0L), "foresters", state.permissions().workers().getOrDefault(ResidentWorkKind.FORESTRY, Set.of()).size()));
+                            "economyPlan", state.production().map(SettlementProductionPlan::sequence).orElse(0L),
+                            "permitted", state.permissions().workers().entrySet().stream().collect(java.util.stream.Collectors.toMap(
+                                    entry -> entry.getKey().name(), entry -> entry.getValue().size())), "foresters", state.permissions().workers().getOrDefault(ResidentWorkKind.FORESTRY, Set.of()).size()));
         }
         var production = Optional.<Production>empty();
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
