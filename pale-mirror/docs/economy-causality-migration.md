@@ -29,7 +29,7 @@ areas; local owners retain cells and route details. Cyclic resource reproduction
 (e.g. wood/tools/wood) is represented by finite dated batches with real initial
 resources; an impossible bootstrap must be reported rather than invented.
 
-## Existing composition and replacement map
+## Baseline composition (419f62c8a) and replacement map
 
 Paths below are relative to the implementation. Java package roots:
 F = pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3;
