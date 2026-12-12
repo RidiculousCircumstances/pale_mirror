@@ -7,6 +7,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3TradeDiagnosticBudgetTest {
+    @Test void deliveryDemandWithFuelAndMaintenanceSlotsDoesNotReflectIntoJdkPrimitiveOptionals() {
+        var home = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("settlement:test");
+        var at = new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(
+                new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(0, 64, 0));
+        var station = new io.farfrontier.palemirror.frontier.v3.model.ProductionStationSpec(
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("station:test"),
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("building:test"),
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("container:test"),
+                io.farfrontier.palemirror.frontier.v3.model.ProductionEquipment.BENCH,
+                io.farfrontier.palemirror.frontier.v3.model.ProductionStationSpec.Capability.BAKING,
+                new io.farfrontier.palemirror.frontier.v3.model.ProductionStationSpec.WorkplaceId("work"), at,
+                new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(0, 64, 1)),
+                io.farfrontier.palemirror.frontier.v3.model.FacilityFacing.NORTH, java.util.List.of(0), 1,
+                java.util.OptionalInt.of(2), java.util.OptionalInt.empty());
+        var route = new io.farfrontier.palemirror.frontier.v3.model.ShipmentEndpoint.ProductionPort(home, station,
+                io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.StationPort.FUEL, at);
+        var encoded = FrontierV3ServerDiagnostic.jsonTree(java.util.Map.of("route", route,
+                "tick", java.util.OptionalLong.of(42), "rate", java.util.OptionalDouble.of(0.5))).getAsJsonObject();
+        assertEquals(2, encoded.getAsJsonObject("route").getAsJsonObject("spec").get("fuelSlot").getAsInt());
+        assertEquals(42, encoded.get("tick").getAsLong());
+        assertEquals(0.5, encoded.get("rate").getAsDouble());
+        assertFalse(encoded.getAsJsonObject("route").getAsJsonObject("spec").has("maintenanceSlot"));
+    }
+
     @Test void allocationWitnessSerializesWithoutReflectingIntoJdkOptional() {
         var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Footprint(
                 java.util.Map.of("minecraft:wheat", 3L), java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.Map.of());

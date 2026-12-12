@@ -11,6 +11,12 @@ final class FrontierV3ServerDiagnostic {
     static final String PREFIX = "PMV3_DIAG ";
     static final int MAX_BYTES = 65536;
     private static final com.google.gson.Gson JSON = new com.google.gson.GsonBuilder()
+            .registerTypeAdapter(java.util.OptionalInt.class, (com.google.gson.JsonSerializer<java.util.OptionalInt>)
+                (value, type, context) -> value.isPresent() ? new com.google.gson.JsonPrimitive(value.getAsInt()) : com.google.gson.JsonNull.INSTANCE)
+            .registerTypeAdapter(java.util.OptionalLong.class, (com.google.gson.JsonSerializer<java.util.OptionalLong>)
+                (value, type, context) -> value.isPresent() ? new com.google.gson.JsonPrimitive(value.getAsLong()) : com.google.gson.JsonNull.INSTANCE)
+            .registerTypeAdapter(java.util.OptionalDouble.class, (com.google.gson.JsonSerializer<java.util.OptionalDouble>)
+                (value, type, context) -> value.isPresent() ? new com.google.gson.JsonPrimitive(value.getAsDouble()) : com.google.gson.JsonNull.INSTANCE)
             .registerTypeHierarchyAdapter(java.util.Optional.class, (com.google.gson.JsonSerializer<java.util.Optional<?>>)
                 (value, type, context) -> value.map(context::serialize).orElse(com.google.gson.JsonNull.INSTANCE)).create();
     private FrontierV3ServerDiagnostic() { }

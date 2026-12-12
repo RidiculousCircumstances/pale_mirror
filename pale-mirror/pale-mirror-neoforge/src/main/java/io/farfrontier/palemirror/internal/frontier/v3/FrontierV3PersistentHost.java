@@ -304,6 +304,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     }
     FrontierV3ResidentEnvironment environment() { return environment; }
     Map<String, Object> geometryObservationDiagnostic() {
+        if (content == null) return Map.of("status", "PENDING_WORLD_CONTENT");
         var result = new LinkedHashMap<String, Object>(content.diagnostic());
         if (environment != null) environment.geographicTravel().ifPresent(value -> result.put("geographicTravel", value.diagnostic()));
         return Map.copyOf(result);
