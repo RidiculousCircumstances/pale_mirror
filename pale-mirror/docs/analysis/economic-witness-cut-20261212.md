@@ -749,23 +749,55 @@ m3a-operation-wait-clean-package.log. Installed7a4 through pack scripts with com
 verify/status siblings. Post-start model122301 shows moving couriers/stock5198.
 No new food/performance acceptance claim from this startup observation.
 
-Remaining M3B: LogisticsReview still has Optional.empty and receivingPending
-conflation outside this exact stock boundary. Move to typed change/wait/superseded
-at actual decision branches, carry producer cause from native receiving/actuation,
-feed SAME outcome to continuation+diagnosis. M3A is a real consumer of the common
-operation dependency, not completion of all wait contracts. Reuse these callbacks
-for later consumers rather than a second event bus or a second job ledger.
+### M3B implementation: typed owner review outcomes
 
+Connected00d51b777 replaces the public LogisticsReview Optional with the neutral
+OwnerReviewOutcome<Change, Dependency>: Changed / Awaiting / Superseded. The real
+PersistentLogistics Review command returns its own ReviewReceipt carrying that
+outcome; ordinary Read/peer receipts remain separate. Both real callers and Input
+construction sites are migrated, including exact equipment's internal transition.
+No persisted job/event/codec/schema changes or parallel state store.
 
-M3B exact change surface retained to avoid another discovery loop:
-LogisticsReview.review has TWO direct callers (Serena current refs):
-PersistentLogistics.commandHandler and LogisticsOwnerWorkTest.review helper.
-Persistent Review currently replies boolean accepted even for distinct waits;
-Read/peer receipts are separate purposes, avoid a giant receipt with optional
-unrelated fields. Native Input is constructed in submitOffer and reviewJob;
-receivingPending arises from FollowingApproach WAITING/contact adoption before
-pickup, Cargo.retainedContact capacityPending after pickup, and exact-equipment
-receiving preparation. Native already has distinct local facts; pass them rather
-than reconstruct cause in the reducer/diagnostic. Preserve prior cleanup ordering
-for stock effects, grant resumption, corpse cargo and partial legitimate consumption.
-New typed review result should describe business outcome; no new workflow store.
+Each reducer branch supplies its actual dependency rather than an after-the-fact
+classifier. Native receiving passes READY / APPROACH / CONTACT_ADOPTION /
+SOURCE_PUBLICATION / CAPACITY / EQUIPMENT_RECEIVER. receivingCapacity now separates
+missing source/capacity publication from StationFuelReceiving WAIT_FOR_CAPACITY.
+Capacity is Preparation(RECEIVING_CAPACITY), not a fabricated stock-only producer:
+stock and station state may both matter. Source publication names the real stock
+owner. Corpse custody names stock while fungible cargo remains, otherwise the real
+unreleased equipment owner; reviewer caught the earlier false stock-only label.
+Exact equipment reports its own publication/movement/physical preparation branch.
+
+Native adoption consumes the SAME outcome: an exact operation wait arms existing
+M3A waitForStock, and every result is rendered in logistics-review causal events.
+It verifies the current owner revision and exact execution before arming a wait;
+a late receipt cannot install one on a newer job. Existing authority/body/route/
+equipment callbacks and ordinary round-robin remain for other waits. This is not
+a claim that all Publication/Preparation variants already have common subscriptions
+or that merely describing a wait fixes its producer's liveness.
+
+39focused cases pass (30logistics owner +5continuation +4stock reply),0fail/skip;
+existing scenarios gained assertions for exact operation identity, distinct receiver
+waits and invalid manifest as Superseded rather than Awaiting. Coverage retains
+loaded cargo, interrupted/recovered grants, receiver replacement, borrowed access
+cleanup and bounded sibling continuation. Log m3b-final-connected-check.log.
+Clean package/isolated runtime verification passed10s,
+m3b-review-outcomes-clean-package.log. Installed through pack scripts with compatible
+paired save/restart,330recovered/0failed/bodyConflicts0; receipt
+m3b-review-outcomes-deployment.json and verify/status siblings. No gifts/reset.
+
+Next M3C: connect remaining publication/preparation dependencies to precise wake
+producers using the existing continuation service. In particular station capacity
+must wake on its actual changes, and same-generation ready results must survive
+adoption/stock-holder parking. Preserve current physical/cargo cleanup and keep
+independent preparation progressing. No second event bus/job/claim ledger. M4
+admin projection and recurring regional food/trade acceptance still open.
+
+Native M3B receipt/adoption check: capture a4ed5222-ea34-47d1-aa04-5130df3c655b,
+settlement7,COLD20TPS,20.2seconds,no interventions.557events,0missing/JFRloss/
+producerErrors/duplicates/conflicts,completeCapture=true.29actual OWNER_REPLY:
+17MOVEMENT waits,2AUTHORITY waits,10CHANGED across3couriers. Evidence
+m3b-native/finding.json,typed-outcomes.json,review-home7.events/summary. Count only
+mode OWNER_REPLY, not preexisting ACTUAL_REVIEW_INPUT. This proves real typed actor
+reply/adoption/trace wiring, not every wait cause or recurrent economics. Capture
+stopped/SAVED,20TPS confirmed; no new long observation left running.
