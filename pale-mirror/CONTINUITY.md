@@ -12,26 +12,25 @@ SSH changes require approved patch; current work LOCAL. Separate histories.
 Main implements; authorized read-only adviser /root/db_retention_review,
 GPT6.1-Sol/high, latest concrete M2F review DONE. AGENTS/protocol/Serena manual/
 release+server ops skills read; retain context. Previous turn PROGRESS (6ed mining
-fix+deployment); current turn PROGRESS (bounded diagnostics+fixes+native food flow).
+fix+deployment); current turn PROGRESS (M3A common operation wait+tests+compatible deployment).
 
 ## Source and installed runtime
 
-HEAD a42afde4457944ebd8f6e9b012ce7fd9556bf8f0, source CLEAN. Current receipt
-build/economy-causality-migration/m2f-diag-types-deployment.json contains source
+HEAD 7a4b1e09947028438f7df12a3fab8b660db524dd, source CLEAN. Current receipt
+build/economy-causality-migration/m3a-operation-wait-deployment.json contains source
 TREE/fullSHA512; installed SAME ref. SHA256
-f63eafc8eba2365cbc8baf4b3bd60bf020b2103fc5dc2471b576dbbae90bba21.
-Pack tracked clean/preexisting .f0v-baseline preserved. Index refreshed/currenta42,
-7nonJava partial/0unusable; don't refresh each query. Governance pending final
-ledger/map checkpoint is the only documentation WIP.
+22030958c34895e8fd10588c3f18dd2896925a893929b8d0c1cf771b68979398.
+Pack tracked clean/preexisting .f0v-baseline preserved. Index refreshed/current7a4,
+7nonJava partial/0unusable; don't refresh each query. Governance map/ledger checkpoint records this boundary; no source WIP.
 
 Service far-frontier-v3-live.service, runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;
 DB pm_main_mining_contract_20261212;
 namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-process e64a53bd-8a6f-4c22-abd5-efea6461d736.
+process 0303aa6a-5dce-4555-b840-c2ec8e1fc8a8.
 Schema374/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB, ordinary seed140/12towns/330residents.
-Compatible joint save/restart preserved SAME pair. Latest deployment33073 DONE0,
+Compatible joint save/restart preserved SAME pair. Latest deployment99134 DONE0,
 330recovered/0failed/bodyConflicts0/12economic+security owners. No recovery claim
 of sustainable economics. Original genesis m2e-fresh/fresh-deployment.json; don't
 rerun deploy-m2e.py/bootstrap.py. Older373pair preserved STOPPED. Current checkpoint
@@ -43,7 +42,7 @@ M0 map/M1 shared cultivation workload/M2A station-material-repair/M2B timber
 source-result/M2C essential-food selection/M2D crop result+harvest backing delivered.
 M2E mining contract7285+equivalent-tool correction6ed delivered. M2F existing
 logistics/consumption contract traced, diagnostic consumer+positive native food
-handoffs added. M3 explicit waits NEXT. Full M2F joins, M4 food/admin/recurrent
+handoffs added. M3A stock-operation publication wait delivered; M3B typed review/receiving waits NEXT. Full M2F joins, M4 food/admin/recurrent
 regional proof, M5 other active chains/trade, M6 superseded paths remain OPEN.
 No useful narrow increment completes the full goal.
 
@@ -97,6 +96,17 @@ proven cause. Do not hide/drop incompleteness. Evidence currently17MiB.
 
 ## Next connected work
 
+M3A7a4: OwnerOperationDependency + existing ActivityContinuations await/published.
+ResourceHandle notifies only changed revision; consumer readiness re-read after
+arming, pending wakes preserved, stale executions retired. Ordinary adapter stops
+re-asking reducer while stock response absent; native cargo and independent prep
+continue. Reviewer found parked-pending edge: satisfying dependency MUST request
+service even if pending entry already exists; requestService fixes it.39focused
+checks(5continuation+4stock reply+30logistics)pass0fail/skip, final log
+m3a-operation-wait-final.log. Package/isolated-runtime/verify pass5s, m3a-operation-wait-clean-package.log. Native330recovered/0failed/bodyConflicts0; after-model
+at122301 shows6movingcouriers, not a new economy acceptance run. No format change.
+No observer/build/index running.20TPS confirmed. Full M3 not complete.
+
 M3 exact inventory appended to witness-cut map. Existing LogisticsReview returns
 Optional.empty for stock wait, receiving pending, no actuation, travelling and stale
 input. Migrate connected station-input/courier/stock path to SAME typed outcome:
@@ -112,13 +122,12 @@ ResourceStockResponses.ready checks current operation; completion/adoption must
 recheck readiness if result preceded wait registration. Preserve loaded cargo and
 legal cancellation/return. Meaningful cases: result-before-registration, sibling
 stock wait, superseded allocation before/after pickup. Adviser recommends this
-control-flow migration rather than another tracing-only increment. No M3 code yet.
+control-flow migration rather than another tracing-only increment. M3A now implemented as below; full M3 remains open.
 
 RCON helper build/hunger-live-20261127/observe.py requires implementation cwd and
 save.__globals__[evidence]. Diagnostic clock worldTick; one exporter at a time.
 Admin192.168.0.103:8093/api/view?world=namespaceUUID; latest distinct publication.
 20TPS independently confirmed in m2f-native/restored-clock.txt. Disk69GiBfree,
 floor64; RAM last29GiBavailable/swap8GiBfull, monitor before heavy work. No unrelated
-services. Latest substantive report23:08UTC: six newbreads/fivemeals, trace incomplete,
-M3 wait contract next. Nearest milestone depends on mapping false/empty branches
+services. Latest substantive report23:35UTC:7a4 installed/recovered,39checks passed; M3A stock waiting connected. M3B remains. Nearest milestone depends on mapping false/empty branches
 and native producer callbacks; fullgoal ETA unknown, no invented percentages.

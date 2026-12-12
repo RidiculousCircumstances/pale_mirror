@@ -717,3 +717,55 @@ sibling survives stock-holder service, superseded allocation before/after pickup
 loaded cargo retained/returned. No new lost-wake claim from existence of an empty
 return alone. Producer-error cause remains unclassified; trace has plain Gson and
 4096-character fact drop, either can contribute; don't claim which without evidence.
+
+
+### M3A implementation: authoritative operation publication wait
+
+Connected7a4b1e099 introduces neutral OwnerOperationDependency(producer, retained
+operation), not a job/store. Existing ActivityContinuations can arm a predicate
+over current authoritative publications and re-read it after registration.
+ResourceHandle fixed client listeners notify only on newer owner revision; native
+premature publication followed by routed duplicate does not feed back twice.
+Logistics subscribes and uses the SAME waitForStock from ordinary and fast paths.
+Ordinary reducer re-asking stops while response is absent; cargo.advance and
+independent preparation still run. Prepared effects retain their physical budget.
+Existing rejection wake through LogisticsPublished/fast ready recheck remains.
+
+Reviewer caught a concrete scheduling race: a pending execution can be parked
+without a service turn remaining queued. Satisfying its dependency must request
+service even when signal() inserts no new pending entry. requestService now does
+idempotent signal plus matching-ready check; await/published return readiness,
+not insertion novelty. A late false registration does not erase an earlier wake;
+superseded generations are retired through existing current-job reconciliation.
+No persistence format change or new global workflow/canonical wait state.
+
+39focused checks pass (5continuation+4stock reply+30existing logistics owner),
+including actual ResourceHandle/Borrow response before/after registration,
+unrelated operation, already pending/parked wake, newer execution, duplicate
+publication suppression and existing sibling/holder ordering. Final log
+m3a-operation-wait-final.log. Package/isolated-runtime/verify pass5s,
+m3a-operation-wait-clean-package.log. Installed7a4 through pack scripts with compatible paired save/restart,
+330recovered/0failed/bodyConflicts0. Receipt m3a-operation-wait-deployment.json,
+verify/status siblings. Post-start model122301 shows moving couriers/stock5198.
+No new food/performance acceptance claim from this startup observation.
+
+Remaining M3B: LogisticsReview still has Optional.empty and receivingPending
+conflation outside this exact stock boundary. Move to typed change/wait/superseded
+at actual decision branches, carry producer cause from native receiving/actuation,
+feed SAME outcome to continuation+diagnosis. M3A is a real consumer of the common
+operation dependency, not completion of all wait contracts. Reuse these callbacks
+for later consumers rather than a second event bus or a second job ledger.
+
+
+M3B exact change surface retained to avoid another discovery loop:
+LogisticsReview.review has TWO direct callers (Serena current refs):
+PersistentLogistics.commandHandler and LogisticsOwnerWorkTest.review helper.
+Persistent Review currently replies boolean accepted even for distinct waits;
+Read/peer receipts are separate purposes, avoid a giant receipt with optional
+unrelated fields. Native Input is constructed in submitOffer and reviewJob;
+receivingPending arises from FollowingApproach WAITING/contact adoption before
+pickup, Cargo.retainedContact capacityPending after pickup, and exact-equipment
+receiving preparation. Native already has distinct local facts; pass them rather
+than reconstruct cause in the reducer/diagnostic. Preserve prior cleanup ordering
+for stock effects, grant resumption, corpse cargo and partial legitimate consumption.
+New typed review result should describe business outcome; no new workflow store.
