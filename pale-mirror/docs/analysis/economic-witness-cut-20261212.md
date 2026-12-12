@@ -495,3 +495,38 @@ build/economy-causality-migration/m2d-native/harvest/crop-handoff-effects.json.
 76428events/12producerErrors/0duplicates/conflicts,completeCapture=false: retained
 individual handoffs valid, whole execution coverage unproved. No observer active.
 Does not establish a recurrent crop cycle, final bread/meal or regional balance.
+
+### M2E exact mining cut inventory (current dedfed392, before implementation)
+
+Confirmed discrepancy: native Input.prepare() adds mineralCapacity.processes and
+wearExpenses to the optimizer, but Prepared.sourceWitnesses includes only timber
+and crop. SourceProductionRequest.select therefore emits no mineral source
+request. Native MiningWork.Preparation instead creates CandidateSelection from
+economy.production.shortfalls and independently ranks projects. This is a source
+contradiction between selected costs and execution, not proof that every live
+mine is currently stalled.
+
+| Cut | Current source / boundary | Required connected change |
+|---|---|---|
+| Forecast capture | OwnedMiningWork.capacity: Prospect/ordered/newCuts/paidCuts/exact tool assignments; Capacity returns processes+expenses only | Return typed quotes at that SAME successful prospect construction, retaining target blocks, prerequisite cut identity/revision, workfront, selected tool prefixes, dated output/labour. Do not reconstruct a new project after solving. |
+| Opportunity | OwnedMiningWork.opportunityCapacity renames process and adds shared mineral-admission capacity1 | Preserve opportunity/project ID and only added target cells together with projected source; pass through existing admission. Pre-admission promise is not ready native stock. |
+| Native plan | FrontierV3OwnedManufacturing.Input.mineralCapacity and prepare | Merge captured mineral witnesses into Prepared.sourceWitnesses; refinement preserves them. Enumerated native callers via Serena; tests MiningToolRenewalTest cover tools, shared opening and release semantics. |
+| Admission | ProductionSourceWitness sealed types; SourceProductionRequest.sameWorkAs/select; SourceProductionRequestCodec; ResourceStockCodec/SettlementEconomyCodec | Add typed mining witness to existing plan/stock publication, codec and comparison; no new owner or job store. Existing selection quantity is process BATCHES, not universally item units. Mining Process.outputPerBatch comes from coldOutput.quantity; retain that explicit conversion. Current coal/iron native fixture outputs1 does not justify assuming1 everywhere. |
+| Selection / continuation | FrontierV3OwnedMiningWork.Preparation; OwnedMiningWork.CandidateSelection; MiningWorkReview | New jobs/next cuts consume stock-admitted chosen projects. Keep bounded existing cursors/assigned queue; ready independent work can proceed. Preserve exact chosen target through access cuts; live paid work/cargo survive legal replanning. Productive replacement must respect quoted tool/worker constraints or request renewal. |
+| Retained job | MiningJob.Work, labour/prepare/finish; MiningWorkReview re-probe replacement; MiningJobCodec | Carry existing SourceProductionRequest.Use through every real copy/prepare/child/ACK; fresh format, no unbound runtime fallback. |
+| Actual result | ExtractionOwnerState.ChildApplied after both exact stock/tool child receipts; ExtractionDeposit.EXTRACTED/extractionOperation | Count only actual selected target consequence; foreign/external disappearance is deviation, not production. Recognize stock-confirmed pending child once before source ACK. Access-cut coproduct enters actual stock normally and is not silently counted as selected ore target. |
+| Renewal / explanation | OwnedProductionAllocation.needsLocalRenewal/startLocalRenewal; OwnedTrade.sourceRequests; mining effect trace | Explicit selected project remaining/available/deviation, wake economic owner on lost source/tool/admission and on completed quota. Join request/process/cut/effect/lot; no diagnostic-triggered planning. |
+
+Shared opening paidCuts is currently scoped per material inside capacity; real
+deposit remembers performed cuts. Preserve that paid work across quote renewal;
+never charge a cleared passage again. Independently forecast material prefixes
+may conservatively repeat a not-yet-paid shared opening; do not hide that model
+limitation or treat hypothetical clearing as executed. Cross-material chosen
+projects/overlapping targets require one compatible admitted set, not independent
+claims on the same block. Do not add another canonical reservation ledger.
+
+Connected verification should distinguish selected versus newly cheaper project,
+shared access and coproduct effects, pending stock/source ACK, external depletion,
+changed tool and resumed paid work. Reuse existing mining fixture family instead
+of replaying the entire biological food cycle to prove these pure boundaries.
+No mining code changed yet; finish/verify current schema373 deployment first.
