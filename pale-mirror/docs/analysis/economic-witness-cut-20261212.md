@@ -117,3 +117,32 @@ worker; dated serial visits carry quantity/work/after but not tree identity. The
 old ForestrySupplyCapacity class is not this live forecasting path. Exact tree work
 still belongs to ForestryOwnerState/ForestryJob; don't treat forecast as a tree
 assignment or reproduce job phase in the economic plan.
+
+### Reviewed next connected implementation: forestry source/result
+
+The read-only adviser confirmed a concrete M2B cut: live selected
+OwnedForestrySupplyCapacity process -> ordinary ForestryJob -> existing
+OwnedWorkEffect/ResourceExtractionAccrued stock receipt. These already join effect,
+activity, operation and actual lot; reuse them instead of a second receipt machine.
+
+Carry the existing source witness metadata (economic/source owner, process, exact
+axe/virtual worker, visit/source identities and finite work/release prefixes) next
+to capacity processes. Project only the selected tranche into accepted source
+requests. The source owner binds its ordinary admitted job to that request; phase,
+routes, cargo, tool wear and completion stay with its current canonical state.
+Different worker/tool/source needs an explicit cost/capacity-equivalence decision or
+review result; matching commodity alone is insufficient. Requests grant no tool,
+worker authority, native break or stock.
+
+Persist the accepted request and live job's causal reference. Stable identity must
+survive supply projections: plan.sequence changes during physical refresh, while
+ProductionExecutionProgramme generation is currently disposable across restart.
+Resolve this identity/progress boundary from current owner/receipt state BEFORE
+choosing a new persisted format. Completed source work must not be charged twice
+or reset by refresh/recovery. Do not impose selected-source admission on legal
+resowing/land preparation; preserve unmet need separately from funded capacity.
+Fields/mining then use the same source-result join at their actual witness detail.
+
+This is the next implementation assignment, not a delivered M2B claim. Required
+map completion: ForestryJob/owner admission, retained-work capture, extraction stock
+receipt and exact codec callers, including interruption with cargo and joint restart.

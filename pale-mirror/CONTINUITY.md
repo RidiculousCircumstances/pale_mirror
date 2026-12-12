@@ -14,7 +14,7 @@ Hive is a future reusable consumer, NOT current implementation. Do not mark goal
 complete from record types, a repair, startup or a narrow component check.
 
 Main implements. Sole permitted adviser /root/db_retention_review is read-only,
-GPT6.1-Sol/high, running M2B read-only source-contract review. No push authority. Canonical rules, protocol,
+GPT6.1-Sol/high, completed M2B source-contract review. No push authority. Canonical rules, protocol,
 Serena manual and server/release skills read; retain unchanged context. User SSH
 patch-approval requirement concerns remote mutations; this work is LOCAL.
 Original pack/source/governance histories remain separate; no repository migration.
@@ -38,7 +38,7 @@ SHA512/source/tree/notBefore1797096123 in ignored
 build/economy-causality-migration/m2a-witness-deployment.json. Pack preflight,
 publish/install/fresh-start verification passed. Compatible native joint save/
 restart, SAME world/DB, no rollback/gifts/assignments. Build83526, deploy40398,
-indexg2:1311, model41504 and trade95717 all collected; no task command process; adviser M2B review running.
+indexg2:1311, model41504 and trade95717 all collected; no active task command process/adviser.
 
 ## M1: concrete result and proof limits
 
@@ -94,11 +94,13 @@ jar/verifyPackagedJar and clean identified rebuild pass. All12 native production
 models ok by166928; all12 trade queries expose selected workplaces167196..167220.
 No native repair selected then: no claim of natural repair execution or food balance.
 
-M2B next: actual accepted need -> source owner -> retained work/result -> stock
-publication/wakeup. Existing EconomicResourceUse identifies deliveries and
+M2B next: selected forestry process -> ordinary ForestryJob -> existing
+OwnedWorkEffect/ResourceExtractionAccrued receipt. Adviser confirmed lost worker/
+tool/visit witness. Map job/receipt/codec lifecycle, then persist accepted source
+request and live job causal reference; no parallel phases/store. Existing EconomicResourceUse identifies deliveries and
 ResourceConsumptionCommitment identifies uses. SourceUse validates catalogs, while
 source executors still consume aggregate plan shortfalls plus domain policy.
-Fields group by crop; forestry has virtual product/exact-tool visits; do not invent exact-cell/tree
+Fields group by crop; forestry has virtual product/tool visits; do not invent exact-cell/tree
 selection. Mining already retains selected opportunity project ID. Complete mapping
 of admission/continuation/result before new typed links; keep urgent unmet need,
 independent siblings and one canonical owner per phase. Full M2–M6 remain active.
@@ -139,7 +141,7 @@ is separate from requested flow end; requery SAME endpoints after collector lag.
 Disk83GiB free/floor64; RAMavailable~20GiB/swap~8GiB nearly full. Watch runtime
 MemoryMax20GiB (before restart~18.3GiB RSS/cgroup). Leave unrelated services alone.
 Raw new proof modest; do not expand captures/checkouts without capacity accounting.
-Last substantive report17:24UTC: M2A tested/committed/deployed sameworld;
+Last substantive report17:29UTC: M2A tested/committed/deployed sameworld;
 all12 inputs/selected workplaces visible, no native repair then. M2B inventory
 starts. Nearest milestone: agree mapped source/result join and implement connected
 source-stock adoption. ETA needs that remaining lifecycle inventory; full goal
