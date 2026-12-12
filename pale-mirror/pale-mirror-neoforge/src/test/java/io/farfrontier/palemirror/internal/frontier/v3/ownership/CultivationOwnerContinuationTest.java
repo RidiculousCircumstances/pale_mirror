@@ -366,6 +366,57 @@ class CultivationOwnerContinuationTest {
         assertEquals(work.intent(), next.work().orElseThrow().intent());
         assertTrue(next.work().orElseThrow().completed().isPresent());
     }
+    @Test void partialHarvestReleasesUnusedStockAccessAndResumesTheSameIntentAfterFreeTime() {
+        var f = fixture(); var original = f.job(); var work = original.work().orElseThrow();
+        var half = new CultivationJob.CellWork(work.intent(), work.target(), work.cell(), work.before(), work.outcome(),
+                WorkProgress.pending(2, 0).resume(0, 1000, 1), Optional.empty(), Optional.empty());
+        var job = original.transition(CultivationJob.Phase.WORK, Optional.empty(), Optional.of(half), original.stock(),
+                Optional.empty(), Optional.empty(), 0);
+        var state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(original), Optional.of(job)).apply(f.fields());
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var boot = FrontierBootstrapper.create(state.owner().world(), 140, rules);
+        var sample = HumanPopulation.initialProfile(boot, boot.settlements().getFirst().residents().getFirst(), 0);
+        var profile = new ResidentProfile(job.actor(), sample.householdId(), state.owner().subject(), sample.role(), sample.name(), 0,
+                sample.skills(), sample.capabilities(), sample.combatStyle(), sample.combatProfile());
+        var authority = ResidentAuthorityState.vacant(job.admission().target(), Map.of(state.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)))
+                .withInitialProfile(profile).opened(job.admission()).completed();
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY,
+                state.owner().subject()), new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        var cold = Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy()));
+        var free = new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy,
+                f.resources().tool(), f.stock(), Optional.empty(), cold, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 3,
+                Optional.empty(), Optional.empty());
+        state = CultivationWorkReview.review(state, rules, free).orElseThrow().apply(state);
+        var releasing = state.jobs().get(job.actor());
+        var release = assertInstanceOf(ResourceStockChange.Release.class, releasing.stock().orElseThrow().request());
+        var stock = f.stock().apply(release);
+        state = CultivationWorkReview.settlePeers(state, releasing, authority, f.resources().tool(), stock, 3).orElseThrow().apply(state);
+        var released = state.jobs().get(job.actor());
+        var pause = new CultivationWorkReview.Input(job.actor(), Optional.of(released), authority, f.resources().body(), economy,
+                f.resources().tool(), stock, Optional.empty(), cold, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, false, true, 64, 3,
+                Optional.empty(), Optional.empty());
+        state = CultivationWorkReview.review(state, rules, pause).orElseThrow().apply(state);
+        state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state));
+        var retained = state.jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.WORK, retained.phase());
+        assertEquals(work.intent(), retained.work().orElseThrow().intent());
+        assertEquals(work.target(), retained.work().orElseThrow().target());
+        assertEquals(1000, retained.work().orElseThrow().progress().completedMilliWork());
+        assertFalse(retained.work().orElseThrow().progress().running());
+        assertTrue(retained.stock().isEmpty()); assertTrue(stock.access().isEmpty());
+        assertEquals(f.fields().fields(), state.fields(), "neither FREE time nor checkpointing harvests a crop");
+        var nextShift = new CultivationWorkReview.Input(job.actor(), Optional.of(retained), authority, f.resources().body(), economy,
+                f.resources().tool(), stock, Optional.empty(), cold, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 24000,
+                Optional.empty(), Optional.empty());
+        var resumed = CultivationWorkReview.review(state, rules, nextShift).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(work.intent(), resumed.work().orElseThrow().intent());
+        assertEquals(1000, resumed.work().orElseThrow().progress().completedMilliWork());
+        assertTrue(resumed.work().orElseThrow().progress().running());
+        assertTrue(resumed.work().orElseThrow().execution().isEmpty(), "resumption starts only unpaid labour, not a harvest effect");
+    }
     @Test void anotherWorkersStockLoanDoesNotBlockAdmissionButUnissuedToolClaimsStayExclusive() {
         var f = fixture(); var original = f.resources().claim().expectedItem();
         var second = new ExactItemStack(new SubjectId("item:second-hoe"), original.economicOwnerId(), original.itemKind(), 1,

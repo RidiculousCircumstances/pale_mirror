@@ -97,7 +97,8 @@ public final class CultivationWorkReview {
                 // the body's resource checkpoint can admit COLD continuation.
                 if (!input.authority().permitsActuation(loan.activity().execution()) || !harvest && !placing
                         || job.goal().filter(target -> arrived(input, target)).isEmpty()
-                        || harvest && !sourceAvailable(state, job))
+                        || harvest && (!sourceAvailable(state, job) || !input.ordinaryWork()
+                            && job.work().orElseThrow().progress().completedAt(tick) < job.work().orElseThrow().progress().requiredMilliWork()))
                     return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), job.work(), release(use), job.delivery(), job.release(), tick)));
                 if (placing && input.transferUnavailable())
                     return change(input, Optional.of(job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), release(use), Optional.empty(), job.release(), tick)));
@@ -253,7 +254,12 @@ public final class CultivationWorkReview {
             // already earned result. The clock caps accrual at its own boundary.
             boolean completedLabour = job.phase() == CultivationJob.Phase.WORK
                     && work.progress().completedAt(tick) == work.progress().requiredMilliWork();
-            if (!input.ordinaryWork() && !completedLabour) return depositBeforeReturn(input, job);
+            // Keep the exact partially worked cell through a calendar pause.
+            // The ordinary attendance branch below pauses its sparse clock;
+            // FREE time awards no labour and source changes still invalidate it.
+            boolean earnedLabour = assigned && job.phase() == CultivationJob.Phase.WORK
+                    && work.progress().completedAt(tick) > 0;
+            if (!input.ordinaryWork() && !completedLabour && !earnedLabour) return depositBeforeReturn(input, job);
             var cycle = state.fields().cycle(job.site());
             // An exact final navigation rejection retires only this unstarted
             // cell visit. It neither marks the soil unusable nor drops cargo,

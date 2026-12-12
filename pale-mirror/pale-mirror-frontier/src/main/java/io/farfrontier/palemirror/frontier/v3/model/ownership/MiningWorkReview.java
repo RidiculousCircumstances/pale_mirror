@@ -167,8 +167,7 @@ public final class MiningWorkReview {
                 ? change(input, job.phase(MiningJob.Phase.TO_STORE, tick)) : borrow(state, input, job, grant);
         if (job.phase() == MiningJob.Phase.DRAIN) {
             if (job.toolRequest().isPresent()) return Optional.empty();
-            if (job.work().isPresent() && (!input.ordinaryWork()
-                    || !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor())))
+            if (job.work().isPresent() && !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor()))
                 return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick));
             var cargo = input.stock().resources().accounts().get(job.cargoAccount());
             if (cargo != null && !cargo.lotQuantities().isEmpty()) {
@@ -178,19 +177,27 @@ public final class MiningWorkReview {
                 return change(input, job.transition(MiningJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
             }
             var next = job.work().orElse(null);
-            if (next != null && next.execution().isEmpty() && next.completed().isEmpty() && input.ordinaryWork()
+            if (next != null && next.execution().isEmpty() && next.completed().isEmpty()
                     && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor())
                     && state.sources().containsKey(next.site()) && next.matchesCurrent(state.sources().get(next.site())) && !tool.retired() && !tool.nativePending()
                     && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
                     && rules.tools().serviceable(tool.item(), next.extraction().definition().toolRequirement()))
-                return change(input, job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), job.work(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
+                return input.ordinaryWork() ? change(input, job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), job.work(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), tick)) : Optional.empty();
             return change(input, job.transition(MiningJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick));
         }
         if (job.phase() != MiningJob.Phase.TO_FACE && job.phase() != MiningJob.Phase.WORK) return Optional.empty();
         var work = job.work().orElseThrow(); var source = state.sources().get(work.site());
-        if (!input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor()) || source == null
+        if (!input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor()) || source == null
                 || tool.retired() || !rules.tools().serviceable(tool.item(), job.work().orElseThrow().extraction().definition().toolRequirement())) return drain(input, job);
         if (!work.matchesCurrent(source)) return drain(input, job);
+        if (!input.ordinaryWork()) {
+            // A calendar pause is not cancellation of the admitted cut. Keep
+            // earned labour and the tool loan, but release unused stock access.
+            var paused = work.labour(work.progress().pause(tick));
+            return change(input, job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.of(paused),
+                    job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick));
+        }
         boolean attending = arrived(input, work.station())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
                     || input.coldActor().isPresent() && source.surface().filter(value -> value.permitsCold(source.deposit())).isPresent());

@@ -113,11 +113,48 @@ class MiningClearingTest {
         assertEquals(drained.toolClaim(), resumed.toolClaim());
         assertEquals(3L, resumed.work().orElseThrow().cell());
         assertTrue(resumed.work().orElseThrow().execution().isEmpty(), "resuming cannot fabricate the next cut's effect");
-        var cancelled = MiningWorkReview.review(resumedState, rules, new MiningWorkReview.Input(actor, Optional.of(drained), authority, body,
+        assertTrue(MiningWorkReview.review(resumedState, rules, new MiningWorkReview.Input(actor, Optional.of(drained), authority, body,
                 economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), false, false, 13, Optional.empty())).orElseThrow().next().orElseThrow();
-        assertEquals(MiningJob.Phase.DRAIN, cancelled.phase());
-        assertTrue(cancelled.work().isEmpty(), "shift cancellation must not restart the retained cut");
+                Optional.empty(), Optional.empty(), false, false, 13, Optional.empty())).isEmpty(),
+                "FREE retains the next admitted cut without starting it or returning the tool");
+        // The cut spans the shift boundary. Its stock loan is unused, and
+        // must be released while the paid half survives a saved-world roundtrip.
+        long boundary = 13 + nextWork.progress().requiredMilliWork() / 2_000;
+        var half = nextWork.labour(nextWork.progress().resume(13, 1_000, boundary));
+        var working = resumed.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(half), Optional.of(access),
+                Optional.empty(), Optional.empty(), 13);
+        var workState = new ExtractionOwnerState(resumedState.owner(), resumedState.revision(), resumedState.sources(),
+                resumedState.pending(), resumedState.nextReviewTick(), resumedState.workSequence(), Map.of(actor, working));
+        var pausedJob = MiningWorkReview.review(workState, rules, new MiningWorkReview.Input(actor, Optional.of(working), authority, body,
+                economy, used, borrowed, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, boundary + 50, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.DRAIN, pausedJob.phase());
+        assertEquals(half.progress().completedAt(boundary), pausedJob.work().orElseThrow().progress().completedMilliWork());
+        assertFalse(pausedJob.work().orElseThrow().progress().running());
+        var stockRelease = assertInstanceOf(ResourceStockChange.Release.class, pausedJob.stock().orElseThrow());
+        var freeStock = borrowed.apply(stockRelease);
+        var pausedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(working), Optional.of(pausedJob)).apply(workState);
+        pausedState = ExtractionOwnerCodec.snapshot(ExtractionOwnerCodec.snapshot(pausedState));
+        var releasedJob = MiningWorkReview.review(pausedState, rules, new MiningWorkReview.Input(actor, Optional.of(pausedJob), authority, body,
+                economy, used, freeStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, boundary + 51, Optional.empty())).orElseThrow().next().orElseThrow();
+        pausedState = new ExtractionOwnerState.JobChanged(actor, Optional.of(pausedJob), Optional.of(releasedJob)).apply(pausedState);
+        assertTrue(releasedJob.stock().isEmpty());
+        assertTrue(freeStock.access().isEmpty(), "the paused cut cannot block another miner's stock client");
+        assertTrue(MiningWorkReview.review(pausedState, rules, new MiningWorkReview.Input(actor, Optional.of(releasedJob), authority, body,
+                economy, used, freeStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, boundary + 500, Optional.empty())).isEmpty());
+        var continuing = MiningWorkReview.review(pausedState, rules, new MiningWorkReview.Input(actor, Optional.of(releasedJob), authority, body,
+                economy, used, freeStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, boundary + 501, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertEquals(MiningJob.Phase.TO_FACE, continuing.phase());
+        assertEquals(releasedJob.work(), continuing.work());
+        assertEquals(releasedJob.toolClaim(), continuing.toolClaim());
+        var withdrawn = SettlementEconomyState.fresh(economy.owner(), new ResidentWorkPermissions(Map.of()));
+        var cancelled = MiningWorkReview.review(pausedState, rules, new MiningWorkReview.Input(actor, Optional.of(releasedJob), authority, body,
+                withdrawn, used, freeStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, false, boundary + 502, Optional.empty())).orElseThrow().next().orElseThrow();
+        assertTrue(cancelled.work().isEmpty(), "actual withdrawal remains cancellation, not an indefinite calendar pause");
 
         // One long-lived job can deposit several batches. The old batch stays
         // in the warehouse after its actor account has disappeared.
