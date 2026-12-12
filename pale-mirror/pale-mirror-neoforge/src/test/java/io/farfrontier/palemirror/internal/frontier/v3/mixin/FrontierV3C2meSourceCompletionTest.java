@@ -9,6 +9,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3C2meSourceCompletionTest {
+    @Test void cancelledDemandCannotStrandAnAlreadyCompletedNativeDowngrade() throws Exception {
+        var queue = new LinkedBlockingQueue<Runnable>();
+        var transition = io.reactivex.rxjava3.subjects.CompletableSubject.create();
+        var released = new java.util.concurrent.atomic.AtomicInteger();
+        var releasedOn = new AtomicReference<Thread>();
+        var observer = FrontierV3C2meSourceCompletion.handoff(transition,
+                () -> { releasedOn.set(Thread.currentThread()); released.incrementAndGet(); }, queue::add).test();
+        observer.dispose();
+        var nativeWorker = new Thread(transition::onComplete);
+        nativeWorker.start(); nativeWorker.join(5000); assertFalse(nativeWorker.isAlive());
+        assertEquals(0, released.get(), "worker completion cannot change native ownership");
+        var task = queue.poll(5, TimeUnit.SECONDS); assertNotNull(task); task.run();
+        assertEquals(1, released.get(), "cancelled interest does not revoke a completed native handoff");
+        assertSame(Thread.currentThread(), releasedOn.get());
+    }
+
+    @Test void failedNativeDowngradeNeverGrantsColdOwnership() {
+        var transition = io.reactivex.rxjava3.subjects.CompletableSubject.create();
+        var released = new java.util.concurrent.atomic.AtomicInteger();
+        var observer = FrontierV3C2meSourceCompletion.handoff(transition, released::incrementAndGet, Runnable::run).test();
+        transition.onError(new IllegalStateException("native downgrade failed"));
+        observer.assertError(IllegalStateException.class); assertEquals(0, released.get());
+    }
+
     @Test void alreadyCompletedAdmissionStillPublishesOnTheNativeOwner() throws Exception { completion(true); }
     @Test void foreignFutureCompletionCannotRunTheNextChunkUpgradeOnItsThread() throws Exception { completion(false); }
 

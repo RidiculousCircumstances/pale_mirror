@@ -40,11 +40,14 @@ abstract class FrontierV3C2meSourceFullAdmissionMixin {
     }
     @WrapMethod(method = "downgradeFromThis(Lcom/ishland/c2me/rewrites/chunksystem/common/ChunkLoadingContext;Lcom/ishland/flowsched/scheduler/Cancellable;)Lio/reactivex/rxjava3/core/Completable;", remap = false)
     private Completable frontierV3$release(@Coerce Object context, @Coerce Object cancellation, Operation<Completable> original) {
-        return original.call(context, cancellation).andThen(Completable.fromAction(() -> {
-            var holder = invoke(context, "holder");
-            var vanilla = ((AtomicReference<?>) invoke(holder, "getUserData")).get();
-            if (vanilla instanceof FrontierV3InactiveChunkAccess inactive) inactive.frontierV3$sourceDowngraded();
-        }));
+        return Completable.defer(() -> {
+            var storage = (ChunkMap) invoke(context, "tacs");
+            return FrontierV3C2meSourceCompletion.handoff(original.call(context, cancellation), () -> {
+                var holder = invoke(context, "holder");
+                var vanilla = ((AtomicReference<?>) invoke(holder, "getUserData")).get();
+                if (vanilla instanceof FrontierV3InactiveChunkAccess inactive) inactive.frontierV3$sourceDowngraded();
+            }, ((FrontierV3UnloadingTerrainAccessor) storage).frontierV3$getMainThreadExecutor());
+        });
     }
     @Unique private static Object invoke(Object target, String method) {
         try { return target.getClass().getMethod(method).invoke(target); }
