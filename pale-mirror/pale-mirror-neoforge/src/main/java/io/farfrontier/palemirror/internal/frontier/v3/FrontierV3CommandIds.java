@@ -41,6 +41,11 @@ final class FrontierV3CommandIds {
         return revision("executor:", phase, revision);
     }
 
+    /** Variable route/shore keys belong in the path, never in the restricted namespace. */
+    static CommandId bodyTravel(String phase, java.util.UUID body, long revision) {
+        return revision("executor:body-travel/", phase + "/" + Objects.requireNonNull(body), revision);
+    }
+
     private static CommandId observation(String kind, String sourceId, long packedPosition) {
         return new CommandId("executor:" + kind + "-" + sourceId.replace(':', '-') + "-p" + Long.toUnsignedString(packedPosition));
     }

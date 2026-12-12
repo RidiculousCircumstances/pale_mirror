@@ -717,7 +717,8 @@ final class FrontierV3OwnedBodyTravel {
         }).ifPresent(future -> { preparation = future; future.whenComplete((ignored, failure) -> ready.run()); });
     }
     private CommandId command(String kind, long sequence) {
-        return new CommandId(kind + ":" + io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(resident.bodyId().world(), resident.declaration().id()) + "/" + sequence);
+        return FrontierV3CommandIds.bodyTravel(kind,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(resident.bodyId().world(), resident.declaration().id()), sequence);
     }
     private void clear() {
         if (preparation != null) preparation.cancel(false);
