@@ -2,104 +2,92 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment/result
+## Assignment and result
 
-Latest user: continue. Accepted shared shore→swim→shore, maximum64horizontal wet
-blocks per continuous section, physical access and original goal/custody retained.
-Broad autonomous economy/trade goal remains paused; no push. Main implements.
-Sole authorized read-only adviser/root/db_retention_review, GPT-6.1-Sol/high,
-finished latest targeted integration/experiment review; no active agent work.
-Systemic corrections, compare previous behavior. Another resident/tree delivery
-must not be presented as proof of the old wide forestry operation.
+Latest user: proceed with the ordinary forestry/work/cargo water slice.
+**Complete at that scope**: same resident/job crossed water, performed actual
+extraction, returned with actual cargo through water and deposited it. The broader
+autonomous economy/trade goal remains paused; no push authorized or performed.
+Main implements. Sole authorized read-only adviser `/root/db_retention_review`
+(GPT-6.1-Sol/high) completed focused reviews. No agent or experiment remains active.
 
-Current slice completed at its observed scope: real57block geographic crossing,
-persistent in-water restart recovery, native→unload→COLDmovement→native→dryshore
-→originalgoal beyond bank→job release. Operator selected the destination only;
-normal owners/planner/body/native physics performed all transitions. No fabricated
-route, arrival, food/resources or economic selection. Cargo/changed-exit native
-retreat/original autonomous forestry output remain physically unverified.
+Four committed/deployed corrections:
+- `f3d8a1da5`: eleven mapped preparation consumers refresh input when the future
+  is absent **or completed**, before immediate drain/resubmission. Internal CPU
+  yields retain captured input; unconditional refresh would cause churn.
+- `21e0b1903`: initial/next/alternate/precut forestry contacts share durable
+  exact-batch footing rules. No natural decaying leaves or support removed by
+  the planned cut; separate exit proof remains. Native inspection proved the
+  previously chosen contact was leaves over dirt.
+- `897fe2a87`: unknown clearance acquires the existing profiled self-route
+  dependency and waits instead of becoming definitive bad footing. Known blocked,
+  cut-support and decaying-support conditions still refuse. Regression checks
+  pending clearance → real dependency → known-clear continuation and blocked refusal.
+- `4bb38450f`: local-place dry-component closure cannot prove NO_PATH for an
+  explicit swimmer. It requests the existing hierarchy's multimodal refinement;
+  dry-only closure, geometry/access checks and unknown waits remain intact.
+  This fixes shared receiving, without Cargo-only exceptions or geographic bypass.
 
-## Clean source / deployment
+## Connected live evidence
 
-HEAD e0bb5953f1d34dd6208f527724b61f7d3a4e72ec,
-treec92202e630b3986b647c55f3a0f159cfba1a347c. Clean detached source.
-Water discovery171c5244629, support-volume59c400235, body/nativee5d1fdf316e8;
-operator goal14808bb11/62c67d24d, commandaddressb0b17688d, savedspatialposee0bb5953f.
-ActorBodyTravel/WaterJourney retain exact unsupported XYZ, full crossing/order,
-physical progress. Native presence pauses COLD; positive absence alone enables
-COLD clock. VILLAGER SWIMMING enabled. SnapshotFORMAT7/worldschema370, no migration.
+Ordinary resident `9-11`, job `forest-work:settlement-9-37`, generation164:
+- Outbound: eleven wet blocks, COLD departure611419, native HOT swimming
+  611596–611745, shore611759, ordinary WORK611772.
+- Shift ended612000; original source/partial work/axe retained. Same job resumed
+  624052. Five real extraction effects624399–624649 credited five acacia logs to
+  `forest-work:settlement-9-37-timber`, lot `timber-fb7e7432-6bbf-3f72-bcbd-25c82285fc69`.
+- Receiving originally stranded that cargo: repeated dry-only
+  `KNOWN_CLOSED_LOCAL_PLACE_COMPONENT`, despite known-clear departure. That is
+  the source-proven defect corrected by4bb38450f.
+- After compatible restart: same cargo/job; return WaterJourney648841–649238,
+  actual native HOT swimming, dry shore649244. Order owner37/actor9-11, goal9/rev34.
+- Applied resource transfer67, revision39584: PLACE five `minecraft:acacia_log`
+  into `container:authored-16a36601-569a-3bbd-b770-76a28899d438`. Forestry receipt
+  651443 reports delivered5/carried0; TO_RETURN_TOOL651622.
 
-Runtime/home/rd/far-frontier-server, far-frontier-v3-live.service ACTIVE,
-worldnatural-swim-seed140-20261212, DBpm_main_swim_20261212,
-namespace93227ec2-7f82-4c3f-84bc-bba5537ef238,
-process8cc05397-8d8b-40f8-ae9c-c360c272ba16,330recovered/0failed.
-Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB (resolve actualJVM before attach).
-InstalledSHA2564efca5ba4f308d6a74e263ed18eaa0f2d21440d01cff35bc7edb0686c4529deb,
-SHA51248dbb5855734153aa9d831d2d43e5b977a5bc032d3c96fa959f8cc11ca9495ddee2a34d06b684798c2779bac65b6aacfd18274777a468c21d092b04235fb8336.
-water-saved-pose-deployment.json/deploy-verify.log bind exact source/runtime.
-Actual compatible370save/restart; no rollback for final two fixes. No push.
+Evidence under ignored `build/forestry-water-20261212/` (146MiB):
+`verified-forestry-water-cargo.json` joins exact job, extraction/lot, native
+crossings, applied transfer and deposit receipt. Supporting captures:
+`final-production.events.jsonl`, `retained-production.events.jsonl`,
+`multimodal-production-cold-entry.events.jsonl`, `multimodal-production.events.jsonl`.
+Final capture `49486192-c7e0-4b6b-90a9-2f905e2e88c6` closed/errors0.
+All exec sessions collected. Timing restored20TPS/unfrozen; HOT STOPPED,
+heldTickets0/remainingBodies0; zero players and task clients.
 
-## Evidence and corrected causes
+Limits: physical moats were prepared around preserved real sources. Owners
+selected work and credited cargo normally; no assignment/path/arrival/cargo was
+injected. Cuts and final deposit were COLD; outbound/return included real native
+HOT swimming. This proves prepared forestry integration, not naturally preferred
+river sources, every chain or regional economic/trade stability. Acceleration is
+functional evidence, not a performance comparison. Previous57-block water/native/
+unload/restart proof remains separately scoped.
 
-Owningbuild/water-crossing-20261212/verified-water-lifecycle.json and JSONL record
-resident:9-20, same orderpersonal:resident-9-20-39, reverse target1778,68,2896.
-22696: restart recovered in-water1774.5,62.088889,2818.8;22770–22843nativeepoch2
-admitted/moved;22931–22958saved departure proved/COLDadvanced;23004–23076nativeepoch3
-admitted/moved;24104supported exit1775.5,63,2868.5;24529goalbody1778,69,2896 reached;
-25347personalNONE/travelNONE/bodyRETIRED.57wetblocks,94.54s at20TPS for final observed
-lifecycle including handoffs and dry continuation. Not a performance comparison.
-Native body UUID preserved, incarnation epoch fences advanced normally.
-Successful activity-bd2fc94b/2042782d traces closed errors0; relevant exports retained.
+## Delivered runtime and checks
 
-Two live integration failures fixed:
-- Water geometry built CommandId namespace from hashes/slash; invalid grammar/length
-  threw and quarantined body adapter. Central FrontierV3CommandIds.bodyTravel now
-  puts variable data in path with fixedexecutor namespace. Extreme key/revision/body
-  identity regression passes; water-preparation-address-failure.log retained.
-- Actual saved native NBT had kind2/exact XYZ but StoredBodyImage restored only
-  supported contact, losing transit pose and mismatching unload receipt. Shared
-  readDeparturePose preserves exact spatial evidence. Before/after actual saved NBT
-  and10storage tests confirm correction; no invented floor/service arrival.
+Clean detached HEAD `4bb38450f5acc26e4fcc4e76a1e214cb94811d1e`,
+tree `9e3974ef71e2f824249b7a1c4422db0a04d47328`.
+Runtime `/home/rd/far-frontier-server`, service `far-frontier-v3-live.service`;
+world `natural-swim-seed140-20261212`, DB `pm_main_swim_20261212`, namespace
+`93227ec2-7f82-4c3f-84bc-bba5537ef238`, process
+`ea2ecdda-f7bd-47ca-bc15-66d1567f40b0`.330 residents recovered/0failed/0bodyconflicts.
+Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. SnapshotFORMAT7/schema370 unchanged.
+Installed SHA256 `3c3fab98abb23232e814f4186f2ee8bc757d7fb2dfee6b247b3b755b0b92b532`;
+SHA512/source/tree/fresh readiness bound in `forestry-multimodal-deployment.json`
+and `forestry-multimodal-deploy-verify.log`. Same paired world/DB retained normally;
+no rollback, migration or repeat genesis.
 
-Earlier focused integration48frontier/28NeoForge checks and native6blockfullbank
-GameTest remain valid for unaffected physics. Prepared-walk lifecycle/recovery,
-productiongrant refusal and connected architecture checks pass; packagedJAR verified.
-Nativebank test caught/fixed gravity and earlywaypoint defects before deployment.
-Historical hierarchy work assertion fails baseline/current equally824690.
-Full boundary/evidence mapdocs/analysis/water-crossing-20261212.md.
+Latest28 water/place/connection tests and NeoForge packaged-JAR verification pass.
+Earlier focused forestry/receiving/continuation checks pass; PostgreSQL-conditional
+check skipped (no persistence schema change). Broad guardrails retain baseline
+long-line and17 pre-existing1000+line failures; not claimed green.
+Codebase index matches4bb38450f, Java usable/7nonJava partial/0unusable. Serena
+manual/current binding retained. Implementation clean; pack tracked clean with
+original untracked `.f0v-baseline/` preserved. Governance result records committed separately.
 
-## Tools / finished experiment / next
-
-No active watcher/client/JFRmanual/activitytrace/accelerator/hot_region. Exec19533
-and child ended normally. FinalregionSTOPPED/heldTickets0/remainingBodies0,
-20TPSconfirmed, playeraccessrestored. prepare_walk request's cached phase can lag
-owner removal (RELEASING while authoritative personalNONE); do not mistake it for
-an active job. Minor diagnostic followup, not a gameplay hold.
-
-prepare_walk request <resident> <x> <supportY> <z> is explicit finite OPERATOR_WALK
-through existing behaviour/authority, only free/PRESENCE without actual needs or
-threat. Economic priority-list membership alone doesn't gate a test.12000tickwalk
-budget, originalpurpose/goal persisted. Requests ephemeral5min/16max. Ordinary
-leisure remains unchanged. Initial preferred-STROLL/preliminaryplanner design was
-removed: explicit goal admitted first; common movement prepares its geometry/path.
-
-RCON helperbuild/hunger-live-20261127/observe.py REQUIRES implementationcwd.
-planning_search settlement:9; obsoleteforest/physical_lifecycleviewsnotported.
-Native/bodyWater field nativeClockPaused actually means COLDclockpaused.
-Serena manualread/currentproject. Codebase final incremental refresh complete/currente0bb5953f, Javausable,
-7nonJava partial/0unusable; no refresh outstanding.
-
-Pack trackedclean; existing.f0v-baseline/untrackedpreserved.24b6cad earlyfreshDB
-snapshot/event_journal check(6tests) and636fe25 refreshed183fileindex alreadydeployed.
-First failed emptyDBbootstrap had no ownerrows; matchingDDLonly restored/0rowschecked,
-then genuinefresh9060chunkworld/330residents established. Initialpairedimage
-/home/rd/proj/pale-mirror-work/main-swim-checkpoints-20261212/stop-1797031120-eba7af0e.
-Compatible updates preserve/restore this world+DB, no repeatedgenesis needed.
-
-Next useful gameplay proof: original economic forestry route/work/output and actual
-carried cargo through the shared capability; do not silently resume paused broadgoal.
-No known gameplay blocker remains in observed57blocklife. Changed-exit native retreat
-is unverified, model/storage invariants pass. User report must keep those limits.
-Project121GiBfree(floor64), RAMavailable~20GiB/swapfull8GiB; proof~27MiB(cap64GiB),
-/tmp~549inodesfree. No unrelatedcleanup. Last substantive report00:23UTC host;
-final observation25347; test slice complete, no active task processes.
+Canonical map: `docs/analysis/forestry-water-production-20261212.md`.
+RCON helper `build/hunger-live-20261127/observe.py` requires implementation cwd;
+redirect its evidence path before saving. No player/client needed for hot_region.
+Latest substantive report08:24UTC: complete applied cargo delivery; finalize records.
+No automatic broader-goal resumption. Next work requires the user's next scope.
+Last disk90GiB free (floor64); host available19GiB, swap full8GiB. Watch RAM/disk;
+no unrelated cleanup/services.
