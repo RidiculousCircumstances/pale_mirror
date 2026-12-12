@@ -308,6 +308,7 @@ final class FrontierV3OwnedProductionAllocation {
         // A due-only witness has not compared the rest of the programme yet.
         // Keep executing accepted work until the common choice can replace it.
         // Bootstrap/expired/exhausted programmes still admit urgent work early.
+        if (home.choice != null) home.choice = home.choice.observed(snapshot.input().stations(), bootstrap.ruleset().production());
         var incumbent = Optional.ofNullable(home.choice).filter(choice ->
                 choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse()).equals("READY")
                 && choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false).equals("READY"));
