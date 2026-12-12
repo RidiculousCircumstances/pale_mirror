@@ -2,92 +2,95 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and result
+## Active assignment
 
-Latest user: proceed with the ordinary forestry/work/cargo water slice.
-**Complete at that scope**: same resident/job crossed water, performed actual
-extraction, returned with actual cargo through water and deposited it. The broader
-autonomous economy/trade goal remains paused; no push authorized or performed.
-Main implements. Sole authorized read-only adviser `/root/db_retention_review`
-(GPT-6.1-Sol/high) completed focused reviews. No agent or experiment remains active.
+User authorized the next connected economy slice across all12 geographic
+settlements: wood/fuel/grain → baking → actual eating and repeated autonomous
+operation. Prefer systemic corrections. No gifts/forced assignments. The old
+goal object was cleared; no replacement object inferred. Main implements; only
+authorized read-only adviser /root/db_retention_review (completed, no activeagent).
+No push authorization. Whole-economy stability remains unproved; continue work.
 
-Four committed/deployed corrections:
-- `f3d8a1da5`: eleven mapped preparation consumers refresh input when the future
-  is absent **or completed**, before immediate drain/resubmission. Internal CPU
-  yields retain captured input; unconditional refresh would cause churn.
-- `21e0b1903`: initial/next/alternate/precut forestry contacts share durable
-  exact-batch footing rules. No natural decaying leaves or support removed by
-  the planned cut; separate exit proof remains. Native inspection proved the
-  previously chosen contact was leaves over dirt.
-- `897fe2a87`: unknown clearance acquires the existing profiled self-route
-  dependency and waits instead of becoming definitive bad footing. Known blocked,
-  cut-support and decaying-support conditions still refuse. Regression checks
-  pending clearance → real dependency → known-clear continuation and blocked refusal.
-- `4bb38450f`: local-place dry-component closure cannot prove NO_PATH for an
-  explicit swimmer. It requests the existing hierarchy's multimodal refinement;
-  dry-only closure, geometry/access checks and unknown waits remain intact.
-  This fixes shared receiving, without Cargo-only exceptions or geographic bypass.
+Current stage: calendar progress retention and exact repair-service planning
+fixed, checked, committed and deployed. Active exec65781 runs one24k COLD window
+on22e132299, tracing Mossbrook10 plus all12 start/end economic graphs and flows.
+Start890408; capture f481e166-f29c-461c-9a88-5dd246aca804. Requested100TPS, finally20.
+Script/log build/economy-steady-20261212/observe-repair-recurrence.py/.log.
+Outputs repair-recurrence-*; max480sec wall/day. Collect before handoff; inspect
+actual STATION_REPAIR receipt, same target/condition and productive successor.
+No HOT/client. Do not merely wait through a demonstrated upstream blocker.
 
-## Connected live evidence
+## Implemented connected corrections
 
-Ordinary resident `9-11`, job `forest-work:settlement-9-37`, generation164:
-- Outbound: eleven wet blocks, COLD departure611419, native HOT swimming
-  611596–611745, shore611759, ordinary WORK611772.
-- Shift ended612000; original source/partial work/axe retained. Same job resumed
-  624052. Five real extraction effects624399–624649 credited five acacia logs to
-  `forest-work:settlement-9-37-timber`, lot `timber-fb7e7432-6bbf-3f72-bcbd-25c82285fc69`.
-- Receiving originally stranded that cargo: repeated dry-only
-  `KNOWN_CLOSED_LOCAL_PLACE_COMPONENT`, despite known-clear departure. That is
-  the source-proven defect corrected by4bb38450f.
-- After compatible restart: same cargo/job; return WaterJourney648841–649238,
-  actual native HOT swimming, dry shore649244. Order owner37/actor9-11, goal9/rev34.
-- Applied resource transfer67, revision39584: PLACE five `minecraft:acacia_log`
-  into `container:authored-16a36601-569a-3bbd-b770-76a28899d438`. Forestry receipt
-  651443 reports delivered5/carried0; TO_RETURN_TOOL651622.
+13e7010bb retained earned mining/cultivation work through FREE, releasing unused
+stock Borrow; actual withdrawal/source invalidation still cleans up.38focused
+checks pass,2PGconditional skips. Live resident1-13/job648/cell46/gen3 retained
+72080/100000 throughFREE, resumed792023, actualPLANTED792046.
 
-Evidence under ignored `build/forestry-water-20261212/` (146MiB):
-`verified-forestry-water-cargo.json` joins exact job, extraction/lot, native
-crossings, applied transfer and deposit receipt. Supporting captures:
-`final-production.events.jsonl`, `retained-production.events.jsonl`,
-`multimodal-production-cold-entry.events.jsonl`, `multimodal-production.events.jsonl`.
-Final capture `49486192-c7e0-4b6b-90a9-2f905e2e88c6` closed/errors0.
-All exec sessions collected. Timing restored20TPS/unfrozen; HOT STOPPED,
-heldTickets0/remainingBodies0; zero players and task clients.
+22e132299 models a full exact-item repair as internal finite CP service, using
+existing inputs/heat/labour/station scopes. Common max1 across all workplaces.
+Optional ingredient root quantities and their separate utility are removed;
+service value is max(finite useful-wear value, restored concurrent units × current
+commodity service value), not ingredient bonus or double unit+wear credit.
+Only a selected complete service projects a new maintenance Request/allowance.
+Exact owner alone changes condition on receipt. Internal markers excluded from
+public inventory, recipe chain, shortfalls, workplaces and coverage targets.
+Concurrent guard demand without work-wear forecast retains nonzero unit value.
+123focused checks pass (finite service, common portfolio, chain allocation,
+OwnedProductionDemand and architecture); package verified. Old r41 hot-repair
+fixture adapted to current r43 cold-repair contract, retaining borrowed-tool,
+material delivery and exact-target checks. Generic missing-input/heat negatives
+remain. No DB/schema/save-format change. Reviewer found the concurrent-unit
+zero-value issue; corrected, actual sword common-choice regression passes.
 
-Limits: physical moats were prepared around preserved real sources. Owners
-selected work and credited cargo normally; no assignment/path/arrival/cargo was
-injected. Cuts and final deposit were COLD; outbound/return included real native
-HOT swimming. This proves prepared forestry integration, not naturally preferred
-river sources, every chain or regional economic/trade stability. Acceleration is
-functional evidence, not a performance comparison. Previous57-block water/native/
-unload/restart proof remains separately scoped.
+## Evidence and remaining uncertainty
 
-## Delivered runtime and checks
+Canonical map docs/analysis/economy-steady-20261212.md;
+ignored proof build/economy-steady-20261212/ (~343MiB).
+Three matched intervals on13e, no intervention, exec65676 completed/collected:
+786523–810847 bread503/eaten470/grain1479;810847–835214 bread474/eaten503/grain1367;
+835214–859399 bread460/eaten477/grain1236. Dailymaintenance667. Wheat inventories
+1676→1640→1591→1447; bread32→61→31→19;186hungry/330 at end. Earlier chat603 for
+firstday was arithmetic error, explicitly corrected503. All exact API intervals
+requeried after collector lag; use recurrence-results.json. Graph cuts sequential,
+not exact simultaneous conservation. Day1 JFR capped100k/101588/errors5; day2
+91573/all/errors0, so no exhaustive absence claim. Timing restored20 afterwards.
 
-Clean detached HEAD `4bb38450f5acc26e4fcc4e76a1e214cb94811d1e`,
-tree `9e3974ef71e2f824249b7a1c4422db0a04d47328`.
-Runtime `/home/rd/far-frontier-server`, service `far-frontier-v3-live.service`;
-world `natural-swim-seed140-20261212`, DB `pm_main_swim_20261212`, namespace
-`93227ec2-7f82-4c3f-84bc-bba5537ef238`, process
-`ea2ecdda-f7bd-47ca-bc15-66d1567f40b0`.330 residents recovered/0failed/0bodyconflicts.
-Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. SnapshotFORMAT7/schema370 unchanged.
-Installed SHA256 `3c3fab98abb23232e814f4186f2ee8bc757d7fb2dfee6b247b3b755b0b92b532`;
-SHA512/source/tree/fresh readiness bound in `forestry-multimodal-deployment.json`
-and `forestry-multimodal-deploy-verify.log`. Same paired world/DB retained normally;
-no rollback, migration or repeat genesis.
+Previous Clearwater746657–771172: coal1/dirt2/bread11. Mining job7-100 lifecycle
+4761ticks vs165labour, mostly real~120block tool/source/return travel; not proof
+of scheduler stall. Repair inputs were NOT omitted: choices added ingredients to
+targets; their restoration meaning was lost in common material-root valuation.
+Current fix addresses that boundary; sustainability still needs actual renewal,
+repeated output versus consumption and stocks, not only a successful repair.
 
-Latest28 water/place/connection tests and NeoForge packaged-JAR verification pass.
-Earlier focused forestry/receiving/continuation checks pass; PostgreSQL-conditional
-check skipped (no persistence schema change). Broad guardrails retain baseline
-long-line and17 pre-existing1000+line failures; not claimed green.
-Codebase index matches4bb38450f, Java usable/7nonJava partial/0unusable. Serena
-manual/current binding retained. Implementation clean; pack tracked clean with
-original untracked `.f0v-baseline/` preserved. Governance result records committed separately.
+Earlier scoped water/forestry task complete; see
+ docs/analysis/forestry-water-production-20261212.md and build/forestry-water-20261212/.
+4bb38450f fixes dry-only local component closure for explicit swimmers. Exact
+job9-37 harvested5acacia, native HOT water return and applied receiving67 verified.
+That prepared source proof is not global economic/trade acceptance.
 
-Canonical map: `docs/analysis/forestry-water-production-20261212.md`.
-RCON helper `build/hunger-live-20261127/observe.py` requires implementation cwd;
-redirect its evidence path before saving. No player/client needed for hot_region.
-Latest substantive report08:24UTC: complete applied cargo delivery; finalize records.
-No automatic broader-goal resumption. Next work requires the user's next scope.
-Last disk90GiB free (floor64); host available19GiB, swap full8GiB. Watch RAM/disk;
-no unrelated cleanup/services.
+## Runtime and delivery
+
+Clean detached HEAD22e132299a6d9298f2231a514255389d165816da,
+tree5c9741c881df0ff128c1770dc92d9cba970117bb.
+Service far-frontier-v3-live.service, runtime /home/rd/far-frontier-server;
+world natural-swim-seed140-20261212, DB pm_main_swim_20261212,
+namespace93227ec2-7f82-4c3f-84bc-bba5537ef238,
+process5ed77f8a-5883-4913-a39c-61faaca5a278;330recovered/0failed/0bodyconflicts.
+SHA256e9831c627e12c1962d311d87baccf7a41e9e27863e492cba153b777bc3586e35.
+Full SHA512/source/tree/fresh-readiness proof repair-service-deployment.json,
+repair-service-deploy-verify.log and repair-service-after-status.json in proofdir.
+Paired world/database saved and restarted normally; no reset/resources/grants.
+Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB, SnapshotFORMAT7/schema370 unchanged.
+Deployment/check execs collected; only65781 active.
+
+Codebase index refreshed22e (Java usable,7nonJavapartial,0unusable); Serena manual
+and binding retained. Implementation clean. Pack tracked clean; original
+untracked .f0v-baseline/ preserved. Governance map/ledger checkpoint pending.
+Broad guardrails retain known pre-existing long-line/17large-file failures,
+not claimed green. No compatibility migration or formal full-product acceptance.
+Last report10:25UTC:22e deployed, ordinary repair recurrence started; nearest
+5–10min for captured chain result, full balance ETA unknown pending measured renewal.
+Disk87GiBfree/floor64; availableRAM~17GiB,swapfull8. Touch no unrelated services.
+RCON helper build/hunger-live-20261127/observe.py requires implementation cwd;
+redirect evidence before saves. One activity trace at a time.
