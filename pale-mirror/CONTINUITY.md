@@ -6,13 +6,16 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 Autonomous connected economy across twelve geographic settlements: wood/fuel/grain
 → baking → actual eating → recurring balance, ultimately trade. No gifts/forced
-jobs for this claim. Latest user approved wooden tool servicing and proactive
-renewal through existing economic mechanisms. Old goal object explicitly cleared;
-do not infer a new goal object. No push authority. Main implements; only read-only
+jobs for this claim. Latest user requested detailed economy migration plan, explicit goal and implementation.
+Goal created1797093220 and resumed1797093781: active full economy/causality migration.
+Plan: docs/economy-causality-migration.md. M0 map done; M1 common cultivation workload
+is first implementation cut. Hive is a future reuse consumer, currently excluded.
+Prior goal turn progressed by exposing concrete caller/representation differences,
+but wrote no plan/code before user pause; current turn now wrote the detailed plan. No push authority. Main implements; only read-only
 adviser /root/db_retention_review permitted, currently completed. Canonical AGENTS,
 protocol, server/release skills and Serena manual read; retain unchanged context.
 
-## Current increment and source
+## Implementation stage and current source
 
 HEAD419f62c8a1f4cdef9b4ec0b059f9d3ffa218f30d;
 tree1928857b872cae9cc7d5262b00a79fd372c8c670, source clean. Index current/Java

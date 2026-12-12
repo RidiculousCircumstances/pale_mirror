@@ -1,0 +1,195 @@
+# Economy causality and execution migration
+
+Accepted goal: 12 December 2026. Implementation is selected by CONTINUITY.md.
+This is the implementation/migration plan; the ledger alone records current
+progress, refs, runtime identity and active processes. Goal scope is the complete
+active economic contour, not merely a new model or a successful repair.
+
+## Outcome and boundaries
+
+A demand can be followed through the chosen alternative, dated prerequisites,
+stock admission, worker/equipment assignments, physical execution, result and
+replanning. Independent ready work progresses while unrelated work waits.
+Decision, confirmed commitment, actual custody and realized output stay distinct.
+
+Use existing Pekko owners, bounded assigned-action/forecast dispatchers, Drools
+local policy and CP-SAT selection. Owners retain their business state. A common
+contract describes commitments and references owner results; it is not a second
+stock ledger, worker roster, job state machine or workflow service. Small reusable
+execution/diagnostic contracts must have real migrated consumers.
+
+The first connected contour is fields/grain + forestry + tool manufacture/repair
++ fuel + baking + logistics + actual meals. Other current production and trade
+follow. Hive implementation is excluded; common contracts must not belong to
+food/guard business owners and must admit future consumers without those owners.
+Tactical combat remains on its existing fast path, independent of economic solves.
+
+Keep geographical terrain and physical passability. Plan batches, trips and work
+areas; local owners retain cells and route details. Cyclic resource reproduction
+(e.g. wood/tools/wood) is represented by finite dated batches with real initial
+resources; an impossible bootstrap must be reported rather than invented.
+
+## Existing composition and replacement map
+
+Paths below are relative to the implementation. Java package roots:
+F = pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3;
+N = pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3.
+
+| Boundary | Actual producers/consumers | Migration / removal |
+|---|---|---|
+| Needs | F/model/ownership/HouseholdFoodDemand, HouseholdFuelDemand, OwnedCropDemand | One quantified root with horizon, urgency and existing coverage; preserve immediate versus reserve demand. |
+| Field capacity / tools / labour | F/model/FieldWorkDemand, FieldSupplyCapacity, FieldWorkForecast; F/model/ownership/OwnedFieldEquipmentDemand; N/FrontierV3ResidentStaffing, FrontierV3OwnedManufacturing.Input | One workload assessment for ready and admitted upcoming work; remove independent workforce policy and redundant adapter after all callers move. Actual tools still bound actual dated supply. |
+| Equipment alternatives | F/model/ownership/OwnedProductionDemand; F/model/EquipmentStockProjection; F/model/tooling/EquipmentWearValuation | Same selected material/target/wear witness through costing, funding, stock and execution; no independent re-selection of a funded recipe. |
+| Common planning | F/model/supply/ProductionChainAllocation, SupplyPlanner, ProductionPlanningContinuation; N/FrontierV3OwnedManufacturing | Retain bounded solver/continuations; separate root/fact construction, alternative evaluation and accepted-plan projection. Remove superseded recursive/partial-policy choices only with migrated consumers. |
+| Accepted decision | F/model/ownership/SettlementProductionPlan, SettlementProductionPlanning, SettlementWorkAllocation, ProductionCommitments, ProductionSourceCatalog | Normalize dated commitments and typed dependencies across source/station/transport/consumption. Existing Step accepts only PRODUCTION_STATION; do not extend it into a giant record of unrelated optional fields. |
+| Stock / exact tools | N/ownership/PersistentResourceStock, PersistentExactEquipment; F/model/ownership resource and equipment admission | Sole mutation authorities. Consumption/manufacture/repair/trade share admitted quantities; owner receipts reference accepted commitment and exact generation. |
+| Sources | N/ownership/PersistentCultivation, PersistentForestry, PersistentExtraction; F/model/ownership/CultivationWorkReview, ForestryWorkReview, MiningWorkReview | Publish real phase, productive result, retained cargo/work and explicit unmet prerequisite. Source exploration/land/tool preparation is linked to its consumer need, not silently discarded. |
+| Stations | N/ownership/PersistentProductionStation; F/model/ownership/ProductionStationOwner, ProductionStationOwnerState | Consume selected station/material/heat/target witness; no fresh economic recipe choice during effect admission. Retain attendance and native handoff. |
+| Logistics | N/ownership/PersistentLogistics, PersistentTransport; F/model/ownership/LogisticsReview | Publish confirmed pickup/delivery/return and exact waiting dependency. Distinguish proposed supply, reserved load and cargo physically delivered. |
+| Staffing / meals | N/FrontierV3ResidentStaffing, ownership/PersistentSettlementActivity; F/model/ownership household jobs | Use common workload/accepted needs; preserve worker calendars and actual meal consumption. A carried portion is not a completed meal. |
+| Trade / finance | N/ownership/PersistentTrade, PersistentFinance; N/FrontierV3OwnedTrade | Link preparation, confirmed counterpart/funding, provisions, absence, shipment and payment; speculative offers do not cover demand. |
+| Diagnosis | N/FrontierV3EconomyGraph, FrontierV3OwnedTrade.productionModel, activity recorder; pack tools/economy-observatory | Derive cause chains from accepted commitment IDs and actual owner publications. No inspector-triggered simulation work or second canonical graph. |
+
+This map is the replacement boundary, not permission to delete whole named files.
+Before each cut enumerate exact active callers, registrations, snapshots/codecs,
+fixtures and diagnostic consumers. Unreferenced or replaced paths can then go.
+Historical kernel helpers still used by bootstrap/offline tools are not proven dead
+from their names. Move a real retained consumer before removing its old path.
+
+## Target contract
+
+- A root records quantity, service horizon/deadline, policy priority and actual
+  coverage. Prices/utility and worker opportunity cost retain their current units.
+- A selected commitment records stable identity, economic generation, responsible
+  owner, intended output and dated input/capacity prerequisites.
+- Actual owner results distinguish proposed, admitted, executing, completed,
+  invalidated and cancelled work. Waiting records the concrete missing fact,
+  authoritative producer, next wake event/time and age. Waiting for preparation
+  occupies no CPU worker. A physical job may retain its resident, cargo/tool and
+  attendance obligations; this is not freely reusable labour.
+- Owners recheck their resources/authority at application. A failed assumption
+  reports deviation; the economic owner revises the affected commitment. Delivered
+  goods, earned labour and cargo custody survive legal replanning/interruption.
+- Independent branches prepare concurrently under existing budgets. Current
+  movement has priority over bounded lookahead; no aggregate wait fences a ready
+  sibling. No global world-revision equality for unrelated economic advancement.
+- The diagnostic view joins these references with source tick/revision. Mixed
+  owner publications are labelled; planned readiness and observed readiness are
+  separate. Optimizer UNKNOWN/incomplete is not proven absence or unprofitability.
+
+## Ordered implementation cuts and exit criteria
+
+### M0 — Current map and migration contract
+
+Deliver this plan plus a bounded symbol/caller inventory for the first cut. Route
+obsolete normative requirements to history as their live replacements are adopted;
+do not silently treat old WAL/kernel contracts as current snapshot-owner rules.
+Keep current evidence and distinguish architectural concerns from proved defects.
+Exit: affected decisions, owners, waits, effects and successors mapped; no plan-only
+claim of completed migration.
+
+### M1 — Common cultivation workload, equipment and staffing facts
+
+Implement a pure common assessment using existing FieldWorkForecast/Agronomy.
+Separate actionable labour from admitted upcoming crop work (GROWING still needs
+future tool renewal). Use actual home, viable soil/climate, admitted sowing, site
+phase, per-crop receiving stores, worker capability/calendar and retained permission
+facts. Tool absence must not shrink the demand intended to procure tools.
+
+Connect manufacturing initial/refined needs, field supply candidate workers and
+resident staffing to this assessment. Delete OwnedFieldEquipmentDemand's separate
+workforce calculation/adapter when its real callers have moved. Preserve physical
+supply limits from actual usable tools; a proposed worker/tool is not dated output.
+Expose the assessment/deficits through existing production diagnostics as needed.
+
+Verify a ready workload exceeding baseline staffing produces matching equipment
+concurrency before grants arrive; no-work/growing-only, invalid/dry/foreign sites,
+held tools and finite wear remain meaningful negative cases. Reuse existing land,
+forecast and manufacture tests. Exit: one real shared calculation consumed on both
+sides, removed duplicate policy, packaged and deployed; not whole food acceptance.
+
+### M2 — Accepted commitments and selected witnesses
+
+Separate model construction, selected economic alternatives and physical projection
+in OwnedProductionDemand/FrontierV3OwnedManufacturing. Extend the existing accepted
+plan with typed source, station, shipment and consumption references. Preserve
+selected material/fuel mix, station/project identity, amounts and causal dates.
+Costs, funding and runtime must refer to the same witness.
+
+Connect one full wood/tool/fuel/grain/bread portfolio; then all recipe capabilities.
+Delete replaced independent re-selection paths and compatibility modes in the same
+cut. Test material alternatives, shared scarce input/worker, timed arrivals,
+partial completion, retool before exhaustion, exhausted bootstrap and incomplete
+solver results retaining valid work. Exit: an accepted portfolio projects to
+consistent owner requests with no extra economic solve during ordinary adoption.
+
+### M3 — Explicit waiting and causal joins
+
+Use existing owner-operation/generation IDs and ready-result delivery to associate
+prerequisites with their continuations. Add only the neutral vocabulary missing
+from real consumers. Waits identify their producer and wakeup; terminal refusal,
+unknown geometry, no current material, resource conflict and calendar wait differ.
+
+Connect source work, stock, station, logistics, staffing and meals. Replanning must
+not erase an executable obligation accidentally or retain a permanently invalid
+one. Preserve existing exact custody and interruption recovery. Verify result-before-
+wait registration, sibling progress, superseded replies, cancellation with cargo,
+semantic deadlines and recovery through existing snapshots. Exit: no selected
+participant relies on an unaddressed poll as its sole progress mechanism.
+
+### M4 — Complete food contour and readable diagnosis
+
+Carry root/commitment/operation references through fields, logging, tool service,
+fuel preparation, baking, delivery and actual meals. Existing admin graph expands
+from a food deficit to the earliest evidenced blocker and responsible owner. Show
+forecast versus actual output/time, and labour lost to each wait/operation.
+Record selected/declined alternatives with known constraints/cost terms and solver
+status, never invent a single cause for an unproved optimum.
+
+Use prepared scenarios only to test the selected boundary, then ordinary autonomous
+regional operation without food/resources/forced assignments. Accelerate long
+functional intervals, retain exact flow endpoints/gaps and restore normal speed.
+Observe initial capacity deployment separately from recurring operation. Exit:
+completed food/tool/fuel renewal and a causally explained regional balance over a
+representative growth/consumption interval; technical stalls are fixed, real
+capacity/specialization constraints remain explicit.
+
+### M5 — Remaining active economic chains and trade
+
+Apply the same selected-witness/admission/result contract to mining/metallurgy,
+textile/medicine, armament/ammunition, other admitted recipes and freight/trade.
+Shared access excavation charges once; partial resource outputs and tool wear
+remain real. Trade accounts for production preparation, provisions, crew absence,
+physical shipment, deadline, price, delivery charge and actual payment. No mandated
+trade or omniscient transfer. Different settlements select independently.
+Exit: every reachable economic resource-withdrawal/assignment path is accounted
+for, no alternative old economic coordinator remains, each migrated family has a
+useful terminal/successor check through its real consumer.
+
+### M6 — Legacy removal, operational adoption and goal audit
+
+Delete proven unreachable/replaced orchestration, legacy economic adapters/modes,
+obsolete fixtures/commands and stale normative hooks. Keep unique live obligations
+through current consumers; no backwards save migration for disposable worlds.
+Inventory candidates and actual removals, compile/check registrations/codecs/docs.
+
+Build from clean identified commits; install through pack scripts. Use compatible
+joint restart when content/schema permit and fresh paired world/DB when needed.
+Keep prepared/steady-state comparisons explicit across resets. Verify installed
+hash, source, process, catalog, world, all owners and current admin stream.
+
+Audit original goal against concrete source/runtime evidence: coherent decisions,
+parallel sibling progress, bounded work/state, no duplicate mutation authority,
+causal diagnosis, legacy removal, recurring regional food/tool/fuel and real trade.
+One repair, a green unit suite, an empty exception log or new record types is not
+completion. Reuse valid focused evidence rather than rerun reassurance campaigns.
+
+## Execution and estimates
+
+Main implements; canonical read-only progress adviser reviews material design or
+experiment uncertainties without edits/approval authority. Commit coherent slices;
+no push without separate authority. Each substantial report names current cut,
+verified behavior, uncertainty, remaining cuts and nearest milestone estimate.
+M1 can be bounded after caller/fixture inspection; whole migration ETA is unknown
+until M2's actual replacement/adoption inventory is closed. No fabricated percent
+or human-day estimate. Disk/RAM and raw capture budgets remain project-wide rules.
