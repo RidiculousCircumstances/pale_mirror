@@ -593,6 +593,50 @@ class OwnedProductionDemandTest {
         assertTrue(OwnedFieldEquipmentDemand.read(RULES, state, List.of(worker), Map.of(), permissions).isEmpty());
     }
 
+    @ParameterizedTest @ValueSource(strings = {"hoe", "axe", "pickaxe", "shovel"})
+    void wornWoodenToolsCanBeRepairedBeforeTheLastWorkingToolIsSpent(String shape) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var materials = batchStock(Map.of("minecraft:spruce_planks", 1));
+        String kind = "minecraft:wooden_" + shape;
+        String ability = switch (shape) {
+            case "hoe" -> ToolAbilities.TILL; case "axe" -> ToolAbilities.CHOP;
+            case "pickaxe" -> ToolAbilities.MINE; case "shovel" -> ToolAbilities.DIG;
+            default -> throw new AssertionError(shape);
+        };
+        var definition = rules.tools().require(kind);
+        var worn = new ExactItemStack(new SubjectId("item:worn-wood"), HOME, kind, 1,
+                new InventoryCustody.ContainerSlot(materials.stores().getFirst().id(), 20),
+                new ItemCondition(definition.durability(), definition.durability() - 1));
+        var healthy = new ExactItemStack(new SubjectId("item:working-wood"), HOME, kind, 1,
+                new InventoryCustody.ContainerSlot(materials.stores().getFirst().id(), 21), definition.pristine());
+        var equipment = List.of(worn, healthy).stream().map(item -> ExactEquipmentState.fresh(
+                new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item,
+                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)))).toList();
+        var need = new EquipmentDemand("renewable-work", List.of(new ToolRequirement(ability, 0, 1)), 1, 80, 200);
+        var deficit = EquipmentStockProjection.deficits(rules.tools(), List.of(
+                new EquipmentStockProjection.Unit(worn.id(), kind, worn.condition()),
+                new EquipmentStockProjection.Unit(healthy.id(), kind, healthy.condition())), List.of(need)).getFirst();
+        assertEquals(0, deficit.missingUnits(), "a healthy tool still covers the current worker");
+        assertTrue(deficit.missingWear() > 0, "the next work already requires replenishment");
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("wooden_maintenance", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var input = new OwnedProductionDemand.Input(rules, HOME, materials.stock(), materials.stores(), List.of(need), equipment,
+                household, List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculate(input);
+        var repair = selected.requests().stream().filter(request -> request.maintenance().isPresent()).findFirst().orElseThrow(() ->
+                new AssertionError(diagnostic(selected) + "; services=" + selected.portfolio().map(value -> value.serviceValues()).orElse(Map.of())));
+        assertEquals(Optional.of(worn), repair.maintenance(), "the working tool must remain available");
+        var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), materials.stock(), materials.stores(), equipment,
+                List.of(worker), household, List.of(forge), List.of(), selected, 0);
+        var order = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        assertEquals(Optional.of(worn), order.maintenance());
+        assertEquals(Map.of("minecraft:spruce_planks", 1), order.materials(), "repair needs neither another tool nor handle sticks");
+        assertFalse(repair.recipe().requiresCombustion());
+        assertEquals(worn.id(), repair.maintenance().orElseThrow().id());
+        assertEquals(definition.durability() - 1, worn.condition().damage(), "planning cannot restore the actual item");
+    }
+
     @Test void repairUsesOneFreeWornTargetAndCannotConsumeAnotherActivitiesLoan() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));

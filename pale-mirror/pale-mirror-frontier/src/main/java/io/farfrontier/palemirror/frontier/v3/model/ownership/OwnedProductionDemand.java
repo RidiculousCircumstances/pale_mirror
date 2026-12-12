@@ -447,7 +447,10 @@ public final class OwnedProductionDemand {
             processes.addAll(attainable.isEmpty() ? group : attainable);
         }
         var valued = new ArrayList<>(processes);
-        repairRecipes.forEach(recipe -> valued.add(process(recipe, ProductionRecipeInputs.select(recipe, references::get))));
+        // Funding must describe the same material mix the exact repair can
+        // consume. A cheaper absent alternative is not its ready supply.
+        repairRecipes.forEach(recipe -> valued.add(process(recipe, recipe.allocate(available, 1)
+                .map(ProductionMaterialAllocation::quantities).orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get)))));
         var valuationProcesses = List.copyOf(valued);
         var valuations = valuationProcesses.stream().map(process -> ProductionCost.from(process, input.sourceExpenses().getOrDefault(process.id(), 0L))).toList();
         var costs = SourcingValuation.costs(valuations, references, market.offers(),

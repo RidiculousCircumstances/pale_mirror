@@ -19,6 +19,8 @@ final class NaturalToolContent {
         var goods = new ArrayList<>(policies.get(GoodsPolicyKind.PUBLIC_SETTLEMENT));
         var prior = timber.trade().supplyPlanning(); var supplies = new TreeMap<>(prior.commodities());
         var work = timber.work();
+        var repairMaterials = harvests.stream().map(harvest -> harvest.species() + "_planks")
+                .collect(java.util.stream.Collectors.toSet());
         for (var shape : List.of("hoe", "pickaxe", "shovel", "axe")) {
             var item = "minecraft:wooden_" + shape;
             var abilities = switch (shape) {
@@ -39,6 +41,12 @@ final class NaturalToolContent {
                         new ProductionRecipe.Product(item, 1), false, ProductionRecipe.ProcessingMode.ATTENDED,
                         new ProductionRecipeOutcome.Individual()).withNativeCraftingRecipe(new ProductionRecipe.Id(item)));
             }
+            // The exact wooden tool has no species variant. Any admitted plank
+            // can replace its worn parts through the ordinary maintenance port.
+            recipes.add(new ProductionRecipe(new ProductionRecipe.Id("pale_mirror:repair_wooden_" + shape),
+                    ProductionStationSpec.Capability.FABRICATION, new ProductionRecipe.Ingredient(repairMaterials, 1),
+                    new ProductionRecipe.Product(item, 1), false, ProductionRecipe.ProcessingMode.ATTENDED,
+                    new ProductionRecipeOutcome.Repair(definitions.get(item).durability() / 2)));
             var price = FixedScalar.whole(2L + planks);
             goods.add(new GoodsTradeRules.Commodity(item, 0, 0, price, price,
                     new GoodsStockSpecification(GoodsStockSpecification.Representation.INDIVIDUAL, 1000)));
