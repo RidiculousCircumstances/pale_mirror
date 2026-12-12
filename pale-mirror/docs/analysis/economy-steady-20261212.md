@@ -239,3 +239,135 @@ expanded models are not rebuilt for a mere solver gap. Useful witnesses, hard
 urgent commitments, resource budgets and CP event-retention bounds stay intact.
 Exact originalfailure urgent-batch-original-test.log; fixed urgent-batch-fixed-tests.log.
 Package/deploy and actual repeatable production still pending.
+
+## Early execution during local refinement (11:52UTC)
+
+063ee6421 deployed,process7bca3416-c4f8-486b-9f4f-677bc97a5a81,registered1053550.
+Observer1054376→~1073k interrupted deliberately at decisive upstream blocker;
+finally20TPS and trace43ac8ded... retained as urgent-production-interrupted.*.
+No completed24kday; not a recurrence result. Northwatch had generation0 through
+1065826 while preparing events8/4; new current-supply update superseded the
+unpublished calculation. First acceptance1072331, no prefix publications.
+
+Source: ready due-frame was only published AFTER full domesticBaseline optimizer.
+24f6e020d publishes physically solved nonempty urgent chain before optimization,
+through existing DomesticPrefix/adoption/current-stock reprojection. Existing
+confirmed-supply checkpoint remains publishable later. Domain-neutral continuation
+adds one monotonic stage integer; Market owns URGENT/SUPPLY stage semantics.
+Nested/replayed counterfactuals cannot republish or regress to an earlier stage.
+No queue, actor or alternate resource store introduced. Unfunded/empty frame is
+not published as early physical work.
+37NeoForge market/crop checks pass,18frontier continuation/portfolio checks pass,
+0skips/failures. Native-equivalent early chain is available while whole calculation
+is suspended, stock unchanged; later confirmed food still handedoff exactly once.
+Earlier plainorderedpublish attempt emitted8prefixes; replaced by monotonicstages.
+Earlier fixture was not hungry; prepared oneelapsedday so urgent output actually
+exists. A brittle private-progress.phase assertion removed in favour of actual
+funded chain/pending optimizer/unfinished future and stock checks.
+Package/deploy/renewed recurrence pending; no wholebalance claim.
+
+24f6e020d package/deploy verified, SHA256
+90dc0536e6bb33a3b57267294c9651c7636da63f55547ac3c194e0c74104ff68,
+process54a5f950-77e8-4eb3-a57b-f9931c1ba0e1,registered1080057,330/0failed.
+No resource/world changes, ordinary pairedsave/restart.
+Observer99416 starts1080388,100TPS/finally20. First Northwatch prefix accepted
+1080323 fromcapture1080134 (189tickdelta); fulloptimizer stillpending.
+Oldprocess7bca firstaccepted1072331 withnoprefix aftercapture1053581 (18,750ticks);
+clock modes/state differ, so this is handoff lifecycle proof, not controlled
+wall-latency speedup. Partial1080388–1084741 has105bread/152meals/370grain
+region,Northwatch5/9/57. Not a full day or balance evidence.
+
+## Repeated output and paid-mining deadlock (12:12UTC)
+
+Full exact intervals1080388–1104556:435bread/471meals/963grain/1305grainused;
+1104556–1128594:329bread/349meals/1100grain/987grainused. Maintenance667/day.
+Sequentialregioncuts wheat3005→2701→2780,bread66→28→12,coal2→0→0; latesthungry224.
+Observer99416completed/collected,finally20; no HOT/client/trace. StablebalanceNOTmet.
+
+Reviewer found exact paidworker stall in Clearwater day2trace: resident7-1,
+mining-work:settlement-7-114,all236body samples atgoal(-574,64,5123),no travel,
+completedMilliWork=required40000,phaseTO_FACE inWORKwindow,DRAIN inFREE.
+64stockBORROWED/RELEASED prove attendance/source/tool gates passed; noeffect.
+Source cause: MiningWorkReview DRAIN retains paidcut then resumesTO_FACE. Complete
+progress immediatelyborrows, but earlyacceptedBorrowguard releases outsideWORK;
+nativeeffect adapters also prepareonlyWORK. Neither branch promotes fullypaid
+arrival toWORK. Forestry already normalizes this; cultivation calendarpause
+retainsWORK, no demonstrated same producer there.
+MainWIP2files adds same completedarrival→WORK transition in miningowner before
+Borrow. Connected regression runs through acceptedloan(no immediateRelease),
+actual cold effect, toolwear, materialcredit and depositcutcompletion.
+Focusedtestexec77956,paid-mining-resume-tests.log; package/deploy pending.
+
+Separate concrete mismatch retained: initial/forecast order complete wanted
+projects, followingCut chooses among all compatible neededcuts and site-wide
+exclusion prevents a secondworker from serving alreadyopened other-tool mineral.
+Clearwaterjob122 dirt82(-500,66,5187)→remote59/60/61/62 near(-451,71,5219), then
+newpickjob123 takescoal83 atoldface1115418. Fix paid114first; projectidentity/order
+needs separateconnected design/codecimpact map, no unfounded quick quota change.
+NaturalTimberContent registers all7speciesfuels/recipes; oak-only hypothesis
+from historicalGrayboxWoodProduction disproved. No content fix indicated.
+
+## Paid mining continuation and productive target (12:33 UTC)
+
+47caba deployed, exact old job114/cell102 resumed and produced coarse_dirt at
+1152245 in COLD, ownerrev8324. Capturea007ae7b-f873-4a13-ab6b-692cfccc4913,
+paid-mining-native-witnesses.json. Probe34463 completed,finally20TPS,no trace.
+This disproves ongoing paid-cut Borrow/Release deadlock for the exact subject.
+
+8aec60726 retains Candidate.targetCell in MiningJob.Work; all Work transformations,
+resume and MiningJobCodec preserve it. ExtractionOwnerCodec6 covers snapshot,
+JobChanged expected/next and ChildApplied. Unfinished project continuation only
+uses remainingCuts(target); retool via ordinary drain. Completed targets keep
+ready same-contact/same-product cargo batching≤64. Domain owner remains singular;
+no extra claim owner/map/framework. Read-only adviser found no material issue.
+35other focused checks passed, final connected clearing check passes. Test setup
+corrections: additional coal block must be adjacent; retained demand must remain
+on fixture stock after its synthetic fresh reconstruction. Neither setup failure
+is claimed as an observed product regression.
+
+Full NeoForge build exposed failures in legacy unrelated fixtures; stopped exact
+task-owned Gradle processes after useful output, no complete-suite claim. Scoped
+jar/verifyPackagedJar running56860. New owner format needs fresh disposable joint
+world/DB, no backward-compatible decoder/migration. Prepared deployment script
+uses same natural seed140/catalog and no resource/worker intervention.
+
+Scoped jar/verifyPackagedJar PASS8s on clean8aec. Full-suite predecessor evidence:
+build/nav-scaling-20261128/neo-baseline-test-results/ already has identical
+HarvestRetainedHandEvidenceTest Index1/Size1 via fixture started.get(1),
+InspectionCardsTest resident missing, NavigationScopeTest competing machines.
+Read-only adviser matched exact stacks without rerunning. Remaining broad-suite
+failures not classified; no suitewide green claim. Freshdeploy12394 underway.
+
+Deployment resumed seed140 as a new namespace/database because MiningJobCodec
+format changed. This is not a same-state economic before/after comparison; use
+flow and stock over repeated cycles for balance. Preserve exact old paid114
+witness, do not erase it by merging new-world observations. Natural initialization
+has no AUTHORED_GRAYBOX starter bread branch; current initial public stock must
+still be measured in the opening cut. No provisioning/equipment/worker gifts.
+
+Fresh8aec delivery completed12:38UTC. Installed SHA256f1e33eac93d3c4608894a7b06cf00bfd91660f0a2eaad1ee6fa4e84ad19dc383,
+namespace4f8b66e5-9fa0-4467-93d8-04c4f3001cbe/processc642b79c-96f6-4a24-b31f-5834d1528d04,
+REGISTERED3318/330recovered/0failed/0conflicts. Initial native jointpoint, restored
+playeraccess, cleanresume verified. Oldworld/DB retained stopped; no gifts.
+Newworld natural-project-cut-seed140-20261212,DBpm_main_project_cut_20261212.
+Observe-project-production.py starts first24k COLD chain observation at100TPS,
+finally20; no stablebalance claim from this startup day.
+
+Live target proof within fresh observation: project-production-mid-mining.json
+retains exact interim recordingbc792e02...; project target12 stayed fixed through
+11dirt cuts by job7-1, then pick job7-3 extracted raw_iron cell12 at11094. Native
+owner/equipment/resource receipts, no supplied tools or assignments. Other project
+job7-2 retained target9 through clearance1/dirt2–8, returning tool at12245.
+This proves productive retool handoff for one actual new-world project, not whole
+economy balance or HOT physics. Opening all12 cuts recorded0bread/0wheat/0coal/
+0iron_ingot (sequential publication ticks),dailybreadmaintenance667.
+
+First fresh interval4031–28121: APIexactcoverage,no within-interval gap (listed
+restart/backfill gaps before3316).0grain/0bread,6rawiron,2ingotsproduced/2used,
+1woodenhoe,228planks/136sticks. All wheat growing/noMATURE at sequential endcuts,
+64cells perhome exceptStonefield0. This startup window cannot assess baking
+throughput without raw harvest. Next probe32555→56555 traces home4 through
+expected first harvest;100TPS/finally20,bound480s,exec55829. Source forecast
+subtracts actual growthStage; retained model's42kfirstRelease alone does not prove
+a full-growth forecast bug. Initial3hoes7→4 real manufacturing; prior14+tools
+disproves permanent3cap. No crop-priority patch from the opening cotton-first cut.
