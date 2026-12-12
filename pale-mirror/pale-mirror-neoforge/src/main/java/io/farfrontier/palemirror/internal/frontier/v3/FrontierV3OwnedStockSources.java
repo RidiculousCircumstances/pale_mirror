@@ -73,6 +73,17 @@ final class FrontierV3OwnedStockSources {
         var at=channel.declaration.surface().position();var column=new ChunkPos(at.x()>>4,at.z()>>4);
         result.put("nativeFullColumn",FrontierV3LoadedWorld.readyAtBlockColumn(level,at.x(),at.z()));
         result.put("columnUnloaded",FrontierV3StoredTerrainInspection.unloaded(level,column));
+        var ownership=(io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3UnloadingTerrainAccessor)level.getChunkSource().chunkMap;
+        var holder=ownership.frontierV3$getUpdatingChunk(column.toLong());
+        result.put("updatingHolder",holder!=null);
+        result.put("nativeHasChunk",level.getChunkSource().hasChunk(column.x,column.z));
+        result.put("pendingUnload",ownership.frontierV3$getPendingUnloads().containsKey(column.toLong()));
+        if(holder!=null){
+            result.put("ticketLevel",holder.getTicketLevel());
+            result.put("queueLevel",holder.getQueueLevel());
+            result.put("latestStatus",String.valueOf(holder.getLatestStatus()));
+            result.put("fullFutureDone",holder.getFullChunkFuture().isDone());
+        }
         result.put("lastProblem",channel.reportedProblem==null?"NONE":channel.reportedProblem);
         result.put("projectedGeneration",channel.projectedGeneration);
         if(channel.reading!=null&&channel.reading.isDone()&&!channel.reading.isCompletedExceptionally())result.put("storedReadCurrent",channel.reading.join().current(level));
