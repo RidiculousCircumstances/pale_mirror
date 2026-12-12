@@ -6,18 +6,43 @@ import java.util.*;
  * Cash is a forecast, service values are finite policy, and no stock is granted. */
 public final class ProductionPortfolioChoice {
     private ProductionPortfolioChoice() { }
+    /** A restored concurrent unit and its wear describe the same service;
+     * take the larger finite value, rather than paying for it twice. */
+    public record ServiceValue(long wearValue, Map<String, Long> restoredUnits) {
+        public ServiceValue {
+            restoredUnits = Map.copyOf(restoredUnits);
+            if (wearValue < 0 || restoredUnits.values().stream().anyMatch(value -> value < 0))
+                throw new IllegalArgumentException("negative restored service");
+        }
+        public long value(Map<String, Long> values) {
+            long units = 0;
+            for (var restored : restoredUnits.entrySet()) units = Math.addExact(units,
+                    Math.multiplyExact(restored.getValue(), values.getOrDefault(restored.getKey(), 0L)));
+            return Math.max(wearValue, units);
+        }
+    }
     public record Alternative(ProductionChainAllocation.PortfolioProblem production,
-            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash) {
+            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash, Map<String, ServiceValue> serviceValues) {
+        public Alternative(ProductionChainAllocation.PortfolioProblem production,
+                Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash) {
+            this(production, serviceCredits, serviceLimits, cash, Map.of());
+        }
         public Alternative {
+            serviceValues = Map.copyOf(serviceValues);
+            if (!serviceLimits.keySet().containsAll(serviceValues.keySet()))
+                throw new IllegalArgumentException("invalid service values");
             Objects.requireNonNull(production); serviceCredits = Map.copyOf(serviceCredits); serviceLimits = Map.copyOf(serviceLimits);
             if (serviceCredits.values().stream().anyMatch(value -> value < 0) || serviceLimits.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("negative household service");
+        }
+        public long value(String item, Map<String, Long> values) {
+            var service = serviceValues.get(item); return service == null ? values.getOrDefault(item, 0L) : service.value(values);
         }
         public long service(Map<String, Long> quantities, Map<String, Long> values) {
             long result = 0;
             for (var limit : serviceLimits.entrySet()) {
                 long quantity = Math.min(limit.getValue(), Math.addExact(quantities.getOrDefault(limit.getKey(), 0L), serviceCredits.getOrDefault(limit.getKey(), 0L)));
-                result = Math.addExact(result, Math.multiplyExact(quantity, values.getOrDefault(limit.getKey(), 0L)));
+                result = Math.addExact(result, Math.multiplyExact(quantity, value(limit.getKey(), values)));
             }
             return result;
         }

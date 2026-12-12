@@ -387,6 +387,12 @@ final class CpSatProductionPlanning {
         intervals.values().forEach(values -> model.addNoOverlap(values.toArray(IntervalVar[]::new)));
     }
     private void connect() {
+        basis.serviceCaps().forEach((product, maximum) -> {
+            var total = LinearExpr.newBuilder();
+            basis.processes().stream().filter(process -> process.product().equals(product))
+                    .forEach(process -> { var count = counts.get(process.id()); if (count != null) total.add(count); });
+            model.addLessOrEqual(total, maximum);
+        });
         var incoming = new IdentityHashMap<Need, List<IntVar>>(); var outgoing = new IdentityHashMap<Source, List<IntVar>>();
         long maximumPrice = Math.max(1, basis.prices().values().stream().filter(v -> v != Long.MAX_VALUE).mapToLong(Long::longValue).max().orElse(1));
         for (var need : needs) {
@@ -812,7 +818,7 @@ final class CpSatProductionPlanning {
                 var ceiling = java.math.BigInteger.valueOf(frame.alternative().cash());
                 for (var limit : frame.alternative().serviceLimits().entrySet())
                     ceiling = ceiling.add(java.math.BigInteger.valueOf(limit.getValue())
-                            .multiply(java.math.BigInteger.valueOf(query.values().getOrDefault(limit.getKey(), 0L))));
+                            .multiply(java.math.BigInteger.valueOf(frame.alternative().value(limit.getKey(), query.values()))));
                 long maximum = ceiling.min(java.math.BigInteger.valueOf(Long.MAX_VALUE / 8)).longValueExact();
                 if (incumbent > maximum) throw new IllegalArgumentException("portfolio incumbent exceeds finite monetary score capacity");
                 var variable = model.newIntVar(incumbent, maximum, "portfolio-score");
@@ -861,7 +867,7 @@ final class CpSatProductionPlanning {
             draft.connect();
             var service = LinearExpr.newBuilder();
             for (var limit : alternative.serviceLimits().entrySet()) {
-                long value = query.values().getOrDefault(limit.getKey(), 0L); if (value == 0) continue;
+                long value = alternative.value(limit.getKey(), query.values()); if (value == 0) continue;
                 var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(limit.getKey(), 0L))
                         .add(problem.nearTerm.getOrDefault(limit.getKey(), 0L));
                 roots.stream().filter(root -> root.goal().item().equals(limit.getKey())).forEach(root -> amount.add(root.quantity()));
@@ -986,7 +992,7 @@ final class CpSatProductionPlanning {
                     for (int i = 0; i < frames.size(); i++) {
                         var old = frames.get(i).alternative();
                         alternatives.add(new ProductionPortfolioChoice.Alternative(old.production().withIncumbent(evaluated.get(i).allocation()),
-                                old.serviceCredits(), old.serviceLimits(), old.cash()));
+                                old.serviceCredits(), old.serviceLimits(), old.cash(), old.serviceValues()));
                     }
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);

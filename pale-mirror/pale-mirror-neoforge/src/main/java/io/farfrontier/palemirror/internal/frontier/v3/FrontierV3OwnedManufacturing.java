@@ -774,7 +774,7 @@ final class FrontierV3OwnedManufacturing {
             var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
             if (frame.coverage().orElseThrow().obligationsCovered()) {
                 var advice = frame.portfolio().orElseThrow();
-                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame));
+                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame), advice.serviceValues());
                 // A domestic incumbent needs one bounded feasible improvement,
                 // not a proof that its identical copy is a losing journey.
                 var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues());
@@ -877,8 +877,8 @@ final class FrontierV3OwnedManufacturing {
                 throw new IllegalArgumentException("economic alternatives have different captured windows");
             var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
             return ProductionPortfolioChoice.choose(
-                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash),
-                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash), values.unitValues());
+                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash, home.serviceValues()),
+                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash, candidate.serviceValues()), values.unitValues());
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
             return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),

@@ -13,6 +13,7 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExchangePlann
 import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlanning;
 import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -605,6 +606,20 @@ class OwnedProductionDemandTest {
         var selected = demand(Map.of("minecraft:cobblestone", 1), new ResourceCustody.Container(STORE), need, false, List.of(item));
         var repair = selected.requests().stream().filter(value -> value.recipe().outcome() instanceof ProductionRecipeOutcome.Repair).findFirst().orElseThrow();
         assertEquals(Optional.of(before), repair.maintenance()); assertEquals(1, repair.batches()); assertTrue(repair.inputsReady());
+        var advice = selected.portfolio().orElseThrow();
+        var chosen = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(),
+                advice.limits(), 0, advice.serviceValues()), Map.of("minecraft:stone_hoe", 1_000_000_000L));
+        var projected = advice.project(chosen.alternatives().getFirst().allocation());
+        assertEquals(List.of(before), projected.requests().stream().flatMap(request -> request.maintenance().stream()).toList(),
+                () -> "services=" + advice.serviceValues() + "; quantities=" + chosen.alternatives().getFirst().allocation().quantities() + "; " + diagnostic(projected));
+        assertTrue(projected.chain().stream().noneMatch(process -> process.product().startsWith("service:")));
+        assertTrue(projected.targets().keySet().stream().noneMatch(key -> key.startsWith("service:")));
+        assertTrue(projected.rawShortfalls().keySet().stream().noneMatch(key -> key.startsWith("service:")));
+        assertEquals(130, item.item().condition().damage(), "a solver witness cannot apply a repair");
+        var unfunded = demand(Map.of("minecraft:stick", 1), new ResourceCustody.Container(STORE), need, false, List.of(item));
+        assertTrue(unfunded.requests().stream().noneMatch(request -> request.maintenance().isPresent()),
+                "an unselected repair wish cannot issue a canonical maintenance allowance");
+
         var authority = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker.id());
         var acquire = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, new SubjectId("work:other"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
@@ -680,6 +695,14 @@ class OwnedProductionDemandTest {
         assertEquals(Optional.of(sword.item()), repair.maintenance()); assertEquals("pale_mirror:repair_iron_sword", repair.recipe().id().value());
         assertTrue(repair.inputsReady()); assertEquals(1, repair.batches());
         assertEquals(249, sword.item().condition().damage(), "demand projection cannot repair the actual item");
+        var advice = result.portfolio().orElseThrow();
+        var common = ProductionPortfolioChoice.optimize(new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(),
+                advice.limits(), 0, advice.serviceValues()), Map.of("minecraft:iron_sword", 1_000_000_000L));
+        var selected = advice.project(common.alternatives().getFirst().allocation());
+        assertEquals(List.of(sword.item()), selected.requests().stream().flatMap(request -> request.maintenance().stream()).toList(),
+                "a concurrent weapon need retains its unit value even without a forecast of work wear");
+        assertEquals(249, sword.item().condition().damage());
+
     }
     @SafeVarargs
     private static BatchStock batchStock(Map<String, Integer>... warehouses) {
@@ -1127,16 +1150,17 @@ class OwnedProductionDemandTest {
 
     @ParameterizedTest @CsvSource({"249, false, false, false", "243, false, false, false", "243, true, false, false", "243, true, true, false", "243, true, true, true"})
     void aRepairCanBeFundedBeforeTheForesterReturnsTheUsableAxe(int damage, boolean borrowed, boolean hasFuel, boolean ovenWaiting) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         String iron = "minecraft:iron_ingot";
         var f = batchStock(hasFuel ? Map.of("minecraft:wheat", 30, iron, 3, "minecraft:coal", 1)
                 : Map.of("minecraft:wheat", 30, iron, 3));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
         var forge = station("capital_forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         var oven = station("capital_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var stock = f.stock();
         if (ovenWaiting) {
-            var bread = RULES.production().require(BakeryRecipes.BREAD);
+            var bread = rules.production().require(BakeryRecipes.BREAD);
             var custody = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT);
             var input = ContainerResourceAccounts.id(custody);
             var lot = new ResourceLot(new SubjectId("lot:oven-grain"), HOME, "minecraft:wheat", 3, "test:oven-input", List.of());
@@ -1171,47 +1195,34 @@ class OwnedProductionDemandTest {
         var need = new EquipmentDemand("food-fuel", List.of(new ToolRequirement(ToolAbilities.CHOP, 2, 4)), 1, 8, 10)
                 .supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY);
         var economy = guardEconomy(0);
-        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(need), equipment, household,
+        var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), List.of(need), equipment, household,
                 List.of(forge, oven), List.of(worker), Map.of(FoodCatalog.BREAD, 20L, "pale_mirror:iron_arrowhead", 12L), List.of(), 0,
-                new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
-        var plan = SettlementProductionPlanning.choose(RULES, economy, stock, f.stores(), equipment, List.of(worker), household,
+                new SupplyPlanningWindow(rules.residentLife().dayTicks())));
+        var plan = SettlementProductionPlanning.choose(rules, economy, stock, f.stores(), equipment, List.of(worker), household,
                 List.of(forge, oven), List.of(), demand, 0);
         var repair = plan.step(forge.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow(() -> new AssertionError(diagnostic(demand)));
         assertEquals(Optional.of(tool.item()), repair.maintenance());
         var admitted = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         assertTrue(admitted.allocations().acceptsPreparation(repair));
         assertEquals(2L, admitted.allocations().available(iron, Optional.empty()), "one actual ingot funds the repair");
-        assertEquals(hasFuel, admitted.allocations().fuel(forge.owner()).isPresent(),
-                "the heat that restores the food chain must survive competition from another cooking batch");
+        assertTrue(admitted.allocations().fuel(forge.owner()).isEmpty(), "the current cold repair must not take baking fuel");
         if (ovenWaiting) {
             assertEquals(Set.of(FoodCatalog.BREAD), demand.capacityRestoration().get(axe.itemKind()));
-            assertTrue(admitted.allocations().fuel(oven.owner()).isEmpty(), "one coal cannot be assigned twice");
         }
         assertFalse(StationSupplyPlanning.maintenanceBacked(admitted, axe.id()), "a warehouse allocation cannot release the usable tool");
         var staged = forge.prepared(repair).apply(forge);
-        assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, staged, admitted, repair, 1000));
-        assertFalse(StationSupplyPlanning.ready(RULES, staged, admitted, equipment, 1000, 0), "a planned repair must wait for its exact target and actual heat");
-        if (hasFuel) {
-            var sources = new ArrayList<>(admitted.sources().containers().values());
-            sources.add(ResourceStockSource.fresh(STOCK, forge.station().containerId()));
-            var declaredSources = ResourceStockSources.fresh(sources);
-            var input = forge.station().custody(ActorContainerItemOrder.StationPort.INPUT);
-            var metal = new ResourceLot(new SubjectId("lot:repair-metal"), HOME, iron, 1, "test:station-preparation", List.of());
-            var ledger = admitted.resources().issue(metal, new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(metal.id(), 1), Map.of()));
-            var warmer = new ProductionStationOwnerState(staged.owner(), staged.home(), staged.station(), staged.revision(),
-                    staged.machine().ignited(RULES.production().requireFuel("minecraft:coal"), 0), staged.worker(), staged.pending(), staged.nextReviewTick(), staged.supply());
-            var onlyMetal = ResourceStockState.fresh(STOCK, ledger, admitted.controllers(), declaredSources);
-            assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, warmer, onlyMetal, repair, 1000),
-                    "residual combustion can expire before the courier brings the tool");
-            var fuelPort = forge.station().custody(ActorContainerItemOrder.StationPort.FUEL);
-            var coal = new ResourceLot(new SubjectId("lot:repair-coal"), HOME, "minecraft:coal", 1, "test:station-preparation", List.of());
-            ledger = ledger.issue(coal, new CustodyAccount(ContainerResourceAccounts.id(fuelPort), fuelPort, Map.of(coal.id(), 1), Map.of()));
-            var delivered = ResourceStockState.fresh(STOCK, ledger, admitted.controllers(), declaredSources)
-                    .apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
-            assertTrue(StationSupplyPlanning.maintenanceBacked(delivered, axe.id()), "the next batch can release the tool after delivery of metal and unlit fuel");
-            assertTrue(StationSupplyPlanning.readyForMaintenanceDelivery(RULES, staged, delivered, repair, 1000));
-            assertFalse(StationSupplyPlanning.ready(RULES, staged, delivered, equipment, 1000, 0), "station attendance still requires the exact item to arrive");
-        }
+        assertFalse(StationSupplyPlanning.readyForMaintenanceDelivery(rules, staged, admitted, repair, 1000));
+        assertFalse(StationSupplyPlanning.ready(rules, staged, admitted, equipment, 1000, 0), "a selected repair still waits for its exact target and actual materials");
+        var sources = new ArrayList<>(admitted.sources().containers().values());
+        sources.add(ResourceStockSource.fresh(STOCK, forge.station().containerId()));
+        var input = forge.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var metal = new ResourceLot(new SubjectId("lot:repair-metal"), HOME, iron, 1, "test:station-preparation", List.of());
+        var ledger = admitted.resources().issue(metal, new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(metal.id(), 1), Map.of()));
+        var delivered = ResourceStockState.fresh(STOCK, ledger, admitted.controllers(), ResourceStockSources.fresh(sources))
+                .apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        assertTrue(StationSupplyPlanning.maintenanceBacked(delivered, axe.id()), "a complete cold repair can now release its exact borrowed tool");
+        assertTrue(StationSupplyPlanning.readyForMaintenanceDelivery(rules, staged, delivered, repair, 1000));
+        assertFalse(StationSupplyPlanning.ready(rules, staged, delivered, equipment, 1000, 0), "the exact tool must still arrive");
         assertEquals(damage, equipment.getFirst().item().condition().damage());
     }
 

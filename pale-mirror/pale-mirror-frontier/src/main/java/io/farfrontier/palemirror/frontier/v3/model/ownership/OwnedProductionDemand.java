@@ -152,20 +152,22 @@ public final class OwnedProductionDemand {
         private final AllocationProjection projection;
         private final ExportRetention retained;
         private final Map<String, Long> credits, limits;
+        private final Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues;
         private PortfolioAdvice(ProductionChainAllocation.PortfolioProblem problem,
-                AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits) {
+                AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits, Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues) {
             this.problem = problem; this.projection = projection; this.retained = retained;
-            this.credits = Map.copyOf(credits); this.limits = Map.copyOf(limits);
+            this.credits = Map.copyOf(credits); this.limits = Map.copyOf(limits); this.serviceValues = Map.copyOf(serviceValues);
         }
         public ProductionChainAllocation.PortfolioProblem problem() { return problem; }
         public Map<String, Long> credits() { return credits; }
         public Map<String, Long> limits() { return limits; }
+        public Map<String, ProductionPortfolioChoice.ServiceValue> serviceValues() { return serviceValues; }
         public Result project(ProductionChainAllocation.JointSelection selected) {
             return projection.project(selected, Optional.of(retained))
-                    .withPortfolio(new PortfolioAdvice(problem.withIncumbent(selected), projection, retained, credits, limits));
+                    .withPortfolio(new PortfolioAdvice(problem.withIncumbent(selected), projection, retained, credits, limits, serviceValues));
         }
-        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits); }
-        @Override public int hashCode() { return Objects.hash(problem, credits, limits); }
+        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && serviceValues.equals(advice.serviceValues); }
+        @Override public int hashCode() { return Objects.hash(problem, credits, limits, serviceValues); }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -456,7 +458,21 @@ public final class OwnedProductionDemand {
      * Public recipe identities and valuation remain stable. Local stock never
      * enters the globally transferable commodity budget. */
     private record ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
-            List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local) {
+            List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local, Set<String> services) {
+        ScopedAllocation(ProductionChainAllocation planner, Map<String, String> recipes,
+                List<SupplyPlanner.Process> processes, Map<String, ProductionChainAllocation.ProcessStock> local) {
+            this(planner, recipes, processes, local, Set.of());
+        }
+        ScopedAllocation withServices(List<FiniteProductionService> additions) {
+            if (additions.isEmpty()) return this;
+            var aliases = new TreeMap<>(recipes); var stocks = new TreeMap<>(local);
+            var all = new ArrayList<>(processes); var keys = new HashSet<>(services);
+            for (var service : additions) {
+                keys.add(service.key()); all.addAll(service.alternatives()); stocks.putAll(service.workplaces());
+                service.alternatives().forEach(process -> aliases.put(process.id(), service.key()));
+            }
+            return new ScopedAllocation(planner.withServices(additions), Map.copyOf(aliases), List.copyOf(all), Map.copyOf(stocks), Set.copyOf(keys));
+        }
         SupplyPlanner.Assessment assess(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market,
                 Optional<AcceptedSupply> accepted, Map<String, Long> unsecured) {
             var direct = new TreeMap<String, Long>(); facts.forEach((item, value) -> direct.put(item, value.target()));
@@ -507,7 +523,7 @@ public final class OwnedProductionDemand {
             var result = new ArrayList<Workplace>();
             for (var process : processes) {
                 var scope = local.get(process.process());
-                if (scope != null) result.add(new Workplace(new SubjectId(scope.scope()), recipes.get(process.process()), process.batches(), process.inputs(), process.fuels()));
+                if (scope != null && !services.contains(process.product())) result.add(new Workplace(new SubjectId(scope.scope()), recipes.get(process.process()), process.batches(), process.inputs(), process.fuels()));
             }
             return List.copyOf(result);
         }
@@ -521,7 +537,8 @@ public final class OwnedProductionDemand {
         List<ProductionChainAllocation.PlannedProcess> recipes(List<ProductionChainAllocation.PlannedProcess> processes) {
             var result = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
             for (var value : processes) {
-                String id = recipes.get(value.process()); var previous = result.get(id);
+                String id = recipes.get(value.process()); if (services.contains(id)) continue;
+                var previous = result.get(id);
                 var inputs = new TreeMap<>(value.inputs()); var fuels = new TreeMap<>(value.fuels());
                 if (previous != null) {
                     previous.inputs().forEach((kind, count) -> inputs.merge(kind, count, Math::addExact));
@@ -685,6 +702,23 @@ public final class OwnedProductionDemand {
                         StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers())),
                 fuels, heat(recipe), duration, duration, maximum,
                 automatic ? 0 : duration, labour);
+    }
+    private record RepairService(Request request, FiniteProductionService service, Map<String, Integer> materials) { }
+    private RepairService repairService(Request request, Map<String, Integer> materials, ProductionPortfolioChoice.ServiceValue value) {
+        var target = request.maintenance().orElseThrow(); var recipe = request.recipe();
+        String key = "service:repair:" + target.id().value() + "/" + target.condition() + "/" + recipe.id().value();
+        var template = process(recipe, materials);
+        var alternatives = new ArrayList<SupplyPlanner.Process>();
+        var workplaces = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
+        for (var station : input.stations().stream().sorted(Comparator.comparing(valueStation -> valueStation.station().id())).toList()) {
+            if (!supports(input.rules().production(), station.station(), recipe)
+                    || !maintenanceStationAvailable(input.equipment(), station.station(), target)) continue;
+            String id = key + "@" + station.station().id().value();
+            alternatives.add(new SupplyPlanner.Process(id, key, 1, materials, template.burnTicksPerBatch(), template.fuels(), 0,
+                    template.firstOutputDelayTicks(), template.operationTicks(), 1, template.labourTicksPerOperation(), template.labourCapacity(), 1));
+            workplaces.put(id, localStock(station));
+        }
+        return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, value, input.window().ticks()), Map.copyOf(materials));
     }
     private long heat(ProductionRecipe recipe) {
         if (!recipe.requiresCombustion()) return 0;
@@ -953,6 +987,7 @@ public final class OwnedProductionDemand {
         var equipmentBudget = equipmentOptions.planner();
         var processIds = new HashMap<ProductionRecipe.Id, Set<String>>();
         var repairs = new ArrayList<Request>(); var repairing = new HashSet<SubjectId>();
+        var repairServices = new ArrayList<RepairService>();
         var admittedRecipes = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
         for (var deficit : deficits) {
             int missingUnits = deficit.missingUnits(); long missingWear = deficit.missingWear();
@@ -1027,6 +1062,12 @@ public final class OwnedProductionDemand {
                 repairs.add(new Request(recipe, 1, readyNow, Optional.of(target)));
                 var materials = recipe.allocate(available, 1).map(ProductionMaterialAllocation::quantities).orElseGet(() -> ProductionRecipeInputs.select(recipe, references::get));
                 materials.forEach((kind, count) -> targets.merge(kind, (long) count, Math::addExact));
+                long useful = Math.min(choice.useful(), missingWear > 0 ? missingWear : choice.useful());
+                long value = Math.multiplyExact(useful, EquipmentWearValuation.workPerWear(deficit.demand(),
+                        input.rules().tools().require(recipe.product().itemKind()), labourValue));
+                var serviceValue = new ProductionPortfolioChoice.ServiceValue(value, missingUnits > 0 && choice.units() > 0
+                        ? Map.of(recipe.product().itemKind(), (long) Math.min(missingUnits, choice.units())) : Map.of());
+                repairServices.add(repairService(repairs.getLast(), materials, serviceValue));
                 missingUnits = Math.max(0, missingUnits - choice.units()); missingWear = Math.max(0, missingWear - choice.useful());
             }
         }
@@ -1066,7 +1107,11 @@ public final class OwnedProductionDemand {
             long dated = selectedPurchases.getOrDefault(item, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum();
             undatedTargets.merge(item, count - dated, Math::addExact);
         });
-        var scoped = scopedAssessment;
+        var scoped = scopedAssessment.withServices(repairServices.stream().map(RepairService::service).toList());
+        var repairInputs = new TreeMap<String, Long>();
+        repairServices.forEach(service -> service.materials().forEach((item, quantity) -> repairInputs.merge(item, (long) quantity, Math::addExact)));
+        var serviceValues = new TreeMap<String, ProductionPortfolioChoice.ServiceValue>();
+        repairServices.forEach(service -> serviceValues.put(service.service().key(), service.service().value()));
         var prefix = scoped.planner().costing(new ProductionChainAllocation.Costing(
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), input.sourceExpenses()))
                 .excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
@@ -1097,7 +1142,7 @@ public final class OwnedProductionDemand {
         prefix = prefix.withPurchases(purchases);
         var productionRoots = new ArrayList<ProductionChainAllocation.Request>();
         for (var root : targets.entrySet()) {
-            long wanted = Math.max(0L, root.getValue() - undatedTargets.getOrDefault(root.getKey(), 0L)
+            long wanted = Math.max(0L, root.getValue() - repairInputs.getOrDefault(root.getKey(), 0L) - undatedTargets.getOrDefault(root.getKey(), 0L)
                     - input.commitments().addedTargets().getOrDefault(root.getKey(), 0L) - input.commitments().coveredDemand().getOrDefault(root.getKey(), 0L));
             if (wanted == 0) continue;
             var alternatives = processes.stream().filter(process -> process.product().equals(root.getKey()))
@@ -1105,6 +1150,8 @@ public final class OwnedProductionDemand {
             int priority = root.getKey().equals(FoodCatalog.BREAD) ? 0 : restores.containsKey(root.getKey()) ? 1 : 2;
             productionRoots.add(new ProductionChainAllocation.Request(root.getKey(), wanted, input.window().ticks(), scoped.ids(alternatives), priority));
         }
+        repairServices.forEach(service -> productionRoots.add(new ProductionChainAllocation.Request(service.service().key(), 1,
+                service.service().deadline(), service.service().processes(), 1)));
         var due = new ArrayList<ProductionChainAllocation.Request>();
         if (input.consumableTargets().containsKey(FoodCatalog.BREAD)) {
             var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
@@ -1168,8 +1215,9 @@ public final class OwnedProductionDemand {
             if (!domestic.coverageOptimal()) pendingAssessments.add("DOMESTIC_COVERAGE");
             long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L) + protectedDomestic.getOrDefault(FoodCatalog.BREAD, 0L);
             var coverageTargets = new TreeMap<String, Long>(); var coveragePriorities = new TreeMap<String, Integer>();
-            productionRoots.forEach(root -> { coverageTargets.put(root.item(), root.maximum()); coveragePriorities.put(root.item(), root.priority()); });
-            var covered = new TreeMap<>(domestic.quantities());
+            productionRoots.stream().filter(root -> !serviceValues.containsKey(root.item())).forEach(root -> {
+                coverageTargets.put(root.item(), root.maximum()); coveragePriorities.put(root.item(), root.priority()); });
+            var covered = new TreeMap<>(domestic.quantities()); covered.keySet().removeAll(serviceValues.keySet());
             protectedDomestic.forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
             backedCoverage.forEach((item, quantity) -> { if (quantity > 0) covered.merge(item, quantity, Math::addExact); });
             input.commitments().coveredDemand().forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
@@ -1266,7 +1314,10 @@ public final class OwnedProductionDemand {
                 publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(List.of()));
             var selectedChain = scoped.recipes(shared);
             var chosen = selectedChain.stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, java.util.function.Function.identity()));
-            var requests = new ArrayList<>(repairs); var raw = new TreeMap<String, Long>();
+            var requests = new ArrayList<Request>();
+            repairServices.stream().filter(service -> domestic.quantities().getOrDefault(service.service().key(), 0L) > 0)
+                    .map(RepairService::request).forEach(requests::add);
+            var raw = new TreeMap<String, Long>();
             for (var entry : plan.demands().entrySet()) {
                 var demand = entry.getValue(); var recipe = demand.process().map(byId::get).orElse(null);
                 if (recipe != null && demand.production() + demand.recoveryProduction() > 0)
@@ -1309,11 +1360,13 @@ public final class OwnedProductionDemand {
             backedCoverage.forEach((item, quantity) -> { if (quantity > 0) serviceCredits.merge(item, quantity, Math::addExact); });
             input.commitments().coveredDemand().forEach((item, quantity) -> serviceCredits.merge(item, quantity, Math::addExact));
             var serviceLimits = new TreeMap<>(targets);
-            serviceLimits.replaceAll((item, quantity) -> Math.max(0, quantity - input.commitments().addedTargets().getOrDefault(item, 0L)));
+            serviceLimits.replaceAll((item, quantity) -> Math.max(0, quantity - repairInputs.getOrDefault(item, 0L)
+                    - input.commitments().addedTargets().getOrDefault(item, 0L)));
+            serviceValues.keySet().forEach(key -> serviceLimits.put(key, 1L));
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
                     independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage))
-                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits));
+                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, serviceValues));
         }
         };
         if (comparisonFrame) {
