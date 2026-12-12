@@ -662,3 +662,58 @@ Household meals use HouseholdFoodDemand/EconomicCoverageFloor and existing
 ResidentMeal exact portion/claim/Consume receipt, not those provision slices.
 Do not make residents wait for a fresh economic permission to consume food already
 in hand. Causal references should describe the current household path honestly.
+
+
+### M2F native handoff evidence / a42afde44
+
+Delivered commits1d88ceab0/34d7bdc01/a42afde44: bounded stock-admitted steps,
+allocation groups/residuals, delivery requests and real courier executions in
+production_model; read-only inspection records its real exception cause. Native
+query exposed OptionalInt in ProductionPort spec; configured Gson primitive
+optional adapters (int/long/double), with real station-port regression,3checks
+pass. Pre-content performance view now reports PENDING_WORLD_CONTENT instead of
+NPE. Package verify passes; same paired world/DB and330owners recovered. Native
+production_model views1/2/7 succeeded with active machine-port requests. No new
+transport authority or household eating permission was introduced.
+
+Capture7716db1b-ba3b-4751-b929-d4cc0ee6ee5b, settlement7,80758->92827,
+162.24wallsec, target COLD100TPS, restored20; no gifts/forcedwork/HOT/force loading.
+Evidence build/economy-causality-migration/m2f-native/handoff-effects.json and
+food-home7.events.jsonl/summary.19577events,0missing sequences/JFRloss/duplicate/
+conflicting effects;11producerErrors, completeCapture=false. Positive observed
+results: six real bread STATION_RECIPE/APPLIED effects (ticks83311,90320,91239,
+91503,92290,92605), nine relevant bakery grain/fuel placements, five meal closures;
+actual household total6->11. This proves these native handoffs, not exhaustive
+absence of stalls, a new harvest during the window, or recurrent regional balance.
+Transient DISPATCH was missed by8sec sampling; actual owner effects establish
+production. Do not rerun merely to catch the polled phase. Admin jobs slice omitted
+couriers and cannot prove their absence. In earlier sampled gap, fuel WAS allocated
+and on an admitted courier; it subsequently arrived and enabled baking.
+
+### M3 next connected cut: describe authoritative waits through existing logistics
+
+Adviser found no new delivery/consumption authority mismatch in inspected M2F
+path. Existing stock, job, body, exact claim and receipt remain sole execution
+states. Do not add a transport witness, workflow store or fresh meal permission.
+
+| Actual boundary | Current representation / wake | Migration obligation |
+|---|---|---|
+| PersistentLogistics.Review | expected owner revision + LogisticsReview Optional change, receipt accepted=false on any empty; publishAndResume preserves jobs | Return actual change / authoritative wait / superseded input; do not infer reason again from separate native heuristics. |
+| Retained stock operation | LogisticsReview ResourceStockResponses.ready gate; accepted Borrow/Prepared/Release branches; native resumeCurrent rechecks current receipt and signals exact execution | Wait identifies exact stock owner + retained operation. Check result already ready before registration; old result cannot resume another operation/generation. |
+| Shared logistics stock slot | state.stock chooses one execution; ActivityContinuations.eligible parks other pending wakes, native resumeCurrent handles ready stock first | Preserve existing unconsumed sibling wakes; wake specific waiters on slot release rather than rely on broad round-robin review. No second stock queue. |
+| Receiving before pickup | native receivingApproach returns route readiness and contact change; FollowingApproach callback wakeCourier; review.receivingPending boolean loses concrete producer | Carry actual preparation dependency/contact-adoption condition, not a generic rejection. Current leg still progresses independently. |
+| Receiving after pickup | Cargo.retainedContact capacityPending; StationFuelReceiving WAIT_FOR_CAPACITY; alternate receiver preparation uses actorReady callback | Distinguish station capacity/publication from route/alternative preparation. Keep actual cargo and legal return/storage alternative on cancellation. |
+| Physical handoff | borrowed access waits for HOT transfer/native source/COLD actor preparation; unavailable and absence of actuation currently return empty | Identify body/source/prepared-transfer dependency without fabricating a terminal refusal; preserve legal cleanup of admitted effects. |
+| Movement/authority | onBodyChange/onAuthorityChange target exact execution; LogisticsReview grant/arrival and release checks | Differentiate still travelling, pending ownership handoff and stale caller. Binding generation remains exact. |
+| Native adoption | adoptCompleted signals current job/prepared sibling, suppressReview on false receipt; advance also broad round-robin reviews | Use SAME typed outcome for continuation and diagnostic. Goal is explicit progress ownership, not merely more trace fields or suppressing all polling blindly. |
+
+Map false/empty branches before changing the public result and all real callers.
+ReceivingPending currently conflates route readiness, proposed contact adoption,
+stock/station capacity and exact-equipment receiving; each cause must be supplied
+by its actual producer. Phase-by-phase review outcome is transient description,
+not another persistence format/state ledger. Reuse ActivityContinuations and
+existing ready callbacks. Meaningful tests: result-before-registration, waiting
+sibling survives stock-holder service, superseded allocation before/after pickup,
+loaded cargo retained/returned. No new lost-wake claim from existence of an empty
+return alone. Producer-error cause remains unclassified; trace has plain Gson and
+4096-character fact drop, either can contribute; don't claim which without evidence.
