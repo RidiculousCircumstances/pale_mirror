@@ -159,6 +159,39 @@ class MiningClearingTest {
         // One long-lived job can deposit several batches. The old batch stays
         // in the warehouse after its actor account has disappeared.
         var paidWork = nextWork.labour(new WorkProgress(nextWork.progress().requiredMilliWork(), nextWork.progress().requiredMilliWork(), 20, 0, 20));
+        // Fully earned work can resume at its contact after a pause. The
+        // adapter prepares effects only in WORK, and the stock owner must not
+        // be caught in an endless TO_FACE borrow/release cycle.
+        var paidArrival = resumed.transition(MiningJob.Phase.TO_FACE, Optional.empty(), Optional.of(paidWork), Optional.empty(),
+                Optional.empty(), Optional.empty(), 20);
+        var paidState = new ExtractionOwnerState(after.owner(), after.revision(), after.sources(), after.pending(),
+                after.nextReviewTick(), after.workSequence(), Map.of(actor, paidArrival));
+        var attendedState = MiningWorkReview.review(paidState, rules, new MiningWorkReview.Input(actor, Optional.of(paidArrival), authority, body,
+                economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 21, Optional.empty())).orElseThrow().apply(paidState);
+        var attended = attendedState.jobs().get(actor);
+        assertEquals(MiningJob.Phase.WORK, attended.phase());
+        assertEquals(paidWork.progress(), attended.work().orElseThrow().progress(), "resuming neither loses nor repeats paid labour");
+        var requestingState = MiningWorkReview.review(attendedState, rules, new MiningWorkReview.Input(actor, Optional.of(attended), authority, body,
+                economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 22, Optional.empty())).orElseThrow().apply(attendedState);
+        var requesting = requestingState.jobs().get(actor);
+        var acceptedStock = settledStock.apply(assertInstanceOf(ResourceStockChange.Borrow.class, requesting.stock().orElseThrow()));
+        assertTrue(MiningWorkReview.review(requestingState, rules, new MiningWorkReview.Input(actor, Optional.of(requesting), authority, body,
+                economy, used, acceptedStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 23, Optional.empty())).isEmpty(), "the accepted loan waits for the effect instead of being released");
+        var resumedEffect = OwnedMiningWork.cold(rules, requestingState, requesting, grant, used, acceptedStock, cold).orElseThrow();
+        var readyState = MiningWorkReview.review(requestingState, rules, new MiningWorkReview.Input(actor, Optional.of(requesting), authority, body,
+                economy, used, acceptedStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.of(resumedEffect), Optional.empty(),
+                Optional.empty(), Optional.empty(), false, true, 24, Optional.empty())).orElseThrow().apply(requestingState);
+        var readyJob = readyState.jobs().get(actor);
+        assertEquals(MiningJob.Phase.EFFECT, readyJob.phase());
+        var earned = readyJob.work().orElseThrow().completed().orElseThrow();
+        var produced = acceptedStock.apply(earned.output().orElseThrow());
+        assertEquals(1, produced.resources().totalQuantity(home, "minecraft:dirt"));
+        assertEquals(used.item().condition().damage() + soil.toolRequirement().wear(), used.apply(earned.tool()).item().condition().damage());
+        var appliedState = new ExtractionOwnerState.ChildApplied(readyJob, 25).apply(readyState);
+        assertFalse(appliedState.sources().get(sourceId).deposit().cells().get(3L).disposition() == ExtractionDeposit.Disposition.PRESENT);
         var firstVisit = resumed.transition(MiningJob.Phase.WORK, Optional.empty(), Optional.of(paidWork), Optional.of(access), Optional.empty(), Optional.empty(), 20);
         var firstBatch = OwnedMiningWork.cold(rules, after, firstVisit, grant, used, borrowed, cold).orElseThrow().cargo().orElseThrow();
         var warehouse = new SubjectId("custody:earlier-mineral-batch");

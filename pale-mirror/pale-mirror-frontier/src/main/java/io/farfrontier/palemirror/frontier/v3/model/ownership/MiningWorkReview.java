@@ -209,6 +209,10 @@ public final class MiningWorkReview {
         if (progress.running()) progress = progress.pause(tick);
         if (!progress.equals(work.progress())) return change(input, job.transition(job.phase(), job.toolRequest(), Optional.of(work.labour(progress)), job.stock(), job.delivery(), job.release(), tick));
         if (progress.complete()) {
+            // Arrival after a calendar pause must re-enter the effect-capable
+            // phase even when all labour was already earned. Stock borrowing
+            // and both physical adapters deliberately require WORK.
+            if (job.phase() == MiningJob.Phase.TO_FACE) return change(input, job.phase(MiningJob.Phase.WORK, tick));
             if (job.stock().isEmpty()) return borrow(state, input, job, grant);
             var prepared = input.effect().orElse(null);
             if (prepared == null || !prepared.worker().equals(grant) || !prepared.tool().before().equals(tool.item()) || !prepared.extraction().equals(work.extraction())
