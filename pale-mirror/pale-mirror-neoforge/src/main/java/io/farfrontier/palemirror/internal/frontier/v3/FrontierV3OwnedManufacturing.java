@@ -523,12 +523,8 @@ final class FrontierV3OwnedManufacturing {
             }
             // Independent local work and confirmed supplier deliveries can
             // hand off their finite programme before optional trade searches.
-            boolean localWork = withoutOwnTrip.sourcingSelections().isEmpty() && withoutOwnTrip.exportOrders().isEmpty()
-                    && (!withoutOwnTrip.requests().isEmpty() || !withoutOwnTrip.chain().isEmpty());
-            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC && withoutOwnTrip.coverage().orElseThrow().obligationsCovered()
-                    && (localWork || withoutOwnTrip.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY)))
-                ProductionPlanningContinuation.publishFirst(DomesticPrefix.class, new DomesticPrefix(
-                        withoutOwnTrip.consumptions(activeConsumptions).withPendingAssessment("TRANSPORT_ALTERNATIVES").withoutPortfolio()));
+            if (purpose == OwnedProductionDemand.Purpose.DOMESTIC)
+                publishDomesticPrefix(withoutOwnTrip, DomesticCheckpoint.SUPPLY, "TRANSPORT_ALTERNATIVES");
             assessment.put("stage", "INITIAL_SELECTION"); observe(assessment);
             var market = new SourcingMarket(cash, switchingSavings, Map.of(), sources);
             // Only sourcing hints cross this boundary. A separately maximized
@@ -759,6 +755,17 @@ final class FrontierV3OwnedManufacturing {
         }
         private record DomesticBaseline(OwnedProductionDemand.Result decision, HouseholdServiceValuation values,
                 Optional<ProductionPortfolioChoice.Result> choice) { }
+        private enum DomesticCheckpoint { URGENT, SUPPLY }
+        private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending) {
+            boolean localWork = decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty()
+                    && (!decision.requests().isEmpty() || !decision.chain().isEmpty());
+            if (decision.coverage().orElseThrow().obligationsCovered()
+                    && (localWork || decision.sourcingSelections().stream().anyMatch(selection -> selection.departure() == ProcurementSelection.Departure.READY)))
+                // Ordered checkpoints suppress replay, but a later confirmed
+                // supplier or improved local witness can supersede this one.
+                ProductionPlanningContinuation.publishStage(DomesticPrefix.class, checkpoint.ordinal(), new DomesticPrefix(
+                        decision.consumptions(activeConsumptions).withPendingAssessment(pending).withoutPortfolio()));
+        }
         private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
                 long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
             if (purpose != OwnedProductionDemand.Purpose.DOMESTIC || !exports.isEmpty()) {
@@ -773,6 +780,10 @@ final class FrontierV3OwnedManufacturing {
             // optimizer's output. The same values govern the later trip pair.
             var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
             if (frame.coverage().orElseThrow().obligationsCovered()) {
+                // The urgent physical witness is already usable. Progressive
+                // scheduling and value refinement must not delay its execution.
+                if (!frame.chain().isEmpty())
+                    publishDomesticPrefix(frame, DomesticCheckpoint.URGENT, "DOMESTIC_OPTIMIZATION");
                 var advice = frame.portfolio().orElseThrow();
                 var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame), advice.serviceValues());
                 // A domestic incumbent needs one bounded feasible improvement,

@@ -429,22 +429,47 @@ class FrontierV3OwnedCropDemandTest {
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD), "preparing a plan never produces physical bread");
     }
     @Test void backedLocalBreadIsPublishedWhileOptionalTradeComparisonIsStillUnfinished() {
-        var input = bakery(64, 8, 0, 4);
+        var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
         var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
         var market = market(input, optional);
         var first = new java.util.concurrent.atomic.AtomicReference<OwnedProductionDemand.Result>();
         var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
-                prefix -> first.set(prefix.demand()));
+                prefix -> first.compareAndSet(null, prefix.demand()));
         Optional<OwnedProductionDemand.Result> complete = Optional.empty();
         for (int visit = 0; visit < 512 && first.get() == null && complete.isEmpty(); visit++)
             complete = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
         var ready = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
         assertTrue(complete.isEmpty(), "the prefix crosses the real continuation before the optional calculation finishes");
+        assertTrue(ready.pendingAssessments().contains("DOMESTIC_OPTIMIZATION"));
+        assertTrue(ready.chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
         assertTrue(ready.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals(FoodCatalog.BREAD)));
         assertTrue(ready.sourcingSelections().isEmpty());
         assertTrue(ready.exportOrders().isEmpty());
         assertTrue(ready.consumptions().isEmpty());
         assertTrue(ready.definition().orElseThrow().transport().isEmpty());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
+    @Test void handingOffLocalWorkDoesNotHideLaterConfirmedSupplierFood() {
+        var input = at(bakery(3, 1, 0, 4), RULES.residentLife().dayTicks()); var peer = BOOT.settlements().get(1).id();
+        var supplier = new TradeMarketPricing.Offer(new SubjectId("trade:confirmed-after-local"), HOME, peer, peer,
+                FoodCatalog.BREAD, 64, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(true);
+        var market = market(input, supplier);
+        var checkpoints = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+                checkpoints::add);
+        Optional<OwnedProductionDemand.Result> completed = Optional.empty();
+        for (int visit = 0; visit < 2048 && completed.isEmpty(); visit++)
+            completed = continuation.advance(() -> market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC));
+        assertTrue(completed.isPresent());
+        assertTrue(checkpoints.getFirst().demand().sourcingSelections().isEmpty());
+        assertEquals(2, checkpoints.size(), "replaying nested trials must not republish or regress either stage");
+        assertTrue(checkpoints.stream().skip(1).anyMatch(checkpoint -> checkpoint.demand().sourcingSelections().stream()
+                .anyMatch(selection -> selection.offer().equals(supplier.reference().value())
+                        && selection.departure() == ProcurementSelection.Departure.READY)),
+                "a ready delivery remains publishable after the first local checkpoint");
+        assertTrue(checkpoints.stream().allMatch(checkpoint -> checkpoint.demand().coverage().orElseThrow().obligationsCovered()));
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
 

@@ -45,6 +45,7 @@ public final class ProductionPlanningContinuation {
     private final java.util.function.Consumer<Object> observer;
     private Object lastPublication;
     private int publicationCursor, publishedCursor;
+    private int publishedStage = -1;
     public ProductionPlanningContinuation() { observedType = null; observer = null; }
     /** One immutable advisory publication kind per invocation. The observer
      * runs on its worker; it must hand off through the owner's normal wakeup. */
@@ -68,6 +69,17 @@ public final class ProductionPlanningContinuation {
     public static <T> void publishFirst(Class<T> type, T value) {
         var scope = ACTIVE.get();
         if (scope != null && scope.observedType == type && scope.publishedCursor == 0) publish(type, value);
+    }
+    /** Named by the caller's ordered stages, rather than by the number of
+     * nested counterfactual calls. Replay or an earlier branch cannot replace
+     * a later useful checkpoint. Each stage hands off at most once. */
+    public static <T> void publishStage(Class<T> type, int stage, T value) {
+        if (stage < 0) throw new IllegalArgumentException("negative publication stage");
+        Objects.requireNonNull(value);
+        var scope = ACTIVE.get();
+        if (scope == null || scope.observedType != type || stage <= scope.publishedStage) return;
+        scope.publishedStage = stage;
+        scope.observer.accept(value);
     }
     private boolean visited, complete;
     private volatile int visits, unique, finished;
