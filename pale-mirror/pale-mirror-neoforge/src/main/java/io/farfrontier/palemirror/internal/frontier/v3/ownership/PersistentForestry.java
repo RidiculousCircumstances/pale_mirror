@@ -253,7 +253,9 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 .flatMap(value -> value.lotQuantities().values().stream()).mapToLong(Integer::longValue).sum() : 0;
         ActivityTrace.record(traceScope, next.admission().successor(), "forestry-job", ActivityTrace.Kind.EVENT,
                 next.phase().name(), before.phase().name(), next.id().value() + "/" + revision, input.tick(), revision, "OWNER",
-                Map.of("carriedQuantity", quantity, "deliveredQuantity", placed,
+                Map.of("sourceRequest", next.sourceUse().map(use -> use.id().value()).orElse(""),
+                        "sourceProcess", next.sourceUse().map(SourceProductionRequest.Use::process).orElse(""),
+                        "carriedQuantity", quantity, "deliveredQuantity", placed,
                         "previousPhaseTicks", Math.max(0, input.tick() - before.changedAt()),
                         "tree", next.work().map(value -> value.felling().tree().id().value().toString()).orElse("")));
     }
@@ -263,7 +265,10 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
         var work = job.work().orElseThrow(); var completed = work.completed().orElseThrow(); var extraction = work.execution().orElseThrow().extraction();
         ActivityTrace.record(traceScope, job.admission().successor(), "forestry-effect", ActivityTrace.Kind.EVENT, "EXTRACTED", "OWNER_APPLIED",
                 completed.effect().intent().toString(), job.changedAt(), revision, completed.effect().nativeResult().isPresent() ? "HOT" : "COLD",
-                Map.of("tree", work.felling().tree().id().toString(), "position", extraction.target().toString(),
+                Map.of("sourceRequest", job.sourceUse().map(use -> use.id().value()).orElse(""),
+                        "sourceProcess", job.sourceUse().map(SourceProductionRequest.Use::process).orElse(""),
+                        "resourceOperation", completed.output().operation().toString(), "lot", completed.output().part().id().value(),
+                        "tree", work.felling().tree().id().toString(), "position", extraction.target().toString(),
                         "item", completed.output().output().itemKind(), "quantity", completed.output().output().quantity()));
     }
     private void publishAndResume(ForestryOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }

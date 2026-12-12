@@ -54,7 +54,7 @@ public final class ForestryWorkReview {
             var work = offered.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
             if (source == null || !work.felling().matchesCurrent(source.tree(), rules.forestry())
                     || TreeFelling.affordableLogs(source.tree(), tool.item(), rules) < work.felling().batch().effects().size()) return Optional.empty();
-            return change(input, offered);
+            return selectSource(state, rules, input, offered);
         }
         if (!job.toolClaim().target().equals(tool.owner()) || job.phase() == ForestryJob.Phase.EFFECT || job.phase() == ForestryJob.Phase.ACKNOWLEDGE) return Optional.empty();
         if (job.stock().isPresent()) {
@@ -226,7 +226,7 @@ public final class ForestryWorkReview {
                 var next = input.nextTree().orElse(null);
                 if (next == null) return returnTool(input, job);
                 if (currentNextTree(state, rules, grant.execution(), tool.item(), next))
-                    return change(input, job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(next),
+                    return selectSource(state, rules, input, job.transition(ForestryJob.Phase.TO_TREE, Optional.empty(), Optional.of(next),
                             Optional.empty(), Optional.empty(), Optional.empty(), tick));
             }
             return returnTool(input, job);
@@ -255,9 +255,9 @@ public final class ForestryWorkReview {
                     && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
                     && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
                     && currentNextTree(state, rules, grant.execution(), tool.item(), next))
-                return change(input, new ForestryJob(job.admission(), job.phase(), job.toolClaim(), job.toolReturn(), job.returnSlot(),
+                return selectSource(state, rules, input, new ForestryJob(job.admission(), job.phase(), job.toolClaim(), job.toolReturn(), job.returnSlot(),
                         Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), job.returnTo(), job.release(),
-                        Math.incrementExact(job.movementRevision()), tick));
+                        Math.incrementExact(job.movementRevision()), tick, job.sourceUse()));
             return Optional.empty();
         }
         var progress = work.progress();
@@ -299,7 +299,7 @@ public final class ForestryWorkReview {
         }
         var phase = job.phase() == ForestryJob.Phase.RELEASING ? ForestryJob.Phase.CLEARING
                 : job.work().isPresent() && work.isEmpty() ? ForestryJob.Phase.DRAIN : job.phase();
-        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick());
+        var next = new ForestryJob(grant.request(), phase, job.toolClaim(), job.toolReturn(), job.returnSlot(), job.toolRequest(), work, job.stock(), job.delivery(), job.returnTo(), Optional.empty(), job.movementRevision() + 1, input.tick(), job.sourceUse());
         return change(input, next);
     }
     private static Optional<ForestryOwnerState.JobChanged> toolFinished(ForestryOwnerState state, FrontierRuleset rules, Input input, ForestryJob job, ActorContainerItemOrder.Direction direction, boolean applied) {
@@ -371,7 +371,17 @@ public final class ForestryWorkReview {
                 input.stock().accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
         return change(input, job.transition(job.phase(), job.toolRequest(), job.work(), Optional.of(access), job.delivery(), job.release(), input.tick()));
     }
-    private static Optional<ForestryOwnerState.JobChanged> change(Input input, ForestryJob next) { return Optional.of(new ForestryOwnerState.JobChanged(input.actor(), input.expected(), Optional.of(next))); }
+    private static Optional<ForestryOwnerState.JobChanged> selectSource(ForestryOwnerState state, FrontierRuleset rules, Input input, ForestryJob next) {
+        if (next.sourceUse().isPresent()) {
+            var request = TimberProductionRequests.bind(input.stock(), state, input.authority().profile().orElseThrow(), input.tool().item(), rules, next.work().orElseThrow());
+            if (request.isEmpty()) return Optional.empty();
+            next = next.withSourceUse(request.orElseThrow().use());
+        }
+        return change(input, next);
+    }
+    private static Optional<ForestryOwnerState.JobChanged> change(Input input, ForestryJob next) {
+        return Optional.of(new ForestryOwnerState.JobChanged(input.actor(), input.expected(), Optional.of(next)));
+    }
     private static boolean arrived(Input input, SurfaceAnchor target) {
         return input.body().travel().isEmpty() && input.body().body().location().supportingSurface().equals(target)
                 && (input.arrival().filter(value -> value.matches(input.body(), input.authority(), target)).isPresent() || input.coldActor().filter(value -> value.actor().equals(input.body())).isPresent());

@@ -49,6 +49,75 @@ class OwnedForestrySupplyCapacityTest {
     private static long available(OwnedForestrySupplyCapacity.Capacity capacity, long tick) {
         return capacity.processes().stream().mapToLong(process -> process.recipesAvailableBy(tick)).sum();
     }
+    @Test void selectedTimberPrefixSurvivesProjectionRecoveryAndForeignLoss() {
+        var forest = forest(new Tree(1, 0, 5, "minecraft:oak")); var capacity = capacity(forest, axe(0, 64));
+        var stockOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+        var stock = OwnedStockFixtures.fresh(stockOwner, new FungibleResourceLedger(Map.of(), Map.of(), Map.of(), Map.of()),
+                Map.of(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRODUCTION)));
+        var activity = SettlementActivityState.fresh(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME), List.of(PERSON.id()), RULES.residentLife());
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(), List.of(), List.of(), activity, List.of(), List.of(PERSON),
+                Map.of("minecraft:oak_log", 3L), capacity.processes(), 0, WINDOW, capacity.wearExpenses()).withSourceWitnesses(capacity.witnesses());
+        var chosen = OwnedProductionDemand.calculate(input);
+        var requests = chosen.definition().orElseThrow().sourceRequests();
+        assertEquals(1, requests.size()); var request = requests.getFirst();
+        assertEquals(3, request.quantity(), "the full capacity ceiling is not a new physical order");
+        var witness = (TimberProductionWitness) request.witness(); var tree = forest.sources().values().iterator().next().tree();
+        assertEquals(axe(0, 64).id(), witness.tool()); assertEquals(List.of(tree.reference()), witness.visits().stream().map(TimberProductionWitness.Visit::source).toList());
+        var economicOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var plan = new SettlementProductionPlan(economicOwner, 1, Set.of(), Set.of("minecraft:oak_log"), List.of(), Map.of("minecraft:oak_log", 3L),
+                chosen.chain(), chosen.supply(), chosen.targets(), List.of(), List.of(), List.of(), requests);
+        var economy = new SettlementEconomyState(economicOwner, 0, ResidentWorkPermissions.none(), 0, 0, Optional.empty(), Optional.empty());
+        var published = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(economy);
+        var recovered = io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.snapshot(published));
+        assertEquals(requests, recovered.production().orElseThrow().sourceRequests());
+        var cut = tree.extract(0, "owned:already-adopted"); var source = forest.sources().values().iterator().next();
+        var changed = new ForestryOwnerState(forest.owner(), 1, Map.of(tree.declaration().id(), new ForestryOwnerState.Source(cut,
+                source.operation(), source.area(), source.grant(), Optional.empty())), Optional.empty(), 0, 0, Map.of());
+        var limits = TimberProductionRequests.constrain(requests, stock, changed, ProductionExecutionProgramme.limits(chosen));
+        assertEquals(2L, limits.get(witness.process()));
+        var projected = OwnedProductionDemand.projectExecution(input, chosen, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits).demand();
+        assertEquals(requests, projected.definition().orElseThrow().sourceRequests(), "a supply refresh cannot reset the captured prefix after one cut");
+        assertTrue(projected.chain().stream().filter(process -> process.process().equals(witness.process())).mapToLong(process -> process.batches()).sum() <= 2);
+        var lost = cut.without(1).without(2).without(3);
+        var damaged = new ForestryOwnerState(forest.owner(), 2, Map.of(tree.declaration().id(), new ForestryOwnerState.Source(lost,
+                source.operation(), source.area(), source.grant(), Optional.empty())), Optional.empty(), 0, 0, Map.of());
+        assertEquals(new TimberProductionRequests.Progress(2, 1), TimberProductionRequests.progress(request, stock, damaged),
+                "foreign losses remove capacity without completing our production request");
+        assertTrue(TimberProductionRequests.needsRenewal(requests, stock, damaged, Map.of(witness.item(), 2L)));
+    }
+
+    @Test void equivalentWorkerCanExecuteTheChosenSourceButAnotherToolOrUnskilledWorkerCannot() {
+        var forest = forest(new Tree(1, 0, 5, "minecraft:oak")); var tool = axe(0, 64);
+        var witness = (TimberProductionWitness) capacity(forest, tool).witnesses().values().iterator().next();
+        var substitute = new ResidentProfile(new SubjectId("resident:equivalent"), PERSON.householdId(), HOME, PERSON.role(), PERSON.name(), PERSON.birthTick(),
+                PERSON.skills(), PERSON.capabilities(), PERSON.characteristics(), PERSON.combatStyle(), PERSON.combatProfile());
+        assertNotEquals(witness.worker(), substitute.id());
+        assertTrue(TimberProductionRequests.canExecute(witness, substitute, tool, RULES),
+                "a forecast participant is not a permanent exclusive reservation of that resident");
+        assertFalse(TimberProductionRequests.canExecute(witness, substitute, axe(1, 64), RULES), "tool substitution needs another resource decision");
+        var capabilities = new EnumMap<HumanCapability, Integer>(HumanCapability.class); capabilities.putAll(PERSON.capabilities());
+        capabilities.put(HumanCapability.EXTRACTION, 0);
+        var unskilled = new ResidentProfile(substitute.id(), substitute.householdId(), HOME, substitute.role(), substitute.name(), substitute.birthTick(),
+                substitute.skills(), capabilities, substitute.characteristics(), substitute.combatStyle(), substitute.combatProfile());
+        assertFalse(TimberProductionRequests.canExecute(witness, unskilled, tool, RULES));
+    }
+
+    @Test void anAlreadyCreditedChildDoesNotConsumeTheNewRetainedPrefixAfterSourceAcknowledgement() {
+        var forest = forest(new Tree(1, 0, 5, "minecraft:oak")); var axe = axe(0, 64);
+        var tree = forest.sources().values().iterator().next().tree();
+        var prior = new ForestrySupplyContinuation(ORIGIN, Optional.of(new ForestrySupplyContinuation.Cut(tree.declaration().id(), 4, 20,
+                new SurfaceAnchor(ORIGIN), 20, 1)), Optional.of(ORIGIN), 20, 0, false);
+        var receivers = Map.of("minecraft:oak_log", List.of(ORIGIN));
+        var capacity = OwnedForestrySupplyCapacity.read(RULES, forest, ORIGIN, List.of(PERSON), List.of(axe), receivers, WINDOW, 0, Map.of(), Map.of(PERSON.id(), prior));
+        var witness = (TimberProductionWitness) capacity.witnesses().values().iterator().next();
+        var request = SourceProductionRequest.selected(witness, 4);
+        assertEquals(4, TimberProductionRequests.remaining(request, tree));
+        assertEquals(4, TimberProductionRequests.remaining(request, tree.extract(0, "old:credited-child")),
+                "late source acknowledgement cannot subtract an effect already excluded from the forecast");
+        assertEquals(3, TimberProductionRequests.remaining(request, tree.extract(0, "old:credited-child").extract(1, "new:selected-child")));
+    }
+
     @Test void optionalDistantStumpCannotDelayTheSameNearbyWood() {
         var near = new Tree(1, 0, 5, "minecraft:oak"); var other = new Tree(-1, 0, 5, "minecraft:oak");
         var before = capacity(forest(near, other), axe(0, 64));

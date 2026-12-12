@@ -20,6 +20,27 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void changedSourceCanRenewWithoutANewStationOrderButCaptureClockAloneCannot() {
+        var source = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 1)), 1,
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0));
+        var worker = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0).id();
+        var tool = new SubjectId("item:source-axe");
+        var first = new TimberProductionWitness(owner(CanonicalOwnerId.Kind.FORESTRY), "source:timber", "minecraft:oak_log", 0, worker, tool, "minecraft:oak_log", 1000,
+                List.of(new TimberProductionWitness.Visit(source, 0, 3, 20, 20)));
+        var clock = new TimberProductionWitness(first.producer(), first.process(), first.item(), 10, worker, tool, "minecraft:oak_log", 1000,
+                List.of(new TimberProductionWitness.Visit(source, 0, 3, 20, 30)));
+        var replacement = new TimberProductionWitness(first.producer(), first.process(), first.item(), 10, worker, new SubjectId("item:replacement-axe"), first.workKind(), first.workSpeedPermille(), clock.visits());
+        java.util.function.Function<TimberProductionWitness, SettlementProductionPlan> plan = witness -> new SettlementProductionPlan(
+                owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY), 1, Set.of(), Set.of(first.item()), List.of(), Map.of(first.item(), 3L),
+                List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(first.item(), 3L),
+                List.of(), List.of(), List.of(), List.of(SourceProductionRequest.selected(witness, 3)));
+        assertNotEquals(plan.apply(first).sourceRequests().getFirst().id(), plan.apply(clock).sourceRequests().getFirst().id());
+        assertFalse(FrontierV3OwnedProductionAllocation.addsSupplyWork(plan.apply(clock), Optional.of(plan.apply(first))));
+        assertTrue(FrontierV3OwnedProductionAllocation.addsSupplyWork(plan.apply(replacement), Optional.of(plan.apply(first))),
+                "a different finite source binding can restore supply without inventing another station order");
+    }
+
     @Test void currentFoodDeficitSurvivesAFullRecipeBufferButReserveOnlyDoesNotPreemptSowing() {
         var origin = SurfaceAnchor.at(0, 63, 0);
         var near = origin.offset(1, 0, 0); var far = origin.offset(8, 0, 0);

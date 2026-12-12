@@ -15,7 +15,18 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
         ExactEquipmentChange.Reserve toolClaim, ShipmentEndpoint toolReturn, InventoryCustody.ContainerSlot returnSlot,
         Optional<ExactEquipmentChange> toolRequest, Optional<Work> work, Optional<ResourceStockChange> stock,
         Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release,
-        long movementRevision, long changedAt) {
+        long movementRevision, long changedAt, Optional<SourceProductionRequest.Use> sourceUse) {
+    public ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase,
+            ExactEquipmentChange.Reserve toolClaim, ShipmentEndpoint toolReturn, InventoryCustody.ContainerSlot returnSlot,
+            Optional<ExactEquipmentChange> toolRequest, Optional<Work> work, Optional<ResourceStockChange> stock,
+            Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo, Optional<ResidentAuthorityChange.Release> release,
+            long movementRevision, long changedAt) {
+        this(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, work, stock, delivery, returnTo, release, movementRevision, changedAt, Optional.empty());
+    }
+    public ForestryJob withSourceUse(SourceProductionRequest.Use use) {
+        return new ForestryJob(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, work, stock, delivery, returnTo, release,
+                movementRevision, changedAt, Optional.of(use));
+    }
     public enum Phase {
         ADMITTING(1), RESERVING_TOOL(2), TO_TOOL(3), TAKE_TOOL(4), TO_TREE(5), WORK(6), EFFECT(7), ACKNOWLEDGE(8),
         TO_STORE(9), DEPOSIT(10), TO_RETURN_TOOL(11), RETURN_TOOL(12), RELEASE_TOOL(13), CLEARING(14), RELEASING(15), DRAIN(16);
@@ -87,7 +98,9 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
     public ForestryJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(phase); Objects.requireNonNull(toolClaim); Objects.requireNonNull(toolReturn); Objects.requireNonNull(returnSlot);
         Objects.requireNonNull(toolRequest); Objects.requireNonNull(work); Objects.requireNonNull(stock); Objects.requireNonNull(delivery); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
+        Objects.requireNonNull(sourceUse);
         var controller = admission.operation().producer(); var execution = admission.successor();
+        if (sourceUse.filter(use -> !use.producer().equals(controller)).isPresent()) throw new IllegalArgumentException("foreign source production request");
         if (controller.kind() != CanonicalOwnerId.Kind.FORESTRY || execution.activityKind() != ActorActivityKind.FORESTRY || movementRevision < 1 || changedAt < 0
                 || !toolClaim.operation().producer().equals(controller) || !ExactEquipmentState.borrowerMatches(toolClaim, execution)
                 || !toolReturn.settlementId().equals(controller.subject()) || !returnSlot.containerId().equals(toolReturn.containerId())
@@ -130,7 +143,7 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
     public ForestryJob transition(Phase next, Optional<ExactEquipmentChange> tool, Optional<Work> labour, Optional<ResourceStockChange> resources,
             Optional<ActorContainerItemOrder> deposit, Optional<ResidentAuthorityChange.Release> released, long tick) {
         return new ForestryJob(admission, next, toolClaim, toolReturn, returnSlot, tool, labour, resources, deposit, returnTo, released,
-                next == phase ? movementRevision : Math.incrementExact(movementRevision), tick);
+                next == phase ? movementRevision : Math.incrementExact(movementRevision), tick, sourceUse);
     }
     public ForestryJob phase(Phase next, long tick) { return transition(next, toolRequest, work, stock, delivery, release, tick); }
     public ForestryJob reapproach(SurfaceAnchor station, long tick) {
@@ -143,13 +156,13 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
                 new BlockExtractionBatch(batch.operationId(), batch.execution(), station, batch.contact(), batch.effects()));
         var retained = new Work(target, previous.applied(), previous.progress(), Optional.empty(), Optional.empty());
         return new ForestryJob(admission, phase, toolClaim, toolReturn, returnSlot, toolRequest, Optional.of(retained),
-                stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick);
+                stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick, sourceUse);
     }
     public ForestryJob returning(ShipmentEndpoint destination, long tick) {
         if ((phase != Phase.TO_RETURN_TOOL && phase != Phase.RETURN_TOOL) || toolRequest.isPresent() || stock.isPresent())
             throw new IllegalArgumentException("submitted tool return cannot be redirected");
         return new ForestryJob(admission, Phase.TO_RETURN_TOOL, toolClaim, destination, new InventoryCustody.ContainerSlot(destination.containerId(), 0),
-                Optional.empty(), work, stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick);
+                Optional.empty(), work, stock, delivery, returnTo, release, Math.incrementExact(movementRevision), tick, sourceUse);
     }
 
 }

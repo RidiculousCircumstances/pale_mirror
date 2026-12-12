@@ -29,6 +29,8 @@ final class SettlementProductionPlanCodec {
         for (var floor : value.minimumUrgent()) {
             out.writeUTF(floor.item()); out.writeLong(floor.quantity()); out.writeLong(floor.deadlineTick()); out.writeLong(floor.consumedAtCapture());
         }
+        out.writeInt(value.sourceRequests().size());
+        for (var request : value.sourceRequests()) SourceProductionRequestCodec.write(out, request);
         SupplyPlanCodec.write(out, value.supply()); quantities(out, value.targets());
         quantities(out, value.shortfalls());
         out.writeInt(value.chain().size());
@@ -59,13 +61,15 @@ final class SettlementProductionPlanCodec {
         for (int i = 0, n = count(in, 256); i < n; i++) consumptions.add(consumption(in));
         var minimum = new ArrayList<EconomicCoverageFloor>();
         for (int i = 0, n = count(in, 256); i < n; i++) minimum.add(new EconomicCoverageFloor(in.readUTF(), in.readLong(), in.readLong(), in.readLong()));
+        var sourceRequests = new ArrayList<SourceProductionRequest>();
+        for (int i = 0, n = count(in, 256); i < n; i++) sourceRequests.add(SourceProductionRequestCodec.read(in));
         var supply = SupplyPlanCodec.read(in); var targets = quantities(in);
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
         var allocations = new ArrayList<SettlementProductionPlan.Allocation>();
         for (int i = 0, n = count(in, 8192); i < n; i++)
             allocations.add(new SettlementProductionPlan.Allocation(new SubjectId(in.readUTF()), in.readBoolean(), quantities(in), quantities(in)));
-        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimum);
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimum, sourceRequests);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
         out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());

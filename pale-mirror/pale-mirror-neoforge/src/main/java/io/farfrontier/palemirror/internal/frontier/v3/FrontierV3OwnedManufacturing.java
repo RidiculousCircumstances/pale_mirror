@@ -1184,10 +1184,10 @@ final class FrontierV3OwnedManufacturing {
         record Prepared(HouseholdFoodDemand.Demand food, List<EquipmentDemand> initialNeeds,
                 List<EquipmentDemand> weapons, List<SupplyPlanner.Process> sources, Map<String, Long> expenses,
                 long fuel, long burn, boolean continuingTimber, Supplies supplies,
-                Map<String, ProductionSourceCatalog.SourceUse> sourceUses) {
+                Map<String, ProductionSourceCatalog.SourceUse> sourceUses, Map<String, ProductionSourceWitness> sourceWitnesses) {
             Prepared {
                 initialNeeds = List.copyOf(initialNeeds); weapons = List.copyOf(weapons);
-                sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses);
+                sources = List.copyOf(sources); expenses = Map.copyOf(expenses); sourceUses = Map.copyOf(sourceUses); sourceWitnesses = Map.copyOf(sourceWitnesses);
             }
             ProductionSourceCatalog.SourceUse sourceUse(OwnedProductionDemand.Result result) {
                 var selected = result.chain().stream().map(value -> value.process()).collect(java.util.stream.Collectors.toSet());
@@ -1209,7 +1209,8 @@ final class FrontierV3OwnedManufacturing {
             var fields = cultivation.map(CultivationWorkload::equipmentNeeds).orElse(List.of());
             var wearCosts = EquipmentWearValuation.read(rules, stations.stream().map(ProductionStationOwnerState::station).distinct().toList());
             var expenses = new HashMap<String, Long>();
-            var sources = new ArrayList<>(forest.map(value -> timberCapacity(value, wearCosts, expenses)).orElse(List.of()));
+            var timber = forest.map(value -> timberCapacity(value, wearCosts)).orElseGet(() -> new OwnedForestrySupplyCapacity.Capacity(List.of(), Map.of(), Map.of()));
+            var sources = new ArrayList<>(timber.processes()); expenses.putAll(timber.wearExpenses());
             var sourceUses = new HashMap<String, ProductionSourceCatalog.SourceUse>();
             // A virtual timber worker's itinerary can cross product kinds;
             // preserve the contributing domain, not just the final log species.
@@ -1236,7 +1237,7 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses);
+            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, timber.witnesses());
         }
         private Optional<CultivationWorkload> cultivationWorkload(Map<ResourceSiteKind, Long> cropNeeds) {
             return field.map(value -> ProductionPlanningContinuation.prepared(new CultivationKey(this, cropNeeds),
@@ -1359,7 +1360,7 @@ final class FrontierV3OwnedManufacturing {
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments));
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(prepared.sourceWitnesses());
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (!conditional.allArrivals().isEmpty()) {
                 // These are explicit prospective paid supplies. They are not
@@ -1417,7 +1418,9 @@ final class FrontierV3OwnedManufacturing {
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
                     stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), planningCommitments(commitments));
             var supplies = supplies();
-            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), remainingBatches);
+            var sourceRemainder = forest.map(value -> TimberProductionRequests.constrain(definition.sourceRequests(), stock, value, remainingBatches))
+                    .orElse(remainingBatches);
+            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), sourceRemainder);
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();
@@ -1458,7 +1461,7 @@ final class FrontierV3OwnedManufacturing {
                     .map(store -> store.storage().orElseThrow().endpoint().station().support()).toList();
         }
 
-        private List<SupplyPlanner.Process> timberCapacity(ForestryOwnerState forest, Map<String, Long> wearCosts, Map<String, Long> expenses) {
+        private OwnedForestrySupplyCapacity.Capacity timberCapacity(ForestryOwnerState forest, Map<String, Long> wearCosts) {
             var rules = rules();
             var tools = equipment.stream().filter(value -> !value.nativePending())
                     .filter(value -> value.reservation().map(reservation -> reservation.operation().producer().equals(forest.owner())).orElse(true))
@@ -1471,8 +1474,7 @@ final class FrontierV3OwnedManufacturing {
             for (var harvest : rules.forestry().harvests()) receivers.put(harvest.outputItem(), storageContacts(harvest.outputItem()));
             var capacity = OwnedForestrySupplyCapacity.read(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
                     living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
-            expenses.putAll(capacity.wearExpenses());
-            return capacity.processes();
+            return capacity;
         }
         private ProductionCommitments planningCommitments(ProductionCommitments proposed) {
             var physical = retainedTimber().commitments();

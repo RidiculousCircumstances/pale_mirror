@@ -11,7 +11,18 @@ import java.util.*;
  * Actual cargo and optional uncut output deliberately remain different facts. */
 public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> cut,
         Optional<BlockPosition> receiver, long afterTicks, long busyWorkTicks, boolean carrying) {
-    public record Cut(TreeId tree, int quantity, long remainingWorkTicks, SurfaceAnchor station, long afterTicks) { }
+    public record Cut(TreeId tree, int quantity, long remainingWorkTicks, SurfaceAnchor station, long afterTicks, int credited) {
+        public Cut(TreeId tree, int quantity, long remainingWorkTicks, SurfaceAnchor station, long afterTicks) {
+            this(tree, quantity, remainingWorkTicks, station, afterTicks, 0);
+        }
+    }
+    /** Stock can publish a child before the forest acknowledges its source loss. */
+    public static int credited(ResourceStockState stock, ForestryJob job) {
+        if (job.phase() != ForestryJob.Phase.EFFECT || job.work().isEmpty()) return 0;
+        var cargo = stock.resources().accounts().get(job.cargoAccount());
+        return cargo != null && job.work().orElseThrow().execution()
+                .filter(effect -> cargo.lotQuantities().getOrDefault(effect.part().id(), 0) >= effect.part().quantity()).isPresent() ? 1 : 0;
+    }
     public record Snapshot(Map<SubjectId, ForestrySupplyContinuation> visits,
             OwnedProductionDemand.TimedSupply deliveries, ProductionCommitments commitments) {
         public static final Snapshot EMPTY = new Snapshot(Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, ProductionCommitments.NONE);
@@ -51,9 +62,9 @@ public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> c
                 var definition = rules.workCatalog().require(work.felling().batch().effects().get(work.applied()).definition().before().kind(), WorkOperation.EXTRACT);
                 int speed = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(person, definition, rules.workCatalog()), rules.tools(), axe, rules.forestry().tool());
                 long unpaid = work.progress().requiredMilliWork() - work.progress().completedAt(Math.max(tick, work.progress().evaluatedAtTick()));
-                int credited = cargo != null && work.execution().filter(effect -> cargo.lotQuantities().getOrDefault(effect.part().id(), 0) >= effect.part().quantity()).isPresent() ? 1 : 0;
+                int credited = credited(stock, job);
                 if (speed > 0) cut = Optional.of(new Cut(source.tree().declaration().id(), work.felling().batch().effects().size() - work.applied() - credited,
-                        Math.ceilDiv(unpaid, speed), work.felling().batch().workStation(), 0));
+                        Math.ceilDiv(unpaid, speed), work.felling().batch().workStation(), 0, credited));
             }
             String kind = !quantities.isEmpty() ? quantities.firstKey() : source == null ? "" : rules.forestry().harvests().stream()
                     .filter(profile -> profile.species().equals(source.tree().declaration().species())).map(TreeHarvestProfile::outputItem).findFirst().orElse("");
@@ -77,7 +88,7 @@ public record ForestrySupplyContinuation(BlockPosition position, Optional<Cut> c
                 long approach = Math.multiplyExact(cuttingFrom.manhattanDistance(current.station().support()), rules.resourceHarvestColdTravelTicksPerEdge());
                 until = calendar.workCompletionTick(start, Math.addExact(approach, current.remainingWorkTicks()));
                 if (receiver.isPresent()) until = Math.addExact(until, Math.multiplyExact(contact.manhattanDistance(receiver.orElseThrow()), rules.resourceHarvestColdTravelTicksPerEdge()));
-                cut = Optional.of(new Cut(current.tree(), current.quantity(), current.remainingWorkTicks(), current.station(), until - tick));
+                cut = Optional.of(new Cut(current.tree(), current.quantity(), current.remainingWorkTicks(), current.station(), until - tick, current.credited()));
                 if (!depositFirst) cargoUntil = until;
             } else if (!depositFirst && receiver.isPresent())
                 cargoUntil = Math.addExact(tick, Math.multiplyExact(from.manhattanDistance(receiver.orElseThrow()), rules.resourceHarvestColdTravelTicksPerEdge()));

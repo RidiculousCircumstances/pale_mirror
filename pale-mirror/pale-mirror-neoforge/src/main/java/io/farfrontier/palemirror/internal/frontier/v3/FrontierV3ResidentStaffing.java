@@ -96,11 +96,11 @@ final class FrontierV3ResidentStaffing {
                     var production = input.production().orElseThrow(); var forest = input.forestry().orElseThrow();
                     var rawRequirements = production.stock().allocations().rawRequirements();
                     boolean timber = rules.forestry().harvests().stream().anyMatch(profile -> rawRequirements.getOrDefault(profile.outputItem(), 0L) > 0);
-                    long available = forest.sources().values().stream().filter(source -> source.tree().remaining() > 0).count();
-                    int target = !timber ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
+                    var selectedWorkers = TimberProductionRequests.staffing(production.stock(), forest, rules, production.manufacturing().living(), production.manufacturing().equipment(), input.tick());
+                    int target = !timber ? 0 : Math.min(selectedWorkers.positions(), Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
                     target = Math.max(target, forest.jobs().size());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, target, target,
-                            rules.labour().entries().get(ResidentWorkKind.FORESTRY).priority(), forest.jobs().keySet()));
+                            rules.labour().entries().get(ResidentWorkKind.FORESTRY).priority(), forest.jobs().keySet(), Set.of(), Optional.of(selectedWorkers.timeToOutput())));
                 }
                 phase++; return Optional.empty();
             }

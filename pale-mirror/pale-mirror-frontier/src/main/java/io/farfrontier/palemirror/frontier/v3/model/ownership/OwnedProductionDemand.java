@@ -18,7 +18,19 @@ public final class OwnedProductionDemand {
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
             List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
-            ProductionCommitments commitments) {
+            ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses) {
+        public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
+                List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
+                List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
+                ProductionCommitments commitments) {
+            this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, Map.of());
+        }
+        public Input withSourceWitnesses(Map<String, ProductionSourceWitness> witnesses) {
+            return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, witnesses);
+        }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
                 List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
@@ -32,7 +44,7 @@ public final class OwnedProductionDemand {
             this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets, sources, tick, window, Map.of());
         }
         public Input {
-            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses);
+            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
             if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))
@@ -94,7 +106,13 @@ public final class OwnedProductionDemand {
     /** Immutable proposal definition, without the captured ledger, actors or world geometry. */
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
             List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window,
-            ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange) {
+            ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange,
+            List<SourceProductionRequest> sourceRequests) {
+        public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
+                Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments,
+                Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange) {
+            this(sources, sourceExpenses, processes, costs, window, commitments, transport, exchange, List.of());
+        }
         public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
                 Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport) {
             this(sources, sourceExpenses, processes, costs, window, commitments, transport, Optional.empty());
@@ -104,12 +122,12 @@ public final class OwnedProductionDemand {
             this(sources, sourceExpenses, processes, costs, window, ProductionCommitments.NONE, Optional.empty());
         }
         public Definition withTransport(TradeMarketPricing.Offer operation) {
-            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange);
+            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests);
         }
         public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport); Objects.requireNonNull(exchange);
             Objects.requireNonNull(window);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
-            processes = List.copyOf(processes); costs = Map.copyOf(costs);
+            processes = List.copyOf(processes); costs = Map.copyOf(costs); sourceRequests = List.copyOf(sourceRequests);
         }
     }
     private record ExportRetention(List<EconomicExportPlanning.SourceSale> orders,
@@ -219,7 +237,7 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, conditional, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, List.of(cycle.sale()), foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.of(new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                            old.commitments(), old.transport(), Optional.of(cycle))), coverage, portfolio);
+                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests())), coverage, portfolio);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio);
@@ -255,7 +273,7 @@ public final class OwnedProductionDemand {
          * this value neither cancels a mission nor releases physical custody. */
         public Result withoutTradeAdvice() {
             var local = definition.map(old -> new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                    ProductionCommitments.NONE.protectUrgent(old.commitments().minimumUrgent()), Optional.empty()));
+                    ProductionCommitments.NONE.protectUrgent(old.commitments().minimumUrgent()), Optional.empty(), Optional.empty(), old.sourceRequests()));
             var pending = new TreeSet<>(pendingAssessments); pending.add("TRADE_REVIEW_REQUIRED");
             // Reconciliation retains the selected purchase quantities as well
             // as the named selections. Neither may survive a withdrawn quote.
@@ -883,7 +901,7 @@ public final class OwnedProductionDemand {
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
                 Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange()))), continuing, completionFuels);
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests()))), continuing, completionFuels);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -1352,7 +1370,8 @@ public final class OwnedProductionDemand {
             serviceValues.keySet().forEach(key -> serviceLimits.put(key, 1L));
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, roots, restores, List.of(), assessment.sourcingSelections(),
-                    independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty())), Optional.of(coverage))
+                    independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
+                            SourceProductionRequest.select(input.sourceWitnesses(), selectedChain))), Optional.of(coverage))
                     .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, serviceValues));
         }
         };

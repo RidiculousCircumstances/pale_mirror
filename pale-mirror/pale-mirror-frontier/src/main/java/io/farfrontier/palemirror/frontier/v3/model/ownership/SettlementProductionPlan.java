@@ -10,7 +10,14 @@ import java.util.*;
 public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
-        List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent) {
+        List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent,
+        List<SourceProductionRequest> sourceRequests) {
+    public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores, Set<String> managedItems,
+            List<Step> steps, Map<String, Long> shortfalls, List<ProductionChainAllocation.PlannedProcess> chain,
+            io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
+            List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent) {
+        this(owner, sequence, stores, managedItems, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimumUrgent, List.of());
+    }
     public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores, Set<String> managedItems,
             List<Step> steps, Map<String, Long> shortfalls, List<ProductionChainAllocation.PlannedProcess> chain,
             io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
@@ -63,7 +70,7 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
-        minimumUrgent = List.copyOf(minimumUrgent);
+        sourceRequests = List.copyOf(sourceRequests); minimumUrgent = List.copyOf(minimumUrgent);
         consumptions = List.copyOf(consumptions);
         targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || sequence < 1 || steps.size() > 4096 || managedItems.size() > 256 || stores.size() > 4096
@@ -75,6 +82,10 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
                 || consumptions.stream().map(ResourceConsumptionCommitment::consumer).distinct().count() != consumptions.size()
                 || consumptions.stream().anyMatch(value -> !value.consumer().world().equals(owner.world())))
             throw new IllegalArgumentException("consumption commitments lost their unique current consumer");
+        if (sourceRequests.size() > 256 || sourceRequests.stream().map(SourceProductionRequest::id).distinct().count() != sourceRequests.size()
+                || sourceRequests.stream().anyMatch(request -> !request.witness().producer().world().equals(owner.world())
+                        || !request.witness().producer().subject().equals(owner.subject())))
+            throw new IllegalArgumentException("selected source requests lost their economic owner");
         var byId = new HashMap<SubjectId, Step>(); steps.forEach(step -> byId.put(step.id(), step));
         for (var allocation : allocations) {
             var operation = byId.get(allocation.step());
@@ -112,6 +123,6 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     private boolean sameDecisionExceptSteps(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
                 && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
-                && allocations.equals(other.allocations) && consumptions.equals(other.consumptions);
+                && allocations.equals(other.allocations) && consumptions.equals(other.consumptions) && sourceRequests.equals(other.sourceRequests);
     }
 }

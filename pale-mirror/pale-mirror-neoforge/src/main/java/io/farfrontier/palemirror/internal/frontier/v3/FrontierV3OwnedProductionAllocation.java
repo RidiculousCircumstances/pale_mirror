@@ -588,6 +588,9 @@ final class FrontierV3OwnedProductionAllocation {
         // A blocked accepted order is also a consumer. A new source/fuel branch
         // for it needs a fresh economic choice, not an idle second machine.
         if (hasUnbackedWork(input)) return true;
+        if (input.forest().filter(forest -> TimberProductionRequests.needsRenewal(
+                demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), forest,
+                input.stock().allocations().rawRequirements())).isPresent()) return true;
         // Execution projection deliberately drops diagnostic coverage. Targets
         // survive it; current household demand also renews a formerly unmet
         // food goal even when the old witness authorized no bread at all.
@@ -632,6 +635,8 @@ final class FrontierV3OwnedProductionAllocation {
      * Clock-only heat changes and identical/unfunded advice do not supersede
      * an optional search; new extraction needs or resource grants do. */
     static boolean addsSupplyWork(SettlementProductionPlan plan, Optional<SettlementProductionPlan> before) {
+        var oldSources = before.map(SettlementProductionPlan::sourceRequests).orElse(List.of());
+        if (plan.sourceRequests().stream().anyMatch(request -> oldSources.stream().noneMatch(request::sameWorkAs))) return true;
         var previousRaw = before.map(SettlementProductionPlan::shortfalls).orElse(Map.of());
         if (plan.shortfalls().entrySet().stream().anyMatch(entry -> entry.getValue() > previousRaw.getOrDefault(entry.getKey(), 0L))) return true;
         var previous = before.map(FrontierV3OwnedProductionAllocation::supplyQuantities).orElse(Map.of());

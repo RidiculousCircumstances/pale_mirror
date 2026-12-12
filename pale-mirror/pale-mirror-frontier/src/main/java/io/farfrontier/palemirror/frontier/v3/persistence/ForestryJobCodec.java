@@ -28,6 +28,7 @@ public final class ForestryJobCodec {
         out.writeBoolean(job.delivery().isPresent()); if (job.delivery().isPresent()) ResourceItemOrderCodec.write(out, job.delivery().orElseThrow());
         FrontierWorldStateCodec.writePosition(out, job.returnTo().support()); out.writeBoolean(job.release().isPresent());
         if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.movementRevision()); out.writeLong(job.changedAt());
+        out.writeBoolean(job.sourceUse().isPresent()); if (job.sourceUse().isPresent()) SourceProductionRequestCodec.use(out, job.sourceUse().orElseThrow());
     }
     static ForestryJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("forestry lost its admission");
@@ -41,7 +42,9 @@ public final class ForestryJobCodec {
         if (in.readBoolean()) { if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("forestry lost its personal cargo order"); delivery = Optional.of(order); }
         var home = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("forestry lost its release"); release = Optional.of(value); }
-        return new ForestryJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, in.readLong(), in.readLong());
+        long movement = in.readLong(), changedAt = in.readLong();
+        var source = in.readBoolean() ? Optional.of(SourceProductionRequestCodec.use(in)) : Optional.<SourceProductionRequest.Use>empty();
+        return new ForestryJob(admission, phase, claim, endpoint, slot, tool, work, stock, delivery, home, release, movement, changedAt, source);
     }
     private static void work(DataOutputStream out, ForestryJob.Work value) throws IOException {
         ForestryWorkCodec.writeFelling(out, value.felling()); out.writeInt(value.applied()); WorkStateCodec.writeProgress(out, Optional.of(value.progress()));

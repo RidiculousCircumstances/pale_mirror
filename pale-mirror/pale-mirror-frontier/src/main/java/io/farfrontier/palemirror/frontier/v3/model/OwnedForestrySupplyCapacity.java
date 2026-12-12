@@ -3,6 +3,9 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ForestryOwnerState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ProductionSourceWitness;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.TimberProductionWitness;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SourceProductionRequest;
 import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
 import java.util.*;
@@ -10,12 +13,12 @@ import java.util.*;
 /** Finite source advice, not work admission or promised inventory. A virtual
  * worker keeps one exact axe; dated output follows its serial visits. */
 public final class OwnedForestrySupplyCapacity {
-    public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses) {
-        public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); }
+    public record Capacity(List<SupplyPlanner.Process> processes, Map<String, Long> wearExpenses, Map<String, ProductionSourceWitness> witnesses) {
+        public Capacity { processes = List.copyOf(processes); wearExpenses = Map.copyOf(wearExpenses); witnesses = Map.copyOf(witnesses); }
     }
     private record Tree(ForestTree tree, TreeHarvestProfile harvest, BlockPosition receiver) { }
     private record Quote(Tree source, long hintWork) { }
-    private record Visit(int quantity, long work, long after) { }
+    private record Visit(ForestTree tree, int producedBefore, int quantity, long work, long after, Optional<SourceProductionRequest.Use> continuation) { }
     private static final class Worker {
         final ResidentProfile person;
         final ExactItemStack axe;
@@ -70,7 +73,7 @@ public final class OwnedForestrySupplyCapacity {
             }
             workers.add(worker);
         }
-        if (workers.isEmpty()) return new Capacity(List.of(), Map.of());
+        if (workers.isEmpty()) return new Capacity(List.of(), Map.of(), Map.of());
         var trees = new ArrayList<Tree>();
         for (var source : forest.sources().values()) {
             var tree = source.tree();
@@ -102,7 +105,8 @@ public final class OwnedForestrySupplyCapacity {
                     worker.work += additional; worker.wear -= wear;
                     worker.readyAt = Math.addExact(tick, cut.afterTicks()); worker.from = prior.receiver().orElseThrow();
                     worker.visits.computeIfAbsent(tree.harvest().outputItem(), ignored -> new ArrayList<>())
-                            .add(new Visit(cut.quantity(), additional, cut.afterTicks()));
+                            .add(new Visit(tree.tree(), tree.tree().extractionOperations().size() + cut.credited(), cut.quantity(), additional, cut.afterTicks(),
+                                    Optional.ofNullable(forest.jobs().get(worker.person.id())).flatMap(job -> job.sourceUse())));
                     quantities.merge(tree.harvest().outputItem(), cut.quantity(), Math::addExact);
                     used.add(cut.tree());
                 } else continue; // the admitted visit has no usable completion in this window
@@ -126,11 +130,12 @@ public final class OwnedForestrySupplyCapacity {
                 if (completed > window.ticks()) continue;
                 used.add(tree.declaration().id()); worker.work += work; worker.wear -= wear; worker.from = source.receiver(); worker.readyAt = Math.addExact(tick, completed);
                 quantities.merge(product, tree.remaining(), Math::addExact);
-                worker.visits.computeIfAbsent(product, ignored -> new ArrayList<>()).add(new Visit(tree.remaining(), work, completed));
+                worker.visits.computeIfAbsent(product, ignored -> new ArrayList<>()).add(new Visit(tree, tree.extractionOperations().size(), tree.remaining(), work, completed, Optional.empty()));
                 free.add(worker); break;
             }
         }
         var result = new ArrayList<SupplyPlanner.Process>(); var expenses = new TreeMap<String, Long>();
+        var witnesses = new TreeMap<String, ProductionSourceWitness>();
         for (var worker : workers) for (var entry : worker.visits.entrySet()) {
             var output = new ArrayList<SupplyPlanner.OutputRelease>();
             var labour = new ArrayList<FiniteProductionCapacity.Limit>(); var wear = new ArrayList<FiniteProductionCapacity.Limit>();
@@ -146,9 +151,16 @@ public final class OwnedForestrySupplyCapacity {
             result.add(new SupplyPlanner.Process(id, entry.getKey(), 1, Map.of(), 0, Map.of(), 0,
                     output.getFirst().afterTicks(), Math.max(1, Math.ceilDiv(work, count)), count, Math.max(1, Math.ceilDiv(work, count)),
                     Map.of(worker.person.id().value(), workBudget), 1, output, Optional.of(toolBudget), labour));
+            var profile = rules.forestry().harvests().stream().filter(value -> value.outputItem().equals(entry.getKey())).findFirst().orElseThrow();
+            var definition = rules.workCatalog().require(profile.logKind(), WorkOperation.EXTRACT);
+            int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(worker.person, definition, rules.workCatalog()),
+                    rules.tools(), worker.axe, rules.forestry().tool());
+            witnesses.put(id, new TimberProductionWitness(forest.owner(), id, entry.getKey(), tick, worker.person.id(), worker.axe.id(), profile.logKind(), rate,
+                    entry.getValue().stream().map(visit -> new TimberProductionWitness.Visit(visit.tree().reference(),
+                            visit.producedBefore(), visit.quantity(), visit.work(), Math.addExact(tick, visit.after()), visit.continuation())).toList()));
             expenses.put(id, Math.multiplyExact(rules.forestry().tool().wear(), wearPrices.getOrDefault(worker.axe.itemKind(), 0L)));
         }
-        return new Capacity(result, expenses);
+        return new Capacity(result, expenses, witnesses);
     }
     private static long visitWork(FrontierRuleset rules, Worker worker, Tree tree, BlockPosition from, long tick) {
         var definition = rules.workCatalog().require(tree.harvest().logKind(), WorkOperation.EXTRACT);

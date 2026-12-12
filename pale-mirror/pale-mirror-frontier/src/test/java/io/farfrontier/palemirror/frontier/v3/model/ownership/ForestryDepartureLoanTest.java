@@ -315,13 +315,19 @@ class ForestryDepartureLoanTest {
             var work = phase == ForestryJob.Phase.WORK ? Optional.of(f.job.work().orElseThrow().labour(progress)) : Optional.<ForestryJob.Work>empty();
             var release = phase == ForestryJob.Phase.RELEASING ? Optional.of(new ResidentAuthorityChange.Release(authority.owner(),
                     new OwnerOperationId(f.forest, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), f.acquire.successor().generation(), f.acquire.successor())) : Optional.<ResidentAuthorityChange.Release>empty();
-            var job = f.job.transition(phase, Optional.empty(), work, Optional.empty(), Optional.empty(), release, 0);
+            var cause = new SourceProductionRequest.Use(new SubjectId("source-work:interrupted"), f.forest, "forestry:interrupted", 0);
+            var job = f.job.transition(phase, Optional.empty(), work, Optional.empty(), Optional.empty(), release, 0).withSourceUse(cause);
             var state = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
             var economy = SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), new ResidentWorkPermissions(Map.of(), Map.of()));
             var in = new ForestryWorkReview.Input(PERSON, Optional.of(job), authority, f.body, economy, f.tool, settled, Optional.empty(), Optional.empty(),
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, 10, Optional.empty(), false);
             var next = ForestryWorkReview.review(state, RULES, in).orElseThrow().apply(state).jobs().get(PERSON);
             assertEquals(resume, next.admission()); assertTrue(next.release().isEmpty());
+            assertEquals(Optional.of(cause), next.sourceUse());
+            var recovered = io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.snapshot(
+                    io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec.snapshot(
+                            new ForestryOwnerState.JobChanged(PERSON, Optional.of(job), Optional.of(next)).apply(state)));
+            assertEquals(Optional.of(cause), recovered.jobs().get(PERSON).sourceUse(), "interruption and recovery cannot orphan the accepted source request");
             assertFalse(authority.permitsActuation(next.admission().successor()));
             if (phase == ForestryJob.Phase.RELEASING) assertEquals(ForestryJob.Phase.CLEARING, next.phase());
             else { assertEquals(500, next.work().orElseThrow().progress().completedMilliWork());
@@ -461,7 +467,8 @@ class ForestryDepartureLoanTest {
         }
         long units = RULES.workCatalog().require("minecraft:oak_log", WorkOperation.EXTRACT).workUnits() * 3L * 1000;
         var paid = new ForestryJob.Work(work.felling(), 2, new WorkProgress(units, units, 10, 0, 10), Optional.empty(), Optional.empty());
-        var job = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(paid), Optional.empty(), Optional.empty(), Optional.empty(), 10);
+        var cause = new SourceProductionRequest.Use(new SubjectId("source-work:paid-visit"), f.forest, "forestry:paid-visit", 0);
+        var job = f.job.transition(ForestryJob.Phase.WORK, Optional.empty(), Optional.of(paid), Optional.empty(), Optional.empty(), Optional.empty(), 10).withSourceUse(cause);
         var source = new ForestryOwnerState.Source(tree, old.operation(), old.area(), old.grant(), old.surface());
         var forest = new ForestryOwnerState(f.forest, 3, Map.of(tree.declaration().id(), source), Optional.empty(), 0, 1, Map.of(PERSON, job));
         var stores = Map.of("minecraft:oak_log", List.of(AT.support().offset(5, 0, 0)));
@@ -491,6 +498,16 @@ class ForestryDepartureLoanTest {
         var dayCapacity = OwnedForestrySupplyCapacity.read(RULES, forest, new BlockPosition(100, 64, 0), List.of(forecaster()), List.of(f.tool.item()), stores,
                 new SupplyPlanningWindow(RULES.residentLife().dayTicks() * 4L), 10, Map.of(), day.visits());
         assertEquals(0, dayCapacity.processes().getFirst().labourTicks(1), "during WORK the current effect precedes the already reserved return");
+        var witness = (TimberProductionWitness) dayCapacity.witnesses().values().iterator().next();
+        assertEquals(List.of(cause), witness.visits().stream().flatMap(visit -> visit.continuation().stream()).toList(),
+                "the replacement forecast must link to the actual already admitted job");
+        var economicOwner = owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var plan = new SettlementProductionPlan(economicOwner, 1, Set.of(), Set.of("minecraft:oak_log"), List.of(), Map.of("minecraft:oak_log", 1L),
+                List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(),
+                List.of(SourceProductionRequest.selected(witness, 1)));
+        var selected = new SettlementEconomyEvent.ProductionPlanned(0, plan);
+        assertEquals(selected, io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(
+                io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(selected)), "recovery cannot lose the continuing source operation");
         for (boolean lostSource : new boolean[]{false, true}) {
             var current = lostSource ? new ForestryOwnerState(f.forest, 4, Map.of(), Optional.empty(), 0, 1,
                     Map.of(PERSON, job.transition(ForestryJob.Phase.DRAIN, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick))) : forest;
@@ -519,6 +536,7 @@ class ForestryDepartureLoanTest {
         var forest = new ForestryOwnerState.JobChanged(PERSON, Optional.of(f.job), Optional.of(job)).apply(f.state);
         var stores = Map.of("minecraft:oak_log", List.of(AT.support().offset(5, 0, 0)));
         var snapshot = ForestrySupplyContinuation.capture(RULES, forest, stock, List.of(forecaster()), List.of(f.tool.item()), Map.of(PERSON, f.body), stores, 10);
+        assertEquals(1, snapshot.visits().get(PERSON).cut().orElseThrow().credited(), "the source baseline must retain the same stock-before-forest offset");
         var capacity = OwnedForestrySupplyCapacity.read(RULES, forest, AT.support(), List.of(forecaster()), List.of(f.tool.item()), stores,
                 new SupplyPlanningWindow(24000), 10, Map.of(), snapshot.visits());
         assertTrue(capacity.processes().isEmpty(), "a ledger-confirmed child still present in forest publication cannot be forecast again");
