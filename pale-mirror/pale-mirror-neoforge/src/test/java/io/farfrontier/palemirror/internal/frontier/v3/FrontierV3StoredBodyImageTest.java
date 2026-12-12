@@ -183,6 +183,29 @@ class FrontierV3StoredBodyImageTest {
         assertTrue(FrontierV3StoredBodyImage.from(entity).isEmpty(), "even airborne evidence is exact-pose bound");
     }
 
+    @Test void storedSwimmingImageMatchesItsExactSpatialDepartureReceiptWithoutInventingAShore() {
+        var entity = storedChunk(9).getList("Entities", Tag.TAG_COMPOUND).getCompound(0);
+        double x = 12.5, y = 62.08888888888889, z = 10.8;
+        var position = new BodyPosition(12, 62, 10);
+        var list = entity.getList("Pos", Tag.TAG_DOUBLE);
+        list.set(0, DoubleTag.valueOf(x)); list.set(1, DoubleTag.valueOf(y)); list.set(2, DoubleTag.valueOf(z));
+        entity.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
+                new FrontierV3BodyObservation.Observation(position, java.util.Optional.empty()), x, y, z));
+        var pose = io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2),
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(x, y, z));
+        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+                new SceneMemberPosition(ACTOR, position, FixedScalar.whole(9)), position, FixedScalar.whole(20),
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                java.util.Optional.of(pose), new FrontierV3ActorPocketEvidence.Pockets(8, java.util.Map.of()));
+        var image = FrontierV3StoredBodyImage.from(entity).orElseThrow();
+        assertEquals(java.util.Optional.of(pose), image.departurePose());
+        assertTrue(image.matches(FrontierV3ActorBodyDeparture.load(receipt.save())));
+        assertThrows(IllegalStateException.class, () -> image.departurePose().orElseThrow().contact());
+        list.set(2, DoubleTag.valueOf(z + .01));
+        assertTrue(FrontierV3StoredBodyImage.from(entity).isEmpty(), "a changed pose cannot reuse this departure witness");
+    }
+
     @Test void fractionalSavedFeetRequireTheExactSupportedObservationNotFlooringOrStaleEvidence() {
         var chunk = storedChunk(9);
         var entity = chunk.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);

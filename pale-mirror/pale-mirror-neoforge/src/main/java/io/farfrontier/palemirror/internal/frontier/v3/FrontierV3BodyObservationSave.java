@@ -120,4 +120,14 @@ public final class FrontierV3BodyObservationSave {
         return read(saved,x,y,z).filter(ignored->saved.getCompound(KEY).getBoolean("hasDepartureContact"))
                 .map(position->new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(position.supportingSurface(),x,y,z));
     }
+
+    static Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> readDeparturePose(CompoundTag saved,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId body, double x, double y, double z) {
+        if (read(saved, x, y, z).isEmpty()) return Optional.empty();
+        if (saved.getCompound(KEY).getInt("kind") == 2)
+            return Optional.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose.transit(body,
+                    new io.farfrontier.palemirror.frontier.v3.model.navigation.travel.TravelCorridor.Point(x, y, z)));
+        return readDepartureContact(saved, x, y, z).map(contact ->
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(body, contact));
+    }
 }

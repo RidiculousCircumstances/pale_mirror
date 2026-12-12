@@ -98,9 +98,9 @@ record FrontierV3StoredBodyImage(UUID id, String type, String actor, String kind
                 observedBody.orElseThrow(),
                 FrontierV3HealthObservation.survivor(health).orElseThrow(), offhand, mainhand,
                 FrontierV3StoredAttachedStorage.fromEntitySave(entity),
-                FrontierV3BodyObservationSave.readDepartureContact(entity,x,y,z).map(contact->
-                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
-                                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),contact)),pockets));
+                FrontierV3BodyObservationSave.readDeparturePose(entity,
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(
+                                new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),x,y,z),pockets));
     }
 
     boolean matches(FrontierV3SceneDeparture receipt) {
