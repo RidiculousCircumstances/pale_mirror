@@ -98,6 +98,7 @@ final class FrontierV3OwnedLogistics {
         FrontierV3ResidentEnvironment nativeEnvironment;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
+            stock.onPublication(owner.owner, () -> { if (continuations.published(stock.owner)) signalCurrent(); });
             people = bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject())).findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList();
             planning = new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), event -> {
                 if (nativeLevel == null) return;
@@ -268,12 +269,28 @@ final class FrontierV3OwnedLogistics {
             } else preparationTurn = true;
             if (reply != null) return;
             if (suppressReview) { suppressReview = false; return; }
+            var pendingStock = state.stock().orElse(null);
+            if (pendingStock != null && !ResourceStockResponses.ready(stock.state().orElseThrow(), pendingStock, owner.refusedStock())) {
+                waitForStock(level, state, pendingStock);
+                return; // Native cargo service and independent preparation ran above.
+            }
             var actor = state.stock().map(value -> LogisticsOwnerState.access(value).activity().execution().actorId())
                     .orElseGet(() -> turns.next(state.jobs().keySet(), java.util.function.Function.identity()).orElse(null));
             if (actor == null) return;
             var job = state.jobs().get(actor);
             continuations.consume(job.admission().successor());
             reviewJob(level, environment, state, economy, job, false);
+        }
+        private void waitForStock(ServerLevel level, LogisticsOwnerState state, ResourceStockChange request) {
+            var execution = LogisticsOwnerState.access(request).activity().execution();
+            var dependency = new OwnerOperationDependency(stock.owner, request.operation());
+            if (continuations.await(execution, dependency, () -> stock.state()
+                    .filter(current -> ResourceStockResponses.ready(current, request, owner.refusedStock())).isPresent())) signalCurrent();
+            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (ActivityTrace.enabled(scope) && continuations.dependency(execution).isPresent()) ActivityTrace.record(scope, execution,
+                    "logistics-wait", ActivityTrace.Kind.STATE, "WAITING", "STOCK_RESPONSE", request.operation().toString(),
+                    level.getGameTime(), state.revision(), "PUBLICATION", Map.of("producer", dependency.producer().toString(),
+                            "operation", dependency.operation().toString()));
         }
         private void retireTransfers(LogisticsOwnerState state) {
             sourcePins.entrySet().removeIf(entry -> {
@@ -301,6 +318,7 @@ final class FrontierV3OwnedLogistics {
             var stockExecution = Optional.<ActorExecutionId>empty();
             if (request != null) {
                 if (!ResourceStockResponses.ready(resources, request, owner.refusedStock())) {
+                    waitForStock(level, state, request);
                     var pending = resources.pending().get(owner.owner);
                     if (request instanceof ResourceStockChange.Prepared && pending != null && pending.request().equals(request)) {
                         if (budget.tryStart()) cargo.advance(level);

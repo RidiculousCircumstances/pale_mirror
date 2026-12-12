@@ -559,11 +559,18 @@ final class FrontierV3SecurityOwners {
         Optional<PersistentResourceStock.Indexed> read(){return Optional.ofNullable(view).map(PersistentResourceStock.Projection::read);}
         Optional<ResourceStockState> state(){return Optional.ofNullable(view).map(PersistentResourceStock.Projection::state);}
         boolean failed(){return failed;}
+        private final Map<CanonicalOwnerId, Runnable> publicationListeners = new java.util.concurrent.ConcurrentHashMap<>();
+        void onPublication(CanonicalOwnerId client, Runnable callback) {
+            if (!client.world().equals(owner.world()) || publicationListeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalArgumentException("duplicate or foreign stock publication subscription");
+        }
         synchronized void published(PersistentResourceStock.Projection next){
             if(!next.state().owner().equals(owner) || next.sequence()!=next.state().revision())throw new IllegalArgumentException("foreign resource publication");
             if(view!=null && next.sequence()<view.sequence())return;
             if(view!=null && next.sequence()==view.sequence() && !next.state().equals(view.state())){failed=true;throw new IllegalStateException("conflicting resource publications");}
+            boolean changed = view == null || next.sequence() > view.sequence();
             view=next;
+            if (changed) publicationListeners.values().forEach(Runnable::run);
         }
     }
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */

@@ -16,6 +16,37 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
 class FrontierV3StockSourceReplyTest {
+    @Test void realStockPublicationResumesItsExactOperationBeforeOrAfterWaitRegistrationWithoutDuplicateNotifications() {
+        for (boolean responseFirst : List.of(false, true)) {
+            var seed = new ResourceStockGenesis(new SubjectId("settlement:reply"), FungibleResourceLedger.empty(), List.of());
+            var initial = seed.initial(new WorldId("test:stock-reply")); var home = initial.owner().subject();
+            var client = new CanonicalOwnerId(initial.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home);
+            var actor = new SubjectId("resident:reply"); var duty = new SubjectId("guard:reply");
+            var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(initial.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                    new OwnerOperationId(client, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.GUARD, duty, ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                    ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var change = new ResourceStockChange.Borrow(initial.owner(), new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_BORROW, 1),
+                    new CanonicalOwnerId(initial.owner().world(), CanonicalOwnerId.Kind.COMBAT, duty), new ResidentAuthorityState.Grant(acquire, acquire.successor()));
+            var handle = new FrontierV3SecurityOwners.ResourceHandle(seed, initial.owner(), null);
+            var ready = new FrontierV3ActivityContinuations(); var notifications = new AtomicInteger();
+            handle.onPublication(client, () -> { notifications.incrementAndGet(); ready.published(initial.owner()); });
+            java.util.function.Consumer<ResourceStockState> publish = state -> handle.published(new PersistentResourceStock.Projection(state.revision(),
+                    new PersistentResourceStock.Indexed(state, List.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of(),
+                        new PersistentResourceStock.SupplyView(Map.of(), Set.of()), List.of()), Set.of(client)));
+            publish.accept(initial);
+            var accepted = initial.apply(change);
+            if (responseFirst) publish.accept(accepted);
+            ready.await(acquire.successor(), new OwnerOperationDependency(initial.owner(), change.operation()),
+                    () -> handle.state().filter(state -> ResourceStockResponses.ready(state, change, Optional.empty())).isPresent());
+            if (!responseFirst) { assertFalse(ready.hasReady()); publish.accept(accepted); }
+            assertEquals(Optional.of(acquire.successor()), ready.next(ready.eligible(ignored -> acquire.successor(), Optional.empty())));
+            assertFalse(ready.hasReady());
+            publish.accept(accepted);
+            assertEquals(2, notifications.get(), "a routed duplicate of the already published image must not feed back into execution");
+        }
+    }
+
     private static ResourceStockState fresh() {
         return new ResourceStockGenesis(new SubjectId("settlement:reply"),FungibleResourceLedger.empty(),List.of())
                 .initial(new WorldId("test:stock-reply"));
