@@ -637,9 +637,28 @@ Current source 6ed69d486, existing delivery mechanisms retained:
 | Wait / wake | Future completion signals economicCompletionReady; body arrival and authority changes signal exact execution; cargo stock callbacks signal stock request execution | Review refusal/route wait and owner publication paths for missed re-evaluation; existence of wake wiring alone is not progress proof. |
 | Shared stock publication | FrontierV3SecurityOwners ResourcePublished publishes immutable handle, sends StockChanged to concerned logistics/cultivation/mining/forestry/household owners, wakes economic client; shared change also wakes stations/staffing | Narrow dependency invalidation must include accepted plan and newly usable supply, not require unrelated polling. |
 | Actual handoff | PersistentLogistics persists accepted transition, publishAndResume; native adoptCompleted publishes receipt, wakes same job and prepared sibling. confirmedMaterialPlacement requires APPLIED real transfer and PLACE->CLEARING same job | Join actual destination stock to consumer start; no credit for requested/retained cargo alone. |
-| Household assignment | ResourceConsumptionCommitment.Use/Slice from accepted plan; ResourceConsumptionPlanning reads actual reserved claims, splitting stays stock-owned | Trace accepted consumption ID to exact meal/claim and reassignment/cancellation behavior. |
+| Expedition provision assignment | ResourceConsumptionCommitment.Use/Slice from accepted plan; ResourceConsumptionPlanning reads actual reserved claims, splitting stays stock-owned | This is currently expedition provisioning, not the household meal admission path. Trace its exact transport claim and cancellation separately. |
 | Meal result | SettlementMealReview handles real COLD/HOT Consume receipt, validates same portion/phase, then increments mealsConsumed and nutrition; TAKE merely advances CLEAR_ACCESS | Confirm no barrier between possession and safe consumption; food in pocket is not nutrition. |
 
 No newly observed M2F defect or code change is claimed from this inventory.
 Old unplanned station behavior (plan.isEmpty) is a separate M6 reachability/removal
 question; do not introduce another fallback while connecting admitted chains.
+
+
+### M2F current read-only observations and diagnostic gap
+
+Current 6ed69d486, same namespace, ordinary20TPS, zero interventions. Retained
+m2f-initial views/graphs at60585..~66k. Home7 has actual wheat10, oakplanks70
+(including64 in completed woodshop output), bakery supply1 with wheat3 at INPUT
+and empty FUEL; no current logistics job in admin slice. Accepted forecast chooses
+bread7 with oakplanks7, plus woodenhoe7. These facts establish a physical input/
+heat delivery gap, NOT its precise admission/preparation cause. Full allocation
+identity, stock-admitted step/groups/residuals and derived delivery demands were
+missing from production_model; add them as bounded read-only current publications
+before guessing at a full-batch or route problem. No synthetic snapshot/query solve.
+
+Correction: ResourceConsumptionCommitment currently serves expedition provisions.
+Household meals use HouseholdFoodDemand/EconomicCoverageFloor and existing
+ResidentMeal exact portion/claim/Consume receipt, not those provision slices.
+Do not make residents wait for a fresh economic permission to consume food already
+in hand. Causal references should describe the current household path honestly.

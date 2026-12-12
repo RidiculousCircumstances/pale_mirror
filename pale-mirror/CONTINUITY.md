@@ -15,20 +15,20 @@ Previous explanatory turn NO PROGRESS; current turn PROGRESS: connected fix, che
 
 ## Source and installed runtime
 
-Source HEAD6ed69d4863b19a18f2adf3a24265cab58174a85e;
-tree37c2184f65d2948d82e335075612ced599c13522; INSTALLED SAME ref, source CLEAN.
-Equivalent-tool continuation committed/deployed. Pack tracked clean with preexisting
+Source HEADa42afde4457944ebd8f6e9b012ce7fd9556bf8f0;
+tree2dadcb5c8e0558f86aac91d84d7277d1025d839a; source CLEAN. Installed SAME ref; compatible deployment33073 DONE0,330recovered/0failed/bodyConflicts0.
+Equivalent-tool continuation delivered6ed69d486. Later1d88 adds bounded stockExecution view;34d7 adds diagnostic exception causes;a42 fixes OptionalInt/Long/Double serialization and pre-content geometry readiness. Pack tracked clean with preexisting
 .f0v-baseline. Index refreshed/current6ed69d486, seven nonJava partial/zero unusable.
 
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;
 DBpm_main_mining_contract_20261212;
 namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-process6f96aab3-4954-422c-ad18-30b71dfd7e39.
+processe64a53bd-8a6f-4c22-abd5-efea6461d736.
 Schema374/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB; ordinary seed140/12settlements/330residents.
-SHA256 9337c98d10b676f23141b24c4afc69a50a7783b17bbd8ca2273495d3f83ede81.
-Current receipt build/economy-causality-migration/m2e-tool-deployment.json; original genesis m2e-fresh/fresh-deployment.json.
+SHA256 f63eafc8eba2365cbc8baf4b3bd60bf020b2103fc5dc2471b576dbbae90bba21.
+Current receipt build/economy-causality-migration/m2f-diag-types-deployment.json; original genesis m2e-fresh/fresh-deployment.json.
 Native bootstrap/jointsave/normal resume verified330recovered/0failed/bodyConflicts0,
 12economic/security owners. No recurrent economy proof from startup.
 Compatible deployment14380 DONE0; same pair/namespace, 330recovered/0failed/bodyConflicts0; build82175 DONE0. Do not rerun deploy-m2e.py or m2e-fresh/bootstrap.py.
@@ -101,7 +101,7 @@ SettlementProductionPlan.Step -> EconomicResourceUse/ResourceAllocation.remainin
 -> LogisticsJob.economicUse -> permittedPickup/retainsDelivery -> actual transfer.
 Expanded M2F map in witness-cut doc, actual admission/receipt/wakeup and household consumption contracts traced; no M2F defect yet claimed. StationDeliveryNeeds already considers allocation,carried,
 pinned,firstbatch+heat/LAST_INPUT; DemandBasis captures station/operation inputs.
-No M2F code yet. Current m2f-initial read-only views at60585: home2 plan540,
+M2F read-only diagnostic added; no gameplay change yet. Household commitments map corrected: ResourceConsumptionCommitment serves expedition provisions, not ordinary meal admission. Current m2f-initial read-only views at60585: home2 plan540,
 selected wheat4/bread2/acaciaplanks2, no mining request. No forced work.20TPS
 confirmed. Next inspect actual logistics/meal retained obligations and covered
 quantities; do not invent a transport witness already provided by EconomicResourceUse.
@@ -115,4 +115,6 @@ No unrelated services. Latest substantive report22:46UTC:6ed69d486 installed/rec
 wear preserves original obligations, M2F map advanced; autonomous sustainability
 still unproved. Nearest milestone remaining delivery/consumption contract audit,
 ETA depends on existing funding/continuation joins; full goal no honest estimate.
-No active test/build/index/observer handles; all DONE.20TPS, current server active.
+Deployment33073 DONE0 for a42; tests57986/package94717 DONE0. Current production_model native views1/2/7 succeeded with stockExecution; primitive optional failure fixed. No trace/acceleration running yet. Prepared m2f-native/observe.py reuses existing helpers: home7 COLD100, stop newbread DISPATCH+2meals or12kticks/240wallsec, restore20/export. Native deployment READY verified; prepared observer not yet started.
+M2F views at~63857: home7wheat10/oakplanks70/bakeryinput3/fuel0; admin omitted couriers and cannot prove none active. New stockExecution shows confirmed allocation and actual fuel courier TO_DESTINATION; later at77602 actualbread2/householdmeals5, wheat40. No recurrent balance proof. An intermittent view failure was traced exactly to JDK OptionalInt in production-port description; native query after a42 must prove fix. Pre-content performance NPE also fixed.
+Index current6ed, newer diagnostic edits not yet indexed; refresh at coherent useful boundary.
