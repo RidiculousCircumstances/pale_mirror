@@ -582,7 +582,7 @@ class OwnedProductionDemandTest {
         var grant = new SiteUseState.Grant(new SubjectId("land:wheat"), SiteUseState.Kind.CULTIVATION, HOME, 1);
         var state = new CultivationOwnerState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.CULTIVATION, HOME),
                 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)),
-                Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
+                Optional.empty(), 0, 0, Map.of(), Map.of(), 0, Map.of());
 
         var equipment = CultivationWorkload.assess(BOOTSTRAP, SettlementDailySchedule.from(RULES.residentLife()), state.fields(), HOME, List.of(worker),
                 Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), permissions, Map.of(ResourceSiteKind.WHEAT_FIELD, List.of(FLOOR.support())), Map.of()).equipmentNeeds();

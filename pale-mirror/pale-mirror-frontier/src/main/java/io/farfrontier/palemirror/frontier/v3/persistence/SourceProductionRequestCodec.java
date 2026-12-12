@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.persistence;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import java.io.*;
 import java.util.*;
 
@@ -10,6 +12,18 @@ final class SourceProductionRequestCodec {
     static void write(DataOutputStream out, SourceProductionRequest request) throws IOException {
         CombatWire.id(out, request.id()); out.writeLong(request.quantity());
         switch (request.witness()) {
+            case CultivationProductionWitness crop -> {
+                out.writeByte(2); ResidentAuthorityCodec.owner(out, crop.producer()); out.writeByte(crop.crop().wireTag());
+                out.writeLong(crop.capturedAtTick()); out.writeLong(crop.producedBefore()); out.writeInt(crop.minimumWorkerSpeed());
+                out.writeInt(crop.layouts().size());
+                for (var entry : new TreeMap<>(crop.layouts()).entrySet()) { CombatWire.id(out, entry.getKey()); out.writeLong(entry.getValue()); }
+                quantities(out, crop.labourCapacity());
+                out.writeInt(crop.releases().size()); for (var release : crop.releases()) { out.writeLong(release.afterTicks()); out.writeInt(release.recipes()); }
+                limits(out, crop.labourLimits());
+                out.writeInt(crop.tools().requirements().size());
+                for (var requirement : crop.tools().requirements()) { quantities(out, requirement.available()); limits(out, requirement.cumulative()); }
+                out.writeInt(crop.continuations().size()); for (var use : crop.continuations()) use(out, use);
+            }
             case TimberProductionWitness timber -> {
                 out.writeByte(1); ResidentAuthorityCodec.owner(out, timber.producer()); out.writeUTF(timber.process()); out.writeUTF(timber.item());
                 out.writeLong(timber.capturedAtTick()); CombatWire.id(out, timber.worker()); CombatWire.id(out, timber.tool()); out.writeUTF(timber.workKind()); out.writeInt(timber.workSpeedPermille());
@@ -24,7 +38,22 @@ final class SourceProductionRequestCodec {
     }
     static SourceProductionRequest read(DataInputStream in) throws IOException {
         var id = CombatWire.id(in); long quantity = in.readLong();
-        if (in.readUnsignedByte() != 1) throw new IOException("unknown accepted source witness");
+        int type = in.readUnsignedByte();
+        if (type == 2) {
+            var owner = ResidentAuthorityCodec.owner(in); var kind = ResourceSiteKind.fromWireTag(in.readUnsignedByte());
+            long tick = in.readLong(), before = in.readLong(); int speed = in.readInt();
+            int count = UnitGroupStateCodec.count(in, 256); var layouts = new TreeMap<io.farfrontier.palemirror.frontier.v3.api.SubjectId, Long>();
+            for (int i = 0; i < count; i++) if (layouts.putIfAbsent(CombatWire.id(in), in.readLong()) != null) throw new IOException("duplicate crop layout");
+            var workers = quantities(in); count = UnitGroupStateCodec.count(in, 4096); var releases = new ArrayList<SupplyPlanner.OutputRelease>(count);
+            for (int i = 0; i < count; i++) releases.add(new SupplyPlanner.OutputRelease(in.readLong(), in.readInt()));
+            var labour = limits(in); count = UnitGroupStateCodec.count(in, 256); var requirements = new ArrayList<FiniteProductionCapacity.Requirement>(count);
+            for (int i = 0; i < count; i++) requirements.add(new FiniteProductionCapacity.Requirement(quantities(in), limits(in)));
+            count = UnitGroupStateCodec.count(in, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
+            var continuing = new ArrayList<SourceProductionRequest.Use>(count); for (int i = 0; i < count; i++) continuing.add(use(in));
+            return new SourceProductionRequest(id, new CultivationProductionWitness(owner, kind, tick, before, layouts, speed,
+                    workers, releases, labour, new FiniteProductionCapacity(requirements), continuing), quantity);
+        }
+        if (type != 1) throw new IOException("unknown accepted source witness");
         var owner = ResidentAuthorityCodec.owner(in); var process = in.readUTF(); var item = in.readUTF(); long tick = in.readLong();
         var worker = CombatWire.id(in); var tool = CombatWire.id(in); String workKind = in.readUTF(); int rate = in.readInt(); int count = in.readInt();
         if (count < 1 || count > 4096) throw new IOException("invalid source visit count");
@@ -41,5 +70,20 @@ final class SourceProductionRequestCodec {
     }
     static SourceProductionRequest.Use use(DataInputStream in) throws IOException {
         return new SourceProductionRequest.Use(CombatWire.id(in), ResidentAuthorityCodec.owner(in), in.readUTF(), in.readLong());
+    }
+    private static void quantities(DataOutputStream out, Map<String, Long> values) throws IOException {
+        out.writeInt(values.size()); for (var entry : new TreeMap<>(values).entrySet()) { out.writeUTF(entry.getKey()); out.writeLong(entry.getValue()); }
+    }
+    private static Map<String, Long> quantities(DataInputStream in) throws IOException {
+        int count = UnitGroupStateCodec.count(in, 256); var result = new TreeMap<String, Long>();
+        for (int i = 0; i < count; i++) if (result.putIfAbsent(in.readUTF(), in.readLong()) != null) throw new IOException("duplicate crop capacity binding");
+        return Map.copyOf(result);
+    }
+    private static void limits(DataOutputStream out, List<FiniteProductionCapacity.Limit> limits) throws IOException {
+        out.writeInt(limits.size()); for (var limit : limits) { out.writeInt(limit.recipes()); out.writeLong(limit.units()); }
+    }
+    private static List<FiniteProductionCapacity.Limit> limits(DataInputStream in) throws IOException {
+        int count = UnitGroupStateCodec.count(in, 4096); var result = new ArrayList<FiniteProductionCapacity.Limit>(count);
+        for (int i = 0; i < count; i++) result.add(new FiniteProductionCapacity.Limit(in.readInt(), in.readLong())); return List.copyOf(result);
     }
 }

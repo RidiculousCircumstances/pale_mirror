@@ -23,6 +23,14 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
     record Cell(BlockPosition crop, ResourceFieldCycle.CellState condition, boolean renew, ResourceSiteKind kind) {
         Cell { Objects.requireNonNull(crop); Objects.requireNonNull(condition); Objects.requireNonNull(kind); }
     }
+    /** Same physical input and prefixes as the published source process. */
+    public record Quote(SupplyPlanner.Process process, Map<SubjectId, Long> layouts, int minimumWorkerSpeed) {
+        public Quote { layouts = Map.copyOf(layouts); }
+    }
+    public record Capacity(List<SupplyPlanner.Process> processes, Map<ResourceSiteKind, Quote> quotes) {
+        public Capacity { processes = List.copyOf(processes); quotes = Map.copyOf(quotes); }
+        public static final Capacity EMPTY = new Capacity(List.of(), Map.of());
+    }
     @Override public Key key() { return Key.FIELD; }
     @Override public List<SupplyPlanner.Process> read(FrontierWorldState state, SubjectId home, Map<String, SupplyPlanner.Stock> stocks,
                                                     SupplyPlanningWindow window) {
@@ -121,20 +129,28 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
     public static List<SupplyPlanner.Process> read(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
             List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
             Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys, OptionalLong tick) {
-        if (!FieldAgronomy.supportsEconomicPlanning(bootstrap)) return List.of();
+        return quote(bootstrap, home, fields, workers, equipment, stores, promised, window, surveys, tick).processes();
+    }
+    public static Capacity quote(FrontierBootstrap bootstrap, SubjectId home, ResourceSiteState fields,
+            List<ResidentProfile> workers, List<ExactItemStack> equipment, Map<ResourceSiteKind, List<BlockPosition>> stores,
+            Map<String, Long> promised, SupplyPlanningWindow window, Map<Region, SurveyedTerrain> surveys, OptionalLong tick) {
+        if (!FieldAgronomy.supportsEconomicPlanning(bootstrap)) return Capacity.EMPTY;
         if (workers.stream().anyMatch(worker -> !worker.settlementId().equals(home))
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(home))
                 || equipment.stream().anyMatch(item -> !item.economicOwnerId().equals(home)))
             throw new IllegalArgumentException("field forecast received foreign owner facts");
         var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
         var result = new ArrayList<SupplyPlanner.Process>();
+        var quotes = new EnumMap<ResourceSiteKind, Quote>(ResourceSiteKind.class);
         for (var policy : bootstrap.ruleset().fields().crops()) {
             var kind = policy.kind(); var cells = new ArrayList<Cell>();
+            var layouts = new TreeMap<SubjectId, Long>();
             for (var declaration : fields.declarations().values()) {
                 if (declaration.kind() != kind) continue;
                 var phase = fields.site(declaration.id()).phase();
                 if (phase == ResourceSitePhase.CONFLICT || phase == ResourceSitePhase.DESTROYED) continue;
                 var cycle = fields.cycle(declaration.id());
+                layouts.put(declaration.id(), cycle.layout().revision());
                 for (var cell : cycle.layout().cells()) if (!fields.hasPendingCellMutation(declaration.id(), cell.id()))
                     cells.add(new Cell(cell.crop(), cycle.cell(cell.id()), cycle.sowing().cells().contains(cell.id()), kind));
             }
@@ -149,10 +165,13 @@ public final class FieldSupplyCapacity implements SupplyCapacityPort {
                     .thenComparing(ResidentProfile::id)).limit(tools.size()).toList();
             if (cells.isEmpty() || eligible.isEmpty() || stores.getOrDefault(kind, List.of()).isEmpty() || SupplyPlanningWindow.dailyWork(schedule) == 0) continue;
             var estimate = new FieldWorkForecast(bootstrap, schedule, eligible, kind, Optional.of(tools), stores.get(kind), surveys);
-            result.addAll(assessCrop(bootstrap, home, window, cells, kind, eligible, schedule, estimate, tools,
-                    promised.getOrDefault(kind.resourceKind(), 0L), tick));
+            var assessed = assessCrop(bootstrap, home, window, cells, kind, eligible, schedule, estimate, tools,
+                    promised.getOrDefault(kind.resourceKind(), 0L), tick);
+            result.addAll(assessed);
+            for (var process : assessed) quotes.put(kind, new Quote(process, layouts,
+                    FieldWorkForecast.workerSpeed(bootstrap, kind, eligible, WorkOperation.HARVEST)));
         }
-        return List.copyOf(result);
+        return new Capacity(result, quotes);
     }
     private static List<SupplyPlanner.Process> assessCrop(FrontierBootstrap bootstrap, SubjectId home, SupplyPlanningWindow window,
             List<Cell> cells, ResourceSiteKind kind, List<ResidentProfile> workers, SettlementDailySchedule schedule,

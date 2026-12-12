@@ -69,6 +69,9 @@ class FrontierV3OwnedCropDemandTest {
                 var chosen = rules.select(cycle, origin).orElseThrow();
                 assertEquals(input == hungry ? ResourceFieldCycle.WorkOutcome.HARVESTED : ResourceFieldCycle.WorkOutcome.PLANTED,
                         cycle.expectedWorkOutcome(chosen.cellId()), "a full small buffer must not cancel a separately calculated residual meal deficit");
+                rules.update(projected, demand, Set.of(), false);
+                assertEquals(ResourceFieldCycle.WorkOutcome.PLANTED, cycle.expectedWorkOutcome(rules.select(cycle, origin).orElseThrow().cellId()),
+                        "waiting for crop production admission cannot block the already admitted seedbed renewal");
             }
         }
     }

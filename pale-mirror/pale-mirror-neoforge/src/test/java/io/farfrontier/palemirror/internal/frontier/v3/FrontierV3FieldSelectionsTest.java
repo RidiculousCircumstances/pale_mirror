@@ -8,6 +8,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3FieldSelectionsTest {
+    @Test void emptyChoiceBeforeSourceAdmissionMustBeReconsideredEvenWithUnchangedRipeCells() {
+        var origin = SurfaceAnchor.at(0, 63, 0);
+        var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin);
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:waiting-source"), new ResourceFieldLayout(1, 2, List.of(cell), List.of()), 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        var ripe = cycle; var result = new ArrayList<FrontierV3FieldSelections.Choice>();
+        var demand = new FieldWorkRules.Demand(3, 3, 0, 100, 3, 30, 0, 0, 0);
+        try (var sessions = new FrontierV3FieldSelections.Sessions()) {
+            var batch = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(new SubjectId("resident:waiting-source"),
+                    ripe, origin, demand, Set.of(), false)), sessions, result::add);
+            assertEquals(1, batch.advance().orElseThrow());
+            var choice = result.getFirst(); assertTrue(choice.target().isEmpty());
+            assertTrue(choice.current(ripe, origin, false, Set.of()));
+            assertFalse(choice.current(ripe, origin, true, Set.of()), "a newly admitted harvest must wake the same chooser without a body or crop mutation");
+        }
+    }
     @Test void yieldingCohortDoesNotDoubleBookCellsAndRechecksOnlyTheSelectedFacts() {
         var origin = SurfaceAnchor.at(0, 63, 0);
         var cells = List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin),

@@ -20,8 +20,10 @@ final class FrontierV3FieldSelections {
         }
     }
     record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
-            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied) {
+            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted) {
         Request { occupied = Set.copyOf(occupied); }
+        Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin, FieldWorkRules.Demand demand,
+                Set<ResourceFieldLayout.CellId> occupied) { this(actor, cycle, origin, demand, occupied, true); }
     }
     record Choice(Request request, Optional<ResourceFieldWorkTarget> target, int sowEligible, int harvestEligible,
             int occupied, int mature, String reason) {
@@ -33,6 +35,7 @@ final class FrontierV3FieldSelections {
         Optional<String> rejection(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
                 Set<ResourceFieldLayout.CellId> occupied) {
             if (!request.origin().equals(origin)) return Optional.of("ORIGIN_CHANGED");
+            if (request.harvestAdmitted() != harvestDemand) return Optional.of("HARVEST_ADMISSION_CHANGED");
             if (target.isEmpty()) return request.cycle() == cycle ? Optional.empty() : Optional.of("EMPTY_CHOICE_CYCLE_CHANGED");
             var selected = target.orElseThrow();
             if (!selected.current(cycle)) return Optional.of("TARGET_GENERATION_CHANGED");
@@ -72,7 +75,7 @@ final class FrontierV3FieldSelections {
             }).toList());
             var occupied = new HashSet<>(request.occupied()); occupied.addAll(tentative.getOrDefault(site, Set.of()));
             var selector = rules.computeIfAbsent(site, ignored -> new FieldWorkRules());
-            var eligible = selector.update(cells, request.demand(), occupied);
+            var eligible = selector.update(cells, request.demand(), occupied, request.harvestAdmitted());
             var target = selector.select(cycle, request.origin());
             target.ifPresent(value -> tentative.computeIfAbsent(site, ignored -> new HashSet<>()).add(value.cellId()));
             var choice = new Choice(request, target,

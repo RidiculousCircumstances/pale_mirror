@@ -10,7 +10,7 @@ public final class CultivationActivityTrace {
     public static void state(ActivityTrace.Scope scope, CultivationOwnerState state, long tick) {
         if (!ActivityTrace.enabled(scope)) return;
         ActivityTrace.record(scope, null, "fields", ActivityTrace.Kind.STATE, state.pending().isPresent() ? "LAND_PENDING" : "CURRENT", "", "fields", tick, state.revision(), "",
-                Map.of("fields", state.fields().declarations().size(), "jobs", state.jobs().size(), "coldSources", state.surfaces().values().stream().filter(CultivationSurface::cold).count()));
+                Map.of("fields", state.fields().declarations().size(), "jobs", state.jobs().size(), "coldSources", state.surfaces().values().stream().filter(CultivationSurface::cold).count(), "produced", state.produced()));
         for (var job : state.jobs().values()) {
             var facts = new TreeMap<String, Object>(); facts.put("site", job.site().value()); facts.put("phaseSince", job.changedAt());
             job.goal().ifPresent(value -> facts.put("goal", value.toString()));
@@ -19,7 +19,8 @@ public final class CultivationActivityTrace {
                 if (order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                     facts.put("load", portion.lotQuantities().values().stream().mapToInt(Integer::intValue).sum());
             });
-            job.work().ifPresent(value -> { facts.put("cell", value.target().cellId().toString()); facts.put("generation", value.target().generation()); facts.put("outcome", value.outcome().name()); });
+            job.work().ifPresent(value -> { facts.put("cell", value.target().cellId().toString()); facts.put("generation", value.target().generation()); facts.put("outcome", value.outcome().name());
+                value.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); }); });
             ActivityTrace.record(scope, job.admission().successor(), "job", ActivityTrace.Kind.STATE, job.phase().name(), "", "job", tick, state.revision(), "", facts);
             job.work().ifPresent(value -> ActivityTrace.record(scope, job.admission().successor(), "labour", ActivityTrace.Kind.SAMPLE,
                     value.progress().running() ? "RUNNING" : "WAITING", "", "work", tick, state.revision(), "",
@@ -62,8 +63,13 @@ public final class CultivationActivityTrace {
     public static void applied(ActivityTrace.Scope scope, CultivationJob job, long revision) {
         if (!ActivityTrace.enabled(scope)) return;
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
+        var facts = new TreeMap<String, Object>();
+        facts.put("site", job.site().value()); facts.put("cell", work.target().cellId().toString());
+        facts.put("generation", work.target().generation()); facts.put("crop", work.cell().crop().toString());
+        facts.put("outputQuantity", completion.output().map(value -> value.output().quantity()).orElse(0));
+        work.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
+        completion.output().ifPresent(value -> { facts.put("resourceOperation", value.operation().toString()); facts.put("lot", value.part().id().value()); });
         ActivityTrace.record(scope, job.admission().successor(), "field-effect", ActivityTrace.Kind.EVENT, work.outcome().name(), "OWNER_APPLIED", work.intent().toString(), job.changedAt(), revision,
-                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", Map.of("site", job.site().value(), "cell", work.target().cellId().toString(),
-                        "generation", work.target().generation(), "crop", work.cell().crop().toString(), "outputQuantity", completion.output().map(value -> value.output().quantity()).orElse(0)));
+                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", facts);
     }
 }

@@ -37,7 +37,7 @@ public final class CultivationGrowth {
                 surfaces.put(site, surfaces.get(site).growthChanged(cycle, entry.getValue().keySet()));
             }
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), fields, state.grants(), state.pending(),
-                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, tick);
+                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, tick, state.produced());
         }
     }
     /** Only an already accepted age is acknowledged; this has no resource consequence. */
@@ -51,7 +51,7 @@ public final class CultivationGrowth {
                     || protectedCell(state, target)) throw new IllegalArgumentException("field age presentation lost its accepted same-plant result");
             var surfaces = new HashMap<>(state.surfaces()); surfaces.put(site, source.changed(cycle, target.cellId(), true));
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(),
-                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick());
+                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick(), state.produced());
         }
     }
     public static boolean protectedCell(CultivationOwnerState state, ResourceFieldWorkTarget target) {

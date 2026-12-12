@@ -9,13 +9,15 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 10, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 11, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
         return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick());
             out.writeLong(state.workSequence()); out.writeInt(state.jobs().size());
             for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); }
-            CultivationSurfaceCodec.surfaces(out, state.surfaces()); out.writeLong(state.plantTick()); });
+            CultivationSurfaceCodec.surfaces(out, state.surfaces()); out.writeLong(state.plantTick());
+            out.writeInt(state.produced().size());
+            for (var entry : new TreeMap<>(state.produced()).entrySet()) { out.writeByte(entry.getKey().wireTag()); out.writeLong(entry.getValue()); } });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
@@ -23,7 +25,12 @@ public final class CultivationOwnerCodec {
             long sequence = in.readLong(); int size = UnitGroupStateCodec.count(in, ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
             var jobs = new HashMap<SubjectId, CultivationJob>();
             for (int i = 0; i < size; i++) if (jobs.putIfAbsent(CombatWire.id(in), CultivationJobCodec.read(in)) != null) throw new IOException("duplicate farmer");
-            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, CultivationSurfaceCodec.surfaces(in), in.readLong());
+            var surfaces = CultivationSurfaceCodec.surfaces(in); long plantTick = in.readLong();
+            int totalCount = UnitGroupStateCodec.count(in, ResourceSiteKind.values().length);
+            var totals = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
+            for (int i = 0; i < totalCount; i++) if (totals.putIfAbsent(ResourceSiteKind.fromWireTag(in.readUnsignedByte()), in.readLong()) != null)
+                throw new IOException("duplicate crop output total");
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, surfaces, plantTick, totals);
         });
     }
     private static void fieldCells(DataOutputStream out, Map<ResourceFieldLayout.CellId,ResourceFieldCycle.CellState> cells) throws IOException {

@@ -1225,7 +1225,7 @@ final class FrontierV3OwnedManufacturing {
                         proposals.contains(source.id()) ? Set.of(source.id()) : Set.of())));
             });
             var fieldSources = cultivationSources(cultivation);
-            sources.addAll(fieldSources);
+            sources.addAll(fieldSources.processes());
             // Refined demand can admit a previously absent field capacity option.
             // Its source dependency must be known even when the initial pool had no usable holder.
             rules.fields().crops().forEach(crop -> sourceUses.put(FieldSupplyCapacity.processId(home, crop.kind()),
@@ -1238,7 +1238,9 @@ final class FrontierV3OwnedManufacturing {
             var needs = new ArrayList<>(fields); needs.addAll(weapons);
             needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
-            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, timber.witnesses());
+            var witnesses = new HashMap<String, ProductionSourceWitness>(timber.witnesses());
+            field.ifPresent(value -> witnesses.putAll(CultivationProductionRequests.witnesses(value, stock, fieldSources, tick)));
+            return new Prepared(food, needs, weapons, sources, expenses, fuel, burn, continuingTimber, supplies(), sourceUses, witnesses);
         }
         private Optional<CultivationWorkload> cultivationWorkload(Map<ResourceSiteKind, Long> cropNeeds) {
             return field.map(value -> ProductionPlanningContinuation.prepared(new CultivationKey(this, cropNeeds),
@@ -1246,9 +1248,9 @@ final class FrontierV3OwnedManufacturing {
                     value.fields(), home, living, cropNeeds, economy.permissions(),
                     CultivationWorkload.receivingStores(rules(), home, stores), surveys)));
         }
-        private List<SupplyPlanner.Process> cultivationSources(Optional<CultivationWorkload> cultivation) {
+        private FieldSupplyCapacity.Capacity cultivationSources(Optional<CultivationWorkload> cultivation) {
             var workers = cultivation.map(CultivationWorkload::potentialWorkers).orElse(List.of());
-            if (field.isEmpty() || workers.isEmpty()) return List.of();
+            if (field.isEmpty() || workers.isEmpty()) return FieldSupplyCapacity.Capacity.EMPTY;
             var key = new FieldCapacityKey(this, workers.stream().map(ResidentProfile::id).toList());
             return ProductionPlanningContinuation.prepared(key, () -> {
                 var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation()
@@ -1257,12 +1259,14 @@ final class FrontierV3OwnedManufacturing {
                                 || item.custody() instanceof InventoryCustody.ContainerSlot slot && stores.stream().anyMatch(store -> store.id().equals(slot.containerId()))
                                     && Optional.ofNullable(stock.sources().containers().get(slot.containerId())).filter(ResourceStockSource::available).isPresent())
                         .toList();
-                return FieldSupplyCapacity.read(bootstrap, home, field.orElseThrow().fields(), workers, tools,
+                var owner = field.orElseThrow();
+                return FieldSupplyCapacity.quote(bootstrap, home, CultivationProductionRequests.forecastFields(owner, stock), workers,
+                        CultivationProductionRequests.forecastTools(owner, tools),
                         CultivationWorkload.receivingStores(rules(), home, stores), Map.of(), window(), surveys, OptionalLong.of(tick));
             });
         }
         private record FieldCapacityKey(Input captured, List<SubjectId> workers)
-                implements ProductionPlanningContinuation.ValueKey<List<SupplyPlanner.Process>> {
+                implements ProductionPlanningContinuation.ValueKey<FieldSupplyCapacity.Capacity> {
             FieldCapacityKey { workers = List.copyOf(workers); }
             @Override public int hashCode() { return 31 * System.identityHashCode(captured) + workers.hashCode(); }
             @Override public boolean equals(Object other) {
@@ -1330,21 +1334,25 @@ final class FrontierV3OwnedManufacturing {
             // replenishment reserve alone is not this window's consumption.
             // Provisioning is a separate one-time root, added exactly once.
             long breadTarget = breadTarget(food, provisionTarget);
-            var result = plan(prepared, breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame);
+            var result = plan(prepared, prepared.sourceWitnesses(), breadTarget, needs, sources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame);
             var cropNeeds = OwnedCropDemand.read(rules, food, result.rawShortfalls(), result.supply());
             var refinedCultivation = cultivationWorkload(cropNeeds);
             var fields = refinedCultivation.map(CultivationWorkload::equipmentNeeds).orElse(List.of());
             var fieldIds = rules.fields().crops().stream().map(crop -> FieldSupplyCapacity.processId(home, crop.kind()))
                     .collect(java.util.stream.Collectors.toSet());
             var refinedSources = new ArrayList<>(sources.stream().filter(source -> !fieldIds.contains(source.id())).toList());
-            refinedSources.addAll(cultivationSources(refinedCultivation));
+            var refinedFields = cultivationSources(refinedCultivation);
+            refinedSources.addAll(refinedFields.processes());
+            var refinedWitnesses = new HashMap<>(prepared.sourceWitnesses());
+            fieldIds.forEach(refinedWitnesses::remove);
+            field.ifPresent(value -> refinedWitnesses.putAll(CultivationProductionRequests.witnesses(value, stock, refinedFields, tick)));
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
             var withTimber = new ArrayList<>(fields); withTimber.addAll(weapons);
             withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()).stream()
                     .map(need -> continuingTimber ? need.supporting(Set.of(FoodCatalog.BREAD), ActorActivityKind.FORESTRY) : need).toList());
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value, living, result.rawShortfalls())).orElse(List.of()));
             if (withTimber.equals(needs) && refinedSources.equals(sources)) return result;
-            try { return plan(prepared, breadTarget, withTimber, refinedSources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame); }
+            try { return plan(prepared, refinedWitnesses, breadTarget, withTimber, refinedSources, expenses, market, exports, portfolioReceivables, decision, purpose, commitments, conditional, comparisonFrame); }
             catch (ProductionPlanningIncomplete incomplete) {
                 // Additional tool demand refines the already feasible plan; a
                 // terminal search timeout cannot revoke that plan. Source wear
@@ -1356,12 +1364,12 @@ final class FrontierV3OwnedManufacturing {
             var rules = rules();
             return rules.forestry().harvests().stream().mapToLong(profile -> result.rawShortfalls().getOrDefault(profile.outputItem(), 0L)).sum();
         }
-        private OwnedProductionDemand.Result plan(Prepared prepared, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
+        private OwnedProductionDemand.Result plan(Prepared prepared, Map<String, ProductionSourceWitness> witnesses, long breadTarget, List<EquipmentDemand> needs, List<SupplyPlanner.Process> sources, Map<String, Long> expenses, SourcingMarket market,
                 List<TradeMarketPricing.ProspectiveExport> exports, OptionalLong portfolioReceivables, Optional<OwnedProductionDemand.Result> decision, OwnedProductionDemand.Purpose purpose, ProductionCommitments commitments,
                 OwnedProductionDemand.TimedSupply conditional, boolean comparisonFrame) {
             var rules = rules();
             var input = new OwnedProductionDemand.Input(rules, home, stock, stores, needs, equipment, activities, stations,
-                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(prepared.sourceWitnesses());
+                    living, consumableTargets(breadTarget), sources, tick, window(), expenses, planningCommitments(commitments)).withSourceWitnesses(witnesses);
             var supplies = prepared.supplies(); var undated = supplies.incoming(); var timber = supplies.timed();
             if (!conditional.allArrivals().isEmpty()) {
                 // These are explicit prospective paid supplies. They are not
@@ -1421,7 +1429,9 @@ final class FrontierV3OwnedManufacturing {
             var supplies = supplies();
             var sourceRemainder = forest.map(value -> TimberProductionRequests.constrain(definition.sourceRequests(), stock, value, remainingBatches))
                     .orElse(remainingBatches);
-            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), sourceRemainder);
+            var remainingSources = field.map(value -> CultivationProductionRequests.constrain(definition.sourceRequests(), stock, value, sourceRemainder))
+                    .orElse(sourceRemainder);
+            return OwnedProductionDemand.projectExecution(current, decision, supplies.incoming(), supplies.timed(), remainingSources);
         }
         private OwnedMiningWork.Capacity mineralCapacity(ExtractionOwnerState input, Map<String, Long> wearCosts) {
             var labour = new TreeMap<String, Long>();

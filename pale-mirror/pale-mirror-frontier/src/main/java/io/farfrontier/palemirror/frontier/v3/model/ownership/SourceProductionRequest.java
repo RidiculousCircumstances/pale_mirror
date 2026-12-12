@@ -21,6 +21,7 @@ public record SourceProductionRequest(SubjectId id, ProductionSourceWitness witn
     public boolean sameWorkAs(SourceProductionRequest other) {
         if (quantity != other.quantity) return false;
         return switch (witness) {
+            case CultivationProductionWitness crop -> other.witness() instanceof CultivationProductionWitness next && crop.sameWorkAs(next);
             case TimberProductionWitness timber -> other.witness() instanceof TimberProductionWitness next
                     && timber.producer().equals(next.producer()) && timber.process().equals(next.process()) && timber.item().equals(next.item())
                     && timber.worker().equals(next.worker()) && timber.tool().equals(next.tool())
@@ -30,7 +31,7 @@ public record SourceProductionRequest(SubjectId id, ProductionSourceWitness witn
         };
     }
     public static SourceProductionRequest selected(ProductionSourceWitness witness, long quantity) {
-        String identity = witness.toString();
+        String identity = witness.identity();
         return new SourceProductionRequest(new SubjectId("source-work:" + UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8))), witness, quantity);
     }
     public static List<SourceProductionRequest> select(Map<String, ProductionSourceWitness> witnesses,

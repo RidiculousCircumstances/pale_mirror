@@ -413,6 +413,7 @@ final class FrontierV3OwnedTrade {
         var rows = new com.google.gson.JsonArray();
         var stock = Optional.ofNullable(bindings.resources().get(home)).flatMap(handle -> handle.state());
         var forest = Optional.ofNullable(bindings.forestries().get(home)).flatMap(handle -> handle.state());
+        var fields = Optional.ofNullable(bindings.cultivations().get(home)).flatMap(handle -> handle.state());
         production.stream().flatMap(plan -> plan.sourceRequests().stream()).limit(32).forEach(request -> {
             var row = new com.google.gson.JsonObject(); var witness = request.witness();
             row.addProperty("id", request.id().value()); row.addProperty("producer", witness.producer().subject().value());
@@ -423,6 +424,19 @@ final class FrontierV3OwnedTrade {
             row.addProperty("stockOwnerAdmitted", admitted);
             row.addProperty("stockPlanSequence", stock.map(value -> value.allocations().sequence()).orElse(0L));
             switch (witness) {
+                case CultivationProductionWitness crop -> {
+                    row.addProperty("producerKind", "CULTIVATION"); row.addProperty("producedBefore", crop.producedBefore());
+                    row.addProperty("workerCount", crop.labourCapacity().size()); row.addProperty("toolCount", crop.tools().available().size());
+                    row.addProperty("fieldCount", crop.layouts().size());
+                    row.add("continuedSourceRequests", new com.google.gson.Gson().toJsonTree(crop.continuations().stream().map(use -> use.id().value()).toList()));
+                    if (stock.isPresent() && fields.isPresent()) {
+                        long output = CultivationProductionRequests.output(fields.orElseThrow(), stock.orElseThrow(), crop.crop());
+                        long remaining = CultivationProductionRequests.remaining(request, fields.orElseThrow(), stock.orElseThrow());
+                        row.addProperty("cropOutputSinceCapture", Math.max(0, output - crop.producedBefore()));
+                        row.addProperty("remaining", remaining);
+                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : remaining == 0 ? "PRODUCED" : "SELECTED");
+                    } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
+                }
                 case TimberProductionWitness timber -> {
                     row.addProperty("worker", timber.worker().value()); row.addProperty("tool", timber.tool().value());
                     row.addProperty("selectedVisitCount", timber.prefix(request.quantity()).size());

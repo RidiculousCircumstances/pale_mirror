@@ -174,8 +174,7 @@ final class FieldWorkForecast {
     private static long duration(FrontierBootstrap bootstrap, Optional<List<ExactItemStack>> equipmentState, ResourceSiteKind kind, List<ResidentProfile> workers, WorkOperation operation,
             io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement requirement, int effortPermille) {
         var catalog = bootstrap.ruleset().workCatalog(); var definition = catalog.require(kind.resourceKind(), operation);
-        int speed = workers.stream().mapToInt(r -> ResidentWorkStatistics.speedPermille(r, definition, catalog))
-                .min().orElse(catalog.minSpeedPermille());
+        int speed = workerSpeed(bootstrap, kind, workers, operation);
         if (requirement != null && !workers.isEmpty()) {
             final int workerSpeed = speed;
             if (equipmentState.isPresent()) {
@@ -186,6 +185,11 @@ final class FieldWorkForecast {
                     .mapToInt(tool -> Math.toIntExact(Math.max(1, (long) workerSpeed * tool.speedPermille() / 1000))).min().orElse(speed);
         }
         return Math.ceilDiv(Math.multiplyExact(Math.ceilDiv(Math.multiplyExact(definition.workUnits(), effortPermille), 1000), 1000L), speed);
+    }
+    static int workerSpeed(FrontierBootstrap bootstrap, ResourceSiteKind kind, List<ResidentProfile> workers, WorkOperation operation) {
+        var catalog = bootstrap.ruleset().workCatalog(); var definition = catalog.require(kind.resourceKind(), operation);
+        return workers.stream().mapToInt(worker -> ResidentWorkStatistics.speedPermille(worker, definition, catalog))
+                .min().orElse(catalog.minSpeedPermille());
     }
     private long travel(BlockPosition crop, int yield) {
         long distance = stores.stream()

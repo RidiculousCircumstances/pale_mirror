@@ -212,6 +212,7 @@ final class FrontierV3OwnedFieldWork {
         ActivityTrace.Scope traceScope;
         long visitTick, sentTick;
         Map<SubjectId, CultivationJob> previousJobs = Map.of();
+        List<SourceProductionRequest> observedSourceRequests = List.of();
         void sync(CultivationOwnerState state, long tick) {
             readyActors.removeIf(actor -> !state.jobs().containsKey(actor));
             readyNativeActors.removeIf(actor -> !state.jobs().containsKey(actor));
@@ -233,6 +234,15 @@ final class FrontierV3OwnedFieldWork {
             previousJobs = state.jobs();
         }
         void observeStock(CultivationOwnerState state, ResourceStockState stock) {
+            var requests = CultivationProductionRequests.read(stock, state);
+            if (!requests.equals(observedSourceRequests)) {
+                observedSourceRequests = requests;
+                // Admission is a dependency of the retained chooser, including
+                // an empty result prepared before the new crop tranche arrived.
+                selections.clear();
+                state.jobs().values().stream().filter(job -> job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.ACKNOWLEDGE)
+                        .map(CultivationJob::actor).forEach(this::markReady);
+            }
             if (currentStockRevision != stock.revision()) {
                 currentStockRevision = stock.revision();
                 state.jobs().values().stream().filter(job -> job.stock().isPresent()).map(CultivationJob::actor).forEach(readyActors::add);
@@ -626,6 +636,8 @@ final class FrontierV3OwnedFieldWork {
         var consumerBatch = demandAdvice.map(value -> value.batches().get(cropKind)).orElse(new OwnedCropDemand.DeliveryBatch(64, 64));
         boolean atWorkBoundary = job != null && (job.phase() == CultivationJob.Phase.SELECT_CELL || job.phase() == CultivationJob.Phase.SELECT_STORE) && job.stock().isEmpty();
         var currentStock = resources.state().orElseThrow();
+        boolean harvestAdmitted = harvestDemand && CultivationProductionRequests.bind(currentStock, state, retained.site(),
+                authority.profile().orElseThrow(), tool.state().orElseThrow().item(), bootstrap.ruleset()).isPresent();
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
         boolean ordinary = readiness.permitted();
@@ -658,7 +670,7 @@ final class FrontierV3OwnedFieldWork {
             } else {
                 if (prepared == null && home.selectingActors.contains(actor)) return;
                 var rejection = prepared == null ? Optional.of("NOT_PREPARED") : !selectionApplies(home.selectionJobs.get(actor), job)
-                        ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestDemand, occupied);
+                        ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestAdmitted, occupied);
                 if (rejection.isPresent()) {
                     ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
                             "RETRY", rejection.orElseThrow(), job.site().value(), level.getGameTime(), state.revision(), "", Map.of(
@@ -860,9 +872,11 @@ final class FrontierV3OwnedFieldWork {
                     "RESELECTING_CELL", "CURRENT_ROUTE_NO_PATH", job.id().value(), level.getGameTime(), state.revision(),
                     hot.isPresent() ? "HOT" : "COLD", Map.of("cell", target.cellId().toString(), "origin", origin.toString()));
         }
+        int selectedYield = selection.filter(target -> state.fields().cycle(target.siteId()).expectedWorkOutcome(target.cellId()) == ResourceFieldCycle.WorkOutcome.HARVESTED)
+                .map(target -> FieldAgronomy.yield(bootstrap, cropKind, state.fields().cycle(target.siteId()).layout().requireCell(target.cellId()).crop(), bindings.landSurveys())).orElse(0);
         var input = new CultivationWorkReview.Input(actor, Optional.ofNullable(job), authority, body, economy.state().orElseThrow(), item, resources.state().orElseThrow(), arrival, coldActor,
                 offer, selection, action, effect, deposit, transfer, coldTransfer, sourceTransfer, unavailable, ordinary, harvestDemand,
-                dispatchBatch, level.getGameTime(), returnDestination, unreachable);
+                dispatchBatch, level.getGameTime(), returnDestination, unreachable, selectedYield);
         coldTransfer.ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(actor, prepared); });
         sourceTransfer.ifPresent(prepared -> { resources.prepareSourceTransfer(prepared); home.sourceStock.put(actor,prepared); });
         if (effect.filter(value -> value.cold().isPresent()).isPresent()) {
@@ -1044,11 +1058,15 @@ final class FrontierV3OwnedFieldWork {
                 continue;
             }
             var excluded = Set.copyOf(occupied);
+            var authority = person.authorityView().map(value -> value.state());
+            var equipment = Optional.ofNullable(bindings.equipment().get(job.toolClaim().target().subject())).flatMap(value -> value.state());
+            boolean harvestAdmitted = authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.flatMap(item ->
+                    CultivationProductionRequests.bind(stock, state, job.site(), profile, item.item(), bootstrap.ruleset()))).isPresent();
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
                 var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
-                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded);
+                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted);
             });
             expected.put(job.actor(), job);
         }

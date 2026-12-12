@@ -16,6 +16,7 @@ public final class FieldWorkRules implements AutoCloseable {
     public record Cell(CellId id, ResourceFieldCycle.Soil soil, ResourceFieldCycle.Crop crop,
             boolean accounted, boolean blocked, boolean pendingBreak, boolean sowingAdmitted) { }
     public record Occupied(CellId id) { }
+    public record HarvestAdmission(boolean allowed) { }
     /** Economic coverage is advice, never permission to spend these resources.
      * Immediate missing is already net of owned resources; never subtract coverage
      * from it again. Coverage only moderates reserve replenishment, not hunger. */
@@ -48,6 +49,7 @@ public final class FieldWorkRules implements AutoCloseable {
             var cell = DSL.declarationOf(Cell.class);
             var occupied = DSL.declarationOf(Occupied.class);
             var demand = DSL.declarationOf(Demand.class);
+            var admission = DSL.declarationOf(HarvestAdmission.class);
             var eligible = DSL.declarationOf(Eligible.class);
             var position = DSL.declarationOf(WorkerAt.class);
             return KieBaseBuilder.createKieBaseFromModel(new ModelImpl()
@@ -60,6 +62,7 @@ public final class FieldWorkRules implements AutoCloseable {
                     PatternDSL.pattern(cell).expr("unaccounted accessible ripe crop", value -> !value.blocked() && !value.pendingBreak()
                         && value.crop() == ResourceFieldCycle.Crop.MATURE && !value.accounted()),
                     PatternDSL.pattern(demand).expr("consumer demand", value -> value.missing() > 0),
+                    PatternDSL.pattern(admission).expr("accepted crop production request", HarvestAdmission::allowed),
                     DSL.not(PatternDSL.pattern(occupied).expr("cell reserved by another worker", cell, (held, value) -> held.id().equals(value.id()))),
                     DSL.on(cell).execute((drools, value) -> drools.logicalInsert(new Eligible(value.id(), Kind.HARVEST)))))
                 .addRule(PatternDSL.rule("collect uncovered near-term consumer batch before further investment").build(
@@ -77,6 +80,8 @@ public final class FieldWorkRules implements AutoCloseable {
     private final Map<CellId, FactHandle> cellHandles = new HashMap<>(), occupiedHandles = new HashMap<>();
     private Demand demand;
     private FactHandle demandHandle;
+    private HarvestAdmission admission;
+    private FactHandle admissionHandle;
     private Map<CellId, Kind> eligible = Map.of();
     private Optional<Kind> preferred = Optional.empty();
     private WorkerAt workerAt;
@@ -85,8 +90,16 @@ public final class FieldWorkRules implements AutoCloseable {
     private long updates;
     private boolean closed;
     public Map<CellId, Kind> update(List<Cell> projected, Demand nextDemand, Set<CellId> occupied) {
+        return update(projected, nextDemand, occupied, true);
+    }
+    public Map<CellId, Kind> update(List<Cell> projected, Demand nextDemand, Set<CellId> occupied, boolean harvestAdmitted) {
         if (closed) throw new IllegalStateException("field rules closed");
         boolean changed = false;
+        var nextAdmission = new HarvestAdmission(harvestAdmitted);
+        if (!nextAdmission.equals(admission)) {
+            if (admissionHandle == null) admissionHandle = session.insert(nextAdmission); else session.update(admissionHandle, nextAdmission);
+            admission = nextAdmission; changed = true;
+        }
         var ids = new HashSet<CellId>();
         for (var cell : projected) {
             if (!ids.add(cell.id())) throw new IllegalArgumentException("duplicate field cell fact");

@@ -591,6 +591,9 @@ final class FrontierV3OwnedProductionAllocation {
         if (input.forest().filter(forest -> TimberProductionRequests.needsRenewal(
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), forest,
                 input.stock().allocations().rawRequirements())).isPresent()) return true;
+        if (input.field().filter(field -> CultivationProductionRequests.needsRenewal(
+                demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), field,
+                input.stock().allocations().rawRequirements())).isPresent()) return true;
         // Execution projection deliberately drops diagnostic coverage. Targets
         // survive it; current household demand also renews a formerly unmet
         // food goal even when the old witness authorized no bread at all.

@@ -95,10 +95,27 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         }
     }
     public record CellWork(UUID intent, ResourceFieldWorkTarget target, ResourceFieldLayout.Cell cell, ResourceFieldCycle.CellState before,
-            ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
+            ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed,
+            Optional<SourceProductionRequest.Use> sourceUse, int expectedOutput) {
+        public CellWork(UUID intent, ResourceFieldWorkTarget target, ResourceFieldLayout.Cell cell, ResourceFieldCycle.CellState before,
+                ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
+            this(intent, target, cell, before, outcome, progress, execution, completed, Optional.empty());
+        }
+        public CellWork(UUID intent, ResourceFieldWorkTarget target, ResourceFieldLayout.Cell cell, ResourceFieldCycle.CellState before,
+                ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed,
+                Optional<SourceProductionRequest.Use> sourceUse) {
+            this(intent, target, cell, before, outcome, progress, execution, completed, sourceUse,
+                    execution.flatMap(Execution::output).map(value -> value.extraction().output().getFirst().quantity()).orElse(0));
+        }
         public CellWork {
             Objects.requireNonNull(intent); Objects.requireNonNull(target); Objects.requireNonNull(cell); Objects.requireNonNull(before);
             Objects.requireNonNull(outcome); Objects.requireNonNull(progress); Objects.requireNonNull(execution); Objects.requireNonNull(completed);
+            Objects.requireNonNull(sourceUse);
+            if (expectedOutput < 0 || expectedOutput > 64 || sourceUse.isPresent() && expectedOutput == 0
+                    || outcome != ResourceFieldCycle.WorkOutcome.HARVESTED && expectedOutput != 0)
+                throw new IllegalArgumentException("crop work lost its whole-cell output reservation");
+            if (sourceUse.filter(use -> outcome != ResourceFieldCycle.WorkOutcome.HARVESTED || use.producer().kind() != CanonicalOwnerId.Kind.CULTIVATION).isPresent())
+                throw new IllegalArgumentException("crop request attached to another work kind");
             if (!target.cellId().equals(cell.id()) || outcome == ResourceFieldCycle.WorkOutcome.SKIPPED_BLOCKED || outcome == ResourceFieldCycle.WorkOutcome.SKIPPED_IMMATURE
                     || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("field operation lost its exact cell or completed labour");
@@ -124,14 +141,14 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                     throw new IllegalArgumentException("field completion replaced its retained effect or resource plan");
             });
         }
-        public CellWork labour(WorkProgress next) { return new CellWork(intent, target, cell, before, outcome, next, execution, completed); }
+        public CellWork labour(WorkProgress next) { return new CellWork(intent, target, cell, before, outcome, next, execution, completed, sourceUse, expectedOutput); }
         /** Only after native execution proves that this attempt made no change. */
         public CellWork retryUnused() {
             if (execution.isEmpty() || completed.isPresent() || !progress.complete()) throw new IllegalArgumentException("field attempt is not an unused prepared effect");
-            return new CellWork(UUID.randomUUID(),target,cell,before,outcome,progress,Optional.empty(),Optional.empty());
+            return new CellWork(UUID.randomUUID(),target,cell,before,outcome,progress,Optional.empty(),Optional.empty(),sourceUse,expectedOutput);
         }
-        public CellWork prepare(Execution next) { return new CellWork(intent, target, cell, before, outcome, progress, Optional.of(next), Optional.empty()); }
-        public CellWork finish(Completion next) { return new CellWork(intent, target, cell, before, outcome, progress, execution, Optional.of(next)); }
+        public CellWork prepare(Execution next) { return new CellWork(intent, target, cell, before, outcome, progress, Optional.of(next), Optional.empty(), sourceUse, expectedOutput); }
+        public CellWork finish(Completion next) { return new CellWork(intent, target, cell, before, outcome, progress, execution, Optional.of(next), sourceUse, expectedOutput); }
     }
     /** Only one addressed stock consequence is delivered at a time. */
     public record Stock(ResourceStockChange request) {

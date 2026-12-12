@@ -31,7 +31,7 @@ class CultivationSurfaceTest {
         var cycle = initial.fields().cycle(SITE);
         var fields = initial.fields().replace(initial.fields().site(SITE), cycle.tilled(A));
         var worked = new CultivationOwnerState(initial.owner(), initial.revision() + 1, initial.landRevision(), fields,
-                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), initial.surfaces(), initial.plantTick());
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), initial.surfaces(), initial.plantTick(), initial.produced());
         var after = ProductionSourceCatalog.read(Optional.of(worked), Optional.empty(), Optional.empty(), List.of());
         assertTrue(before.retainedBy(after, use), "ordinary tilling cannot invalidate the source catalogue");
         var entry = after.fields().get(SITE);
@@ -118,7 +118,7 @@ class CultivationSurfaceTest {
         var fields = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, ResourceFieldCycle.restore(SITE, layout, 1, Map.of(A, ground, B, ground)));
         var rightToWork = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, HOME, 1);
         return new CultivationOwnerState(new CanonicalOwnerId(new WorldId("test:field-surface"), CanonicalOwnerId.Kind.CULTIVATION, HOME), 1, 1, fields,
-                Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, SITE), Set.of(rightToWork)), Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
+                Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, SITE), Set.of(rightToWork)), Optional.empty(), 0, 0, Map.of(), Map.of(), 0, Map.of());
     }
     private static CultivationOwnerState event(CultivationOwnerState state, CultivationOwnerState.Change change) {
         return CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(CultivationOwnerCodec.event(CultivationOwnerCodec.event(change)).apply(state)));
@@ -163,7 +163,7 @@ class CultivationSurfaceTest {
         // Isolated canonical fixture: two paid COLD till operations await native projection.
         var tilled = cycle.tilled(A).tilled(B); surface = surface.changed(tilled, A, false).changed(tilled, B, false);
         var changed = new CultivationOwnerState(saved.owner(), saved.revision() + 1, saved.landRevision(), saved.fields().replace(saved.fields().site(SITE), tilled), saved.grants(),
-                saved.pending(), saved.nextReviewTick(), saved.workSequence(), saved.jobs(), Map.of(SITE, surface), 0);
+                saved.pending(), saved.nextReviewTick(), saved.workSequence(), saved.jobs(), Map.of(SITE, surface), 0, saved.produced());
         var loading = event(changed, new CultivationOwnerState.SurfaceLoading(SITE, aColumn)); var frozen = loading.surfaces().get(SITE);
         assertTrue(frozen.permitsCold(tilled, B), "loading another column must preserve this cell's COLD access");
         assertTrue(bAccess.available(frozen,tilled,B),"a retained operation proof must survive another column's handoff");
@@ -189,7 +189,7 @@ class CultivationSurfaceTest {
     @Test void nativeAndVirtualAgeMergeWithoutReplacingUnprojectedSowingOrHarvest() {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE).tilled(A).planted(A);
         var planted = new CultivationOwnerState(initial.owner(), initial.revision(), initial.landRevision(), initial.fields().replace(initial.fields().site(SITE), cycle),
-                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(), 0);
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(), 0, initial.produced());
         var captured = capture(planted, cycle.cellStates());
         var column = ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(A));
         var loading = event(captured, new CultivationOwnerState.SurfaceLoading(SITE, column));
@@ -203,13 +203,13 @@ class CultivationSurfaceTest {
                 "the later native age of the same witnessed plant is not a foreign change");
         var virtualState = new CultivationOwnerState(captured.owner(), captured.revision() + 1, captured.landRevision(),
                 captured.fields().replace(captured.fields().site(SITE), virtual), captured.grants(), captured.pending(), captured.nextReviewTick(),
-                captured.workSequence(), captured.jobs(), Map.of(SITE, captured.surfaces().get(SITE).changed(virtual, A, false)), captured.plantTick());
+                captured.workSequence(), captured.jobs(), Map.of(SITE, captured.surfaces().get(SITE).changed(virtual, A, false)), captured.plantTick(), captured.produced());
         var imported = capture(virtualState, grown.cellStates());
         assertEquals(grown.cell(A), imported.fields().cycle(SITE).cell(A), "unloaded recapture must accept the same plant's later native age too");
         var ahead = grown.advanceGrowth(A);
         var aheadState = new CultivationOwnerState(imported.owner(), imported.revision() + 1, imported.landRevision(),
                 imported.fields().replace(imported.fields().site(SITE), ahead), imported.grants(), imported.pending(), imported.nextReviewTick(),
-                imported.workSequence(), imported.jobs(), Map.of(SITE, imported.surfaces().get(SITE).changed(ahead, A, false)), imported.plantTick());
+                imported.workSequence(), imported.jobs(), Map.of(SITE, imported.surfaces().get(SITE).changed(ahead, A, false)), imported.plantTick(), imported.produced());
         var stillVirtual = capture(aheadState, grown.cellStates());
         assertEquals(ahead.cell(A), stillVirtual.fields().cycle(SITE).cell(A));
         assertEquals(actual, stillVirtual.surfaces().get(SITE).saved().get(A), "recapture cannot acknowledge age which was not written to disk");
@@ -228,7 +228,7 @@ class CultivationSurfaceTest {
         var replacementSurface = captured.surfaces().get(SITE).changed(replacement, A, false);
         var replaced = new CultivationOwnerState(captured.owner(), captured.revision() + 1, captured.landRevision(),
                 captured.fields().replace(captured.fields().site(SITE), replacement), captured.grants(), captured.pending(), captured.nextReviewTick(),
-                captured.workSequence(), captured.jobs(), Map.of(SITE, replacementSurface), captured.plantTick());
+                captured.workSequence(), captured.jobs(), Map.of(SITE, replacementSurface), captured.plantTick(), captured.produced());
         var recaptured = capture(replaced, cycle.cellStates());
         var retained = recaptured.surfaces().get(SITE);
         assertEquals(replacement, recaptured.fields().cycle(SITE), "reading the old disk preimage cannot undo a paid harvest and new sowing");
@@ -246,7 +246,7 @@ class CultivationSurfaceTest {
     @Test void coalescedBiologyMatchesEveryClimateBoundaryAndRecoveryDoesNotGrowTwice() {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE).tilled(A).planted(A).tilled(B).planted(B);
         var planted = new CultivationOwnerState(initial.owner(), initial.revision(), initial.landRevision(), initial.fields().replace(initial.fields().site(SITE), cycle),
-                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(), 0);
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(), 0, initial.produced());
         var cold = capture(planted, cycle.cellStates());
         var bootstrap = FrontierBootstrapper.create(initial.owner().world(), 140L, FrontierRulesets.marketQuarryGraybox());
         long interval = bootstrap.ruleset().cadence().resourceGrowthStageInterval();
@@ -281,7 +281,7 @@ class CultivationSurfaceTest {
         assertTrue(CultivationGrowth.advance(bootstrap, exposed, 6 * interval).isEmpty(), "loading and recovery cannot count the interval twice");
         var fresh = event(initial, CultivationGrowth.advance(bootstrap, initial, 5 * interval).orElseThrow());
         var latePlant = new CultivationOwnerState(fresh.owner(), fresh.revision(), fresh.landRevision(), planted.fields(), fresh.grants(), fresh.pending(), fresh.nextReviewTick(),
-                fresh.workSequence(), fresh.jobs(), Map.of(), fresh.plantTick());
+                fresh.workSequence(), fresh.jobs(), Map.of(), fresh.plantTick(), fresh.produced());
         latePlant = capture(latePlant, cycle.cellStates());
         assertTrue(CultivationGrowth.advance(bootstrap, latePlant, 5 * interval).isEmpty(), "a new plant cannot inherit time preceding its planting");
         var next = event(latePlant, CultivationGrowth.advance(bootstrap, latePlant, 6 * interval).orElseThrow());
@@ -293,7 +293,7 @@ class CultivationSurfaceTest {
         var initial = fixture(); var cycle = initial.fields().cycle(SITE).tilled(A).planted(A).tilled(B).planted(B);
         var source = surface(cycle,1,Map.of(A,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(A)),B,ResourceFieldPhysicalSurface.Condition.of(cycle.cell(B))),Set.of(),CultivationSurface.Residence.NATIVE);
         var hot = new CultivationOwnerState(initial.owner(), initial.revision(), initial.landRevision(), initial.fields().replace(initial.fields().site(SITE), cycle),
-                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(SITE, source), 0);
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of(SITE, source), 0, initial.produced());
         var bootstrap = FrontierBootstrapper.create(initial.owner().world(), 140L, FrontierRulesets.marketQuarryGraybox());
         var grown = event(hot, CultivationGrowth.advance(bootstrap, hot, 5 * bootstrap.ruleset().cadence().resourceGrowthStageInterval()).orElseThrow());
         var current = grown.fields().cycle(SITE); var columnA = ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(A));
@@ -306,7 +306,7 @@ class CultivationSurfaceTest {
         assertThrows(IllegalArgumentException.class, () -> acknowledgement.apply(shown));
         assertThrows(IllegalArgumentException.class, () -> new CultivationGrowth.Presented(current.target(A), source.saved().get(A), source.saved().get(A)).apply(grown));
         var cold = new CultivationOwnerState(grown.owner(), grown.revision(), grown.landRevision(), grown.fields(), grown.grants(), grown.pending(), grown.nextReviewTick(), grown.workSequence(), grown.jobs(),
-                Map.of(SITE, surface(cycle,source.generation(),source.saved(),grown.surfaces().get(SITE).pending(),CultivationSurface.Residence.DETACHED)), grown.plantTick());
+                Map.of(SITE, surface(cycle,source.generation(),source.saved(),grown.surfaces().get(SITE).pending(),CultivationSurface.Residence.DETACHED)), grown.plantTick(), grown.produced());
         assertThrows(IllegalArgumentException.class, () -> acknowledgement.apply(cold));
     }
 

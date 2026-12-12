@@ -13,7 +13,7 @@ public final class CultivationJobCodec {
     public static byte[] effect(CultivationJob.CellWork value) {
         try {
             var bytes = new ByteArrayOutputStream(); var out = new DataOutputStream(bytes);
-            work(out, new CultivationJob.CellWork(value.intent(), value.target(), value.cell(), value.before(), value.outcome(), value.progress(), value.execution(), Optional.empty()));
+            work(out, new CultivationJob.CellWork(value.intent(), value.target(), value.cell(), value.before(), value.outcome(), value.progress(), value.execution(), Optional.empty(), value.sourceUse(), value.expectedOutput()));
             out.flush(); return bytes.toByteArray();
         } catch (IOException failure) { throw new UncheckedIOException(failure); }
     }
@@ -63,6 +63,8 @@ public final class CultivationJobCodec {
         out.writeUTF(work.outcome().name()); WorkStateCodec.writeProgress(out, Optional.of(work.progress()));
         out.writeBoolean(work.execution().isPresent()); if (work.execution().isPresent()) execution(out, work.execution().orElseThrow());
         out.writeBoolean(work.completed().isPresent()); if (work.completed().isPresent()) completion(out, work.completed().orElseThrow());
+        out.writeBoolean(work.sourceUse().isPresent()); if (work.sourceUse().isPresent()) SourceProductionRequestCodec.use(out, work.sourceUse().orElseThrow());
+        out.writeInt(work.expectedOutput());
     }
     private static CultivationJob.CellWork work(DataInputStream in) throws IOException {
         var intent = CombatWire.uuid(in); var target = new ResourceFieldWorkTarget(CombatWire.id(in), in.readLong(), new ResourceFieldLayout.CellId(in.readLong()), in.readLong());
@@ -72,7 +74,8 @@ public final class CultivationJobCodec {
                 in.readInt(), in.readBoolean(), in.readBoolean(), in.readBoolean());
         var outcome = ResourceFieldCycle.WorkOutcome.valueOf(in.readUTF()); var progress = WorkStateCodec.readProgress(in).orElseThrow(() -> new IOException("farmer lost its labour clock"));
         return new CultivationJob.CellWork(intent, target, cell, before, outcome, progress,
-                in.readBoolean() ? Optional.of(execution(in)) : Optional.empty(), in.readBoolean() ? Optional.of(completion(in)) : Optional.empty());
+                in.readBoolean() ? Optional.of(execution(in)) : Optional.empty(), in.readBoolean() ? Optional.of(completion(in)) : Optional.empty(),
+                in.readBoolean() ? Optional.of(SourceProductionRequestCodec.use(in)) : Optional.empty(), in.readInt());
     }
     private static void execution(DataOutputStream out, CultivationJob.Execution value) throws IOException {
         ResidentAuthorityCodec.grant(out,value.worker());out.writeBoolean(value.hot().isPresent());

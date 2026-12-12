@@ -16,10 +16,20 @@ public final class CultivationWorkReview {
             Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
             Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable,
                     boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity, long tick, Optional<CultivationJob.ToolReturn> toolReturn,
-                    Optional<ResourceFieldWorkTarget> unreachableTarget) {
+                    Optional<ResourceFieldWorkTarget> unreachableTarget, int selectedHarvestYield) {
+        public Input(SubjectId actor, Optional<CultivationJob> expected, ResidentAuthorityState authority, ActorBodyOwnerState body,
+                SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock, Optional<ActorStationArrival> arrival, Optional<OwnedWorkEffect.ColdResult> coldActor,
+                Optional<CultivationJob> offer, Optional<ResourceFieldWorkTarget> selection, Optional<ExactEquipmentChange> toolAction,
+                Optional<CultivationJob.Execution> effect, Optional<ActorContainerItemOrder> deposit, Optional<ActorItemTransferStep> transfer, Optional<ResourceStockColdChange.Transfer> coldTransfer,
+                Optional<ResourceStockSourceTransfer> sourceTransfer, boolean transferUnavailable, boolean ordinaryWork, boolean harvestDemand, int harvestDeliveryQuantity,
+                long tick, Optional<CultivationJob.ToolReturn> toolReturn, Optional<ResourceFieldWorkTarget> unreachableTarget) {
+            this(actor, expected, authority, body, economy, tool, stock, arrival, coldActor, offer, selection, toolAction, effect, deposit,
+                    transfer, coldTransfer, sourceTransfer, transferUnavailable, ordinaryWork, harvestDemand, harvestDeliveryQuantity, tick, toolReturn, unreachableTarget, 0);
+        }
         public Input {
             Objects.requireNonNull(toolReturn); Objects.requireNonNull(unreachableTarget);
             if (harvestDeliveryQuantity < 1 || harvestDeliveryQuantity > 64) throw new IllegalArgumentException("invalid harvest delivery batch");
+            if (selectedHarvestYield < 0 || selectedHarvestYield > 64) throw new IllegalArgumentException("invalid selected whole-cell yield");
         }
     }
     public enum Disposition { ACCEPTED, NO_CHANGE, OVERTAKEN }
@@ -243,9 +253,14 @@ public final class CultivationWorkReview {
             if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
                     .flatMap(value -> value.work().stream()).anyMatch(value -> value.target().siteId().equals(target.siteId()) && value.target().cellId().equals(target.cellId()))) return Optional.empty();
             var outcome = cycle.expectedWorkOutcome(target.cellId()); var before = cycle.cell(target.cellId());
+            var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
+                    ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.bind(input.stock(), state, job.site(), worker, tool.item(), rules))
+                    : Optional.<SourceProductionRequest.Use>empty();
+            if (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED && (sourceUse.isEmpty() || input.selectedHarvestYield() == 0)) return Optional.empty();
             var operation = operation(outcome, before); var definition = rules.workCatalog().require(state.fields().declarations().get(job.site()).kind().resourceKind(), operation);
             long units = outcome == ResourceFieldCycle.WorkOutcome.TILLED ? ResourceFieldCycle.Soil.catalog().step(before.soil()).workUnits(definition.workUnits()) : definition.workUnits();
-            var work = new CultivationJob.CellWork(UUID.randomUUID(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty());
+            var work = new CultivationJob.CellWork(UUID.randomUUID(), target, cycle.layout().requireCell(target.cellId()), before, outcome, WorkProgress.pending(units, tick), Optional.empty(), Optional.empty(), sourceUse,
+                    outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? input.selectedHarvestYield() : 0);
             return change(input, Optional.of(job.transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(work), job.stock(), Optional.empty(), Optional.empty(), tick)));
         }
         if (job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK) {
