@@ -307,3 +307,158 @@ confirmed result accounting/reference before a selected crop witness. Preserve
 sowing/land preparation even without funded future food. Mining follows same
 source/result contract with its existing opportunity/project identity. No field
 contract implementation yet; full M2–M6 scope remains.
+
+## M2D mapped implementation boundary (cultivation source/result)
+
+Current producer FieldSupplyCapacity.read(bootstrap,home,fields,workers,tools,...)
+selects eligible workers/current real tools once per crop, estimates a renewable
+release/labour/wear curve; Native Input.cultivationSources keeps only Process.
+Cell identity is deliberately not a future work assignment. Capture the SAME
+calculation as Process + quoted worker/tool pool and minimum harvest speed; carry
+its finite/prefix facts in a cultivation leaf of ProductionSourceWitness. Do not
+rerun policy to reconstruct witness after optimization. Selected request uses
+current field layout pool/crop, output baseline, same forecast release/work/wear.
+
+Authoritative result point: PersistentCultivation.readyToAdopt checks retained
+stock/tool receipts before CellApplied(expectedJob); CellApplied checks exact
+job/cell generation/outcome, moves to ACKNOWLEDGE. Add bounded per-crop cumulative
+actual output there, using ResourceExtractionAccrued.output.quantity (NOT carried
+part quantity, modeled yield or generation count). Every owner state copy/growth/
+surface/land transition and snapshot retains totals. No per-request history store.
+Counter is a source result; it isn't inventory, executor phase or another owner.
+
+Pending edge: stock can already have accepted the child while CellApplied isn't
+published. Both capture baseline and live total add that SAME EFFECT/HARVESTED
+confirmed child, never ACKNOWLEDGE. Forecast a pure post-harvest view of that cell
+so its old mature crop isn't counted again. Completed pending tool wear can only
+tighten the captured actual-tool view, never grant a new tool. State/generation
+alone and current remaining lots cannot reconstruct output after consumption.
+
+Bind actual harvested cell work to current stock-admitted crop request; keep
+reference through labour/effect/adoption/recovery and trace operation/lot/delivery.
+Legal tilling/planting/renewal/land prep remains independent. Native selection must
+skip unfunded harvests before expensive route prep; owner revalidates request,
+producer/crop/layout/tool pool and productive-equivalent worker at adoption.
+A coarse owner output delta is supply since capture, NOT exact attribution to a
+request; retain actual cell's sourceUse and prior continuing job refs explicitly.
+Different worker substitution triggers bounded forecast renewal for shared labour.
+Existing current operation finishes despite a later quotation replacement.
+
+Mapped edits: CultivationOwnerState/ Growth/ OwnerCodec + all40 constructors;
+FieldSupplyCapacity/FieldWorkForecast and native Input.Prepared/FieldCapacityKey;
+new cultivation witness/progress adapter, SourceProductionRequest sealed switch/
+codec; CultivationJob.CellWork/codec/WorkReview SELECT_CELL and native cell-selection
+filter; allocation projection/source-only renewal; existing trace/production_model.
+Meaningful checks: actual variable yield one-time count, unrelated state changes,
+stock-before-owner-ACK continuity, post-harvest forecast excludes original crop,
+selected source through job/lot/counter recovery, no quota fences legal resowing,
+productive substitution/tool mismatch and consumed goods don't undo progress.
+Independent review supports owner result counter and flagged pending mature crop
+being counted twice; no extra workflow or stock-owned request-counter registry.
+
+### M2D implementation and edge checks (2026-12-12)
+
+The connected implementation now carries FieldSupplyCapacity.Capacity/Quote from
+the same real worker/tool inputs into both initial and refined source witness
+maps. Pending confirmed harvest is projected as its post-harvest cell, and its
+actual child quantity joins the capture baseline before owner publication.
+CultivationOwnerState.produced records actual ResourceExtractionAccrued.output
+quantity at exact CellApplied, independent of later consumption; all owner copies,
+growth/land/surface updates and codec preserve it. No request-history registry.
+
+New harvest binds the stock-admitted crop request. Actual productive-equivalent
+worker substitution is allowed, with bounded economic renewal when outside the
+quoted labour pool. Seedbed preparation/resowing remains legal without a harvest
+quota. Drools receives explicit HarvestAdmission; changed source admission wakes
+SELECT_CELL/ACKNOWLEDGE and invalidates an empty chooser even without crop/body
+movement. Pure owner repeats the actual binding check. Current earned operations
+retain their source use through replacement, labour, effect and restart.
+
+Independent review found pending work counted cells as1 while a cell can yield3+:
+a request3 could admit three cells. Fixed with retained whole-cell expectedOutput,
+passed from the same FieldAgronomy/landSurveys basis as physical preparation,
+then replaced by prepared actual output for accounting. Partial final-cell excess
+is indivisible output, not permission for several extra cells. Meaningful check:
+request3 + unprepared harvest3 blocks another harvest, but does not mark3 produced.
+
+Trace fields/effect joins include sourceRequest/process, operation and lot; trade
+rows distinguish stock admission, crop output since capture and remaining request.
+That cumulative delta is explicitly not exact per-request attribution. Save schema
+372, cultivation11, resource32/economy11; fresh paired world is required. Focused
+native-composition checks passed71 cases (1 journal-dependent skipped); earlier
+77 production-demand checks passed; package/full snapshot codec checks in progress.
+No M2D native execution or sustainable balance claim yet.
+
+### Next M2E mining boundary leads (read-only while M2D deploys)
+
+OwnedMiningWork.capacity builds per-material ordered Prospect(Workfront,output
+cell,remaining prerequisite cuts,labour), paidCuts by site, finite tool prefixes,
+dated output/labour releases, then returns only Capacity(processes,wearExpenses).
+This is the matching place to preserve selected source metadata, not a policy
+reconstruction after optimization. opportunityCapacity preserves processId plus
+shared mineral-admission capacity1, but also discards the actual ordered cut
+prefix. Keep that existing project admission and its outputs/costs together.
+Actual result is ExtractionOwnerState.ChildApplied after both stock/tool effects:
+it calls ExtractionDeposit.extracted(cell,sourceRevision,operationId), then ACK.
+Deposit stores EXTRACTED versus EXTERNALLY_CHANGED and exact extractionOperation,
+so unlike renewable fields it may already supply bounded persistent progress
+without another lifetime counter. Verify pending confirmed child versus source
+ACK, prerequisites/shared cuts, chosen development project and worker/tool pool
+before implementing. MiningJob.Work owns one exact block and physical continuation.
+No M2E implementation or complete dependency-map claim yet.
+
+Static composition follow-up b242ed8c6: preparation and adoption now both mask
+harvest admission by current raw crop demand. Without this, an old residual
+source request plus newly absent demand could repeatedly invalidate a legal
+sowing choice.41focused checks and exact clean package pass. Original166652c36
+fresh pair registered330/0failed; final compatible upgrade/native crop proof
+in progress. Index refresh retained at final coherent change.
+
+M2D native first observation6a8ab5f5, same final b242 pair:6269->26322 at
+COLD100 target, restored20; no gifts, jobs, HOT/force. Accepted crop requests
+63/81/75 retained stock admission and3worker/3tool pools.12TILLED/12PLANTED
+(first24753) observed;0HARVESTED, all confirmed crop totals0. This proves new
+harvest admission does not fence independent sowing; NOT crop result/renewal or
+sustainable food.17186events,3producerErrors,0JFRloss/duplicate/conflict:
+completeCapture=false, retain individual event scope. Details m2d-native/findings.json.
+Ordinary new field preparation missed much of first WORK window; actual sowing
+started next WORK. Biological first release forecast far ahead; do not idle-wait
+this warm-up trace as a harvest proof. A bounded first-harvest COLD observer now
+runs while the next source map is developed; no resource/prepared-harvest gifts.
+
+### M2D follow-up: shared tool backing before more preparation
+
+Independent read-only review established a reachable contract gap, NOT yet the
+cause of this particular native run. CultivationWorkload replenishment demand is
+not a confirmed replacement. A selected GROWING crop can need the last available
+harvest wear; SELECT_CELL permits another TILL with that same serviceable tool,
+then the selected harvest cannot execute. PLANTED itself costs no wear. Current
+needsRenewal checks exhausted quantity/unquoted worker, not lost serviceable
+capacity at positive remaining output; broad basis review may trail optional work.
+Native quoted toolCount grew3->5, but that alone proves neither manufacture nor
+this counterexample's absence. Do not infer a live failure from bare first-day land.
+
+Prioritize this backing boundary before mining implementation. Reuse existing
+finite shared-capacity matching (SharedCapacityAllocation/JGraphT Dinic) rather
+than a second stock store, owner, workflow or matching implementation. Distinguish
+known future tool demand from backed wear available after another preparation.
+Protect required harvest capacity of the accepted tranche while permitting
+independent sowing/preparation from genuinely free capacity; don't require grain
+already in stock and don't forbid all soil work. Count whole-cell output and
+pending work/tool effects once; actual wear/tool owners stay authoritative.
+Publish explicit source deviation/local renewal on lost support, retaining earned
+work/held cargo and allowing independent eligible work. Replacement only counts
+when actual compatible equipment and accepted source binding support it.
+
+Before coding, finish the exact fact boundary: original crop finite prefix includes
+both preparation and harvest, so subtracting all later TILL wear as 'progress'
+would wrongly credit unrelated preparation. Conversely protecting its entire
+original prefix forever would charge already paid TILL twice. Need an honest
+remaining-harvest claim based on same agronomy/output units and exact eligible
+pool, plus real/pending wear, without freezing every future cell or adding a
+request-history ledger. Carry bounded immutable support facts through existing
+field preparation/owner review, keeping expensive matching off Minecraft apply.
+Source-proven counterexample allows a pure connected check without waiting for
+current native biology: selected growing crop + scarce wear + optional extra TILL
++ unbacked replacement; sowing and valid harvest must still progress. No code for
+this follow-up yet; native first-harvest observer remains on b242/old paired state.
