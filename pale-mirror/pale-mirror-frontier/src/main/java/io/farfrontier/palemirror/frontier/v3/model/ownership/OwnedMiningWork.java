@@ -257,6 +257,10 @@ public final class OwnedMiningWork {
         if (tick < 0) throw new IllegalArgumentException("negative mining forecast tick");
         var calendar = SettlementDailySchedule.from(rules.residentLife());
         if (labour.isEmpty()) return new Capacity(List.of(), Map.of());
+        var staffing = rules.labour().entries().get(ResidentWorkKind.EXTRACTION);
+        if (staffing == null || staffing.targetWorkers() == 0) return new Capacity(List.of(), Map.of());
+        long crewWork = labour.values().stream().sorted(Comparator.reverseOrder()).limit(staffing.targetWorkers())
+                .reduce(0L, Math::addExact);
         var planning = rules.goodsTrade().supplyPlanning();
         var toolBudget = new ToolBudget(rules, home, tools, deposits);
         var usable = toolBudget.usable;
@@ -346,6 +350,9 @@ public final class OwnedMiningWork {
                 for (int i = 0; i < prefixes.size(); i++) curve.add(new FiniteProductionCapacity.Limit(i + 1, prefixes.get(i).getOrDefault(id, 0L)));
                 requirements.add(new FiniteProductionCapacity.Requirement(Map.of(id, usable.get(id)), curve));
             }
+            // Different materials share the same finite extraction workforce.
+            // Individual residents and tools remain separately constrained.
+            requirements.add(new FiniteProductionCapacity.Requirement(Map.of("mining-crew-work:" + home.value(), crewWork), labourLimits));
             var finite = new FiniteProductionCapacity(requirements);
             long first = releases.getFirst().afterTicks();
             long labourPerBatch = Math.ceilDiv(labourCost, completed);

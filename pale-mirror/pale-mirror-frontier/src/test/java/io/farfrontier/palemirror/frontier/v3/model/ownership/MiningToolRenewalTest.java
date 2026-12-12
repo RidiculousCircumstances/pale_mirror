@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
 import io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,47 @@ class MiningToolRenewalTest {
     private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();
     private static final List<ResidentProfile> LIVING = BOOTSTRAP.settlements().getFirst().residents().stream()
             .map(value -> HumanPopulation.initialProfile(BOOTSTRAP, value, 0)).toList();
+    @Test void independentMaterialsCannotEachSpendTheWholeMiningCrew() {
+        var materials = RULES.extraction().nativeSources().orElseThrow().materials();
+        var selected = List.of(RULES.extraction().source(),
+                materials.stream().filter(value -> value.before().kind().equals("minecraft:coal_ore")).findFirst().orElseThrow(),
+                materials.stream().filter(value -> value.before().kind().equals("minecraft:iron_ore")).findFirst().orElseThrow());
+        var sources = new HashMap<SubjectId, ExtractionOwnerState.Source>();
+        for (int n = 0; n < selected.size(); n++) {
+            var material = selected.get(n); var origin = new BlockPosition(n * 32, 64, 0);
+            var standing = new SurfaceAnchor(origin.offset(-1, 0, 0));
+            var areaId = new SubjectId("area:independent-" + n); var id = new SubjectId("mine:independent-" + n);
+            var layout = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, origin, standing, material, Set.of())),
+                    List.of(standing), standing, Map.of(standing.support(), RULES.extraction().source().before()));
+            var target = new NativeMineralTarget(areaId, material.id(), origin, FacilityFacing.WEST, standing);
+            var site = new ExtractionSite(id, HOME, layout, Set.of(), new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
+                    BOOTSTRAP.worldId(), "a".repeat(64), target));
+            var area = new SiteUseState.Area(areaId, SiteUseState.Kind.EXTRACTION,
+                    new BlockVolume(origin.offset(-16, -4, -16), origin.offset(15, 16, 15)), Set.of(HOME));
+            sources.put(id, new ExtractionOwnerState.Source(ExtractionDeposit.initial(site, Set.of(1L)),
+                    new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, id), Map.of(areaId, area),
+                    Set.of(new SiteUseState.Grant(areaId, SiteUseState.Kind.EXTRACTION, HOME, n + 1)), Optional.empty()));
+        }
+        var state = new ExtractionOwnerState(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXTRACTION, HOME),
+                0, sources, Optional.empty(), 0, 0, Map.of());
+        for (int workers : List.of(1, 3)) {
+            var labour = new TreeMap<String, Long>();
+            for (int n = 0; n < workers; n++) labour.put("worker:" + n, 10_000L);
+            var processes = OwnedMiningWork.capacity(RULES, state, labour,
+                    cell -> 10_000 - RULES.workCatalog().require(cell.definition().before().kind(), WorkOperation.EXTRACT).workUnits(),
+                    tool -> 0, healthyTools(), 0).processes();
+            assertEquals(3, processes.size(), "all three distinct work fronts are available alternatives");
+            var stock = new TreeMap<String, Long>(); var prices = new TreeMap<String, Long>();
+            processes.forEach(process -> { stock.put(process.product(), 0L); prices.put(process.product(), 1L); });
+            var planner = new ProductionChainAllocation(processes, stock, Map.of(), labour, Map.of(), prices);
+            var roots = processes.stream().map(process -> new ProductionChainAllocation.Request(process.product(),
+                    process.outputPerBatch(), 10_000, Set.of(process.id()), 0)).toList();
+            var programme = planner.allocateAll(roots);
+            assertEquals(workers == 1 ? 1 : 2, programme.next().plannedProcesses().stream()
+                    .mapToLong(ProductionChainAllocation.PlannedProcess::batches).sum(),
+                    "three full-shift outputs cannot fit two extraction posts; an absent second worker cannot be invented");
+        }
+    }
     private static ExtractionOwnerState mines(int count) { return mines(count, false); }
     private static ExtractionOwnerState mines(int count, boolean fuel) {
         var materials = RULES.extraction().nativeSources().orElseThrow().materials();
