@@ -100,6 +100,10 @@ public final class SettlementProductionPlanning {
                 .map(item -> item.owner().subject()).collect(java.util.stream.Collectors.toSet());
         for (var state : ordered) {
             var prior = state.supply().filter(order -> stock.allocations().retains(state.owner(), order.output()))
+                    .or(() -> stock.allocations().plan().flatMap(plan -> plan.step(state.owner()))
+                            .flatMap(SettlementProductionPlan.Step::preparation)
+                            .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1
+                                    && stock.allocations().acceptsPreparation(order)))
                     .or(() -> economy.production().flatMap(plan -> plan.step(state.owner()))
                     .flatMap(SettlementProductionPlan.Step::preparation)
                     .filter(order -> state.canPrepare() && order.sequence() == state.revision() + 1))
@@ -179,7 +183,7 @@ public final class SettlementProductionPlanning {
             long perBatch = ProductionFuelPolicy.batchBurnTicks(rules.workCatalog(), recipe, speed);
             long backed = backedHeat(step.id(), step.fuels(), step.fuelPort(), station, couriers, tick);
             if (order.maintenance().isPresent() && step.fuelPort().isPresent()) backed -= station.machine().burnRemaining(tick);
-            var supplied = allocation.prepare(step, recipe, limit, existing || order.maintenance().isPresent() || allocation.hasPickup(step.id()),
+            var supplied = allocation.prepare(step, recipe, limit,
                     couriers, perBatch, backed);
             if (supplied.isEmpty()) {
                 boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
@@ -220,7 +224,8 @@ public final class SettlementProductionPlanning {
             if (ready.contains(step.id()) && step.preparation().flatMap(StationSupplyOrder::maintenance).isEmpty()) {
                 var aggregate = selected.get(step.recipe().value());
                 var stationKey = step.producer().subject(); var recipeKey = step.recipe();
-                var local = demand.workplaces().stream().filter(value -> value.station().equals(stationKey) && value.recipe().equals(recipeKey.value())).findFirst();
+                var target = rules.production().require(recipeKey).outcome() instanceof ProductionRecipeOutcome.Repair ? Optional.of(step.id()) : Optional.<SubjectId>empty();
+                var local = ProductionWorkplace.find(demand.workplaces(), stationKey, recipeKey.value(), target);
                 var process = local.map(value -> new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(
                         value.recipe(), rules.production().require(recipeKey).product().itemKind(), value.batches(), value.materials(), value.fuels())).orElse(aggregate);
                 if (process != null && equipmentStations.containsKey(step.recipe())) {
@@ -328,7 +333,8 @@ public final class SettlementProductionPlanning {
         Optional<ResourceCustody.Container> fuelPort = Optional.empty(); long heat = 0, currentHeat = 0;
         Optional<String> preferred = Optional.empty();
         var dependencies = new TreeMap<String, Long>();
-        var branch = demand.workplaces().stream().filter(value -> value.station().equals(station.station().id()) && value.recipe().equals(recipeId.value()))
+        var target = recipe.outcome() instanceof ProductionRecipeOutcome.Repair ? Optional.of(id) : Optional.<SubjectId>empty();
+        var branch = ProductionWorkplace.find(demand.workplaces(), station.station().id(), recipeId.value(), target).stream()
                 .map(value -> new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(value.recipe(), recipe.product().itemKind(), value.batches(), value.materials(), value.fuels()))
                 .findFirst().or(() -> demand.chain().stream().filter(value -> value.process().equals(recipeId.value())).findFirst());
         branch.ifPresent(value -> { dependencies.putAll(value.inputs()); value.fuels().forEach((kind, count) -> dependencies.merge(kind, count, Math::addExact)); });

@@ -360,7 +360,7 @@ class EconomicResourceAllocationTest {
                 INPUT, Optional.empty(), order.materials(), Optional.of(order), Map.of(), Optional.empty(), 0, 0, Map.of());
         var allocation = new SettlementWorkAllocation(stock, Set.of(STORE), Set.of(LOG, PLANK));
         assertTrue(allocation.resume(oven));
-        assertEquals(2, allocation.prepare(sticks, recipe, 3, false, List.of(), 0, 0).orElseThrow().batches());
+        assertEquals(2, allocation.prepare(sticks, recipe, 3, List.of(), 0, 0).orElseThrow().batches());
         var confirmed = admit(stock, decision(1, List.of(sticks, oven), allocation.groups()));
         assertEquals(new FuelRequirement(PLANK, 1), confirmed.allocations().fuel(OVEN).orElseThrow());
         assertEquals(4, confirmed.allocations().available(PLANK, Optional.of(new EconomicResourceUse(STEP, MILL, INPUT, PLANK))));

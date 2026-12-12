@@ -315,10 +315,13 @@ public final class StationSupplyPlanning {
         if (!station.canPrepare()) return Optional.empty();
         for (var request : demand.requests()) {
             var recipe = request.recipe();
-            var workplace = demand.workplaces().stream().filter(value -> value.station().equals(station.station().id())
-                    && value.recipe().equals(recipe.id().value())).findFirst();
-            if (request.maintenance().isEmpty() && !demand.workplaces().isEmpty() && workplace.isEmpty()) continue;
-            long selectedBatches = workplace.map(OwnedProductionDemand.Workplace::nextOperationBatches).orElse(request.batches());
+            var workplace = ProductionWorkplace.find(demand.workplaces(), station.station().id(), recipe.id().value(),
+                    request.maintenance().map(ExactItemStack::id));
+            if (workplace.isEmpty()) continue;
+            var selected = workplace.orElseThrow();
+            var actualMaterials = OwnedProductionDemand.materialsAt(stock, stores, station.station());
+            long selectedBatches = selected.availableBatches(actualMaterials, Math.min(request.batches(), selected.nextOperationBatches()));
+            if (selectedBatches < 1) continue;
             boolean restore = request.maintenance().isPresent() && demand.capacityRestoration().containsKey(recipe.product().itemKind());
             // Aggregate warehouse readiness is only a hint: this station may
             // already hold all ingredients in its INPUT port. executableBatches
@@ -333,17 +336,7 @@ public final class StationSupplyPlanning {
                 batches = OwnedProductionDemand.executableBatches(rules, stock, stores, station, recipe, 1, speed, tick, future);
             }
             if (batches < 1) continue;
-            var actualMaterials = OwnedProductionDemand.materialsAt(stock, stores, station.station());
-            if (workplace.isPresent() && request.maintenance().isEmpty()) {
-                var selected = workplace.orElseThrow(); var constrained = new TreeMap<String, Integer>();
-                for (var entry : selected.materials().entrySet()) {
-                    if (entry.getValue() % selected.batches() != 0) throw new IllegalArgumentException("nonintegral selected recipe materials");
-                    long amount = Math.multiplyExact(entry.getValue() / selected.batches(), batches);
-                    constrained.put(entry.getKey(), (int) Math.min(amount, actualMaterials.getOrDefault(entry.getKey(), 0)));
-                }
-                actualMaterials = constrained;
-            }
-            var chosenMaterials = request.recipe().allocate(actualMaterials, batches);
+            var chosenMaterials = request.recipe().allocate(selected.restrictMaterials(actualMaterials, batches), batches);
             if (chosenMaterials.isEmpty()) continue; // Changed stock requires another economic review, not ingredient substitution.
             var allocation = chosenMaterials.orElseThrow();
             var output = request.maintenance().map(ExactItemStack::id).orElseGet(() -> new SubjectId("lot:station-" + station.owner().subject().value().replace(':', '-') + "-" + (station.revision() + 1)));

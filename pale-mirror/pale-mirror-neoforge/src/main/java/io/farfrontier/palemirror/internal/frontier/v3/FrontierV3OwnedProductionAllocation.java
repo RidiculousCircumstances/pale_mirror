@@ -188,12 +188,14 @@ final class FrontierV3OwnedProductionAllocation {
                 Map.of("checkpoint", prepared.choice().advice().checkpoint().name(), "pending", prepared.demand().pendingAssessments(),
                         "continuation", prepared.continuation(), "remaining", prepared.choice().programme().remaining()));
         for (var step : prepared.plan().steps()) {
-            var order = step.preparation().orElse(null); if (order == null || order.maintenance().isPresent()) continue;
-            var workplace = prepared.demand().workplaces().stream().filter(value -> value.station().equals(step.producer().subject())
-                    && value.recipe().equals(step.recipe().value())).findFirst().orElse(null);
+            var order = step.preparation().orElse(null); if (order == null) continue;
+            var workplace = ProductionWorkplace.find(prepared.demand().workplaces(), step.producer().subject(), step.recipe().value(),
+                    order.maintenance().map(ExactItemStack::id)).orElse(null);
             if (workplace == null) continue;
             var facts = new LinkedHashMap<String, Object>();
             facts.put("station", workplace.station().value()); facts.put("recipe", workplace.recipe());
+            workplace.maintenanceTarget().ifPresent(target -> facts.put("maintenanceTarget", target.value()));
+            facts.put("selectedMaterials", workplace.materials()); facts.put("selectedFuels", workplace.fuels());
             facts.put("choiceGeneration", prepared.choice().programme().generation());
             facts.put("remainingBatches", prepared.choice().programme().remaining().getOrDefault(workplace.recipe(), 0L));
             var pending = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
@@ -203,8 +205,8 @@ final class FrontierV3OwnedProductionAllocation {
             facts.put("programmeBatches", workplace.batches()); facts.put("operationLimit", workplace.nextOperationBatches());
             facts.put("preexistingPhysicalOrder", prepared.basis().stations().stream().filter(value -> value.station().equals(workplace.station()))
                     .flatMap(value -> value.supply().stream()).anyMatch(value -> value.output().equals(order.output())));
-            workplace.releases().stream().min(Comparator.comparingLong(OwnedProductionDemand.WorkplaceRelease::releasedAtTick)
-                    .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> {
+            workplace.releases().stream().min(Comparator.comparingLong(ProductionWorkplace.Release::releasedAtTick)
+                    .thenComparingLong(ProductionWorkplace.Release::startsAtTick)).ifPresent(release -> {
                         facts.put("witnessStartsAt", release.startsAtTick()); facts.put("witnessReleasedAt", release.releasedAtTick());
                     });
             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "production-release",

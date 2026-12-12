@@ -639,6 +639,69 @@ class OwnedProductionDemandTest {
         assertEquals(definition.durability() - 1, worn.condition().damage(), "planning cannot restore the actual item");
     }
 
+    @Test void selectedRepairKeepsItsStationTargetAndMaterialAcrossExecutionProjection() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        String spruce = "minecraft:spruce_planks", oak = "minecraft:oak_planks";
+        var captured = batchStock(Map.of(spruce, 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var tool = new ExactItemStack(new SubjectId("item:selected-repair"), HOME, "minecraft:wooden_hoe", 1,
+                new InventoryCustody.ContainerSlot(captured.stores().getFirst().id(), 20), new ItemCondition(59, 58));
+        var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id()),
+                tool, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+        var forges = List.of(station("repair_a", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
+                station("repair_b", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION));
+        var input = new OwnedProductionDemand.Input(rules, HOME, captured.stock(), captured.stores(), needs, List.of(gear),
+                household, forges, List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var proposal = OwnedProductionDemand.calculate(input);
+        var repair = proposal.requests().stream().filter(request -> request.maintenance().isPresent()).findFirst().orElseThrow();
+        var witness = proposal.workplaces().stream().filter(value -> value.maintenanceTarget().filter(tool.id()::equals).isPresent()).findFirst().orElseThrow();
+        assertEquals(Map.of(spruce, 1L), witness.materials());
+        // A newly available alternative must not rewrite the already selected service.
+        var current = batchStock(Map.of(spruce, 1, oak, 4));
+        var now = new OwnedProductionDemand.Input(rules, HOME, current.stock(), current.stores(), needs, List.of(gear),
+                household, forges, List.of(worker), Map.of(), List.of(), 1, new SupplyPlanningWindow(24000));
+        var continuation = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
+        var execution = continuation.advance(() -> OwnedProductionDemand.projectExecution(now, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
+        assertEquals(0, continuation.progress().uniqueQueries(), "continuation cannot launch another optimization");
+        var projected = execution.demand().workplaces().stream().filter(value -> value.maintenanceTarget().filter(tool.id()::equals).isPresent()).findFirst().orElseThrow();
+        assertEquals(witness.key(), projected.key()); assertEquals(witness.materials(), projected.materials());
+        assertTrue(projected.releases().isEmpty(), "old forecast dates do not authorize or delay current work");
+        var plan = SettlementProductionPlanning.choose(rules, guardEconomy(0), current.stock(), current.stores(), List.of(gear),
+                List.of(worker), household, forges, List.of(), execution, 1);
+        var order = plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(value -> value.maintenance().isPresent()).findFirst().orElseThrow();
+        assertEquals(witness.station(), order.producer().subject());
+        assertEquals(Optional.of(tool), order.maintenance()); assertEquals(Map.of(spruce, 1), order.materials());
+        assertEquals(1, plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(value -> value.maintenance().isPresent()).count());
+        var missing = batchStock(Map.of(oak, 4));
+        assertTrue(StationSupplyPlanning.prepare(rules, forges.stream().filter(value -> value.station().id().equals(witness.station())).findFirst().orElseThrow(),
+                missing.stock(), missing.stores(), List.of(gear), List.of(worker), execution.demand(), 1).isEmpty(),
+                "a legal alternative is not the material funded by this repair");
+        // Another item with the same recipe cannot borrow this service's witness.
+        var other = new ExactItemStack(new SubjectId("item:other-repair"), HOME, tool.itemKind(), 1, tool.custody(), tool.condition());
+        var otherRequest = new OwnedProductionDemand.Request(repair.recipe(), 1, true, Optional.of(other));
+        var unrelated = new OwnedProductionDemand.Result(List.of(otherRequest), Map.of(), Map.of(), List.of(), proposal.supply(), proposal.valuation(),
+                List.of(), Map.of(), Map.of(), List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(), List.of(witness), Set.of());
+        assertTrue(forges.stream().allMatch(forge -> StationSupplyPlanning.prepare(rules, forge, current.stock(), current.stores(), List.of(),
+                List.of(worker), unrelated, 1).isEmpty()));
+        var admitted = current.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var resumed = SettlementProductionPlanning.choose(rules, guardEconomy(0), admitted, current.stores(), List.of(gear),
+                List.of(worker), household, forges, List.of(), unrelated, 2);
+        assertEquals(Optional.of(order), resumed.step(order.producer()).flatMap(SettlementProductionPlan.Step::preparation),
+                "stock admission survives before the station and economy have published this order");
+        var changed = ExactEquipmentState.fresh(gear.owner(), new ExactItemStack(tool.id(), HOME, tool.itemKind(), 1, tool.custody(),
+                new ItemCondition(59, 57)), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var invalid = new OwnedProductionDemand.Input(rules, HOME, current.stock(), current.stores(), needs, List.of(changed),
+                household, forges, List.of(worker), Map.of(), List.of(), 2, new SupplyPlanningWindow(24000));
+        var cancelled = OwnedProductionDemand.projectExecution(invalid, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand();
+        assertTrue(cancelled.requests().stream().noneMatch(value -> value.maintenance().isPresent()));
+        assertTrue(cancelled.workplaces().stream().noneMatch(value -> value.maintenanceTarget().isPresent()));
+        assertEquals(Math.max(0, proposal.targets().getOrDefault(spruce, 0L) - 1), cancelled.targets().getOrDefault(spruce, 0L),
+                "cancelling the service removes its selected spruce requirement, not a newly priced oak alternative");
+    }
+
     @Test void repairUsesOneFreeWornTargetAndCannotConsumeAnotherActivitiesLoan() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var before = new ExactItemStack(new SubjectId("item:worn-hoe"), HOME, "minecraft:stone_hoe", 1, new InventoryCustody.ContainerSlot(STORE, 0), new ItemCondition(131, 130));
@@ -777,8 +840,8 @@ class OwnedProductionDemandTest {
         assertEquals(20, releases.stream().mapToLong(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Release::batches).sum());
         assertTrue(releases.stream().filter(release -> release.releasedAt() <= 30).mapToLong(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.Release::batches).sum() >= 2);
         var oven = station("dated_oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
-        var dated = releases.stream().map(release -> new OwnedProductionDemand.WorkplaceRelease(release.batches(), 1000 + release.startsAt(), 1000 + release.releasedAt(), release.inputs(), release.fuels())).toList();
-        var workplace = new OwnedProductionDemand.Workplace(oven.station().id(), recipe.id().value(), 20, Map.of("minecraft:wheat", 60L), Map.of("minecraft:coal", 20L), dated);
+        var dated = releases.stream().map(release -> new ProductionWorkplace.Release(release.batches(), 1000 + release.startsAt(), 1000 + release.releasedAt(), release.inputs(), release.fuels())).toList();
+        var workplace = new ProductionWorkplace(oven.station().id(), recipe.id().value(), 20, Map.of("minecraft:wheat", 60L), Map.of("minecraft:coal", 20L), dated);
         var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(),
                 new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), selected.plannedProcesses(), Map.of(FoodCatalog.BREAD, 20L),
                 Map.of(), List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(), List.of(workplace), Set.of());
@@ -795,7 +858,10 @@ class OwnedProductionDemandTest {
         var f = batchStock(Map.of("minecraft:wheat", 2, "minecraft:coal", 4), Map.of("minecraft:wheat", 1));
         var recipe = RULES.production().require(BakeryRecipes.BREAD); var oven = station("oven", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
-        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var demand = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(recipe, 20, true)), Map.of(), Map.of(), List.of(),
+                new SupplyPlanner.Plan(Map.of()), new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of(),
+                Map.of(), List.of(), List.of(), IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(),
+                List.of(new ProductionWorkplace(oven.station().id(), recipe.id().value(), 20, Map.of("minecraft:wheat", 60L), Map.of("minecraft:coal", 4L))), Set.of());
         var order = StationSupplyPlanning.prepare(RULES, oven, f.stock(), f.stores(), List.of(), List.of(worker), demand, 0).orElseThrow();
         assertEquals(1, order.batches()); assertEquals(Map.of("minecraft:wheat", 3), order.materials());
         assertEquals(3, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
@@ -1318,20 +1384,24 @@ class OwnedProductionDemandTest {
         var stock = ResourceStockState.fresh(STOCK, ledger, f.stock().controllers(), ResourceStockSources.fresh(sources));
         var demand = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), household,
                 stations, List.of(worker), Map.of(FoodCatalog.BREAD, 4L), List.of(), 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
-        // Both ovens request work; stock confirmation must spend the one predicted load at most once.
-        var candidates = List.of(new OwnedProductionDemand.Request(bread, 2, false));
+        // The captured choice selected one batch at each oven. At admission only
+        // one output load remains; that current finite arrival cannot stage both.
         var chain = List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(bread.id().value(),
-                FoodCatalog.BREAD, 2, Map.of(wheat, 6L), Map.of(planks, (long) quantity)));
-        var requests = new OwnedProductionDemand.Result(candidates, demand.rawShortfalls(), demand.blocked(), demand.toolDeficits(),
-                demand.supply(), demand.valuation(), chain, demand.targets());
+                FoodCatalog.BREAD, 2, Map.of(wheat, 6L), Map.of(planks, 2L * quantity)));
+        var witnesses = List.of(oven, second).stream().map(state -> new ProductionWorkplace(state.station().id(), bread.id().value(),
+                1, Map.of(wheat, 3L), Map.of(planks, (long) quantity))).toList();
+        var requests = new OwnedProductionDemand.Result(List.of(new OwnedProductionDemand.Request(bread, 2, false)), demand.rawShortfalls(),
+                demand.blocked(), demand.toolDeficits(), demand.supply(), demand.valuation(), chain, demand.targets(), Map.of(), List.of(), List.of(),
+                IndependentFoodSupply.EMPTY, Map.of(), List.of(), Optional.empty(), witnesses, Set.of());
         var economy = guardEconomy(0);
         var plan = SettlementProductionPlanning.choose(RULES, economy, stock, f.stores(), List.of(), List.of(worker), household, stations, List.of(), requests, 0);
-        var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
+        var orders = plan.steps().stream().flatMap(step -> step.preparation().stream()).filter(order -> order.recipe().equals(bread.id())).toList();
+        assertEquals(1, orders.size(), () -> diagnostic(demand));
+        var order = orders.getFirst();
         assertEquals(1, order.batches());
-        assertTrue(plan.step(second.owner()).isEmpty());
         var admitted = stock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         assertTrue(admitted.allocations().acceptsPreparation(order));
-        assertTrue(admitted.allocations().fuel(oven.owner()).isEmpty());
+        assertTrue(admitted.allocations().fuel(order.producer()).isEmpty());
         assertEquals(lot.quantity(), admitted.resources().totalQuantity(HOME, planks));
     }
 
@@ -1430,7 +1500,7 @@ class OwnedProductionDemandTest {
         assertEquals(Set.of("minecraft:coal"), bread.fuels().keySet(), "publication cannot resurrect exhausted planks after current reconciliation used coal");
         assertTrue(bread.batches() <= original.batches(), "a second station and increased demand cannot multiply the selected recipe budget");
         var workplaces = execution.demand().workplaces().stream().filter(value -> value.recipe().equals(BakeryRecipes.BREAD.value())).toList();
-        assertEquals(bread.batches(), workplaces.stream().mapToLong(OwnedProductionDemand.Workplace::batches).sum());
+        assertEquals(bread.batches(), workplaces.stream().mapToLong(ProductionWorkplace::batches).sum());
         var originalWorkplace = proposal.workplaces().stream().filter(value -> value.station().equals(oven.station().id()) && value.recipe().equals(BakeryRecipes.BREAD.value())).findFirst().orElseThrow();
         assertFalse(originalWorkplace.releases().isEmpty());
         var projectedWorkplace = workplaces.stream().filter(value -> value.station().equals(oven.station().id())).findFirst().orElseThrow();

@@ -442,9 +442,10 @@ final class FrontierV3OwnedTrade {
                 var row = new LinkedHashMap<String, Object>();
                 row.put("station", workplace.station()); row.put("recipe", workplace.recipe()); row.put("batches", workplace.batches());
                 row.put("materials", workplace.materials()); row.put("fuels", workplace.fuels());
+                workplace.maintenanceTarget().ifPresent(target -> row.put("maintenanceTarget", target.value()));
                 row.put("nextOperationBatches", workplace.nextOperationBatches()); row.put("releaseCount", workplace.releases().size());
-                workplace.releases().stream().min(Comparator.comparingLong(OwnedProductionDemand.WorkplaceRelease::releasedAtTick)
-                        .thenComparingLong(OwnedProductionDemand.WorkplaceRelease::startsAtTick)).ifPresent(release -> row.put("firstReleaseWitness", release));
+                workplace.releases().stream().min(Comparator.comparingLong(ProductionWorkplace.Release::releasedAtTick)
+                        .thenComparingLong(ProductionWorkplace.Release::startsAtTick)).ifPresent(release -> row.put("firstReleaseWitness", release));
                 return row;
             }).toList()));
             var resources = bindings.resources().get(home).state();

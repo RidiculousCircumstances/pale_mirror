@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.FungibleResourceCustodySupport;
+import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.ProductionRecipe;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
 import java.util.*;
@@ -9,8 +10,7 @@ import java.util.*;
 /** Selects concrete port assignments against one settlement's finite stock. */
 final class SettlementWorkAllocation {
     private final ResourceStockState stock;
-    private record WorkplaceKey(SubjectId station, String recipe) { }
-    private final Map<WorkplaceKey, OwnedProductionDemand.Workplace> workplaces;
+    private final Map<ProductionWorkplace.Key, ProductionWorkplace> workplaces;
     private final Map<SubjectId, Map<String, Long>> completionFuels;
     private final ResourceAllocationState.Budget budget;
     private final List<SettlementProductionPlan.Allocation> groups = new ArrayList<>();
@@ -20,28 +20,33 @@ final class SettlementWorkAllocation {
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed) {
         this(stock, stores, managed, List.of());
     }
-    SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed, List<OwnedProductionDemand.Workplace> selected) {
+    SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed, List<ProductionWorkplace> selected) {
         this(stock, stores, managed, selected, Map.of());
     }
     SettlementWorkAllocation(ResourceStockState stock, Set<SubjectId> stores, Set<String> managed,
-            List<OwnedProductionDemand.Workplace> selected, Map<SubjectId, Map<String, Long>> completionFuels) {
+            List<ProductionWorkplace> selected, Map<SubjectId, Map<String, Long>> completionFuels) {
         this.stock = stock;
         this.completionFuels = Map.copyOf(completionFuels);
-        var choices = new HashMap<WorkplaceKey, OwnedProductionDemand.Workplace>();
-        selected.forEach(value -> choices.put(new WorkplaceKey(value.station(), value.recipe()), value));
+        var choices = new HashMap<ProductionWorkplace.Key, ProductionWorkplace>();
+        selected.forEach(value -> choices.put(value.key(), value));
         workplaces = Map.copyOf(choices);
         budget = new ResourceAllocationState.Budget(stock, stores, managed);
     }
 
-    private Optional<OwnedProductionDemand.Workplace> workplace(SettlementProductionPlan.Step step) {
-        return Optional.ofNullable(workplaces.get(new WorkplaceKey(step.producer().subject(), step.recipe().value())));
+    private Optional<ProductionWorkplace> workplace(SettlementProductionPlan.Step step) {
+        var target = step.preparation().flatMap(StationSupplyOrder::maintenance).map(ExactItemStack::id);
+        if (step.preparation().isEmpty()) {
+            var repair = workplaces.get(new ProductionWorkplace.Key(step.producer().subject(), step.recipe().value(), Optional.of(step.id())));
+            if (repair != null) return Optional.of(repair);
+        }
+        return Optional.ofNullable(workplaces.get(new ProductionWorkplace.Key(step.producer().subject(), step.recipe().value(), target)));
     }
     private Optional<Set<String>> selectedFuels(SettlementProductionPlan.Step step) {
         return selectedFuelQuantities(step).map(Map::keySet);
     }
     private Optional<Map<String, Long>> selectedFuelQuantities(SettlementProductionPlan.Step step) {
         var completion = completionFuels.get(step.id());
-        return completion == null ? workplace(step).map(OwnedProductionDemand.Workplace::fuels) : Optional.of(completion);
+        return completion == null ? workplace(step).map(ProductionWorkplace::fuels) : Optional.of(completion);
     }
     List<SettlementProductionPlan.Allocation> groups() { return List.copyOf(groups); }
     boolean hasPickup(SubjectId step) { return pickups.contains(step); }
@@ -86,13 +91,12 @@ final class SettlementWorkAllocation {
     }
 
     Optional<StationSupplyOrder.ReadyBatch> prepare(SettlementProductionPlan.Step step, ProductionRecipe recipe,
-            int maximum, boolean retained, Collection<LogisticsJob> couriers,
+            int maximum, Collection<LogisticsJob> couriers,
             long heatPerBatch, long combustionAndIncoming) {
         var order = step.preparation().orElseThrow();
         var arrivedOrEnRoute = new HashMap<String, Integer>();
         var available = new HashMap<String, Integer>();
         var allowed = new TreeMap<>(order.materials());
-        if (!retained && workplace(step).isEmpty()) recipe.ingredients().forEach(ingredient -> ingredient.acceptedItems().forEach(item -> allowed.put(item, 64)));
         allowed.forEach((item, count) -> {
             int incoming = SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             arrivedOrEnRoute.put(item, incoming);
