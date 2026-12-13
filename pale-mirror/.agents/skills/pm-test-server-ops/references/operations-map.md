@@ -41,6 +41,13 @@ ready line, not merely an active transient unit. For world reset, stop the unit,
 resolve the exact `level-name` paths under the runtime, remove only those paths,
 then start and verify new seed/catalog evidence.
 
+For an explicit paired checkpoint that stays stopped, request native stop and
+let `ExecStopPost` finish **before** invoking baseline `capture --already-stopped
+--stay-stopped`. Holding the baseline operation lock across the service stop
+prevents the after-stop hook from publishing its clean-save marker. Check the
+capture report and clean-stop marker before changing artifacts; a verified paired
+archive alone does not certify a compatible in-place restart.
+
 `far-frontier-v3-live.service` is intentionally created with `systemd-run` and
 `CollectMode=inactive-or-failed`. It disappears after `systemctl --user stop`,
 so a later `systemctl --user restart` cannot recreate it. If it is inactive or
