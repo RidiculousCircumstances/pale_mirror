@@ -1234,7 +1234,9 @@ Reuse finite services/portfolio and OR-Tools constraints. Current FiniteProducti
 is ONE token and one value: insufficient for batch manufacture, heterogeneous wear
 and shared deficit caps. Add a bounded aggregate service demand (concurrency AND
 wear, capped utility) and allocation of tool output between demand pools; the same
-tool output cannot serve two pools or also be sold. Exact repair target max1 is
+tool output must not grant duplicate concurrent capacity, spend the same wear
+twice across pools, or also be sold. Legitimate sequential reuse is not forbidden;
+its finite wear and applicable work windows must still be shared. Exact repair target max1 is
 shared across stations and pools. Do not add one independently valuable root per
 alternative, scalarize units+wear unsafely, or just delete the presolve and keep
 its first potentially unavailable recipe. Material witness and exact repair ID
@@ -1248,3 +1250,26 @@ CP goal/material balances, projection and test consumers before edits. Reuse
 existing scarce-input, exact-repair, selected-material, delivered-port and portfolio
 cases; add missing shared-pool/quantity progression cases rather than mirror APIs.
 Whole M4recurrence/admin, M5families/trade, M6legacy/full audit stay open.
+
+
+Live integration inventory for this cut (2fcd02401, source verified):
+
+| Boundary | Live production consumers |
+| --- | --- |
+| Finite service construction/attachment | OwnedProductionDemand.repairService, ScopedAllocation.withServices -> ProductionChainAllocation.withServices/Basis.serviceCaps -> CpSatProductionPlanning.connect aggregate caps. Current service only models exact repairs. |
+| Joint value contract | ProductionPortfolioChoice.ServiceValue/Alternative, OwnedProductionDemand.PortfolioAdvice constructor/project and calculate projection. Preserve new service data through every reconstructed advice. |
+| Native comparison | FrontierV3OwnedManufacturing.Market.domesticBaseline creates one Alternative; comparePortfolio creates domestic/candidate pair. Both need identical service semantics; no special local-only objective. |
+| CP refinement/replay | CpSatProductionPlanning PortfolioCalculation frame/service objective/evaluation, incumbent refinement reconstructs Alternative. New service facts must survive that copy and query identity, and actual material consumer allocation must back service credit. |
+| Witness projection | ScopedAllocation.workplaceKey/workplaces/recipes uses RepairService mapping; calculate.project chooses repair request only from selected token. projectExecution validates exact target condition, selected material/wear and remaining allowance, then drops retired service requirements. No solver-only service keys in real stock targets/shortfalls/chain. |
+| Actual effects | Existing manufacture/repair Request, ProductionWorkplace, StationSupplyOrder, stock/equipment owners remain authorities. No new persistence schema is implied by adding disposable solver service facts. |
+
+Meaningful existing checks to adapt/reuse: OwnedProductionDemandTest exact repair
+material/target/cancellation, repair-as-service, shared finite fuel/inputs, lost
+forestry tool bootstrap, broken weapon repair, current port-backed execution;
+ProductionPortfolioChoice and EconomicRestartFunding comparison/conditional witness.
+New checks should prove an available alternate can win when preferred inputs are
+scarce, heterogeneous service cannot be paid repeatedly beyond one deficit,
+multiple required units can be made, a shared exact repair/output is not reused
+as independent concurrent service, and selected work really projects to ordinary
+requests without an extra funding solve. Tests of record construction alone would
+not prove this migration. No unconnected general-purpose service API first.

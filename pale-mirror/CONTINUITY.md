@@ -39,9 +39,9 @@ ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
 No observer/trace/build/deploy/index confirmed live at this ledger update.
 Last20820 collected terminal0; earlier95423/28585/35279 collected terminal0.
-Codebase indexed06108103f(stale for M3G/M4),7nonJava partial/0unusable;
-Java LSP ready correct root. Refresh native index next for upcoming cross-component
-service migration. Exact graph names required; similarity hints are advisory,
+Codebase native index488 TERMINAL at02:37:55UTC, source2fcd02401 content_current=true/
+refresh_required=false,78215nodes/859872edges,7nonJava partial/0unusable.
+Java LSP ready correct root. Service caller inventory now in source/proof map. Exact graph names required; similarity hints are advisory,
 source authoritative. No per-edit/commit indexing ritual or Stream Miner graph.
 Disk67GiBfree(floor64); latest RAM12GiBavailable/swap8GiBfull. No unrelatedservices.
 Raw new M4proof ~14MB; retain exact useful data, no duplicate terrain/history dumps.
@@ -129,8 +129,9 @@ and other money criteria next. Project ONLY chosen recipe/material/station/targe
 witness; delete old funding loop/manual hypothetical deficit spending. ServiceCost
 only orders hints. Existing FiniteProductionService token<=1/value insufficient:
 need aggregate concurrency AND wear cap/utility across heterogeneous alternatives,
-output allocation between demand pools, globally max1 exact repair across stations/
-pools. Don't give each alternative an independently valuable root, scalarize
+no duplicate concurrency/wear credit between demand pools, globally max1 exact
+repair across stations/pools. Legitimate sequential tool reuse retains finite wear
+and work windows; do not blanket-ban it. Don't give each alternative an independently valuable root, scalarize
 units+wear unsafely, or retain first unavailable tool after deleting presolves.
 Actual source capacity still actual tools; planned tool gives no free harvest.
 
@@ -149,7 +150,7 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report02:31UTC:403/428 food still stock-depleting; renewal
+Latest substantive report02:32UTC:403/428 food still stock-depleting; renewal
 admission and ordinary successor proved; next joint equipment-service cut mapped.
 Nearest estimate requires service/CP/projection caller inventory; whole-goal ETA
 unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
