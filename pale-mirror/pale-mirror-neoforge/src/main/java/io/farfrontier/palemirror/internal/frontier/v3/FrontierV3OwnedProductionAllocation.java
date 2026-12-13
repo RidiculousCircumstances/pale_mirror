@@ -227,6 +227,7 @@ final class FrontierV3OwnedProductionAllocation {
         if (inProgress != null) publishFood(home, economy, inProgress, tick);
         var forecast = completed(home, OwnedProductionDemand.Purpose.PORTFOLIO);
         if (forecast != null) {
+            FrontierV3DelayTrace.observed(forecast.future());
             var result = forecast.future().join();
             // The worker may have published between the first drain and its
             // completion. Once joined, this final drain cannot miss a tail.
@@ -297,6 +298,7 @@ final class FrontierV3OwnedProductionAllocation {
         var preparation = localRenewal ? home.localRenewal : home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
         if (preparation == null) { describe(home, economy); return; }
         boolean prefix = !preparation.future().isDone();
+        if (!prefix) FrontierV3DelayTrace.observed(preparation.future());
         var calculation = prefix ? preparation.prefix().getAndSet(null) : preparation.future().join();
         if (calculation == null) { describe(home, economy); return; }
         var snapshot = capture(level, home);
@@ -825,14 +827,18 @@ final class FrontierV3OwnedProductionAllocation {
         });
         facts.put("nextAudit", home.nextAudit); facts.put("nextForecast", home.nextForecast);
         var active = new TreeMap<String, Object>();
-        home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), Map.of(
-                "capturedTick", preparation.snapshot().input().tick(), "ready", preparation.future().isDone(),
-                "decisionScope", preparation.currentSupplyStage() ? "CURRENT_SUPPLY" : preparation.purpose().name(),
-                "progress", preparation.continuation().progress())));
-        if (home.localRenewal != null) active.put("LOCAL_RENEWAL", Map.of(
-                "capturedTick", home.localRenewal.snapshot().input().tick(), "ready", home.localRenewal.future().isDone(),
-                "decisionScope", "LOCAL_RENEWAL", "progress", home.localRenewal.continuation().progress()));
+        home.preparations.forEach((purpose, preparation) -> active.put(purpose.name(), preparationFacts(preparation)));
+        if (home.localRenewal != null) active.put("LOCAL_RENEWAL", preparationFacts(home.localRenewal));
         facts.put("preparations", active); economy.productionPreparation = Collections.unmodifiableMap(facts);
+    }
+    private static Map<String, Object> preparationFacts(Preparation preparation) {
+        var facts = new LinkedHashMap<String, Object>();
+        facts.put("capturedTick", preparation.snapshot().input().tick()); facts.put("ready", preparation.future().isDone());
+        facts.put("decisionScope", preparation.localRenewal() ? "LOCAL_RENEWAL"
+                : preparation.currentSupplyStage() ? "CURRENT_SUPPLY" : preparation.purpose().name());
+        facts.put("progress", preparation.continuation().progress());
+        facts.putAll(FrontierV3DelayTrace.preparationIdentity(preparation.future()));
+        return Collections.unmodifiableMap(facts);
     }
     private static void retainMarketAssessment(Home home, Preparation preparation) {
         preparation.snapshot().market().publications().ifPresent(value -> home.marketAssessments.put(preparation.purpose(), value.assessments().getOrDefault(preparation.purpose(), Map.of())));

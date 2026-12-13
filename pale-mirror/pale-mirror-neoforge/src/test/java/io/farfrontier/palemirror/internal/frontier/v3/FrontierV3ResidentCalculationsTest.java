@@ -52,6 +52,9 @@ class FrontierV3ResidentCalculationsTest {
             assertFalse(events.isEmpty(), "the recording must see work admitted before it started");
             long id = events.getFirst().getLong("id");
             assertTrue(id > 0);
+            var identity = FrontierV3DelayTrace.preparationIdentity(result);
+            assertEquals(id, identity.get("traceTaskId"));
+            assertTrue(events.stream().allMatch(e -> identity.get("traceProcess").equals(e.getString("traceProcess"))));
             assertTrue(events.stream().allMatch(e -> e.getLong("id") == id
                     && owner.subject().value().equals(e.getString("executionOwnerSubject"))
                     && "LOGISTICS/settlement:late".equals(e.getString("requester"))

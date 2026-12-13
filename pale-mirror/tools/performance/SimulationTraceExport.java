@@ -10,6 +10,9 @@ public class SimulationTraceExport {
     static final long MAX_BYTES = 256L << 20;
     static final long MAX_OUTPUT_BYTES = 512L << 20;
     static final int MAX_EVENTS = 1_000_000;
+    // The production planner already emits these bounded phase events. Keep them
+    // alongside dependency slices so expensive preparation is not a black box.
+    static final String PRODUCTION_SOLVE = "io.farfrontier.palemirror.ProductionPlanSolve";
     static final Set<String> JDK = Set.of("jdk.ExecutionSample", "jdk.NativeMethodSample", "jdk.GCPhasePause",
             "jdk.ZAllocationStall", "jdk.ThreadPark", "jdk.JavaMonitorEnter", "jdk.ThreadSleep", "jdk.DataLoss");
     static long epoch(Instant t) { return Math.addExact(Math.multiplyExact(t.getEpochSecond(), 1_000_000_000L), t.getNano()); }
@@ -91,7 +94,7 @@ public class SimulationTraceExport {
             remaining = writeLine(writer, Map.of("event","trace.metadata","schema",2,"anchorMonotonicNanos",anchor,"anchorEpochNanos",anchorEpoch,"inputBytes",Files.size(input),"recordingFirstNs",bounds[0]-anchorEpoch,"recordingLastNs",bounds[1]-anchorEpoch,"boundsSource","closed_jfr_chunks"), remaining);
             while (r.hasMoreEvents()) {
                 var e = r.readEvent(); String type = e.getEventType().getName();
-                if (!type.startsWith("pale_mirror.") && !JDK.contains(type)) continue;
+                if (!type.startsWith("pale_mirror.") && !type.equals(PRODUCTION_SOLVE) && !JDK.contains(type)) continue;
                 if (++count > MAX_EVENTS) throw new IllegalArgumentException("Event capacity exceeded; shorten capture, incomplete output rejected");
                 var fields = new LinkedHashMap<String,Object>();
                 for (var f : e.getEventType().getFields()) {

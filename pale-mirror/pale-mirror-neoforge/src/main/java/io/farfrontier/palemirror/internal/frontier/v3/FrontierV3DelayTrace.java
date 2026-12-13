@@ -13,6 +13,7 @@ final class FrontierV3DelayTrace {
         try { return CPU.isCurrentThreadCpuTimeSupported() && CPU.isThreadCpuTimeEnabled() ? CPU.getCurrentThreadCpuTime() : -1; }
         catch (RuntimeException unavailable) { return -1; }
     }
+    private static final String PROCESS = ProcessHandle.current().pid() + "/" + java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime();
     private static final AtomicLong IDS = new AtomicLong();
     private static final AtomicLong EVENTS = new AtomicLong();
     private static final class Local {
@@ -36,7 +37,7 @@ final class FrontierV3DelayTrace {
         long sequence, monotonicNanos, cpuNanos, id, parent, observedBy, causedBy, turn, advance, observedTurn, observedAdvance, revision, tick, value;
         String world, action, kind, subject, type, phase, reference, detail, executionOwnerKind, executionOwnerSubject, operation, requester;
         long operationTick, operationRevision, dependency;
-        String assignedActionKey;
+        String assignedActionKey, traceProcess;
     }
     @Name("pale_mirror.DeliveryDelayPoint") @Label("Delivery dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class DeliveryPoint extends Point { }
@@ -141,6 +142,9 @@ final class FrontierV3DelayTrace {
         boolean previousRoute = local.route;
         local.cause = id; local.route = true;
         try { action.run(); } finally { local.cause = previous; local.route = previousRoute; }
+    }
+    static java.util.Map<String, Object> preparationIdentity(java.util.concurrent.CompletableFuture<?> result) {
+        return result instanceof TracedFuture<?> traced ? java.util.Map.of("traceTaskId", traced.trace.id, "traceProcess", PROCESS) : java.util.Map.of();
     }
     static void observed(java.util.concurrent.CompletableFuture<?> result) {
         if (result instanceof TracedFuture<?> traced) traced.trace.mark("OBSERVED");
@@ -299,7 +303,7 @@ final class FrontierV3DelayTrace {
                     || phase.equals("REVALIDATION_BEGIN") || phase.equals("ACCEPTED") || phase.equals("REJECTED")
                     || phase.startsWith("OWNER_COMPLETION_") ? cpu() : -1;
             event.world = world; event.id = id; event.parent = parent; event.type = type; event.phase = phase; event.reference = reference; event.value = value;
-            event.dependency = dependency; event.assignedActionKey = assignedActionKey;
+            event.dependency = dependency; event.assignedActionKey = assignedActionKey; event.traceProcess = PROCESS;
             if (operation != null) {
                 event.operation = operation.request(); event.requester = operation.requester();
                 event.operationTick = operation.tick(); event.operationRevision = operation.revision();
