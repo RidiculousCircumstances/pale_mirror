@@ -39,6 +39,10 @@ class CultivationHarvestAdmissionTest {
                 Map.of(selected.actor(), selected), owner.surfaces(), owner.plantTick(), owner.produced(), owner.harvests());
         var admission = CultivationProductionRequests.admission(supply.stock(), owner, old.site(), supply.person(), f.resources().tool().item(), RULES, List.of(f.resources().tool()));
         assertEquals(Optional.of(supply.request().use()), admission.forCell(oldId).use());
+        var diagnostic = CultivationSourceView.describe(supply.request(), owner, supply.stock(), RULES, List.of(f.resources().tool()));
+        assertEquals("SELECTED", diagnostic.get("status"));
+        assertEquals(1, diagnostic.get("preservedPrefixCount"));
+        assertEquals(true, diagnostic.get("scopeReviewRequired"), "reviewing expansion does not refuse the accepted prefix");
         var oldHarvest = harvest(f, supply, owner, cycle.target(oldId)).orElseThrow().next().orElseThrow();
         assertEquals(CultivationJob.Phase.TO_CELL, oldHarvest.phase());
         assertEquals(Optional.of(supply.request().use()), oldHarvest.work().orElseThrow().sourceUse());
@@ -87,6 +91,22 @@ class CultivationHarvestAdmissionTest {
         assertEquals(claim, next.toolClaim());
         assertFalse(((CultivationProductionWitness) supply.request().witness()).tools().available().containsKey(replacement.item().id().value()),
                 "executing with spare wear must not add it to the original forecast pool");
+    }
+
+    @Test void anotherCropsMissingFootprintCannotBeReportedAsThisWheatsRefusal() {
+        var f = fixture(); var supply = cropSupply(f);
+        var base = (CultivationProductionWitness) supply.request().witness();
+        var cotton = new CultivationProductionWitness(base.producer(), ResourceSiteKind.COTTON_FIELD,
+                base.capturedAtTick(), 0, 0, Map.of(new SubjectId("site:missing-cotton"), 1L),
+                base.minimumWorkerSpeed(), base.labourCapacity(), base.releases(), base.labourLimits(), base.tools(), base.harvestWear(), List.of());
+        var cottonRequest = SourceProductionRequest.selected(cotton, 1);
+        var stock = allocate(supply.stock(), List.of(supply.request(), cottonRequest));
+        var wheat = CultivationSourceView.describe(supply.request(), f.fields(), stock, RULES, List.of(f.resources().tool()));
+        assertEquals("FIELD_LAYOUT_CHANGED", wheat.get("portfolioReviewReason"));
+        assertEquals("SELECTED", wheat.get("status"));
+        assertEquals(false, wheat.get("scopeReviewRequired"));
+        assertEquals("SOURCE_SCOPE_UNAVAILABLE", CultivationSourceView.describe(cottonRequest, f.fields(), stock,
+                RULES, List.of(f.resources().tool())).get("status"));
     }
 
     @Test void admissionUsesCombinedRateAndActualEquipmentRatherThanWorkerSpeedOrInventedToolIdentity() {

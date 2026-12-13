@@ -74,7 +74,7 @@ public final class CultivationProductionRequests {
     /** Extension history is constructor-validated proof of preserved geometry
      * and monotonically allocated cell IDs. A destructive revision has no such
      * proof. This interprets an existing quote, not a new land authorization. */
-    private static long quotedCellLimit(ResourceFieldLayout layout, Long quotedRevision) {
+    public static long quotedCellLimit(ResourceFieldLayout layout, Long quotedRevision) {
         if (quotedRevision == null) return 0;
         if (layout.revision() == quotedRevision) return layout.nextCellId();
         return layout.extensions().stream().filter(value -> value.predecessorRevision() == quotedRevision)

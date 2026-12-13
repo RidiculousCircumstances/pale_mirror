@@ -443,14 +443,11 @@ final class FrontierV3OwnedTrade {
                     row.addProperty("fieldCount", crop.layouts().size());
                     row.add("continuedSourceRequests", new com.google.gson.Gson().toJsonTree(crop.continuations().stream().map(use -> use.id().value()).toList()));
                     if (stock.isPresent() && fields.isPresent()) {
-                        long output = CultivationProductionRequests.output(fields.orElseThrow(), stock.orElseThrow(), crop.crop());
-                        long remaining = CultivationProductionRequests.remaining(request, fields.orElseThrow(), stock.orElseThrow());
-                        row.addProperty("cropOutputSinceCapture", Math.max(0, output - crop.producedBefore()));
-                        row.addProperty("remaining", remaining);
                         var tools = bindings.equipment().values().stream().flatMap(item -> item.state().stream())
                                 .filter(item -> item.lastItem().economicOwnerId().equals(home)).toList();
-                        var change = CultivationProductionRequests.supportChange(fields.orElseThrow(), stock.orElseThrow(), rules, tools);
-                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : remaining == 0 ? "PRODUCED" : change.map(value -> "SOURCE_" + value.name()).orElse("SELECTED"));
+                        var facts = FrontierV3ServerDiagnostic.jsonTree(CultivationSourceView.describe(
+                                request, fields.orElseThrow(), stock.orElseThrow(), rules, tools)).getAsJsonObject();
+                        facts.entrySet().forEach(entry -> row.add(entry.getKey(), entry.getValue()));
                     } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
                 }
                 case TimberProductionWitness timber -> {
