@@ -60,3 +60,15 @@ and old layered bound assertion; this is not a full-green-suite claim. Latest fo
 water12+connection5+architecture10 passed. Read-only adviser identified water/yield
 constructor violation, corrected before packaging. A repair-probe cleanup is local
 lifecycle hygiene,not evidence of an old real-worlddeadlock. Packaging/delivery pending.
+
+## Native4b delivery
+
+Package/isolatedruntime PASS;pack-owned deploymentverified330/330 in samegeographic
+world afterexplicitGLOBAL_OOM rollback tojointpoint2.9k. Current4bprocess
+74ed4192-9733-49aa-bd61-8087a9be4ee9. No gifts/forcedjobs/HOT. Newordinary20TPS
+WORKtrace4674–6720/capture3caac5c5-4ee6-483a-ba0c-8bffb132254d complete/noerrors/gaps.
+19newwalkingjourneys from6actors decodedread-onlyfromactualexistingbodyevents:
+zero repeatedsurfaces;7till/6sow/2wood/2mining/3transfers observed. No ripegrain after
+rollback: this is actualpath/sourceprogress proof,not regionalfoodbalance,matched
+productionrate comparison,HOT or globalpathoptimality. Fullfinding inignored
+build/economy-causality-migration/e2-route-composition-live/finding.json.

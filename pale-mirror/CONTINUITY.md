@@ -118,17 +118,14 @@ spent<=grant,PLANNINGnohandoff,terminal+preparedRead samewater. AllchecksTERMINA
 
 ## Next / resources
 
-Finishdeployment12791,verifyactualsource/checksum/process/world.
-Then existing observer/recorder boundedWORKtrace,ordinary20TPS;mayaccelerateFREEtoWORK
-beforecapture,restore20;no gifts/jobs/maturity/HOT. Inspect actualnewjourneys forloops
-and continuedharvest/delivery;no new48k untilprovenlossclosed. ContinueE2 dependency
-migration/sourcephases and later balance/trade;do not stopatthisnavigationfix.
+4b deployment12791 COMPLETE/verified;actualreceipt/process below.
+Postroute nativeproof delivered below. NEXT mapped E2 fieldselectionpreparation: adoptSelections has unchecked completedfuture.join; rawcohortfuture andcomputedChoicequeue need realshared PreparationContinuation identity/failure/retirement/graph,not graph-onlynewstate. Mapactualcursors anduse existinghelper beforeediting. Routecut closesprovedloops,notlocalplanneradequacy;continue food/tool/fuel andlaterbalance/trade.
 
 Codebasece7indexed1797191970;4b newer,refreshnatively whennewcrosscomponentfactsneeded.
 Serena correctroot/LSPready. Free93GiB(floor64),rawproof~2.9GiB(cap64),PG311MiB,
 checkpoint423MiB;these do notexplain transientdiskgrowth. Host17GiBavailable/swapfull.
 No unrelatedservices touched. Never attachjcmd serviceMainPID;resolve actualcgroupJVM.
-Lastsubstantivereport20:26UTC. Nearestpackage/deploy/native~8–15min subjecttogates;
+Lastsubstantivereport20:36UTC. Nearest nextfieldselectioncontract scope estimate pendingconcretecausalmap;
 fullETAunknown untilrepeatoutput andtradeconstraints isolated. Continueactivegoal.
 
 ## Recovery interruption — current authoritative runtime change
@@ -152,4 +149,4 @@ Currenthost13GiBavailable/cgroup~11.8GiB afterrecovery;othernode/qemu untouched.
 Afterprogressmilestone create a boundedfreshjointimage through existingtool so
 futurecrashesneednotreplayfrom2.9k;do not add another checkpointframework.
 
-4b freshverify PASS:process74ed4192-9733-49aa-bd61-8087a9be4ee9/tick3625,330recovered/0failed/no bodyconflicts. Source4b50873de7985dfd3de6beb604c67d6d185e8d48,tree3635b02e37293fce30c5c24ccc29f4c1e5b5f17f,sha256dfde061e3d0240431c9a72e0f8c2c061cc1ddea36aaefc99c7b0627c843deebd. Actualreceipt e2-route-composition-deployment.json. PackagePASS. Next observer e2-route-composition-live target2000WORKticks20TPS,existingharness,no gifts/HOT/assignments;not harvested-outputbalanceafterrollback.
+4b freshverify PASS:process74ed4192-9733-49aa-bd61-8087a9be4ee9/tick3625,330recovered/0failed/no bodyconflicts. Source4b50873de7985dfd3de6beb604c67d6d185e8d48,tree3635b02e37293fce30c5c24ccc29f4c1e5b5f17f,sha256dfde061e3d0240431c9a72e0f8c2c061cc1ddea36aaefc99c7b0627c843deebd. Actualreceipt e2-route-composition-deployment.json. PackagePASS. Native e2-route-composition-live COMPLETE:3caac5c5-4ee6-483a-ba0c-8bffb132254d,4674–6720at20TPS,3383events/completeCapturetrue/noerrors/gaps. Read-onlyexistingDBevents decodedbyActorBodyOwnerCodec:19newwalkingjourneys of6actors,0cycles. Actual7till/6sow/2wood/2mining+3transfers. No ripegrain here;NOTfoodbalance/HOT/globaloptimality or comparablerateproof.
