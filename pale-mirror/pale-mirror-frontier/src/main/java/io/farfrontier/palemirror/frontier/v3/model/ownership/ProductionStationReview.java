@@ -7,6 +7,39 @@ import java.util.*;
  * mutation or world scan. Waiting is a retained effect and a peer publication. */
 public final class ProductionStationReview {
     private ProductionStationReview() { }
+    public enum Reason {
+        IDLE, REVIEW_NOW, ALLOCATION, SUPPLIED_BATCH, OUTPUT_CREATION, OUTPUT_DISPATCH,
+        OUTPUT_SPACE, REPAIR_TARGET, REPAIR_RELEASE, EXACT_OUTPUT_DEPARTURE,
+        SOURCE, FUEL, ATTENDANCE, CLOCK, EFFECT_RESULT, EFFECT_RELEASE
+    }
+    /** Produced by the same decision as its state change. Publications request
+     * revalidation; they do not by themselves authorize a physical effect. */
+    public record Gate(Set<Reason> reasons, OptionalLong deadline) {
+        public Gate {
+            reasons = Set.copyOf(reasons); Objects.requireNonNull(deadline);
+            if (reasons.isEmpty() || deadline.isPresent() && deadline.getAsLong() < 0)
+                throw new IllegalArgumentException("station gate lacks its reason or valid clock");
+        }
+        public static Gate of(Reason reason) { return new Gate(Set.of(reason), OptionalLong.empty()); }
+        public String reason() { return "STATION_" + reasons.stream().map(Enum::name).sorted().collect(java.util.stream.Collectors.joining("+")); }
+    }
+    public record Decision(Optional<ProductionStationOwnerState.Changed> change, Gate gate) {
+        public Decision { Objects.requireNonNull(change); Objects.requireNonNull(gate); }
+    }
+    private static Decision changed(ProductionStationOwnerState.Changed change, Reason reason) {
+        return new Decision(Optional.of(change), Gate.of(reason));
+    }
+    private static Decision waiting(ProductionStationOwnerState state, Reason reason) {
+        return update(state, state.machine(), new Gate(Set.of(reason), OptionalLong.empty()));
+    }
+    private static Decision update(ProductionStationOwnerState state, ProductionStations.Machine machine, Gate gate) {
+        boolean ownsWorkClock = state.pending().isEmpty() && machine.operation().filter(operation -> !operation.transformed()).isPresent();
+        long next = gate.deadline().orElse(ownsWorkClock ? Long.MAX_VALUE : state.nextReviewTick());
+        var change = machine.equals(state.machine()) && next == state.nextReviewTick() ? Optional.<ProductionStationOwnerState.Changed>empty()
+                : Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), state.pending(), next, state.supply()));
+        return new Decision(change, gate);
+    }
+
     public record Attendance(ResidentAuthorityState authority, ActorBodyOwnerState body, boolean arrived, int speedPermille) {
         public Attendance { Objects.requireNonNull(authority); Objects.requireNonNull(body); if (speedPermille < 1 || speedPermille > 100000) throw new IllegalArgumentException("work speed"); }
         boolean permits(ProductionStationOwnerState state) {
@@ -23,6 +56,11 @@ public final class ProductionStationReview {
     public static Optional<ProductionStationOwnerState.Changed> review(ProductionStationOwnerState state, ResourceStockState stock,
             Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work,
             io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick, Optional<ExactEquipmentState> target) {
+        return decide(state, stock, attendance, installed, recipes, work, tools, tick, target).change();
+    }
+    public static Decision decide(ProductionStationOwnerState state, ResourceStockState stock,
+            Optional<Attendance> attendance, ResourceStockGenesis.Source installed, ProductionCatalog recipes, WorkCatalog work,
+            io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, long tick, Optional<ExactEquipmentState> target) {
         if (tick < 0 || !stock.owner().world().equals(state.owner().world()) || !stock.owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station input");
         if (!installed.container().ownerId().equals(state.home()) || !installed.container().productionStation().equals(Optional.of(state.station())))
             throw new IllegalArgumentException("station review has another registered installation");
@@ -32,26 +70,32 @@ public final class ProductionStationReview {
         // rollover while the prior compatible output is still being dispatched.
         if (operation == null || operation.transformed()) {
             var start = startAutomatically(state, stock, recipes, work, tick);
-            if (start.isPresent()) return start;
+            if (start.change().isPresent() || operation == null) return start;
         }
-        if (operation == null) return Optional.empty();
         var recipe = recipes.require(operation.recipeId());
         boolean automatic = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC;
         if (!automatic && !operation.transformed() && attendance.filter(value -> value.authority().owner().subject().equals(state.worker().orElseThrow().execution().actorId())
                 && value.authority().owner().world().equals(state.owner().world()) && (!value.authority().alive()
                     || value.authority().lastCompleted().filter(completed -> completed instanceof ResidentAuthorityChange.Release release
                         && release.execution().activityOwnerId().equals(operation.orderId())).isPresent())).isPresent())
-            return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE));
+            return changed(new ProductionStationOwnerState.Changed(state.revision(), machine.cancel(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE), Reason.IDLE);
         if (operation.transformed()) {
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) return Optional.empty();
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair && (target.isEmpty() || target.filter(value -> value.maintenance().isPresent()
-                    || value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()))).isPresent()).isPresent()))
-                return Optional.empty();
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) return waiting(state, Reason.OUTPUT_CREATION);
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair) {
+                var blockers = EnumSet.noneOf(Reason.class);
+                if (target.isEmpty()) blockers.add(Reason.REPAIR_TARGET);
+                target.ifPresent(value -> {
+                    if (value.maintenance().isPresent()) blockers.add(Reason.REPAIR_RELEASE);
+                    if (value.currentItem().filter(item -> item.custody().equals(new InventoryCustody.ContainerSlot(state.station().containerId(), state.station().outputSlot()))).isPresent())
+                        blockers.add(Reason.EXACT_OUTPUT_DEPARTURE);
+                });
+                if (!blockers.isEmpty()) return update(state, machine, new Gate(blockers, OptionalLong.empty()));
+            }
             var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
             var stored = stock.resources().accounts().get(output);
             if (stored != null && (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
-                    || stored.lotQuantities().containsKey(operation.outputId()))) return Optional.empty();
-            return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE, state.supply()));
+                    || stored.lotQuantities().containsKey(operation.outputId()))) return waiting(state, Reason.OUTPUT_DISPATCH);
+            return changed(new ProductionStationOwnerState.Changed(state.revision(), machine.release(operation.id()), Optional.empty(), Optional.empty(), Long.MAX_VALUE, state.supply()), Reason.REVIEW_NOW);
         }
         var present = automatic ? Optional.<ProductionStationClock.Attendance>empty() : attendance.filter(value -> value.permits(state)).map(value -> new ProductionStationClock.Attendance(value.speedPermille(), Math.addExact(tick, 20)));
         long poweredUntil = recipe.requiresCombustion() ? machine.combustion().filter(value -> value.burningAt(tick)).map(FuelCombustion::endsAtTick).orElse(tick) : Long.MAX_VALUE;
@@ -71,15 +115,22 @@ public final class ProductionStationReview {
             // Pause once, with no labour or attendance renewal to persist.
             progress = operation.progress().filter(clock -> !clock.running()).orElse(progress);
         }
-        var nextOperation = operation.withAttendance(progress, waitingForFuel ? Optional.empty() : present);
+        // Completed labour cannot accrue more work or renew presence while it
+        // waits for output room / its exact target. Preserve its settled clock.
+        progress = operation.progress().filter(WorkProgress::complete).orElse(progress);
+        var nextOperation = operation.withAttendance(progress, waitingForFuel || progress.complete() ? Optional.empty() : present);
         if (!operation.equals(nextOperation)) machine = machine.replace(operation, nextOperation);
-        if (usable && nextOperation.complete()
-                && (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)
-                    || StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) >= nextOperation.outputQuantity())) {
-            var input = nextOperation.inputCustody().materials().orElseThrow();
+        if (nextOperation.complete()) {
+            var blockers = EnumSet.noneOf(Reason.class);
+            if (!usable) blockers.add(Reason.SOURCE);
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                    && StationOutputCapacity.remaining(stock.resources(), state.station(), state.home(), recipe.product().itemKind()) < nextOperation.outputQuantity())
+                blockers.add(Reason.OUTPUT_SPACE);
             if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair && target.flatMap(ExactEquipmentState::maintenance)
                     .filter(value -> value.completed().samePlan(nextOperation) && value.before().equals(target.orElseThrow().item())).isEmpty())
-                return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), Math.addExact(tick, 20)));
+                blockers.add(Reason.REPAIR_TARGET);
+            if (!blockers.isEmpty()) return update(state, machine, new Gate(blockers, OptionalLong.empty()));
+            var input = nextOperation.inputCustody().materials().orElseThrow();
             var expected = stock.resources().accounts().get(input.accountId());
             if (expected == null) throw new IllegalArgumentException("completed machine lost its exact input account");
             StationStockUse use = switch (recipe.outcome()) {
@@ -93,7 +144,7 @@ public final class ProductionStationReview {
                         target.orElseThrow().maintenance().orElseThrow());
             };
             use.validate(recipes, work, stock.resources());
-            return Optional.of(effect(state, stock, source, installed, machine, use, tick));
+            return changed(effect(state, stock, source, installed, machine, use, tick), Reason.EFFECT_RESULT);
         }
         if (fuel != null && (automatic || present.isPresent())) {
             var lots = SourceStockDepartureSelection.unclaimedDepartures(stock.resources(), fuelAccount, Map.of(fuel.itemKind(), 1));
@@ -102,11 +153,14 @@ public final class ProductionStationReview {
             var burn = new ProductionStationFuelBurn(state.station().id(), state.station().containerId(), fuelAccount.id(), machine.revision(),
                     hot ? slices.getFirst().epoch() : 0, fuel.itemKind(), lots, fuel.burnTicks(), slices, tick);
             var use = new StationStockUse.Fuel(state.owner(), state.station(), fuelAccount, burn);
-            return Optional.of(effect(state, stock, source, installed, machine.prepareFuel(burn), use, tick));
+            return changed(effect(state, stock, source, installed, machine.prepareFuel(burn), use, tick), Reason.EFFECT_RESULT);
         }
-        long next = waitingForFuel ? Long.MAX_VALUE : nextReview(progress, present, poweredUntil, tick);
-        if (machine.equals(state.machine()) && next == state.nextReviewTick()) return Optional.empty();
-        return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), next));
+        var blockers = EnumSet.noneOf(Reason.class);
+        if (waitingForFuel) blockers.add(usable ? Reason.FUEL : Reason.SOURCE);
+        if (!automatic && present.isEmpty()) blockers.add(Reason.ATTENDANCE);
+        if (!blockers.isEmpty()) return update(state, machine, new Gate(blockers, OptionalLong.empty()));
+        long next = nextReview(progress, present, poweredUntil, tick);
+        return update(state, machine, new Gate(Set.of(Reason.CLOCK), OptionalLong.of(next)));
     }
     /** Renew a sampled presence lease before it expires. Completion and fuel
      * exhaustion retain their exact deadlines; an absent worker earns no work. */
@@ -135,17 +189,18 @@ public final class ProductionStationReview {
                 Optional.of(new ProductionStationOwnerState.Effect(UUID.nameUUIDFromBytes((state.owner().world().value() + "|" + state.owner().kind().wireTag() + "|"
                         + state.owner().subject().value() + "|" + Math.incrementExact(state.revision())).getBytes(java.nio.charset.StandardCharsets.UTF_8)), use, cold, hot, false)), tick);
     }
-    private static Optional<ProductionStationOwnerState.Changed> startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, WorkCatalog work, long tick) {
+    private static Decision startAutomatically(ProductionStationOwnerState state, ResourceStockState stock, ProductionCatalog recipes, WorkCatalog work, long tick) {
         var order = state.supply().orElse(null);
-        if (order == null || !stock.allocations().retains(state.owner(), order.output())) return Optional.empty();
+        if (order == null) return new Decision(Optional.empty(), Gate.of(Reason.IDLE));
+        if (!stock.allocations().retains(state.owner(), order.output())) return new Decision(Optional.empty(), Gate.of(Reason.ALLOCATION));
         var recipe = recipes.require(order.recipe());
-        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) return Optional.empty();
+        if (recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) return new Decision(Optional.empty(), Gate.of(Reason.IDLE));
         order.require(recipes, state.station());
         var input = stock.resources().accounts().get(ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT)));
         if (input == null || !input.custody().equals(state.station().custody(ActorContainerItemOrder.StationPort.INPUT))
-                || !input.claimQuantities().isEmpty()) return Optional.empty();
+                || !input.claimQuantities().isEmpty()) return new Decision(Optional.empty(), Gate.of(Reason.SUPPLIED_BATCH));
         var batch = StationSupplyPlanning.suppliedBatch(work, recipes, state, stock, 1000, tick);
-        if (batch.isEmpty()) return Optional.empty();
+        if (batch.isEmpty()) return new Decision(Optional.empty(), Gate.of(Reason.SUPPLIED_BATCH));
         var operation = StationSupplyPlanning.bind(recipes, state, stock, new io.farfrontier.palemirror.frontier.v3.api.SubjectId(
                 "production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence()), batch.orElseThrow());
         var quantities = new TreeMap<String, Integer>();
@@ -157,25 +212,30 @@ public final class ProductionStationReview {
         });
         if (!order.permits(recipe, operation, quantities)) throw new IllegalArgumentException("automatic station differs from its supplied order");
         recipe.requireTransformation(state.station().capability(), quantities, recipe.product().itemKind(), operation.outputQuantity());
-        return Optional.of(state.startedAutomatically(operation, recipes, tick));
+        return changed(state.startedAutomatically(operation, recipes, tick), Reason.REVIEW_NOW);
     }
-    private static Optional<ProductionStationOwnerState.Changed> pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed,
+    private static Decision pending(ProductionStationOwnerState state, ResourceStockState stock, ResourceStockGenesis.Source installed,
             ProductionCatalog recipes, WorkCatalog work, long tick, Optional<ExactEquipmentState> target, Optional<Attendance> attendance) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
             var response = new OwnerNativeEffectDependency(stock.owner(), effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.RELEASED);
-            if (!ResourceStockNativeResponses.ready(response, stock)
-                    || effect.use() instanceof StationStockUse.Repair && target.flatMap(ExactEquipmentState::maintenance).isPresent()) return Optional.empty();
-            return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), state.machine(), state.worker(), Optional.empty(), tick));
+            var blockers = EnumSet.noneOf(Reason.class);
+            if (!ResourceStockNativeResponses.ready(response, stock)) blockers.add(Reason.EFFECT_RELEASE);
+            if (effect.use() instanceof StationStockUse.Repair) {
+                if (target.isEmpty()) blockers.add(Reason.REPAIR_TARGET);
+                else if (target.orElseThrow().maintenance().isPresent()) blockers.add(Reason.REPAIR_RELEASE);
+            }
+            if (!blockers.isEmpty()) return update(state, state.machine(), new Gate(blockers, OptionalLong.empty()));
+            return changed(new ProductionStationOwnerState.Changed(state.revision(), state.machine(), state.worker(), Optional.empty(), tick), Reason.REVIEW_NOW);
         }
         boolean applied;
         if (effect.cold().isPresent()) {
-            if (!stock.accepted(effect.cold().orElseThrow())) return Optional.empty();
+            if (!stock.accepted(effect.cold().orElseThrow())) return waiting(state, Reason.EFFECT_RESULT);
             applied = true;
         } else {
             var response = new OwnerNativeEffectDependency(stock.owner(), effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.TERMINAL);
             var outcome = ResourceStockNativeResponses.observe(response, stock);
-            if (!ResourceStockNativeResponses.ready(outcome)) return Optional.empty();
+            if (!ResourceStockNativeResponses.ready(outcome)) return waiting(state, Reason.EFFECT_RESULT);
             applied = outcome == ResourceStockNativeResponses.Outcome.APPLIED;
         }
         var machine = state.machine();
@@ -192,7 +252,8 @@ public final class ProductionStationReview {
         };
         else if (effect.use() instanceof StationStockUse.Fuel) machine = new ProductionStations.Machine(machine.stationId(), machine.combustion(), machine.operation(),
                 Math.incrementExact(machine.revision()), Optional.empty(), Optional.empty(), machine.outputAuthority(), machine.outputAdmission());
-        return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), effect.hot().isPresent() ? Optional.of(effect.acknowledged()) : Optional.empty(), tick));
+        return changed(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), effect.hot().isPresent() ? Optional.of(effect.acknowledged()) : Optional.empty(), tick),
+                effect.hot().isPresent() ? Reason.EFFECT_RELEASE : Reason.REVIEW_NOW);
     }
     private static ProductionStations.Machine ignite(ProductionStationOwnerState state, ProductionStations.Machine machine,
             StationStockUse.Fuel fuel, ProductionCatalog recipes, WorkCatalog work, Optional<Attendance> attendance, long tick) {

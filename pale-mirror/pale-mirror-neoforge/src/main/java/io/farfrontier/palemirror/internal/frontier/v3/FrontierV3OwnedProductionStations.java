@@ -134,7 +134,6 @@ final class FrontierV3OwnedProductionStations {
         var state = entry.handle.state().orElse(null); var stock = entry.handle.stock.state().orElse(null);
         if (state == null) return;
         if (stock == null) { entry.waitForCurrentInput(level, state); return; }
-        if (state.pending().filter(effect -> effect.adopted() && effect.use() instanceof StationStockUse.Repair).isPresent()) return;
         var operation = state.machine().operation().orElse(null);
         if (operation == null && state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode()
                 == ProductionRecipe.ProcessingMode.AUTOMATIC).isEmpty()) return;
@@ -153,6 +152,8 @@ final class FrontierV3OwnedProductionStations {
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
         final FrontierV3ReviewContinuation<CanonicalOwnerId> continuation;
         OwnerVersionDependency replyFacts;
+        FrontierV3SecurityOwners.EquipmentHandle repairTarget;
+        Runnable repairTargetChanged;
         volatile ActivityTrace.Scope traceScope;
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
@@ -180,6 +181,10 @@ final class FrontierV3OwnedProductionStations {
         private long publicationSequence(CanonicalOwnerId owner) {
             if (owner.equals(handle.owner)) return handle.state().map(ProductionStationOwnerState::revision).orElse(-1L);
             if (owner.equals(handle.stock.owner)) return handle.stock.state().map(ResourceStockState::revision).orElse(-1L);
+            if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) {
+                var item = bindings.equipment().get(owner.subject());
+                return item == null ? -1L : item.state().map(ExactEquipmentState::revision).orElse(-1L);
+            }
             var person = residents.get(owner.subject());
             if (person == null) return -1;
             if (owner.equals(person.authorityId())) return person.authorityView().map(value -> value.sequence()).orElse(-1L);
@@ -191,7 +196,25 @@ final class FrontierV3OwnedProductionStations {
                 bindings.economicCompletionReady(handle.owner); ready.run();
             }
         }
+        private Optional<CanonicalOwnerId> repairOwner(ProductionStationOwnerState state) {
+            return state.machine().operation().filter(operation -> operation.inputCustody() instanceof ProductionOperation.RepairInput)
+                    .map(operation -> new CanonicalOwnerId(handle.owner.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, operation.outputId()));
+        }
+        private void subscribeRepairTarget(ProductionStationOwnerState state) {
+            var next = repairOwner(state).map(owner -> bindings.equipment().get(owner.subject())).orElse(null);
+            if (next == repairTarget) return;
+            if (repairTarget != null) repairTarget.removeChangeListener(handle.owner, repairTargetChanged);
+            repairTarget = next; repairTargetChanged = null;
+            if (next != null) {
+                var producer = next.owner;
+                repairTargetChanged = () -> publicationChanged(producer);
+                next.onChange(handle.owner, repairTargetChanged);
+            }
+        }
         private OwnerVersionDependency capture(ProductionStationOwnerState state, ResourceStockState stock) {
+            // Subscribe before reading. A publication racing registration remains
+            // newer than this captured version and is checked again when armed.
+            subscribeRepairTarget(state);
             var versions = new HashMap<CanonicalOwnerId, Long>();
             versions.put(handle.owner, state.revision()); versions.put(handle.stock.owner, stock == null ? -1L : stock.revision());
             state.worker().ifPresent(grant -> {
@@ -199,6 +222,7 @@ final class FrontierV3OwnedProductionStations {
                 versions.put(person.authorityId(), person.authorityView().map(value -> value.sequence()).orElse(-1L));
                 versions.put(person.bodyId(), person.bodyView().map(value -> value.sequence()).orElse(-1L));
             });
+            repairOwner(state).ifPresent(owner -> versions.put(owner, publicationSequence(owner)));
             return new OwnerVersionDependency(versions);
         }
         private void arm(ServerLevel level, OwnerVersionDependency facts, OptionalLong at, String reason) {
@@ -212,8 +236,8 @@ final class FrontierV3OwnedProductionStations {
         private boolean armEffect(ServerLevel level, ProductionStationOwnerState state, long reviewedRevision) {
             var effect = state.pending().orElse(null);
             if (effect == null) return false;
-            // A native repair's exact-item completion is an additional domain
-            // condition; retain its existing review path until that family moves.
+            // Native repair release also needs the exact owner's maintenance
+            // publication. Its reducer gate retains both producers.
             if (effect.adopted() && effect.use() instanceof StationStockUse.Repair) return false;
             OwnerDependency result = effect.cold().<OwnerDependency>map(request -> new OwnerOperationDependency(handle.stock.owner, request.operation()))
                     .orElseGet(() -> new OwnerNativeEffectDependency(handle.stock.owner, effect.intent(), effect.hot().orElseThrow(),
@@ -239,23 +263,36 @@ final class FrontierV3OwnedProductionStations {
                     handle.published(new PersistentProductionStation.Projection(receipt.state().revision(), receipt.state()));
                     var current = handle.state().orElseThrow();
                     continuation.consume();
-                    boolean retainedRepair = current.pending().filter(effect -> effect.adopted() && effect.use() instanceof StationStockUse.Repair).isPresent();
-                    boolean waitingForOutput = current.machine().operation().filter(operation -> operation.transformed()
-                            && bootstrap.ruleset().production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible).isPresent();
-                    if (receipt.accepted() && observed != null && !retainedRepair && (current.pending().isPresent() || waitingForOutput
-                            || current.machine().operation().filter(operation -> !operation.transformed()).isPresent()
-                            || current.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC).isPresent())) {
+                    subscribeRepairTarget(current);
+                    if (receipt.accepted() && observed != null && receipt.review().isPresent()
+                            && current.revision() == receipt.state().revision()) {
+                        var gate = receipt.review().orElseThrow().gate();
                         var versions = new HashMap<>(observed.observed());
-                        // The monotone handle may already hold a later machine
-                        // publication. Only the received revision was reviewed.
-                        versions.put(handle.owner, receipt.state().revision()); versions.put(handle.stock.owner, receipt.observedStockRevision());
-                        if (current.pending().isPresent() || waitingForOutput) versions.keySet().removeIf(producer ->
-                                !producer.equals(handle.owner) && !producer.equals(handle.stock.owner));
-                        var at = current.pending().isEmpty() && hasCurrentDeadline(current)
-                                ? OptionalLong.of(receipt.state().revision() > observed.observed().get(handle.owner)
-                                        ? current.nextReviewTick() : Math.max(current.nextReviewTick(), level.getGameTime() + 1)) : OptionalLong.empty();
-                        if (!armEffect(level, current, receipt.state().revision()))
-                            arm(level, new OwnerVersionDependency(versions), at, waitingForOutput ? "STATION_OUTPUT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
+                        versions.put(handle.owner, receipt.state().revision());
+                        versions.put(handle.stock.owner, receipt.observedStockRevision());
+                        // OUTPUT_CREATION is an adapter-owned command, not a
+                        // stock publication wait. Its actual creation future and
+                        // OutputCreated reply retain the existing runnable path.
+                        if (!gate.reasons().contains(ProductionStationReview.Reason.IDLE)
+                                && !gate.reasons().contains(ProductionStationReview.Reason.OUTPUT_CREATION)
+                                && !armEffect(level, current, receipt.state().revision())) {
+                            var at = gate.reasons().contains(ProductionStationReview.Reason.REVIEW_NOW)
+                                    ? OptionalLong.of(level.getGameTime()) : gate.deadline();
+                            String reason = gate.reason();
+                            // No registry publication exists for a missing exact
+                            // owner. Keep this explicit recovery recheck until it
+                            // can be subscribed; never claim a publication wake.
+                            if (repairOwner(current).isPresent() && (repairTarget == null || repairTarget.state().isEmpty())) {
+                                at = OptionalLong.of(level.getGameTime() + 20);
+                                reason += "+OWNER_RECOVERY_RECHECK";
+                            }
+                            arm(level, new OwnerVersionDependency(versions), at, reason);
+                        }
+                    } else if (current.machine().operation().isPresent() || current.supply().isPresent()) {
+                        // A Read/non-review reply did not evaluate readiness. An
+                        // overtaken review must not label the newer operation.
+                        arm(level, capture(current, handle.stock.state().orElse(null)), OptionalLong.of(level.getGameTime()),
+                                "STATION_REVIEW_REQUIRED");
                     }
                     scheduleCurrent(current);
                     if (!receipt.accepted()) bindings.economicCompletionReady(handle.owner);
@@ -283,6 +320,7 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) return; // Includes a completed Read not yet adopted.
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
+            subscribeRepairTarget(state);
             if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
             continuation.consume("REVIEWING");
             if (state.canPrepare() || state.machine().operation().isEmpty()) {
@@ -366,7 +404,7 @@ final class FrontierV3OwnedProductionStations {
                     if (binding != null && facts.executionAdmitted() && FrontierV3ActorActuation.current(facts,
                             new ActorActuationId(new ActorBodyId(worker.declaration().id(), binding.authorityEpoch()), execution), resident))
                         arrived = FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
-                    else if (needsAttendance) {
+                    if (!arrived && needsAttendance) {
                         arm(level, observed, hasCurrentDeadline(state) ? OptionalLong.of(Math.max(state.nextReviewTick(), level.getGameTime() + 1))
                                 : OptionalLong.of(level.getGameTime() + 1), "STATION_NATIVE_CONTACT_RECHECK");
                         return;

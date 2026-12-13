@@ -465,6 +465,8 @@ final class FrontierV3SecurityOwners {
             if (listeners.size() >= ResidentAuthorityState.MAX_CONTROLLERS || listeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
                 throw new IllegalStateException("duplicate or excessive equipment readiness listener");
         }
+        /** Remove only this consumer's exact callback when its target changes. */
+        void removeChangeListener(CanonicalOwnerId client, Runnable callback) { listeners.remove(client, callback); }
         private volatile ColdEquipmentUse.Prepared preparingCold;
         private volatile ExactEquipmentChange.SourceTransfer preparingSource;
         void prepareSource(ExactEquipmentChange.SourceTransfer request) {

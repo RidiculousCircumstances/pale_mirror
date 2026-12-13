@@ -29,7 +29,14 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     public record StockChanged(ResourceStockState state) implements Command { }
     private record Delivered(UUID lifetime, ProductionStationOwnerState.Effect effect, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
     private record RetryDelivery(UUID lifetime, ProductionStationOwnerState.Effect effect) implements Command { }
-    public record Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision) { }
+    public record Reviewed(long tick, ProductionStationReview.Gate gate) {
+        public Reviewed { if (tick < 0) throw new IllegalArgumentException("negative station review clock"); Objects.requireNonNull(gate); }
+    }
+    public record Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision, Optional<Reviewed> review) {
+        public Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision) {
+            this(accepted, state, observedStockRevision, Optional.empty());
+        }
+    }
     public record Projection(long sequence, ProductionStationOwnerState state) { }
     private final UUID lifetime = UUID.randomUUID();
     private final ActivityTrace.Scope traceScope;
@@ -147,11 +154,12 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                 })
                 .onCommand(Review.class, (state, command) -> {
                     if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
-                    var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick(), command.target());
-                    if (change.isEmpty()) return Effect().reply(command.reply(), receipt(true, state));
                     var observedStock = resources;
-                    return Effect().persist(change.orElseThrow()).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
-                            .thenReply(command.reply(), next -> receipt(true, next));
+                    var decision = ProductionStationReview.decide(state, observedStock, command.attendance(), installed, recipes, work, tools, command.tick(), command.target());
+                    var reviewed = Optional.of(new Reviewed(command.tick(), decision.gate()));
+                    if (decision.change().isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state, observedStock.revision(), reviewed));
+                    return Effect().persist(decision.change().orElseThrow()).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
+                            .thenReply(command.reply(), next -> new Receipt(true, next, observedStock.revision(), reviewed));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station stock publication");

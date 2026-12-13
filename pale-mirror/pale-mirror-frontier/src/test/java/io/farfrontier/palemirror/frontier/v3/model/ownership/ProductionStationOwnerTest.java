@@ -462,13 +462,67 @@ class ProductionStationOwnerTest {
 
         var stocked = review(f, waiting, f.stock(), 2040, false);
         assertTrue(stocked.pending().isEmpty(), "fuel arrival cannot certify physical attendance");
-        assertEquals(2060, stocked.nextReviewTick(), "native arrival still has a next review");
+        var absent = ProductionStationReview.decide(waiting, f.stock(), Optional.empty(), f.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), 2040, Optional.empty());
+        assertEquals(Set.of(ProductionStationReview.Reason.ATTENDANCE), absent.gate().reasons());
+        assertTrue(absent.gate().deadline().isEmpty(), "physical contact rechecks belong to the native adapter, not an absent worker's work clock");
+        assertEquals(Long.MAX_VALUE, stocked.nextReviewTick());
         var puttingInFuel = review(f, stocked, f.stock(), 2060, true);
         var effect = puttingInFuel.pending().orElseThrow();
         assertInstanceOf(StationStockUse.Fuel.class, effect.use());
         var resumed = review(f, puttingInFuel, f.stock().apply(effect.cold().orElseThrow()), 2062, true);
         assertTrue(resumed.machine().operation().orElseThrow().progress().orElseThrow().running());
         assertTrue(resumed.machine().burnRemaining(2062) > 0);
+    }
+
+    @Test void aFuelPublicationWaitStillCancelsWhenItsWorkerReleasesTheActivity() {
+        var f = fixture();
+        var fuel = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));
+        var stock = ResourceStockState.fresh(f.stock().owner(), f.stock().resources().destroy(fuel, Map.of(COAL, 2), Map.of()), f.stock().controllers(), f.stock().sources());
+        var waiting = review(f, f.station(), stock, 1, true);
+        var authority = f.attendance().authority(); var execution = authority.current().orElseThrow().execution();
+        var release = new ResidentAuthorityChange.Release(authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_RELEASE, 2), authority.generation(), execution);
+        authority = authority.opened(release).checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.ACTIVITY, HOUSE))
+                .checkpointed(new ResidentAuthorityChange.Checkpoint(release, ResidentAuthorityChange.Party.PHYSICAL, f.attendance().body().body().owner())).completed();
+        var cancelled = ProductionStationReview.decide(waiting, stock, Optional.of(new ProductionStationReview.Attendance(authority, f.attendance().body(), false, 1000)),
+                f.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), 100, Optional.empty());
+        var next = cancelled.change().orElseThrow().apply(waiting);
+        assertTrue(next.machine().operation().isEmpty()); assertTrue(next.worker().isEmpty()); assertTrue(next.pending().isEmpty());
+        assertEquals(Set.of(ProductionStationReview.Reason.IDLE), cancelled.gate().reasons());
+        assertEquals(6, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+    }
+
+    @Test void completedWorkWaitsForActualOutputRoomWithoutPollingOrSpendingInputs() {
+        var f = fixture(); var old = f.station().machine().operation().orElseThrow();
+        long doneAt = RULES.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits();
+        var complete = old.withProgress(WorkProgress.pending(doneAt, 0).resume(0, 1000, doneAt).pause(doneAt));
+        var state = new ProductionStationOwnerState(f.station().owner(), HOME, f.station().station(), f.station().revision(),
+                f.station().machine().replace(old, complete), f.station().worker(), Optional.empty(), doneAt);
+        var output = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT));
+        var prior = new SubjectId("lot:prior-bread");
+        var lots = new HashMap<>(f.stock().resources().lots());
+        lots.put(prior, new ResourceLot(prior, HOME, FoodCatalog.BREAD, 64, "previous-batch", List.of()));
+        var accounts = new HashMap<>(f.stock().resources().accounts());
+        accounts.put(output, new CustodyAccount(output, state.station().custody(ActorContainerItemOrder.StationPort.OUTPUT), Map.of(prior, 64), Map.of()));
+        var full = ResourceStockState.fresh(f.stock().owner(), new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), f.stock().controllers(), f.stock().sources());
+        var decision = ProductionStationReview.decide(state, full, Optional.of(f.attendance()), f.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), doneAt, Optional.empty());
+        assertEquals(Set.of(ProductionStationReview.Reason.OUTPUT_SPACE), decision.gate().reasons());
+        assertTrue(decision.gate().deadline().isEmpty());
+        state = decision.change().orElseThrow().apply(state);
+        assertEquals(Long.MAX_VALUE, state.nextReviewTick());
+        assertTrue(state.pending().isEmpty());
+        assertSame(state, review(f, state, full, doneAt + 10_000, true), "unchanged output room must not persist clock polling");
+        assertEquals(6, full.resources().totalQuantity(HOME, "minecraft:wheat"));
+        var room = ResourceStockState.fresh(full.owner(), full.resources().destroy(output, Map.of(prior, 1), Map.of()), full.controllers(), full.sources());
+        var admitted = review(f, state, room, doneAt + 10_001, true);
+        var effect = admitted.pending().orElseThrow().cold().orElseThrow();
+        assertInstanceOf(StationStockUse.Recipe.class, effect.use());
+        var applied = room.apply(effect);
+        assertSame(applied, applied.apply(effect));
+        assertEquals(64, applied.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(3, applied.resources().totalQuantity(HOME, "minecraft:wheat"));
+        var finished = review(f, admitted, applied, doneAt + 10_002, true);
+        assertTrue(finished.machine().operation().orElseThrow().transformed());
+        assertSame(finished, review(f, finished, applied, doneAt + 20_000, true));
     }
 
     @Test void attendanceRenewalToleratesAnAsyncRoundTripWithoutPayingAfterAbsence() {
@@ -1136,7 +1190,10 @@ class ProductionStationOwnerTest {
         household = new SettlementActivityState(HOUSE, 1, Map.of(ACTOR, household.people().get(ACTOR).withProduction(Optional.of(job))), Optional.empty());
         assertEquals(job, SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(household)).people().get(ACTOR).production().orElseThrow());
 
-        var waiting = ProductionStationReview.review(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(f.target())).orElseThrow();
+        var targetWait = ProductionStationReview.decide(w.station(), w.stock(), Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick, Optional.of(f.target()));
+        assertEquals(Set.of(ProductionStationReview.Reason.REPAIR_TARGET), targetWait.gate().reasons());
+        assertTrue(targetWait.gate().deadline().isEmpty());
+        var waiting = targetWait.change().orElseThrow();
         assertTrue(waiting.pending().isEmpty(), "paid work alone cannot change an unfenced exact target");
         var target = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(f.target().apply(f.prepared())));
         assertTrue(target.nativePending());
