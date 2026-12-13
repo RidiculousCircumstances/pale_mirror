@@ -453,14 +453,22 @@ final class FrontierV3EconomyGraph {
     private static Map<String, Object> cargo(LogisticsJob.Cargo cargo) {
         return switch (cargo) {
             case LogisticsJob.Materials material -> {
-                var portion = (ActorContainerItemOrder.Portion.Fungible) material.trip().take().portion();
-                yield row("kind", "MATERIAL", "item", portion.itemKind(), "quantity", portion.quantity(), "lots", portion.lotQuantities().entrySet().stream()
-                        .map(value -> row("id", value.getKey().value(), "quantity", value.getValue())).toList(), "source", material.trip().take().containerEndpoint().containerId().value(),
-                        "receiver", material.trip().place().containerEndpoint().containerId().value());
+                var trip = material.trip();
+                var pickup = (ActorContainerItemOrder.Portion.Fungible) trip.take().portion();
+                var delivery = (ActorContainerItemOrder.Portion.Fungible) trip.place().portion();
+                yield row("kind", "MATERIAL", "item", delivery.itemKind(), "quantity", delivery.quantity(), "lots", cargoLots(delivery.lotQuantities()),
+                        "quantityScope", "DECLARED_DELIVERY_MANIFEST_NOT_CURRENT_CUSTODY", "currentPickupQuantity", pickup.quantity(),
+                        "currentPickupLots", cargoLots(pickup.lotQuantities()), "gatheredLots", cargoLots(trip.gathered()),
+                        "followingPickup", trip.following().isPresent(), "source", trip.take().containerEndpoint().containerId().value(),
+                        "receiver", trip.place().containerEndpoint().containerId().value());
             }
             case LogisticsJob.Equipment exact -> row("kind", "EQUIPMENT", "item", exact.item().subject().value(), "source", exact.pickup().containerId().value(),
                     "receiver", exact.receiving().containerId().value(), "reserved", exact.reservation().isPresent(), "pending", exact.pending().map(value -> value.operation().kind().name()).orElse(""));
         };
+    }
+    private static List<Map<String, Object>> cargoLots(Map<SubjectId, Integer> lots) {
+        return lots.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .map(value -> row("id", value.getKey().value(), "quantity", value.getValue())).toList();
     }
     private void ammunition() {
         var facts = row("reservePerGuard", snapshot.rules().ranged().reservePerGuard(), "loadSize", snapshot.rules().ranged().loadSize());

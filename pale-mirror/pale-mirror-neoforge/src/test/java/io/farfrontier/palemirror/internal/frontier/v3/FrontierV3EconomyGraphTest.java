@@ -226,6 +226,25 @@ class FrontierV3EconomyGraphTest {
             assertEquals(state, deliveries.state().orElse(state));
             assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
         }
+        // The current pickup is two units, but another unit was gathered at the
+        // preceding stop. The manifest must agree with the actual PLACE order.
+        var previousLot = new SubjectId("lot:previous-stop");
+        var portion = (ActorContainerItemOrder.Portion.Fungible) place.portion();
+        var combinedPlace = place.withPortion(new ActorContainerItemOrder.Portion.Fungible(portion.sourceAccountId(), portion.sourceCustody(),
+                portion.destinationAccountId(), portion.destinationCustody(), portion.claimId(), portion.itemKind(),
+                Map.of(new SubjectId("lot:grain"), 2, previousLot, 1)));
+        var combined = job.cargo(new LogisticsJob.Materials(new CargoTrip(take, combinedPlace, Optional.empty(), Map.of(previousLot, 1))), LogisticsJob.Phase.TO_SOURCE);
+        var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.of(new LogisticsOwnerState(logistics, 1, Set.of(actor),
+                Map.of(actor, combined), Optional.empty(), 1)), List.of(need), Optional.empty(), Optional.empty());
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), deliveries);
+        var execution = FrontierV3EconomyGraph.build(captured).nodes().stream().filter(value -> value.kind().equals("DELIVERY_EXECUTION")).findFirst().orElseThrow();
+        var cargo = (Map<?, ?>) execution.facts().get("cargo");
+        assertEquals(3, cargo.get("quantity")); assertEquals(2, cargo.get("currentPickupQuantity"));
+        assertEquals(List.of(Map.of("id", previousLot.value(), "quantity", 1)), cargo.get("gatheredLots"));
+        assertTrue(cargo.get("lots").toString().contains(previousLot.value()), "delivery lots cannot lose an already gathered stop");
+        assertEquals("DECLARED_DELIVERY_MANIFEST_NOT_CURRENT_CUSTODY", cargo.get("quantityScope"));
     }
 
     @Test void exhaustedDisplayedToolsDoNotHideServiceableItemsOutsideTheSample() {
