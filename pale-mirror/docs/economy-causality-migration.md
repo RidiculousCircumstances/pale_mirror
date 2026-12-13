@@ -1,6 +1,7 @@
 # Economy causality and execution migration
 
-Accepted goal: 12 December 2026. Implementation is selected by CONTINUITY.md.
+Initial goal: 12 December 2026; execution-first revision accepted 13 December 2026.
+Active goal1797168277. Implementation is selected by CONTINUITY.md.
 This is the implementation/migration plan; the ledger alone records current
 progress, refs, runtime identity and active processes. Goal scope is the complete
 active economic contour, not merely a new model or a successful repair.
@@ -28,6 +29,82 @@ Keep geographical terrain and physical passability. Plan batches, trips and work
 areas; local owners retain cells and route details. Cyclic resource reproduction
 (e.g. wood/tools/wood) is represented by finite dated batches with real initial
 resources; an impossible bootstrap must be reported rather than invented.
+
+## Current execution order — accepted 13 December 2026
+
+Execution and diagnosis migrate together. Existing M0–M6 identifiers below remain
+workstream/evidence references; this E0–E5 order supersedes their former execution
+order. Retain delivered useful code and factual evidence. New graph-only breadth
+is not a milestone without a connected execution consumer and explanation.
+
+### E0 — Concrete dependency inventory and neutral continuation contract
+
+Reuse the existing producer/caller map and inspect the exact first-slice boundary:
+economic choice, stock admission, station supply, courier preparation/route,
+actual stock transfer, machine attendance/heat and output. Record each wait's
+current representation, producer, wake registration, result consumption, successor,
+interruption/recovery and graph/trace consumer. Expand this inventory with each
+connected cut, not through another open-ended whole-repository discovery pass.
+
+Unify the missing parts of existing OwnerDependency/OwnerOperationDependency,
+activity continuation and ready-result delivery. Distinguish one-shot operation
+or calculation result, changing owner fact, and clock deadline. Describe consumer
+operation/generation, concrete dependency, reason, continuation and outcome from
+the data that execution actually retains. Preserve AND/alternative/lookahead
+meaning; a wake requests bounded revalidation, not automatic work authority.
+Avoid forcing recurring facts into invented one-shot jobs or adding a second
+workflow/state owner. Closures/predicates remain executable adapters; diagnosis
+needs immutable typed references to the condition they implement.
+
+### E1 — One complete bakery execution and explanation slice
+
+Economic selection -> admitted exact input/fuel/worker witness -> supply request
+-> courier/route -> stock-confirmed transfer -> station work -> actual output.
+Implement the shared contract through these participants, using real operations
+and existing queues/owners. Derive graph edges and bounded transition events from
+the same waiting/ready/consumed records. No separate handwritten bakery business
+graph. Keep immutable catalog topology separate from observed execution.
+
+Expose the earliest supported blocker(s), responsible producer, current phase,
+expected wake and provenance. Missing/mixed evidence is UNKNOWN. Distinguish
+queued/computing/ready/received/applied, changed conditions and explicit refusal.
+Verify result-before-wait, duplicate/stale reply, cancellation/refusal, recovery,
+shared scarce inputs and sibling progress through current production consumers.
+Exit: a real completed batch and a concrete stopped/deferred case are explained
+by the tool from actual execution dependencies; types/nodes alone do not pass.
+
+### E2 — Complete the recurring food/tool/fuel contour
+
+Extend E1 through fields/grain, wood, tool manufacture/repair, fuel, output removal
+and meals. Each connected block includes execution, its explanation and next
+iteration. Reconcile selected quantities/capacity/dates with actual allocation,
+work and receipts. Fix measured stalls and expose real capacity limits. A carried
+portion or hypothetical source is not completed household service.
+
+### E3 — Remaining existing production and regional trade
+
+Migrate mining/metallurgy, textile/medicine, arms/ammunition and remaining active
+supply/trade families using the same neutral contract. Preparation, current funds,
+provisions, crew absence, dispatch, cargo and payment stay causally connected.
+Do not require every settlement to be locally self-sufficient. Four retained
+trade failures remain open evidence, not a separate excuse to ignore production.
+
+### E4 — Autonomous regional recurrence and sustainable balance
+
+Use the existing geographic runtime and supported acceleration when faithful.
+Observe actual repeat harvests, manufacture/repair, fuel renewal, baking, meals
+and economic trade without gifts/forced assignments or consumption of startup
+stock masking a deficit. Separate startup investment, biological cycles, capacity,
+economic choice and technical waiting. Require explained and adequate sustained
+regional service, not a single full store or a transient hunger improvement.
+
+### E5 — Full adoption and removal audit
+
+Remove replaced wait/reselection/indirect execution-graph paths in each migrated
+slice; no enduring double execution. The final audit checks all active producers,
+consumers, load/recovery paths and diagnostic/admin coverage. Detailed recording
+may be disabled without changing gameplay. Preserve bounded CPU/state/storage,
+separate tick and wall time, and keep the hive implementation excluded.
 
 ## Baseline composition (419f62c8a) and replacement map
 
@@ -82,7 +159,7 @@ from their names. Move a real retained consumer before removing its old path.
   owner publications are labelled; planned readiness and observed readiness are
   separate. Optimizer UNKNOWN/incomplete is not proven absence or unprofitability.
 
-## Ordered implementation cuts and exit criteria
+## Workstream contracts and retained evidence identifiers
 
 ### M0 — Current map and migration contract
 

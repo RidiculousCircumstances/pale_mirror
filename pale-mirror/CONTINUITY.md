@@ -4,18 +4,23 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment
 
-Goal1797093220 ACTIVE: complete causal economic migration and autonomous regional
-food/tool/fuel/trade proof. M3 graph/continuations underway; M4 balance fails;
-M5 remaining families/trade and M6 legacy audit open. Graph feature accepted and
-committed in docs/economy-causality-migration.md (M3). Detailed source/proof map:
-docs/analysis/economic-witness-cut-20261212.md. Hive excluded; no push.
+Goal1797168277 ACTIVE (user2026-12-13 explicitly created revised goal).
+Outcome: autonomous regional economy/trade via execution-owned typed dependencies
+and continuations, automatically projected to causal graph/trace. Current plan
+E0–E5 supersedes old M order; M IDs remain evidence references. E0first-slice
+inventory now; E1bakery chain next; E2food/tools/fuel; E3otherchains/trade;
+E4sustainable recurrence; E5adoption/removal. No graph-only breadth milestone.
+Prior goal1797093220 was paused then cleared,not completed. Hunger remains unproved.
+Canonical plan docs/economy-causality-migration.md; detailed older evidence map
+is docs/analysis/economic-witness-cut-20261212.md. Hive excluded; no push.
 LOCAL only; SSH code/config needs approved patch. Main writes; sole authorized
 read-only adviser /root/db_retention_review Sol/high DONE (delivery-graph review).
 
 ## Source and runtime
 
-Source 191f2d044d33368d4c23f5f554f01a9af86aa498 CLEAN,
-tree b525a316f56f24df969233c227120096812e7f53. Delivered this continuation:
+Source01a3edbac CLEAN (complete gathered manifest diagnostic fix, eight graph checks
+PASS). Installed191 unchanged during current recurring observation; graph-only
+01a is not yet packaged/deployed. Source/runtime gameplay semantics remain equal. Delivered this continuation:
 49b79118c scoped bound reuse,467f4ee57 crop graph single identity,
 fd07bd242 LOCAL_RENEWAL checkpoint adoption/promotion + scoped economic JFR;
 191f2d044 explicit delivery request/execution/port/allocation graph joins.
@@ -104,8 +109,39 @@ wait justified by graph alone; choose next discriminator from actual operation.
 
 Index191current1797163573,78445nodes/863918edges,7nonJava partial/0unusable.
 Serena manual read/currentroot retained. Source/current docs authoritative.
-No active tool sessions/observer/JFR/pilot.154GiBfree/floor64,~19GiBRAMavailable,
+Observer7564 TERMINAL after user pause. Exact stop-requested file retained;
+finally restored20TPS, verified live tick query. Partial141431..1490147583ticks,
+hungry297->304;NOT full48k/biological cycle or sustained balance. No active tools,
+trace,pilot,HOT,manualchunks. User has now explicitly resumed under revised goal1797168277; observer stays terminal.
+Read-only user hunger explanation m4-hunger-explanation-20261213:current149035
+304hungry/330,771wheat/7breadtotal. Sourcequotas observed activelyadmitted/renewing,
+not uniformly exhausted. Actual model149633..149667:270breadunbacked,33retainedbread
+steps=19SUPPLY/11RESTOCK/3WORK; phases not duration proof. Coveredpostrestartflow
+interval finding is authoritative; default24k range crosses restart and must not
+be quoted as complete. No claim all shortages caused by one sharedqueue.
+Closed activitytrace77d944f5 in m4-delivery-proof-current/finding.json:123s4065events,
+no truncation/loss/errors; pinned east992grain3APPLIED/fuel1APPLIED,burn+.428s,
+output1bread+11.991s. Main1674output5,next1853output1. No generic CLEARING inference.
+Found graph oldcurrentpickup2 versusactualcombinedPLACE3;01a uses fullplace manifest,
+exposes currentpickup/gatheredlots separately and labels manifest not custody.
+FOUR known trade failures remain open; not the first E1 migration boundary.154GiBfree/floor64,~19GiBRAMavailable,
 8GiBswapfull; retainedraw under64GiBcap. Pack trackedclean; preexisting .f0v-baseline/
 preserved. Governance ledger/map/plan updated separately; source clean, no push.
 Last substantive report12:06UTC:delivery graph191 installed/native joins verified;
 next explicit first unsupported prerequisite and result boundary. Balance unproved. No background monitoring claim.
+
+Current E0 inventory: LogisticsReview.Dependency.Operation already has exact
+OwnerOperationDependency; Publication carries producer set but readiness/observed
+revisions remain in Home adapter; Preparation carries reason only. Actual shared
+ActivityContinuations holds private execution/dependency/BooleanSupplier and drops
+wait metadata on signal, so graph cannot directly project pending handoff. Station
+Entry separately retains reviewed stock/body/authority revisions and deadlines.
+Need map full first slice before choosing minimal neutral contract extension.
+First E0 map docs/analysis/execution-dependency-cut-20261213.md.
+Adviser confirmed first actual boundary: logistics versioned publication/stock
+response waits, retained queue lifecycle, select before consuming at real review.
+Preparation keys/station deadlines follow in E1; reason-only is UNKNOWN.
+Beginning neutral OwnerWait/OwnerVersionDependency + existing scheduler integration. Source01a clean; installed191 retained.
+Last substantive report revisedgoalcreated13:24UTC; first boundary mapped13:30UTC;
+nearest milestone is E0 concrete mapping + coherent E1 contract/consumer cut.
+Full-goal estimate unknown until this boundary and remaining adoption are sized.
