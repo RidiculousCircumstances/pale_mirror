@@ -68,7 +68,7 @@ final class FrontierV3OwnedProductionStations {
     private final List<Entry> entries;
     private final Map<CanonicalOwnerId, Entry> byOwner;
     private final FrontierV3DueQueue<CanonicalOwnerId> currentReviews = new FrontierV3DueQueue<>(Comparator.comparing(CanonicalOwnerId::subject));
-    private final java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline;
+    private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines;
     private final Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierBootstrap bootstrap;
     private final ActorSystem<?> system;
@@ -78,14 +78,17 @@ final class FrontierV3OwnedProductionStations {
     FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready,
             java.util.function.Function<ProducedEquipmentOrigin, CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> manufacture,
-            java.util.function.BiConsumer<CanonicalOwnerId, Long> deadline) {
+            FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines) {
 
-        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.deadline = Objects.requireNonNull(deadline);
+        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready; this.bindings = bindings; this.manufacture = manufacture; this.ownerDeadlines = Objects.requireNonNull(ownerDeadlines);
         entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
         byOwner = entries.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(entry -> entry.handle.owner, java.util.function.Function.identity()));
         entries.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
     }
     int size() { return entries.size(); }
+    void publicationChanged(CanonicalOwnerId producer) {
+        entries.forEach(entry -> entry.publicationChanged(producer));
+    }
     void adoptCompleted(ServerLevel level, int index) {
         var entry = entries.get(index);
         if (entry.reply == null) entry.handle.state().ifPresent(entry::scheduleCurrent);
@@ -107,7 +110,7 @@ final class FrontierV3OwnedProductionStations {
             if (!visited.add(owner)) { deferred.add(entry); continue; }
             var state = entry.handle.state().orElse(null);
             if (state == null || state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) continue;
-            if (state.nextReviewTick() > level.getGameTime()) { entry.scheduleCurrent(state); continue; }
+            if (!entry.continuation.ready(level.getGameTime(), entry::publicationSequence)) { entry.scheduleCurrent(state); continue; }
             if (entry.reply != null && !entry.reply.isDone()) continue; // Its adoption owns the next deadline.
             entry.adoptCompleted(level);
             if (entry.reply != null) continue; // Reconciliation must be adopted before another mutation.
@@ -121,28 +124,79 @@ final class FrontierV3OwnedProductionStations {
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var entry = entries.get(index); entry.advance(level, environment);
-        entry.handle.state().filter(state -> state.machine().operation().isPresent()
-                && state.nextReviewTick() > level.getGameTime() && state.nextReviewTick() < Long.MAX_VALUE)
-                .ifPresent(state -> deadline.accept(entry.handle.owner, state.nextReviewTick()));
+        entry.handle.state().ifPresent(entry::scheduleCurrent);
     }
     private final class Entry {
         final Runnable ready;
         final FrontierV3SecurityOwners.StationHandle handle;
         CompletableFuture<PersistentProductionStation.Receipt> reply;
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
-        long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1, startRevision = -1;
+        final FrontierV3ReviewContinuation<CanonicalOwnerId> continuation;
+        OwnerVersionDependency replyFacts;
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
+            continuation = new FrontierV3ReviewContinuation<>(handle.owner, List.of(currentReviews, ownerDeadlines));
+            handle.reviewWait = continuation::observation;
+            handle.stock.onPublication(handle.owner, () -> publicationChanged(handle.stock.owner));
+            handle.onPublication(handle.owner, () -> publicationChanged(handle.owner));
+        }
+        private long publicationSequence(CanonicalOwnerId owner) {
+            if (owner.equals(handle.owner)) return handle.state().map(ProductionStationOwnerState::revision).orElse(-1L);
+            if (owner.equals(handle.stock.owner)) return handle.stock.state().map(ResourceStockState::revision).orElse(-1L);
+            var person = residents.get(owner.subject());
+            if (person == null) return -1;
+            if (owner.equals(person.authorityId())) return person.authorityView().map(value -> value.sequence()).orElse(-1L);
+            if (owner.equals(person.bodyId())) return person.bodyView().map(value -> value.sequence()).orElse(-1L);
+            return -1;
+        }
+        private void publicationChanged(CanonicalOwnerId producer) {
+            if (continuation.publicationChanged(producer, this::publicationSequence)) {
+                bindings.economicCompletionReady(handle.owner); ready.run();
+            }
+        }
+        private OwnerVersionDependency capture(ProductionStationOwnerState state, ResourceStockState stock) {
+            var versions = new HashMap<CanonicalOwnerId, Long>();
+            versions.put(handle.owner, state.revision()); versions.put(handle.stock.owner, stock == null ? -1L : stock.revision());
+            state.worker().ifPresent(grant -> {
+                var person = residents.get(grant.execution().actorId());
+                versions.put(person.authorityId(), person.authorityView().map(value -> value.sequence()).orElse(-1L));
+                versions.put(person.bodyId(), person.bodyView().map(value -> value.sequence()).orElse(-1L));
+            });
+            return new OwnerVersionDependency(versions);
+        }
+        private void arm(ServerLevel level, OwnerVersionDependency facts, OptionalLong at, String reason) {
+            continuation.arm(new OwnerWait(new OwnerReviewDependency(facts, at), at.isPresent()
+                    ? OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE : OwnerWait.ExpectedResult.PUBLICATION_CHANGE, reason, level.getGameTime()));
+            if (continuation.ready(level.getGameTime(), this::publicationSequence)) {
+                bindings.economicCompletionReady(handle.owner); ready.run();
+            }
         }
         void adoptCompleted(ServerLevel level) {
             if (reply != null) {
                 if (!reply.isDone()) return;
                 var completed = reply; reply = null;
                 try {
-                    var receipt = completed.join(); stockRevision = receipt.observedStockRevision(); if (!receipt.accepted()) reviewed = -1;
+                    var receipt = completed.join();
+                    var observed = replyFacts; replyFacts = null;
                     handle.published(new PersistentProductionStation.Projection(receipt.state().revision(), receipt.state()));
-                    var current = handle.state().orElseThrow(); scheduleCurrent(current);
-                    if (current.canPrepare() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
+                    var current = handle.state().orElseThrow();
+                    continuation.consume();
+                    if (receipt.accepted() && observed != null && (current.machine().operation().filter(operation -> !operation.transformed()).isPresent()
+                            || current.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC).isPresent())) {
+                        var versions = new HashMap<>(observed.observed());
+                        // The monotone handle may already hold a later machine
+                        // publication. Only the received revision was reviewed.
+                        versions.put(handle.owner, receipt.state().revision()); versions.put(handle.stock.owner, receipt.observedStockRevision());
+                        if (current.pending().isPresent()) versions.keySet().removeIf(producer ->
+                                !producer.equals(handle.owner) && !producer.equals(handle.stock.owner));
+                        var at = current.pending().isEmpty() && hasCurrentDeadline(current)
+                                ? OptionalLong.of(receipt.state().revision() > observed.observed().get(handle.owner)
+                                        ? current.nextReviewTick() : Math.max(current.nextReviewTick(), level.getGameTime() + 1)) : OptionalLong.empty();
+                        arm(level, new OwnerVersionDependency(versions), at, current.pending().isPresent() ? "STATION_EFFECT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
+                    }
+                    scheduleCurrent(current);
+                    if (!receipt.accepted()) bindings.economicCompletionReady(handle.owner);
+                    if (!receipt.accepted() || current.canPrepare() || current.machine().operation().isEmpty() || current.machine().outputAdmission().isPresent()) ready.run();
                 }
                 catch (CompletionException unavailable) {
                     if (!(unavailable.getCause() instanceof TimeoutException))
@@ -150,7 +204,7 @@ final class FrontierV3OwnedProductionStations {
                     // The original command may already have committed. Read its
                     // authoritative successor; never replay an old attendance tick
                     // against a possibly newer operation or fabricate acceptance.
-                    stockRevision = authorityRevision = bodyRevision = reviewed = startRevision = -1;
+                    replyFacts = null; continuation.consume();
                     io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_STATION_REPLY_WAIT owner={} result=UNKNOWN reconciling=true", handle.owner);
                     reply = FrontierV3RetainedOwnerAsk.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
                             PersistentProductionStation.Read::new, system,
@@ -166,9 +220,8 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) return; // Includes a completed Read not yet adopted.
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
-            // A pending material effect needs a stock publication, not repeated
-            // unchanged review asks triggered by their own ready callbacks.
-            if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
+            if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
+            continuation.consume();
             if (state.canPrepare() || state.machine().operation().isEmpty()) {
                 if (prepareSupply(level, environment, state, stock)) return;
                 if (state.machine().operation().isEmpty()) { reviewCurrent(level, state, stock); return; }
@@ -199,28 +252,36 @@ final class FrontierV3OwnedProductionStations {
             reviewCurrent(level, state, stock);
         }
         private void scheduleCurrent(ProductionStationOwnerState state) {
-            if (hasCurrentDeadline(state)) currentReviews.schedule(handle.owner, state.nextReviewTick());
+            if (reply != null) return; // Reply adoption owns its successor.
+            if (continuation.observation().isPresent()) { continuation.schedule(); return; }
+            if (hasCurrentDeadline(state)) {
+                currentReviews.schedule(handle.owner, state.nextReviewTick()); ownerDeadlines.schedule(handle.owner, state.nextReviewTick());
+            }
         }
         private void waitForCurrentInput(ServerLevel level, ProductionStationOwnerState state) {
-            if (hasCurrentDeadline(state)) currentReviews.schedule(handle.owner, Math.max(state.nextReviewTick(), level.getGameTime() + 1));
+            // Caller observed absent stock. Do not recapture a publication
+            // which could have arrived between the absence check and this arm.
+            arm(level, capture(state, null), OptionalLong.empty(), "STATION_STOCK_PUBLICATION");
         }
         private void reviewCurrent(ServerLevel level, ProductionStationOwnerState state, ResourceStockState stock) {
             if (reply != null) return;
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
+            if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
+            continuation.consume();
+            // Capture before any absence/contact check; a racing publication
+            // must remain newer when the resulting condition is armed.
+            var observed = capture(state, stock);
             var automaticSupply = state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC);
             if (automaticSupply.isPresent() && (state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) && state.pending().isEmpty()) {
-                if (startRevision == state.revision() && stockRevision == stock.revision()) return;
-                startRevision = state.revision(); reviewed = level.getGameTime(); stockRevision = stock.revision();
+                replyFacts = observed;
                 reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                 reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); }); return;
             }
             if (state.machine().operation().isEmpty()) return;
-            if (reviewed >= 0 && state.pending().isPresent() && stockRevision == stock.revision()) return;
             var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
             if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) {
-                if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()) return;
-                reviewed = level.getGameTime(); stockRevision = stock.revision();
+                replyFacts = observed;
                 reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                         answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                 reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); }); return;
@@ -230,11 +291,9 @@ final class FrontierV3OwnedProductionStations {
             var authority = authorityView == null ? null : authorityView.state();
             var bodyView = worker.bodyView().orElse(null);
             if (authority == null || bodyView == null) {
-                waitForCurrentInput(level, state);
+                arm(level, observed, OptionalLong.empty(), "STATION_WORKER_PUBLICATION");
                 return;
             }
-            if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()
-                    && authorityRevision == authorityView.sequence() && bodyRevision == bodyView.sequence()) return;
             var body = bodyView.state(); boolean arrived = false;
             var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), worker.declaration().id()));
             var execution = state.worker().orElseThrow().execution();
@@ -248,13 +307,15 @@ final class FrontierV3OwnedProductionStations {
                             new ActorActuationId(new ActorBodyId(worker.declaration().id(), binding.authorityEpoch()), execution), resident))
                         arrived = FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
                     else if (needsAttendance) {
-                        waitForCurrentInput(level, state);
+                        arm(level, observed, hasCurrentDeadline(state) ? OptionalLong.of(Math.max(state.nextReviewTick(), level.getGameTime() + 1))
+                                : OptionalLong.of(level.getGameTime() + 1), "STATION_NATIVE_CONTACT_RECHECK");
                         return;
                     }
                 } else {
                     arrived = FrontierV3BodyVacancy.read(level, body).isPresent();
                     if (!arrived && needsAttendance) {
-                        waitForCurrentInput(level, state);
+                        arm(level, observed, hasCurrentDeadline(state) ? OptionalLong.of(Math.max(state.nextReviewTick(), level.getGameTime() + 1))
+                                : OptionalLong.of(level.getGameTime() + 1), "STATION_NATIVE_CONTACT_RECHECK");
                         return;
                     }
                 }
@@ -276,7 +337,9 @@ final class FrontierV3OwnedProductionStations {
                                 "speedPermille", speed,
                                 "recipeWorkUnits", definition.workUnits(), "ruleset", bootstrap.ruleset().id()));
             }
-            reviewed = level.getGameTime(); stockRevision = stock.revision(); authorityRevision = authorityView.sequence(); bodyRevision = bodyView.sequence();
+            var versions = new HashMap<>(observed.observed());
+            versions.put(worker.authorityId(), authorityView.sequence()); versions.put(worker.bodyId(), bodyView.sequence());
+            replyFacts = new OwnerVersionDependency(versions);
             reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
                     answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance),
                             Optional.ofNullable(bindings.equipment().get(state.machine().operation().orElseThrow().outputId()))

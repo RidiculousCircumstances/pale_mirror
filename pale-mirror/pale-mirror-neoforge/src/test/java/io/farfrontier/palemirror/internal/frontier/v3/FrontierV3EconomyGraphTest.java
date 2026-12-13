@@ -67,6 +67,24 @@ class FrontierV3EconomyGraphTest {
             assertTrue(continuations.hasReady(), "export must not consume execution's pending continuation");
         }
     }
+    @Test void stationGraphProjectsTheSameAlternativeFactAndClockCondition() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var station = input.stations().getFirst();
+        var facts = new OwnerVersionDependency(Map.of(STOCK, 0L, station.owner(), station.revision()));
+        var condition = new OwnerWait(new OwnerReviewDependency(facts, OptionalLong.of(12)),
+                OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE, "STATION_NATIVE_CONTACT_RECHECK", 4);
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 12, input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(station.owner(), condition));
+        var graph = FrontierV3EconomyGraph.build(captured);
+        var wait = node(graph, "station:" + station.owner().subject().value() + "/wait");
+        assertEquals("ANY_CHANGED_PUBLICATION_OR_DEADLINE", wait.facts().get("wakeMode"));
+        assertEquals("RETAINED_FOR_REVIEW", wait.observation());
+        assertEquals("DUE", node(graph, wait.id() + "/clock").observation());
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_PUBLICATION")));
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_CLOCK")));
+        for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+    }
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:economy-graph"), 140);
     private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();

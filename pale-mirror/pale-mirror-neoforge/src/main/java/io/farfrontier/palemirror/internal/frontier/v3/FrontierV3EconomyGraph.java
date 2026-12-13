@@ -446,6 +446,12 @@ final class FrontierV3EconomyGraph {
                     List.of("EXECUTION_PUBLICATION_NOT_CORRELATED"), row("execution", continuation.execution().toString()));
             retainedWait(consumer, continuation.condition(), continuation.phase().name());
         }
+        snapshot.stationContinuations().forEach((station, condition) -> {
+            String consumer = "station:" + station.subject().value();
+            if (!nodes.containsKey(consumer)) node(consumer, "STATION", station.subject().value(), "UNKNOWN", "UNKNOWN",
+                    List.of("STATION_PUBLICATION_UNAVAILABLE"), row("owner", station.toString()));
+            retainedWait(consumer, condition, "RETAINED_FOR_REVIEW");
+        });
     }
     private void retainedWait(String consumer, OwnerWait condition, String phase) {
         String id = consumer + "/wait";
@@ -453,8 +459,11 @@ final class FrontierV3EconomyGraph {
                 "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()),
                 "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_CONTINUATION_REGISTRY",
                 "wakeMeaning", "BOUNDED_REVIEW_NOT_SUCCESS_OR_RESOURCE_AUTHORITY");
-        if (condition.dependency() instanceof OwnerVersionDependency versions) facts.put("observedVersions", versions.observed().entrySet().stream()
+        var observedVersions = condition.dependency() instanceof OwnerReviewDependency review ? review.publications()
+                : condition.dependency() instanceof OwnerVersionDependency versions ? versions : null;
+        if (observedVersions != null) facts.put("observedVersions", observedVersions.observed().entrySet().stream()
                 .sorted(Comparator.comparing(entry -> entry.getKey().toString())).map(entry -> row("producer", entry.getKey().toString(), "sequence", entry.getValue())).toList());
+        if (condition.dependency() instanceof OwnerReviewDependency) facts.put("wakeMode", "ANY_CHANGED_PUBLICATION_OR_DEADLINE");
         node(id, "CONTINUATION_WAIT", condition.reason(), "CONNECTED", phase, List.of(), facts);
         edge(consumer, id, "ACTUAL_CONTINUATION", 0, "identity");
         if (condition.dependency() instanceof OwnerOperationDependency result) {
@@ -480,6 +489,14 @@ final class FrontierV3EconomyGraph {
                                 "readMeaning", "REQUESTED_READ_NOT_ROUTE_OR_ARRIVAL_PROOF"));
                 edge(id, read, "AWAITS_NAVIGATION_READ", 0, "exact_retained_request");
             }
+        } else if (condition.dependency() instanceof OwnerReviewDependency review) {
+            for (var producer : review.producers()) edge(id, publishedOwner(producer), "ALTERNATIVE_PUBLICATION", 0, "identity");
+            review.deadline().ifPresent(at -> {
+                String clock = id + "/clock";
+                node(clock, "GAME_CLOCK_DEADLINE", Long.toString(at), "CONNECTED", snapshot.tick() >= at ? "DUE" : "PENDING", List.of(),
+                        row("atTick", at, "snapshotTick", snapshot.tick(), "clock", "WORLD_GAME_TIME", "wakeMeaning", "BOUNDED_REVALIDATION"));
+                edge(id, clock, "ALTERNATIVE_CLOCK", at, "game_tick");
+            });
         } else for (var producer : condition.dependency().producers()) edge(id, publishedOwner(producer), "OBSERVES_PUBLICATION", 0, "identity");
     }
     private String calculationResult(OwnerCalculationDependency result, OwnerWait.ExpectedResult expected) {

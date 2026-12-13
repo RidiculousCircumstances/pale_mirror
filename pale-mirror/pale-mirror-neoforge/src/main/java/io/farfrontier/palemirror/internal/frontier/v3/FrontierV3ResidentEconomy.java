@@ -70,7 +70,7 @@ final class FrontierV3ResidentEconomy {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
 
         staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
-        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines::schedule);
+        stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready, manufacture, ownerDeadlines);
         trade = new FrontierV3OwnedTrade(bootstrap, bindings, residents, actors, system, ready);
         allocations = new FrontierV3OwnedProductionAllocation(bootstrap, bindings, residents, system, ready, trade::market, trade::preparationCapacityChanged, trade::exportCapacityChanged);
         transport = new FrontierV3OwnedTransport(bootstrap, bindings, actors, system, ready);
@@ -362,6 +362,7 @@ final class FrontierV3ResidentEconomy {
             residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.owner.subject())).forEach(person -> {
                 var actor = person.declaration().id();
                 Runnable changed = () -> {
+                    stations.publicationChanged(person.bodyId()); stations.publicationChanged(person.authorityId());
                     wake(actor);
                     meal(actor).filter(value -> mealContactReady(value, person))
                             .ifPresent(value -> signalMealArrival(value.activity().executionId()));

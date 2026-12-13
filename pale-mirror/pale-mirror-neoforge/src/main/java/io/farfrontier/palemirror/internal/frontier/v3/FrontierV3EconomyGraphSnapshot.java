@@ -12,7 +12,17 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
         List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
         Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
-        Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation) {
+        Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
+        Map<CanonicalOwnerId, OwnerWait> stationContinuations) {
+    FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
+            List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
+            Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
+            List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
+            Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
+            Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation) {
+        this(incarnation, world, home, tick, rules, bindings, publications, stock, stores, household, living, staffing, stations,
+                fields, forest, mining, clinical, security, equipment, deliveries, productionPreparation, Map.of());
+    }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
             List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
             Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
@@ -42,7 +52,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
     FrontierV3EconomyGraphSnapshot {
         bindings = List.copyOf(bindings); publications = List.copyOf(publications); stores = List.copyOf(stores);
         living = List.copyOf(living); stations = List.copyOf(stations); equipment = List.copyOf(equipment);
-        productionPreparation = Map.copyOf(productionPreparation);
+        productionPreparation = Map.copyOf(productionPreparation); stationContinuations = Map.copyOf(stationContinuations);
     }
     static FrontierV3EconomyGraphSnapshot capture(FrontierV3PersistentHost host, SubjectId home, long tick) {
         var declaration = host.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst()
@@ -81,8 +91,10 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         var security = guards == null ? Optional.<GuardRecruitmentState>empty() : guards.view().map(value -> value.state());
         if (guards != null) publications.add(new Publication(guards.owner(), security.map(GuardRecruitmentState::revision).orElse(-1L), status(guards.failed(), security.isPresent())));
         var stations = new ArrayList<ProductionStationOwnerState>();
+        var stationContinuations = new HashMap<CanonicalOwnerId, OwnerWait>();
         for (var station : owners.stations().values()) if (station.stock.owner.subject().equals(home)) {
             var state = station.state(); state.ifPresent(stations::add);
+            station.reviewWait.get().ifPresent(wait -> stationContinuations.put(station.owner, wait));
             publications.add(new Publication(station.owner, state.map(ProductionStationOwnerState::revision).orElse(-1L), status(station.failed(), state.isPresent())));
         }
         var living = new ArrayList<ResidentProfile>();
@@ -111,7 +123,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
                 household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money,
                         courier == null ? List.of() : courier.continuations.get()),
-                economy == null ? Map.of() : economy.productionPreparation);
+                economy == null ? Map.of() : economy.productionPreparation, stationContinuations);
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }

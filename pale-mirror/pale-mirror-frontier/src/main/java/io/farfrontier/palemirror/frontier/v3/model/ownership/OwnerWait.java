@@ -5,7 +5,7 @@ import java.util.Objects;
 /** The current execution dependency. Scheduling and read-only diagnostics use
  * the same immutable condition; this record owns no job or resource state. */
 public record OwnerWait(OwnerDependency dependency, ExpectedResult expectedResult, String reason, long sinceTick) {
-    public enum ExpectedResult { OWNER_RESPONSE, EFFECT_TERMINAL, PUBLICATION_CHANGE, CALCULATION_COMPLETION, PREPARATION_INPUT }
+    public enum ExpectedResult { OWNER_RESPONSE, EFFECT_TERMINAL, PUBLICATION_CHANGE, CALCULATION_COMPLETION, PREPARATION_INPUT, PUBLICATION_OR_DEADLINE }
     public OwnerWait {
         Objects.requireNonNull(dependency); Objects.requireNonNull(expectedResult); Objects.requireNonNull(reason);
         if (reason.isBlank() || reason.length() > 256 || sinceTick < 0)

@@ -314,6 +314,7 @@ final class FrontierV3SecurityOwners {
         }
     }
     static final class StationHandle {
+        volatile java.util.function.Supplier<Optional<OwnerWait>> reviewWait = Optional::empty;
         final CanonicalOwnerId owner;
         final ResourceHandle stock;
         final ActorRef<PersistentProductionStation.Command> actor;
