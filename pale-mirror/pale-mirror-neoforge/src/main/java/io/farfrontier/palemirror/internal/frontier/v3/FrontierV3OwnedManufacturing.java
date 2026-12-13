@@ -313,6 +313,12 @@ final class FrontierV3OwnedManufacturing {
                 return terms.stream().anyMatch(term -> term.buyer().equals(home) && !term.organizer().equals(home)
                         && term.organizerApproved() && term.departure() == ProcurementSelection.Departure.READY);
             }
+            /** A new executable supplier delivery can overtake preparation.
+             * A provisional offer is still discoverable, but does not cancel
+             * an unfinished local decision or its accepted refinements. */
+            boolean newlyReadyIncomingFor(SubjectId home, Optional<CurrentSupply> before) {
+                return readyIncomingFor(home) && before.map(prior -> !prior.readyIncomingFor(home)).orElse(true);
+            }
         }
         /** Native-thread invalidation image, excluding review clocks and optional
          * future production. Qualification still runs on the worker. */

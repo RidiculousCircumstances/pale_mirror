@@ -598,6 +598,27 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(checkpoints.stream().allMatch(checkpoint -> checkpoint.demand().coverage().orElseThrow().obligationsCovered()));
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
+    @Test void provisionalOffersCannotPreemptLocalPreparationButNewReadySupplierFoodCan() {
+        var input = bakery(3, 1, 0, 4); var peer = BOOT.settlements().get(1).id();
+        var offer = new TradeMarketPricing.Offer(new SubjectId("trade:later-supplier-food"), HOME, peer, peer,
+                FoodCatalog.BREAD, 64, new FixedScalar(1),
+                new io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost(FixedScalar.ZERO, 0), false,
+                100, 0, 100_000).organizationApproved(false);
+        var provisional = market(input, offer).currentSupply(HOME).orElseThrow();
+        assertFalse(provisional.newlyReadyIncomingFor(HOME, Optional.empty()),
+                "a new invitation must not cancel a local future or its unfinished refinement");
+        var confirmed = market(input, offer.organizationApproved(true)).currentSupply(HOME).orElseThrow();
+        assertTrue(confirmed.newlyReadyIncomingFor(HOME, Optional.of(provisional)),
+                "a newly executable supplier delivery must still receive prompt review");
+        assertFalse(confirmed.newlyReadyIncomingFor(HOME, Optional.of(confirmed)),
+                "repeated supplier publication cannot restart an already confirmed search");
+        var laterDeparture = new TradeMarketPricing.Offer(offer.reference(), HOME, peer, peer, offer.item(), offer.quantity(),
+                offer.goods(), offer.delivery(), false, 100, 0, 100_000, ProcurementSelection.Departure.DEFERRED).organizationApproved(true);
+        var deferred = market(input, laterDeparture).currentSupply(HOME).orElseThrow();
+        assertFalse(deferred.newlyReadyIncomingFor(HOME, Optional.empty()), "approval alone does not make an unprepared trip executable");
+        assertTrue(market(input, offer).currentSupply(HOME).isPresent(),
+                "without a pending local calculation the ordinary discovery path still sees this provisional offer");
+    }
 
     @Test void productionTargetCoversActualMealsThroughoutItsCapacityWindow() {
         var input = suppliedBakery();

@@ -545,14 +545,11 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.delivery == null && currentSupply.isPresent() && !currentSupply.equals(home.consideredSupply)
                 && !faulted(home, PreparationScope.CURRENT_SUPPLY)) {
             var tail = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
-            // Coalesce updates within a readiness phase. Confirmed supply may
-            // supersede unconfirmed negotiation; a confirmed search is never
-            // restarted for each price/crew refresh. Each replacement gets its
-            // own capture and leaves admitted execution running.
-            boolean confirmed = currentSupply.orElseThrow().readyIncomingFor(home.id);
-            boolean wasConfirmed = tail != null && tail.snapshot().market().currentSupply(home.id)
-                    .map(value -> value.readyIncomingFor(home.id)).orElse(false);
-            if (tail != null && (!tail.currentSupplyStage() || confirmed && !wasConfirmed)
+            // Provisional price/crew changes wait behind the retained local
+            // invocation. A newly executable incoming delivery may overtake it;
+            // an already confirmed search still coalesces later refreshes.
+            if (tail != null && currentSupply.orElseThrow().newlyReadyIncomingFor(home.id,
+                    tail.snapshot().market().currentSupply(home.id))
                     && !tail.future().isDone() && tail.prefix().get() == null) {
                 home.preparations.remove(OwnedProductionDemand.Purpose.DOMESTIC);
                 tail.retire();
