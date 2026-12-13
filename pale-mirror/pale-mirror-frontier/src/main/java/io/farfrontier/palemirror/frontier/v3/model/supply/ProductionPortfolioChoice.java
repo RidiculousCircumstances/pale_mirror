@@ -85,7 +85,7 @@ public final class ProductionPortfolioChoice {
                 throw new IllegalArgumentException("unbalanced portfolio material");
         }
     }
-    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long score,
+    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score,
             Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
         public Evaluation { materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }

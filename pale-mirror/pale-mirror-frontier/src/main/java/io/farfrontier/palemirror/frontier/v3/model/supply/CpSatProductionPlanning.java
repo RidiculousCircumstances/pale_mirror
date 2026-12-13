@@ -57,6 +57,11 @@ final class CpSatProductionPlanning {
     }
     private CpSatProductionPlanning(CpModel model, ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> goals,
             ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, int slots, boolean relaxed) {
+        this(model, basis, goals, request, arrivals, reservations, slots, relaxed, 0);
+    }
+    private CpSatProductionPlanning(CpModel model, ProductionChainAllocation.Basis basis, List<ProductionChainAllocation.Goal> goals,
+            ProductionChainAllocation.Goal request, Map<String, List<SupplyPlanner.Arrival>> arrivals, Map<String, Long> reservations, int slots, boolean relaxed,
+            long optionalLatestDate) {
         this.model = model;
         this.basis = basis; this.reservations = reservations; this.relaxed = relaxed;
         var roots = new ArrayList<>(goals); if (request != null) roots.add(request);
@@ -80,6 +85,7 @@ final class CpSatProductionPlanning {
         } else {
             long maximumDate = java.util.stream.Stream.concat(arrivals.values().stream(), basis.purchases().values().stream())
                     .flatMap(List::stream).mapToLong(SupplyPlanner.Arrival::afterTicks).max().orElse(0);
+            maximumDate = Math.max(maximumDate, optionalLatestDate);
             long totalDuration = processes.stream().mapToLong(p -> p.completionTicks(p.maximumBatches())).reduce(0, Math::addExact);
             finite = Math.addExact(maximumDate, totalDuration);
             for (var goal : roots) if (goal.deadline() != Long.MAX_VALUE) finite = Math.max(finite, goal.deadline());
@@ -513,9 +519,8 @@ final class CpSatProductionPlanning {
         return optimize(basis, accepted, List.of(request), List.of(0), arrivals, reservations).outcome();
     }
     private Root root(ProductionChainAllocation.Goal request, int priority, Map<String, List<SupplyPlanner.Arrival>> arrivals) {
-        long possible = request.fresh() ? 0 : basis.stock().get(request.item());
-        if (!request.fresh()) possible = Math.addExact(possible, arrivals.getOrDefault(request.item(), List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
-        if (!request.fresh()) possible = Math.addExact(possible, basis.purchases().getOrDefault(request.item(), List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
+        long possible = request.fresh() ? 0 : sources.stream().filter(source -> source.process() == null
+                && source.localScope() == null && source.item().equals(request.item())).mapToLong(Source::maximum).reduce(0L, Math::addExact);
         for (var p : processes) if (p.product().equals(request.item()) && request.allowed().contains(p.id()))
             possible = Math.addExact(possible, Math.multiplyExact(p.maximumBatches(), p.outputPerBatch()));
         possible = Math.addExact(possible, request.carry().stream().filter(carry -> !request.allowed().contains(carry.process())).mapToLong(ProductionChainAllocation.Carry::quantity).sum());
@@ -777,9 +782,11 @@ final class CpSatProductionPlanning {
     /** Independent resource copies describe alternative worlds in one objective.
      * Only the selected witness can be projected into ordinary owner advice. */
     static final class PortfolioCalculation implements ProductionPlanningContinuation.Calculation<ProductionPortfolioChoice.Result> {
+        private record PurchaseVariables(ProductionPurchaseOptions.Lot lot, int tariff, IntVar quantity) { }
+        private record Purchases(List<PurchaseVariables> variables, LinearExpr cash, LinearExpr economic) { }
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
                 List<Root> roots, LinearExpr service, LinearExpr useExpense, LinearExpr essential, LinearExpr score, IntVar zero,
-                Map<String, Map<String, IntVar>> serviceAssignments) { }
+                Map<String, Map<String, IntVar>> serviceAssignments, Purchases purchases) { }
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
@@ -896,7 +903,9 @@ final class CpSatProductionPlanning {
                     request.deadline(), request.allowed(), false, -1, List.of(), events)).toList();
             var goals = new ArrayList<>(problem.accepted); goals.addAll(requests);
             var draft = new CpSatProductionPlanning(model, problem.basis, goals, requests.isEmpty() ? null : requests.getFirst(),
-                    problem.arrivals, problem.reservations, eventSlots, relaxed);
+                    problem.arrivals, problem.reservations, eventSlots, relaxed,
+                    problem.purchaseOptions.lots().stream().mapToLong(lot -> lot.offer().deliveryTicks()).max().orElse(0));
+            var purchases = purchases(draft, problem.purchaseOptions);
             for (var goal : problem.accepted) {
                 var need = new Need(goal.item(), model.newConstant(goal.quantity()), goal.quantity(), model.newConstant(Math.min(goal.deadline(), draft.horizon)),
                         null, null, false, goal.allowed(), goal.fresh(), true, goal.carry());
@@ -966,7 +975,8 @@ final class CpSatProductionPlanning {
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(maximum)});
                 essential.add(served);
             }
-            var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1).addTerm(useExpense, -1).build();
+            var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1)
+                    .addTerm(useExpense, -1).addTerm(purchases.economic(), -1).build();
             for (var root : roots) model.addHint(root.quantity(), Math.max(0, problem.incumbent.quantities().getOrDefault(root.goal().item(), 0L)
                     - problem.nearTerm.getOrDefault(root.goal().item(), 0L)));
             for (var process : problem.incumbent.next().plannedProcesses()) {
@@ -976,15 +986,80 @@ final class CpSatProductionPlanning {
             // Reuse the same frame's complete captured release schedule, not
             // just its totals. These are hints; all physical constraints remain.
             draft.hintSchedule(problem.incumbent.next());
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), essential.build(), score, model.newConstant(0), Map.copyOf(assignments));
+            for (var variable : purchases.variables()) {
+                long quantity = problem.incumbent.purchases().stream().filter(selected -> selected.lot().equals(variable.lot())
+                        && selected.tariff() == variable.tariff()).mapToLong(ProductionPurchaseOptions.Choice::quantity).sum();
+                model.addHint(variable.quantity(), quantity);
+            }
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), essential.build(), score, model.newConstant(0), Map.copyOf(assignments), purchases);
+        }
+        private Purchases purchases(CpSatProductionPlanning draft, ProductionPurchaseOptions options) {
+            var variables = new ArrayList<PurchaseVariables>();
+            var cash = LinearExpr.newBuilder(); var economic = LinearExpr.newBuilder();
+            var groups = new TreeMap<String, List<BoolVar>>();
+            long invoiceRows = 0;
+            for (var lot : options.lots()) {
+                var offer = lot.offer();
+                var quantities = LinearExpr.newBuilder(); var modes = new ArrayList<BoolVar>();
+                for (int index = 0; index < offer.transport().options().size(); index++) {
+                    var tariff = offer.transport().options().get(index);
+                    long maximum = Math.min(offer.quantity(), tariff.capacity());
+                    if (offer.deliveryTicks() > draft.horizon || lot.exactQuantity() && maximum < offer.quantity()) continue;
+                    var active = model.newBoolVar("purchase-mode:" + offer.id() + ":" + index);
+                    var quantity = draft.integer(maximum, "purchase-quantity:" + offer.id());
+                    if (lot.exactQuantity()) model.addEquality(quantity, LinearExpr.term(active, offer.quantity()));
+                    else {
+                        model.addGreaterOrEqual(quantity, 1).onlyEnforceIf(active);
+                        model.addEquality(quantity, 0).onlyEnforceIf(active.not());
+                    }
+                    quantities.add(quantity); modes.add(active);
+                    variables.add(new PurchaseVariables(lot, index, quantity));
+                    cash.addTerm(quantity, offer.cashPerItem()); economic.addTerm(quantity, offer.deliveredCostPerItem());
+                    if (lot.exactQuantity()) {
+                        var cost = tariff.quote(offer.quantity());
+                        cash.addTerm(active, cost.cash()); economic.addTerm(active, cost.economic());
+                    } else if (tariff.perUnitInvoice()) {
+                        invoiceRows = Math.addExact(invoiceRows, maximum + 1);
+                        if (invoiceRows > MAX_MATERIAL_FLOWS)
+                            throw new ProductionPlanningIncomplete("purchase invoice model exceeds retained capacity");
+                        long maximumCash = 0, maximumEconomic = 0;
+                        var rows = new ArrayList<long[]>();
+                        for (long q = 0; q <= maximum; q++) {
+                            var cost = tariff.quote(q);
+                            rows.add(new long[]{q, cost.cash(), cost.economic()});
+                            maximumCash = Math.max(maximumCash, cost.cash()); maximumEconomic = Math.max(maximumEconomic, cost.economic());
+                        }
+                        var freightCash = draft.integer(maximumCash, "purchase-freight-cash:" + offer.id());
+                        var freightEconomic = draft.integer(maximumEconomic, "purchase-freight-value:" + offer.id());
+                        model.addAllowedAssignments(new IntVar[]{quantity, freightCash, freightEconomic}).addTuples(rows.toArray(long[][]::new));
+                        cash.add(freightCash); economic.add(freightEconomic);
+                    } else {
+                        var charges = draft.integer(Math.ceilDiv(maximum, tariff.unitsPerCharge()), "purchase-charges:" + offer.id());
+                        model.addLessOrEqual(quantity, LinearExpr.term(charges, tariff.unitsPerCharge()));
+                        model.addGreaterOrEqual(quantity, LinearExpr.newBuilder().addTerm(charges, tariff.unitsPerCharge()).add(1 - tariff.unitsPerCharge()));
+                        cash.addTerm(charges, tariff.cashCharge()); economic.addTerm(charges, tariff.economicCharge());
+                    }
+                }
+                model.addLessOrEqual(sum(modes), 1);
+                offer.preparationGroup().ifPresent(group -> groups.computeIfAbsent(group.value(), ignored -> new ArrayList<>()).addAll(modes));
+                if (!modes.isEmpty()) draft.sources.add(new Source(offer.item(), quantities.build(), offer.quantity(),
+                        model.newConstant(offer.deliveryTicks()), null, null, false, false, true));
+            }
+            groups.values().forEach(group -> model.addLessOrEqual(sum(group), 1));
+            model.addLessOrEqual(cash, options.cashLimit());
+            return new Purchases(List.copyOf(variables), cash.build(), economic.build());
         }
         private ProductionPortfolioChoice.Evaluation incumbent(Frame frame) {
             var allocation = frame.alternative().production().incumbent;
             long service = frame.alternative().service(allocation, query.values());
             long cost = allocation.next().expenditure().orElseThrow().total();
             long useExpense = frame.alternative().useExpense(allocation);
-            long score = Math.subtractExact(Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost), useExpense);
-            return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, useExpense, score, Map.of(),
+            frame.alternative().production().purchaseOptions.validate(allocation.purchases());
+            long purchaseCash = allocation.purchases().stream().mapToLong(ProductionPurchaseOptions.Choice::cash).reduce(0L, Math::addExact);
+            long purchaseEconomic = allocation.purchases().stream().mapToLong(ProductionPurchaseOptions.Choice::economic).reduce(0L, Math::addExact);
+            long score = Math.subtractExact(Math.subtractExact(Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost), useExpense), purchaseEconomic);
+            return new ProductionPortfolioChoice.Evaluation(allocation, service, Math.subtractExact(frame.alternative().cash(), purchaseCash), cost,
+                    useExpense, purchaseEconomic - purchaseCash, score, Map.of(),
                     frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()));
         }
         @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) {
@@ -1117,9 +1192,13 @@ final class CpSatProductionPlanning {
                     options.forEach((item, quantity) -> { if (witness.value(quantity) > 0) assigned.put(item, witness.value(quantity)); });
                     assignments.put(service, Map.copyOf(assigned));
                 });
-                var allocation = frame.alternative().production().selection(outcome, quantities, id).withServiceAssignments(assignments);
-                evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), frame.alternative().cash(),
-                        outcome.monetaryCost(), witness.value(frame.useExpense()), witness.value(frame.score()), frame.draft().materials(witness),
+                var purchases = frame.purchases().variables().stream().filter(value -> witness.value(value.quantity()) > 0)
+                        .map(value -> new ProductionPurchaseOptions.Choice(value.lot(), witness.value(value.quantity()), value.tariff())).toList();
+                var allocation = frame.alternative().production().selection(outcome, quantities, id, purchases).withServiceAssignments(assignments);
+                long purchaseCash = witness.value(frame.purchases().cash());
+                evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), Math.subtractExact(frame.alternative().cash(), purchaseCash),
+                        outcome.monetaryCost(), witness.value(frame.useExpense()), witness.value(frame.purchases().economic()) - purchaseCash,
+                        witness.value(frame.score()), frame.draft().materials(witness),
                         frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities())));
             }
             // Refining the other frame can find a better stay-home plan. Its
