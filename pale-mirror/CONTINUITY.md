@@ -120,7 +120,7 @@ No HOT/player/loading/trace.0collector gaps/errors,SAME interval fully covered.
 Evidence m3d-food-joins/region-48k/finding.json,interval.json,baseline/after models/
 actors,perhome stamps.1841actual owner wheat+harvests;flow1838wheat output/2418input,
 806bread output/814eaten;wheat stocks-583,bread-8;530mealclosures;hungry195->273.
-Maturecells1123->2719. Not sustainable in accelerated interval; no ordinary20TPS
+Maturecells1023->2719. Not sustainable in accelerated interval; no ordinary20TPS
 throughput/fullcropcycle claim. Minor3grain counter/flow boundary difference has
 independent owner timestamps,not established conservation defect.119MB redundant
 maps/history pruned->9.8MB labelled relevant retained data;source/effect proof kept.

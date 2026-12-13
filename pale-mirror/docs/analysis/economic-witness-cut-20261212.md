@@ -915,9 +915,9 @@ food history/current facts/flows/gaps remain, omitted sections labelled explicit
 Actual owner counter deltas1841wheat/1841harvests; flow extraction1838 versus2418wheat
 input,806bread output/814bread MEAL; all-custody wheat stocks-583,bread-8,530meal
 closures. Minor3grain boundary difference is independent stamped publications, not
-an established conservation bug. Hungry195->273. No trades. Mature cells1123->2719,
+an established conservation bug. Hungry195->273. No trades. Mature cells1023->2719,
 so insufficient field area is not established from the low harvest; ripe backlog
-increased1596 while current stocks were consumed. This disproves sustainable food
+increased1696 while current stocks were consumed. This disproves sustainable food
 in this accelerated interval, not ordinary20TPS throughput or every crop renewal.
 No blanket balance/wholegoal completion claim.
 
