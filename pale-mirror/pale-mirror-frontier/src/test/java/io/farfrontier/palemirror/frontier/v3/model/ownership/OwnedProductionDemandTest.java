@@ -1577,6 +1577,7 @@ class OwnedProductionDemandTest {
         assertEquals(0, scope.progress().uniqueQueries());
         assertTrue(execution.demand().workplaces().stream().anyMatch(value -> value.station().equals(oven.station().id()) && value.batches() > 0));
         assertFalse(execution.demand().requests().getFirst().inputsReady(), "warehouse readiness is only a hint after ingredients have been delivered");
+        assertTrue(execution.unbackedProcesses().isEmpty(), "delivered station inputs are backing even when the warehouse is empty");
         var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), delivered, before.stores(), List.of(), List.of(worker), household,
                 List.of(oven), List.of(), execution, 1);
         var order = plan.step(oven.owner()).flatMap(SettlementProductionPlan.Step::preparation).orElseThrow();
@@ -1600,6 +1601,7 @@ class OwnedProductionDemandTest {
         var scope = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation();
         var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
         assertEquals(0, scope.progress().uniqueQueries(), "admission cannot run a CP-SAT search on the native thread");
+        assertTrue(execution.unbackedProcesses().isEmpty(), "satisfied demand is not unsupported remaining work");
         assertTrue(execution.demand().requests().isEmpty());
         assertEquals(0L, execution.demand().rawShortfalls().getOrDefault("minecraft:wheat", 0L));
         var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), after.stock(), after.stores(), List.of(), List.of(worker), household,

@@ -73,6 +73,18 @@ public final class OwnedProductionDemand {
         public Execution consumptions(List<ResourceConsumptionCommitment> values) {
             return new Execution(demand.consumptions(values), continuing, completionFuels);
         }
+        /** The same finite reconciliation that prepares work also reports its
+         * unsupported remainder. Recipe allowance is not material backing.
+         * Quantities refer only to this selected, re-netted chain, not an
+         * additional household target or a promise of station output. */
+        public Map<String, Long> unbackedProcesses() {
+            var result = new TreeMap<String, Long>();
+            for (var process : demand.chain()) {
+                long missing = process.batches() - demand.supply().backedRecipes().getOrDefault(process.process(), 0L);
+                if (missing > 0) result.put(process.process(), missing);
+            }
+            return Map.copyOf(result);
+        }
     }
     private record EquipmentChoice(ProductionRecipe recipe, Optional<ExactItemStack> target, long useful, int units) { }
     /** Counts cover this economic window. Capacity scenarios share workers,

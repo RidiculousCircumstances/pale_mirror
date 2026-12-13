@@ -99,7 +99,7 @@ class FrontierV3OwnedCropDemandTest {
         assertFalse(oven.canPrepare(), "the original order still owns the only oven");
         assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(blocked, decision,
                 Map.of("pale_mirror:bread", 10L), false,
-                HouseholdFoodDemand.calculate(RULES, blocked.living(), blocked.activities(), stock, 0)),
+                HouseholdFoodDemand.calculate(RULES, blocked.living(), blocked.activities(), stock, 0), Map.of()),
                 "missing inputs of accepted work can require a new source choice before its recipe allowance runs out");
         var execution = market.projectExecution(blocked, decision, Map.of());
         var replenishment = SettlementProductionPlanning.choose(RULES, blocked.economy(), stock, blocked.stores(), blocked.equipment(),
@@ -160,8 +160,31 @@ class FrontierV3OwnedCropDemandTest {
         assertTrue(projected.coverage().isEmpty(), "physical projection carries execution facts, not optimizer diagnostics");
         assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(replenished, projected,
                         Map.of("pale_mirror:bread", 0L), false,
-                        HouseholdFoodDemand.calculate(RULES, replenished.living(), replenished.activities(), replenished.stock(), replenished.tick())),
+                        HouseholdFoodDemand.calculate(RULES, replenished.living(), replenished.activities(), replenished.stock(), replenished.tick()), Map.of()),
                 "exhausted work can renew again after a projected result has lost its diagnostic coverage");
+    }
+    @Test void unstartedAllowanceMustRenewWhenItsMaterialBackingIsGone() {
+        var ready = bakery(12, 4, 0, 4);
+        var policy = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var market = new FrontierV3OwnedManufacturing.Market(1_000_000_000L, 0, List.of(), List.of(), List.of(), 0,
+                policy.switchingSavingsPermille(), policy.labourValuePerTick(), List.of(), Map.of());
+        var calculation = new ProductionPlanningContinuation(); Optional<OwnedProductionDemand.Result> selected = Optional.empty();
+        for (int visit = 0; visit < 1024 && selected.isEmpty(); visit++) selected = calculation.advance(() -> market.calculateLocalRenewal(ready));
+        var decision = selected.orElseThrow();
+        var remaining = ProductionExecutionProgramme.limits(decision);
+        assertTrue(remaining.getOrDefault("pale_mirror:bread", 0L) > 0);
+        var depleted = bakery(0, 4, 0, 4);
+        assertTrue(depleted.stock().allocations().rawRequirements().isEmpty(), "no station order has yet exposed a supply shortfall");
+        var execution = market.projectExecution(depleted, decision, remaining);
+        assertFalse(execution.unbackedProcesses().isEmpty(), () -> "remaining work lost its cause: " + execution.demand().supply());
+        assertTrue(FrontierV3OwnedProductionAllocation.needsLocalRenewal(depleted, decision, remaining, false,
+                HouseholdFoodDemand.calculate(RULES, depleted.living(), depleted.activities(), depleted.stock(), depleted.tick()), execution.unbackedProcesses()),
+                "a positive unexpired allowance cannot hide the need to renew its inputs");
+        assertTrue(market.projectExecution(ready, decision, remaining).unbackedProcesses().isEmpty(), "supported work waits for execution, not another forecast");
+        assertTrue(market.projectExecution(depleted, decision, Map.of()).unbackedProcesses().isEmpty(), "spent allowance is not a second input request");
+        var covered = bakery(0, 4, 64, 4);
+        assertTrue(market.projectExecution(covered, decision, remaining).unbackedProcesses().isEmpty(), "a satisfied need must not restart its old chain");
+        assertEquals(0, depleted.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "review cannot fabricate backing");
     }
     @Test void localRenewalPreservesAlreadyCommittedRoadFood() {
         var input = bakery(12, 4, 2, 4);

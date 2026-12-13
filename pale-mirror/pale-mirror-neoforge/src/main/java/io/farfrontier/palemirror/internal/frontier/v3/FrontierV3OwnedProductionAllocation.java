@@ -46,7 +46,8 @@ final class FrontierV3OwnedProductionAllocation {
         boolean sameExecution(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && stations.equals(other.stations) && equipment.equals(other.equipment) && foodDemand.equals(other.foodDemand)
-                    && availableStores.equals(other.availableStores) && deliveries.equals(other.deliveries) && permissions.equals(other.permissions);
+                    && availableStores.equals(other.availableStores) && deliveries.equals(other.deliveries) && permissions.equals(other.permissions)
+                    && incoming.equals(other.incoming);
         }
         /** Clock/market changes alone cannot retry a fruitless local renewal. */
         boolean sameRenewalInputs(Basis other) {
@@ -133,6 +134,8 @@ final class FrontierV3OwnedProductionAllocation {
         Prepared delivering;
         Basis acceptedBasis;
         Basis continuationBasis;
+        Map<String, Long> unbackedProcesses = Map.of();
+        long projectedAtTick;
         Choice choice;
         Preparation localRenewal;
         Basis localRenewalBasis;
@@ -265,6 +268,8 @@ final class FrontierV3OwnedProductionAllocation {
                 } else {
                     home.lastDomesticTick = tick; home.outcome = refining != null && refining.localRenewal() ? "ACCEPTED_LOCAL_RENEWAL"
                             : refining == null ? "ACCEPTED_DOMESTIC" : "ACCEPTED_DOMESTIC_PREFIX"; home.continuationBasis = null;
+                    home.unbackedProcesses = Map.of();
+                    home.projectedAtTick = 0;
                     if (refining != null && !refining.localRenewal()) home.prefixPublications++;
                     home.nextAudit = home.delivering.reprojected() ? tick : tick + bootstrap.ruleset().cadence().strategicReviewInterval();
                 }
@@ -453,7 +458,6 @@ final class FrontierV3OwnedProductionAllocation {
         var snapshot = capture(level, home); if (snapshot == null) return;
         home.latestMarket.set(snapshot.market());
         long tick = level.getGameTime();
-        startLocalRenewal(environment, home, economy, snapshot, tick);
         var currentSupply = snapshot.market().currentSupply(home.id);
         if (currentSupply.isEmpty()) home.consideredSupply = Optional.empty();
         if (home.delivery == null && currentSupply.isPresent() && !currentSupply.equals(home.consideredSupply)) {
@@ -485,6 +489,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && !snapshot.basis().same(home.incomplete.get(OwnedProductionDemand.Purpose.PORTFOLIO)))
             start(environment, home, snapshot, OwnedProductionDemand.Purpose.PORTFOLIO, "FORECAST_DUE");
         resumeCurrent(level, home, economy, snapshot);
+        startLocalRenewal(environment, home, economy, snapshot, tick);
         describe(home, economy);
     }
     /** Addressed execution of an already accepted finite choice. No forecast,
@@ -530,6 +535,8 @@ final class FrontierV3OwnedProductionAllocation {
         long began = FrontierV3CpuTime.read();
         var proposal = withdraw ? choice.advice().demand().withoutTradeAdvice() : choice.advice().demand();
         var execution = snapshot.market().projectExecution(input, proposal, remaining);
+        home.unbackedProcesses = execution.unbackedProcesses();
+        home.projectedAtTick = tick;
         home.projections++; long cpu = FrontierV3CpuTime.read() - began;
         home.projectionCpuNanos = cpu; home.maxProjectionCpuNanos = Math.max(home.maxProjectionCpuNanos, cpu);
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
@@ -572,7 +579,8 @@ final class FrontierV3OwnedProductionAllocation {
                 || demand.definition().flatMap(OwnedProductionDemand.Definition::exchange).isPresent()) return;
         home.choice = home.choice.observed(snapshot.input().stations(), bootstrap.ruleset().production());
         var programme = home.choice.programme();
-        if (!sourceLost && !needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(), snapshot.basis().foodDemand())) return;
+        var unbacked = snapshot.basis().sameExecution(home.continuationBasis) ? home.unbackedProcesses : Map.<String, Long>of();
+        if (!sourceLost && !needsLocalRenewal(snapshot.input(), demand, programme.remaining(), tick >= programme.expiresAt(), snapshot.basis().foodDemand(), unbacked)) return;
         var continuation = new ProductionPlanningContinuation();
         long generation = home.choiceGeneration;
         environment.<Calculation>prepareForecastSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.id),
@@ -585,12 +593,17 @@ final class FrontierV3OwnedProductionAllocation {
                             new java.util.concurrent.atomic.AtomicLong(generation), false, true);
                     home.localRenewalBasis = snapshot.basis();
                     home.nextLocalRenewal = tick + bootstrap.ruleset().cadence().strategicReviewInterval();
-                    home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change).orElse("DOMESTIC/LOCAL_ALLOWANCE_RENEWAL"), 1L, Math::addExact);
+                    home.startReasons.merge(sourceChange.map(change -> "DOMESTIC/SOURCE_" + change)
+                            .orElse(unbacked.isEmpty() ? "DOMESTIC/LOCAL_ALLOWANCE_RENEWAL" : "DOMESTIC/UNBACKED_REMAINDER"), 1L, Math::addExact);
                     future.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(economy.owner); ready.run(); });
                 });
     }
     static boolean needsLocalRenewal(FrontierV3OwnedManufacturing.Input input, OwnedProductionDemand.Result demand,
-            Map<String, Long> remaining, boolean expired, HouseholdFoodDemand.Demand food) {
+            Map<String, Long> remaining, boolean expired, HouseholdFoodDemand.Demand food, Map<String, Long> unbackedProcesses) {
+        // Missing supply of selected work must not disappear just because no
+        // station order could yet be funded. Reuse execution reconciliation;
+        // an old positive allowance is not a reason to suppress this review.
+        if (!unbackedProcesses.isEmpty()) return true;
         // A blocked accepted order is also a consumer. A new source/fuel branch
         // for it needs a fresh economic choice, not an idle second machine.
         if (hasUnbackedWork(input)) return true;
@@ -769,6 +782,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("rejectionReasons", Map.copyOf(home.rejectionReasons));
         facts.put("choiceGeneration", home.choiceGeneration); facts.put("continuations", home.continuations);
         facts.put("lastContinuationTick", home.lastContinuationTick); facts.put("continuationGate", home.continuationGate);
+        facts.put("unbackedProcesses", home.unbackedProcesses);
         facts.put("acceptedTradeWithdrawals", home.acceptedTradeWithdrawals); facts.put("lastTradeWithdrawal", home.lastTradeWithdrawal);
         if (home.choice != null) facts.put("executionAllowance", Map.of("expiresAt", home.choice.programme().expiresAt(),
                 "remainingBatches", home.choice.programme().remaining(), "chargedOrders", home.choice.programme().charges().size()));
@@ -779,7 +793,8 @@ final class FrontierV3OwnedProductionAllocation {
                 "generation", home.choice.programme().generation(), "expiresAt", home.choice.programme().expiresAt(),
                 "processes", home.choice.advice().demand().chain(), "limits", home.choice.programme().limits(),
                 "charges", home.choice.programme().charges(), "remaining", home.choice.programme().remaining(),
-                "checkpoint", home.choice.advice().checkpoint().name(), "pendingAssessments", home.choice.advice().demand().pendingAssessments());
+                "checkpoint", home.choice.advice().checkpoint().name(), "pendingAssessments", home.choice.advice().demand().pendingAssessments(),
+                "unbackedProcesses", home.unbackedProcesses, "projectedAtTick", home.projectedAtTick);
         facts.put("startReasons", Map.copyOf(home.startReasons));
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));
