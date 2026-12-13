@@ -199,9 +199,21 @@ class ActivityTraceTest {
         try(var trace=start(file)) {
             ActivityTrace.record(SCOPE,null,"job",ActivityTrace.Kind.STATE,"WORK","","",0,0,"",Map.of("tooLarge","x".repeat(5000)));
             ActivityTrace.record(SCOPE,null,"capture",ActivityTrace.Kind.CAPTURE,"SAMPLE_FAILED","test","",0,0,"",Map.of());
+            ActivityTrace.record(SCOPE,null,"broken-serializer",ActivityTrace.Kind.STATE,"READ","","request:bad",1,1,"",null);
+            ActivityTrace.record(SCOPE,null,"sound-sibling",ActivityTrace.Kind.EVENT,"APPLIED","","request:sound",2,2,"",Map.of());
         }
         var report=ActivityTraceReport.write(file);
-        assertEquals(2,report.get("producerErrors").getAsInt());assertFalse(report.get("completeCapture").getAsBoolean());
+        assertEquals(3,report.get("producerErrors").getAsInt());assertFalse(report.get("completeCapture").getAsBoolean());
+        var rows = Files.readAllLines(Path.of(file + ".events.jsonl")).stream()
+                .map(com.google.gson.JsonParser::parseString).map(com.google.gson.JsonElement::getAsJsonObject).toList();
+        var rejected = rows.stream().filter(row -> row.get("phase").getAsString().equals("PRODUCER_ERROR")).toList();
+        assertEquals(2, rejected.size());
+        assertTrue(rejected.stream().anyMatch(row -> row.getAsJsonObject("facts").get("producerComponent").getAsString().equals("job")
+                && row.get("reason").getAsString().equals("FACTS_TOO_LARGE") && row.getAsJsonObject("facts").get("factCharacters").getAsInt() > 4096));
+        assertTrue(rejected.stream().anyMatch(row -> row.getAsJsonObject("facts").get("producerComponent").getAsString().equals("broken-serializer")
+                && row.get("reference").getAsString().equals("request:bad") && row.get("reason").getAsString().equals("SERIALIZATION_FAILED")));
+        assertTrue(rows.stream().anyMatch(row -> row.get("component").getAsString().equals("sound-sibling") && row.get("phase").getAsString().equals("APPLIED")),
+                "a broken producer cannot prevent the next sound observation");
         var damaged=dir.resolve("damaged.jfr");var bytes=Files.readAllBytes(file);Files.write(damaged,Arrays.copyOf(bytes,50));
         assertThrows(java.io.IOException.class,()->ActivityTraceReport.write(damaged));
         assertFalse(Files.exists(Path.of(damaged+".summary.json")));
