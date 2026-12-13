@@ -1881,3 +1881,42 @@ Current equipment-completion implementation is WIP,not installed/accepted yet.
 Production future coverage must follow selected exact completion; terminal owner
 handoffs use actual receipt/after-image without manufacture again or durable wear
 restoration. Keep real productive capacity separate from pending acquisition.
+
+
+### Selected equipment continuation and first admitted-plan graph — 66e/c5
+
+66e98e835 removes unconditional future Individual/Repair coverage. Existing
+prepared/running work now competes in the same programme,with canonical completion
+references,remaining labour/heat,bound inputs once,one-item tool binding and shared
+machine predecessors. Exact repair consumes shared repair-target capacity1; free
+usable baseline gets delta,bound excluded preimage gets full after-wear/unit.
+Terminal birth/repair uses actual retained receipt/after-image without manufacturing
+again. Current exact-owner afterstate wins,including out-of-order publications.
+Removed unconditional repair retention and nonfungible physical fallback exemption;
+preserved stock-before-station publication. Adviser found continuation service key
+hid new repair at another feasible station; separated provider kinds with shared
+target cap,positive two-station regression passes.162 connected checks PASS,
+package/isolated runtime PASS. m4-equipment-completion-final.log.
+
+Graph feature accepted and added to migration M3:structure validation,accepted-plan
+graph,live wait/wake overlay,evidenced contradictions,bounded explanation traces.
+First source integration joins stock-admitted plan/steps with recipe/resources and
+actual station preparation/operation/transformed output in existing economy graph.
+Independent/missing publications remain unknown; no history inferred. Diagnostic
+model now exposes stage and selected completion references. This is NOT full
+wait/wake graph or first-blocker analysis yet; no alternate workflow/store added.
+
+66e was installed and recovered normally,but first native export failed at home4:
+defaultGson reflected into Optional for nonempty completion list. Original partial
+capture/error retained m4-equipment-completion-native/failure.json. c5fee0c75 fixes
+this with existing Optional-aware diagnostic serializer,3existing focused checks
+and package PASS. Compatible same375pair restarted and verified;330recovered/0failed,
+bodyConflicts0,process139313de. No gifts,forced jobs,reset or acceleration.
+
+c5native ordinary20TPS:m4-completion-json-native/finding.json records all12 model
+and graph exports,all publications ready,all edges connected. Nonempty completion
+references at homes3/4/6/11. Explicit same-order witness home4model311009/graph311011:
+EXECUTION repair_stone_hoe,outputlot:station-station-structure-4-forge-35,sequence587,
+nextBatches1 matches stock admission and published station order. Evidence
+selected-repair-handoff.json. Proves selected/admitted/published continuation,
+not finished repair/tool use,full causal graph,sustained food balance or latency.
