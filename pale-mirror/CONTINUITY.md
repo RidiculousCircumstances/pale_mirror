@@ -8,31 +8,30 @@ Goal1797168277 ACTIVE (user2026-12-13 explicitly created revised goal).
 Outcome: autonomous regional economy/trade via execution-owned typed dependencies
 and continuations, automatically projected to causal graph/trace. Current plan
 E0–E5 supersedes old M order; M IDs remain evidence references. E0first-slice
-inventory now; E1bakery chain next; E2food/tools/fuel; E3otherchains/trade;
+inventory retained; E1bakery chain in progress; E2food/tools/fuel; E3otherchains/trade;
 E4sustainable recurrence; E5adoption/removal. No graph-only breadth milestone.
 Prior goal1797093220 was paused then cleared,not completed. Hunger remains unproved.
 Canonical plan docs/economy-causality-migration.md; detailed older evidence map
 is docs/analysis/economic-witness-cut-20261212.md. Hive excluded; no push.
 LOCAL only; SSH code/config needs approved patch. Main writes; sole authorized
-read-only adviser /root/db_retention_review Sol/high DONE (retained-wait review;
-found absence/baseline lost-wake race, corrected before delivery).
+read-only adviser /root/db_retention_review Sol/high DONE (calculation/native
+continuation delta reviewed; no material lifecycle/authority defect found).
 
 ## Source and runtime
 
-Source55ed8c1f5 CLEAN; includes01agathered-manifest fix and execution-owned
-stock/publication continuation cut.21focused checks/package/isolatedruntimePASS.
-Installed55 verified after compatible joint save/restart, without rollback/gifts.
-Receipt build/economy-causality-migration/e1-owned-wait-deployment.json;
-verification e1-owned-wait-deploy-verify.log; deploy session13624 TERMINAL.
-Delivered this continuation:
-49b79118c scoped bound reuse,467f4ee57 crop graph single identity,
-fd07bd242 LOCAL_RENEWAL checkpoint adoption/promotion + scoped economic JFR;
-191f2d044 explicit delivery request/execution/port/allocation graph joins.
-Installed55 SHA2562227a335b9c8baf2d0ef16207a27510e0be3f8fb410f29f2b0a3c8007779f05f.
+Source3d3def147 CLEAN; calculation/native-read dependencies drive required
+courier continuation and graph projection. Earlier55 stock/publication retention
+and01a gathered-manifest graph fix included.22focused checks/package/isolated
+runtimePASS. Installed3d verified after compatible joint save/restart, no rollback
+or gifts. Receipt build/economy-causality-migration/e1-calculation-wait-deployment.json;
+verify e1-calculation-wait-deploy-verify.log; deploy85449 TERMINAL. Source private,
+no push. Installed SHA25656b29ad308e2a9b23d23c3392bf261e2fadef793cfbd47be05017ef5227facf8.
+Earlier49 scoped bounds,467 singlecropgraph,fd07 LOCAL_RENEWAL checkpoint and191
+explicit delivery graph remain included; see retained findings/maps below.
 Service far-frontier-v3-live.service,runtime /home/rd/far-frontier-server,
 world natural-station-completion-seed140-20261213,DB pm_main_station_completion_20261213,
 namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process18dfdc5f-2c36-4ae2-ae08-a12379d10328. Prior process3249266c and scopedfd07JFR
+process0ffbfced-e924-47af-95d0-3f76add3488c. Prior process18dfdc5f/3249266c and scopedfd07JFR
 3902644/1797162205842 must not be joined to this restarted JVM.330recovered/0failed/bodyConflicts0,12owners.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. Ordinary20TPS,no players/HOT/manual
@@ -41,7 +40,7 @@ loading/task clients. Compatible restarts preserved state after earlier rollback
 IMPORTANT:9e3 independently crashed at fully-paid repair labourCapacity mismatch;
 434 fixed it (88demand+3finite checks PASS). Existing hook restored paired
 stop-1797144488-2375b021 (~tick2917), rolling back earlier~400k progress. Current
-world has since reached256k; earlier first-growing measurements are historical,
+world has since reached273k; earlier first-growing measurements are historical,
 NOT an uninterrupted before/after comparison or proof current hunger is startup.
 Joint images main-station-completion-checkpoints-20261213 under pale-mirror-work.
 
@@ -134,17 +133,8 @@ preserved. Governance ledger/map/plan updated separately; source clean, no push.
 Last substantive report12:06UTC:delivery graph191 installed/native joins verified;
 next explicit first unsupported prerequisite and result boundary. Balance unproved. No background monitoring claim.
 
-Current E0 inventory: LogisticsReview.Dependency.Operation already has exact
-OwnerOperationDependency; Publication carries producer set but readiness/observed
-revisions remain in Home adapter; Preparation carries reason only. Actual shared
-ActivityContinuations holds private execution/dependency/BooleanSupplier and drops
-wait metadata on signal, so graph cannot directly project pending handoff. Station
-Entry separately retains reviewed stock/body/authority revisions and deadlines.
-Need map full first slice before choosing minimal neutral contract extension.
-First E0 map docs/analysis/execution-dependency-cut-20261213.md.
-Adviser confirmed first actual boundary: logistics versioned publication/stock
-response waits, retained queue lifecycle, select before consuming at real review.
-Preparation keys/station deadlines follow in E1; reason-only is UNKNOWN.
+E0/E1 exact inventory and migration checkpoints are in
+ docs/analysis/execution-dependency-cut-20261213.md. Do not rediscover the slice.
 E1 first increment implemented: OwnerWait/OwnerVersionDependency drive real
 logistics response/publication registration; same-generation signal retains wait;
 select precedes actual consume, missing body/authority publication explicitly
@@ -152,15 +142,29 @@ rearms. Baseline captured BEFORE absence check (adviser found race, fixed before
 delivery); new interleaving test covers publication between check and defer.
 Graph reads immutable observations of same scheduler records; no predicates on
 inspection and queued signal not claimed as effect success.21focused checksPASS.
-Source55ed8c1f5committed;packagePASS; installed verified identity above.
-Native e1-owned-wait-native/finding.json:homes1/9/11 at256466..256477 expose
-2/2/7 actual continuation waits, all MOVEMENT/PUBLICATION_CHANGE, ages40..610ticks.
-All captured publicationsready, graph endpointsclosed. No exact stock-terminal
-wait in these instantaneous samples; do not claim native transition proof from
-their absence or infer deadlock from movement age alone. No active capture/tool.
-Index55current1797169618,78474nodes/864278edges,7nonJava partial/0unusable.
-Exact prep/route keys and station deadlines still E1 next, fullslice NOT complete.
-Last substantive report13:47UTC:first contract increment21checks/packagePASS,
-installed/recovered330/nativewaitprojection confirmed; next prep/station boundary.
-Nearest milestone is connected E1 route/station waits through actual bread output.
-Full-goal estimate unknown until this boundary and remaining adoption are sized.
+Current3d increment: executor creates neutral process/sequence result address
+before optional trace; existing IDs allocator extracted, no second task store.
+FollowingApproach retains actual attempt across future -> native reads; Active
+identity/stage gates callbacks after replacement/clear. Required TAKE registers
+awaitCompletion or OwnerNavigationDependency; optional lookahead leaves movement
+waiting intact. Actual exact requests also guard nativeReady under reused keys.
+Source absence classified from same observation into stock-publication wait.
+22focused checksPASS:continuations9,graph9,retainedpreparation/JFR3,logisticsreducer1;
+first compile caught extent.name vs record.toString, corrected before passing run.
+Native e1-calculation-wait-native/finding.json:all12 homes273928..273962,
+all publicationsready/endpointsclosed,48actualwaits=46MOVEMENT/2AUTHORITY.
+No CALCULATION_COMPLETION/PREPARATION_INPUT captured in these instantaneous
+samples; do not call this native proof of those transitions or sustained balance.
+No active capture/tool; deploy85449 and native50160 TERMINAL; ordinary20TPS.
+Index3d current1797170529,78500nodes/864599edges,7nonJava partial/0unusable;
+refresh cell1632 TERMINAL. No active sessions/recordings.
+Exact station input/attendance/deadline waits, bounded result history, first-blocker
+explanation and full bakery slice remain E1 next. Station map now details existing
+clock scheduling, pending-stock parking and native vacancy/actuation rechecks;
+publication-only parking would lose vacancy changes without worker revision.
+Last substantive report14:01UTC:3d deployed/recovered330;12-home wait inventory,
+next station boundary; no hunger/throughput improvement claim. Nearest milestone
+is connected E1 station waits through actual bread output; next implementation
+estimate depends on exact contact/deadline wake producers. Full-goal ETA unknown
+until remaining adoption/losses sized.154GiBdiskfree/floor64;15GiBRAMavailable,
+swapfull. Pack trackedclean with preexisting .f0v-baseline/ preserved.

@@ -105,3 +105,62 @@ Station input/body/authority revisions and nextReviewTick remain the next mapped
 consumer. Deadlines are clock conditions; do not invent async operations for them.
 This inventory chooses the next implementation cut; it is not a claim that every
 listed waiting branch is currently a measured economic stall.
+
+## Calculation and navigation continuation checkpoint — 3d3def147
+
+The executor now gives the existing future an OwnerCalculationDependency before
+trace construction. The previous process/sequence allocator was extracted from
+DelayTrace into neutral ExecutionIds; tracing consumes the same identity. There
+is no second counter, task registry, persistence format or scheduling queue.
+
+FollowingApproach retains that actual attempt and distinguishes calculation
+completion from native-input delivery. Its Active reference/stage gates late
+callbacks after replacement or clear. At required TAKE, the real courier wait
+registers through ActivityContinuations.awaitCompletion or a typed navigation
+subscription; optional TO_SOURCE lookahead retains existing movement waiting.
+Completion before registration is caught by arm->reread. Receiver source absence
+is returned with the observed classification and waits on stock publication.
+An unadmitted future or deliberately deferred lookahead is not invented as a
+running producer; those remain existing admission/review paths.
+
+OwnerNavigationDependency holds the actual preparation key and exact requests
+from Prepared. Runtime readiness also checks their equality against the current
+native wait registry. Graph projection exposes these same requested read nodes,
+their endpoints/extent and attempt; READ_NOT_CAPTURED does not claim a route or
+arrival. A generic queued wake remains a request for bounded revalidation.
+
+22focused checks PASS:continuations9,graph9,actual retained preparation/JFR3,
+actual logistics source/approach reducer1. The JFR checks prove the identity
+exists before recording and matches its later events. Compilation of main,
+pilot and tests PASS; packaged JAR/isolated runtime PASS. Adviser found no
+material progress/authority defect in final source. Compatible deployment
+completed,330 recovered/0failed/bodyConflicts0. Instantaneous native exports for
+all12 homes273928..273962:48actualwaits=46MOVEMENT/2AUTHORITY,all publications
+ready and graph endpointsclosed. No calculation/native-input wait in those
+instantaneous samples; they do not prove those native transitions, throughput
+improvement or regional balance. Receipt/identity in continuity.
+
+## Station continuation boundary to implement next
+
+Actual Entry retains stockRevision/authorityRevision/bodyRevision/reviewed and
+startRevision, owner reply/creation futures, and due-queue nextReviewTick.
+adoptCompleted publishes the owner result and schedules the next machine clock.
+pending stock with unchanged stockRevision is already deliberately parked; do
+not label it a lost wake from the guard alone. Current resumeCurrentReviews
+services each station once per pass under the existing physical budget.
+
+waitForCurrentInput currently reschedules an active operation at max(deadline,
+now+1). It is used for missing authority/body publications AND unresolved native
+actuation/vacancy. These are not equivalent signals: disappearance of a foreign
+body need not change this worker's body revision. The replacement must retain
+the actual publication/contact condition and a justified clock recheck, preserving
+clock progress/attendance expiry when inventory work is pending. A publication-
+only park without checking these producers could strand an active operation.
+Output creation/departure is a separate acknowledged equipment protocol; ordinary
+bread output remains a canonical stock receipt. No station waits migrated yet.
+
+Remaining E1 failure boundary: FollowingApproach still joins an exceptional
+future through the existing error path; exact callback identity is not explicit
+domain refusal/failure handling. Include terminal failure/cancellation explanation
+and current-participant revalidation when completing the first slice. Do not
+claim those outcomes migrated merely because completion now requests service.
