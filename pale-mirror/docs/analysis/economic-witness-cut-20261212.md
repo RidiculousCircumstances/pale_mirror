@@ -901,3 +901,50 @@ actual bread/meal flow, all wheat/bread stocks, tool wear and field states; hung
 is an extra outcome, not the throughput counter. Admin clamps to its covered tick;
 wait for coverage of the SAME retained interval rather than rerunning simulation.
 Current bounded run is documented in continuity; no large ActivityTrace was started.
+
+### M3D observation result and next exact bottleneck
+
+48k run completed175147->223252(48105ticks),542.53wallsec,100TPS target,
+restored20 verified. Same d51/native processf007ae76/worldnamespace; no interventions,
+no players/HOT/chunk loading, no trace during long run. Collector covers SAME
+requested end interval,0interval gaps/collector errors; flow group limit not reached.
+Proof m3d-food-joins/region-48k/finding.json,interval.json,baseline/after models+actors,
+perhome counter stamps. Raw duplicated map/history data compacted119MB->9.8MB;
+food history/current facts/flows/gaps remain, omitted sections labelled explicitly.
+
+Actual owner counter deltas1841wheat/1841harvests; flow extraction1838 versus2418wheat
+input,806bread output/814bread MEAL; all-custody wheat stocks-583,bread-8,530meal
+closures. Minor3grain boundary difference is independent stamped publications, not
+an established conservation bug. Hungry195->273. No trades. Mature cells1123->2719,
+so insufficient field area is not established from the low harvest; ripe backlog
+increased1596 while current stocks were consumed. This disproves sustainable food
+in this accelerated interval, not ordinary20TPS throughput or every crop renewal.
+No blanket balance/wholegoal completion claim.
+
+Ordinary20TPS discriminator at226924->227869 remains wholly within WORK; same five
+initial active farmers pinned (one naturally ended his job). Capturee3beca92-86d4-
+4f0b-82db-8f6a4314d6c3,2009events,0missingseq,2producerErrors/incomplete. Positive
+field effects3HARVESTED/7PLANTED/5TILLED, actual owner wheat+3.17recorded work
+adoptions:response median8ms/max48;result adoption median346ms/max663. Evidence
+m3d-food-joins/work20/analysis.json,finding.json,events/summary/samples. Not an
+exhaustive time partition or valid complete-capture proof. No rerun merely to get
+an error-free label. Trace stopped/SAVED,20TPS independently confirmed.
+
+Field rules show genuine eligibility differences: resident7-27 at227054 has
+matureRemaining301/immediateMissing318 but harvestEligible0/sowEligible226;
+resident7-19 at227193 has harvestEligible301/sowEligible9. This is NOT by itself a
+bug: selected worker/tool/source witness can differ. Determine the exact failed
+bind fact before changing priority/permission or capacity numbers.
+
+Next mapped code boundary,not another whole-map rebuild:
+ResidentEconomy.resumeCompleted169..188 mixes completionSteps.accept(level) and
+currentSteps.continuation.advance(level,environment,budget) per dequeued owner,
+plus station clock reviews in the same reserved adoption budget. PersistentHost
+native pass338..349 reserves allowance/4 for this lane. Bindings completion queue
+765..774 already measures residence by owner kind; reuse its diagnostic before
+adding instrumentation. This can couple finished reply delivery to subsequent
+physical/preparation work; measured348ms adoption vs8ms compute makes it the
+concrete next question, NOT yet proof of which handler/queue budget causes it.
+Map callers/budget/elapsed counters and the source-request eligibility branch,
+then systemic correction. Do not just increase budgets, add a pool, expand fields,
+force assignments or suppress the remaining diagnostic condition.

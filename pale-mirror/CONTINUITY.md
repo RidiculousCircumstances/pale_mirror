@@ -11,7 +11,7 @@ Plan docs/economy-causality-migration.md; source/proof map
 SSH changes require approved patch; work LOCAL. Separate histories. User conceptual
 question answered: reusable neutral protocol atop Pekko, domain policy separate;
 not another workflow framework. Previous goal turn PROGRESS: M3C. Current turn PROGRESS: M3D meal wake correction,
-actual crop/wear counters,commit/deployment,and active autonomous48k observation.
+actual crop/wear counters,commit/deployment,and completed48k recurrence + ordinary20TPS field discriminator.
 Main implements; sole authorized read-only adviser /root/db_retention_review,
 GPT6.1-Sol/high. Latest reviewer premise review DONE:48k proves technical recurrence, not necessarily
 full crop renewal; cumulative counters+same-interval collector coverage required. AGENTS/protocol/Serena manual/release+server ops read; retain context.
@@ -46,7 +46,7 @@ are delivered. M2F existing logistics/consumption contract traced+diagnostic/nat
 food handoff evidence. M3A exact operation publication wait7a4 delivered.
 M3B typed review00d51 and M3C logistics publication wakeups0573 delivered.
 M3D meal callback correction/counters delivered. Food join inventory retained;
-48k technical recurrence RUNNING. M3 full exit/M4 sustainability not yet proven. Full M2F joins,
+48k technical recurrence DONE, food sustainability CONTRADICTED at100TPS. M3 full exit/M4 sustainability not yet proven. Full M2F joins,
 M4admin/recurrent regional proof,M5other active chains/trade,M6legacy removal OPEN.
 No narrow result proves the full goal. Detailed caveats/evidence in witness-cut map.
 
@@ -95,7 +95,7 @@ Proof m3c-native/finding.json,typed-outcomes.json,review-home7.events/summary.
 This proves observed native continuation/delivery, not all producer wait variants,
 regional productivity or sustainable economics. No gifts/forcedwork/HOT/loading.
 Observer43028 DONE0;deploy19276 DONE0;build19753 DONE0;tests96435 DONE0.
-M3C observer/trace terminal; M3D48k observer below is NOW LIVE at100TPS.
+M3C/M3D observers and traces terminal; current20TPS, no active acceleration.
 Previous M3B capturea4ed/home7:29typed replies/10CHANGED,557events0errors; retained.
 
 M2F earlier capture7716/home7:6bread effects,9bakery placements,5meal closures;
@@ -105,48 +105,51 @@ and4096facts limit remain possible; no exhaustive claim. Ordinary meals NOT
 ResourceConsumptionCommitment (expedition provisions); never gate carried food on
 new solve. Admin jobs omit couriers, use stockExecution/actual effect events.
 
-## Current run and next action
+## M3D delivered result / next action
 
-M3D d51 fixes signalMealArrival to requestService (same parked-wake root ascourier).
-production_model now has cumulative actual cultivation output/harvests + physical
-home-declared equipment wear bykind,cap32/truncation. Not free/unreserved capacity.
-17meal+7continuation checks pass;10architecture also green. Package6s. Runtime330
-recovered/0failed/bodyConflicts0. Static field/station/staffing/meal wake map appended
-in witness-cut document; do not redo whole discovery or mechanically convertallOptional.
+D51 fixes signalMealArrival to shared requestService(same parked-wake root).
+production_model cumulative cultivationOutput/harvests and physical declared-home
+wear(bykind,32cap/truncation) are now native-read verified. Wear is NOT available
+unreserved capacity.17meal+7continuation checks pass;10architecturealso green;
+package6s,m3d-food-joins-check/clean-package.log. No schema change/gifts/forcedjobs.
+Static food wake map appended in witness-cut; don't redo discovery mechanically.
 
-LIVE observer unified exec34520, PID4188935 confirmed at00:23UTC;
-script build/economy-causality-migration/m3d-food-joins/observe-region.py;
-log sibling observe-region.log; evidence subdir region-48k/. sourceclean beforestart.
-World/process same as above. Start175147,target223147(48k),COLD100TPS target;
-max900wallsec;finally restores20TPS. No gifts/resources/jobs/HOT/loading/players.
-NO ActivityTrace. Do NOT deploy/restart/start anotherobserver/acceleration while live.
-Poll SAME handle/PID/log. Graceful early stop via region-48k/stop-requested sentinel;
-script will restore20 and retain current interval; don't delete/restart baseline.
-After completion verify restored-clock.txt and actual clock. Final interval explicitly
-waits up to45sec for admin `to==end` AND each latest settlement asOfTick>=end;
-if lag keep retained interval, don't rerun. Inputs/outputs independent owner stamps
-retained; no atomic boundary or ordinary-wall latency claim.48k is technical
-recurrence,not necessarily full longest crop cycle. Cumulative since-witness zero
-was misleading at night; use actual cumulative owner counters. Existing admin
-initial139697..163697 crosses restart gaps,not acceptance:617bread output/613eaten,
-1739wheat output/1851inputs,176hungry. Snapshot aliases/historical worlds distinct.
+Region observer34520/PID4188935 DONE0 (do NOT restartbaseline):175147->223252,
+48105ticks/542.53wallsec,COLD100target,restored20 verified. Same process/world.
+No HOT/player/loading/trace.0collector gaps/errors,SAME interval fully covered.
+Evidence m3d-food-joins/region-48k/finding.json,interval.json,baseline/after models/
+actors,perhome stamps.1841actual owner wheat+harvests;flow1838wheat output/2418input,
+806bread output/814eaten;wheat stocks-583,bread-8;530mealclosures;hungry195->273.
+Maturecells1123->2719. Not sustainable in accelerated interval; no ordinary20TPS
+throughput/fullcropcycle claim. Minor3grain counter/flow boundary difference has
+independent owner timestamps,not established conservation defect.119MB redundant
+maps/history pruned->9.8MB labelled relevant retained data;source/effect proof kept.
 
-Intermediate175147..207934:output grows at work hours,meals advance,nightgrain
-falls near125;hungry139..228. No stable-food claim. Use final perhome changes+flows/
-wear/field states to decide next fix (production vs logistics/permissions/renewal),
-not another general wait abstraction. One field request with SOURCE_TOOL_CAPACITY_LOST
-is not proof of unavailable tools or permanent stall: capture its exact promise,
-repair/renewal and work progression. Existing current sourceLost bypasses renewal
-cadence for cultivation/mining. No new defect claim without that join.
+Ordinary20 WORK discriminator226924->227869,observer55188 DONE0,5initial farmerIDs
+pinned/home7. Actual wheat+3,3HARVESTED/7PLANTED/5TILLED.17recorded field-service
+ADOPTED:compute median8ms/max48;adoption median346ms/max663. Capturee3beca92-86d4-
+4f0b-82db-8f6a4314d6c3,2009events/0missingseq/2producerErrors=>INCOMPLETE. Positive
+metrics valid;no exhaustive partition/no rerun for greenlabel. Saved work20/
+analysis,finding,events/summary/samples. Trace terminal/SAVED;final-clock-and-trace
+confirms20TPS. NO active observer/trace/deploy/build/index/acceleration.
 
-After run, compact redundant map/publication/history data from repeated admin
-samples while keeping relevant current states/flows/gaps/counter intervals (currently
-62MiB raw at sample6, within budget). Keep source/artifact proof and decisive data.
-Fullgoal still requires other chain migrations/admin/recurrentfood/trade/legacyremoval.
+NEXT: source-map current ready reply delivery to isolate adoption latency, then
+systemic fix. ResidentEconomy.resumeCompleted169..188 interleaves completionSteps
+adoption AND currentSteps physical/prep per owner plus station reviews in SAME
+adoptionAllowance. PersistentHost338..349 reserves allowance/4. Bindings765..774
+already records completion queue residence by ownerkind; find its existing diagnostic,
+read actual config/budgets/callers before adding tracing or increasingbudget/pool.
+This is a concrete suspect,not yet proven individual expensive handler/cause.
+Also Field rules at227054:7-27 mature301/immediateMissing318 butharvestEligible0,
+sow226;at227193 7-19 harvestEligible301/sow9. Inspect exact selected worker/tool/
+source bind fact;difference can be legitimate. Don't forceharvest/reassign/expandland
+from aggregates. Cumulative counters now stable across witnessrenewal;SOURCE_TOOL_
+CAPACITY_LOST label alone doesn't prove no usable tools/permanentstall. M4 diagnosis
++recurring food/trade,otherchains andlegacy removal still OPEN. No wholegoalcompletion.
 
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
 save.__globals__[evidence]; diagnostic clock worldTick,oneexporter. Admin8093/api/view
 requested world vs latest differ. Latest disk68GiBfree/floor64,RAM14GiBavailable,
-swap8GiBfull. No unrelated services. Latest substantive report00:24UTC:d51installed,meal wake fixed,48k run>32k ticks,
-intermediate grain drawdown/hunger oscillation; about3min to target at currentrate.
-Fullgoal ETA still unknown until explained recurring balance and remaining chains.
+swap8GiBfull. No unrelated services. Latest substantive report00:32UTC:48k finished(not stable);ordinary recorded compute8ms
+versus adoption346ms;ready-result service and exact harvest admission next. Nearest
+fix ETA requires identifying responsible queue/handler budget;fullgoal ETA unknown.
