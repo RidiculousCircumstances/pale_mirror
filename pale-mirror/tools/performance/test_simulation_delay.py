@@ -15,6 +15,18 @@ def point(identifier,at,phase,kind="EXACT",**fields):
     return event("DelayPoint",at,id=identifier,phase=phase,type=kind,world="w",**fields)
 
 class DelayAnalysisTest(unittest.TestCase):
+    def test_prefix_delivery_has_an_observer_but_does_not_finish_the_calculation(self):
+        rows = [point(8, 1, "RUNNING", kind="ECONOMIC_FORECAST", cpuNanos=10),
+                point(8, 2, "PREFIX_OBSERVED", kind="ECONOMIC_FORECAST", observedBy=12),
+                point(8, 3, "SLICE_END", kind="ECONOMIC_FORECAST", cpuNanos=20)]
+        for row in rows:
+            row["event"] = "pale_mirror.EconomicPreparationPoint"
+        trace = Trace(rows)
+        build(trace)
+        self.assertIn(("8", "12", "observed_by"), trace.edges)
+        self.assertFalse(trace.nodes["8"]["terminal"])
+        self.assertEqual(10, trace.nodes["8"]["workerCpuNs"])
+
     def test_late_recorded_assigned_key_does_not_require_creation_event(self):
         context = dict(operation="field-work:late", requester="settlement:1", operationTick=1,
                        assignedActionKey="executor:field/late")

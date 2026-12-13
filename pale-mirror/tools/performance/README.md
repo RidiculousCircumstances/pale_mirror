@@ -4,7 +4,7 @@
 no canonical state, world file, queue, worker pool, simulation timer or repair
 permission. There is no runtime telemetry collector. Without an enabled recording,
 events/counters are not produced; current trace scope is thread-local and restored
-on exit. The existing cooperative WAL wake is observed, never replaced.
+on exit. Existing wakeups and result delivery are observed, never replaced.
 
 ## Capture and inspect
 
@@ -22,6 +22,17 @@ python3 tools/performance/capture-simulation-delay.py \
 ```
 
 Capture is bounded to 10–120 seconds / 128 MiB. Optional `--settings /absolute/profile.jfc` selects an observational sampling configuration; its exact hash is retained. Use the same configuration for paired traced comparisons. Preserve provenance and raw JFR.
+
+For an economic handoff, use `--settings tools/performance/economic-preparation.jfc`.
+It records retained forecast lifecycle and existing CP-SAT solve phases, excluding
+movement, owner polling and stack sampling. Join graph preparation facts to events
+by `traceProcess` + `traceTaskId` (`id` in JFR). These are diagnostic identities,
+not permission to apply a result. `PREFIX_OBSERVED` means the owner consumed a
+published bounded witness; the same calculation may continue. `OBSERVED` refers
+to consumption of its terminal future. Stock admission remains a separate fact.
+Late-enabled traces retain task identity, but cannot reconstruct earlier queue
+history or the start of a portion already running at the recording boundary.
+
 The capture CLI runs the analyzer. For an existing recording, enable the six PM
 events using `simulation-delay.jfc`, then run:
 

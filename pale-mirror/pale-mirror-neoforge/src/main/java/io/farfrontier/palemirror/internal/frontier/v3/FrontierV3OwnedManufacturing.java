@@ -72,7 +72,7 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
-        enum DomesticCheckpoint { URGENT, SUPPLY, COMPLETE }
+        enum DomesticCheckpoint { URGENT, LOCAL_RENEWAL, SUPPLY, COMPLETE }
         record DomesticPrefix(OwnedProductionDemand.Result demand, DomesticCheckpoint checkpoint) { }
         record QuoteCapacity(int quantity, String gate) {
             static QuoteCapacity available(int quantity) { return new QuoteCapacity(quantity, quantity > 0 ? "AVAILABLE" : "UNAVAILABLE"); }
@@ -337,7 +337,7 @@ final class FrontierV3OwnedManufacturing {
         OwnedProductionDemand.Result calculateLocalRenewal(Input input) {
             var resources = input.commitments(activeConsumptions, activeRequirements(input), input.window().ticks(), true);
             long load = activeConsumptions.stream().mapToLong(use -> uncovered(input.stock(), use)).sum();
-            return domesticBaseline(input, List.of(), load, OwnedProductionDemand.Purpose.DOMESTIC, resources)
+            return domesticBaseline(input, List.of(), load, OwnedProductionDemand.Purpose.DOMESTIC, resources, DomesticCheckpoint.LOCAL_RENEWAL)
                     .decision().consumptions(activeConsumptions).withoutPortfolio();
         }
         private OwnedProductionDemand.Result calculatePortfolio(Input captured, OwnedProductionDemand.Purpose purpose) {
@@ -754,6 +754,10 @@ final class FrontierV3OwnedManufacturing {
         }
         private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
                 long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
+            return domesticBaseline(input, exports, load, purpose, resources, DomesticCheckpoint.URGENT);
+        }
+        private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
+                long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources, DomesticCheckpoint checkpointScope) {
             if (purpose != OwnedProductionDemand.Purpose.DOMESTIC || !exports.isEmpty()) {
                 var decision = input.calculateFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables), purpose, resources);
                 return new DomesticBaseline(decision, HouseholdServiceValuation.read(input.rules(),
@@ -766,11 +770,12 @@ final class FrontierV3OwnedManufacturing {
             var advice = frame.portfolio().orElseThrow();
             var choice = ProductionPortfolioChoice.optimize(advice.alternative(cashValue(input, frame)), values.unitValues(), checkpoint -> {
                 if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
-                        DomesticCheckpoint.URGENT, "DOMESTIC_EVENT_REFINEMENT");
+                        checkpointScope, "DOMESTIC_EVENT_REFINEMENT");
             });
             if (choice.commonWitness()) {
                 var decision = advice.project(choice.alternatives().getFirst().allocation());
-                publishDomesticPrefix(decision, DomesticCheckpoint.URGENT, "TRANSPORT_ALTERNATIVES");
+                publishDomesticPrefix(decision, checkpointScope, checkpointScope == DomesticCheckpoint.LOCAL_RENEWAL
+                        ? "DOMESTIC_EVENT_REFINEMENT" : "TRANSPORT_ALTERNATIVES");
                 return new DomesticBaseline(decision, values, Optional.of(choice));
             }
             return new DomesticBaseline(frame.withoutPlanningWitness(choice.alternatives().getFirst().feasibility())

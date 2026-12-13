@@ -537,13 +537,37 @@ class FrontierV3OwnedCropDemandTest {
                 "unspent virtual source limits do not mean more station orders remain");
         var ready = early.demand();
         assertTrue(complete.isEmpty(), "the prefix crosses the real continuation before the optional calculation finishes");
-        assertTrue(ready.pendingAssessments().contains("DOMESTIC_OPTIMIZATION"));
         assertTrue(ready.chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
         assertTrue(ready.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals(FoodCatalog.BREAD)));
         assertTrue(ready.sourcingSelections().isEmpty());
         assertTrue(ready.exportOrders().isEmpty());
         assertTrue(ready.consumptions().isEmpty());
         assertTrue(ready.definition().orElseThrow().transport().isEmpty());
+        assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
+    @Test void localRenewalPublishesABackedProgrammeWithoutTheDueOnlyIncumbentFence() {
+        var input = at(bakery(64, 8, 0, 4), RULES.residentLife().dayTicks());
+        var optional = ownTrip(input, "minecraft:coal", 8, 2, 100, 1000);
+        var market = market(input, optional);
+        var publications = new ArrayList<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+        var continuation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class, publications::add);
+        Optional<OwnedProductionDemand.Result> completed = Optional.empty();
+        for (int visit = 0; visit < 512 && completed.isEmpty(); visit++)
+            completed = continuation.advance(() -> market.calculateLocalRenewal(input));
+        assertTrue(completed.isPresent());
+        assertFalse(publications.isEmpty(), "the local common witness must be delivered through the existing continuation observer");
+        assertTrue(publications.stream().allMatch(value -> value.checkpoint() == FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.LOCAL_RENEWAL));
+        var published = publications.getFirst().demand();
+        assertTrue(published.coverage().orElseThrow().obligationsCovered());
+        assertTrue(published.sourcingSelections().isEmpty(), "renewal does not invent consent to an optional journey");
+        var incumbent = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, completed.orElseThrow());
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsIncumbent(publications.getFirst().checkpoint(), Optional.of(incumbent),
+                completed.orElseThrow().requests(), input.tick()), "a completed bounded local programme may renew an unbacked old remainder");
+        var execution = market.projectExecution(input, published);
+        var plan = SettlementProductionPlanning.choose(RULES, input.economy(), input.stock(), input.stores(), input.equipment(),
+                input.living(), input.activities(), input.stations(), List.of(), execution, input.tick());
+        assertTrue(plan.steps().stream().anyMatch(step -> step.recipe().equals(BakeryRecipes.BREAD) && step.preparation().isPresent()),
+                "the publication must produce an admissible real station order, not only a diagnostic checkpoint");
         assertEquals(0, input.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
     @Test void handingOffLocalWorkDoesNotHideLaterConfirmedSupplierFood() {

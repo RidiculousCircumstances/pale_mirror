@@ -26,6 +26,7 @@ final class FrontierV3DelayTrace {
     private static final ThreadLocal<Local> CURRENT = ThreadLocal.withInitial(Local::new);
     private static final EventType POINTS = EventType.getEventType(Point.class);
     private static final EventType DELIVERY_POINTS = EventType.getEventType(DeliveryPoint.class);
+    private static final EventType ECONOMIC_POINTS = EventType.getEventType(EconomicPoint.class);
     private static final EventType TURNS = EventType.getEventType(Turn.class);
     private static final EventType ATTEMPTS = EventType.getEventType(Attempt.class);
     private static final EventType STAGES = EventType.getEventType(Stage.class);
@@ -41,6 +42,8 @@ final class FrontierV3DelayTrace {
     }
     @Name("pale_mirror.DeliveryDelayPoint") @Label("Delivery dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class DeliveryPoint extends Point { }
+    @Name("pale_mirror.EconomicPreparationPoint") @Label("Economic preparation lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
+    static final class EconomicPoint extends Point { }
     @Name("pale_mirror.MealProgress") @Label("Resident meal progress") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class MealProgress extends Event {
         String settlement, resident, meal, stage, phase, stock;
@@ -102,7 +105,7 @@ final class FrontierV3DelayTrace {
     }
     record Operation(String request, String requester, long tick, long revision) { }
     interface Scope extends AutoCloseable { @Override void close(); }
-    static boolean pointsEnabled() { return POINTS.isEnabled() || DELIVERY_POINTS.isEnabled(); }
+    static boolean pointsEnabled() { return POINTS.isEnabled() || DELIVERY_POINTS.isEnabled() || ECONOMIC_POINTS.isEnabled(); }
     static Scope operation(CanonicalOwnerId requester, SubjectId request, long tick, long revision) {
         return operation(requester, request.value(), tick, revision);
     }
@@ -148,6 +151,9 @@ final class FrontierV3DelayTrace {
     }
     static void observed(java.util.concurrent.CompletableFuture<?> result) {
         if (result instanceof TracedFuture<?> traced) traced.trace.mark("OBSERVED");
+    }
+    static void prefixObserved(java.util.concurrent.CompletableFuture<?> result, String checkpoint) {
+        if (result instanceof TracedFuture<?> traced) traced.trace.mark("PREFIX_OBSERVED", checkpoint, 0);
     }
     static final class TracedFuture<T> extends java.util.concurrent.CompletableFuture<T> {
         final Task trace;
@@ -298,6 +304,7 @@ final class FrontierV3DelayTrace {
             Point event;
             if (POINTS.isEnabled()) event = new Point();
             else if (delivery && DELIVERY_POINTS.isEnabled()) event = new DeliveryPoint();
+            else if (type.equals("ECONOMIC_FORECAST") && ECONOMIC_POINTS.isEnabled()) event = new EconomicPoint();
             else return; event.sequence = EVENTS.incrementAndGet(); event.monotonicNanos = System.nanoTime();
             event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("SLICE_END") || phase.equals("FAILED") || phase.equals("YIELDED")
                     || phase.equals("REVALIDATION_BEGIN") || phase.equals("ACCEPTED") || phase.equals("REJECTED")
@@ -309,7 +316,7 @@ final class FrontierV3DelayTrace {
                 event.operationTick = operation.tick(); event.operationRevision = operation.revision();
             }
             var local = CURRENT.get(); var observer = local.action;
-            event.observedBy = observer == null ? (phase.equals("OBSERVED") && local.cause != id ? local.cause : 0) : observer.attempt(); event.causedBy = local.cause;
+            event.observedBy = observer == null ? ((phase.equals("OBSERVED") || phase.equals("PREFIX_OBSERVED")) && local.cause != id ? local.cause : 0) : observer.attempt(); event.causedBy = local.cause;
             event.turn = turn; event.advance = advance; event.observedTurn = local.turn; event.observedAdvance = local.advance;
             if (executionOwner != null) {
                 event.executionOwnerKind = executionOwner.kind().name();

@@ -45,7 +45,7 @@ class Trace:
         if not name.startswith(CUSTOM):
             return
         kind, world = name[len(CUSTOM):], f.get("world", "")
-        if kind == "DeliveryDelayPoint":
+        if kind in ("DeliveryDelayPoint", "EconomicPreparationPoint"):
             kind = "DelayPoint"
         if kind == "ClockTurn":
             self.worlds[world]["turns"].append(event)
@@ -68,7 +68,7 @@ class Trace:
                     self.edge(identifier,f.get("dependency"),"awaits_route")
                 if f.get("phase") == "COALESCED":
                     self.edge(f.get("causedBy"),identifier,"coalesced_notification")
-                if f.get("phase") in ("OBSERVED","ACCEPTED","REJECTED","OWNER_COMPLETION_BEGIN","RECEIPT_OBSERVED"):
+                if f.get("phase") in ("OBSERVED","PREFIX_OBSERVED","ACCEPTED","REJECTED","OWNER_COMPLETION_BEGIN","RECEIPT_OBSERVED"):
                     self.edge(identifier,f.get("observedBy"),"observed_by")
                     self.edge(identifier,f.get("observedAdvance"),"delivered_to_advance")
                     self.edge(identifier,f.get("observedTurn"),"observed_by_turn")

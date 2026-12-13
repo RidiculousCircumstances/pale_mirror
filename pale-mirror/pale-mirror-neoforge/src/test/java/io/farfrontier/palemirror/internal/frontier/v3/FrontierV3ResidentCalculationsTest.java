@@ -8,15 +8,15 @@ import java.nio.file.Files;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResidentCalculationsTest {
-    @ParameterizedTest @ValueSource(booleans = {true, false}) @Timeout(15)
-    void recordingStartedAfterAdmissionSeesTheSameRetainedPreparation(boolean forecast) throws Exception {
+    @ParameterizedTest @CsvSource({"true,pale_mirror.DeliveryDelayPoint", "false,pale_mirror.DeliveryDelayPoint", "true,pale_mirror.EconomicPreparationPoint"}) @Timeout(15)
+    void recordingStartedAfterAdmissionSeesTheSameRetainedPreparation(boolean forecast, String eventType) throws Exception {
         var path = Files.createTempFile("pm-retained-preparation-", ".jfr");
         var world = new WorldId("frontier:late-preparation");
         var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:late"));
@@ -40,15 +40,22 @@ class FrontierV3ResidentCalculationsTest {
                         : host.prepareSlices(owner, new CommandId("assigned:retained"), ScheduledExecutionUrgency.ORDINARY, slice)).orElseThrow();
             }
             assertTrue(entered.await(3, TimeUnit.SECONDS));
-            recording.enable("pale_mirror.DeliveryDelayPoint"); recording.start();
+            recording.enable(eventType); recording.start();
+            FrontierV3DelayTrace.retainedTask("UNRELATED_RETAINED", world.value(), owner, null).mark("QUEUED");
+            FrontierV3DelayTrace.prefixObserved(result, "LOCAL_RENEWAL");
+            assertFalse(result.isDone(), "a delivered publication is not the calculation's terminal result");
             release.countDown();
             assertEquals(17, result.get(3, TimeUnit.SECONDS));
             FrontierV3DelayTrace.observed(result);
             // The readiness callback may run before the final slice-end mark.
             host.prepareForecastSlices(owner, () -> Optional.of(23)).orElseThrow().get(3, TimeUnit.SECONDS);
             recording.stop(); recording.dump(path);
-            var events = RecordingFile.readAllEvents(path).stream()
-                    .filter(e -> "delivery:retained".equals(e.getString("operation"))).toList();
+            var recorded = RecordingFile.readAllEvents(path);
+            if (eventType.equals("pale_mirror.EconomicPreparationPoint")) {
+                assertTrue(recorded.stream().noneMatch(e -> "UNRELATED_RETAINED".equals(e.getString("type"))));
+                assertTrue(recorded.stream().allMatch(e -> e.getEventType().getName().equals(eventType)));
+            }
+            var events = recorded.stream().filter(e -> "delivery:retained".equals(e.getString("operation"))).toList();
             assertFalse(events.isEmpty(), "the recording must see work admitted before it started");
             long id = events.getFirst().getLong("id");
             assertTrue(id > 0);
@@ -61,7 +68,7 @@ class FrontierV3ResidentCalculationsTest {
                     && e.getLong("operationTick") == 41 && e.getLong("operationRevision") == 9));
             assertTrue(events.stream().allMatch(e -> (forecast ? "" : "assigned:retained").equals(e.getString("assignedActionKey"))));
             var phases = events.stream().map(e -> e.getString("phase")).collect(java.util.stream.Collectors.toSet());
-            assertTrue(phases.containsAll(Set.of("RUNNING", "SLICE_END", "READY", "OBSERVED")));
+            assertTrue(phases.containsAll(Set.of("RUNNING", "SLICE_END", "READY", "OBSERVED", "PREFIX_OBSERVED")));
             assertFalse(phases.contains("QUEUED"), "pre-recording queue history must not be fabricated");
         } finally { release.countDown(); Files.deleteIfExists(path); }
     }
