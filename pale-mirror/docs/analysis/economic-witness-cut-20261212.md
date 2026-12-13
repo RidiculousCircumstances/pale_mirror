@@ -1694,3 +1694,26 @@ reachability before retaining/removing it; actual execution consumes proposal
 explicitly. Recipe ingredient variants remain preselected, not arbitrary CP choice.
 M4 recurrence/admin, M5 remaining families/trade and M6 legacy remain open; runtime
 still installed2fcd, no schema change/push. Full goal is not complete.
+
+
+### Station completion boundary closed — 3b43ab3c6, 2026-12-13
+
+The preceding section records the diagnosed pre-change boundary. Implemented
+finite running-operation completion on the same machine with predecessor edges,
+remaining work/heat and bound inputs counted once. Unstarted preparation competes
+against real READY output supply under full input/work cost. Selected exact
+continuations carry capped first-batch grants and ingredient mix through stock
+admission, codec and actual station binding. Physical projection filters selected
+completion facts before both promised output and reserved input calculations;
+a declined preparation cannot erase a replacement import. Preserve genuine new
+owner-admitted handoffs and distinguish FORECAST from EXECUTION budget projection.
+Removed dead AcceptedSupply plumbing. Exact/repair families still retain existing
+reservation semantics and require later migration; no full-family claim.
+
+Connected166 component checks and native compilation pass, clean package verified.
+Logs m4-station-completion-projection-check.log and
+m4-station-completion-package.log under implementation build/economy-causality-migration.
+Candidate schema375 requires fresh world/database; installed runtime remains2fcd
+schema374. Native adapter checks/deployment and autonomous recurring regional proof
+are next. This is reusable admission/continuation protocol with existing owners,
+not a new workflow framework; future hive may reuse it without economic policy.
