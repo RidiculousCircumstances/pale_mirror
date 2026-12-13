@@ -4,118 +4,109 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Assignment
 
-Goal1797168277 ACTIVE; prior1797093220 paused then cleared,not completed.
-Outcome: autonomous regional economy/trade via execution-owned dependencies and
-continuations, automatically projected to causal graph/trace. Canonical plan:
-docs/economy-causality-migration.md, E0–E5 (old M identifiers are evidence only).
-Current E1 bakery slice in progress; then E2 recurring food/tools/fuel,E3remaining
-families/trade,E4sustainable balance,E5full adoption/removal. Types/one batch are
-not completion. Hive excluded; no push. Main writes; sole read-only adviser
-/root/db_retention_review Sol/high DONE. SSH code/config requires approved patch;
-all current work LOCAL. Exact source map/checkpoints:
-docs/analysis/execution-dependency-cut-20261213.md; earlier broad map
- docs/analysis/economic-witness-cut-20261212.md. Do not repeat discovery.
+Goal1797168277 ACTIVE, not complete/pause. Outcome: autonomous sustainable regional
+economy/trade via execution-owned neutral dependencies/continuations automatically
+projected to causal graph/history. Canonical plan docs/economy-causality-migration.md,
+E0–E5. Current E1 full bakery admission→courier→transfer→work/output/explanation;
+E2 recurring whole food/tools/fuel/meals;E3other production/trade;E4sustainable
+regional recurrence;E5full adoption/removal. Old M identifiers are evidence only.
+Hive excluded,NO PUSH. Main writes; sole read-only adviser/root/db_retention_review
+Sol/high DONE. SSH code/config requires shown approved patch; current work LOCAL.
+Source/dependency map docs/analysis/execution-dependency-cut-20261213.md has exact
+current cuts/proofs; don't rediscover whole project. Prior goal1797093220cleared.
 
-## Source and installed runtime
+## Source and delivered runtime
 
-Source049e51ea35c324075495361867f6e1635d4151d6 CLEAN/detached; includesd095 exact
-stock results/shared trace keys,8d station fact/clock conditions,3d actual executor
-identities/native read waits,55stock/publication wait retention and01agathered
-manifest graph fix.47focused checks PASS (ReadyResults5,ReviewContinuation3,
-EconomyGraph10,ProductionStationOwner29), main/pilot/test compilation and packaged/
-isolated runtimePASS. No persistent schema change; compatible joint save/restart,
-no rollback/gifts/forced jobs. Private commits, no push.
-Installed SHA25695151d44ed6f39f4977183053ff29ace35322413b0e059f9d9f04f51dc689049.
-Receipt build/economy-causality-migration/e1-station-current-deployment.json;
-verify e1-station-current-deploy-verify.log. Deploy30562 TERMINAL.
-Service far-frontier-v3-live.service,runtime /home/rd/far-frontier-server;
-world natural-station-completion-seed140-20261213,DB pm_main_station_completion_20261213,
-namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process8642a378-b7ed-4759-a34a-3a140eadf4f6.330recovered/0failed/bodyConflicts0,
-12economic/securityowners. Schema375/extraction7/resource34/economy13/cultivation12/
-forestry5/checkpoint7;Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. Ordinary20TPS,
-0players/no HOT/manual chunks/task clients. All trace/observer/tool handles terminal.
+Source0f6c3a05d051c6023c5ae342e29fae9804536e30 CLEAN/detached,
+tree e2c16195f0f7ca85f992a56140ce0c3280e6217c. Includes39bf optional JFR owner-service
+spans; underlying049station adapter andd095exact effect results.48focused checks
+PASS:ReadyResults5,PhysicalPass6,ReviewContinuation3,DelayTrace5,ProductionStation29;
+main/pilot/test compile,packaged JAR/isolated runtimePASS. Private commits/no push.
+InstalledSHA2568b6996373d3ff3ae8dbd1307e68c8be74dd5cff56e1264704209d9817bfda500.
+Receipt build/economy-causality-migration/e1-short-service-deployment.json;
+verify e1-short-service-deploy-verify.log; deploy38222 TERMINAL.
+Servicefar-frontier-v3-live.service,runtime/home/rd/far-frontier-server;
+worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
+namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f,
+process5d7c7230-c96b-45e3-8456-786a9f39e52e.330recovered/0failed/bodyConflicts0,
+12economic/security owners;schema375/extraction7/resource34/economy13/cultivation12/
+forestry5/checkpoint7;Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. Compatible joint
+save/restart,no reset/rollback/resources/jobs. Ordinary20TPS,0players,noHOT/manual
+chunks/task clients. All task trace/observer/build/index/tool sessions TERMINAL.
 
-Earlier9e3 repair-labour mismatch crash fixed434; hook restored paired
-stop-1797144488-2375b021 (~2917), rolling back former~400k progress. Current world
-has since reached327k; historical first-growing measurements are not current
-startup proof or uninterrupted comparisons. Joint images:
-/home/rd/proj/pale-mirror-work/main-station-completion-checkpoints-20261213.
+Older9e3repair labour crash fixed434; checkpoint hook rolled back~400k to2917.
+Current world since reached362k. Old pre-rollback intervals aren't uninterrupted
+comparisons. Joint snapshots at/home/rd/proj/pale-mirror-work/main-station-completion-checkpoints-20261213.
 
-## Current implementation and evidence
+## Actual contract and newest findings
 
-OwnerWait is used by real execution; graph snapshots its immutable scheduler data
-without predicates/native queries. Versioned publications preserve first wait age
-through queued service; exact continuation selection does not consume before actual
-review. Capturing versions BEFORE absence checks avoids lost wakes. Actual assigned
-future gets process/sequence identity before optional tracing; native subscriptions
-retain exact requests and attempt/stage across yields/replacement. Optional courier
-lookahead does not overwrite mandatory movement waiting. Missing source facts are
-not invented route results.
+OwnerWait drives execution and immutable graph observation. Fact versions captured
+before absence checks; retained wait survives signaling/selection until actual
+review. Assigned future has real process/sequence identity before optional tracing;
+native waits retain exact requests/attempt/stage. Optional onward planning cannot
+replace mandatory movement wait. OwnerReviewDependency=fact change OR deadline;
+OwnerResultDependency=exact result OR consumer-context change. Exact cold receipt
+must match operation; higher sequence never proves old success. HOT shared
+ResourceStockNativeResponses distinguishes not admitted/in flight/APPLIED/NOT_APPLIED/
+awaiting release/released; release isn't retrospective success. Adopted native
+repair's extra exact-target condition still uses ordinary path. Recorder failure
+cannot park execution; graph inspection runs no readiness/native queries.
 
-Station OwnerReviewDependency = changed fact OR actual game-clock deadline; one
-slot backs both existing deadline indexes. Arm removes old overdue keys. Exact
-OwnerResultDependency = actual result OR changed consumer state. COLD uses exact
-StationStockCold receipt; HOT shared ResourceStockNativeResponses distinguishes
-not admitted/in flight/APPLIED/NOT_APPLIED/awaiting release/released. Adopted release
-is not retroactive application. Refusal/cancel/new operation can revalidate without
-claiming success. Common resultKey joins graph, lifecycle markers and actual stock
-trace events. REFUSED comes only from real returned refusal; recorder failure logs
-once/does not park execution. Adopted native repair target-maintenance is explicitly
-not yet on the short result path.
+049 added station current adapters after measured ready→review1.805s. Its native
+party7461 emitted5bread; exact output continuation2.194ms but fuel waits745/104/
+107/7ms remained.39bf owner-service instrumentation aligned actual queue/service
+intervals. Native next party8368 emitted4bread. Ready waits206–647ms included six
+current passes without own station service. Economic current reconstruction spent
+8031ms/2436calls versus143ms/9135station calls in120s, max99.9mswall/29msCPU;
+adoption could also reproject. This justified0f, not a speculative new scheduler.
 
-Native d095 capture606bc2df (e1-exact-effect-live):75s/4496events,complete/no loss or
-errors. No bread party started to pin. Actual woodshop5851log->4planks,exact591:
-APPLIED ->ARMED9.3mslater ->RESULT_READY42uslater ->REVIEWING1.805114slater.
-This exposed missing wiring: station in completionSteps but NOT currentSteps.
-049 registers every station in existing bounded short activity lane; no newqueue,
-supply choice/staffing/route selection/output creation there. Transformed fungible
-output parks on stock/self publication (no worker/clock), preventing unchanged Ask
-feedback until collection. Known result/output release need not await body facts;
-no attendance grants no worker time. Individual creation/adopted native repair stay
-normal-path. Existing reply fence and shared physical budget remain.
+0f sends economic completions to existing ordinary economyReady (ordinary adapter
+still adopts/reconciles finite accepted programmes); removes its current adapter
+and unused wrapper. Existing reserved completeReady now drains SAME ReadyResults
+FIFO after adoption, within SAME quarter-budget/nativePass.elapsed. Adoption gets
+min(half quarter,remaining quarter). No child-budget reset/newqueue. Ordinary
+current/clock service retained. New stage label economy/ready-results includes
+adoption+current. Handlers remain soft-bounded,not preempted. Committed station
+Prepare/Start/Review now emit actual order/start refs; recovery isn't admission.
 
-Native049 capture67c4b874 (e1-station-current-live):2864events,complete/no truncation,
-gaps,JFR loss,producer errors,evictions/conflicting effects. Pinned actual home9
-bakery7461 at326641; same output lot emitted5bread from15wheat via canonical
-STATION_RECIPE APPLIED327824,exact station-use7625. Four spruce-plank fuel uses
-300ticks each,exact7499/7528/7569/7608. Ready->review fuel delays745.539/104.195/
-106.731/6.731ms; output2.194ms. Five spans median104.195ms/max745.539ms. Residual
-745ms not yet attributed to queue/adoption/budget. No global speedup/CPU/balance
-claim. First party admission predates capture. Use event sequence/timestamps;
-export thread order/ARMED hook timing alone is not a lost registration.
-Observers81990/13487 CLOSED, traces SAVED, normal20TPS; no background monitoring.
+Native0f capture d4912e9b: stock plan6954 ADMITTED→exact order9077 ADMITTED(stock
+match=true)→operation9077 STARTED361883→canonical STATION_RECIPE APPLIED362156,
+3wheat→1bread. New output absent baseline. Fuel9079/output9169 ready→review0.567/
+0.599ms; broader APPLIED→review32.290/44.089ms. TWO samples, no global speedup/
+balance claim. Profile107985owner spans/0loss; ZERO economic-current handlers,
+other families retained. Captured maxowner22.66ms household; source startup ready-
+results aggregate653ms predates profile,unattributed. Not all pauses resolved.
+IMPORTANT activity capture START aged out of32MiB shared JFR under simultaneous
+profiling:4690events,ENDpresent/no internal gaps/loss/errors/evictions/conflicts,
+but completeCapture=false. Retained admitted-plan/order/start/output sequence
+is positive evidence,not complete-session proof. Don't rerun for a green stamp.
+Proof e1-short-service-live/{finding,committed-party-history,effect-delivery-timing}.json
+and e1-short-service-profile/service-analysis.json. Observers27110/25975 CLOSED;
+previous66236/14877 CLOSED. Raw/normalized/findings kept; timelines regenerated if
+needed. JRE22hasnojcmd;installedJDK17attach/exportworks. Earlier failed attach did
+not startJFR. Source map retains exact earlier evidence and trace-order cautions.
 
-## Remaining and next action
+## Next / unresolved
 
-E1 NOT complete. Trace exact owner-Ask delivery/current-service/budget spans for
-residual waits; finish selected economic input/fuel/worker admission through route,
-transfer,station output and automatic first supported blocker/bounded history.
-Investigate real start boundary: in first native home9 slice both bakeries had
-supplies but no running operation; east had3grain/no fuel. Do not infer a precise
-cause from those symptoms or claim that sample is fixed by current registration.
-FollowingApproach exceptional future still existing join error path; explicit
-failure/cancellation explanation remains. HOT real handoff, full food/tools/fuel
-recurrence and sustained regional balance/trade remain unproved.
+E1 NOT complete: exact supply route/stock handoff and worker admission joins,
+automatic first-supported-blocker plus bounded history for real stopped/deferred
+case. Extend actual retained dependencies,not handwritten graph rules. Following-
+Approach exceptional future remains old join-error path. Native repair target wait,
+HOT physical handoff and full E2–E5recurrence/trade/balance still open. No gift or
+forced assignment may substitute for autonomy. Don't expand profiling campaign
+instead of completing E1. Existing four preexisting trade failures remain:
+lateFoodDelivery purchaseCapacityAt;sellingCoal firstphysicalstep;finiteFuelImport
+ORGANIZER_APPROVAL_CHANGED;jointTrip expectedINFEASIBLE gotUNKNOWN. Scoped passing
+checks don't make full suite green. Earlier49COLD48k startup transient694wheat/
+124bread/120meal/49hoes,330→326hungry/0sales FAILED balance; not current steady proof.
 
-Keep four known pre-existing trade failures visible (fullCrop41 before/after49 had
-5; obsolete marker-only assertion removed,real4remain): lateFoodDelivery
-purchaseCapacityAt;sellingCoal firstphysicalstep;finiteFuelImport
-ORGANIZER_APPROVAL_CHANGED;jointTrip expectedINFEASIBLE gotUNKNOWN. No full-suite
-passing claim. Earlier useful49scoped bounds,467singlecropgraph,fd07LOCAL_RENEWAL
-prefix and191explicit delivery graph remain included; retained findings in
-build/economy-causality-migration/. Full49COLD48k run was transient694wheat/124bread/
-120MEAL/49hoes,330->326hungry/zero sales; FAILED balance,not steady proof. Partial
-7583tick observer stopped; do not restart old output or compare across rollback.
+## Tools/resources/report
 
-## Tool/resource handoff
-
-Codebase index049 current1797173249,78569nodes/865477edges;7nonJava partial,
-0unusable. Refresh1711 TERMINAL. Serena manual/root retained. Native evidence and
-maps authoritative over incomplete graph hints. Source clean; pack trackedclean
-with pre-existing untracked .f0v-baseline/ preserved. Governance separate history.
-154GiBdiskfree/floor64,~14GiBRAMavailable,swapfull; raw proof cap64GiB retained.
-Last substantive report14:51UTC:actual pinned5bread,exact shared-key proof and
-residual fuel wait745ms. Nearest milestone is full E1 causal closure/first-blocker;
-next timing depends on exact remaining delivery/budget boundary. Full-goal ETA
-unknown until remaining adoption/losses are sized. Goal remains active.
+Codebase0f current1797174927,78574nodes/865585edges,7nonJava partial/0unusable;
+refresh1783 TERMINAL. Serena manual/root retained. Source clean. Packtrackedclean,
+preexistinguntracked.f0v-baseline/preserved. Governance separate history.
+153GiBdiskfree(floor64),~12GiBRAMavailable,swapfull;raw proof cap64GiB.
+Last substantive report15:20UTC:0f actual accepted-plan/order/start/output and
+0.57/0.60msready continuations,not full economy. Nearest milestone:E1 causal closure/
+first-blocker; estimate depends on remaining handoff/readiness adoption map.
+Full-goal ETA unknown until families/admission losses sized. Continue activegoal.

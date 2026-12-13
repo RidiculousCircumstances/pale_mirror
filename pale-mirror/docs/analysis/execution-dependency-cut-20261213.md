@@ -331,3 +331,97 @@ The selected party was already running when pinned: initial plan/material/worker
 admission is not claimed as fully captured. Full E1 explanation/first-blocker,
 remaining food/tool/fuel recurrence, HOT physical handoff and regional balance
 remain unproven. Both observation processes/captures are closed; normal20TPS retained.
+
+## E1 aligned service attribution and short-lane correction (13 December)
+
+39bf optional ExecutionStage owner-service spans cover actual adoption, current
+service and station due-review, with canonical owner/world/tick and wall/CPU time.
+Disabled recording changes no execution; close-on-failure is covered. No new queue
+or gameplay state was introduced. Native capture1b4b696b recorded a new home9 bakery
+operation8368,4bread from12wheat, exact stock-use8507 APPLIED348306. Capture contains
+no matching production-release event for8368: a new operation/output is not proof
+of a captured full economic admission. This is a real trace coverage gap.
+
+Aligned JFR e1-owner-service-profile/service-analysis.json (no DataLoss) distinguishes
+the residual waits from the earlier unaligned733ms maximum. Fuel8410/8441/8484 and
+output8507 ready->review602.040/307.816/647.214/205.988ms. During8410's602ms, six
+native economy/current passes ran. This station got adoption at+139/+189ms but no
+current-service visit before its review. This proves delayed dispatch after the
+actual ready result, not a missing result or an expensive stock mutation. In120s,
+SETTLEMENT_ECONOMY current handlers consumed8031ms across2436calls; all station
+current handlers consumed143ms across9135calls. Longest economic current99.9ms
+wall/29msCPU; adoption123mswall/44.7msCPU. These are instrumented workloads, not a
+regional throughput comparison or proof that733ms was the same cause.
+
+Source boundary: currentSteps invoked allocation.resumeCurrent(capture ->
+projectExecution -> SettlementProductionPlanning.choose), and completionSteps
+invoked allocation.adoptCompleted, which can likewise rebuild a projection. The
+real short station continuation entered the same FIFO behind that reconstruction.
+Also completeReady reserved only adoption; its queued continuation still waited
+for the ordinary physical suffix. Read-only adviser confirms this concrete cut.
+
+0f6c3a05d preserves ordinary economic registration and wakes it via economyReady;
+removes the economic current adapter and its unused wrapper. Ordinary
+allocation.advance still adopts answers and reconciles accepted finite programmes.
+Existing completeReady now services the SAME ReadyResults FIFO after adoption.
+Adoption gets at most min(half quarter,remaining quarter); current service sees
+shared nativePass.elapsed against that same quarter, no guaranteed-first reset.
+Ordinary current/clock service remains, as does ordinary suffix headroom. Individual
+handlers still have a soft pre-call limit, not preemption. Trace label becomes
+economy/ready-results because that span now contains adoption plus current service.
+
+Committed Prepare/Start/Review transitions now emit station-order ADMITTED and
+station-operation STARTED using real order/output/operation/worker references and
+observed stock-plan correspondence. Recovery publications cannot emit new admission.
+Rejected/no-change commands emit none. The observer has no authority; failures log
+and publish/resume continues. Existing resource APPLIED events retain the same output
+and exact result keys, allowing admission/start/output joins without a guessed
+planner-release event. Full producer/consumer graph/admission/history still must be
+verified from the next actual capture, not inferred from these hooks.
+
+Focused ReadyResults5/PhysicalPass6/ReviewContinuation3/DelayTrace5 and
+ProductionStationOwner29 PASS; main/pilot/test compile and packaged/isolated runtime
+PASS. Existing four trade failures remain outside this passing scoped claim.
+0f deployment and post-change capture receipts own their runtime/result claims.
+
+### Post-short-lane native result
+
+0f deployment verified330recovered/0failed/bodyConflicts0, same namespace/world/DB,
+compatible joint save/restart, no gifts/forced work, normal20TPS/no HOT/player.
+Process5d7c7230-c96b-45e3-8456-786a9f39e52e; installedSHA256
+8b6996373d3ff3ae8dbd1307e68c8be74dd5cff56e1264704209d9817bfda500.
+Capture d4912e9b pinned NEW home9 output9077 (absent initial output set),1bread.
+Stock plan6954 ADMITTED revision21040 and exact STEP9077 at15:17:58.732Z ->
+canonical station order9077 ADMITTED15:17:58.765Z (stockAdmitsOrder=true, matching
+plan/step) -> actual operation9077 STARTED361883 at15:18:06.470Z -> canonical stock
+STATION_RECIPE APPLIED362156 at15:18:20.110Z,3wheat->1bread,exact station-use9169.
+This is now a positive admitted-plan/order/start/output join, not merely a planner
+proposal. It does not by itself explain all intermediate logistics or food balance.
+
+Exact fuel9079 ready->review0.567ms; output9169 ready->review0.599ms. The broader
+actual APPLIED->review spans are32.290/44.089ms, including publication/registration;
+do not quote0.6ms as whole stock-effect delivery. Two exact operations, different
+batches/startup conditions: no global CPU/throughput/sustainable balance claim.
+Profile107985owner spans/0DataLoss, ZERO economic-current handlers. Ordinary
+economic reconciliation remains registered; all other current families still
+run. Largest captured owner service22.66ms household,17.29ms cultivation,
+14.52ms logistics adoption. Soft handlers can still overrun; source metrics retain
+a startup653ms aggregate ready-results maximum predating this profile, not
+attributed by it. Do not claim all server pauses fixed.
+
+IMPORTANT trace quality: Activity32MiB JFR tail lost capture START under simultaneous
+profiling;4690events,END present,no inside-window gaps/loss/producerErrors/evictions/
+conflictingEffects, but completeCapture=false. Entire retained plan/order/start/
+output sequence is positive evidence inside that tail, not a complete-session
+claim. Do not rerun to manufacture a green quality stamp. Preserve stage/quality
+limits; if an earlier boundary is the next question, configure the existing
+recorder/profiler to avoid losing that boundary. Detailed proof
+ e1-short-service-live/{finding,committed-party-history,effect-delivery-timing}.json
+and e1-short-service-profile/service-analysis.json. Both observers/captures closed;
+regenerable timeline copies removed, raw/normalized/findings retained.
+
+Next E1: link exact supply-route/stock handoff and worker admission through the
+same retained dependencies; automatic first-supported-blocker and bounded history
+must explain a real stopped/deferred case. Native adopted repair additional target
+condition and exceptional FollowingApproach future remain unmigrated. Then E2–E5;
+no full bakery slice or regional balance completion claim.
