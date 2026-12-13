@@ -110,17 +110,18 @@ final class FrontierV3OwnedEquipmentTransactions {
         var stock = resources.state().orElseThrow(); var source = stock.sources().containers().get(endpoint.containerId());
         if (source == null || !source.permitsCold() || bindings.containerEquipment(source.container()).stream()
                 .anyMatch(handle -> handle.state().isEmpty() || handle.failed() || handle.state().orElseThrow().nativePending())) return Optional.empty();
-        var capacity = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (capacity.isEmpty()) return Optional.empty();
-        var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), bindings); var slots = new ArrayList<Integer>();
+        var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
+        var capacity = snapshot.orElseThrow().capacity();
+        var exact = snapshot.orElseThrow().exact(); var slots = new ArrayList<Integer>();
         if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
         else if (!taking) {
             var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
-                    && sections.add(capacity.orElseThrow().layout().sectionAt(slot))) slots.add(slot);
+            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
+                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
         }
         for (int slot : slots) {
             var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                    grant.execution().actorId(), item.item(), direction, slot, capacity.orElseThrow(), exact, endpoint);
+                    grant.execution().actorId(), item.item(), direction, slot, capacity, exact, endpoint);
             var request = new ColdEquipmentUse.Prepared(item.owner(), operation(item, grant, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER),
                     item.revision(), claim.operation(), grant, body, vacancy.orElseThrow(), use);
             try { use.requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
@@ -147,15 +148,16 @@ final class FrontierV3OwnedEquipmentTransactions {
             return Optional.of(false);
         }
         if (!source.permitsCold()) return Optional.empty();
-        var capacity = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (capacity.isEmpty()) return Optional.empty();
-        var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), bindings);
+        var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
+        var capacity = snapshot.orElseThrow().capacity();
+        var exact = snapshot.orElseThrow().exact();
         var sections = new HashSet<ContainerSectionId>();
-        for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++)
+        for (int slot = 0; slot < capacity.layout().capacity(); slot++)
             if (!exact.slots().containsKey(slot) && EquipmentSourceAccess.permits(provider.container(), item.item(), endpoint, slot, false)
-                    && sections.add(capacity.orElseThrow().layout().sectionAt(slot))) {
+                    && sections.add(capacity.layout().sectionAt(slot))) {
                 if (!(item.item().custody() instanceof InventoryCustody.Actor actor)) return Optional.empty();
                 var use = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                        actor.actorId(), item.item(), ActorContainerItemOrder.Direction.PLACE, slot, capacity.orElseThrow(), exact, endpoint);
+                        actor.actorId(), item.item(), ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
                 try { use.requireCapacity(resources.state().orElseThrow().resources()); return Optional.of(true); }
                 catch (IllegalArgumentException full) { /* Try another declared compartment. */ }
             }

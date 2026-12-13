@@ -1263,17 +1263,18 @@ final class FrontierV3OwnedFieldWork {
         if (!actor.actor().body().location().supportingSurface().equals(endpoint.station())) return Optional.empty();
         var stock = resources.state().orElseThrow(); var source = stock.sources().containers().get(endpoint.containerId());
         if (source == null || !source.permitsCold() || bindings.containerEquipment(source.container()).stream().anyMatch(handle -> handle.state().isEmpty() || handle.failed() || handle.state().orElseThrow().nativePending())) return Optional.empty();
-        var capacity = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (capacity.isEmpty()) return Optional.empty();
-        var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), bindings);
+        var snapshot = FrontierV3ColdStorageCapacity.captureExact(bindings, resources, source); if (snapshot.isEmpty()) return Optional.empty();
+        var capacity = snapshot.orElseThrow().capacity();
+        var exact = snapshot.orElseThrow().exact();
         var slots = new ArrayList<Integer>();
         if (taking && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) slots.add(slot.slot());
         else if (!taking) {
             var sections = new HashSet<ContainerSectionId>();
-            for (int slot = 0; slot < capacity.orElseThrow().layout().capacity(); slot++) if (!exact.slots().containsKey(slot)
-                    && sections.add(capacity.orElseThrow().layout().sectionAt(slot))) slots.add(slot);
+            for (int slot = 0; slot < capacity.layout().capacity(); slot++) if (!exact.slots().containsKey(slot)
+                    && sections.add(capacity.layout().sectionAt(slot))) slots.add(slot);
         }
         for (var slot : slots) {
-            var request = OwnedFieldEquipmentVisit.coldTransfer(item, grant, job.toolClaim().operation(), actor, source, exact, capacity.orElseThrow(), endpoint, slot,
+            var request = OwnedFieldEquipmentVisit.coldTransfer(item, grant, job.toolClaim().operation(), actor, source, exact, capacity, endpoint, slot,
                     taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, item.acceptedSequences().getOrDefault(grant.controller(), 0L) + 1);
             try { request.source().requireCapacity(stock.resources()); return Optional.of(request); } catch (IllegalArgumentException full) { /* Another declared compartment may fit. */ }
         }

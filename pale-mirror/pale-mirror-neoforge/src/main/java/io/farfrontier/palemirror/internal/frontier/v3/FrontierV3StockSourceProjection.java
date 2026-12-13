@@ -84,31 +84,48 @@ final class FrontierV3StockSourceProjection {
         return actual.equals(before) && matchesExact(inventory, loading.savedExactImage());
     }
     static ContainerExactImage currentExact(CanonicalOwnerId source, SubjectId container, FrontierV3SecurityOwners.Bindings owners) {
+        var stock = owners.resources().get(source.subject());
+        return currentExact(source, container, owners, stock == null ? null : stock.state().orElse(null));
+    }
+    static ContainerExactImage currentExact(CanonicalOwnerId source, SubjectId container, FrontierV3SecurityOwners.Bindings owners,
+            ResourceStockState stock) {
         var entries = new HashMap<Integer, ContainerExactImage.Entry>();
+        var observed = new HashMap<SubjectId, Optional<ExactEquipmentState>>();
         for (var handle : owners.containerEquipment(container)) {
             var state = handle.state().orElseThrow(() -> new IllegalStateException("exact source owner has not recovered"));
             if (handle.failed()) throw new IllegalStateException("exact source owner stopped");
-            if (state.retired() || !(state.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(container)) continue;
-            if (entries.putIfAbsent(slot.slot(), new ContainerExactImage.Entry(state.owner(), state.item())) != null)
-                throw new IllegalArgumentException("exact owners share a source slot");
+            observed.put(handle.owner.subject(), Optional.of(state));
         }
-        // An adopted manufacture owns its immutable birth until directory recovery.
-        // It must survive a source load in that interval. Once the item is known,
-        // only that owner's current custody participates, including retirement.
-        var stock = owners.resources().get(source.subject());
-        if (stock != null) stock.state().ifPresent(state -> {
+        // An adopted manufacture occupies its output until its exact owner has
+        // recovered. Resolve each owner once even if recovery changed the
+        // container index after it was read: current custody wins over birth.
+        if (stock != null) {
+            if (!stock.owner().equals(source)) throw new IllegalArgumentException("exact image has another stock owner");
             var uses = new ArrayList<StationStockUse>();
-            state.stationUses().values().forEach(value -> uses.add(value.use()));
-            state.nativeEffects().closed().values().stream().filter(value -> value instanceof ResourceStockNativeChange.Closed closed
+            stock.stationUses().values().forEach(value -> uses.add(value.use()));
+            stock.nativeEffects().closed().values().stream().filter(value -> value instanceof ResourceStockNativeChange.Closed closed
                     && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED).map(value -> value.request().effect())
                     .filter(StationStockNative.class::isInstance).map(StationStockNative.class::cast).forEach(value -> uses.add(value.use()));
-            for (var use : uses) if (use instanceof StationStockUse.Manufacture manufacture && manufacture.station().containerId().equals(container)
-                    && Optional.ofNullable(owners.equipment().get(manufacture.output().id())).flatMap(FrontierV3SecurityOwners.EquipmentHandle::state).isEmpty()) {
-                var entry = new ContainerExactImage.Entry(new CanonicalOwnerId(source.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, manufacture.output().id()), manufacture.output());
-                var prior = entries.putIfAbsent(manufacture.station().outputSlot(), entry);
-                if (prior != null && !prior.equals(entry)) throw new IllegalArgumentException("unacknowledged equipment births share a source slot");
+            for (var use : uses) if (use instanceof StationStockUse.Manufacture manufacture && manufacture.station().containerId().equals(container)) {
+                var current = observed.computeIfAbsent(manufacture.output().id(), id -> {
+                    var handle = owners.equipment().get(id);
+                    if (handle == null) return Optional.empty();
+                    if (handle.failed()) throw new IllegalStateException("exact source owner stopped");
+                    return handle.state();
+                });
+                if (current.isEmpty()) {
+                    var entry = new ContainerExactImage.Entry(new CanonicalOwnerId(source.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, manufacture.output().id()), manufacture.output());
+                    var prior = entries.putIfAbsent(manufacture.station().outputSlot(), entry);
+                    if (prior != null && !prior.equals(entry)) throw new IllegalArgumentException("unacknowledged equipment births share a source slot");
+                }
             }
-        });
+        }
+        for (var state : observed.values().stream().flatMap(Optional::stream).toList()) {
+            if (state.retired() || !(state.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(container)) continue;
+            var entry = new ContainerExactImage.Entry(state.owner(), state.item());
+            var prior = entries.putIfAbsent(slot.slot(), entry);
+            if (prior != null && !prior.equals(entry)) throw new IllegalArgumentException("exact owners share a source slot");
+        }
         return new ContainerExactImage(source, container, entries);
     }
     static boolean matchesExact(Container inventory, ContainerExactImage image) {
