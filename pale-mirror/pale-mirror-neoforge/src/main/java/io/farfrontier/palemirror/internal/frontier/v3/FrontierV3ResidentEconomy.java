@@ -41,6 +41,7 @@ final class FrontierV3ResidentEconomy {
     private final Map<CanonicalOwnerId, ReadyStep> stepsByOwner;
     private final Map<CanonicalOwnerId, java.util.function.Consumer<ServerLevel>> completionSteps;
     private final Map<CanonicalOwnerId, ReadyStep> currentSteps;
+    private final FrontierV3ReadyResults<CanonicalOwnerId> readyResults;
     private boolean ownerContinuationTurn;
     private final FrontierV3DueQueue<CanonicalOwnerId> ownerDeadlines = new FrontierV3DueQueue<>(Comparator
             .comparing((CanonicalOwnerId owner) -> owner.world().value()).thenComparing(owner -> owner.kind().name()).thenComparing(CanonicalOwnerId::subject));
@@ -156,6 +157,7 @@ final class FrontierV3ResidentEconomy {
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);
+        readyResults = new FrontierV3ReadyResults<>(completionSteps.keySet(), currentSteps.keySet());
         bindings.registerCurrentActivityAdapters(currentSteps.keySet());
         bindings.registerEconomicAdapters(stepsByOwner.keySet());
         bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
@@ -167,23 +169,24 @@ final class FrontierV3ResidentEconomy {
         if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     private boolean currentReviewsFirst;
-    void resumeCompleted(ServerLevel level, FrontierV3ResidentEnvironment environment, long allowanceNanos) {
+    int pendingCurrentActivities() { return readyResults.pending(); }
+    void resumeCompleted(ServerLevel level, long allowanceNanos) {
         var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
-        // Both services share the already reserved readiness allowance. A
-        // continuous stream of replies cannot starve short contact renewals.
-        boolean reviewsFirst = currentReviewsFirst; currentReviewsFirst = !currentReviewsFirst;
-        if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
-        while (currentDeadlines.ready(level.getGameTime()) && budget.tryStart())
-            bindings.economicCompletionReady(currentDeadlines.poll(level.getGameTime()).orElseThrow());
-        int count = bindings.economicCompletionCount();
-        while (count-- > 0 && budget.tryStart()) {
-            var owner = bindings.pollEconomicCompletion(); if (owner == null) break;
+        readyResults.adopt(bindings.economicCompletionCount(), bindings::pollEconomicCompletion, owner -> {
             var step = completionSteps.get(owner);
-            var continuation = currentSteps.get(owner);
-            if (step == null && continuation == null) throw new IllegalStateException("completed reply names an unregistered adoption: " + owner);
             if (step != null) step.accept(level);
-            if (continuation != null) continuation.advance(level, environment, budget);
+        }, budget);
+    }
+    /** Admitted work and station clocks get their own visit in the host's
+     * existing rotating pass, charged to the same remaining per-tick budget. */
+    void resumeActivities(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
+        boolean reviewsFirst = currentReviewsFirst; currentReviewsFirst = !currentReviewsFirst;
+        while (currentDeadlines.ready(level.getGameTime()) && budget.tryStart()) {
+            var owner = currentDeadlines.poll(level.getGameTime()).orElseThrow();
+            if (!readyResults.requestCurrent(owner)) bindings.economicCompletionReady(owner);
         }
+        if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
+        readyResults.resume((owner, shared) -> currentSteps.get(owner).advance(level, environment, shared), budget);
         if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }

@@ -154,6 +154,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             new NativeService("ground-loss", () -> exactLoss.advance(level, nativeBudget(), 8)),
             new NativeService("pickup", () -> exactPickup.advance(level, nativeBudget(), 8)),
             new NativeService("security", () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); }),
+            new NativeService("economy/current", () -> economy.resumeActivities(level, environment, remainingNativeBudget()),
+                    Optional.of(() -> economy.resumeActivities(level, environment, remainingNativeBudget()))),
             new NativeService("economy", () -> economy.tick(level, environment, remainingNativeBudget()), Optional.of(() -> economy.resumeReady(level, environment, remainingNativeBudget()))),
             new NativeService("courtesy", () -> courtesy.tick(level, environment, nativeBudget())),
             new NativeService("observatory", () -> { if (observatory != null) observatory.tick(level.getGameTime()); }));
@@ -341,7 +343,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment));
                 long adoptionAllowance = Math.max(1L, allowance / 4);
                 nativePass.completeReady(() -> nativePass.elapsed() < adoptionAllowance,
-                        () -> nativeStage("economy/completed", () -> economy.resumeCompleted(level, environment, adoptionAllowance)));
+                        () -> nativeStage("economy/completed", () -> economy.resumeCompleted(level, adoptionAllowance)));
                 nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> {
                     var service = nativeServices.get(index); nativeStage(service.name(), service.action());
                 });
@@ -361,8 +363,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 "resident-native/" + name, "world")) { action.run(); }
     }
     Map<String, Object> economicReadyDiagnostic() {
-        return securityBindings != null && securityBindings.isDone() && !securityBindings.isCompletedExceptionally()
-                ? securityBindings.join().economicReadyDiagnostic() : Map.of();
+        var result = new java.util.TreeMap<String, Object>();
+        if (securityBindings != null && securityBindings.isDone() && !securityBindings.isCompletedExceptionally())
+            result.putAll(securityBindings.join().economicReadyDiagnostic());
+        if (economy != null) result.put("currentQueued", economy.pendingCurrentActivities());
+        return Map.copyOf(result);
     }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean advance() {
