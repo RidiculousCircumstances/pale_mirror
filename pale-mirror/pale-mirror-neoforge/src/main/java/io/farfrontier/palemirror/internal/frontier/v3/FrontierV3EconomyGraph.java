@@ -54,11 +54,13 @@ final class FrontierV3EconomyGraph {
         bodyJourneys();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
+        var executionFrontier = executionFrontier();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
                 "settlement", snapshot.home().value(), "worldTick", snapshot.tick(), "ruleset", snapshot.rules().id(),
                 "consistency", "INDEPENDENT_OWNER_PUBLICATIONS", "allCapturedPublicationsReady", complete,
                 "publications", snapshot.publications(), "registeredServices", snapshot.bindings(),
-                "executionFrontier", executionFrontier(),
+                "executionFrontier", executionFrontier,
+                "commitmentFrontier", commitmentFrontier(executionFrontier),
                 "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
                         "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
                         "A supported wait is not proof of technical stagnation; frontier covers actual retained waits, not every admission gate",
@@ -223,6 +225,7 @@ final class FrontierV3EconomyGraph {
                 edge(root, id, "ACCEPTED_STEP", 0, "identity");
                 edge(id, "recipe:" + step.recipe().value(), "USES_RECIPE", 0, "identity");
                 if (station.isPresent()) edge(id, "station:" + step.producer().subject().value(), "EXECUTED_BY", 0, "identity");
+                if (operation.isPresent()) edge(id, "station:" + step.producer().subject().value(), "SAME_OUTPUT_OPERATION", 0, "exact_output_and_recipe");
                 step.materials().forEach((kind, quantity) -> edge(item(kind), id, "STEP_INPUT", quantity, "items"));
                 step.fuels().forEach((kind, quantity) -> edge(item(kind), id, "STEP_FUEL", quantity, "items"));
             }
@@ -475,7 +478,11 @@ final class FrontierV3EconomyGraph {
                     .forEach(need -> edge(deliveryRequestId(need.requester(), need.id()), id, "SAME_REQUEST_IDENTITY", 0, "identity_not_coverage"));
             if (!cleanup) snapshot.stock().ifPresent(stock -> view.needs().stream()
                     .filter(need -> !need.remainingAfter(List.of(job), stock.allocations()).equals(Optional.of(need)))
-                    .forEach(need -> edge(id, deliveryRequestId(need.requester(), need.id()), "CONTRIBUTES_TO_CURRENT_REQUEST", 0, "manifest_not_delivery_receipt")));
+                    .forEach(need -> {
+                        String request = deliveryRequestId(need.requester(), need.id());
+                        edge(id, request, "CONTRIBUTES_TO_CURRENT_REQUEST", 0, "manifest_not_delivery_receipt");
+                        edge(request, id, "CURRENT_REQUEST_COVERAGE", 0, "manifest_not_delivery_receipt");
+                    }));
             job.economicUse().ifPresent(use -> deliveryPurpose(id, use, "RETAINED_ECONOMIC_PURPOSE"));
         }
     }
@@ -497,6 +504,11 @@ final class FrontierV3EconomyGraph {
                     id, "RETAINED_DEMAND_PREPARATION", 0, "actual_owner_calculation");
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
         });
+        var currentRemainders = new HashSet<CargoDeliveryNeed>();
+        snapshot.stock().ifPresent(stock -> snapshot.deliveries().state().ifPresent(state -> {
+            var active = state.jobs().values().stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING).toList();
+            snapshot.deliveries().needs().forEach(need -> need.remainingAfter(active, stock.allocations()).ifPresent(currentRemainders::add));
+        }));
         for (var preparation : snapshot.deliveries().preparations()) {
             var need = preparation.need();
             String request = deliveryRequestId(need.requester(), need.id());
@@ -507,12 +519,16 @@ final class FrontierV3EconomyGraph {
                     "lifetime", preparation.lifetime(), "executor", preparation.key().owner().toString(), "command", preparation.key().command().value(),
                     "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_RETAINED_PREPARATION_CURSOR",
                     "outcomeMeaning", "PREPARATION_NOT_WORKER_OR_RESOURCE_ADMISSION");
+            facts.put("capturedRoute", need.route().toString()); facts.put("capturedPayload", need.payload().toString());
+            boolean matchesRemainder = currentRemainders.contains(need);
+            facts.put("matchesCurrentRemainder", matchesRemainder);
             if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
             preparation.retryAtTick().ifPresent(tick -> facts.put("retryAtGameTick", tick));
             var reasons = preparation.condition().isPresent() ? List.<String>of()
                     : List.of("DOMAIN_GATE_WITHOUT_COMMON_WAIT_CONTRACT");
             node(id, "DELIVERY_PREPARATION", need.id().value(), "CONNECTED", preparation.phase(), reasons, facts);
             edge(request, id, "RETAINED_PREPARATION", 0, "identity_not_confirmation_of_current_payload");
+            if (matchesRemainder) edge(request, id, "CURRENT_REMAINDER_PREPARATION", 0, "exact_captured_remaining_request");
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
         }
         for (var preparation : snapshot.deliveries().followingApproaches()) {
@@ -699,10 +715,79 @@ final class FrontierV3EconomyGraph {
         });
         return List.copyOf(result);
     }
+    /** Follow only captured execution identities. Catalogue compatibility and a
+     * reused request ID cannot attribute an old operation to a new commitment. */
+    private List<Map<String, Object>> commitmentFrontier(List<Map<String, Object>> executionFrontier) {
+        var frontier = new HashMap<String, Map<String, Object>>();
+        executionFrontier.forEach(value -> frontier.put((String) value.get("wait"), value));
+        var links = new HashMap<String, List<Edge>>();
+        var responsible = new HashMap<String, List<String>>();
+        edges.stream().filter(edge -> edge.relation().equals("EXECUTED_BY")).distinct()
+                .forEach(edge -> responsible.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge.to()));
+        var allowed = Set.of("SAME_OUTPUT_OPERATION", "CURRENT_PORT_DEMAND", "CURRENT_COMMITTED_DELIVERY",
+                "CURRENT_REQUEST_COVERAGE", "CURRENT_REMAINDER_PREPARATION", "RETAINED_RECEIVING_APPROACH", "ACTUAL_CONTINUATION");
+        edges.stream().filter(edge -> allowed.contains(edge.relation())).distinct()
+                .sorted(Comparator.comparing(Edge::from).thenComparing(Edge::to).thenComparing(Edge::relation))
+                .forEach(edge -> links.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge));
+        record Path(String node, List<String> nodes) { }
+        var result = new ArrayList<Map<String, Object>>();
+        for (var root : nodes.values().stream().filter(node -> node.kind().equals("PRODUCTION_COMMITMENT")).toList()) {
+            var work = new ArrayDeque<Path>();
+            work.add(new Path(root.id(), List.of(root.id())));
+            var visited = new HashSet<String>();
+            var dependencies = new ArrayList<Map<String, Object>>();
+            var gaps = new ArrayList<Map<String, Object>>();
+            boolean operationBound = links.getOrDefault(root.id(), List.of()).stream().anyMatch(edge -> edge.relation().equals("SAME_OUTPUT_OPERATION"));
+            while (!work.isEmpty()) {
+                var path = work.removeFirst();
+                if (!visited.add(path.node())) continue;
+                var wait = frontier.get(path.node());
+                if (wait != null) {
+                    var attributed = new LinkedHashMap<>(wait);
+                    attributed.put("commitmentPath", path.nodes());
+                    dependencies.add(Collections.unmodifiableMap(attributed));
+                    continue;
+                }
+                var next = links.getOrDefault(path.node(), List.of()).stream()
+                        // Once current work is bound, replenishment may prepare a
+                        // successor. It is not proof of blocking this operation.
+                        .filter(edge -> !path.node().equals(root.id()) || !operationBound || edge.relation().equals("SAME_OUTPUT_OPERATION"))
+                        .toList();
+                if (next.isEmpty()) {
+                    var node = nodes.get(path.node());
+                    var owners = responsible.getOrDefault(path.node(), List.of()).stream().sorted().toList();
+                    gaps.add(row("reference", path.node(), "status", "UNKNOWN", "reason", "NO_RETAINED_CONTINUATION_JOIN",
+                            "observedPhase", node == null ? "UNKNOWN" : node.observation(), "responsibleReferences", owners,
+                            "expectedWake", "NOT_CAPTURED", "commitmentPath", path.nodes()));
+                    continue;
+                }
+                for (var edge : next) {
+                    var sequence = new ArrayList<>(path.nodes()); sequence.add(edge.to());
+                    work.addLast(new Path(edge.to(), List.copyOf(sequence)));
+                }
+                // Partial/unassigned requests still need admission even if a
+                // sibling cargo has a real continuation. Do not hide that gap.
+                var node = nodes.get(path.node());
+                if (node != null && node.kind().equals("DELIVERY_REQUEST")
+                        && !node.observation().equals("COVERED_BY_RETAINED_EXECUTION")
+                        && next.stream().noneMatch(edge -> edge.relation().equals("CURRENT_REMAINDER_PREPARATION")))
+                    gaps.add(row("reference", path.node(), "status", "UNKNOWN", "reason", "UNCOMMITTED_REQUEST_REMAINDER",
+                            "remainingPayload", node.facts().getOrDefault("remainingPayload", "UNKNOWN"),
+                            "expectedWake", "NOT_CAPTURED", "commitmentPath", path.nodes()));
+            }
+            result.add(row("commitment", root.id(), "output", root.facts().get("step"), "producer", root.facts().get("producer"),
+                    "operationBound", operationBound, "dependencies", dependencies, "missingJoins", gaps,
+                    "capturedBranchesAttributed", !dependencies.isEmpty() && gaps.isEmpty(), "evidenceTick", snapshot.tick(),
+                    "scope", "EXACT_COMMITTED_OUTPUT_TO_RETAINED_EXECUTION",
+                    "limits", "RECORDED_BRANCHES_ONLY_NOT_COMPLETE_ADMISSION_OR_TECHNICAL_STAGNATION_PROOF"));
+        }
+        return List.copyOf(result);
+    }
     private Evidence versionsEvidence(OwnerVersionDependency versions) {
         var captured = new HashMap<CanonicalOwnerId, Long>();
         snapshot.publications().stream().filter(value -> value.status().equals("PUBLISHED")).forEach(value -> captured.put(value.owner(), value.revision()));
-        var missing = versions.producers().stream().filter(owner -> !captured.containsKey(owner)).map(Object::toString).sorted().toList();
+        var missing = versions.producers().stream().filter(owner -> !captured.containsKey(owner)
+                || captured.get(owner) < versions.observed().get(owner)).map(Object::toString).sorted().toList();
         boolean changed = versions.changed(owner -> captured.getOrDefault(owner, -1L));
         return new Evidence(changed ? "READY_FOR_REVIEW" : !missing.isEmpty() ? "UNKNOWN" : "WAITING_SUPPORTED",
                 changed ? "OBSERVED_PUBLICATION_CHANGED" : !missing.isEmpty() ? "PUBLICATION_NOT_CAPTURED" : "OBSERVED_VERSIONS_UNCHANGED",
@@ -790,6 +875,9 @@ final class FrontierV3EconomyGraph {
                     String commitment = "production-plan:" + plan.sequence() + "/" + step.producer().subject().value() + "/" + step.id().value();
                     edge(source, commitment, relation, 0, "identity");
                     if (relation.equals("CURRENT_PORT_ALLOCATION")) edge(commitment, source, "CURRENT_PORT_DEMAND", 0, "identity_not_confirmation_of_request_basis");
+                    if (relation.equals("RETAINED_ECONOMIC_PURPOSE") && Boolean.FALSE.equals(nodes.get(source).facts().get("cleanupOnly"))
+                            && Boolean.TRUE.equals(nodes.get(source).facts().get("retainedByCurrentAllocation")))
+                        edge(commitment, source, "CURRENT_COMMITTED_DELIVERY", 0, "retained_manifest_not_delivery_receipt");
                 }));
     }
     private static Map<String, Object> cargo(LogisticsJob.Cargo cargo) {

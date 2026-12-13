@@ -230,7 +230,7 @@ class FrontierV3EconomyGraphTest {
     @Test void stationGraphProjectsTheSameAlternativeFactAndClockCondition() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var station = input.stations().getFirst();
-        for (long tick : List.of(11L, 12L)) for (long observedStock : List.of(-1L, 0L)) {
+        for (long tick : List.of(11L, 12L)) for (long observedStock : List.of(-1L, 0L, 1L)) {
         var facts = new OwnerVersionDependency(Map.of(STOCK, observedStock, station.owner(), station.revision()));
         var condition = new OwnerWait(new OwnerReviewDependency(facts, OptionalLong.of(12)),
                 OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE, "STATION_NATIVE_CONTACT_RECHECK", 4);
@@ -246,6 +246,8 @@ class FrontierV3EconomyGraphTest {
         assertEquals(observedStock < 0 || tick >= 12 ? "READY_FOR_REVIEW" : "UNKNOWN", frontier.get("status"),
                 "a proven alternative wins; otherwise a missing station publication stays unknown");
         assertFalse(((List<?>) frontier.get("missing")).isEmpty(), "missing alternative evidence stays visible even when another trigger is ready");
+        if (observedStock > 0) assertTrue(((List<?>) frontier.get("missing")).contains(STOCK.toString()),
+                "a captured publication older than the wait cannot confirm unchanged inputs");
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_PUBLICATION")));
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_CLOCK")));
         for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
@@ -439,12 +441,46 @@ class FrontierV3EconomyGraphTest {
             var stock = input.stock().orElseThrow().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, stage + 1), plan));
             var retained = stage == 2 ? job.advance(LogisticsJob.Phase.TO_SOURCE).abandonedAt(station.workerStation()) : job;
             var state = new LogisticsOwnerState(logistics, 1, Set.of(actor), Map.of(actor, retained), Optional.empty(), 1);
+            var continuations = new FrontierV3ActivityContinuations();
+            var condition = new OwnerWait(new OwnerVersionDependency(Map.of(STOCK, stock.revision())),
+                    OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "CURRENT_TRANSFER_PUBLICATION", input.tick());
+            boolean queued = stage == 0;
+            continuations.await(admission.successor(), condition, () -> queued);
+            var preparations = new ArrayList<FrontierV3OwnedLogisticsPlanning.PreparationState>();
+            if (stage == 0 || stage == 5) {
+                var selected = stage == 0 ? currentNeed : currentNeed.remainingAfter(List.of(retained), stock.allocations()).orElseThrow();
+                var executor = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME);
+                var key = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key(executor, new CommandId("preparation:root-grain"));
+                preparations.add(new FrontierV3OwnedLogisticsPlanning.PreparationState(selected, UnitNavigationProfile.VILLAGER, key, 1,
+                        "AWAITING_SOURCE_PUBLICATION", Optional.of(condition), OptionalLong.empty(), ""));
+            }
             var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(stage == 4 ? Optional.empty() : Optional.of(state),
-                    stage == 3 ? List.of() : List.of(currentNeed), Optional.empty(), Optional.empty());
-            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(), input.bindings(), input.publications(),
+                    stage == 3 ? List.of() : List.of(currentNeed), Optional.empty(), Optional.empty(), continuations.observations(), Optional.empty(), preparations);
+            var publications = input.publications().stream().map(value -> value.owner().equals(STOCK)
+                    ? new FrontierV3EconomyGraphSnapshot.Publication(STOCK, stock.revision(), "PUBLISHED") : value).toList();
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(), input.bindings(), publications,
                     Optional.of(stock), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                     input.clinical(), input.security(), input.equipment(), deliveries);
             var graph = FrontierV3EconomyGraph.build(captured);
+            var root = (Map<?, ?>) ((List<?>) graph.metadata().get("commitmentFrontier")).getFirst();
+            assertEquals(output.value(), root.get("output"));
+            var dependencies = (List<?>) root.get("dependencies");
+            assertEquals(stage == 5 ? 2 : stage == 0 || stage == 3 ? 1 : 0, dependencies.size(),
+                    "an old request ID or abandoned/obsolete manifest cannot attribute a different commitment");
+            if (!dependencies.isEmpty()) {
+                var dependency = (Map<?, ?>) dependencies.getFirst();
+                assertEquals(stage == 0 ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", dependency.get("status"));
+                assertTrue(((List<?>) dependency.get("producers")).contains(STOCK.toString()));
+                var path = (List<?>) dependency.get("commitmentPath");
+                assertEquals(root.get("commitment"), path.getFirst());
+                assertTrue(path.getLast().toString().endsWith("/wait"));
+            }
+            if (stage != 3 && stage != 5) assertFalse(((List<?>) root.get("missingJoins")).isEmpty(),
+                    "a ready partial delivery or old preparation payload cannot hide unassigned remaining input");
+            if (stage == 5) assertTrue(((List<?>) root.get("missingJoins")).isEmpty(), "exact remaining preparation has a separate retained continuation");
+            if (!preparations.isEmpty()) assertEquals(stage == 5,
+                    graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).findFirst().orElseThrow().facts().get("matchesCurrentRemainder"));
             var requests = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_REQUEST")).toList();
             var executions = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_EXECUTION")).toList();
             if (stage == 3) assertTrue(requests.isEmpty(), "a retired request must not be invented for cargo still in custody");
