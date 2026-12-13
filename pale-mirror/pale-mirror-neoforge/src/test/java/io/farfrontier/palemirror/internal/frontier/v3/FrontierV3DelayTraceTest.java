@@ -14,6 +14,27 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DelayTraceTest {
+    @Test void ownerServiceOutsideAnActionRetainsAttributionAndClosesOnFailure() throws Exception {
+        var path = Files.createTempFile("pm-owner-service-", ".jfr");
+        var owner = new CanonicalOwnerId(new WorldId("frontier:service"), CanonicalOwnerId.Kind.PRODUCTION_STATION,
+                new SubjectId("station:bakery"));
+        try (var recording = new Recording()) {
+            recording.enable("pale_mirror.ExecutionStage"); recording.start();
+            assertThrows(IllegalStateException.class, () -> {
+                try (var ignored = FrontierV3DelayTrace.ownerService("current", owner, 81)) {
+                    throw new IllegalStateException("handler failed");
+                }
+            });
+            recording.stop(); recording.dump(path);
+            var event = RecordingFile.readAllEvents(path).stream()
+                    .filter(e -> "owner-service/current".equals(e.getString("kind"))).findFirst().orElseThrow();
+            assertEquals("frontier:service", event.getString("world"));
+            assertEquals("PRODUCTION_STATION/station:bakery", event.getString("subject"));
+            assertEquals(81, event.getLong("tick"));
+            assertTrue(event.getLong("endedNanos") >= event.getLong("startedNanos"));
+            assertTrue(event.getLong("endedCpuNanos") >= event.getLong("startedCpuNanos"));
+        } finally { Files.deleteIfExists(path); }
+    }
     @Test void lateRecordingSeesAnExistingCalculationWithoutAnotherConsumerQuery() throws Exception {
         var path = Files.createTempFile("pm-existing-route-", ".jfr");
         var ground = new PedestrianRouteGeometry() {

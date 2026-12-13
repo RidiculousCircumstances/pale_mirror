@@ -108,17 +108,19 @@ final class FrontierV3OwnedProductionStations {
         while (visited.size() < entries.size() && currentReviews.ready(level.getGameTime()) && budget.tryStart()) {
             var owner = currentReviews.poll(level.getGameTime()).orElseThrow(); var entry = byOwner.get(owner);
             if (!visited.add(owner)) { deferred.add(entry); continue; }
-            var state = entry.handle.state().orElse(null);
-            if (state == null || state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) continue;
-            if (!entry.continuation.ready(level.getGameTime(), entry::publicationSequence)) { entry.scheduleCurrent(state); continue; }
-            if (entry.reply != null && !entry.reply.isDone()) continue; // Its adoption owns the next deadline.
-            entry.adoptCompleted(level);
-            if (entry.reply != null) continue; // Reconciliation must be adopted before another mutation.
-            state = entry.handle.state().orElseThrow();
-            var stock = entry.handle.stock.state().orElse(null);
-            if (stock == null) entry.waitForCurrentInput(level, state);
-            else if (state.machine().operation().filter(operation -> !operation.transformed()).isPresent())
-                entry.reviewCurrent(level, state, stock);
+            try (var ignored = FrontierV3DelayTrace.ownerService("due-review", owner, level.getGameTime())) {
+                var state = entry.handle.state().orElse(null);
+                if (state == null || state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) continue;
+                if (!entry.continuation.ready(level.getGameTime(), entry::publicationSequence)) { entry.scheduleCurrent(state); continue; }
+                if (entry.reply != null && !entry.reply.isDone()) continue; // Its adoption owns the next deadline.
+                entry.adoptCompleted(level);
+                if (entry.reply != null) continue; // Reconciliation must be adopted before another mutation.
+                state = entry.handle.state().orElseThrow();
+                var stock = entry.handle.stock.state().orElse(null);
+                if (stock == null) entry.waitForCurrentInput(level, state);
+                else if (state.machine().operation().filter(operation -> !operation.transformed()).isPresent())
+                    entry.reviewCurrent(level, state, stock);
+            }
         }
         deferred.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
     }

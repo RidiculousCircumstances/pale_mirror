@@ -174,8 +174,10 @@ final class FrontierV3ResidentEconomy {
     void resumeCompleted(ServerLevel level, long allowanceNanos) {
         var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
         readyResults.adopt(bindings.economicCompletionCount(), bindings::pollEconomicCompletion, owner -> {
-            var step = completionSteps.get(owner);
-            if (step != null) step.accept(level);
+            try (var ignored = FrontierV3DelayTrace.ownerService("adoption", owner, level.getGameTime())) {
+                var step = completionSteps.get(owner);
+                if (step != null) step.accept(level);
+            }
         }, budget);
     }
     /** Admitted work and station clocks get their own visit in the host's
@@ -187,7 +189,11 @@ final class FrontierV3ResidentEconomy {
             if (!readyResults.requestCurrent(owner)) bindings.economicCompletionReady(owner);
         }
         if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
-        readyResults.resume((owner, shared) -> currentSteps.get(owner).advance(level, environment, shared), budget);
+        readyResults.resume((owner, shared) -> {
+            try (var ignored = FrontierV3DelayTrace.ownerService("current", owner, level.getGameTime())) {
+                currentSteps.get(owner).advance(level, environment, shared);
+            }
+        }, budget);
         if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }

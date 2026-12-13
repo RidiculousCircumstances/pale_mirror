@@ -173,6 +173,17 @@ final class FrontierV3DelayTrace {
     }
 
     static boolean stagesEnabled() { return STAGES.isEnabled(); }
+    /** Actual server-thread service, including calls outside a scheduled action.
+     * Optional evidence only; neither attribution nor a recorder failure grants work. */
+    static FrontierExecutionMetrics.Span ownerService(String phase, CanonicalOwnerId owner, long tick) {
+        try {
+            if (!stagesEnabled()) return () -> { };
+            var event = stage(FrontierExecutionMetrics.Stage.PHYSICAL, "owner-service/" + phase,
+                    owner.kind().name() + "/" + owner.subject().value());
+            event.world = owner.world().value(); event.tick = tick;
+            return () -> close(event);
+        } catch (RuntimeException unavailable) { return () -> { }; }
+    }
     static Stage stage(FrontierExecutionMetrics.Stage stage, String kind, String subject) {
         if (!STAGES.isEnabled()) return null;
         var event = new Stage(); var local = CURRENT.get(); var context = local.action;
