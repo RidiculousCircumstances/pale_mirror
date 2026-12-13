@@ -1088,3 +1088,63 @@ through multiple extensions/recovery; newly appended ripe cells wait for fresh
 source witness; destructive layout revision is refused. Do not delete revision
 checks wholesale or add a new geometry/claim ledger. Also investigate home7 exhausted
 tranche renewal and downstream grain/fuel supply as a separate precise boundary.
+
+### M3G preserved harvest scope through field expansion
+
+Sourcec6a9fca92: CultivationProductionRequests.Admission now carries the exclusive
+quoted cellID limit. Current matching layout or a constructor-validated retained
+append predecessor supplies the limit; arbitrary revisions do not. forCell refuses
+appended identities. CultivationWorkReview.SELECT_CELL always applies that scope
+before creating a source-bound HARVEST. Actual current target/generation/tool/rate/
+quota/wear/custody/physical checks stay unchanged. FIELD_LAYOUT_CHANGED still asks
+for economic renewal: preserving old work is not treating new land as forecasted.
+
+Native selection receives the SAME explicit scope, excludes only MATURE cells
+outside it (new land may still be prepared/sown under its own permission). Empty
+choice invalidates on scope change even when both harvest booleans stay true and
+no crop changes; completed advice can't indefinitely hide a newly widened grant.
+A selected old-prefix cell can still advance under a compatible current grant.
+Trace field-rules includes harvestCellLimit/layoutCellLimit/layoutRevision/source.
+Removed default full-scope Request constructors and the now test-only bind adapter:
+production callers must supply the actual admitted scope, no compatibility fork.
+No new geometry store, reservation, owner, scheduler, codec or schema.
+
+Reachable negative/liveness tests: source quote survives two legal between-batch
+extensions and codec recovery; old mature cell reaches owner TO_CELL with sameUse;
+new ripe cell is refused until real refreshed FieldSupplyCapacity quote; unproved
+nonappend layout refused. Real Drools chooser excludes a closer appended crop,
+then reopens unchanged empty choice when source scope widens. Initial test setup
+incorrectly grew geometry under a live farmer, corrected to actual between-batch
+lifecycle (no product relaxation).37selected tests(1existing opt-in skip) passed;
+final35after removed-API adaptation also pass, unchanged2ToolSupport reused.
+Logs m3g-field-scope-check/final-check,focused-results.json. Package/isolated verify
+passed5s. Static reviewer assigned boundary question; not an approval gate.
+
+Before deployment native world335073:home6 source SELECTED/158remaining captured325850,
+home10 SELECTED/291 captured326585. Old layout refusals have since renewed naturally;
+therefore a post-restart positive trace alone cannot prove the exact old-revision
+incident was repeated. Correlate actual scope<currentlayout and sourceID if present;
+otherwise retain unit/static proof and label ordinary native work scope honestly.
+Do not force land/worker/source assignments to manufacture an acceptance label.
+
+M3G deployed sourcec6a9fca927d029a6669eac22d6ea079a53596942/tree2cc68933942bfe3baf40e8dd6f49c8867085ef3d;receipt m3g-field-scope-deployment.json,
+SHA2565765a2f241bca3b8048e735267515341cd430a42163d81bc5669be20d522524a. Same374pair,
+process78021db3-b14d-4229-b8cc-9266241ec909,330recovered/0failed/bodyConflicts0.
+Read-only adviser found no consequential reachable scope/liveness gap, no approvalgate.
+
+Native73710/PID482886 terminalFINISHED,337986->339232ordinaryCOLD20WORK. No time
+preparation actually needed(begin337882,targetsame); recorded mode is capability,
+not evidence rate100wasused. Capture312f315b-fd56-4dd8-a5a3-cacfe0d85b45,4711events/
+0loss/errors COMPLETE.23HARVESTED/7PLANTED, ownerwheat+24(boundaryextraone),20/20
+ADMITTED.115adopts compute median6/max69ms,adoption37/max71. Home10counter+14.
+All observed source scopes current:0old-prefixadmissions. Native evidence therefore
+proves current execution, NOT repeated old-layout incident; exact old-prefix/newcell/
+recovery behavior is static+regression evidence. Don't rerun to force that label.
+Evidence m3g-field-scope/native/analysis,finding,capture,events,summary,models,samples.
+
+Next regional run reuses collector for72000ticks, three days>63000max biological
+period; ordinary prior planted cohort exists before baseline. Judge actual repeat
+output/stocks/wear and consumption, not a promise of sustainability from elapsed
+clock. No resources/work/loading/player/HOT, COLD100 target thenrestore20; bounded
+1800wallsec hanglimit. A decisive technical blocker redirects diagnosis early via
+existing stop-requested path; do not blindly wait. Full goal remains open.

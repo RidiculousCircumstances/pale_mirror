@@ -13,29 +13,29 @@ Main implements; sole authorized read-only adviser /root/db_retention_review,
 GPT6.1-Sol/high. Latest review DONE confirms crop admission/contact mismatch and
 combined-rate/backing correction. No further review gate.
 AGENTS/protocol, Serena manual, canonical release/server-ops skills read. Reuse.
-Conceptual framework reply changed no source. Resumed goal turn PROGRESS: native
-M3E evidence, M3F implementation/tests/scoped commit/deployment. Not completion.
+Conceptual framework reply changed no source. Previous turn PROGRESS:M3F native/regionalday;current PROGRESS:M3G scope correction,
+checks/scoped commit/deployment/native. Not completion.
 
 ## Source and runtime
 
-HEAD06108103f2d95ef7300fa25f744630426b89f231, source CLEAN, installed SAME.
-Tree435ef35927ea71dbbcf7753f500a23869d2e85fd. Receipt
-build/economy-causality-migration/m3f-harvest-admission-deployment.json includes
-fullref/tree/SHA512;SHA256396863ab9b95663a2f54cd903f4801c523bee2eb8fdd74d7999b06c89c67ae08.
-Deployment82050 DONE0.330recovered/0failed/bodyConflicts0/12economic+securityowners.
-Pack tracked clean; preexisting .f0v-baseline preserved. No source WIP.
+HEADc6a9fca927d029a6669eac22d6ea079a53596942,source CLEAN,installed SAME.
+Tree2cc68933942bfe3baf40e8dd6f49c8867085ef3d. Current receipt
+build/economy-causality-migration/m3g-field-scope-deployment.json has full SHA512;
+SHA2565765a2f241bca3b8048e735267515341cd430a42163d81bc5669be20d522524a.
+Deployment52894 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
+Pack tracked clean;preexisting .f0v-baseline preserved. No source WIP.
 
 Service far-frontier-v3-live.service;runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;DB pm_main_mining_contract_20261212;
 namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-processd64e3de4-f44c-414d-9d53-e130c9804a44. Schema374/extraction7/resource34/
+process78021db3-b14d-4229-b8cc-9266241ec909. Schema374/extraction7/resource34/
 economy13/cultivation12/forestry5/checkpoint7 unchanged. Java22/RustABI6/GenZGC12GiB/
 MemoryMax20GiB;runtime soft budget9ms,12towns/330residents. SAME compatible joint
 save/restart, no gifts/forcedjobs/reset. Checkpoint root project/main-mining-contract-
 checkpoints-20261212. Older373pair STOPPED. Never rerun deploy-m2e.py/genesis blindly.
 Use current receipt oldSHA when adapting latest ignored deployment script.
 
-Codebase index refreshed06108103f(content_current=true),7nonJava partial/0unusable;
+Codebase indexed06108103f(stale for M3G),7nonJava partial/0unusable;
 Java LSP ready correct root. Exact names needed for graph traces; heuristic/similarity
 results advisory, source authoritative. No per-edit/commit reindex ritual.
 
@@ -115,20 +115,30 @@ classified conservationbug. Proof m3f-harvest-admission/region-day/finding,
 flow-summary,interval,models/actors/samples.73MB repeated history compacted~14MB;
 exact interval+latest retained,omissions labelled. No fullrenewal/sustainabilityclaim.
 
-NEXT M3G: home6 has13SELECT_CELL farmers,341ripe,63acceptedwheatunproduced;
-home10 has159ripe,115remaining. Both FIELD_LAYOUT_CHANGED. Source admission strict
-layoutrevision equality blocks allold harvest after adding barefieldcells. Existing
-ResourceFieldLayout.extensions constructor PROVES exact append-only predecessors
-(fingerprint,oldcount/nextID,immutableoldcells,consecutiverevs). Preserve old-prefix
-harvest during forecast renewal; new cells need fresh authority. Map admission,
-FieldSelections unsupported and pure owner SELECT_CELL; keep actual current target/
-quota/rate/wear/physical checks,nonappend refusal. No new geometry/claim ledger.
-Tests oldprefix acrossmultipleappend/recovery,newcellcannotuseoldwitness,destructive
-revrefused. Also home7 tranche203fullyproduced,grain+41/bread24: separate renewal/
-supply boundary still to diagnose,not same layout defect. Fullgrowthmax63000ticks
-(3000stage*7*3rainfed),so no costlyfullcycle yet while technicalblocker is clear.
-NO active observer/trace/acceleration/deploy/build/index. Current20+traceSAVED and
-sameprocessd64 independently verified after regional result. Source/pack clean.
+M3G deliveredc6a9fca92: old quote's exclusive cellID limit comes from existing
+constructor-validated append chain; oldcells remain eligible while fresh forecast
+prepares,newcells need newauthority. Actual ownerforCell recheck, chooser explicit
+scope, empty choice invalidates on scope change. No newledger/schema. Removed
+fullscope defaultconstructors/test-only bind.37initial/35final checks pass(1existing
+opt-in skip),unchanged2ToolSupport reused;package/isolated verify5s pass. Adviser
+review DONE:no consequentialreachable scope/liveness gap. No review gate.
+
+Native73710/PID482886 terminalFINISHED.337986->339232ordinaryCOLD20WORK,4711events/
+0loss/errors COMPLETE capture312f315b.23HARVESTED/7PLANTED,ownerwheat+24;20ADMITTED,
+115adopts compute6/69ms,adoption37/71(median/max).Home10wheat+14.0oldprefixadmissions:
+plans had naturally renewed, so don't claim native reproduced oldlayout incident.
+Oldprefix/newcell/recovery behavior proved in source/regression. No gifts/jobs/
+loading/HOT/player;timeprep notused(targetsame). Native finalclock20/traceSAVED.
+Proof m3g-field-scope/native/*. No active observer/trace/acceleration/build/deploy.
+
+NEXT: regional72000ticks(three days>63000maxgrowth) to measure recurring grain/
+bread/meal/tools/stock/trade. Reuse existing interval counter harness; no gifts/
+forcedwork/reset/loading/player. COLD100 thenrestore20; finite1800wallhangbound.
+Stop on actual technicaldiscriminator instead of wasting wholewindow. Prior home7
+exhaustedgraintranche+supply remains to diagnose if it recurs; don't infer from
+one phase or SOURCE_*hint alone. Full M3exit/M4renewal+diagnosis/M5chains+trade/
+M6legacy remain OPEN. Add actual processhandle after launch; never restart on an
+observation timeout. Fullgrowthelapsedalone is not proof of renewable balance.
 
 Next regional proof must cover SAME admin from/to,allowner asOfTicks and gaps;
 API to clamps to world.last_tick,latest ignores requestedinterval. Growth proof
@@ -137,7 +147,7 @@ Trace can be incomplete; positive retained effects valid but not exhaustive timi
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
 save.__globals__[evidence]. One graph exporter/trace at a time. No active build/
 deploy/index. Disk68GiBfree(floor64),RAM14GiBavailable,swap8GiBfull. No unrelatedservices.
-Latest substantive report01:26UTC:M3F delivered+regionalday result;M3G append-only
-layout authority next. Nearest milestone needs exact cell-scope API map before
-honest estimate;fullgoal ETA unknown until residual joins/recurringfood measured.
+Latest substantive report01:44UTC:M3G delivered/native,72000regionalrun next.
+Nearest recurrence result about15min at observed80-90TPS if no earlier blocker;
+fullgoal ETA unknown until residual joins/recurringfood/trade measured.
 Goal ACTIVE. Governance carries the regional result separately from source.
