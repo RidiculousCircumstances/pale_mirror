@@ -60,15 +60,22 @@ class FrontierV3EconomyGraphTest {
                     n == 1 ? "QUEUED_OR_COMPUTING" : "FAILED", Optional.of(condition), java.util.OptionalLong.empty(), n == 1 ? "" : "invalid captured input"));
         }
         var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), states);
+        var workerAttempt = new OwnerCalculationDependency("test:preparation", 3, executor, Optional.of(new CommandId("executor:worker-preparation")));
+        var worker = new FrontierV3OwnedProductionPlanning.PreparationState(resident().id(), workerAttempt.command().orElseThrow(), "RESULT_READY",
+                Optional.of(new OwnerWait(workerAttempt, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "PRODUCTION_WORKER_PREPARATION", 11)), "");
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
-                input.clinical(), input.security(), input.equipment(), deliveries);
+                input.clinical(), input.security(), input.equipment(), deliveries, Map.of(), Map.of(), Map.of(), List.of(worker));
         var graph = FrontierV3EconomyGraph.build(captured);
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).count());
         assertEquals("QUEUED_OR_COMPUTING", node(graph, "calculation-result:test:preparation/1").observation());
         assertEquals("FAILED", node(graph, "calculation-result:test:preparation/2").observation());
         var frontiers = (List<?>) graph.metadata().get("executionFrontier");
-        assertEquals(Set.of("FAILED", "WAITING_SUPPORTED"), frontiers.stream().map(value -> ((Map<?, ?>) value).get("status")).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(Set.of("FAILED", "WAITING_SUPPORTED", "READY_FOR_REVIEW"), frontiers.stream().map(value -> ((Map<?, ?>) value).get("status")).collect(java.util.stream.Collectors.toSet()));
+        var workerNode = graph.nodes().stream().filter(node -> node.kind().equals("WORKER_PREPARATION")).findFirst().orElseThrow();
+        assertEquals("RESULT_READY", workerNode.observation());
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.to().equals(workerNode.id())
+                && edge.from().equals("owner:SETTLEMENT_ACTIVITY/" + HOME.value())), "worker preparation belongs to household activity, not the logistics owner");
         assertTrue(graph.nodes().stream().anyMatch(node -> node.kind().equals("DELIVERY_REQUEST") && node.reasons().contains("NEED_PUBLICATION_NOT_CORRELATED")));
         assertTrue(graph.nodes().stream().noneMatch(node -> node.observation().equals("NO_PATH")), "an exception is not a passability result");
     }

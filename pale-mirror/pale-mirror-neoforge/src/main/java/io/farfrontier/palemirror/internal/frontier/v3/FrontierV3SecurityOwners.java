@@ -296,6 +296,7 @@ final class FrontierV3SecurityOwners {
     static final class ActivityHandle {
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementActivity.Command> actor;
+        volatile java.util.function.Supplier<List<FrontierV3OwnedProductionPlanning.PreparationState>> workerPreparations = List::of;
         private volatile PersistentSettlementActivity.Projection view;
         private volatile boolean failed;
         private final ResourceHandle stock;

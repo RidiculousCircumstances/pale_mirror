@@ -379,6 +379,7 @@ final class FrontierV3ResidentEconomy {
         ResourceStockChange.Borrow transferAccess;
         Home(FrontierV3SecurityOwners.ActivityHandle home) {
             this.home = home; stock = Objects.requireNonNull(bindings.resources().get(home.owner.subject()));
+            home.workerPreparations = () -> producers.values().stream().flatMap(value -> value.observation().stream()).toList();
             residents.values().stream().filter(person -> person.declaration().settlementId().equals(home.owner.subject())).forEach(person -> {
                 var actor = person.declaration().id();
                 Runnable changed = () -> {

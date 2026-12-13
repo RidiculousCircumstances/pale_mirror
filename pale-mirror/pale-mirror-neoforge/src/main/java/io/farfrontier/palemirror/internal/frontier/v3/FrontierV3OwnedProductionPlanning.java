@@ -21,6 +21,11 @@ final class FrontierV3OwnedProductionPlanning {
             List<StationSupplyPlanning.Delivery> approaching, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Step(Optional<HouseholdProductionJob> job) { }
     private record StationOffer(SubjectId station, StationSupplyOrder order) { }
+    record PreparationState(SubjectId actor, CommandId command, String phase, Optional<OwnerWait> condition, String failure) { }
+    private record Failed(ResidentAuthorityState authority, ActorLocation location, List<StationOffer> offered,
+            PreparationState observation) {
+        boolean matches(Input input) { return authority.equals(input.authority()) && location.equals(input.body().location()) && offered.equals(offers(input)); }
+    }
     private static List<StationOffer> offers(Input input) {
         return input.stations().stream().filter(value -> value.home().equals(input.controller().subject())
                         && !input.busyStations().contains(value.station().id()) && value.pending().isEmpty()
@@ -45,7 +50,8 @@ final class FrontierV3OwnedProductionPlanning {
         volatile FrontierWorldState geometry, latest;
         KnownPedestrianRouteKnowledge knowledge;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
-        int station; boolean waiting, exhausted;
+        final FrontierV3PreparationContinuation continuation = new FrontierV3PreparationContinuation();
+        int station; boolean exhausted;
         Planning(Input input, long tick) {
             this.input = input; latestInput = input; this.tick = tick; geometry = input.geometry(); latest = geometry;
             sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
@@ -122,20 +128,33 @@ final class FrontierV3OwnedProductionPlanning {
         }
 
     }
-    private final Runnable ready; private Planning task; private long retryAfter; private String stage = "NOT_STARTED";
+    private final Runnable ready; private Planning task; private Failed failed; private long retryAfter; private String stage = "NOT_STARTED";
     FrontierV3OwnedProductionPlanning(Runnable ready) { this.ready = ready; }
     Optional<HouseholdProductionJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        if (failed != null) { if (failed.matches(input)) return Optional.empty(); clear(); }
         if (task != null && (!task.input.authority().equals(input.authority()) || !task.input.body().location().equals(input.body().location())
                 || task.input.geometry().bootstrap() != input.geometry().bootstrap())) clear();
         if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input, tick); stage = "SELECTING_SUPPLIED_STATION"; }
         var cursor = task;
         if (cursor.future == null || cursor.future.isDone()) { cursor.latest = input.geometry(); cursor.latestInput = input; }
-        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)
+        if (cursor.continuation.awaitingInputs() && !cursor.continuation.inputsReady()
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, cursor.latest)
                 && cursor.offered.equals(offers(input))) return Optional.empty();
-        cursor.waiting = false;
         if (cursor.future != null) {
-            if (!cursor.future.isDone()) return Optional.empty(); var step = cursor.future.join(); cursor.future = null;
+            if (!cursor.continuation.completed(cursor.future)) return Optional.empty();
+            PedestrianRoutePlanning.Prepared<Optional<Step>> step;
+            try { step = cursor.future.join(); }
+            catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException error) {
+                var condition = cursor.continuation.observation().orElseThrow();
+                var cause = error.getCause() == null ? error : error.getCause();
+                String description = cause.getClass().getName() + ": " + String.valueOf(cause.getMessage());
+                var failure = new Failed(cursor.input.authority(), cursor.input.body().location(), List.copyOf(cursor.offered), new PreparationState(input.authority().owner().subject(),
+                        cursor.key.command(), condition.state(), Optional.of(condition.condition()), description.substring(0, Math.min(512, description.length()))));
+                clear(); failed = failure; stage = condition.state();
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_WORKER_PREPARATION_FAILED actor={} retry=PARTICIPANT_OR_ORDER_CHANGE_OR_OWNER_RESTART", input.authority().owner().subject(), cause);
+                return Optional.empty();
+            }
+            var attempt = cursor.continuation.consume(cursor.future); cursor.future = null;
             if (step.observation().result().isPresent()) {
                 var result = step.observation().result().orElseThrow().job();
                 if (result.isPresent()) {
@@ -148,23 +167,31 @@ final class FrontierV3OwnedProductionPlanning {
                 if (cursor.exhausted) { clear(); retryAfter = tick + 40; stage = "AWAITING_STATION_SUPPLY"; }
                 return Optional.empty();
             }
-            cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready); return Optional.empty();
+            cursor.continuation.awaitInputs(attempt, cursor.key, step, "PRODUCTION_WORKER_NAVIGATION_INPUT", tick, ready); return Optional.empty();
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Step>>>prepareAssignedSlices(cursor.key.owner(), cursor.key.command(), ScheduledExecutionUrgency.ORDINARY, () -> {
             return PedestrianRoutePlanning.forLocalActivityPreparation(() -> FrontierV3ResidentNavigation.captureStep(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance))));
-        }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
+        }).ifPresent(future -> { cursor.future = future; cursor.continuation.submitted(future, "PRODUCTION_WORKER_PREPARATION", tick, ready); });
         return Optional.empty();
     }
     String diagnostic() {
         var cursor = task;
         var station = cursor != null && cursor.station < cursor.stations.size() ? cursor.stations.get(cursor.station).value() : "";
-        return ",\"productionPlannerStage\":\"" + stage + "\",\"productionPlannerRouteWait\":" + (cursor != null && cursor.waiting)
+        return ",\"productionPlannerStage\":\"" + stage + "\",\"productionPlannerRouteWait\":" + (cursor != null && cursor.continuation.awaitingInputs())
                 + ",\"productionPlannerStation\":" + JSON.toJson(station)
                 + ",\"productionPlannerFuture\":" + JSON.toJson(cursor == null || cursor.future == null ? "ABSENT" : cursor.future.isDone() ? "READY" : "PENDING")
                 + ",\"productionPlannerRouteWaitDetails\":" + JSON.toJson(cursor == null ? Map.of("registered", false) : FrontierV3ResidentNavigation.diagnostic(cursor.key));
     }
     long nextReviewTick(long tick) { return Math.max(tick + 1, retryAfter); }
-    void clear() { var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+    Optional<PreparationState> observation() {
+        if (failed != null) return Optional.of(failed.observation());
+        var cursor = task; if (cursor == null) return Optional.empty();
+        var wait = cursor.continuation.observation();
+        return Optional.of(new PreparationState(cursor.input.authority().owner().subject(), cursor.key.command(),
+                wait.map(FrontierV3PreparationContinuation.Observation::state).orElse(stage),
+                wait.map(FrontierV3PreparationContinuation.Observation::condition), ""));
+    }
+    void clear() { var old = task; task = null; failed = null; if (old != null) { old.continuation.clear(); if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }

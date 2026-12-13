@@ -45,6 +45,7 @@ final class FrontierV3EconomyGraph {
         sourceCommitments();
         deliveryDependencies();
         deliveryPreparations();
+        workerPreparations();
         continuationDependencies();
         bodyJourneys();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
@@ -487,14 +488,29 @@ final class FrontierV3EconomyGraph {
                     : List.of("DOMAIN_GATE_WITHOUT_COMMON_WAIT_CONTRACT");
             node(id, "DELIVERY_PREPARATION", need.id().value(), "CONNECTED", preparation.phase(), reasons, facts);
             edge(request, id, "RETAINED_PREPARATION", 0, "identity_not_confirmation_of_current_payload");
-            preparation.condition().ifPresent(condition -> {
-                retainedWait(id, condition, preparation.phase());
-                if (condition.dependency() instanceof OwnerCalculationDependency calculation) {
-                    String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
-                    var result = nodes.get(key);
-                    nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), preparation.phase(), result.reasons(), result.facts()));
-                }
-            });
+            preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
+        }
+    }
+    private void workerPreparations() {
+        for (var preparation : snapshot.workerPreparations()) {
+            String id = "worker-preparation:" + preparation.command().value();
+            var facts = row("actor", preparation.actor().value(), "command", preparation.command().value(),
+                    "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_RETAINED_PRODUCTION_PREPARATION",
+                    "outcomeMeaning", "PREPARATION_NOT_STATION_OR_WORKER_ADMISSION");
+            if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            node(id, "WORKER_PREPARATION", preparation.actor().value(), "CONNECTED", preparation.phase(),
+                    preparation.condition().isPresent() ? List.of() : List.of("DOMAIN_GATE_WITHOUT_COMMON_WAIT_CONTRACT"), facts);
+            var controller = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, snapshot.home());
+            edge(publishedOwner(controller), id, "RETAINED_WORKER_PREPARATION", 0, "identity_not_admission");
+            preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
+        }
+    }
+    private void preparationWait(String id, OwnerWait condition, String phase) {
+        retainedWait(id, condition, phase);
+        if (condition.dependency() instanceof OwnerCalculationDependency calculation) {
+            String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
+            var result = nodes.get(key);
+            nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), phase, result.reasons(), result.facts()));
         }
     }
     /** These edges describe the scheduler's actual retained condition. No
@@ -623,6 +639,7 @@ final class FrontierV3EconomyGraph {
                     "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()), "evidenceTick", snapshot.tick(),
                     "expectedWake", condition.expectedResult().name(), "producers", condition.dependency().producers().stream().map(Object::toString).sorted().toList(),
                     "scope", "FIRST_RETAINED_EXECUTION_DEPENDENCY_NOT_FULL_BUSINESS_ROOT", "readyMeaning", "BOUNDED_REVIEW_NOT_SUCCESS");
+            if (condition.dependency() instanceof OwnerReviewDependency review) review.deadline().ifPresent(at -> facts.put("deadlineGameTick", at));
             var consumer = nodes.get(wait.consumer());
             if (consumer != null) for (var producer : condition.dependency().producers()) {
                 var body = snapshot.bodies().get(producer);
