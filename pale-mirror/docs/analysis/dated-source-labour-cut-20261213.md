@@ -113,8 +113,8 @@ per-process crew cap and a fixed-date cut ladder; all corrected in current WIP.
 
 Connected check99490:55PASS,1newfixture failure from reversed Arrival(quantity,
 afterTicks); corrected to2unitsat900. Follow-up36256PASS including that window and
-NeoForgecompile (old ThreadDeath deprecation warning). Owner integration62806PASS (110selectedtests; staleXMLfor10architecturetests
-frompreviousrunisnotpartofthiscount). It includes long-operation/no-deadline counterpart, OwnedProductionDemandTest and
+NeoForgecompile (old ThreadDeath deprecation warning). Owner integration62806PASS (110selectedtests; 10architecturetestsoutsideourreportedselectedscope
+arenotpartofthiscount). It includes long-operation/no-deadline counterpart, OwnedProductionDemandTest and
 EconomicPlannerTest after conservative horizon correction. Initial26483 original
 regression and its two-worker/later-deadline positive counterparts PASS.
 Commit5cfdf14a4;package72672PASS/collected, includingisolatedruntimeandJARverification.
@@ -148,3 +148,30 @@ Read-only adviser reviewedexperimentpremise:validforrecurrence,notallfieldsfull
 newbiologicalcycle oratomicmassbalance;no newrun/instrumentation needed justfor
 thoseinterpretations. Continueoriginalsameidentity observation untiltarget or
 actualdiscriminator,not a second run because hungerinitiallyworsened.
+
+## Next mapped common boundary: calculation service versus waiting
+
+Actual FrontierV3ResidentCalculations.prepareSlices creates the shared
+FrontierV3CalculationFuture identity, emits QUEUED/RUNNING/SLICE_END through the
+existing optional DelayTrace, and submits into existing Pekko retained queues.
+FrontierV3PekkoRuntime.Coordinator re-enqueues unfinished work after each slice;
+FORECAST has2workers, per-settlement queues and existing CPU accounting. Forecast,
+owner preparation and assigned-action futures share this producer adapter.
+
+FrontierV3PreparationContinuation.observation currently reads only future.done,
+failed/cancelled, otherwise QUEUED_OR_COMPUTING. EconomicPreparationState, graph
+calculation/part nodes and current wait evidence inherit that ambiguity. Economic
+progress is copied by OwnedProductionAllocation.describe into a volatile diagnostic
+map; a saved zero-visits value alone doesnotprove currentexecutorstarvation.
+
+Small prospective correction: retain technical service phase on the same future
+(queued,running,yielded/queued,terminal inferred fromfuture), producer updates at
+existing admission/run/finally boundaries. Read only by shared continuation/graph;
+no new queue,executingdomainstate,dependencyownership or gameplaypolicy. Preserve
+result-before-registration,cancel-during-slice,exception,partialpart and retiredcallback
+semantics. Extend graph's two explicit pending-state evidence switches. Use existing
+preparation/graph tests for meaningful lifecycle/cancel/completed-before-wait cases.
+Only add timing/CPU metrics if needed for actual attribution; don't turn optional
+recording into an execution requirement. Confirm all common future producers and
+all state consumers before editing. No implementation started; preserve current
+5cf runtime/48kexperiment identity until its result.
