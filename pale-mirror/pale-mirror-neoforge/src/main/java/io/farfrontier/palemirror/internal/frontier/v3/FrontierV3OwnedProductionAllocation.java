@@ -566,6 +566,10 @@ final class FrontierV3OwnedProductionAllocation {
         var tail = home.preparations.get(OwnedProductionDemand.Purpose.DOMESTIC);
         if (home.choice == null || home.localRenewal != null || home.delivery != null || tail == null || tail.future().isDone()
                 || snapshot.basis().sameRenewalInputs(home.localRenewalBasis)) return;
+        // The ordinary domestic calculation already owns this exact baseline.
+        // A local renewal overtakes an older optional search, not a second
+        // copy of the calculation just started from these same physical facts.
+        if (snapshot.basis().sameRenewalInputs(tail.snapshot().basis())) return;
         var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
                 snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name))
                 .or(() -> snapshot.input().mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, snapshot.input().stock(),
