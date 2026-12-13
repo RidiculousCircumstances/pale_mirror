@@ -25,6 +25,7 @@ final class FrontierV3EconomyGraph {
     private final boolean complete;
     private HouseholdFoodDemand.Demand food;
     private String demandProblem = "";
+    private List<String> economicPreparationNodes = List.of();
 
     private FrontierV3EconomyGraph(FrontierV3EconomyGraphSnapshot snapshot) {
         this.snapshot = snapshot;
@@ -34,6 +35,8 @@ final class FrontierV3EconomyGraph {
     static Graph build(FrontierV3EconomyGraphSnapshot snapshot) { return new FrontierV3EconomyGraph(snapshot).build(); }
     private Graph build() {
         storedInputs();
+        var economic = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, snapshot.home());
+        economicPreparationNodes = economicPreparations(owner(economic, snapshot.staffing().map(SettlementEconomyState::revision).orElse(-1L)));
         if (complete) {
             try { food = HouseholdFoodDemand.calculate(snapshot.rules(), snapshot.living(), snapshot.household().orElseThrow(),
                     snapshot.stock().orElseThrow(), snapshot.tick()); }
@@ -130,7 +133,7 @@ final class FrontierV3EconomyGraph {
             var economic = snapshot.staffing();
             String economicOwner = owner(plan.owner(), economic.map(SettlementEconomyState::revision).orElse(-1L));
             String stockOwner = owner(stock.owner(), stock.revision());
-            var preparations = economicPreparations(economicOwner);
+            var preparations = economicPreparationNodes;
             var byItem = new TreeMap<String, List<SourceProductionView.Observation>>();
             for (var request : plan.sourceRequests()) {
                 var observation = sourceView(request); var witness = request.witness();

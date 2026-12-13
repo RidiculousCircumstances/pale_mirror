@@ -65,9 +65,13 @@ class FrontierV3EconomyGraphTest {
                 Optional.of(new OwnerWait(workerAttempt, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "PRODUCTION_WORKER_PREPARATION", 11)), "");
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
-                input.clinical(), input.security(), input.equipment(), deliveries, Map.of(), Map.of(), Map.of(), List.of(worker));
+                input.clinical(), input.security(), input.equipment(), deliveries,
+                Map.of("preparations", Map.of("DOMESTIC", Map.of("ready", false, "capturedTick", 20L))), Map.of(), Map.of(), List.of(worker));
         var graph = FrontierV3EconomyGraph.build(captured);
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).count());
+        assertTrue(input.stock().orElseThrow().allocations().plan().isEmpty());
+        assertTrue(graph.nodes().stream().anyMatch(node -> node.kind().equals("PREPARATION") && node.label().equals("DOMESTIC")),
+                "initial economic calculation must be visible before the first stock plan is admitted");
         assertEquals("QUEUED_OR_COMPUTING", node(graph, "calculation-result:test:preparation/1").observation());
         assertEquals("FAILED", node(graph, "calculation-result:test:preparation/2").observation());
         var frontiers = (List<?>) graph.metadata().get("executionFrontier");
