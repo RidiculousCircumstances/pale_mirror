@@ -65,3 +65,53 @@ regressions,stillopenE3 obligations. Baseline-finding.json andcandidateXML retai
 Names:lateFoodDeliveryCapacity; sellingCoalFinancesGrain; unusedQuoteApproval;
 jointTripProvenShortage. The latter returnsUNKNOWN,notINFEASIBLE;donotrelaxchecks
 orpretendunknownisprovenrefusal. No blanketoldtestrewrite. Newcutpackage pending.
+
+Package78328PASS/isolated+JARchecks;25044deployPASS,4ceLIVE at212264,
+processff3dc5dc-ce0c-4e10-9e56-7fb03b369f0b,330recovered/no fail,exactsameworld/DB.
+Firstnative18f58045 complete4471events/no errors/gaps. Observer52235 incorrectly
+counted duplicatedgeneration1 after anunavailabletradepublication;raw retained,
+experimentclassifiedINCONCLUSIVE (not successfulrefinement). Sourcecriterionfixed:
+per-key SET ofdistinctgenerations,skipunavailablepublications;36457continuation
+underwaywithpreviousgenuinegen1seed. Do not rerunbroadregionalbalanceforharnessbug.
+
+Next source question: immediately afterfirstURGENT214667 (sourcequota152,
+quotedgrainfirstafter216376,woodafter218136),unbackedbread51 startsanotherLOCAL_RENEWAL
+at214676 while original696 isrefiningevent2. Nativeactualcrewchange additionally
+reportsACTIVE_CAPACITY_CHANGED;thatmeansnewworkers/toolsoutsidecapturedpools,not
+byitselflostphysicalpermission. Actualnewlocalprogramme33223 accepted216944 and
+supersedes696,whileCURRENT_SUPPLY startsthirdheavybaseline. Needseparateexpected
+upstreamwork from unsupportedbranchbeforecallingthis redundant;no fiximplemented.
+
+More precise independent interruption boundary found whilemapping: advance sees
+currentSupply for ANY published buyer offer (notonlyreadyapproved). Its condition
+!tail.currentSupplyStage() || confirmed&&!wasConfirmed cancels a regulardomestic/
+local-renewaltail evenforanunapprovednewquote. Nativekey33223accepted216944 isthen
+replacedbynewCURRENT_SUPPLY67276(sellerunapprovedacaciaplanks), beforeitsownbounded
+refinementcanfinish. Proposednarrowcorrection: preemptonlyfornewconfirmedincoming;
+withouttail startcurrentSupplynormally;withtail unconfirmedchange waitsnormal
+completion/nextreview, consideredSupplyremainsunconsumed. Retainactualreadyarrival
+priority, allqualification/generationchecks, no newqueue. Awaitingread-onlyadviser
+oncausalpriority;notimplementedyet. Do notdeclareneedsLocalRenewal redundantwithout
+lookingatactualsource/retainedwork failures.
+
+Follow-onf5ee02634,3files32+/-8:CurrentSupply.newlyReadyIncomingFor derives
+newconfirmedREADYtransitionfromactualofferterms. Nativepreemption usesitforALL
+pendingdomestictypes;no-tail discoveryunchanged. 46269twoexistingMarketchainsPASS,
+newtestbaddeferredhelperfixture(absentconsumption);correctedexplicitunprepared
+DEFERREDpublishedquote.8713newpolicyPASS;59341package/isolatedPASS;99449deployRUNNING.
+No newsource-coverageengine introduced. Advisorindependentlyconfirmedthiscausal
+cancellationboundaryasmoredecisive.36457continuationcapturefinishedwithoutnative
+same-invocation refinement (oldkeysretired);41239events/nogaps/errors butstates
+truncated,so notfullcaptureproof. Real105harvest/124sow/11till,6stationstarts.
+4exactdriftpermission→harvestjoins arepositiveearlierratefixevidence only.
+
+f5ee package59341/deploy99449PASS,process5a19c62a,ready229282,330recovered/0fail.
+99612ordinary20 read-only ownerprobe resolves nativecut: exactresult193 accepted
+home1 generations1→2 while parentpending(visits33,latermodel); all3priorcharged
+IDs retained(now5). Breadtotalceiling15unchanged,remaining4→0 asfurtherordersadmitted.
+No repeatallowance. Finding e2-provisional-preemption-native/finding.json. No HOT,
+recording,grants,reset ormatchedspeedup/balanceclaim. No unapprovedoffer cancellation
+start inobservedhome1; localrenewal remainsindependent. E2 sourceworkstillopen.
+Latest235774 region284hungry/330,grain385;rollingwindowcontainsrestartgaps,
+notatomicbalance. NewboundedremainingWORK probe usesexisting12home recurrence
+observer,COLD100/restored20,nointerventions;notfullbiological/stabilityacceptance.

@@ -50,3 +50,11 @@ Native8d70ac7e:8646completeevents/noerrors/gaps,213QUOTA_PENDING/9PLANTED.
 Actualdriftharvest NOT_EXERCISED:oldsource216quota already exhausted onbaseline.
 Newprefixlateraccepted184075/newquota7remaining at187868; no throughput/balanceclaim.
 Currentnextquestion freshplanninglatency and allocation, not blindquotaaddition.
+
+Laternative4ce continuation72b0af26 confirmsactualslowerwork. 4field-rules
+ADMITTED_WITH_RATE_DRIFT decisions (560/557vs562) eachjoin tosameactor/execution/
+source harvestBEFORE nextfieldselection;all4distinctworkResultKeys,grain544→669
+acrosslinkedcaptures (second564→669,105effects). Exactjoins retainedin
+ e2-prefix-refinement-native-continuation/finding.json. Secondcapture41239events,
+0errors/gaps butstatesTruncated=true,so fullcaptureNOT accepted;positivejoined
+effects remain actual evidence,notregionalrate/balanceproof.
