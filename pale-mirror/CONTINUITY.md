@@ -4,138 +4,108 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Goal and authority
 
-Goal1797093220 ACTIVE: complete causal economic planning/execution migration;
-remove replaced paths; prove autonomous recurring food/tool/fuel/trade across
-ordinary geographic region. Plan docs/economy-causality-migration.md; detailed
-source/proof/next-boundary map docs/analysis/economic-witness-cut-20261212.md.
-Hive excluded. No push authority. LOCAL work; SSH changes require approved patch.
-Separate implementation/governance/pack histories. Main implements; sole authorized
-read-only adviser /root/db_retention_review GPT6.1-Sol/high, DONE. Last review
-supports nominal continuation reserve, separate availability/continuity priorities;
-no approval gate. AGENTS/protocol/Serena manual/release/server-ops skills read.
-Previous goal turn PROGRESS (08a35); current turn PROGRESS: independent counterfactual feasibility connected to actual
-comparison, explicit optional witnesses/full-requirement kernel, connected checks.
-Full goal completion unproven; no completion/blocked audit passed.
+Goal1797093220 ACTIVE, full causal economic migration and autonomous regional
+food/tool/fuel/trade proof. Plan docs/economy-causality-migration.md; active source
+map docs/analysis/economic-witness-cut-20261212.md (latest C2/completion sections).
+Hive excluded. No push authority. LOCAL; SSH edits need an approved patch.
+Main implements; sole read-only GPT6.1-Sol/high adviser /root/db_retention_review
+DONE, concrete findings incorporated. AGENTS/protocol/Serena manual retained.
+Latest goal turn PROGRESS: actual owner optional/full capture, timed household
+service, native source-choice wiring, complete floor through physical re-net.
+Not complete; no completion/blocked audit passed.
 
-## Source and tooling
+## Source / evidence
 
-HEAD3d255376b private checkpoint CLEAN, NOT packaged/deployed. Prior08a35f38c
-shared equipment selection, aa80a9f25
-selected supply,7fb2ac501 optional purchase kernel,c0bbd6419 utility,c5f1c5d95 services.
-Pack tracked clean; preexisting .f0v-baseline/ preserved. Governance separate commit.
-Codebase index702 TERMINAL04:48:47UTC 08a35,78304nodes/861171edges (stale for3d255);
-7nonJava partial/0unusable; use current source for changed Java. Serena correct root/LSP imported. Used
-symbol/source and graph; bare short symbol trace failed, qualified search succeeded.
-Refresh when changed facts needed, not per edit. No task-owned live process handles.
-Sessions83694/39143/11751 terminal0;7373 terminal1 (one invalid new deadline fixture corrected), collected. No pending build/test/index/observer/deploy.
+HEAD98069cffb private checkpoint CLEAN; prior db067bdb7 connects owner optional
+supply/full demand,3d255 independent feasibility,08a35 shared equipment.
+NOT packaged/deployed. db067 known incomplete, not an acceptance claim.
+Connected126 checks125pass/1 genuine failure: unsupplied station order hides a
+real output purchase. Logs build/economy-causality-migration/
+m4-owner-timed-service-connected-check.log. Portfolio25/purchase6/conditional7/
+architecture10 pass; owner78 has the one failure. Focused full-household-floor
+check + native compile pass33s after98069; log m4-full-household-floor-check.log.
+Includes6held vs10required rejection, optional4bread admission and physical re-net
+retaining10 despite today's target1. Timed flow tests exclude identical cargo and
+retain early+late material budget/replay. No disabled product failures.
 
-## Runtime unchanged
+Current implementation: removed preliminary sourcing/fixed hypothetical purchases,
+achieved-only hard prefixes, duplicate urgent preallocation, dead native reconcile
+mode/core APIs/scoped assessment. Full dated requirements and optional READY offers
+share one model. Explicit UNKNOWN/INFEASIBLE capture cannot execute. Exact organizer
+terms retained; resize clears approval. Native initial/own/ready/foreign-intent
+paths use same capture; no pre-gate before optional sources solve. Deferred trial
+publishes intent only; invoices once. Early household food then horizon food then
+availability/continuity/money; consumer Goal indices/Need identity exclude cargo.
+FixedConsumer distinct from measured nearTerm. Existing export tail retained.
+Full minima aren't clipped by today's target and survive physical reprojection.
 
-Installed2fcd0240115267119880b3013b00eac9d723af2b; tree
-700e4d2cd44069df945bf1ed24166d66f8b35c93. SHA256
-ca485f3571687fa5d542f6aa6372ecdaf2cbda292c843ca5d12826b71736f1a7.
+Adviser/source: idle INPUT/FUEL leftovers can be reclaimed after owner release;
+localStock already subtracts bound inputs/heat/occupancy. Do NOT set all scoped
+stock expense to zero. Cheap replacement can be rational at equal service.
+Tests now use parity price for scoped stock and protect an actually attainable
+first meal against late replacement. Deferred projection checks no finance/order,
+not obsolete whole EconomicPlan equality. See map for exact changes.
+
+## Next connected boundary — DO NOT deploy before closing
+
+Unsecured station output is still added to undatedTargets, reducing consumer need
+while only its missing input becomes a root. Real READY import of output cannot
+compete. Existing test expects4planks/45cash with empty staged bench and ready
+supplier; actual0. This is genuine, keep assertion.
+
+Map already established (do not rediscover whole tree): promisedOrder reads staged
+or stock-authorized exact preparation; collectCoverage records promised/unsecured;
+buildAllocation station aliases/localStock subtract bound inputs/fuel/heat/time;
+completionDependencies exposes missing inputs/heat only during execution and adds
+ALL retained orders to continuing; SettlementProductionPlanning.retainOrder uses
+selected recipe/supplied batch, overridden by execution.continuing. Actual reclaim
+is ResourceAllocationState.stationReclaimable after owner plan releases station.
+Native planningCommitments retains timber labor, not known station labor; examine
+actual running versus unstarted work before assigning remaining worker costs.
+
+Implement finite completion options in existing CP: exact station/recipe/output ID,
+missing inputs/heat, unpaid work, dated output. Completion vs READY purchase feeds
+same consumer need. No unsecured promise counts as supplied output. Paid progress,
+bound lots/heat and occupied machine counted once (not pre-subtracted then charged
+again). Preserve ready prefixes/partial batches. Selected completion maps to SAME
+canonical order/continuing/completionFuels, not new manufacturing request.
+Nonselection cannot erase running work or free custody; unstarted cancelable
+preparation differs from operation. Use owner release/reconciliation, no second
+workflow/store. Then actual connected native own/ready/foreign-intent checks,
+package/deploy and geographic recurring food/trade proof.
+Old AcceptedSupply passed only to compiled projectExecution; remaining field reads
+buildDefinition/describePlan are fresh calculation paths. Recheck reachability
+before retaining/removing obsolete plumbing. Ingredient variants still preselected;
+no arbitrary CP substitution claim.
+
+## Runtime unchanged / full-goal limits
+
+Installed2fcd0240115267119880b3013b00eac9d723af2b, tree700e4d2cd44069df945bf1ed24166d66f8b35c93,
+SHA256ca485f3571687fa5d542f6aa6372ecdaf2cbda292c843ca5d12826b71736f1a7.
 Receipt build/economy-causality-migration/m4-renewal-dedup-deployment.json.
-Service far-frontier-v3-live.service, runtime /home/rd/far-frontier-server;
-world natural-mining-contract-seed140-20261212, DB pm_main_mining_contract_20261212;
-namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-process4cdfc30b-c0f3-40cf-8eb0-0eef5dce43df (no fresh formal status this turn).
-Deployment35279 DONE0,330recovered/0failed/12towns. Java22/RustABI6/GenZGC12GiB/
-MemoryMax20GiB. Schema374/extraction7/resource34/economy13/cultivation12/forestry5/
-checkpoint7 unchanged. No gifts/forcedjobs/reset/loading/HOT change. Clock20 last
-verified. Joint checkpoint project/main-mining-contract-checkpoints-20261212.
-Older373pair stopped; never rerun deploy-m2e/genesis blindly. Adapt latest deploy
-script with actual installed oldSHA and clean candidate; use server-ops skill.
-DO NOT deploy partial C2 before actual purchases/obligations are connected.
+Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server;
+world natural-mining-contract-seed140-20261212,DB pm_main_mining_contract_20261212;
+namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c. Last verified process
+4cdfc30b-c0f3-40cf-8eb0-0eef5dce43df (no fresh runtime status this turn).
+Deployment35279 terminal0/330recovered/0failed/12towns. Java22/RustABI6/GenZGC12GiB/
+MemoryMax20GiB; schema374/extraction7/resource34/economy13/cultivation12/forestry5/
+checkpoint7 unchanged. No gifts/reset/HOT/loading/speed changes. Joint checkpoint
+project/main-mining-contract-checkpoints-20261212. Old373pair stopped; don't blindly
+rerun deploy-m2e/genesis. Release/server-ops skills before actual operations.
+M4recurrence/admin/M5otherfamilies+trade/M6legacy open. Prior20820 observation
+terminal24,098ticks COLD100/restored20:1068grain/403bread/428meals, stocks decline,
+hungry224->225,0sales. Recurring successor advancement proven, regional balance NOT.
 
-## Current C2 result
+## Tools / processes / resources
 
-08a35 removes per-tool allocateNewOutput funding loop/manual deficit decrement/
-repair target preemption. All bounded compatible tool products and eligible exact
-repairs enter shared CP service assignment. Exact target finite capacity1 shared
-across recipes/pools. Local-only credit requires actual produced flows into its
-additional consumer roots, not earlier fresh loading. Requests/workplaces follow
-selected witness. Normal calculate uses common objective; native comparison same
-options. Old equipment-only valuation fields/repair material copy removed.
-
-Widened choice exposed c0bb max algebra defect: correct value is max(overlapping
-capital) + independent reference work - actual productive-use expense. Reference
-actual usable technology, basic compatible fallback, not hypothetical faster stone.
-Lex priority food -> concurrent units -> nominal continuity wear -> money. Nominal
-continuity = one whole operation/worker + forecast wear during compatible tool's
-SupplyPolicy.leadTicks, capped forecast/window. Credits/replay/refinement preserve
-same order. Optional whole-horizon wear remains monetary. NOT dated proof of burst
-work or real procurement lead. No imaginary harvest capacity.
-
-Quote inquiry: per-item max within alternative pool, independent pools add, shared
-coverage deducted once; covered carried/promised intermediates stop redundant raw
-expansion without becoming physically ready. Bounded existing continuation caches
-branches. Raw discovery uses remaining services/consumer need and actual selected
-residual supply, not all alternatives as extra work. Canonical grants/invoices/
-stock priorities stay chosen-witness only. aa80 lightweight quoteNeeds still
-survives native withoutPortfolio; TradeQuotePlanning uses quotingSupply.
-
-Connected126checks/native compile pass: OwnedDemand77,portfolio20,purchase5,
-TradeJourney13,GroupTradeJourney1,architecture10. Additional51focused checks pass
-(SupplyPlanner21,portfolio20,architecture10, overlapping). Final compile after dead
-field removal pass4s. Logs m4-equipment-{connected,inquiry-policy}-check and
-m4-equipment-final-compile under build/economy-causality-migration/. Initial failures
-resolved, not suppressed: wooden repair test now contrasts healthy coverage with
-still-usable near-exhausted tool; grade2 ore tests declare actual iron requirement.
-
-## Independent feasibility result and next owner connection
-
-3d255: actual choose uses2 independent SINGLE-world calculations over same frozen
-values/tiers, existing continuation round-robin, no new pool/framework. Optional
-allocation witness + FEASIBLE/INFEASIBLE/UNKNOWN; native compare projects only
-present witnesses, diagnostics expose status. Valid seed remains feasible on later
-UNKNOWN, invalid seed supplies no objective floor or executable fallback. Missing
-seed can expand restricted event model; only complete/relaxed proof rejects.
-requiredPortfolio captures full dated consumer/loading obligations, consumer amount
-included in total once; nonempty hard frame starts without feasible seed. This NEW
-capture API still needs actual owner consumer; only comparison split is live-wired.
-130connected checks initially129pass; last new test raw arrival10/deadline10 invalid,
-fixed20. Focused39pass, final native compile14s. Logs m4-independent-programmes-
-{compile,check,handoff-check,final-compile}. Four tests cover impossible peer/no fake
-allocation, seedless split releases, UNKNOWN no execution, optional inputs funding
-full cargo+household floors with replay. No package/deploy/native/perf claim.
-
-NEXT (map final section, don't repeat completed paired-engine work):
-1. Replace actual OwnedProductionDemand preliminary sourcing/fixed hypothetical
-purchases AND achieved-only loading/floor prefix with requiredPortfolio. Capture
-full original dated needs, cumulative household increments once, cargo separate;
-coverage/protection from actual same completed witness. Retain real export tail
-obligations with original optional-purchase basis/terms. No second gap tracker.
-2. Wire INITIAL_SELECTION, own/ready comparison, finishSingle foreign intent
-TOGETHER. Old obligationsCovered pre-gates cannot reject before optional sources
-solve. Invalid comparison capture isn't a grant. Independent compare now handles
-failed peers; no fake zero work fallback. DEFERRED only explicit hypothetical intent.
-3. Exact organizer-approved0/full metadata still lost by TradeMarketPricing.sourcing;
-native qualified clears approval on resize. Fixed signed/timed arrivals separate.
-Real zero choice cannot fall back to old selections; remove matching external
-cashValue/portfolioValue invoice debit. Replace finishSingle greedy pre-funding.
-4. New static map: native Input.reconcile has no references (Serena+rg), sole producer
-of nonempty optional decision through private calculate/fixedPlan/plan. Core
-reconcile APIs retained by3test methods, no other discovered live producer. Confirm
-scope/remove obsolete mode while preserving export withdrawal/conditional no-input
-obligations through actual fresh plan/execution/intent. No blind assertion deletion.
-5. Existing recipe material variant preselection remains; don't claim general CP
-ingredient substitution. Connected checks/package/native only after coherent C2.
-
-## Full goal evidence and limits
-
-M0-M2/M3 delivered, M4recurrence/admin/M5otherfamilies+trade/M6legacy remain open.
-M3G72k:3321grain/1218bread/1225meals,stocks decline,hungry248->269,0sales.
-2f observer20820 terminal24,098ticks/287s COLD100 restored20:1068grain/403bread/
-428meals,grain-141,bread-25,hungry224->225,0sales. Eight accepted renewals/sixhomes;
-ordinary successor same sourceIDs and actual grain increased fourhomes. Advancement
-proven, stable region balance/full growth cycle NOT. Details/evidence paths in map.
-Initial b478 PLAYER_JOINED outcome remains unconfirmed ambiguous response, not a
-verified login. New observer parses exact count. No current monitoring mechanism.
-Admin8093 latest ignores interval; exact from/to clamps coverage, inspect owner
-asOfTicks/gaps. RCON helper build/hunger-live-20261127/observe.py via runpy needs
-implementation cwd; no runtime mutation without server-ops. Graph readonly.
-Latest resources15GiB RAM available/8GiB swap used/66GiB disk free; floor64GiB,
-raw proof cap64GiB. No unrelated service touched. Last substantive report05:08UTC:
-3d255 independent comparison/full-obligation kernel checked, not deployed; next
-actual owner capture/optional purchases. Nearest ETA unknown until full obligation/seed boundary connected;
-full ETA requires recurring autonomous food and real trade evidence.
+Index freshly terminal05:47:42UTC98069,78343nodes/861634edges;7nonJava partial,
+0unusable. Content fingerprint current; no rebuild per edit. Serena correct root/
+LSP imported; refs confirm removed scoped assess unused. Graph search stale before
+refresh gave useful named symbols, semantic neighbors generic/irrelevant; current
+source confirmed actual ownership map. No task-owned process remains: sessions
+37841/39426/47078/9613/27906/72327/4247/56483/68708 collected terminal; index cell817
+terminal. Pack tracked clean/preexisting .f0v-baseline/ preserved; governance separate.
+Latest66GiB disk free (floor64),18GiB RAM available,8GiB swap full. No unrelated
+service touched. Last substantive report05:48UTC: private commits/floor check,
+remaining completion representation prevents deploy. Nearest/full ETA unknown
+until completion options close and connected recurrence/trade evidence exists.

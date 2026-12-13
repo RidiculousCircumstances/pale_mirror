@@ -1597,38 +1597,100 @@ UNKNOWN without complete witness cannot execute; optional input purchase backs
 loading+household minima once, including replay. Existing valid-seed timeout case
 retained. No native execution/deployment/performance claim.
 
-REMAINING owner connection, not superseded by this kernel work:
-- OwnedProductionDemand.calculate still preselects consumer purchases in
-  scopedAssessment.assess; inserts hypothetical choices as fixed purchases; stores
-  only achieved mandatory loading/floors in prefix. Capture full requirements up
-  front with requiredPortfolio and derive coverage/protection from its witness.
-  Remove those passes instead of supplementing partial goals with another gap
-  tracker. Consumer floors are cumulative increments; loading remains independent.
-- Projection currently builds PortfolioProblem after optional export extension.
-  New capture must retain actual dated export tail goals as well as full original
-  requirements, with optional purchase terms/original basis intact. Do not freeze
-  household free roots or discard cargo backing forecast receipts.
-- Initial/own/ready/foreign-intent paths must switch together. prepareComparison
-  cannot expose an invalid seed as a production grant; old obligationsCovered
-  pre-gates cannot reject a frame before optional sources get a chance to solve
-  its full requirements. Independent comparison now handles failed peers.
-- Preserve exact organizer consent (still lost in TradeMarketPricing.sourcing),
-  fixed signed/timed arrivals vs optional sources, genuine zero-source selection,
-  once-only invoice (currently native cashValue/portfolioValue debits purchase
-  externally too). Pure allocation must not accept DEFERRED as physical supply.
-- Native finishSingle still greedily pre-funds deferred hints, then compares a
-  fixed hypothetical. Replace with one explicitly conditional optional-source
-  trial and publish only intent; retain actual current supplies/cash/crew once.
-- Static call map: Input.reconcile at native~1087 has NO references (Serena +rg).
-  It is the only producer of nonempty optional decision through private calculate/
-  fixedPlan/plan overloads. Their reconcile/reconcileDomestic branches therefore
-  appear unreachable live. Core APIs still have3 test-method consumers (timber
-  export withdrawal/review and retained conditional fuel). Confirm complete scope,
-  remove this obsolete selection path rather than carrying dual source modes;
-  preserve real unique obligations through fresh planning/projectExecution or
-  native conditional intent boundaries. Don't merely delete meaningful assertions.
-- Recipe ingredient variants remain existing preselection in buildDefinition/
-  repairService; no arbitrary CP ingredient-substitution claim.
+### C2 owner optional supply and timed service — db067bdb7 (private, incomplete)
 
-Full goal remains active: runtime2fcd unchanged, C2 owner integration and M4 regional
-recurrence/admin/M5otherfamilies+trade/M6legacy open. No push/schema change.
+The actual OwnedProductionDemand capture now uses requiredPortfolio over the
+original physical basis, full dated loading/household obligations and optional
+READY offers. Removed preliminary sourcing/fixed hypothetical purchases,
+achieved-only hard prefixes, duplicate urgent allocation and the unused scoped
+assessment method. Zero selected purchases is a real zero, never fallback to a
+previous selection. Fixed signed/timed supplies remain separate. withFinished
+retains a real source-export tail without freezing the free household roots or
+losing optional purchase terms.
+
+Native domestic baseline, INITIAL_SELECTION, own/ready comparison and foreign
+intent now consume the same capture. Pre-gates cannot reject it before optional
+sources solve the full requirements. A capture without a feasible witness cannot
+publish work. finishSingle no longer greedily pre-funds hints: one explicit
+conditional trial chooses quantities/cash, and only deferred intents cross back
+into the physical programme. Its existing physical purchases remain assumed paid
+supplies, with their invoice deducted once. Ordinary optional invoices are charged
+inside CP, not again in external cashValue. No new pool/workflow/stock authority.
+
+TradeMarketPricing.sourcing retains exact organizer consent; changing lot size
+clears consent and requires a new approval. Lot cannot relax an exact approved
+source. Same original terms/quantity survive replay and native trial copies.
+
+Removed early presolve is replaced with time-qualified service in that SAME flow
+model. Order: early household food -> horizon food -> tool availability -> nominal
+continuity -> money. Consumer Goal indices and identity-based Need membership
+exclude cargo even if its item/date/quantity equal a household goal. Source date
+is reified both ways; only actual on-time consumer flow contributes. FixedConsumer
+and measured nearTerm are separate: replay cannot subtract a measured early meal
+again from total demand. Carried/confirmed urgent credits added once by owner.
+
+Connected126 checks:125 pass, one genuine failure remains:
+anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase. Log
+build/economy-causality-migration/m4-owner-timed-service-connected-check.log.
+Portfolio25/purchase6/conditional7/architecture10 pass. Core owner77 initially had
+four failures: parity-priced already-loaded wheat now uses actual scoped input;
+a merely cheaper source is allowed at equal service; explicit previously attainable
+meal floor prevents a late fuel source delaying that meal; deferred reprojection
+asserts no executable purchase/finance instead of obsolete whole advice equality.
+No product failure was disabled. The remaining failure is described below.
+Native compilation passes. New edge case retains full accepted household minimum
+when today's softer target is smaller:6 held vs10 required cannot be a witness;
+a real optional4-bread source can fund it. 98069cffb retains that same floor after projectExecution overlays today's
+consumableTargets, using one helper in planning and physical projection.
+Focused log m4-full-household-floor-check.log. No package/deploy/native run.
+
+### Next connected boundary: existing station completion versus replacement
+
+Confirmed source cause: calculate adds unsecured promised output to undatedTargets
+and subtracts it from consumer roots, while addStationInputs exposes only missing
+inputs. Thus an unpowered/unfed pending order can hide a real READY import of its
+output. Old test asks for4planks with an empty staged woodworking order and a real
+4-plank supplier; model selects0. Do NOT restore greedy sourcing or remove this
+assertion. Map:
+
+- StationSupplyPlanning.promisedOrder reads staged supply or the exact authorized
+  stock-plan preparation before station publication. Identity/sequence come from
+  existing owner state; no second order store.
+- collectCoverage records promised and unsecured output; allocation/buildAllocation
+  expands recipes into station aliases. localStock subtracts promised inputs,
+  operation-bound inputs, committed fuel/heat and remaining machine occupancy.
+- completionDependencies (execution path) extracts still-missing inputs/heat,
+  retains existing output IDs in continuing and chooses completionFuels. It currently
+  adds EVERY retained order to continuing, not only a selected completion option.
+- native planningCommitments currently adds retained timber labor only; do not
+  assume station completion labor is already reserved there. Check worker/calendar
+  and remaining work explicitly for a running operation versus an unstarted order.
+- SettlementProductionPlanning.retainOrder follows selected recipe or a physically
+  supplied batch; execution.continuing overrides it. Machine/exact maintenance
+  closure is distinct. Cancellation/reclaim must go through actual owners.
+- ResourceAllocationState.stationReclaimable permits reclaim when new plan has no
+  step for that station. Therefore idle leftover INPUT/FUEL is not automatically
+  sunk/irreversible; blanket localScope zero price is WRONG. Keep opportunity cost
+  for transferable/reclaimable stock. Only actual paid/bound completion inputs have
+  no second marginal acquisition cost.
+
+Implement finite completion alternatives using the existing CP model and selected
+programme: bind station/recipe/existing output IDs, account only missing inputs,
+remaining heat and unpaid work, emit product at completion. Completion and READY
+import must feed the SAME consumer root. Existing machine time, bound lots, heat
+and progress are counted once, not subtracted by localStock then charged again by
+completion. Preserve partial/first-batch readiness; an entire large order must not
+hide an already feasible prefix. Selected completion maps to the same order and
+continuing/completionFuels, never a new manufacturing request. Nonselection does
+not silently erase a running canonical operation or free its custody. Distinguish
+unstarted cancelable preparation from running work; release/reconcile normally.
+No new workflow engine, cache, store, or generic framework without a consumer.
+
+After closing this boundary: connected actual own/ready/foreign-intent checks,
+package/deploy coherent C2, then ordinary geographic recurrence/food/trade proof.
+Old AcceptedSupply still passed to compiled projectExecution constructor; remaining
+field reads are buildDefinition/describePlan (fresh calculate path). Recheck actual
+reachability before retaining/removing it; actual execution consumes proposal
+explicitly. Recipe ingredient variants remain preselected, not arbitrary CP choice.
+M4 recurrence/admin, M5 remaining families/trade and M6 legacy remain open; runtime
+still installed2fcd, no schema change/push. Full goal is not complete.
