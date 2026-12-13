@@ -608,6 +608,25 @@ final class FrontierV3OwnedTrade {
         var current = production.flatMap(economic::productionAssessment);
         result.add("acceptedExecution", FrontierV3ServerDiagnostic.jsonTree(economic.productionExecution));
         result.add("stockExecution", stockExecution(bindings, home));
+        var cultivation = new com.google.gson.JsonObject();
+        Optional.ofNullable(bindings.cultivations().get(home)).flatMap(handle -> handle.state()).ifPresent(fields -> {
+            cultivation.addProperty("revision", fields.revision());
+            cultivation.add("cumulativeOutput", FrontierV3ServerDiagnostic.jsonTree(fields.produced()));
+            cultivation.add("cumulativeHarvests", FrontierV3ServerDiagnostic.jsonTree(fields.harvests()));
+            cultivation.addProperty("jobs", fields.jobs().size());
+        });
+        result.add("cultivationExecution", cultivation);
+        var equipment = new TreeMap<String, long[]>();
+        bindings.homeEquipment(home).stream().flatMap(handle -> handle.state().stream()).forEach(item -> item.currentItem()
+                .filter(value -> value.economicOwnerId().equals(home) && value.condition().durable()).ifPresent(value -> {
+                    var totals = equipment.computeIfAbsent(value.itemKind(), ignored -> new long[4]);
+                    totals[0]++; if (value.condition().usable()) totals[1]++;
+                    totals[2] += value.condition().remaining(); if (item.nativePending()) totals[3]++;
+                }));
+        var wear = new com.google.gson.JsonObject();
+        equipment.entrySet().stream().limit(32).forEach(entry -> wear.add(entry.getKey(), FrontierV3ServerDiagnostic.jsonTree(Map.of(
+                "items", entry.getValue()[0], "usableItems", entry.getValue()[1], "remainingWear", entry.getValue()[2], "nativePending", entry.getValue()[3]))));
+        result.add("equipmentWear", wear); result.addProperty("equipmentKindsTruncated", equipment.size() > 32);
         result.addProperty("status", current.flatMap(OwnedProductionDemand.Result::definition).isPresent() ? "ok" : "pending");
         // Keep the latest same-capture pair accessible independently of the
         // large discovery/offer lists in the ordinary trade diagnostic.

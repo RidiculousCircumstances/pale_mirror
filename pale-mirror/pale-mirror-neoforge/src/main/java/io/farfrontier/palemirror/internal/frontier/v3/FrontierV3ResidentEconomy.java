@@ -452,7 +452,7 @@ final class FrontierV3ResidentEconomy {
             ready.run();
         }
         private void signalMealArrival(ActorExecutionId execution) {
-            if (mealArrivals.signal(execution)) {
+            if (mealArrivals.requestService(execution)) {
                 bindings.economicCompletionReady(home.owner);
                 ready.run();
             }

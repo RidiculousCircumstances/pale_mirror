@@ -80,6 +80,7 @@ class FrontierV3ActivityContinuationsTest {
         assertEquals(Optional.of(holder), ready.next(ready.eligible(current::get, Optional.of(holder))));
         assertTrue(ready.eligible(current::get, Optional.of(holder)).isEmpty());
 
+        assertTrue(ready.requestService(waiting), "a repeated meal arrival must request service even while its existing wake is parked");
         assertEquals(Optional.of(waiting), ready.next(ready.eligible(current::get, Optional.empty())));
         assertFalse(ready.hasReady());
     }
