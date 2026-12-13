@@ -1777,3 +1777,76 @@ sequences match946/907/659 with5/2/2steps. Thus the actual early handoff reaches
 stock admission; not merely a callback/type test. Evidence
 build/economy-causality-migration/m4-domestic-checkpoint-native/model-{1,6,10}.json.
 No whole latency or regional food claim; no observer/trace remains active.
+
+
+### Recurring field throughput and native source wake — 2026-12-13
+
+Same071 world/process, autonomous COLD100 interval139155..163261 (24106ticks,
+316.36s, restored20), no gifts/assignments/loading/HOT:569new wheat,549wheat
+input,183bread output,170bread MEAL,zero sales,hungry304->314. Exact admin
+interval has no gaps/errors/group cap. Thus most new grain was processed during
+this day; inadequate field throughput is now an independent discriminator,
+not proof that baking is the sole bottleneck. All-crop field cells9027,
+growing2372->3172,mature428->861,bare6227->4994. Night endpoint jobs52->53 are
+not daytime staffing. Home6 sampled daytime jobs16 and usable hoes18..19.
+
+Evidence m4-ready-grain-analysis/region-day/{interval,finding,field-phase-budget,
+completed-labour-source-wait,receiving-wait-timeline}. Trace35825b9b has start/end,
+no sequence holes/JFR loss, but producerErrors3/statesTruncated,completeCapturefalse.
+Field phases are owner phaseSince durations, not route CPU; sample native ticks
+can precede published phaseSince. Home6 work-window phase total178802person-ticks:
+WORK27.5%,TO_CELL26.8%,SELECT_CELL10.9%,ACK10.6%,EFFECT7.6%,SELECT_STORE6.6%.
+
+Concrete missing wake: field-work:settlement-6-56 labour complete147633;
+native source PENDING147633/147636, review NO_CHANGE147636, next service149925
+AVAILABLE/effectPrepared. Home.boundary omitted paused completed labour, lease
+had no readiness callback, job unchanged when source became usable. This does
+NOT prove the chunk was FULL for that entire interval. Native ChunkEvent.Load
+explicitly may precedeFULL; getChunkFuture blocks on main. ModLens wrapper's
+keyFile points at removed pm-f06r3 checkout; actual cached NeoForge21.1.248 and
+NeoForm sources inspected instead, no dependency change.
+
+7b61f95a1 adds ephemeral host-owned NativeSourceReadiness: deduplicated pending
+columns only, bounded fair native-turn checks of getChunkNow, whole-footprint
+one-shot wake, cancel with lease retirement/host close. No source authority,
+loading or alternate owner state. All4lease consumers connected; field/cargo/
+meal callbacks address actual actor/execution. Home.sync also notices exact
+work-column/cell custody changes without requiring a job transition.
+12focused checks PASS, packaged/isolated runtime PASS; same375pair joint restart
+VERIFIED, process aa20f008-c551-4516-9817-e9af1652d2a6,330recovered/0failed,
+bodyConflicts0. Adviser found no substantive issue; native bounded work-window probe below; no food balance/ordinary latency claim from this cut.
+
+Receiving wait6-42 remains open:147490..152894,2wheat,202eligible local stores.
+Only FIRST sample has zero route dependency; subsequent samples retain routes,
+completed reads and multiple changed versions. Contacts metadata progresses8->17
+with refreshPending; refreshDescriptions already preserves cursor. Do not
+misdiagnose as whole-period zero-route/no-metadata or invent metadata reset.
+Need exact preparation/delivery/invalidation attribution before next repair.
+Individual/repair selected-completion coverage and remaining goal families still
+open; adviser mapped a coherent full cut in ledger handoff, not implemented.
+
+
+Native7b61 smoke:190124..198008,7884ticks/113.5s,COLD100,restored20;
+724wheat extraction,64bread output,48breadMEAL,zero sales,hungry286->290.
+No gaps/admin error/group cap. Trace d9fa9e4c-c023-41f3-acc5-9877a0a9bd3e:
+21942events,start/end,no holes/JFR loss/states truncation,producerErrors1,
+completeCapturefalse,duplicate/conflictingEffects0.122field OWNER_APPLIED
+(65harvest/55plant/2till),35transfer closures. No field-source-executor event:
+source remained COLD, so targeted missing-native-wake reproduction NOT proved;
+source/component correctness and ordinary chain smoke only. No extra game run
+just for reassurance. Observer11207 terminal0; no trace/HOT/client/loading left.
+Evidence m4-native-source-wake-observation/{finding,activity.summary,
+source-ready-continuations,restored-clock} (pairs empty, explicitly limited).
+
+Mapped equipment-completion full cut still next-family work, not implemented:
+capture Prepared/Running Individual+Repair before deficits; exact canonical IDs
+and shared machine/calendar. Individual startcap1; running inputs bound once,
+remaining work/heat. Repair token exact target/preimage + repair-target capacity1;
+free usable preimage baseline implies wear delta, bound excluded preimage needs
+full after-wear+unit. Keep strict new-repair eligibility. Terminal transformed
+Individual before exact-owner publication uses ProductionOutputAdmission receipt;
+Repair uses accepted operation+Prepared.after before Applied,zero new manufacture.
+Dedup exact afterstate and preserve OUTPUT occupancy until real handoff. Physical
+coverage only selected/current completions; remove nonfungible currentCompletion
+bypass and unconditional maintenance retainOrder. Existing owner executors remain.
+Large RESTOCK rows are not proof of multi-tool loss (start already capped1).
