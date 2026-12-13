@@ -1959,3 +1959,71 @@ identity for retained Task/TracedFuture,including compact operation scope and la
 assigned key; gate events/CPU whileOFF,no new registry. Mid-recording-boundary
 RUNNING remains censored;never infer pre-capture history. No performance fix
 claimed yet from the source graph or this partial attribution.
+
+
+### Retained preparation traces, paid repair and graph joins — 196ab9f9c
+
+7d497fce6 retains lightweight Task/TracedFuture metadata for admitted owner,
+assigned and forecast preparations even with JFR disabled. Operation context and
+assigned key survive a later recording; events and CPU reads remain gated. No
+registry, solver/model retention or business scheduling change. Existing native
+route late-enable semantics remain. Eight focused JFR/calculation checks and
+16 analyzer checks PASS. Late-recorded creation history remains censored.
+
+Before delivery, ordinary9e3runtime stopped15:30:50local with invalid supplied
+production capacity in OwnedProductionDemand.repairContinuations:remaining0 and
+labour0 but nonempty labourCapacity.4346076b2 aligns repair with normal running
+completion:both labour and assignment capacity disappear when labour is fully
+paid. Materials, heat, exact target and machine commitment remain. Existing real
+planner regression expanded manufacture/repair x half/fully worked;88demand+
+3finite-service checks PASS. A mistaken broad assertion edit first caused a test
+compile failure; corrected before verification, not a gameplay failure.
+
+The stop lacked a clean owner receipt. Existing checkpoint hook restored the
+prior paired world/DB point (same incarnation, runtime tick2917 after recovery),
+then native clean stop certified compatible deployment. This IS a world rollback,
+not preservation of the earlier~400k state. No resources/jobs created.434installed,
+then196ab9f9c clean save/restart retains the recovered state. Final installed
+SHA2561426d51ab96555d91460d78baf645c82a974562709979484f2e7eb8d54dd3e41,
+process95f636c7-51c9-413b-b1b8-986015635e0b,all330recovered/0failed/bodyConflicts0.
+Receipts m4-retained-trace-deployment.json,m4-preparation-graph-deployment.json.
+
+196ab9f9c connects published preparation descriptions to JFR task identity plus
+JVM pid/start-time scope; all Point events carry the same scope. The actual owner
+consumption of completed PORTFOLIO/DOMESTIC/LOCAL_RENEWAL now marks OBSERVED,
+separate from admission or execution. Existing graph copies real immutable facts,
+no extra store/authority. Native m4-preparation-graph-native:all12graphs,36active
+preparation references,allpublicationsready,allendpointsclosed. Tick~13507. This
+proves actual identity publication, not each future's complete latency or food
+balance. Existing graph/calculation/trace checks15PASS,packagingPASS. Exporter now
+preserves already-emitted io.farfrontier.palemirror.ProductionPlanSolve events;
+old filter silently omitted them. Tested by re-export of the SAME raw recording.
+
+One30s434ordinary capture m4-retained-preparation-profile,actualwall33.99s,
+JVM229.4CPU-s,213684normalizedevents before solve inclusion,noDataLoss.31/43
+forecast tasks had no in-windowcreation; now visible.561matchedportions58.458wall/
+58.240CPU-s;initialqueuep959.359s,resumptionp955.639/max10.584s. Assigned195tasks
+queuep951.075ms;owner2676tasksqueuep95.714ms. No fullclockcausalclosure; open and
+pre-recording intervals censored. Solver nativehelperCPU not charged to caller;
+sample counts aren't CPU-seconds. Restored state prohibits a before/after economy
+or CPU optimization claim against the earlier400kprofile.
+
+Re-export includes563existing solveevents;561contained within matched same-thread
+portions,2boundaryunmatched.55.209wall-s inside solve calls,3.249outside. Call
+includes protobuf/JNI and native search, NOT pure native search alone. Some joint
+calls~2.1s;source.2/.8/2budget escalation. Essential/material relaxed-bound phases
+50/47calls=6.509wall-s(allcalls,notdemonstratedsaving);release-refinement107calls
+7.743s,notallonecaller. analysis.json and solver-analysis.json retain details.
+46MiB derived jfr-print JSON deleted after lossless normalization;raw kept.
+
+Adviser read-only found no substantial errors in7d/434. Next source-supported
+cut: PortfolioCalculation children redo phase-3essential and phase-1material
+bounds despite same frozen physical problem and inherited monetary upper.
+Pass invocation-local bound outcomes (finite,unknown,infeasible) to expansions,
+keeping alternatives isolated; stronger incumbent may shrink feasible region,
+oldupper remains conservative. No globalcache,blindtimeoutshortening or extra
+pool. Need inspect current tests/factories before implementation. Another possible
+cut: publish actual immutable completed monetary witness before optional date
+refinement through EXISTING permitted domestic handoff; not arbitrary first
+FEASIBLE. Exact proposal/evidence from adviser; neither implemented yet. Full
+regional deficit cause and M3-M6 remain open.
