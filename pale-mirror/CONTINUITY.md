@@ -13,22 +13,21 @@ Separate implementation/governance/pack histories. Main implements; sole authori
 read-only adviser /root/db_retention_review GPT6.1-Sol/high, DONE. Last review
 supports nominal continuation reserve, separate availability/continuity priorities;
 no approval gate. AGENTS/protocol/Serena manual/release/server-ops skills read.
-Previous conceptual turn NO_PROGRESS; current turn PROGRESS: actual all-equipment
-choice, valuation/proactive repair/inquiry corrections, connected checks+checkpoint.
+Previous goal turn PROGRESS (08a35); current turn PROGRESS: independent counterfactual feasibility connected to actual
+comparison, explicit optional witnesses/full-requirement kernel, connected checks.
 Full goal completion unproven; no completion/blocked audit passed.
 
 ## Source and tooling
 
-HEAD08a35f38cb0b40f688689a74de63d08f53adae31 private checkpoint CLEAN. Tree
-f394d9afd8543ccb42d3202b2f01fff594ae52d8. NOT packaged/deployed. Prior aa80a9f25
+HEAD3d255376b private checkpoint CLEAN, NOT packaged/deployed. Prior08a35f38c
+shared equipment selection, aa80a9f25
 selected supply,7fb2ac501 optional purchase kernel,c0bbd6419 utility,c5f1c5d95 services.
 Pack tracked clean; preexisting .f0v-baseline/ preserved. Governance separate commit.
-Codebase index702 TERMINAL04:48:47UTC current08a35,78304nodes/861171edges;
-7nonJava partial/0unusable, Java current. Serena correct root/LSP imported. Used
+Codebase index702 TERMINAL04:48:47UTC 08a35,78304nodes/861171edges (stale for3d255);
+7nonJava partial/0unusable; use current source for changed Java. Serena correct root/LSP imported. Used
 symbol/source and graph; bare short symbol trace failed, qualified search succeeded.
 Refresh when changed facts needed, not per edit. No task-owned live process handles.
-Sessions72485/29181/88558/26361 terminal1 collected (corrected defects),75957/84072/
-99733 terminal0 collected. No pending build/test/index/observer/deploy.
+Sessions83694/39143/11751 terminal0;7373 terminal1 (one invalid new deadline fixture corrected), collected. No pending build/test/index/observer/deploy.
 
 ## Runtime unchanged
 
@@ -83,29 +82,44 @@ m4-equipment-final-compile under build/economy-causality-migration/. Initial fai
 resolved, not suppressed: wooden repair test now contrasts healthy coverage with
 still-usable near-exhausted tool; grade2 ore tests declare actual iron requirement.
 
-## Next connected boundary
+## Independent feasibility result and next owner connection
 
-Actual preliminary ordinary sourcing/fixed hypothetical purchases STILL active;
-optional kernel not owner-wired, gear imports not proven. Next map final section:
-1. Capture FULL dated loading/household minima after real credits. Current
-allocateRequiredAll retains only found partial goals; missing obligations survive
-only frozen diagnostic flags. Household cumulative floors count once; loads aren't
-household service. Derive coverage/protection from completed same witness.
-2. Separate invalid seed from feasible incumbent; no invalid objective floors or
-executable UNKNOWN fallback. Paired CP currently builds both frames' hard needs
-unconditionally: impossible trip must not suppress feasible domestic work when
-pre-gates removed. Solve frame admissibility coherently.
-3. eventSlots1 INFEASIBLE isn't full impossibility. Existing expansion only follows
-witness; absent seed needs bounded expansion/PENDING (early+late two-event case).
-4. Then wire optional READY/admitted-trial sources across INITIAL_SELECTION,
-own/ready comparison and finishSingle foreign intent together. Fixed signed/timed
-arrivals separate. Exact organizer-approved0/full metadata currently lost by
-TradeMarketPricing.sourcing; native qualified clears approval on resize. Real zero
-choice cannot fall back to old selections; invoice charged once, remove external
-duplicate debit. DEFERRED nonphysical outside explicit trial.
-5. Existing buildDefinition/repairService still choose recipe material variants
-before CP. Don't claim arbitrary ingredient substitution. Continue connected
-checks/package/native deployment only after coherent C2 consumer boundary.
+3d255: actual choose uses2 independent SINGLE-world calculations over same frozen
+values/tiers, existing continuation round-robin, no new pool/framework. Optional
+allocation witness + FEASIBLE/INFEASIBLE/UNKNOWN; native compare projects only
+present witnesses, diagnostics expose status. Valid seed remains feasible on later
+UNKNOWN, invalid seed supplies no objective floor or executable fallback. Missing
+seed can expand restricted event model; only complete/relaxed proof rejects.
+requiredPortfolio captures full dated consumer/loading obligations, consumer amount
+included in total once; nonempty hard frame starts without feasible seed. This NEW
+capture API still needs actual owner consumer; only comparison split is live-wired.
+130connected checks initially129pass; last new test raw arrival10/deadline10 invalid,
+fixed20. Focused39pass, final native compile14s. Logs m4-independent-programmes-
+{compile,check,handoff-check,final-compile}. Four tests cover impossible peer/no fake
+allocation, seedless split releases, UNKNOWN no execution, optional inputs funding
+full cargo+household floors with replay. No package/deploy/native/perf claim.
+
+NEXT (map final section, don't repeat completed paired-engine work):
+1. Replace actual OwnedProductionDemand preliminary sourcing/fixed hypothetical
+purchases AND achieved-only loading/floor prefix with requiredPortfolio. Capture
+full original dated needs, cumulative household increments once, cargo separate;
+coverage/protection from actual same completed witness. Retain real export tail
+obligations with original optional-purchase basis/terms. No second gap tracker.
+2. Wire INITIAL_SELECTION, own/ready comparison, finishSingle foreign intent
+TOGETHER. Old obligationsCovered pre-gates cannot reject before optional sources
+solve. Invalid comparison capture isn't a grant. Independent compare now handles
+failed peers; no fake zero work fallback. DEFERRED only explicit hypothetical intent.
+3. Exact organizer-approved0/full metadata still lost by TradeMarketPricing.sourcing;
+native qualified clears approval on resize. Fixed signed/timed arrivals separate.
+Real zero choice cannot fall back to old selections; remove matching external
+cashValue/portfolioValue invoice debit. Replace finishSingle greedy pre-funding.
+4. New static map: native Input.reconcile has no references (Serena+rg), sole producer
+of nonempty optional decision through private calculate/fixedPlan/plan. Core
+reconcile APIs retained by3test methods, no other discovered live producer. Confirm
+scope/remove obsolete mode while preserving export withdrawal/conditional no-input
+obligations through actual fresh plan/execution/intent. No blind assertion deletion.
+5. Existing recipe material variant preselection remains; don't claim general CP
+ingredient substitution. Connected checks/package/native only after coherent C2.
 
 ## Full goal evidence and limits
 
@@ -120,8 +134,8 @@ verified login. New observer parses exact count. No current monitoring mechanism
 Admin8093 latest ignores interval; exact from/to clamps coverage, inspect owner
 asOfTicks/gaps. RCON helper build/hunger-live-20261127/observe.py via runpy needs
 implementation cwd; no runtime mutation without server-ops. Graph readonly.
-Latest resources16GiB RAM available/7.9GiB swap used/67GiB disk free; floor64GiB,
-raw proof cap64GiB. No unrelated service touched. Last substantive report04:50UTC:
-08a35 checks/index complete, not deployed; next actual optional purchases/full
-obligations. Nearest ETA unknown until full obligation/seed boundary connected;
+Latest resources15GiB RAM available/8GiB swap used/66GiB disk free; floor64GiB,
+raw proof cap64GiB. No unrelated service touched. Last substantive report05:08UTC:
+3d255 independent comparison/full-obligation kernel checked, not deployed; next
+actual owner capture/optional purchases. Nearest ETA unknown until full obligation/seed boundary connected;
 full ETA requires recurring autonomous food and real trade evidence.

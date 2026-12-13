@@ -1547,3 +1547,88 @@ Next mandatory-source boundary, established by prior adviser/source review:
 
 No schema change, package/deploy/native run this cut. Server remains2fcd; full
 M4 recurrence/admin, M5 remaining families/trade and M6 replaced-path removal open.
+
+
+### C2 independent feasibility — 3d255376b (not deployed)
+
+Actual ProductionPortfolioChoice.choose now compares two SINGLE-world CP
+calculations over the same frozen values/tiers. A journey and staying home do
+not require simultaneous feasibility. Existing ProductionPlanningContinuation
+retains each child, advances one phase at a time round-robin, and releases each
+completed model. No new pool, persistence, resource authority or workflow system.
+The former paired selector/counterfactual refinement branch is removed; the
+single-world constructor rejects multiple frames.
+
+Evaluation has explicit FEASIBLE/INFEASIBLE/UNKNOWN and Optional<JointSelection>
+witness. Unavailable alternatives have no allocation; allocation() refuses them.
+Comparison selects only real feasible witnesses, domestic on ties. UNKNOWN peer
+cannot count as a proven refusal; optimal stays false. Existing feasible incumbent
+survives an expired later solve/refinement. Score/essential non-regression floors
+apply only to a validated feasible incumbent, not an empty diagnostic seed.
+Market.compare projects only present witnesses; choiceFacts exposes feasibility.
+commonWitness now means the selected programme has an actual feasible witness,
+not a requirement that every peer be feasible. Check this interpretation at new
+consumers; all existing live reads inspected, native compare updated.
+
+requiredPortfolio(total, requirements) captures COMPLETE dated Requirement(key,
+request,consumer), before any partial allocator result. Required household amounts
+are subtracted from optional total roots and added back once to household coverage;
+loading is separate real cargo, never household utility. Bounds/identities/captured
+allowed processes/deadlines checked. Nonempty obligations start WITHOUT a feasible
+incumbent. withPurchaseOptions preserves that state; a completed selected witness
+must retain all hard goals before withIncumbent can make it executable. Optional
+inputs, full loading and household service share one physical/cash model.
+
+No-witness INFEASIBLE in a restricted event model triggers bounded expansion of
+that same problem; if expansion hits retained event/flow capacity status remains
+UNKNOWN. A proved infeasible relaxed material model or complete event model can
+report INFEASIBLE. No diagnostic zero-work seed becomes an executable fallback.
+Best feasible witness is retained when an expanded model later expires.
+
+130 connected checks: OwnedDemand77,portfolio23,purchase6,TradeJourney13,
+GroupTradeJourney1,architecture10. Initial129/130 pass; last new test had raw arrival10
+and finished bread deadline10, invalid setup, fixed to20. Focused39checks pass
+(portfolio23,purchase6,architecture10). Final native compile14s after consumer
+root/deadline validation and diagnostic formatting. Logs m4-independent-programmes-
+{compile,check,handoff-check,final-compile} under build/economy-causality-migration.
+Four meaningful added cases: impossible journey cannot suppress domestic output or
+supply fake allocation; early/late hard output expands without seed; deterministic
+UNKNOWN without complete witness cannot execute; optional input purchase backs
+loading+household minima once, including replay. Existing valid-seed timeout case
+retained. No native execution/deployment/performance claim.
+
+REMAINING owner connection, not superseded by this kernel work:
+- OwnedProductionDemand.calculate still preselects consumer purchases in
+  scopedAssessment.assess; inserts hypothetical choices as fixed purchases; stores
+  only achieved mandatory loading/floors in prefix. Capture full requirements up
+  front with requiredPortfolio and derive coverage/protection from its witness.
+  Remove those passes instead of supplementing partial goals with another gap
+  tracker. Consumer floors are cumulative increments; loading remains independent.
+- Projection currently builds PortfolioProblem after optional export extension.
+  New capture must retain actual dated export tail goals as well as full original
+  requirements, with optional purchase terms/original basis intact. Do not freeze
+  household free roots or discard cargo backing forecast receipts.
+- Initial/own/ready/foreign-intent paths must switch together. prepareComparison
+  cannot expose an invalid seed as a production grant; old obligationsCovered
+  pre-gates cannot reject a frame before optional sources get a chance to solve
+  its full requirements. Independent comparison now handles failed peers.
+- Preserve exact organizer consent (still lost in TradeMarketPricing.sourcing),
+  fixed signed/timed arrivals vs optional sources, genuine zero-source selection,
+  once-only invoice (currently native cashValue/portfolioValue debits purchase
+  externally too). Pure allocation must not accept DEFERRED as physical supply.
+- Native finishSingle still greedily pre-funds deferred hints, then compares a
+  fixed hypothetical. Replace with one explicitly conditional optional-source
+  trial and publish only intent; retain actual current supplies/cash/crew once.
+- Static call map: Input.reconcile at native~1087 has NO references (Serena +rg).
+  It is the only producer of nonempty optional decision through private calculate/
+  fixedPlan/plan overloads. Their reconcile/reconcileDomestic branches therefore
+  appear unreachable live. Core APIs still have3 test-method consumers (timber
+  export withdrawal/review and retained conditional fuel). Confirm complete scope,
+  remove this obsolete selection path rather than carrying dual source modes;
+  preserve real unique obligations through fresh planning/projectExecution or
+  native conditional intent boundaries. Don't merely delete meaningful assertions.
+- Recipe ingredient variants remain existing preselection in buildDefinition/
+  repairService; no arbitrary CP ingredient-substitution claim.
+
+Full goal remains active: runtime2fcd unchanged, C2 owner integration and M4 regional
+recurrence/admin/M5otherfamilies+trade/M6legacy open. No push/schema change.
