@@ -13,6 +13,34 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomyGraphTest {
+    @Test void graphProjectsActualWaitAndQueuedReviewWithoutInventingACompletedEffect(@TempDir Path directory) {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);
+        var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident().id(), ActorActivityKind.COURIER,
+                new SubjectId("work:await-stock"), 1);
+        var dependency = new OwnerOperationDependency(STOCK, new OwnerOperationId(logistics, OwnerOperationId.Kind.RESOURCE_TRANSFER, 3));
+        var condition = new OwnerWait(dependency, OwnerWait.ExpectedResult.EFFECT_TERMINAL, "STOCK_RESPONSE", 10);
+        var continuations = new FrontierV3ActivityContinuations();
+        continuations.await(execution, condition, () -> false);
+        for (boolean queued : List.of(false, true)) {
+            if (queued) continuations.signal(execution);
+            var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), continuations.observations());
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                    input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                    input.clinical(), input.security(), input.equipment(), deliveries);
+            var graph = FrontierV3EconomyGraph.build(captured);
+            var waiting = graph.nodes().stream().filter(value -> value.kind().equals("CONTINUATION_WAIT")).findFirst().orElseThrow();
+            assertEquals(queued ? "QUEUED_FOR_REVIEW" : "WAITING", waiting.observation());
+            assertEquals(10L, waiting.facts().get("sinceTick")); assertEquals(20L, waiting.facts().get("ageTicks"));
+            assertEquals("EFFECT_TERMINAL", waiting.facts().get("expectedResult"));
+            var result = graph.nodes().stream().filter(value -> value.kind().equals("OWNER_RESULT")).findFirst().orElseThrow();
+            assertEquals("RECEIPT_NOT_CAPTURED", result.observation(), "a queued signal is not a successful stock effect");
+            assertTrue(result.facts().get("request").toString().contains("sequence=3"));
+            for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+            assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
+        }
+        assertTrue(continuations.hasReady(), "export must not consume execution's pending continuation");
+    }
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:economy-graph"), 140);
     private static final SubjectId HOME = BOOTSTRAP.settlements().getFirst().id();

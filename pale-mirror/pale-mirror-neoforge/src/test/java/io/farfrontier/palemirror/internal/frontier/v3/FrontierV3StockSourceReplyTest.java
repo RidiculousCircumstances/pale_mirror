@@ -37,7 +37,7 @@ class FrontierV3StockSourceReplyTest {
             publish.accept(initial);
             var accepted = initial.apply(change);
             if (responseFirst) publish.accept(accepted);
-            ready.await(acquire.successor(), new OwnerOperationDependency(initial.owner(), change.operation()),
+            ready.await(acquire.successor(), new OwnerWait(new OwnerOperationDependency(initial.owner(), change.operation()), ResourceStockResponses.expectedResult(change), "STOCK_RESPONSE", 0),
                     () -> handle.state().filter(state -> ResourceStockResponses.ready(state, change, Optional.empty())).isPresent());
             if (!responseFirst) { assertFalse(ready.hasReady()); publish.accept(accepted); }
             assertEquals(Optional.of(acquire.successor()), ready.next(ready.eligible(ignored -> acquire.successor(), Optional.empty())));

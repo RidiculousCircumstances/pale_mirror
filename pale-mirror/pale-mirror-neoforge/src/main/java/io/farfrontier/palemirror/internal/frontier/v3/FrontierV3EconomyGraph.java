@@ -42,6 +42,7 @@ final class FrontierV3EconomyGraph {
         commitments();
         sourceCommitments();
         deliveryDependencies();
+        continuationDependencies();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -407,7 +408,7 @@ final class FrontierV3EconomyGraph {
         }
         for (var job : jobs.stream().sorted(Comparator.comparing(LogisticsJob::actor)).toList()) {
             var execution = job.admission().successor();
-            String id = "delivery-execution:" + execution.actorId().value() + "/" + execution.activityOwnerId().value() + "/" + execution.generation();
+            String id = deliveryExecutionId(execution);
             boolean cleanup = job.phase() == LogisticsJob.Phase.CLEARING || job.phase() == LogisticsJob.Phase.RELEASING;
             var facts = row("actor", job.actor().value(), "execution", execution.toString(), "requester", job.requester().toString(),
                     "request", job.request().value(), "phase", job.phase().name(), "transition", job.transition(),
@@ -432,6 +433,43 @@ final class FrontierV3EconomyGraph {
     }
     private static String deliveryRequestId(CanonicalOwnerId requester, SubjectId request) {
         return "delivery-request:" + requester.kind() + "/" + requester.subject().value() + "/" + request.value();
+    }
+    private static String deliveryExecutionId(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution) {
+        return "delivery-execution:" + execution.actorId().value() + "/" + execution.activityOwnerId().value() + "/" + execution.generation();
+    }
+    /** These edges describe the scheduler's actual retained condition. No
+     * readiness predicate, native read or business-policy inference runs here. */
+    private void continuationDependencies() {
+        for (var continuation : snapshot.deliveries().continuations()) {
+            String consumer = deliveryExecutionId(continuation.execution());
+            if (!nodes.containsKey(consumer)) node(consumer, "CONTINUATION", continuation.execution().activityOwnerId().value(), "UNKNOWN", "UNKNOWN",
+                    List.of("EXECUTION_PUBLICATION_NOT_CORRELATED"), row("execution", continuation.execution().toString()));
+            retainedWait(consumer, continuation.condition(), continuation.phase().name());
+        }
+    }
+    private void retainedWait(String consumer, OwnerWait condition, String phase) {
+        String id = consumer + "/wait";
+        var facts = row("reason", condition.reason(), "expectedResult", condition.expectedResult().name(),
+                "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()),
+                "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_CONTINUATION_REGISTRY",
+                "wakeMeaning", "BOUNDED_REVIEW_NOT_SUCCESS_OR_RESOURCE_AUTHORITY");
+        if (condition.dependency() instanceof OwnerVersionDependency versions) facts.put("observedVersions", versions.observed().entrySet().stream()
+                .sorted(Comparator.comparing(entry -> entry.getKey().toString())).map(entry -> row("producer", entry.getKey().toString(), "sequence", entry.getValue())).toList());
+        node(id, "CONTINUATION_WAIT", condition.reason(), "CONNECTED", phase, List.of(), facts);
+        edge(consumer, id, "ACTUAL_CONTINUATION", 0, "identity");
+        if (condition.dependency() instanceof OwnerOperationDependency result) {
+            var operation = result.operation();
+            String key = "owner-result:" + result.producer().kind() + "/" + result.producer().subject().value() + "/"
+                    + operation.producer().kind() + "/" + operation.producer().subject().value() + "/" + operation.kind() + "/" + operation.sequence();
+            node(key, "OWNER_RESULT", operation.kind().name(), "CONNECTED", "RECEIPT_NOT_CAPTURED", List.of(),
+                    row("producer", result.producer().toString(), "request", operation.toString(), "expectedResult", condition.expectedResult().name()));
+            edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
+            edge(key, publishedOwner(result.producer()), "PRODUCED_BY", 0, "identity");
+        } else for (var producer : condition.dependency().producers()) edge(id, publishedOwner(producer), "OBSERVES_PUBLICATION", 0, "identity");
+    }
+    private String publishedOwner(CanonicalOwnerId producer) {
+        var publication = snapshot.publications().stream().filter(value -> value.owner().equals(producer)).findFirst();
+        return owner(producer, publication.filter(value -> value.status().equals("PUBLISHED")).map(FrontierV3EconomyGraphSnapshot.Publication::revision).orElse(-1L));
     }
     private void deliveryPort(String request, ShipmentEndpoint endpoint, String relation) {
         if (!(endpoint instanceof ShipmentEndpoint.ProductionPort port)) return;

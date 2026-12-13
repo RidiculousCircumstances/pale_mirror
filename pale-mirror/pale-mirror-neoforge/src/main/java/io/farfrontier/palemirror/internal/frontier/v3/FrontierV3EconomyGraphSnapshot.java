@@ -22,8 +22,12 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         this(incarnation, world, home, tick, rules, bindings, publications, stock, stores, household, living, staffing, stations,
                 fields, forest, mining, clinical, security, equipment, deliveries, Map.of());
     }
-    record Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money) {
-        Deliveries { needs = List.copyOf(needs); }
+    record Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
+            List<FrontierV3ActivityContinuations.Observation> continuations) {
+        Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money) {
+            this(state, needs, trade, money, List.of());
+        }
+        Deliveries { needs = List.copyOf(needs); continuations = List.copyOf(continuations); }
     }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
         List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
@@ -105,7 +109,8 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         return new FrontierV3EconomyGraphSnapshot(host.incarnation(), host.worldId(), home, tick, host.bootstrap().ruleset(),
                 services.stream().filter(value -> value.owner().subject().equals(home) || homeStations.contains(value.owner())).toList(), publications,
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
-                household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money),
+                household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money,
+                        courier == null ? List.of() : courier.continuations.get()),
                 economy == null ? Map.of() : economy.productionPreparation);
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }

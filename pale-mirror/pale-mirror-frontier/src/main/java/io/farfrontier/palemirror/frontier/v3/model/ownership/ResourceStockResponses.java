@@ -5,12 +5,16 @@ import java.util.Optional;
 /** Readiness of an exact stock request, independent of the consuming activity. */
 public final class ResourceStockResponses {
     private ResourceStockResponses() { }
+    public static OwnerWait.ExpectedResult expectedResult(ResourceStockChange request) {
+        return request instanceof ResourceStockChange.Prepared ? OwnerWait.ExpectedResult.EFFECT_TERMINAL : OwnerWait.ExpectedResult.OWNER_RESPONSE;
+    }
     /** A prepared native transfer needs a terminal response. Its installation
      * in pending stock only authorizes the separate native effects service. */
     public static boolean ready(ResourceStockState stock, ResourceStockChange request,
             Optional<ResourceStockChange> refused) {
         if (refused.filter(request::equals).isPresent()) return true;
-        if (request instanceof ResourceStockChange.Prepared prepared) {
+        if (expectedResult(request) == OwnerWait.ExpectedResult.EFFECT_TERMINAL) {
+            var prepared = (ResourceStockChange.Prepared) request;
             var client = prepared.access().client();
             var closed = stock.closed().get(client);
             var unused = stock.unattempted().get(client);

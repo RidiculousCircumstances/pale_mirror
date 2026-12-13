@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerDependency;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,12 +15,14 @@ import java.util.function.BooleanSupplier;
  * come from the current owner projections at the point of service. */
 final class FrontierV3ActivityContinuations {
     private final ConcurrentHashMap<SubjectId, ActorExecutionId> pending = new ConcurrentHashMap<>();
-    private record Waiting(ActorExecutionId execution, OwnerDependency dependency, BooleanSupplier ready) { }
+    enum Phase { WAITING, QUEUED_FOR_REVIEW }
+    record Observation(ActorExecutionId execution, OwnerWait condition, Phase phase) { }
+    private record Waiting(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) { }
     private final ConcurrentHashMap<SubjectId, Waiting> waiting = new ConcurrentHashMap<>();
     private final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
 
     boolean signal(ActorExecutionId execution) {
-        waiting.computeIfPresent(execution.actorId(), (actor, before) -> before.execution().generation() <= execution.generation() ? null : before);
+        waiting.computeIfPresent(execution.actorId(), (actor, before) -> before.execution().generation() < execution.generation() ? null : before);
         var previous = pending.putIfAbsent(execution.actorId(), execution);
         return previous == null || previous.generation() < execution.generation()
                 && advanceGeneration(execution);
@@ -40,17 +43,24 @@ final class FrontierV3ActivityContinuations {
 
     /** Arm before re-reading readiness. A response published before/during
      * registration is observed here; a previously queued wake is never erased. */
-    boolean await(ActorExecutionId execution, OwnerDependency dependency, BooleanSupplier ready) {
+    boolean await(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) {
         var previous = waiting.get(execution.actorId());
-        if (previous != null && previous.execution().equals(execution) && previous.dependency().equals(dependency))
+        if (previous != null && previous.execution().equals(execution) && previous.condition().sameCondition(condition))
             return previous.ready().getAsBoolean() && requestService(execution);
-        var candidate = new Waiting(execution, dependency, ready);
+        var candidate = new Waiting(execution, condition, ready);
         var retained = waiting.compute(execution.actorId(), (actor, before) -> {
             if (before == null || before.execution().generation() < execution.generation()) return candidate;
-            if (before.execution().equals(execution)) return before.dependency().equals(dependency) ? before : candidate;
+            if (before.execution().equals(execution)) return before.condition().sameCondition(condition) ? before : candidate;
             return before;
         });
         return retained.execution().equals(execution) && retained.ready().getAsBoolean() && requestService(execution);
+    }
+
+    /** An attempted service found a different prerequisite. Arm before the
+     * readiness reread, so a publication racing this replacement is observed. */
+    boolean defer(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) {
+        pending.remove(execution.actorId(), execution);
+        return await(execution, condition, ready);
     }
 
     boolean requestService(ActorExecutionId execution) {
@@ -64,13 +74,20 @@ final class FrontierV3ActivityContinuations {
      * exact readiness predicate over its current authoritative publications. */
     boolean published(CanonicalOwnerId producer) {
         boolean signalled = false;
-        for (var value : waiting.values()) if (value.dependency().observes(producer) && value.ready().getAsBoolean())
+        for (var value : waiting.values()) if (value.condition().dependency().observes(producer) && value.ready().getAsBoolean())
             signalled |= requestService(value.execution());
         return signalled;
     }
 
     Optional<OwnerDependency> dependency(ActorExecutionId execution) {
-        return Optional.ofNullable(waiting.get(execution.actorId())).filter(value -> value.execution().equals(execution)).map(Waiting::dependency);
+        return Optional.ofNullable(waiting.get(execution.actorId())).filter(value -> value.execution().equals(execution)).map(value -> value.condition().dependency());
+    }
+
+    /** Copies scheduling records only; inspection never evaluates readiness. */
+    List<Observation> observations() {
+        return waiting.values().stream().sorted(java.util.Comparator.comparing(value -> value.execution().actorId()))
+                .map(value -> new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
+                        ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING)).toList();
     }
 
     List<ActorExecutionId> eligible(Function<SubjectId, ActorExecutionId> current, Optional<ActorExecutionId> stockHolder) {
@@ -84,5 +101,9 @@ final class FrontierV3ActivityContinuations {
 
     Optional<ActorExecutionId> next(List<ActorExecutionId> eligible) {
         return turns.next(eligible, ActorExecutionId::actorId).filter(this::consume);
+    }
+
+    Optional<ActorExecutionId> select(List<ActorExecutionId> eligible) {
+        return turns.next(eligible, ActorExecutionId::actorId);
     }
 }
