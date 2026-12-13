@@ -210,6 +210,7 @@ final class FrontierV3SecurityOwners {
         volatile List<CargoDeliveryNeed> demands = List.of();
         volatile java.util.function.Supplier<List<FrontierV3ActivityContinuations.Observation>> continuations = List::of;
         volatile java.util.function.Supplier<List<FrontierV3OwnedLogisticsPlanning.PreparationState>> preparations = List::of;
+        volatile java.util.function.Supplier<List<FrontierV3FollowingApproach.Observation>> followingApproaches = List::of;
         final Map<SubjectId, FrontierV3PreparedDeparture> departures = new java.util.concurrent.ConcurrentHashMap<>();
         private volatile PersistentLogistics.Projection view; private volatile boolean failed;
         LogisticsHandle(CanonicalOwnerId owner, ActorRef<PersistentLogistics.Command> actor) { this.owner = owner; this.actor = actor; }

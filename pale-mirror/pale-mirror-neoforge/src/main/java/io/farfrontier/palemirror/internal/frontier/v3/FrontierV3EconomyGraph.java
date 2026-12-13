@@ -504,6 +504,18 @@ final class FrontierV3EconomyGraph {
             edge(request, id, "RETAINED_PREPARATION", 0, "identity_not_confirmation_of_current_payload");
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
         }
+        for (var preparation : snapshot.deliveries().followingApproaches()) {
+            String consumer = deliveryExecutionId(preparation.execution());
+            if (!nodes.containsKey(consumer)) node(consumer, "DELIVERY_EXECUTION", preparation.execution().activityOwnerId().value(), "UNKNOWN", "UNKNOWN",
+                    List.of("EXECUTION_PUBLICATION_NOT_CORRELATED"), row("execution", preparation.execution().toString()));
+            String id = "receiving-approach:" + consumer;
+            var facts = row("execution", preparation.execution().toString(), "evidenceTick", snapshot.tick(),
+                    "statusSource", "ACTUAL_RETAINED_RECEIVING_APPROACH", "outcomeMeaning", "PREPARATION_NOT_TRANSFER_OR_CAPACITY_ADMISSION");
+            if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            node(id, "RECEIVING_APPROACH_PREPARATION", preparation.execution().actorId().value(), "CONNECTED", preparation.phase(), List.of(), facts);
+            edge(consumer, id, "RETAINED_RECEIVING_APPROACH", 0, "exact_execution_identity");
+            preparationWait(id, preparation.condition(), preparation.phase());
+        }
     }
     private void workerPreparations() {
         for (var preparation : snapshot.workerPreparations()) {
@@ -823,6 +835,7 @@ final class FrontierV3EconomyGraph {
             var state = snapshot.fields().orElse(null); var reasons = new ArrayList<String>(); var jobs = new ArrayList<Map<String, Object>>();
             long cells = 0, pendingCells = 0, blockedCells = 0, sowingCells = 0;
             var crops = new TreeMap<String, Long>();
+            var growthStages = new TreeMap<Integer, Long>();
             if (state != null) {
                 var sites = state.fields().declarations().values().stream().filter(value -> value.kind() == kind).map(value -> value.id()).collect(java.util.stream.Collectors.toSet());
                 cells = sites.stream().mapToLong(site -> state.fields().cycle(site).layout().cells().size()).sum();
@@ -830,6 +843,8 @@ final class FrontierV3EconomyGraph {
                     var cycle = state.fields().cycle(site); sowingCells += cycle.sowing().cells().size();
                     for (var cell : cycle.layout().cells()) {
                         var condition = cycle.cell(cell.id()); crops.merge(condition.crop().name(), 1L, Long::sum);
+                        if (condition.crop() == ResourceFieldCycle.Crop.GROWING || condition.crop() == ResourceFieldCycle.Crop.MATURE)
+                            growthStages.merge(condition.growthStage(), 1L, Long::sum);
                         if (condition.workAccessBlocked()) blockedCells++;
                         if (state.fields().hasPendingCellMutation(site, cell.id())) pendingCells++;
                     }
@@ -842,7 +857,8 @@ final class FrontierV3EconomyGraph {
             var requirements = FieldEquipment.requirements(kind);
             tool(id, requirements, "field tool", reasons);
             var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", policy.marketArea(),
-                    "cropStates", crops, "pendingMutationCells", pendingCells, "workAccessBlockedCells", blockedCells, "sowingCells", sowingCells);
+                    "cropStates", crops, "plantGrowthStages", growthStages, "pendingMutationCells", pendingCells, "workAccessBlockedCells", blockedCells, "sowingCells", sowingCells);
+            if (state != null) facts.put("lastBiologicalTick", state.plantTick());
             if (food != null && kind.resourceKind().equals("minecraft:wheat")) facts.put("missingOutput", food.wheatMissing());
             node(id, "EXTRACTION", kind.name(), service(CanonicalOwnerId.Kind.CULTIVATION) ? "CONNECTED" : "NOT_CONNECTED",
                     state == null ? "UNKNOWN" : jobs.isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);

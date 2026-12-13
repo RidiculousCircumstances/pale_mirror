@@ -29,8 +29,11 @@ class FrontierV3PreparationContinuationTest {
             var old = new FrontierV3CalculationFuture<Integer>(identity(2));
             var current = new FrontierV3CalculationFuture<Integer>(identity(3));
             continuation.submitted(old, "PREPARATION", 11, wakes::incrementAndGet);
+            var oldCondition = continuation.observation().orElseThrow().condition();
+            assertTrue(continuation.isCurrent(oldCondition));
             continuation.submitted(current, "PREPARATION", 12, wakes::incrementAndGet);
             old.complete(8); assertEquals(1, wakes.get()); assertFalse(continuation.completed(old));
+            assertFalse(continuation.isCurrent(oldCondition), "retained predicates cannot adopt a replacement input wait");
             assertThrows(IllegalStateException.class, () -> continuation.consume(old));
             assertEquals(current.identity(), continuation.observation().orElseThrow().condition().dependency());
             current.complete(9); assertEquals(2, wakes.get());

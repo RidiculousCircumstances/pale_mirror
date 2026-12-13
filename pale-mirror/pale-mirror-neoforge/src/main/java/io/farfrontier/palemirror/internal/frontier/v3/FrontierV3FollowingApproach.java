@@ -6,9 +6,6 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerDependency;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerNavigationDependency;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -33,11 +30,12 @@ final class FrontierV3FollowingApproach {
     private Advice advice;
     private boolean waiting;
     private boolean urgent;
-    private record Active(OwnerDependency result, OwnerWait.ExpectedResult stage) { }
-    private volatile Active active;
+    record Observation(ActorExecutionId execution, OwnerWait condition, String phase, String failure) { }
+    private final FrontierV3PreparationContinuation continuation = new FrontierV3PreparationContinuation();
+    private FrontierV3PreparationContinuation.Failure failure;
 
     Result advance(ActorExecutionId admitted, ScheduledExecutionOwner owner, SurfaceAnchor source, List<SurfaceAnchor> destinations,
-                      UnitNavigationProfile profile, FrontierWorldState world, boolean required,
+                      UnitNavigationProfile profile, FrontierWorldState world, boolean required, long tick,
                       Supplier<KnownPedestrianRouteKnowledge> knowledge, Runnable wake) {
         var next = new Endpoints(source, List.copyOf(destinations), profile);
         if (!admitted.equals(execution) || !next.equals(endpoints)) {
@@ -48,21 +46,28 @@ final class FrontierV3FollowingApproach {
                     new CommandId("executor:following-approach/" + admitted.activityOwnerId().value().replace(':', '/')));
         }
         if (preparation != null && preparation.isDone()) {
-            var step = preparation.join();
+            var result = continuation.read(preparation);
+            if (result instanceof FrontierV3PreparationContinuation.Result.Failed<PedestrianRoutePlanning.Prepared<Advice>> failed) {
+                failure = failed.failure();
+                continuation.consume(preparation); preparation = null; waiting = false;
+                FrontierV3ResidentNavigation.releaseNative(key);
+                return Result.WAITING;
+            }
+            var step = ((FrontierV3PreparationContinuation.Result.Completed<PedestrianRoutePlanning.Prepared<Advice>>) result).value();
+            var attempt = continuation.consume(preparation);
             preparation = null;
             advice = step.observation().result();
             if (advice.result().readiness() == Readiness.WAITING) {
                 advice = null;
-                if (step.observation().requests().isEmpty()) {
-                    waiting = FrontierV3ResidentNavigation.awaitNative(key, step, wake);
-                    active = null;
-                } else {
-                    var input = new Active(new OwnerNavigationDependency((OwnerCalculationDependency) active.result(), key,
-                            step.observation().requests()), OwnerWait.ExpectedResult.PREPARATION_INPUT);
-                    active = input;
-                    waiting = FrontierV3ResidentNavigation.awaitNative(key, step, () -> { if (active == input) wake.run(); });
-                }
+                waiting = continuation.awaitInputs(attempt, key, step, "RECEIVING_APPROACH", tick, wake);
             } else FrontierV3ResidentNavigation.retainNativeReads(key, step);
+        }
+        if (failure != null) {
+            // A calculation fault is not proof that the receiver is unreachable.
+            // Keep its exact outcome until this request/geometry changes; linkage
+            // failure requires controller restart, not a stock-churn retry loop.
+            if (failure.runtimeRestartRequired() || KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)) return Result.WAITING;
+            failure = null;
         }
         if (advice != null) {
             boolean current = advice.footprint().isEmpty() ? KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, world)
@@ -83,12 +88,10 @@ final class FrontierV3FollowingApproach {
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {
             preparation = future;
-            var calculation = new Active(((FrontierV3CalculationFuture<?>) future).identity(), OwnerWait.ExpectedResult.CALCULATION_COMPLETION);
-            active = calculation;
             geometry = world;
             urgent = required;
             waiting = false;
-            future.whenComplete((ignored, error) -> { if (active == calculation) wake.run(); });
+            continuation.submitted(future, "RECEIVING_APPROACH", tick, wake);
         });
         return Result.WAITING;
     }
@@ -97,13 +100,18 @@ final class FrontierV3FollowingApproach {
      * current movement's continuation intact. The cursor retains the real
      * attempt across future completion and native-input delivery. */
     boolean await(ActorExecutionId admitted, FrontierV3ActivityContinuations continuations, long tick, Runnable service) {
-        var current = active;
+        var current = continuation.observation().orElse(null);
         if (!admitted.equals(execution) || current == null) return false;
-        var condition = new OwnerWait(current.result(), current.stage(), "RECEIVING_APPROACH", tick);
         if (preparation != null)
-            return continuations.awaitCompletion(admitted, condition, preparation, service);
-        return waiting && current.result() instanceof OwnerNavigationDependency inputs
-                && continuations.await(admitted, condition, () -> active == current && FrontierV3ResidentNavigation.nativeReady(inputs));
+            return continuations.awaitCompletion(admitted, current.condition(), preparation, service);
+        return waiting && continuation.awaitingInputs()
+                && continuations.await(admitted, current.condition(), () -> continuation.isCurrent(current.condition()) && continuation.inputsReady());
+    }
+
+    Optional<Observation> observation() {
+        if (execution == null) return Optional.empty();
+        if (failure != null) return Optional.of(new Observation(execution, failure.condition(), failure.state(), failure.description()));
+        return continuation.observation().map(value -> new Observation(execution, value.condition(), value.state(), ""));
     }
 
     static PedestrianRouteRequest request(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
@@ -145,7 +153,7 @@ final class FrontierV3FollowingApproach {
     }
 
     void clear() {
-        active = null;
+        continuation.clear(); failure = null;
         if (preparation != null) preparation.cancel(false);
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
         key = null; advice = null; preparation = null; waiting = false; urgent = false; execution = null; endpoints = null; geometry = null;

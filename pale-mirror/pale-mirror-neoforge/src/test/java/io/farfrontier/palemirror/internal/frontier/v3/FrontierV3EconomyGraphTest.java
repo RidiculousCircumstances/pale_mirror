@@ -111,6 +111,32 @@ class FrontierV3EconomyGraphTest {
             assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(dependency.resultKey()) && edge.relation().equals("REFUSAL_FORWARDED_BY")));
         }
     }
+    @Test void failedReceivingPreparationKeepsItsExactExecutionAndIsNotReportedAsUnreachable() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident().id(), ActorActivityKind.COURIER,
+                new SubjectId("work:receiving-approach"), 3);
+        var calculation = new OwnerCalculationDependency("process:receiving", 7,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.of(new CommandId("following:actual")));
+        var future = new FrontierV3CalculationFuture<Integer>(calculation);
+        var continuation = new FrontierV3PreparationContinuation();
+        continuation.submitted(future, "RECEIVING_APPROACH", 10, () -> {});
+        future.completeExceptionally(new IllegalStateException("input provider failed"));
+        var failed = assertInstanceOf(FrontierV3PreparationContinuation.Result.Failed.class, continuation.read(future)).failure();
+        var actual = new FrontierV3FollowingApproach.Observation(execution, failed.condition(), failed.state(), failed.description());
+        var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), List.of(), List.of(actual));
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), deliveries);
+        var graph = FrontierV3EconomyGraph.build(captured);
+        var preparation = graph.nodes().stream().filter(value -> value.kind().equals("RECEIVING_APPROACH_PREPARATION")).findFirst().orElseThrow();
+        assertEquals("FAILED", preparation.observation());
+        assertTrue(preparation.facts().get("failure").toString().contains("input provider failed"));
+        assertEquals(execution.toString(), preparation.facts().get("execution"));
+        assertEquals("FAILED", node(graph, calculation.resultKey()).observation());
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.to().equals(preparation.id()) && edge.relation().equals("RETAINED_RECEIVING_APPROACH")));
+        assertEquals(failed.condition(), continuation.observation().orElseThrow().condition(), "export does not consume the actual failed attempt");
+    }
     @Test void graphProjectsActualWaitAndQueuedReviewWithoutInventingACompletedEffect(@TempDir Path directory) {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);

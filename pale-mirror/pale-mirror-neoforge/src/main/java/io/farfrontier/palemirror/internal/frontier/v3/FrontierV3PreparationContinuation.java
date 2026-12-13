@@ -28,6 +28,10 @@ final class FrontierV3PreparationContinuation {
         return registration != null && registration.future() == future && future.isDone();
     }
     boolean active() { return current != null; }
+    boolean isCurrent(OwnerWait condition) {
+        var registration = current;
+        return registration != null && registration.condition() == condition;
+    }
     OwnerCalculationDependency consume(CompletableFuture<?> future) {
         var registration = current;
         if (registration == null || registration.future() != future || !future.isDone()) throw new IllegalStateException("different or unfinished preparation result");

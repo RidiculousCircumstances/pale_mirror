@@ -103,6 +103,7 @@ final class FrontierV3OwnedLogistics {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
             continuations = new FrontierV3ActivityContinuations(this::traceContinuation);
             owner.continuations = continuations::observations;
+            owner.followingApproaches = () -> onward.values().stream().flatMap(value -> value.observation().stream()).toList();
             stock.onPublication(owner.owner, () -> publicationChanged(stock.owner));
             owner.onPublication(owner.owner, () -> publicationChanged(owner.owner));
             people = bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject())).findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList();
@@ -503,7 +504,7 @@ final class FrontierV3OwnedLogistics {
             if (job != null && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                     && authority.permitsActuation(job.admission().successor())) {
                 if (!withdrawn) {
-                    var receivingApproach = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                    var receivingApproach = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job, level.getGameTime());
                     var approach = receivingApproach.route();
                     receivingApproachWait = receivingApproach.waiting();
                     onwardRoute = approach.readiness();
@@ -767,7 +768,7 @@ final class FrontierV3OwnedLogistics {
         }
         private record ReceivingApproach(FrontierV3FollowingApproach.Result route, LogisticsReview.Receiving waiting) { }
         private ReceivingApproach receivingApproach(FrontierWorldState geometry,
-                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, LogisticsJob job) {
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, LogisticsJob job, long tick) {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
             var read = stock.state().orElseThrow();
             SubjectId receiver;
@@ -805,7 +806,7 @@ final class FrontierV3OwnedLogistics {
                 return new ReceivingApproach(FrontierV3FollowingApproach.Result.UNAVAILABLE, LogisticsReview.Receiving.READY);
             return new ReceivingApproach(onward.computeIfAbsent(job.actor(), ignored -> new FrontierV3FollowingApproach()).advance(job.admission().successor(),
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),
-                    job.cargo().source(), contacts, profile, geometry, job.phase() == LogisticsJob.Phase.TAKE,
+                    job.cargo().source(), contacts, profile, geometry, job.phase() == LogisticsJob.Phase.TAKE, tick,
                     () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
                     () -> {
                         var current = currentJob(job.actor());
