@@ -16,10 +16,11 @@ import org.apache.pekko.actor.typed.ActorSystem;
 /** Independent execution proposals and nonbinding outlooks. Both use the existing
  * bounded forecast service, charged to their settlement at their own urgency. */
 final class FrontierV3OwnedProductionAllocation {
-    private record Choice(Advice advice, Basis basis, FrontierV3OwnedManufacturing.Market market, ProductionExecutionProgramme programme) {
+    private record Choice(Advice advice, Basis basis, FrontierV3OwnedManufacturing.Market market, ProductionExecutionProgramme programme,
+            OwnerCalculationDependency origin) {
         Choice observed(List<ProductionStationOwnerState> stations, ProductionCatalog catalog) {
             var next = programme.observe(stations, catalog);
-            return next == programme ? this : new Choice(advice, basis, market, next);
+            return next == programme ? this : new Choice(advice, basis, market, next, origin);
         }
     }
     private record Prepared(SettlementProductionPlan plan, OwnedProductionDemand.Result demand, Basis basis, boolean reprojected,
@@ -125,6 +126,10 @@ final class FrontierV3OwnedProductionAllocation {
             java.util.concurrent.atomic.AtomicReference<ProductionForecast.FoodCapacity> foodCapacity,
             java.util.concurrent.atomic.AtomicReference<Calculation> prefix, java.util.concurrent.atomic.AtomicLong choiceGeneration,
             boolean currentSupplyStage, boolean localRenewal, PreparationScope scope, FrontierV3PreparationContinuation completion) {
+        OwnerCalculationDependency identity() {
+            if (!(future instanceof FrontierV3CalculationFuture<?> calculation)) throw new IllegalStateException("economic preparation lacks its result address");
+            return calculation.identity();
+        }
         Preparation primaryContinuation() {
             return new Preparation(snapshot, purpose, continuation, future, foodCapacity, prefix, choiceGeneration, false, false, scope, completion);
         }
@@ -203,7 +208,8 @@ final class FrontierV3OwnedProductionAllocation {
                 io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "ACCEPTED", "OWNER_RECEIPT",
                 Long.toString(prepared.choice().programme().generation()), tick, prepared.plan().sequence(), "OWNER_ADMITTED",
                 Map.of("checkpoint", prepared.choice().advice().checkpoint().name(), "pending", prepared.demand().pendingAssessments(),
-                        "continuation", prepared.continuation(), "remaining", prepared.choice().programme().remaining()));
+                        "continuation", prepared.continuation(), "remaining", prepared.choice().programme().remaining(),
+                        "resultKey", prepared.choice().origin().resultKey(), "chargedOrders", prepared.choice().programme().charges().size()));
         for (var step : prepared.plan().steps()) {
             var order = step.preparation().orElse(null); if (order == null) continue;
             var workplace = ProductionWorkplace.find(prepared.demand().workplaces(), step.producer().subject(), step.recipe().value(),
@@ -360,10 +366,11 @@ final class FrontierV3OwnedProductionAllocation {
         // Keep executing accepted work until the common choice can replace it.
         // Bootstrap/expired/exhausted programmes still admit urgent work early.
         if (home.choice != null) home.choice = home.choice.observed(snapshot.input().stations(), bootstrap.ruleset().production());
+        boolean refiningAccepted = home.choice != null && preparation.identity().equals(home.choice.origin());
         var incumbent = Optional.ofNullable(home.choice).filter(choice ->
                 choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse()).equals("READY")
                 && choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false).equals("READY"));
-        if (keepsIncumbent(selected.orElseThrow().checkpoint(), incumbent.map(Choice::programme),
+        if (!refiningAccepted && keepsIncumbent(selected.orElseThrow().checkpoint(), incumbent.map(Choice::programme),
                 incumbent.map(choice -> choice.advice().demand().requests()).orElse(List.of()), tick)) {
             home.outcome = "KEEPING_PROGRAMME_DURING_URGENT_PREFIX";
             var scope = FrontierV3ActivityTrace.scope(level, home.id);
@@ -394,6 +401,10 @@ final class FrontierV3OwnedProductionAllocation {
             bindings.economicClientReady(economy.owner); ready.run(); describe(home, economy); return;
         }
         var input = snapshot.input();
+        long expiresAt = Math.min(selected.orElseThrow().validUntil(), Math.addExact(before.input().tick(), before.input().resultHorizon(proposal)));
+        // A refinement is another result of this same invocation, not a fresh
+        // allowance. Retain spent orders even after their station has moved on.
+        var refinedAllowance = refiningAccepted ? home.choice.programme().refine(home.choiceGeneration + 1, expiresAt, proposal) : null;
         var progress = ProductionPlanningProgress.compare(before.input().stock().resources(), before.couriers(), input.stock().resources(), snapshot.couriers());
         // These are effects of the previously admitted plan, not execution of
         // this pending proposal. Reconcile its remaining work against current
@@ -404,7 +415,9 @@ final class FrontierV3OwnedProductionAllocation {
                 || before.basis().bandages() != snapshot.basis().bandages() || before.basis().arrows() != snapshot.basis().arrows()
                 || !before.basis().availableStores().equals(snapshot.basis().availableStores());
         long began = FrontierV3CpuTime.read();
-        var execution = reproject ? snapshot.market().projectExecution(input, proposal) : new OwnedProductionDemand.Execution(proposal, Set.of());
+        reproject |= refiningAccepted;
+        var execution = refinedAllowance != null ? snapshot.market().projectExecution(input, proposal, refinedAllowance.remaining())
+                : reproject ? snapshot.market().projectExecution(input, proposal) : new OwnedProductionDemand.Execution(proposal, Set.of());
         var result = execution.demand();
         if (reproject) {
             home.projections++; long cpu = FrontierV3CpuTime.read() - began;
@@ -418,8 +431,7 @@ final class FrontierV3OwnedProductionAllocation {
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
         var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
-        long expiresAt = Math.min(selected.orElseThrow().validUntil(), Math.addExact(before.input().tick(), before.input().resultHorizon(proposal)));
-        var allowance = ProductionExecutionProgramme.open(economy.owner, home.choiceGeneration + 1, expiresAt, result)
+        var allowance = (refinedAllowance != null ? refinedAllowance : ProductionExecutionProgramme.open(economy.owner, home.choiceGeneration + 1, expiresAt, result))
                 .admit(plan, existing);
         if (allowance.isEmpty() || tick >= expiresAt) {
             home.acceptedBasis = null; home.nextAudit = 0; home.outcome = "EXECUTION_ALLOWANCE_REVIEW_REQUIRED";
@@ -429,7 +441,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && !addsSupplyWork(plan, input.economy().production())) {
             home.outcome = "LOCAL_RENEWAL_NO_NEW_ORDER"; describe(home, economy); return;
         }
-        var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow());
+        var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow(), preparation.identity());
         submit(home, economy, new Prepared(plan, result, snapshot.basis(), reproject, choice, false, prefix || localRenewal ? preparation : null), tick);
         describe(home, economy);
     }
@@ -620,7 +632,7 @@ final class FrontierV3OwnedProductionAllocation {
         var advice = withdraw ? new Advice(execution.demand(), choice.advice().validUntil(), sources, choice.advice().checkpoint()) : choice.advice();
         if (withdraw) home.nextAudit = 0;
         submit(home, economy, new Prepared(plan, execution.demand(), snapshot.basis(), true,
-                new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow()), true), tick);
+                new Choice(advice, withdraw ? snapshot.basis() : choice.basis(), withdraw ? snapshot.market() : choice.market(), next.orElseThrow(), choice.origin()), true), tick);
         describe(home, economy);
     }
     private static boolean admitted(FrontierV3SecurityOwners.EconomyHandle economy) {
@@ -864,16 +876,18 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("unbackedProcesses", home.unbackedProcesses);
         facts.put("acceptedTradeWithdrawals", home.acceptedTradeWithdrawals); facts.put("lastTradeWithdrawal", home.lastTradeWithdrawal);
         if (home.choice != null) facts.put("executionAllowance", Map.of("expiresAt", home.choice.programme().expiresAt(),
-                "remainingBatches", home.choice.programme().remaining(), "chargedOrders", home.choice.programme().charges().size()));
+                "remainingBatches", home.choice.programme().remaining(), "chargedOrders", home.choice.programme().charges().size(),
+                "resultKey", home.choice.origin().resultKey()));
         // Keep immutable references, not a second decision or a recomputation.
         // The detailed diagnostic distinguishes the accepted branch/charges
         // from the currently re-netted physical execution advice.
-        economy.productionExecution = home.choice == null ? Map.of() : Map.of(
-                "generation", home.choice.programme().generation(), "expiresAt", home.choice.programme().expiresAt(),
-                "processes", home.choice.advice().demand().chain(), "limits", home.choice.programme().limits(),
-                "charges", home.choice.programme().charges(), "remaining", home.choice.programme().remaining(),
-                "checkpoint", home.choice.advice().checkpoint().name(), "pendingAssessments", home.choice.advice().demand().pendingAssessments(),
-                "unbackedProcesses", home.unbackedProcesses, "projectedAtTick", home.projectedAtTick);
+        economy.productionExecution = home.choice == null ? Map.of() : Map.ofEntries(
+                Map.entry("resultKey", home.choice.origin().resultKey()),
+                Map.entry("generation", home.choice.programme().generation()), Map.entry("expiresAt", home.choice.programme().expiresAt()),
+                Map.entry("processes", home.choice.advice().demand().chain()), Map.entry("limits", home.choice.programme().limits()),
+                Map.entry("charges", home.choice.programme().charges()), Map.entry("remaining", home.choice.programme().remaining()),
+                Map.entry("checkpoint", home.choice.advice().checkpoint().name()), Map.entry("pendingAssessments", home.choice.advice().demand().pendingAssessments()),
+                Map.entry("unbackedProcesses", home.unbackedProcesses), Map.entry("projectedAtTick", home.projectedAtTick));
         facts.put("startReasons", Map.copyOf(home.startReasons));
         facts.put("basisChanges", Map.copyOf(home.basisChanges));
         facts.put("incompleteReasons", Map.copyOf(home.incompleteReasons));

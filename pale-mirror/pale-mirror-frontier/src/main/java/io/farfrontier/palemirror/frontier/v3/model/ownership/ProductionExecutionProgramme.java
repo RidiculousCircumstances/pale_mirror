@@ -42,6 +42,17 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
     public static ProductionExecutionProgramme open(CanonicalOwnerId owner, long generation, long expiresAt, OwnedProductionDemand.Result demand) {
         return new ProductionExecutionProgramme(owner, generation, expiresAt, limits(demand), Map.of());
     }
+    /** A better witness of the SAME captured invocation replaces its ceilings,
+     * not the expenditure already admitted from that invocation. Completed
+     * orders may have disappeared from canonical station publications. */
+    public ProductionExecutionProgramme refine(long nextGeneration, long until, OwnedProductionDemand.Result demand) {
+        if (nextGeneration <= generation) throw new IllegalArgumentException("refinement must advance its choice generation");
+        var next = new TreeMap<>(limits(demand));
+        var spent = new HashMap<String, Long>();
+        charges.values().forEach(charge -> spent.merge(charge.recipe(), charge.batches(), Math::addExact));
+        spent.forEach((recipe, quantity) -> next.merge(recipe, quantity, Math::max));
+        return new ProductionExecutionProgramme(owner, nextGeneration, until, next, charges);
+    }
     public boolean current(long expectedGeneration, long tick) { return generation == expectedGeneration && tick < expiresAt; }
     public Map<String, Long> remaining() {
         var result = new TreeMap<>(limits);

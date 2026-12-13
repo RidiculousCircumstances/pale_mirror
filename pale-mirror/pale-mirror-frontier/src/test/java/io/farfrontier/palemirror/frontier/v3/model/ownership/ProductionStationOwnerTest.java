@@ -171,6 +171,14 @@ class ProductionStationOwnerTest {
         var charged = programme.admit(plan, ProductionExecutionProgramme.existing(economy, List.of(state))).orElseThrow();
         assertEquals(0L, charged.remaining().get(BakeryRecipes.BREAD.value()));
         assertEquals(charged, charged.admit(plan, Set.of()).orElseThrow(), "a repeated receipt cannot spend allowance twice");
+        var refined = charged.refine(2, tick + 1000, execution.demand());
+        assertEquals(charged.charges(), refined.charges(), "a later witness of the same capture retains already admitted work");
+        assertEquals(0L, refined.remaining().get(BakeryRecipes.BREAD.value()),
+                "removing a completed order from station publications must not mint another loaf's allowance");
+        var afterConsumption = OwnedProductionDemand.projectExecution(current, execution.demand(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY,
+                refined.remaining());
+        assertTrue(afterConsumption.demand().requests().stream().noneMatch(request -> request.recipe().id().equals(BakeryRecipes.BREAD)),
+                "the same captured allowance cannot authorize another order after its charged batch disappears");
         var admittedStock = stock.apply(new ResourceAllocationChanged(stock.owner(),
                 new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
         var admittedEconomy = new SettlementEconomyEvent.ProductionAdmitted(plan.sequence()).apply(

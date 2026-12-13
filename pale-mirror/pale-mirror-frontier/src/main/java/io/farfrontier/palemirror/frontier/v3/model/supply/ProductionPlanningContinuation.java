@@ -49,6 +49,7 @@ public final class ProductionPlanningContinuation {
     private Object lastPublication;
     private int publicationCursor, publishedCursor;
     private int publishedStage = -1;
+    private Object stagedPublication;
     public ProductionPlanningContinuation() { observedType = null; observer = null; }
     /** One immutable advisory publication kind per invocation. The observer
      * runs on its worker; it must hand off through the owner's normal wakeup. */
@@ -77,11 +78,20 @@ public final class ProductionPlanningContinuation {
      * nested counterfactual calls. Replay or an earlier branch cannot replace
      * a later useful checkpoint. Each stage hands off at most once. */
     public static <T> void publishStage(Class<T> type, int stage, T value) {
+        publishStage(type, stage, value, (previous, next) -> false);
+    }
+    /** A producer may refine the same captured stage using its own strict
+     * quality order. Replay, equal candidates and superseded stages stay silent.
+     * This slot is transient handoff state, never an admitted business choice. */
+    public static <T> void publishStage(Class<T> type, int stage, T value,
+            java.util.function.BiPredicate<? super T, ? super T> improves) {
         if (stage < 0) throw new IllegalArgumentException("negative publication stage");
-        Objects.requireNonNull(value);
+        Objects.requireNonNull(value); Objects.requireNonNull(improves);
         var scope = ACTIVE.get();
-        if (scope == null || scope.observedType != type || stage <= scope.publishedStage) return;
+        if (scope == null || scope.observedType != type || stage < scope.publishedStage) return;
+        if (stage == scope.publishedStage && !improves.test(type.cast(scope.stagedPublication), value)) return;
         scope.publishedStage = stage;
+        scope.stagedPublication = value;
         scope.observer.accept(value);
     }
     private boolean visited, complete;

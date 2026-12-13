@@ -73,7 +73,17 @@ final class FrontierV3OwnedManufacturing {
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
         enum DomesticCheckpoint { URGENT, LOCAL_RENEWAL, SUPPLY, COMPLETE }
-        record DomesticPrefix(OwnedProductionDemand.Result demand, DomesticCheckpoint checkpoint) { }
+        record DomesticWitness(ProductionPortfolioChoice.Alternative basis, Map<String, Long> values,
+                ProductionPortfolioChoice.Evaluation evaluation) { }
+        record DomesticPrefix(OwnedProductionDemand.Result demand, DomesticCheckpoint checkpoint,
+                Optional<DomesticWitness> quality) {
+            boolean improves(DomesticPrefix previous) {
+                return quality.isPresent() && previous.quality().isPresent()
+                        && quality.orElseThrow().basis().equals(previous.quality().orElseThrow().basis())
+                        && quality.orElseThrow().values().equals(previous.quality().orElseThrow().values())
+                        && ProductionPortfolioChoice.compare(quality.orElseThrow().evaluation(), previous.quality().orElseThrow().evaluation()) > 0;
+            }
+        }
         record QuoteCapacity(int quantity, String gate) {
             static QuoteCapacity available(int quantity) { return new QuoteCapacity(quantity, quantity > 0 ? "AVAILABLE" : "UNAVAILABLE"); }
             static QuoteCapacity refused(String gate) { return new QuoteCapacity(0, gate); }
@@ -743,6 +753,10 @@ final class FrontierV3OwnedManufacturing {
         private record DomesticBaseline(OwnedProductionDemand.Result decision, HouseholdServiceValuation values,
                 Optional<ProductionPortfolioChoice.Result> choice) { }
         private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending) {
+            publishDomesticPrefix(decision, checkpoint, pending, Optional.empty());
+        }
+        private void publishDomesticPrefix(OwnedProductionDemand.Result decision, DomesticCheckpoint checkpoint, String pending,
+                Optional<DomesticWitness> quality) {
             boolean localWork = decision.sourcingSelections().isEmpty() && decision.exportOrders().isEmpty()
                     && (!decision.requests().isEmpty() || !decision.chain().isEmpty());
             if (decision.coverage().orElseThrow().obligationsCovered()
@@ -750,7 +764,8 @@ final class FrontierV3OwnedManufacturing {
                 // Ordered checkpoints suppress replay, but a later confirmed
                 // supplier or improved local witness can supersede this one.
                 ProductionPlanningContinuation.publishStage(DomesticPrefix.class, checkpoint.ordinal(), new DomesticPrefix(
-                        decision.consumptions(activeConsumptions).withPendingAssessment(pending).withoutPortfolio(), checkpoint));
+                        decision.consumptions(activeConsumptions).withPendingAssessment(pending).withoutPortfolio(), checkpoint, quality),
+                        (previous, next) -> next.improves(previous));
         }
         private DomesticBaseline domesticBaseline(Input input, List<TradeMarketPricing.ProspectiveExport> exports,
                 long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
@@ -768,14 +783,15 @@ final class FrontierV3OwnedManufacturing {
             // optimizer's output. The same values govern the later trip pair.
             var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
             var advice = frame.portfolio().orElseThrow();
-            var choice = ProductionPortfolioChoice.optimize(advice.alternative(cashValue(input, frame)), values.unitValues(), checkpoint -> {
+            var alternative = advice.alternative(cashValue(input, frame));
+            var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {
                 if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
-                        checkpointScope, "DOMESTIC_EVENT_REFINEMENT");
+                        checkpointScope, "DOMESTIC_EVENT_REFINEMENT", Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
             });
             if (choice.commonWitness()) {
                 var decision = advice.project(choice.alternatives().getFirst().allocation());
                 publishDomesticPrefix(decision, checkpointScope, checkpointScope == DomesticCheckpoint.LOCAL_RENEWAL
-                        ? "DOMESTIC_EVENT_REFINEMENT" : "TRANSPORT_ALTERNATIVES");
+                        ? "DOMESTIC_EVENT_REFINEMENT" : "TRANSPORT_ALTERNATIVES", Optional.of(new DomesticWitness(alternative, values.unitValues(), choice.alternatives().getFirst())));
                 return new DomesticBaseline(decision, values, Optional.of(choice));
             }
             return new DomesticBaseline(frame.withoutPlanningWitness(choice.alternatives().getFirst().feasibility())
