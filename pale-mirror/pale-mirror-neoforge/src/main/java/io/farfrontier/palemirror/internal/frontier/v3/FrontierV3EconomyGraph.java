@@ -465,7 +465,30 @@ final class FrontierV3EconomyGraph {
                     row("producer", result.producer().toString(), "request", operation.toString(), "expectedResult", condition.expectedResult().name()));
             edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
             edge(key, publishedOwner(result.producer()), "PRODUCED_BY", 0, "identity");
+        } else if (condition.dependency() instanceof OwnerCalculationDependency result) {
+            edge(id, calculationResult(result, condition.expectedResult()), "AWAITS_CALCULATION", 0, "identity");
+        } else if (condition.dependency() instanceof OwnerNavigationDependency inputs) {
+            String attempt = calculationResult(inputs.calculation(), condition.expectedResult());
+            edge(id, attempt, "PREPARATION_ATTEMPT", 0, "identity_not_pending_future");
+            int index = 0;
+            for (var request : inputs.requests()) {
+                String read = attempt + "/route-read/" + index++;
+                node(read, "NAVIGATION_READ", inputs.consumer().command().value(), "CONNECTED", "READ_NOT_CAPTURED", List.of(),
+                        row("start", request.start().toString(), "targets", request.targets().stream().map(Object::toString).toList(),
+                                "extent", request.extent().toString(), "waitOwner", inputs.consumer().owner().toString(),
+                                "statusSource", "ACTUAL_RETAINED_NAVIGATION_SUBSCRIPTION", "producer", "NATIVE_NAVIGATION_READ_DELIVERY",
+                                "readMeaning", "REQUESTED_READ_NOT_ROUTE_OR_ARRIVAL_PROOF"));
+                edge(id, read, "AWAITS_NAVIGATION_READ", 0, "exact_retained_request");
+            }
         } else for (var producer : condition.dependency().producers()) edge(id, publishedOwner(producer), "OBSERVES_PUBLICATION", 0, "identity");
+    }
+    private String calculationResult(OwnerCalculationDependency result, OwnerWait.ExpectedResult expected) {
+        String key = "calculation-result:" + result.process() + "/" + result.sequence();
+        node(key, "CALCULATION_RESULT", result.command().map(value -> value.value()).orElse("OWNER_PREPARATION"), "CONNECTED",
+                "RESULT_NOT_CAPTURED", List.of(), row("process", result.process(), "sequence", result.sequence(),
+                        "executor", result.executor().toString(), "command", result.command().map(value -> value.value()).orElse(""),
+                        "expectedResult", expected.name(), "authority", "CALCULATION_FUTURE_AND_RETAINED_INPUTS"));
+        return key;
     }
     private String publishedOwner(CanonicalOwnerId producer) {
         var publication = snapshot.publications().stream().filter(value -> value.owner().equals(producer)).findFirst();

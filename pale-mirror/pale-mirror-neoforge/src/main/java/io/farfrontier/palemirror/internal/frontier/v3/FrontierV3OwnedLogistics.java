@@ -246,6 +246,10 @@ final class FrontierV3OwnedLogistics {
                 var dependencyVersions = new OwnerVersionDependency(versions);
                 var waiting = new OwnerWait(dependencyVersions, OwnerWait.ExpectedResult.PUBLICATION_CHANGE, publication.reason().name(), level.getGameTime());
                 if (subscribed && continuations.await(execution, waiting, () -> dependencyVersions.changed(this::publicationSequence))) signalCurrent();
+            } else if (dependency instanceof LogisticsReview.Dependency.Preparation preparation
+                    && preparation.reason() == LogisticsReview.WaitReason.RECEIVING_APPROACH && job.phase() == LogisticsJob.Phase.TAKE) {
+                var approach = onward.get(job.actor());
+                if (approach != null && approach.await(execution, continuations, level.getGameTime(), this::signalCurrent)) signalCurrent();
             }
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (!ActivityTrace.enabled(scope)) return;
@@ -476,12 +480,15 @@ final class FrontierV3OwnedLogistics {
             var transfer = Optional.<ActorItemTransferStep>empty(); var cold = Optional.<ResourceStockColdChange.Transfer>empty(); boolean unavailable = false; var receivingState = LogisticsReview.Receiving.READY;
             FrontierV3FollowingApproach.Readiness onwardReadiness = null, onwardRoute = null;
             Optional<SurfaceAnchor> onwardContact = Optional.empty();
+            var receivingApproachWait = LogisticsReview.Receiving.APPROACH;
             var allocations = stock.state().orElseThrow().allocations();
             boolean withdrawn = job != null && job.economicUse().filter(use -> !allocations.retainsDelivery(use)).isPresent();
             if (job != null && (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE)
                     && authority.permitsActuation(job.admission().successor())) {
                 if (!withdrawn) {
-                    var approach = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                    var receivingApproach = receivingApproach(environment.geometry(), body.body().location().navigationProfile(), job);
+                    var approach = receivingApproach.route();
+                    receivingApproachWait = receivingApproach.waiting();
                     onwardRoute = approach.readiness();
                     if (approach.departure().isPresent()) owner.departures.put(actor, approach.departure().orElseThrow());
                     else owner.departures.remove(actor);
@@ -491,7 +498,7 @@ final class FrontierV3OwnedLogistics {
                 onwardReadiness = withdrawn ? FrontierV3FollowingApproach.Readiness.UNAVAILABLE : onwardRoute;
                 if (job.phase() == LogisticsJob.Phase.TAKE) {
                     if (onwardReadiness == FrontierV3FollowingApproach.Readiness.WAITING)
-                        receivingState = LogisticsReview.Receiving.APPROACH;
+                        receivingState = receivingApproachWait;
                     if (onwardReadiness == FrontierV3FollowingApproach.Readiness.REACHABLE
                             && job.cargo() instanceof LogisticsJob.Materials material) {
                         var capacity = receivingCapacity(material.trip().place(), level.getGameTime());
@@ -741,7 +748,8 @@ final class FrontierV3OwnedLogistics {
             }
             return new ReceivingCapacity(FrontierV3FollowingApproach.Readiness.UNAVAILABLE, LogisticsReview.Receiving.READY);
         }
-        private FrontierV3FollowingApproach.Result receivingApproach(FrontierWorldState geometry,
+        private record ReceivingApproach(FrontierV3FollowingApproach.Result route, LogisticsReview.Receiving waiting) { }
+        private ReceivingApproach receivingApproach(FrontierWorldState geometry,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, LogisticsJob job) {
             var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
             var read = stock.state().orElseThrow();
@@ -774,13 +782,18 @@ final class FrontierV3OwnedLogistics {
             }
             var declared = read.sources().containers().get(receiver);
             if (declared == null)
-                return stock.sources.containsKey(receiver) ? FrontierV3FollowingApproach.Result.WAITING : FrontierV3FollowingApproach.Result.UNAVAILABLE;
-            if (declared.phase() == ResourceStockSource.Phase.CONFLICT) return FrontierV3FollowingApproach.Result.UNAVAILABLE;
-            return onward.computeIfAbsent(job.actor(), ignored -> new FrontierV3FollowingApproach()).advance(job.admission().successor(),
+                return new ReceivingApproach(stock.sources.containsKey(receiver) ? FrontierV3FollowingApproach.Result.WAITING : FrontierV3FollowingApproach.Result.UNAVAILABLE,
+                        LogisticsReview.Receiving.SOURCE_PUBLICATION);
+            if (declared.phase() == ResourceStockSource.Phase.CONFLICT)
+                return new ReceivingApproach(FrontierV3FollowingApproach.Result.UNAVAILABLE, LogisticsReview.Receiving.READY);
+            return new ReceivingApproach(onward.computeIfAbsent(job.actor(), ignored -> new FrontierV3FollowingApproach()).advance(job.admission().successor(),
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()),
                     job.cargo().source(), contacts, profile, geometry, job.phase() == LogisticsJob.Phase.TAKE,
                     () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
-                    () -> wakeCourier(job.actor()));
+                    () -> {
+                        var current = currentJob(job.actor());
+                        if (current != null && current.admission().successor().equals(job.admission().successor())) wakeCourier(job.actor());
+                    }), LogisticsReview.Receiving.APPROACH);
         }
         private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input) { submitReview(state, input, Map.of()); }
         private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input, Map<CanonicalOwnerId, Long> observed) {

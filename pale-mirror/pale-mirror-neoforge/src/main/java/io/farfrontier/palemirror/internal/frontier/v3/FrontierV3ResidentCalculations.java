@@ -51,8 +51,10 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     private <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
             ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice, boolean forecast) {
         requireOpen();
-        var trace = FrontierV3DelayTrace.retainedTask(forecast ? "ECONOMIC_FORECAST" : assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner, assignedOperation);
-        CompletableFuture<T> result = new FrontierV3DelayTrace.TracedFuture<>(trace);
+        var identity = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency(
+                FrontierV3ExecutionIds.PROCESS, FrontierV3ExecutionIds.next(), owner, Optional.ofNullable(assignedOperation));
+        var trace = FrontierV3DelayTrace.retainedTask(forecast ? "ECONOMIC_FORECAST" : assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner, assignedOperation, identity.sequence());
+        CompletableFuture<T> result = new FrontierV3DelayTrace.TracedFuture<>(identity, trace);
         trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
         if (assignedOperation != null) trace.mark("ACTION_KEY", assignedOperation.value(), 0);

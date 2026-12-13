@@ -184,6 +184,9 @@ final class FrontierV3ResidentNavigation {
     static synchronized void shortcutAdopted() { shortcutsAdopted++; }
     static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
     static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
+    static synchronized boolean nativeReady(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerNavigationDependency dependency) {
+        return waits.ready(dependency.consumer()) && waits.requests(dependency.consumer()).equals(dependency.requests());
+    }
     /** Exact passive dependency evidence, requested only by an enabled activity capture. */
     static Map<String, Object> diagnostic(PedestrianPreparationWaitIndex.Key key) {
         return diagnostic(key, 8);

@@ -19,27 +19,53 @@ class FrontierV3EconomyGraphTest {
         var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident().id(), ActorActivityKind.COURIER,
                 new SubjectId("work:await-stock"), 1);
         var dependency = new OwnerOperationDependency(STOCK, new OwnerOperationId(logistics, OwnerOperationId.Kind.RESOURCE_TRANSFER, 3));
-        var condition = new OwnerWait(dependency, OwnerWait.ExpectedResult.EFFECT_TERMINAL, "STOCK_RESPONSE", 10);
-        var continuations = new FrontierV3ActivityContinuations();
-        continuations.await(execution, condition, () -> false);
-        for (boolean queued : List.of(false, true)) {
-            if (queued) continuations.signal(execution);
-            var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), continuations.observations());
-            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
-                    input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
-                    input.clinical(), input.security(), input.equipment(), deliveries);
-            var graph = FrontierV3EconomyGraph.build(captured);
-            var waiting = graph.nodes().stream().filter(value -> value.kind().equals("CONTINUATION_WAIT")).findFirst().orElseThrow();
-            assertEquals(queued ? "QUEUED_FOR_REVIEW" : "WAITING", waiting.observation());
-            assertEquals(10L, waiting.facts().get("sinceTick")); assertEquals(20L, waiting.facts().get("ageTicks"));
-            assertEquals("EFFECT_TERMINAL", waiting.facts().get("expectedResult"));
-            var result = graph.nodes().stream().filter(value -> value.kind().equals("OWNER_RESULT")).findFirst().orElseThrow();
-            assertEquals("RECEIPT_NOT_CAPTURED", result.observation(), "a queued signal is not a successful stock effect");
-            assertTrue(result.facts().get("request").toString().contains("sequence=3"));
-            for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
-            assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
+        var calculation = new OwnerCalculationDependency("process:test", 7,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.of(new CommandId("following:actual")));
+        var ground = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0, 0, 10, 10); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63, z); }
+            public boolean blocked(SurfaceAnchor at) { throw new AssertionError("graph must not query geometry"); }
+        };
+        var route = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(ground, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(2, 63, 1));
+        var inputs = new OwnerNavigationDependency(calculation,
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key(calculation.executor(), calculation.command().orElseThrow()), List.of(route));
+        for (var condition : List.of(new OwnerWait(dependency, OwnerWait.ExpectedResult.EFFECT_TERMINAL, "STOCK_RESPONSE", 10),
+                new OwnerWait(calculation, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "RECEIVING_APPROACH", 10),
+                new OwnerWait(inputs, OwnerWait.ExpectedResult.PREPARATION_INPUT, "RECEIVING_APPROACH", 10))) {
+            var continuations = new FrontierV3ActivityContinuations();
+            continuations.await(execution, condition, () -> false);
+            for (boolean queued : List.of(false, true)) {
+                if (queued) continuations.signal(execution);
+                var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), continuations.observations());
+                var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                        input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                        input.clinical(), input.security(), input.equipment(), deliveries);
+                var graph = FrontierV3EconomyGraph.build(captured);
+                var waiting = graph.nodes().stream().filter(value -> value.kind().equals("CONTINUATION_WAIT")).findFirst().orElseThrow();
+                assertEquals(queued ? "QUEUED_FOR_REVIEW" : "WAITING", waiting.observation());
+                assertEquals(10L, waiting.facts().get("sinceTick")); assertEquals(20L, waiting.facts().get("ageTicks"));
+                assertEquals(condition.expectedResult().name(), waiting.facts().get("expectedResult"));
+                var result = graph.nodes().stream().filter(value -> value.kind().equals(condition.dependency() instanceof OwnerOperationDependency ? "OWNER_RESULT" : "CALCULATION_RESULT")).findFirst().orElseThrow();
+                if (condition.dependency() instanceof OwnerOperationDependency) {
+                    assertEquals("RECEIPT_NOT_CAPTURED", result.observation(), "a queued signal is not a successful stock effect");
+                    assertTrue(result.facts().get("request").toString().contains("sequence=3"));
+                } else {
+                    assertEquals("RESULT_NOT_CAPTURED", result.observation());
+                    assertEquals(7L, result.facts().get("sequence"));
+                    assertEquals("process:test", result.facts().get("process"));
+                    if (condition.dependency() instanceof OwnerNavigationDependency) {
+                        var read = graph.nodes().stream().filter(value -> value.kind().equals("NAVIGATION_READ")).findFirst().orElseThrow();
+                        assertEquals(route.start().toString(), read.facts().get("start"));
+                        assertEquals("READ_NOT_CAPTURED", read.observation());
+                        assertTrue(graph.edges().stream().anyMatch(edge -> edge.to().equals(read.id()) && edge.relation().equals("AWAITS_NAVIGATION_READ")));
+                    }
+                }
+                for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+                assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
+            }
+            assertTrue(continuations.hasReady(), "export must not consume execution's pending continuation");
         }
-        assertTrue(continuations.hasReady(), "export must not consume execution's pending continuation");
     }
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:economy-graph"), 140);

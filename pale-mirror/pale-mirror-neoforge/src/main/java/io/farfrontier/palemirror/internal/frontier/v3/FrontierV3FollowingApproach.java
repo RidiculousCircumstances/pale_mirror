@@ -6,6 +6,10 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerDependency;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerNavigationDependency;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
@@ -29,6 +33,8 @@ final class FrontierV3FollowingApproach {
     private Advice advice;
     private boolean waiting;
     private boolean urgent;
+    private record Active(OwnerDependency result, OwnerWait.ExpectedResult stage) { }
+    private volatile Active active;
 
     Result advance(ActorExecutionId admitted, ScheduledExecutionOwner owner, SurfaceAnchor source, List<SurfaceAnchor> destinations,
                       UnitNavigationProfile profile, FrontierWorldState world, boolean required,
@@ -47,7 +53,15 @@ final class FrontierV3FollowingApproach {
             advice = step.observation().result();
             if (advice.result().readiness() == Readiness.WAITING) {
                 advice = null;
-                waiting = FrontierV3ResidentNavigation.awaitNative(key, step, wake);
+                if (step.observation().requests().isEmpty()) {
+                    waiting = FrontierV3ResidentNavigation.awaitNative(key, step, wake);
+                    active = null;
+                } else {
+                    var input = new Active(new OwnerNavigationDependency((OwnerCalculationDependency) active.result(), key,
+                            step.observation().requests()), OwnerWait.ExpectedResult.PREPARATION_INPUT);
+                    active = input;
+                    waiting = FrontierV3ResidentNavigation.awaitNative(key, step, () -> { if (active == input) wake.run(); });
+                }
             } else FrontierV3ResidentNavigation.retainNativeReads(key, step);
         }
         if (advice != null) {
@@ -69,12 +83,27 @@ final class FrontierV3FollowingApproach {
             return required ? PedestrianRoutePlanning.forMovementExecution(search) : search.get();
         }).ifPresent(future -> {
             preparation = future;
+            var calculation = new Active(((FrontierV3CalculationFuture<?>) future).identity(), OwnerWait.ExpectedResult.CALCULATION_COMPLETION);
+            active = calculation;
             geometry = world;
             urgent = required;
             waiting = false;
-            future.whenComplete((ignored, error) -> wake.run());
+            future.whenComplete((ignored, error) -> { if (active == calculation) wake.run(); });
         });
         return Result.WAITING;
+    }
+
+    /** Arm only the required transition. Optional lookahead must leave the
+     * current movement's continuation intact. The cursor retains the real
+     * attempt across future completion and native-input delivery. */
+    boolean await(ActorExecutionId admitted, FrontierV3ActivityContinuations continuations, long tick, Runnable service) {
+        var current = active;
+        if (!admitted.equals(execution) || current == null) return false;
+        var condition = new OwnerWait(current.result(), current.stage(), "RECEIVING_APPROACH", tick);
+        if (preparation != null)
+            return continuations.awaitCompletion(admitted, condition, preparation, service);
+        return waiting && current.result() instanceof OwnerNavigationDependency inputs
+                && continuations.await(admitted, condition, () -> active == current && FrontierV3ResidentNavigation.nativeReady(inputs));
     }
 
     static PedestrianRouteRequest request(io.farfrontier.palemirror.frontier.v3.api.SubjectId home, KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor pickup, SurfaceAnchor receiver) {
@@ -116,6 +145,7 @@ final class FrontierV3FollowingApproach {
     }
 
     void clear() {
+        active = null;
         if (preparation != null) preparation.cancel(false);
         if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
         key = null; advice = null; preparation = null; waiting = false; urgent = false; execution = null; endpoints = null; geometry = null;

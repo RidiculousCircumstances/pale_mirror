@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** Rebuildable wake reference. The consumer checks readiness against current
  * authoritative publications; a wake grants no work or resource authority. */
-public sealed interface OwnerDependency permits OwnerOperationDependency, OwnerPublicationDependency, OwnerVersionDependency {
+public sealed interface OwnerDependency permits OwnerOperationDependency, OwnerPublicationDependency, OwnerVersionDependency, OwnerCalculationDependency, OwnerNavigationDependency {
     Set<CanonicalOwnerId> producers();
     default boolean observes(CanonicalOwnerId producer) { return producers().contains(producer); }
 }

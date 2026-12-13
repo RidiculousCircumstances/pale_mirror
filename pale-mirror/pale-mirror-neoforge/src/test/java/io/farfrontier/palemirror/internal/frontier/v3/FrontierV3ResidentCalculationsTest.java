@@ -39,9 +39,12 @@ class FrontierV3ResidentCalculationsTest {
                 result = (forecast ? host.prepareForecastSlices(owner, slice)
                         : host.prepareSlices(owner, new CommandId("assigned:retained"), ScheduledExecutionUrgency.ORDINARY, slice)).orElseThrow();
             }
+            var resultAddress = ((FrontierV3CalculationFuture<?>) result).identity();
+            assertEquals(owner, resultAddress.executor());
+            assertFalse(FrontierV3DelayTrace.pointsEnabled(), "result identity must exist before recording");
             assertTrue(entered.await(3, TimeUnit.SECONDS));
             recording.enable(eventType); recording.start();
-            FrontierV3DelayTrace.retainedTask("UNRELATED_RETAINED", world.value(), owner, null).mark("QUEUED");
+            FrontierV3DelayTrace.retainedTask("UNRELATED_RETAINED", world.value(), owner, null, FrontierV3ExecutionIds.next()).mark("QUEUED");
             FrontierV3DelayTrace.prefixObserved(result, "LOCAL_RENEWAL");
             assertFalse(result.isDone(), "a delivered publication is not the calculation's terminal result");
             release.countDown();
@@ -61,6 +64,8 @@ class FrontierV3ResidentCalculationsTest {
             assertTrue(id > 0);
             var identity = FrontierV3DelayTrace.preparationIdentity(result);
             assertEquals(id, identity.get("traceTaskId"));
+            assertEquals(resultAddress.sequence(), id);
+            assertEquals(resultAddress.process(), identity.get("traceProcess"));
             assertTrue(events.stream().allMatch(e -> identity.get("traceProcess").equals(e.getString("traceProcess"))));
             assertTrue(events.stream().allMatch(e -> e.getLong("id") == id
                     && owner.subject().value().equals(e.getString("executionOwnerSubject"))

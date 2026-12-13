@@ -13,8 +13,7 @@ final class FrontierV3DelayTrace {
         try { return CPU.isCurrentThreadCpuTimeSupported() && CPU.isThreadCpuTimeEnabled() ? CPU.getCurrentThreadCpuTime() : -1; }
         catch (RuntimeException unavailable) { return -1; }
     }
-    private static final String PROCESS = ProcessHandle.current().pid() + "/" + java.lang.management.ManagementFactory.getRuntimeMXBean().getStartTime();
-    private static final AtomicLong IDS = new AtomicLong();
+    private static final String PROCESS = FrontierV3ExecutionIds.PROCESS;
     private static final AtomicLong EVENTS = new AtomicLong();
     private static final class Local {
         Context action;
@@ -132,7 +131,7 @@ final class FrontierV3DelayTrace {
     }
     static long route(String world, boolean requested, String description) {
         if (!pointsEnabled()) return 0;
-        long id = IDS.incrementAndGet();
+        long id = FrontierV3ExecutionIds.next();
         routePhase(world, id, requested ? "REQUESTED" : "OBSERVED_PENDING", description, 0);
         return id;
     }
@@ -155,16 +154,16 @@ final class FrontierV3DelayTrace {
     static void prefixObserved(java.util.concurrent.CompletableFuture<?> result, String checkpoint) {
         if (result instanceof TracedFuture<?> traced) traced.trace.mark("PREFIX_OBSERVED", checkpoint, 0);
     }
-    static final class TracedFuture<T> extends java.util.concurrent.CompletableFuture<T> {
+    static final class TracedFuture<T> extends FrontierV3CalculationFuture<T> {
         final Task trace;
-        TracedFuture(Task trace) { this.trace = trace; }
+        TracedFuture(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency identity, Task trace) { super(identity); this.trace = trace; }
     }
     record Context(long attempt, String world, ScheduledAction action, long revision, long tick) { }
 
     static FrontierExecutionMetrics.Span action(WorldId world, ScheduledAction action, Revision revision, SimInstant at) {
         if (!POINTS.isEnabled() && !STAGES.isEnabled()) return () -> { };
         var local = CURRENT.get(); var previous = local.action; long previousCause = local.cause;
-        var context = new Context(IDS.incrementAndGet(), world.value(), action, revision.value(), at.ticks());
+        var context = new Context(FrontierV3ExecutionIds.next(), world.value(), action, revision.value(), at.ticks());
         local.action = context; local.cause = context.attempt();
         point(context, context.attempt(), previousCause, "ACTION", "BEGIN", "", 0);
         return () -> {
@@ -215,14 +214,14 @@ final class FrontierV3DelayTrace {
             if (!pointsEnabled()) return Task.OFF;
             var local = CURRENT.get();
             if (!POINTS.isEnabled() && local.operation == null && !local.route) return Task.OFF;
-            return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance, executionOwner); }
+            return new Task(FrontierV3ExecutionIds.next(), type, local.action, world, local.cause, local.turn, local.advance, executionOwner); }
         catch (RuntimeException ignored) { return Task.OFF; }
     }
     /** Retained preparations may outlive the recording that observes them. Metadata belongs
      * to the existing future, with no registry and no event/CPU collection while disabled. */
-    static Task retainedTask(String type, String world, ScheduledExecutionOwner executionOwner, CommandId assignedOperation) {
+    static Task retainedTask(String type, String world, ScheduledExecutionOwner executionOwner, CommandId assignedOperation, long identity) {
         var local = CURRENT.get();
-        return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance,
+        return new Task(identity, type, local.action, world, local.cause, local.turn, local.advance,
                 executionOwner, true, assignedOperation == null ? "" : assignedOperation.value());
     }
     static final class Task {
@@ -373,7 +372,7 @@ final class FrontierV3DelayTrace {
         try {
             if (!TURNS.isEnabled()) return null;
             var event = new Turn(); var local = CURRENT.get();
-            event.id = IDS.incrementAndGet(); event.parent = local.cause;
+            event.id = FrontierV3ExecutionIds.next(); event.parent = local.cause;
             event.previousTurn = local.turn; event.previousAdvance = local.advance; event.previousCause = local.cause;
             local.turn = event.id; local.advance = 0; local.cause = event.id;
             event.sequence = EVENTS.incrementAndGet(); event.startedNanos = System.nanoTime();
@@ -401,7 +400,7 @@ final class FrontierV3DelayTrace {
         try {
         if (!ATTEMPTS.isEnabled()) return null;
         var event = new Attempt(); var local = CURRENT.get();
-        event.id = IDS.incrementAndGet(); event.parent = local.cause; event.turn = local.turn;
+        event.id = FrontierV3ExecutionIds.next(); event.parent = local.cause; event.turn = local.turn;
         event.previousAdvance = local.advance; event.previousCause = local.cause;
         local.advance = event.id; local.cause = event.id;
         event.sequence = EVENTS.incrementAndGet(); event.startedNanos = System.nanoTime();

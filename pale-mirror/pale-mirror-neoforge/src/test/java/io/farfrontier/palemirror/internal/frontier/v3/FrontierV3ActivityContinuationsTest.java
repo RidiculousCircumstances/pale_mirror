@@ -11,6 +11,45 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ActivityContinuationsTest {
+    @Test void calculationCompletionBeforeRegistrationAndReplacedAttemptCannotLoseOrMisaddressService() {
+        var executor = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:test"));
+        var command = Optional.of(new io.farfrontier.palemirror.frontier.v3.api.CommandId("following:same-key"));
+        var execution = execution("first", 1);
+        for (boolean responseFirst : java.util.List.of(false, true)) {
+            var ready = new FrontierV3ActivityContinuations();
+            var dependency = new OwnerCalculationDependency("process:test", 1, executor, command);
+            var condition = new OwnerWait(dependency, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "RECEIVING_APPROACH", 10);
+            var result = new FrontierV3CalculationFuture<Integer>(dependency);
+            var services = new java.util.concurrent.atomic.AtomicInteger();
+            if (responseFirst) result.complete(17);
+            assertEquals(responseFirst, ready.awaitCompletion(execution, condition, result, services::incrementAndGet));
+            if (!responseFirst) result.complete(17);
+            assertTrue(ready.hasReady()); assertEquals(17, result.join());
+            assertTrue(ready.consume(execution));
+
+            var old = new FrontierV3CalculationFuture<Integer>(dependency);
+            assertFalse(ready.awaitCompletion(execution, condition, old, services::incrementAndGet));
+            var replacement = new OwnerCalculationDependency("process:test", 2, executor, command);
+            var replacementWait = new OwnerWait(replacement, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "RECEIVING_APPROACH", 20);
+            var current = new FrontierV3CalculationFuture<Integer>(replacement);
+            assertFalse(ready.awaitCompletion(execution, replacementWait, current, services::incrementAndGet));
+            int beforeOldReply = services.get();
+            old.complete(23);
+            assertFalse(ready.hasReady()); assertEquals(beforeOldReply, services.get(), "late reply under the reused key cannot wake the replacement");
+
+            var nativeInput = new java.util.concurrent.atomic.AtomicBoolean();
+            var inputWait = new OwnerWait(replacement, OwnerWait.ExpectedResult.PREPARATION_INPUT, "RECEIVING_APPROACH", 21);
+            ready.await(execution, inputWait, nativeInput::get);
+            current.complete(31);
+            assertFalse(ready.hasReady(), "the calculation's callback cannot claim the later input stage is ready");
+            nativeInput.set(true);
+            assertTrue(ready.completed(execution, inputWait));
+            assertTrue(ready.consume(execution));
+            assertFalse(ready.completed(execution, inputWait), "a consumed result cannot revive a finished wait");
+        }
+    }
+
     @Test void versionedConditionSurvivesQueueSelectionAndDefersUntilMissingPublicationArrives() {
         var world = new WorldId("test:continuations"); var home = new SubjectId("settlement:test");
         var stock = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);

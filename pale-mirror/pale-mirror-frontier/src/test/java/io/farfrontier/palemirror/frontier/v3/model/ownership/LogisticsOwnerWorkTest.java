@@ -162,6 +162,12 @@ class LogisticsOwnerWorkTest {
         assertEquals(new LogisticsReview.Dependency.Preparation(LogisticsReview.WaitReason.RECEIVING_APPROACH),
                 LogisticsReview.review(state, waiting).dependency().orElseThrow());
         assertEquals(state, review(state, waiting), "route wait must not hold the shared stock slot");
+        var sourcePending = new LogisticsReview.Input(here.authority(), here.body(), source, here.economy(), here.actuation(), here.arrival(), here.coldActor(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(), here.tick(), LogisticsReview.Receiving.SOURCE_PUBLICATION);
+        assertEquals(new LogisticsReview.Dependency.Publication(source.owner(), LogisticsReview.WaitReason.RECEIVING_SOURCE_PUBLICATION),
+                LogisticsReview.review(state, sourcePending).dependency().orElseThrow(), "missing source publication must not become a calculation wait");
+        assertEquals(state, review(state, sourcePending));
         var unavailable = input(ACTOR, authority(ACTOR, true), source, FROM, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
         var retired = review(state, unavailable);
         assertEquals(LogisticsJob.Phase.CLEARING, retired.jobs().get(ACTOR).phase());

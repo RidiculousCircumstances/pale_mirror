@@ -63,6 +63,25 @@ final class FrontierV3ActivityContinuations {
         return await(execution, condition, ready);
     }
 
+    /** The future is the result authority. Exact callback matching prevents an
+     * abandoned attempt from scheduling its replacement under a reused key. */
+    boolean awaitCompletion(ActorExecutionId execution, OwnerWait condition,
+            java.util.concurrent.CompletableFuture<?> result, Runnable service) {
+        var previous = waiting.get(execution.actorId());
+        boolean attach = previous == null || !previous.execution().equals(execution) || !previous.condition().sameCondition(condition);
+        boolean ready = await(execution, condition, result::isDone);
+        if (attach) result.whenComplete((ignored, failure) -> {
+            if (completed(execution, condition)) service.run();
+        });
+        return ready;
+    }
+
+    boolean completed(ActorExecutionId execution, OwnerWait condition) {
+        var retained = waiting.get(execution.actorId());
+        return retained != null && retained.execution().equals(execution) && retained.condition().sameCondition(condition)
+                && retained.ready().getAsBoolean() && requestService(execution);
+    }
+
     boolean requestService(ActorExecutionId execution) {
         signal(execution);
         // A retained pending wake may have been parked. Its presence does not
