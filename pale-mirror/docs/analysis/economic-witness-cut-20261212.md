@@ -859,3 +859,45 @@ Next connected question: remaining food source/station/staffing/meal joins and
 forecast-versus-actual recurring balance. Full M3 exit spans these participants,
 not just logistics. Reuse map and existing callbacks before adding infrastructure;
 M4 causal admin and recurrent production/renewal proof remain open.
+
+### M3D food joins: actual wake map and a connected correction
+
+Current source/runtime d51ee4051. Static inventory reuses live mechanisms instead
+of mechanically replacing every Optional with another owner framework:
+
+| Participant | Actual continuation producer/service | Scope/remaining evidence |
+|---|---|---|
+| Fields | OwnedFieldWork Home.sync work boundary, nextCurrentDeadline/currentReady; body/authority callbacks; exact tool onChange; stock concerns -> owner/native readiness -> observeStock; retained selection future; send() completion -> adoptSelections/adoptCompleted | Real work/stocks/tool/source requests already have addressed ready cohort and game-time deadlines. Clock, tool, action and stock callbacks exist; no claim all branches proven by courier test. |
+| Forestry | OwnedForestryWork onBodyChange/onAuthorityChange(wakeActor), retained preparation/peer completions, current ready service/clock | Native selected source contract from M2B remains the authority; inspect actual no-progress case before adding another wait subsystem. |
+| Stations | OwnedProductionStations currentReviews DueQueue, nextReviewTick, retained reply completion, ResourcePublished/StationPublished, actual attendance | Current clock/contact service doesn't re-enter supply selection. Stock/native effects remain producer-owned; existing station clock drives fuel capacity changes. |
+| Staffing | ResidentEconomy current/completion adapters, Stock/StationPublished staffingReady, resident authority/body readiness | Follow actual accepted work programme into worker reference; no separate arbitrary worker assignment for testing. |
+| Meals | ResidentEconomy Home body/authority changed -> wake actor + signalMealArrival; mealSteering, mealDeadlines, physical resource completion wakeStock; retained review completion/adoption; stock refusal reconciled by PersistentSettlementActivity | Found signalMealArrival gated service on insertion novelty. A parked pending meal can need another service without a new entry. Replaced signal() with existing requestService(), same root correction as courier. No meal/portion/stock policy change. |
+
+Existing arrival/sibling check now directly asserts repeated requestService for a
+parked waiting diner.17SettlementMealConsequence +7ActivityContinuations pass;
+10frontier architecture checks also passed. No new test merely for projection
+format. Log m3d-food-joins-check.log; package/isolated runtime6s,
+m3d-food-joins-clean-package.log. Source commit d51ee4051465365e1140f214cb2b3509be2d5c0c,
+compatible paired restart m3d-food-joins-deployment.json/verify/status,330recovered/
+0failed/bodyConflicts0. Same world/DB; no resources or work assigned.
+
+Added bounded read-only production_model.cultivationExecution with actual owner
+revision/cumulativeOutput/cumulativeHarvests. These survive request/witness renewal,
+unlike cropOutputSinceCapture, which is not a period counter. equipmentWear sums
+actual declared-home durable equipment by kind (items/condition-usable count/physical
+remaining wear/native pending),32kind cap+explicit truncation. This is physical wear,
+NOT free/unreserved labour-ready capacity; exact source grant checks remain distinct.
+M4 observation consumes these counters, no second canonical resource ledger.
+
+Initial observational window139697..163697 has process_restart gaps;617bread output,
+613bread MEAL,1739wheat extraction versus1851wheat inputs,23bread current stock and
+176hungry/330. This is a mixed-version diagnostic, not acceptance of d51. It shows
+consumption advancement and a grain drawdown worth measuring continuously.
+
+48k observation reviewed by read-only adviser: suitable for two-day technical
+recurrence, NOT full growth-cycle sustainability if an actual cycle exceeds48k.
+Initial mature stocks can mask renewal. Compare cumulative crop output/harvests,
+actual bread/meal flow, all wheat/bread stocks, tool wear and field states; hungry
+is an extra outcome, not the throughput counter. Admin clamps to its covered tick;
+wait for coverage of the SAME retained interval rather than rerunning simulation.
+Current bounded run is documented in continuity; no large ActivityTrace was started.

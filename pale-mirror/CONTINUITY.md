@@ -10,18 +10,18 @@ Plan docs/economy-causality-migration.md; source/proof map
  docs/analysis/economic-witness-cut-20261212.md. Hive excluded. No push authority.
 SSH changes require approved patch; work LOCAL. Separate histories. User conceptual
 question answered: reusable neutral protocol atop Pekko, domain policy separate;
-not another workflow framework. Previous goal turn PROGRESS: M3B. Current goal turn PROGRESS: M3C producer
-publication continuations/code/tests/commit/deployment/native delivery evidence.
+not another workflow framework. Previous goal turn PROGRESS: M3C. Current turn PROGRESS: M3D meal wake correction,
+actual crop/wear counters,commit/deployment,and active autonomous48k observation.
 Main implements; sole authorized read-only adviser /root/db_retention_review,
-GPT6.1-Sol/high. Latest concrete M3C review DONE; ordinary consume erased waits without queued
-wake, fixed and regression covered. AGENTS/protocol/Serena manual/release+server ops read; retain context.
+GPT6.1-Sol/high. Latest reviewer premise review DONE:48k proves technical recurrence, not necessarily
+full crop renewal; cumulative counters+same-interval collector coverage required. AGENTS/protocol/Serena manual/release+server ops read; retain context.
 
 ## Source/runtime
 
-HEAD 0573ee3a39a9b4110e76121bb03d5799a3df12e3, source CLEAN, installed SAME.
-Receipt build/economy-causality-migration/m3c-publication-waits-deployment.json:
-sourceTree3157bcf9b885d0d51ba8467d41a495992b094264/fullSHA512. SHA256
- fc2855207e3dc0a7f9be3eebae7ceaf89da208c31df1e0d7b33538c38b97ee0d.
+HEAD d51ee4051465365e1140f214cb2b3509be2d5c0c, source CLEAN, installed SAME.
+Receipt build/economy-causality-migration/m3d-food-joins-deployment.json:
+sourceTreed791cecdd3e776e85d798070f93d11de99983c25/fullSHA512. SHA256
+ 6f568d46d6b39d42693207538cd192fcc43591f90dfe04166bbe1a89bf33c195.
 Pack tracked clean/preexisting .f0v-baseline preserved. Index refreshed00d51 before M3C; now stale;
 active root correct,7nonJava partial/0unusable. Refresh incrementally when updated
 navigation is needed, not per query/commit. No source WIP.
@@ -30,11 +30,11 @@ Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;
 DB pm_main_mining_contract_20261212;
 namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-process7409520f-1bb8-4da2-923d-8f6a506381df.
+processf007ae76-ed9d-49ec-b485-d9c1de4f304c.
 Schema374/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB, seed140/12towns/330residents.
 Compatible joint save/restart SAME pair, no gifts/forced jobs/reset. Deployment
-22729 DONE0;330recovered/0failed/bodyConflicts0/12economic+security owners.
+19276 DONE0;330recovered/0failed/bodyConflicts0/12economic+security owners.
 Original genesis m2e-fresh/fresh-deployment.json; do NOT rerun deploy-m2e.py.
 Older373pair preserved STOPPED. Checkpoints project/main-mining-contract-checkpoints-20261212.
 
@@ -45,7 +45,8 @@ selection/M2Dcrop result+wear backing/M2Emining contract7285+equivalenttool6ed
 are delivered. M2F existing logistics/consumption contract traced+diagnostic/native
 food handoff evidence. M3A exact operation publication wait7a4 delivered.
 M3B typed review00d51 and M3C logistics publication wakeups0573 delivered.
-Other food participant causal joins are NEXT; M3 full exit not yet proven. Full M2F joins,
+M3D meal callback correction/counters delivered. Food join inventory retained;
+48k technical recurrence RUNNING. M3 full exit/M4 sustainability not yet proven. Full M2F joins,
 M4admin/recurrent regional proof,M5other active chains/trade,M6legacy removal OPEN.
 No narrow result proves the full goal. Detailed caveats/evidence in witness-cut map.
 
@@ -93,8 +94,8 @@ Same execution/gen resumes after movement wait (resident7-21/gen26 and7-9/gen43)
 Proof m3c-native/finding.json,typed-outcomes.json,review-home7.events/summary.
 This proves observed native continuation/delivery, not all producer wait variants,
 regional productivity or sustainable economics. No gifts/forcedwork/HOT/loading.
-Observer43028 DONE0;deploy22729 DONE0;build19753 DONE0;tests96435 DONE0.
-NO active observer/trace/build/deploy/index/acceleration. Final clock/trace SAVED+20TPS.
+Observer43028 DONE0;deploy19276 DONE0;build19753 DONE0;tests96435 DONE0.
+M3C observer/trace terminal; M3D48k observer below is NOW LIVE at100TPS.
 Previous M3B capturea4ed/home7:29typed replies/10CHANGED,557events0errors; retained.
 
 M2F earlier capture7716/home7:6bread effects,9bakery placements,5meal closures;
@@ -104,23 +105,48 @@ and4096facts limit remain possible; no exhaustive claim. Ordinary meals NOT
 ResourceConsumptionCommitment (expedition provisions); never gate carried food on
 new solve. Admin jobs omit couriers, use stockExecution/actual effect events.
 
-## Next action
+## Current run and next action
 
-Return to connected food chain. M3 courier stock/publication waits are wired;
-Preparation variants retain existing route/contact/native callbacks+bounded prep.
-Audit remaining source work/stock/station/staffing/meal joins against retained map,
-then M4 recurring output/delivery/consumption with meaningful acceleration. Do not
-invent more generic wait infrastructure absent an actual producer/consumer gap.
-M3 full exit requires no selected participant relies on unaddressed poll alone;
-not proven across other domains merely by courier integration. Keep exact current
-execution/custody and independent preparation. Native tiny wheat deliveries are
-not proof of sufficient throughput; inspect connected material/batching/demand if
-recurrent measurement contradicts forecast. No new prolonged HOT observation.
+M3D d51 fixes signalMealArrival to requestService (same parked-wake root ascourier).
+production_model now has cumulative actual cultivation output/harvests + physical
+home-declared equipment wear bykind,cap32/truncation. Not free/unreserved capacity.
+17meal+7continuation checks pass;10architecture also green. Package6s. Runtime330
+recovered/0failed/bodyConflicts0. Static field/station/staffing/meal wake map appended
+in witness-cut document; do not redo whole discovery or mechanically convertallOptional.
+
+LIVE observer unified exec34520, PID4188935 confirmed at00:23UTC;
+script build/economy-causality-migration/m3d-food-joins/observe-region.py;
+log sibling observe-region.log; evidence subdir region-48k/. sourceclean beforestart.
+World/process same as above. Start175147,target223147(48k),COLD100TPS target;
+max900wallsec;finally restores20TPS. No gifts/resources/jobs/HOT/loading/players.
+NO ActivityTrace. Do NOT deploy/restart/start anotherobserver/acceleration while live.
+Poll SAME handle/PID/log. Graceful early stop via region-48k/stop-requested sentinel;
+script will restore20 and retain current interval; don't delete/restart baseline.
+After completion verify restored-clock.txt and actual clock. Final interval explicitly
+waits up to45sec for admin `to==end` AND each latest settlement asOfTick>=end;
+if lag keep retained interval, don't rerun. Inputs/outputs independent owner stamps
+retained; no atomic boundary or ordinary-wall latency claim.48k is technical
+recurrence,not necessarily full longest crop cycle. Cumulative since-witness zero
+was misleading at night; use actual cumulative owner counters. Existing admin
+initial139697..163697 crosses restart gaps,not acceptance:617bread output/613eaten,
+1739wheat output/1851inputs,176hungry. Snapshot aliases/historical worlds distinct.
+
+Intermediate175147..207934:output grows at work hours,meals advance,nightgrain
+falls near125;hungry139..228. No stable-food claim. Use final perhome changes+flows/
+wear/field states to decide next fix (production vs logistics/permissions/renewal),
+not another general wait abstraction. One field request with SOURCE_TOOL_CAPACITY_LOST
+is not proof of unavailable tools or permanent stall: capture its exact promise,
+repair/renewal and work progression. Existing current sourceLost bypasses renewal
+cadence for cultivation/mining. No new defect claim without that join.
+
+After run, compact redundant map/publication/history data from repeated admin
+samples while keeping relevant current states/flows/gaps/counter intervals (currently
+62MiB raw at sample6, within budget). Keep source/artifact proof and decisive data.
+Fullgoal still requires other chain migrations/admin/recurrentfood/trade/legacyremoval.
 
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
 save.__globals__[evidence]; diagnostic clock worldTick,oneexporter. Admin8093/api/view
 requested world vs latest differ. Latest disk68GiBfree/floor64,RAM14GiBavailable,
-swap8GiBfull. No unrelated services. Latest substantive report00:05UTC:0573installed,41checks pass,native waits resume
-and4actual transfers; remaining food joins/recurring region proof next. Nearest
-milestone estimate needs that join inventory and current regional production;
-fullgoal ETA unknown until recurring chain proof, no invented percentages.
+swap8GiBfull. No unrelated services. Latest substantive report00:24UTC:d51installed,meal wake fixed,48k run>32k ticks,
+intermediate grain drawdown/hunger oscillation; about3min to target at currentrate.
+Fullgoal ETA still unknown until explained recurring balance and remaining chains.
