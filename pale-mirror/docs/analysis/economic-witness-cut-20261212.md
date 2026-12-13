@@ -801,3 +801,61 @@ m3b-native/finding.json,typed-outcomes.json,review-home7.events/summary. Count o
 mode OWNER_REPLY, not preexisting ACTUAL_REVIEW_INPUT. This proves real typed actor
 reply/adoption/trace wiring, not every wait cause or recurrent economics. Capture
 stopped/SAVED,20TPS confirmed; no new long observation left running.
+
+### M3C implementation: producer publication continuations
+
+Connected0573ee3a3 extends the existing ActivityContinuations with neutral
+OwnerDependency / OwnerPublicationDependency. Exact operation waits retain their
+original identity/readiness. Publication waits can depend on stock+station together;
+no second job/resource ledger or event bus. Native captures actual producer sequence
+numbers BEFORE preparation, registers real callbacks, then re-reads current versions.
+An already delivered publication requests service immediately; later publications
+wake the same execution through the existing bounded completion queue. Resource,
+body, authority, equipment, station and local logistics views are actual producers.
+A stock slot still held by state.stock waits on LOGISTICS, not another stock change.
+
+Native stock/authority/body callbacks reused; equipment onChange reused. Separate
+LogisticsHandle/StationHandle onPublication listeners ignore duplicate projections;
+station lifecycle listeners are not abused for ordinary work publications. Exact
+transaction completion separately wakes pending exact couriers: a refusal can leave
+the item revision unchanged. Missing/failed item/station handle is not recorded as
+a successfully subscribed producer. Producer callbacks only read volatile projections
+and signal concurrent continuations, no Minecraft world reads on publisher threads.
+
+Registered publication waits suppress redundant reducer messages after native
+navigation/equipment/cargo/receiving preparations have still been serviced. Those
+unsubmitted preparations are no longer labelled ACTUAL_REVIEW_INPUT in trace.
+Read-only review found ordinary consume() erased waiting without a pending wake;
+fixed in shared consume(): remove the wait only after consuming the same pending
+execution. Test performs that ordinary scan before the sole real publication.
+requestService also used by body/authority/preparation callbacks, preserving queued
+but parked work rather than treating no new insertion as no service needed.
+
+Fuel capacity waits name real stock+station publishers (warehouse: stock alone).
+StationFuelReceiving WAIT_FOR_CAPACITY requires a consumable current/successor
+operation and exhaustion of old fuel; actual fuel use/completion publishes stock
+or station changes through existing station clock. No independent wall timer was
+invented; route/contact/native preparation callbacks remain their existing producers.
+This slice does not claim every other food domain already has explicit joins.
+
+41focused cases0fail/skip:30logistics+7continuations+4stock replies, including both
+capacity publishers, response-before-registration, parked wake, local publication
+without another stock change, duplicate suppression and ordinary scan preservation.
+Final log m3c-publication-waits-final-check.log. Package+isolated runtime9s,
+m3c-publication-waits-clean-package.log. Installed through compatible paired restart,
+330recovered/0failed/bodyConflicts0; m3c-publication-waits-deployment.json and verify/
+status siblings. No resources/forced jobs/reset. Native check retained below.
+
+Native M3C capturee2763c4a-286b-4236-ab0e-bae35afbaea6/home7,COLD20TPS,
+20.38seconds,no interventions:738events,0loss/producerErrors/duplicates/conflicts,
+completeCapture=true.25OWNER_REPLY (8MOVEMENT waits+17CHANGED),4actual owner-closed
+transfer effects,3oakplanks+2wheat placed. Same execution/generation resumes after
+movement wait:resident7-21/gen26 and7-9/gen43. m3c-native/finding.json and events/
+summary retain identities; trace stopped/SAVED+20TPS confirmed. This is observed
+courier continuation and handoff, not a claim about every wait variant or recurring
+regional capacity. Small grain deliveries are not sufficient throughput proof.
+
+Next connected question: remaining food source/station/staffing/meal joins and
+forecast-versus-actual recurring balance. Full M3 exit spans these participants,
+not just logistics. Reuse map and existing callbacks before adding infrastructure;
+M4 causal admin and recurrent production/renewal proof remain open.
