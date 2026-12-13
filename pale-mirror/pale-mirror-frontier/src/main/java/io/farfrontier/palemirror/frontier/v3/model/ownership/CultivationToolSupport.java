@@ -24,13 +24,11 @@ public final class CultivationToolSupport {
             List<ExactEquipmentState> equipment, boolean match) {
         this.owner = owner; this.stock = stock;
         requests = CultivationProductionRequests.read(stock, owner);
-        var relevant = new HashSet<SubjectId>();
-        requests.forEach(request -> ((CultivationProductionWitness) request.witness()).tools().available().keySet().forEach(id -> relevant.add(new SubjectId(id))));
-        owner.jobs().values().forEach(job -> relevant.add(job.toolClaim().target().subject()));
         var items = new HashMap<SubjectId, ExactItemStack>();
-        equipment.stream().filter(value -> relevant.contains(value.owner().subject()))
+        equipment.stream().filter(value -> !value.nativePending())
                 .filter(value -> value.reservation().map(loan -> loan.operation().producer().equals(owner.owner())).orElse(true))
                 .flatMap(value -> value.currentItem().stream()).filter(item -> item.economicOwnerId().equals(owner.owner().subject()))
+                .filter(item -> rules.tools().find(item.itemKind()).isPresent())
                 .filter(item -> item.custody() instanceof InventoryCustody.Actor || item.custody() instanceof InventoryCustody.ContainerSlot slot
                         && stock.sources().containers().containsKey(slot.containerId()))
                 .forEach(item -> items.put(item.id(), item));
@@ -95,9 +93,17 @@ public final class CultivationToolSupport {
             ResourceFieldCycle.WorkOutcome outcome, int output) {
         long spend = wear(outcome, soil, crop);
         if (spend == 0) return true;
+        if (available.getOrDefault(tool.value(), 0L) < spend) return false;
         var after = new HashMap<>(available);
         after.computeIfPresent(tool.value(), (ignored, free) -> Math.max(0, free - spend));
         var claims = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED ? claims(crop, output) : demand;
+        // A shortage in another crop cannot pay for spending this crop's
+        // backing. Preserve each pool as well as the joint matching deficit.
+        for (var entry : eligible.entrySet()) {
+            long beforeFree = entry.getValue().stream().mapToLong(id -> available.getOrDefault(id, 0L)).sum();
+            long afterFree = entry.getValue().stream().mapToLong(id -> after.getOrDefault(id, 0L)).sum();
+            if (Math.max(0, claims.get(entry.getKey()) - afterFree) > Math.max(0, demand.get(entry.getKey()) - beforeFree)) return false;
+        }
         return SharedCapacityAllocation.deficit(after, eligible, claims) <= deficit;
     }
     private static long wear(ResourceFieldCycle.WorkOutcome outcome, ResourceFieldCycle.Soil soil, ResourceSiteKind crop) {

@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate;
 import java.util.*;
 
 /** Crop source/result boundary. Jobs, custody, cells and output totals stay with their owners. */
@@ -62,25 +63,61 @@ public final class CultivationProductionRequests {
         var witness = (CultivationProductionWitness) request.witness();
         return Math.max(0, request.quantity() - Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore()));
     }
-    private static boolean compatible(CultivationProductionWitness witness, CultivationOwnerState owner, SubjectId site,
-            ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules) {
-        var declaration = owner.fields().declarations().get(site);
-        if (declaration == null || declaration.kind() != witness.crop() || !worker.settlementId().equals(owner.owner().subject())
-                || !Objects.equals(witness.layouts().get(site), owner.fields().cycle(site).layout().revision())
-                || !witness.tools().available().containsKey(tool.id().value())
-                || !FieldEquipment.requirements(witness.crop()).serviceable(rules.tools(), tool)) return false;
-        var work = rules.workCatalog().require(witness.item(), WorkOperation.HARVEST);
-        return worker.capability(work.capability()) > 0 && ResidentWorkStatistics.speedPermille(worker, work, rules.workCatalog()) >= witness.minimumWorkerSpeed();
-    }
-    public static Optional<SourceProductionRequest.Use> bind(ResourceStockState stock, CultivationOwnerState owner, SubjectId site,
-            ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules) {
+    public enum AdmissionReason { ADMITTED, NO_ACCEPTED_SOURCE, FIELD_CHANGED, TOOL_UNAVAILABLE,
+        TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, RATE_BELOW_QUOTE, QUOTA_PENDING }
+    public record Admission(Optional<SourceProductionRequest.Use> use, AdmissionReason reason, int actualRate, int quotedRate) { }
+    /** The quote fixes a productive rate and wear pools, not a permanent loan of
+     * every quoted item. A real replacement may execute at least that rate;
+     * per-cell wear admission still protects the ORIGINAL future pools. */
+    public static Admission admission(ResourceStockState stock, CultivationOwnerState owner, SubjectId site,
+            ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        var facts = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(value -> facts.put(value.owner().subject(), value));
+        var actual = facts.get(tool.id());
+        boolean available = actual != null && !actual.nativePending() && actual.currentItem().filter(tool::equals).isPresent()
+                && tool.economicOwnerId().equals(owner.owner().subject()) && worker.settlementId().equals(owner.owner().subject())
+                && actual.reservation().map(loan -> loan.operation().producer().equals(owner.owner())).orElse(true)
+                && (tool.custody().equals(new InventoryCustody.Actor(worker.id()))
+                    || tool.custody() instanceof InventoryCustody.ContainerSlot slot && stock.sources().containers().containsKey(slot.containerId()));
+        var rejection = new Admission(Optional.empty(), AdmissionReason.NO_ACCEPTED_SOURCE, 0, 0);
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
-            if (!compatible(witness, owner, site, worker, tool, rules)) continue;
-            long pending = pendingOutput(owner, stock, witness.crop());
-            if (remaining(request, owner, stock) > pending) return Optional.of(request.use());
+            var declaration = owner.fields().declarations().get(site);
+            if (declaration == null || declaration.kind() != witness.crop()) continue;
+            AdmissionReason reason; int rate = 0, quotedRate = 0;
+            if (!Objects.equals(witness.layouts().get(site), owner.fields().cycle(site).layout().revision())) reason = AdmissionReason.FIELD_CHANGED;
+            else if (!available) reason = AdmissionReason.TOOL_UNAVAILABLE;
+            else if (!FieldEquipment.requirements(witness.crop()).serviceable(rules.tools(), tool)) reason = AdmissionReason.TOOL_UNSERVICEABLE;
+            else {
+                var work = rules.workCatalog().require(witness.item(), WorkOperation.HARVEST);
+                if (worker.capability(work.capability()) <= 0) reason = AdmissionReason.WORKER_UNSKILLED;
+                else {
+                    rate = ToolWorkRate.speedPermille(
+                            ResidentWorkStatistics.speedPermille(worker, work, rules.workCatalog()), rules.tools(), tool, witness.crop().crop().harvestTool());
+                    // Exact equipment retains kind metadata even after its wear
+                    // is exhausted. Missing facts cannot invent a faster quote.
+                    var speeds = new ArrayList<Integer>();
+                    for (var id : witness.tools().available().keySet()) {
+                        var quoted = facts.get(new SubjectId(id));
+                        if (quoted == null) break;
+                        speeds.add(rules.tools().require(quoted.lastItem().itemKind()).speedPermille());
+                    }
+                    if (speeds.size() != witness.tools().available().size()) reason = AdmissionReason.QUOTED_TOOL_FACTS_PENDING;
+                    else {
+                        quotedRate = ToolWorkRate.combine(
+                                witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
+                        if (rate < quotedRate) reason = AdmissionReason.RATE_BELOW_QUOTE;
+                        else if (remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
+                        else return new Admission(Optional.of(request.use()), AdmissionReason.ADMITTED, rate, quotedRate);
+                    }
+                }
+            }
+            rejection = new Admission(Optional.empty(), reason, rate, quotedRate);
         }
-        return Optional.empty();
+        return rejection;
+    }
+    public static Optional<SourceProductionRequest.Use> bind(ResourceStockState stock, CultivationOwnerState owner, SubjectId site,
+            ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        return admission(stock, owner, site, worker, tool, rules, equipment).use();
     }
     static long pendingOutput(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
         return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
@@ -112,12 +149,25 @@ public final class CultivationProductionRequests {
                         .flatMap(CultivationJob.CellWork::sourceUse).filter(use -> use.id().equals(request.id())).isPresent()
                         && !((CultivationProductionWitness) request.witness()).labourCapacity().containsKey(job.actor().value())));
     }
-    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST }
+    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST, ACTIVE_CAPACITY_CHANGED }
     public static Optional<SupportChange> supportChange(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
         for (var request : read(stock, owner)) if (remaining(request, owner, stock) > 0) {
             var witness = (CultivationProductionWitness) request.witness();
             if (witness.layouts().entrySet().stream().anyMatch(entry -> !owner.fields().declarations().containsKey(entry.getKey())
                     || owner.fields().cycle(entry.getKey()).layout().revision() != entry.getValue())) return Optional.of(SupportChange.FIELD_LAYOUT_CHANGED);
+            // Current crews can change before their first source-bound harvest.
+            // They must influence the next forecast even when the old exact
+            // pools still have wear. Equivalent ready work need not wait for it.
+            if (remaining(request, owner, stock) > pendingOutput(owner, stock, witness.crop())) {
+                for (var job : owner.jobs().values()) {
+                    if (!job.retainsToolClaim() || owner.fields().declarations().get(job.site()).kind() != witness.crop()) continue;
+                    if (witness.labourCapacity().containsKey(job.actor().value()) && witness.tools().available().containsKey(job.toolClaim().target().subject().value())) continue;
+                    var tool = equipment.stream().filter(value -> value.owner().equals(job.toolClaim().target()) && !value.nativePending())
+                            .flatMap(value -> value.currentItem().stream()).filter(item -> item.economicOwnerId().equals(owner.owner().subject()))
+                            .filter(item -> FieldEquipment.requirements(witness.crop()).serviceable(rules.tools(), item)).findFirst();
+                    if (tool.isPresent()) return Optional.of(SupportChange.ACTIVE_CAPACITY_CHANGED);
+                }
+            }
         }
         return CultivationToolSupport.visiblyLost(owner, stock, rules, equipment) ? Optional.of(SupportChange.TOOL_CAPACITY_LOST) : Optional.empty();
     }

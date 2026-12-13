@@ -59,19 +59,19 @@ class CultivationOwnerContinuationTest {
         state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state));
         assertEquals(3, state.jobs().get(job.actor()).work().orElseThrow().expectedOutput());
         assertTrue(CultivationProductionRequests.bind(supply.stock(), state, job.site(), supply.person(), f.resources().tool().item(),
-                FrontierRulesets.installed("frontier-v3-clinical-care-r35")).isEmpty(), "three promised units cannot admit three additional whole-cell harvests");
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"), List.of(f.resources().tool())).isEmpty(), "three promised units cannot admit three additional whole-cell harvests");
         assertEquals(3, CultivationProductionRequests.remaining(supply.request(), state, supply.stock()), "reserved output is not already produced grain");
     }
-    @Test void acceptedCropTrancheRetainsItsRealPoolThroughStockRecoveryAndRejectsAnUnquotedTool() {
+    @Test void acceptedCropTrancheRetainsItsRealPoolThroughStockRecoveryAndRejectsAnUnpublishedTool() {
         var f = fixture(); var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35"); var supply = cropSupply(f);
         var person = supply.person(); var request = supply.request(); var admitted = supply.stock(); var witness = request.witness();
         assertEquals(List.of(request), admitted.allocations().plan().orElseThrow().sourceRequests());
         var idle = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.empty()).apply(f.fields());
-        assertTrue(CultivationProductionRequests.bind(f.stock(), idle, f.job().site(), person, f.resources().tool().item(), rules).isEmpty());
-        assertEquals(Optional.of(request.use()), CultivationProductionRequests.bind(admitted, idle, f.job().site(), person, f.resources().tool().item(), rules));
+        assertTrue(CultivationProductionRequests.bind(f.stock(), idle, f.job().site(), person, f.resources().tool().item(), rules, List.of(f.resources().tool())).isEmpty());
+        assertEquals(Optional.of(request.use()), CultivationProductionRequests.bind(admitted, idle, f.job().site(), person, f.resources().tool().item(), rules, List.of(f.resources().tool())));
         var item = f.resources().tool().item();
         var foreign = new ExactItemStack(new SubjectId("item:unquoted-hoe"), item.economicOwnerId(), item.itemKind(), item.count(), item.custody(), item.condition());
-        assertTrue(CultivationProductionRequests.bind(admitted, idle, f.job().site(), person, foreign, rules).isEmpty());
+        assertTrue(CultivationProductionRequests.bind(admitted, idle, f.job().site(), person, foreign, rules, List.of(f.resources().tool())).isEmpty());
         var original = f.job().work().orElseThrow();
         var work = new CultivationJob.CellWork(original.intent(), original.target(), original.cell(), original.before(), original.outcome(), original.progress(),
                 original.execution(), Optional.of(f.completion()), Optional.of(request.use()));
@@ -79,7 +79,7 @@ class CultivationOwnerContinuationTest {
         var pending = new CultivationOwnerState.JobChanged(f.job().actor(), Optional.of(f.job()), Optional.of(job)).apply(f.fields());
         pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(pending));
         assertEquals(Optional.of(request.use()), pending.jobs().get(job.actor()).work().orElseThrow().sourceUse());
-        assertTrue(CultivationProductionRequests.bind(admitted, pending, job.site(), person, item, rules).isEmpty(), "the in-flight harvest already occupies the selected tranche");
+        assertTrue(CultivationProductionRequests.bind(admitted, pending, job.site(), person, item, rules, List.of(f.resources().tool())).isEmpty(), "the in-flight harvest already occupies the selected tranche");
         var credited = admitted.apply(f.completion().output().orElseThrow());
         assertEquals(0, CultivationProductionRequests.remaining(request, pending, credited));
         var finished = new CultivationOwnerState.CellApplied(job, 2).apply(pending);

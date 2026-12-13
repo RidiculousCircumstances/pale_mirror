@@ -266,7 +266,7 @@ public final class CultivationWorkReview {
             if (!new CultivationToolSupport(state, input.stock(), rules, input.tools()).allows(tool.item().id(),
                     state.fields().declarations().get(job.site()).kind(), before.soil(), outcome, input.selectedHarvestYield())) return Optional.empty();
             var sourceUse = outcome == ResourceFieldCycle.WorkOutcome.HARVESTED
-                    ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.bind(input.stock(), state, job.site(), worker, tool.item(), rules))
+                    ? input.authority().profile().flatMap(worker -> CultivationProductionRequests.bind(input.stock(), state, job.site(), worker, tool.item(), rules, input.tools()))
                     : Optional.<SourceProductionRequest.Use>empty();
             if (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED && (sourceUse.isEmpty() || input.selectedHarvestYield() == 0)) return Optional.empty();
             var operation = operation(outcome, before); var definition = rules.workCatalog().require(state.fields().declarations().get(job.site()).kind().resourceKind(), operation);
