@@ -5,8 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import java.util.*;
 
-/** The same real and already-promised equipment coverage for optimization and
- * current-demand admission. Custody cursors and wear are not whole-plan epochs. */
+/** Actual equipment and selected future coverage stay distinct. Completion
+ * references are advice; current item facts remain with the exact owner. */
 public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> physical, List<EquipmentStockProjection.Unit> projected) {
     public ProductionEquipmentCoverage { physical = List.copyOf(physical); projected = List.copyOf(projected); }
     public boolean stillNeeds(ToolCatalog catalog, List<EquipmentDemand> needs, List<EquipmentStockProjection.Deficit> selected) {
@@ -14,43 +14,47 @@ public record ProductionEquipmentCoverage(List<EquipmentStockProjection.Unit> ph
         return selected.stream().allMatch(before -> actual.stream().anyMatch(now -> now.demand().equals(before.demand())
                 && now.missingUnits() >= before.missingUnits() && now.missingWear() >= before.missingWear()));
     }
+    /** Unfinished manufacture is coverage only after the same programme has
+     * selected its exact continuation. Terminal owner handoffs are real output,
+     * not a second manufacturing promise. */
     public static ProductionEquipmentCoverage read(FrontierRuleset rules, SubjectId home, List<ExactEquipmentState> equipment,
-            SettlementActivityState activity, List<ProductionStationOwnerState> stations, ResourceStockState stock, List<ResidentProfile> workers, long tick) {
+            List<ProductionStationOwnerState> stations, ResourceStockState stock, Collection<ProductionCompletion> selected) {
         var units = new LinkedHashMap<SubjectId, EquipmentStockProjection.Unit>();
-        for (var state : equipment) state.currentItem().filter(item -> item.economicOwnerId().equals(home)
+        var bound = stations.stream().flatMap(station -> station.machine().operation().stream())
+                .filter(operation -> !operation.transformed()).flatMap(operation -> operation.inputCustody().maintenanceTarget().stream())
+                .toList();
+        for (var state : equipment) if (state.maintenance().isEmpty()) state.currentItem().filter(item -> item.economicOwnerId().equals(home)
+                && bound.stream().noneMatch(item::equals)
                 && (item.custody() instanceof InventoryCustody.ContainerSlot || item.custody() instanceof InventoryCustody.Actor)
-                && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> units.put(item.id(),
-                        new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition())));
+                && rules.tools().find(item.itemKind()).isPresent()).ifPresent(item -> put(units, item));
         var physical = List.copyOf(units.values());
-        for (var station : stations) station.supply().ifPresent(order -> {
-            var recipe = rules.production().require(order.recipe());
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
-                if (!StationSupplyPlanning.backsIndividualOutput(rules, station, stock, workers, tick)) return;
-                var tool = rules.tools().require(recipe.product().itemKind());
-                units.putIfAbsent(order.output(), new EquipmentStockProjection.Unit(order.output(), tool.itemKind(), tool.pristine()));
-            } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
-                var target = order.maintenance().orElseThrow(); var current = units.get(target.id());
-                units.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(),
-                        repair.repaired(current == null ? target.condition() : current.condition())));
-            }
-        });
-        var operations = new LinkedHashMap<ProductionOperation.Id, ProductionOperation>();
-        activity.people().values().stream().flatMap(person -> person.production().stream())
-                .filter(job -> job.stage() != SettlementActivityState.Stage.CLEARING && job.stage() != SettlementActivityState.Stage.RELEASING)
-                .flatMap(job -> job.processing().stream()).forEach(operation -> operations.put(operation.id(), operation));
-        stations.stream().flatMap(station -> station.machine().operation().stream()).forEach(operation -> operations.put(operation.id(), operation));
-        for (var operation : operations.values()) {
-            var recipe = rules.production().require(operation.recipeId());
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
-                var tool = rules.tools().require(recipe.product().itemKind());
-                units.putIfAbsent(operation.outputId(), new EquipmentStockProjection.Unit(operation.outputId(), tool.itemKind(), tool.pristine()));
-            } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
-                var target = operation.inputCustody().maintenanceTarget().orElseThrow();
-                var current = equipment.stream().filter(value -> value.owner().subject().equals(target.id())).findFirst().orElse(null);
-                if (!operation.transformed() || current != null && current.maintenance().isPresent())
-                    units.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
-            }
+        for (var station : stations) {
+            station.machine().outputAdmission().filter(admission -> admission.request().operation().transformed())
+                    .map(admission -> admission.request().item()).filter(item -> item.economicOwnerId().equals(home)
+                        && rules.tools().find(item.itemKind()).isPresent())
+                    .ifPresent(item -> { if (equipment.stream().noneMatch(state -> state.owner().subject().equals(item.id()))) put(units, item); });
+            station.machine().operation().filter(ProductionOperation::transformed).ifPresent(operation -> equipment.stream()
+                    .flatMap(state -> state.maintenance().stream())
+                    .filter(marker -> marker.completed().samePlan(operation) && marker.completed().id().equals(operation.id()))
+                    .map(EquipmentMaintenance.Prepared::after).forEach(item -> put(units, item)));
+            selected.stream().flatMap(value -> value.current(station, stock).stream()).findFirst().ifPresent(value -> {
+                var recipe = rules.production().require(value.recipe());
+                if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+                    var tool = rules.tools().require(recipe.product().itemKind());
+                    units.putIfAbsent(value.output(), new EquipmentStockProjection.Unit(value.output(), tool.itemKind(), tool.pristine()));
+                } else if (recipe.outcome() instanceof ProductionRecipeOutcome.Repair repair) {
+                    var target = value.preparation().flatMap(StationSupplyOrder::maintenance).orElseGet(() ->
+                            station.machine().operation().orElseThrow().inputCustody().maintenanceTarget().orElseThrow());
+                    // The real owner's newer after-image wins over a retained preimage.
+                    var state = equipment.stream().filter(item -> item.owner().subject().equals(target.id())).findFirst();
+                    if (state.flatMap(ExactEquipmentState::currentItem).filter(item -> item.condition().equals(target.condition())).isPresent())
+                        units.put(target.id(), new EquipmentStockProjection.Unit(target.id(), target.itemKind(), repair.repaired(target.condition())));
+                }
+            });
         }
         return new ProductionEquipmentCoverage(physical, List.copyOf(units.values()));
+    }
+    private static void put(Map<SubjectId, EquipmentStockProjection.Unit> units, ExactItemStack item) {
+        units.put(item.id(), new EquipmentStockProjection.Unit(item.id(), item.itemKind(), item.condition()));
     }
 }

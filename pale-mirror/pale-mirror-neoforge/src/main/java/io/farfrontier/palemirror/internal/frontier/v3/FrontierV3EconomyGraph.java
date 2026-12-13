@@ -38,6 +38,7 @@ final class FrontierV3EconomyGraph {
         }
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
         nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
+        commitments();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -52,6 +53,46 @@ final class FrontierV3EconomyGraph {
     }
     private void storedInputs() {
         snapshot.stock().ifPresent(stock -> available.putAll(OwnedStockAvailability.stored(stock, snapshot.stores())));
+    }
+    /** Join actual stock admission to independent station publications. Missing
+     * correspondence is unknown: a snapshot alone cannot prove a lost wake. */
+    private void commitments() {
+        snapshot.stock().ifPresent(stock -> stock.allocations().plan().ifPresent(plan -> {
+            String root = "production-plan:" + plan.sequence();
+            node(root, "ACCEPTED_PRODUCTION_PLAN", "stock-admitted plan " + plan.sequence(), "CONNECTED", "ADMITTED", List.of(),
+                    row("owner", plan.owner().toString(), "sequence", plan.sequence(), "stockRevision", stock.revision(),
+                        "economicPublicationSequence", snapshot.staffing().flatMap(SettlementEconomyState::production)
+                                .map(SettlementProductionPlan::sequence).orElse(-1L),
+                        "consistency", "INDEPENDENT_OWNER_PUBLICATIONS", "scope", "STOCK_ADMISSION_AND_STATION_CORRESPONDENCE"));
+            plan.targets().forEach((kind, quantity) -> edge(root, item(kind), "TARGET", quantity, "items_over_plan_horizon"));
+            for (var step : plan.steps()) {
+                String id = root + "/" + step.producer().subject().value() + "/" + step.id().value();
+                var station = snapshot.stations().stream().filter(value -> value.owner().equals(step.producer())).findFirst();
+                var operation = station.flatMap(value -> value.machine().operation())
+                        .filter(value -> value.outputId().equals(step.id()) && value.recipeId().equals(step.recipe()));
+                var preparation = step.preparation();
+                boolean published = preparation.isPresent() && station.flatMap(ProductionStationOwnerState::supply).equals(preparation);
+                boolean authorized = preparation.filter(stock.allocations()::acceptsPreparation).isPresent();
+                String observed = operation.map(value -> value.transformed() ? "OUTPUT_TRANSFORMED" : "OPERATION_BOUND")
+                        .orElse(published ? "PREPARATION_PUBLISHED" : authorized ? "PREPARATION_AUTHORIZED_AWAITING_PUBLICATION" : "UNKNOWN");
+                var reasons = new ArrayList<String>();
+                if (station.isEmpty()) { observed = "UNKNOWN"; reasons.add("STATION_PUBLICATION_UNAVAILABLE"); }
+                else if (operation.isEmpty() && !published) reasons.add("OWNER_PUBLICATIONS_REQUIRE_CORRELATION");
+                var facts = row("producer", step.producer().toString(), "step", step.id().value(), "phase", step.phase().name(),
+                        "recipe", step.recipe().value(), "materials", step.materials(), "fuels", step.fuels(),
+                        "requiredHeat", step.heat(), "admittedPreparation", authorized,
+                        "stationRevision", station.map(ProductionStationOwnerState::revision).orElse(-1L),
+                        "historicalProgressProven", false);
+                preparation.ifPresent(value -> facts.put("preparationSequence", value.sequence()));
+                operation.ifPresent(value -> facts.put("operation", value.id().value().value()));
+                node(id, "PRODUCTION_COMMITMENT", step.recipe().value() + ": " + step.phase(), "CONNECTED", observed, reasons, facts);
+                edge(root, id, "ACCEPTED_STEP", 0, "identity");
+                edge(id, "recipe:" + step.recipe().value(), "USES_RECIPE", 0, "identity");
+                if (station.isPresent()) edge(id, "station:" + step.producer().subject().value(), "EXECUTED_BY", 0, "identity");
+                step.materials().forEach((kind, quantity) -> edge(item(kind), id, "STEP_INPUT", quantity, "items"));
+                step.fuels().forEach((kind, quantity) -> edge(item(kind), id, "STEP_FUEL", quantity, "items"));
+            }
+        }));
     }
     private String item(String kind) {
         String id = "item:" + kind;

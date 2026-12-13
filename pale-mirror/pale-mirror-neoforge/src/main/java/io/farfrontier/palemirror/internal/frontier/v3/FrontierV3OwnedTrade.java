@@ -672,6 +672,10 @@ final class FrontierV3OwnedTrade {
                     "pool", deficit.demand().pool(), "missingUnits", deficit.missingUnits(), "missingWear", deficit.missingWear())).toList()));
             assessment.definition().ifPresent(definition -> {
                 result.addProperty("productionDecisionWindow", definition.window().ticks());
+                result.addProperty("productionDecisionStage", definition.stage().name());
+                result.addProperty("productionCompletionCount", definition.completions().size());
+                result.addProperty("productionCompletionsTruncated", definition.completions().size() > 64);
+                result.add("productionCompletions", json.toJsonTree(definition.completions().stream().limit(64).toList()));
                 result.add("productionDecisionProcesses", FrontierV3ServerDiagnostic.jsonTree(assessment.chain()));
                 assessment.coverage().ifPresent(coverage -> result.add("productionDecisionCoverage", FrontierV3ServerDiagnostic.jsonTree(coverage)));
                 result.addProperty("productionSourceOptionCount", definition.sources().size());

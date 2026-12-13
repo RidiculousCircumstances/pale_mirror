@@ -598,6 +598,10 @@ class ProductionStationOwnerTest {
             if (use.use() instanceof StationStockUse.Manufacture) { state = review(f, state, stock, tick + 1, false); break; }
         }
         var birth = state.machine().outputAdmission().orElseThrow(); assertFalse(birth.acknowledged());
+        var pendingCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(), List.of(state), stock, List.of());
+        assertTrue(pendingCoverage.physical().isEmpty(), "pending birth is not productive equipment");
+        assertEquals(List.of(birth.request().item().id()), pendingCoverage.projected().stream().map(EquipmentStockProjection.Unit::id).toList(),
+                "actual transformed birth covers acquisition without another manufacture");
         assertInstanceOf(StationEquipmentOrigin.class, birth.request());
         assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:iron_hoe"));
         assertEquals(2, stock.resources().totalQuantity(HOME, "minecraft:iron_ingot"));
@@ -1118,10 +1122,21 @@ class ProductionStationOwnerTest {
         var stock = w.stock().apply(station.pending().orElseThrow().cold().orElseThrow());
         station = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(station));
         station = ProductionStationReview.review(station, stock, Optional.of(w.attendance()), w.installed(), RULES.production(), RULES.workCatalog(), RULES.tools(), tick + 1, Optional.of(target)).orElseThrow().apply(station);
+        var terminalCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(target), List.of(station), stock, List.of());
+        assertTrue(terminalCoverage.physical().isEmpty(), "fenced preimage is not productive equipment");
+        assertEquals(f.prepared().after().condition(), terminalCoverage.projected().getFirst().condition(),
+                "transformed repair uses its exact retained after-image without more manufacture");
         var applied = new EquipmentMaintenance.Applied(f.prepared(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_MAINTENANCE_APPLIED, 3), station.machine().operation().orElseThrow());
         var repaired = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(target.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(applied)))));
         assertEquals(f.prepared().after(), repaired.item()); assertFalse(repaired.nativePending());
         assertEquals(repaired, repaired.apply(applied), "repeated completion cannot restore condition twice");
+        var used = new ExactItemStack(repaired.item().id(), HOME, repaired.item().itemKind(), 1, repaired.item().custody(), repaired.item().condition().wear(1));
+        var usedState = ExactEquipmentState.fresh(repaired.owner(), used, repaired.permittedUses());
+        var actualCoverage = ProductionEquipmentCoverage.read(RULES, HOME, List.of(usedState), List.of(station), stock, List.of());
+        assertEquals(1, actualCoverage.projected().size());
+        assertEquals(used.condition(), actualCoverage.projected().getFirst().condition(), "retained transformed operation cannot restore spent wear again");
+        assertEquals(used.condition(), ProductionEquipmentCoverage.read(RULES, HOME, List.of(usedState), List.of(w.station()), stock, List.of()).physical().getFirst().condition(),
+                "an older station publication cannot hide the exact owner's newer usable result");
         assertEquals(w.stock().resources().totalQuantity(HOME, "minecraft:cobblestone") - 1, stock.resources().totalQuantity(HOME, "minecraft:cobblestone"));
         assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:stone_hoe"), "repair does not mint a fungible tool or a second owner");
     }

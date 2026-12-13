@@ -110,7 +110,7 @@ public final class SettlementProductionPlanning {
                     // An unstarted ordinary order is not permanent ownership of
                     // this workplace. Follow today's selected production chain;
                     // machine work and exact-item maintenance close separately.
-                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(rules, state, order, demand, stock, living, tick))
+                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(state, order, demand, stock))
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
@@ -246,16 +246,12 @@ public final class SettlementProductionPlanning {
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()));
     }
 
-    private static boolean retainOrder(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
-            OwnedProductionDemand.Result demand, ResourceStockState stock, Collection<ResidentProfile> living, long tick) {
-        var recipe = rules.production().require(order.recipe());
-        if (order.maintenance().isPresent()) return true;
-        if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
-            return station.supply().filter(order::equals).isPresent()
-                    && StationSupplyPlanning.backsIndividualOutput(rules, station, stock, living, tick);
+    private static boolean retainOrder(ProductionStationOwnerState station, StationSupplyOrder order,
+            OwnedProductionDemand.Result demand, ResourceStockState stock) {
         return demand.definition().map(definition -> definition.completions().stream().anyMatch(completion ->
                         completion.preparation().filter(order::equals).isPresent() && completion.matches(station, stock)))
-                .orElseGet(() -> ProductionWorkplace.find(demand.workplaces(), station.station().id(), order.recipe().value(), Optional.empty()).isPresent());
+                .orElseGet(() -> station.supply().isEmpty() && stock.allocations().retains(station.owner(), order.output())
+                        || ProductionWorkplace.find(demand.workplaces(), station.station().id(), order.recipe().value(), order.maintenance().map(ExactItemStack::id)).isPresent());
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port

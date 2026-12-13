@@ -146,8 +146,11 @@ public final class ProductionChainAllocation {
             prices.put(service.key(), 0L); caps.put(service.key(), 1L);
             processes.addAll(service.alternatives());
             service.workplaces().forEach((id, workplace) -> {
-                var predecessors = local.values().stream().filter(existing -> existing.scope().equals(workplace.scope()))
-                        .findFirst().map(ProcessStock::predecessors).orElse(workplace.predecessors());
+                var predecessors = new TreeSet<>(workplace.predecessors());
+                local.values().stream().filter(existing -> existing.scope().equals(workplace.scope()))
+                        .forEach(existing -> predecessors.addAll(existing.predecessors()));
+                local.replaceAll((alias, existing) -> existing.scope().equals(workplace.scope())
+                        ? new ProcessStock(existing.scope(), existing.inputs(), existing.fuels(), existing.heat(), existing.operatingTicks(), predecessors) : existing);
                 var captured = new ProcessStock(workplace.scope(), workplace.inputs(), workplace.fuels(), workplace.heat(), workplace.operatingTicks(), predecessors);
                 if (local.putIfAbsent(id, captured) != null) throw new IllegalArgumentException("duplicate service workplace");
             });

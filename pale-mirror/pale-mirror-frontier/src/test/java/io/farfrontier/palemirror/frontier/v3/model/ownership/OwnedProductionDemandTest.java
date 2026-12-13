@@ -602,6 +602,103 @@ class OwnedProductionDemandTest {
         assertEquals(0, empty.stock().resources().totalQuantity(HOME, product));
     }
 
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void aPreparedRepairCompetesForItsRealMaterialRatherThanErasingTheToolDeficit(boolean supplied) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var f = batchStock(supplied ? Map.of("minecraft:spruce_planks", 1) : Map.of("minecraft:coal", 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("prepared_repair_service", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var target = new ExactItemStack(new SubjectId("item:prepared-repair"), HOME, "minecraft:wooden_hoe", 1,
+                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 20), new ItemCondition(59, 58));
+        var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.id()), target, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var recipe = rules.production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Repair
+                && value.product().itemKind().equals(target.itemKind())).findFirst().orElseThrow();
+        var order = new StationSupplyOrder(forge.owner(), 1, recipe.id(), 1, Map.of("minecraft:spruce_planks", 1), Optional.of(target), target.id());
+        forge = forge.prepared(order).apply(forge);
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+        var input = new OwnedProductionDemand.Input(rules, HOME, f.stock(), f.stores(), needs, List.of(gear), household,
+                List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertFalse(selected.toolDeficits().isEmpty(), "an unexecuted repair must not remove the physical tool deficit before selection");
+        assertEquals(supplied, selected.requests().stream().anyMatch(value -> value.maintenance().filter(target::equals).isPresent())
+                || selected.definition().orElseThrow().completions().stream().anyMatch(value -> value.preparation().filter(order::equals).isPresent()),
+                () -> diagnostic(selected));
+        assertEquals(58, gear.item().condition().damage());
+    }
+
+    @Test void anUnfundedPreparedRepairDoesNotHideAnotherStationsFeasibleRepairOfTheSameFreeTarget() {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        var f = batchStock(Map.of("minecraft:cobblestone", 1));
+        var first = station("unfunded_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var second = station("funded_repair", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var custody = second.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var source = f.stock().resources().accounts().values().iterator().next();
+        var stock = OwnedStockFixtures.fresh(STOCK, f.stock().resources().transferToNewAccount(source.id(),
+                new CustodyAccount(ContainerResourceAccounts.id(custody), custody, source.lotQuantities(), Map.of())), f.stock().controllers());
+        var target = new ExactItemStack(new SubjectId("item:movable-repair"), HOME, "minecraft:stone_hoe", 1,
+                new InventoryCustody.ContainerSlot(f.stores().getFirst().id(), 20), new ItemCondition(131, 130));
+        var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.id()),
+                target, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        var recipe = rules.production().recipes().stream().filter(value -> value.outcome() instanceof ProductionRecipeOutcome.Repair
+                && value.product().itemKind().equals(target.itemKind())).findFirst().orElseThrow();
+        var order = new StationSupplyOrder(first.owner(), 1, recipe.id(), 1, Map.of("minecraft:cobblestone", 1), Optional.of(target), target.id());
+        first = first.prepared(order).apply(first);
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), needs, List.of(gear), household,
+                List.of(first, second), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(selected.workplaces().stream().anyMatch(value -> value.station().equals(second.station().id())
+                && value.maintenanceTarget().filter(target.id()::equals).isPresent()), () -> diagnostic(selected));
+        assertTrue(selected.definition().orElseThrow().completions().stream().noneMatch(value -> value.preparation().filter(order::equals).isPresent()));
+        assertEquals(1, selected.requests().stream().filter(value -> value.maintenance().isPresent()).count(), "both providers compete for one exact target");
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void aBoundToolManufactureOrRepairUsesOnlyRemainingWorkAndNoSecondMaterialPurchase(boolean repair) {
+        var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
+        String kind = "minecraft:wooden_hoe";
+        var recipe = rules.production().recipes().stream().filter(value -> value.product().itemKind().equals(kind)
+                && (repair ? value.outcome() instanceof ProductionRecipeOutcome.Repair : value.outcome() instanceof ProductionRecipeOutcome.Individual))
+                .findFirst().orElseThrow();
+        var materials = ProductionRecipeInputs.select(recipe, item -> 1L);
+        var f = batchStock(materials);
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
+        var forge = station("bound_tool_completion", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
+        var custody = forge.station().custody(ActorContainerItemOrder.StationPort.INPUT);
+        var account = ContainerResourceAccounts.id(custody);
+        var source = f.stock().resources().accounts().values().iterator().next();
+        var stock = OwnedStockFixtures.fresh(STOCK, f.stock().resources().transferToNewAccount(source.id(),
+                new CustodyAccount(account, custody, source.lotQuantities(), Map.of())), f.stock().controllers());
+        var bound = new ProductionOperation.FungibleInput(account, stock.resources().accounts().get(account).lotQuantities(), Map.of());
+        var target = new ExactItemStack(new SubjectId("item:bound-hoe"), HOME, kind, 1,
+                new InventoryCustody.ContainerSlot(forge.station().containerId(), forge.station().maintenanceSlot().orElseThrow()), new ItemCondition(59, 58));
+        var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.id()), target, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
+        long full = Math.multiplyExact(rules.workCatalog().require(kind, WorkOperation.PRODUCE).workUnits(), 1000L);
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:bound-tool")), forge.station().id(),
+                new SubjectId("work:bound-tool"), recipe.id(), repair ? new ProductionOperation.RepairInput(bound, target) : bound,
+                repair ? target.id() : new SubjectId("item:new-hoe"), materials.values().stream().mapToInt(Integer::intValue).sum(), 1,
+                Optional.of(new WorkProgress(full, full / 2, 0, 0, 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+        forge = new ProductionStationOwnerState(forge.owner(), HOME, forge.station(), 1, forge.machine().start(operation), Optional.empty(), Optional.empty(), 0);
+        var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
+        var input = new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), needs, repair ? List.of(gear) : List.of(), household,
+                List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(selected.definition().orElseThrow().completions().stream().anyMatch(value -> value.operation().filter(operation.id()::equals).isPresent()),
+                () -> diagnostic(selected));
+        assertTrue(selected.requests().isEmpty(), "a bound continuation is not another manufacture or repair request");
+        assertTrue(selected.supply().preferredPurchaseQuantities().isEmpty());
+        int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, List.of(worker));
+        assertEquals(Math.ceilDiv(full - full / 2, speed), selected.coverage().orElseThrow().expenditure().orElseThrow().productiveTicks());
+        assertTrue(ProductionEquipmentCoverage.read(rules, HOME, repair ? List.of(gear) : List.of(), List.of(forge), stock, List.of()).projected().isEmpty(),
+                "an unselected bound operation is not available equipment");
+        assertEquals(1, ProductionEquipmentCoverage.read(rules, HOME, repair ? List.of(gear) : List.of(), List.of(forge), stock,
+                selected.definition().orElseThrow().completions()).projected().size());
+    }
+
     @Test void aRunningBatchUsesOnlyRemainingWorkAndNeverRebuysItsBoundGrain() {
         var f = batchStock(Map.of("minecraft:wheat", 3, "minecraft:coal", 8));
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
