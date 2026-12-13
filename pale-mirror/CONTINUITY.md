@@ -8,7 +8,7 @@ Goal1797168277 ACTIVE: sustainable autonomous regional economy/trade through exe
 
 ## Current source and delivery
 
-Implementation detached **f5ee0263446276c249bb654c25d66983b3a77898**, CLEAN. Tree cf83cbde895af38369e0f0f749bf78c1bdb7fe5c. Governance6a1d878d4 + WIP ledger/maps. Pack tracked clean; preexisting `.f0v-baseline/` preserved. No push.
+Implementation detached **f5ee0263446276c249bb654c25d66983b3a77898**, CLEAN. Tree cf83cbde895af38369e0f0f749bf78c1bdb7fe5c. Governance2c059848b + WIP ledger/maps. Pack tracked clean; preexisting `.f0v-baseline/` preserved. No push.
 
 Service `far-frontier-v3-live.service`, runtime `/home/rd/far-frontier-server`, LIVE f5ee. World `natural-station-completion-seed140-20261213`, DB `pm_main_station_completion_20261213`, namespace `c321ccf9-5a4f-441d-9324-c3fcb1ad512f`. Fresh process **5a19c62a-4100-4af3-9924-027cffb0fc21**, ready229282,330recovered/0failed/no body conflicts. Java22/RustABI6/GenZGC hard12GiB, soft8GiB, cgroup20GiB. Actual Java PID123647 last observed; resolve cgroup/exe/cwd before jcmd. MainPID may be wrapper. Ordinary20TPS,0players/noHOT/no gifts/reset/rollback.
 
@@ -16,7 +16,9 @@ Deployment99449 PASS/collected; receipt `build/economy-causality-migration/e2-pr
 
 99612 TERMINAL/PASS/collected: native own-invocation refinement confirmed, not repeated generation. Home1 result193 accepted generations1→2 while parent still pending (visits33, further event model); old3 charge IDs retained, now5. Full bread ceiling15 unchanged, remaining4→0 after more admissions; no extra full allowance minted. Evidence `e2-provisional-preemption-native/finding.json`. No recording/HOT/gifts/reset. Recent regional snapshot235774:284hungry/330,grain385,not sustainable proof; do not splice old restart-spanning rolling flows into exact balance.
 
-**New work-window observer RUNNING**, `e2-provisional-work-window-observer.log`, output `e2-provisional-work-window/` (collect handle from latest tool). Existing recurrence observer reused:12homes,remaining WORK window to boundary, COLD100 target/restores20 in finally,max300s; source→harvest/fuel/baking/meals and first supported obstruction, NOT full biology/balance acceptance. No gifts/jobs/HOT/reset or activity/JFR. Do not start another run for missing metadata; retained stop-requested permits redirect on decisive blockage.
+**27696 TERMINAL/PASS/collected** work-window observer, clock20 restored. No active observer/trace/client. `e2-provisional-work-window/`:241863→252091,10,228ticks/135wallsec,COLD100target/actual~75; no gifts/jobs/HOT/reset. Exact flows90wheat extracted/111used→37bread/48MEAL,10coal/10logs extracted, hungry288→300,sales0; no flow gaps. Owner counters independently dated:95harvest. End snapshot0FORESTRY jobs,8EXTRACTION; some timber quotas22/16remain. FAILED adequate work-window production, not full biology/balance or normal-TPS throughput proof.
+
+**Current WIP** source rate/permission correction for forestry+mining. Both explicitly rejected slower qualified workers against forecast minimum. Crop902 already separates estimate from physical permission. Actual ForestryWorkReview/MiningWorkReview clocks use actual profile/tool rate. Remove rate veto while retaining skill/exact tool/source/project/quota; route observed retained job performance through existing source support-change/local renewal and SourceProductionView. Small neutral immutable `SourceWorkPerformance` observation, no state/clock/workflow. Focused existing forestry/mining tests extended for slowed qualified admission, wrong tool/unskilled denial, actual longer clock, retained-worker drift/missing-profile feedback. Check76630 RUNNING (`e2-source-rate-checks.log`):2testclasses+NeoForgecompile. No claim yet that rate veto explains all missing jobs; rawRequirements and competing admitted occupations remain possible independently.
 
 ## Latest connected fixes / evidence
 
@@ -46,4 +48,4 @@ Older48k,4b route composition, E1 joined grain/fuel/output, ce7 global OOM/rollb
 
 Codebase index2794 DONE/collected, currentf5ee at1797204568;7non-Java partial,0unusable Java. Serena initialized/correct root. Semantic edges are hints; generic LSP false matches exist. Latest disk79GiB free (floor64), rawproof~2.8GiB (cap64), RAM19GiB available/swapfull. No unrelated services touched.
 
-Last substantive report23:25UTC. Next: collect99612 and act on actual continuation/progress; reconcile recurring production and remaining blockers before another meaningful regional balance interval. Nearest milestone15–30min for useful native result/next discriminator; full ETA unknown until sustained production/trade measured. Goal E2–E5 remains open.
+Last substantive report updated this continuation (~23:50UTC; exact tool clock to refresh). Next: collect99612 and act on actual continuation/progress; reconcile recurring production and remaining blockers before another meaningful regional balance interval. Nearest milestone15–30min for useful native result/next discriminator; full ETA unknown until sustained production/trade measured. Goal E2–E5 remains open.
