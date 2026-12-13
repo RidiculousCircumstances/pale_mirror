@@ -1850,3 +1850,34 @@ Dedup exact afterstate and preserve OUTPUT occupancy until real handoff. Physica
 coverage only selected/current completions; remove nonfungible currentCompletion
 bypass and unconditional maintenance retainOrder. Existing owner executors remain.
 Large RESTOCK rows are not proof of multi-tool loss (start already capped1).
+
+
+### Receiving result delivery and recurring food observation — 630/b63
+
+630 fixes analyzer pairing of actual assigned-action portions by thread and
+READY-before-SLICE_END;15 Python checks PASS. Native90s raw JFR has633651events,
+full graph report FAILED150000node capacity; exact-ID streaming analysis used,
+no silent larger quota.752cargo preparations/132operations. Field6-81's23preps
+used33.515msCPU vs2045.054ms summed ready-observed; whole2.149s is not proven
+blocked work. Field6-100 correlated SELECT_STORE220143 -> FOUND220175 ->
+TO_STORE220184 -> DEPOSIT220336 -> TRANSFER220546. Old6-42 wait remains partly
+unattributed. Trace85ba tail-only,not full lifecycle. Files m4-receiving-aligned-*.
+
+b63 connects forestry DRAIN retained cargo-receiver readiness to existing current
+work lane,using current grant/manifest and exact receiver memo. Neutral readiness
+predicate observes without consuming wake; discovery remains ordinary lane.
+30 connected checks/package PASS; compatible same375pair deployment verified,
+processd2a8c3ea. No general claim that every receiving delay was fixed.
+
+Autonomousb63 COLD100237514..285627,48113ticks/554.23s,restored20;no gifts,
+forced assignments,loading or HOT. Exact admin interval no holes/errors/group cap:
+1913wheat extraction,1626wheat input,542bread output,554bread MEAL,12hoes output,
+zero sales,hungry233->304. Food/tool processes recur but regional balance fails.
+Trace18075492 exports100000/136830events,tail-only,producerErrors4,statesTruncated,
+completeCapturefalse. Do not infer complete operation latency. Owner publication
+endpoints differ slightly. m4-recurring-food-contour retains exact findings.
+
+Current equipment-completion implementation is WIP,not installed/accepted yet.
+Production future coverage must follow selected exact completion; terminal owner
+handoffs use actual receipt/after-image without manufacture again or durable wear
+restoration. Keep real productive capacity separate from pending acquisition.

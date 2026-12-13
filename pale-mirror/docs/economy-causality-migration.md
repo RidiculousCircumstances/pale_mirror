@@ -142,6 +142,51 @@ wait registration, sibling progress, superseded replies, cancellation with cargo
 semantic deadlines and recovery through existing snapshots. Exit: no selected
 participant relies on an unaddressed poll as its sole progress mechanism.
 
+#### Causal dependency graph and targeted traces — accepted 2026-12-13
+
+Derive the graph from the same typed dependencies, selected commitments and owner
+result references used by execution. Extend the existing economy graph/admin;
+do not keep a separate hand-written business graph, mutable operation store or
+workflow engine. The vocabulary is domain-neutral; hive implementation is excluded.
+
+Deliver in connected cuts, starting with equipment and the food contour:
+
+1. **Structure before a run.** Expose consumed/produced facts, authority, waits,
+   wake producers, failure/cancellation outcomes and successors from actual
+   contracts. Check missing producers, unconnected continuations and incompatible
+   facts before expensive runs. A Java call graph is not a business dependency map.
+2. **Accepted-plan graph.** Join selected roots, concrete commitments,
+   preparations/operations, resource/capacity assignments and results by stable
+   IDs. Distinguish mandatory prerequisites, alternatives and optional lookahead.
+   Check quantities, exact resources, shared capacity and dates of the SAME
+   witness. Speculative offers and unfinished solves are not confirmed supply.
+   Renewal cycles are legal with finite dated stages and real initial resources;
+   report an unsupported bootstrap rather than reject every cycle.
+3. **Live owner overlay.** Show plan versus fact, stage, missing condition,
+   responsible owner, next wake event/time and wait age. Preserve source
+   tick/revision/generation and collection completeness. Mixed, stale or absent
+   publications mean UNKNOWN, not a proved failed handoff. Inspection schedules
+   no business work, loads/reads no native chunks and mutates no gameplay state.
+4. **Explain evidenced contradictions.** Surface missing allocations, conflicting
+   exact resources, selected/executed witness drift, premature output credit,
+   waits without continuations and ready results not adopted. Distinguish queued
+   delivery from a genuinely missing wake; age alone does not prove a lost wake.
+   Follow the root to its first unsupported prerequisites, preserving independent
+   blockers and uncertainty rather than inventing one cause from partial evidence.
+5. **Bounded explanation traces.** Record dependency/stage changes and terminal
+   receipts, not every movement or repeated poll. Bound current causes and expose
+   truncation/coverage. Select a root/operation to correlate existing activity/JFR
+   tracing only where a material uncertainty remains. Do not increase limits to
+   conceal inadequate instrumentation or infer full timing from a trace tail.
+
+Exit: inspect the connected food/tool contour from demand and selected witness to
+actual result or first evidenced blocker. Meaningful existing/new checks cover
+missing results, result-before-wait, superseded results, resource conflicts and
+successful handoffs through real consumers. Admin reports unknown/truncated
+evidence honestly; inspection has no gameplay effects. Extend the same joins with
+each M5 family and include them in the M6 audit. A rendered diagram alone is not
+completion. Implement alongside migration, not after all other families are done.
+
 ### M4 — Complete food contour and readable diagnosis
 
 Carry root/commitment/operation references through fields, logging, tool service,

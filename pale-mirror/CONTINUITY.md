@@ -4,109 +4,111 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Goal / authority
 
-Goal1797093220 ACTIVE: full causal economic migration and autonomous regional
+Goal1797093220: user explicitly resumed work on 2026-12-13; service still returns
+PAUSED (API cannot resume). Continue authorized work without replacing the goal.
+Full objective: full causal economic migration and autonomous regional
 food/tool/fuel/trade proof. Plan docs/economy-causality-migration.md; current
 source/proof map docs/analysis/economic-witness-cut-20261212.md. Hive excluded;
 no push authority. LOCAL; SSH changes need approved patch. Main implements;
-sole adviser /root/db_retention_review Sol/high read-only DONE. New role spawn
-unavailable; reused authorized existing adviser. No substantive findings for
-native source wake cut; native missing-wake reproduction remains unproved.
-Last goal turn PROGRESS: source7b61fix, verified deployment, bounded native smoke
-and source-grounded receiving-wait discriminator. Full goal NOT complete.
+sole adviser /root/db_retention_review Sol/high read-only DONE equipment cut.
+Previous goal turn substantive progress:630 diagnostic fix,b63 forestry fast
+receiver continuation,deployment,correlated JFR,retired diagnostics cleanup.
+Current turn:48k observer completed, equipment-completion implementation WIP.
+Full goal NOT complete. User accepted causal dependency graph feature: explicit
+M3 subsection in migration plan (structure,selected witness,live overlay,contradiction
+explanation,bounded traces),integrate alongside current contour,not a new framework.
+User confirmed reusable domain-neutral foundation may
+support future hive; do not implement hive or another workflow framework.
 
 ## Source / delivery
 
-HEAD7b61f95a1977850f33213ea7026397417eb2f89c CLEAN, private commit:
-fix(runtime): wake admitted work when native sources become ready.
-Tree9d01099f065b26202da83b2f2db86a935e3e93d4.
-Prior071domestic feasible checkpoint,3b43exact fungible completion/admission,
-98069household floors,db067optional/full capture,3d255independent feasibility.
-12focused native checks PASS (readiness3,field capture2,receiving2,Drools5),
-package/isolated runtime PASS. Logs m4-native-source-wake-{check,package}.log
-under implementation build/economy-causality-migration. No ignored failure.
+HEADb63d5a3add5894a4522af86ab8ac4eef79220ec0, tree60062fa5efb139e9c916f862805d74598a51637c.
+Private630582af2 fixes diagnostic assigned-action portion CPU/delivery accounting;
+b63d5a3ad consumes prepared forestry cargo receivers through existing current lane.
+Prior7b61 source readiness wake,071 domestic checkpoint,3b43 selected fungible completion.
+Current WIP: OwnedProductionDemand,ProductionEquipmentCoverage,SettlementProductionPlanning,
+ProductionChainAllocation + OwnedProductionDemandTest (selected Individual/Repair completion).
+Check67688 terminal1:122existing checks PASS,4new cases failed during fixture
+setup (empty custody/controllers,bread-only loader),not gameplay assertions.
+Fixtures corrected; focused boundary check55091 LIVE.
 
-7b61 installed via pack scripts and compatible joint save/restart of SAME375pair.
-Receipt m4-native-source-wake-deployment.json; verify -deploy-verify.log.
-SHA25613c0629e04537c37d0a39cfbaa2530ad0b0ed496711de9604375398916307e10.
+Installedb63 via compatible joint restart SAME375pair. Receipt
+build/economy-causality-migration/m4-receiving-current-deployment.json, verify -deploy-verify.log.
+SHA256114063a06a3b4e40238bb1bfeb07f3bdc9962d9fdca12e100e4a924752bb2ed8.
 Service far-frontier-v3-live.service, runtime /home/rd/far-frontier-server,
 world natural-station-completion-seed140-20261213, DB pm_main_station_completion_20261213.
 Namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process aa20f008-c551-4516-9817-e9af1652d2a6,330recovered/0failed,bodyConflicts0,
+process d2a8c3ea-9ab9-49fe-8fde-5566f0525e79,330recovered/0failed/bodyConflicts0,
 12economic/security owners. Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Joint images project/main-station-completion-checkpoints-20261213;374pair inactive.
-Ordinary20TPS restored; no active observer/trace/HOT/loading/client.
+Ordinary20TPS restored by observer; no trace/HOT/loading/client active.
 
-## Implemented / evidence
+## Current evidence
 
-3b43 fresh fungible and finite running completion compete with READY replacement
-under exact IDs; bound inputs once, remaining labor/heat and SAME machine calendar.
-First-operation batch/material grant reaches stock/codec/physical start. Filter
-before credit/reservation; declined orders cannot erase READY or readopt.
-Individual/repair legacy future coverage still open; full mapped cut at map end.
-071 exposes completed bounded retainedWitness through event refinement using
-existing comparator/adoption/URGENT stock path. Only local DOMESTIC/noexports
-opts in; no UNKNOWN/relaxed/first arbitrary solution authority. Native127913..27
-homes1/6/10 actually admitted URGENT+DOMESTIC_EVENT_REFINEMENT with economic/stock
-sequence946/907/659. Not whole latency or regional balance proof.
+630: analyzer ignored ASSIGNED_ACTION and lost last portion CPU on READY-before-
+SLICE_END; now pairs valid RUNNING/SLICE_END by thread, separates waiting CPU,
+reports initial queue/resumption/ready-observed.15 Python checks PASS.
+7b61+630 correlated 90s native capture m4-receiving-aligned-delay/:raw JFR valid,
+633651events,full graph report FAILED150000node cap. Did not raise cap; streaming
+exact IDs retained752cargo preparations/132operations. Field6-81:23preps,33.515ms
+CPU,2045.054ms sum ready-observed; entire2.149s span is NOT proven blocked labour.
+Field6-100 overlap:SELECT_STORE220143,contacts220146,routepending220157,
+FOUND220175,TO_STORE220184,DEPOSIT220336,TRANSFER220546. Only41ticks receiving;
+old6-42 5404tick cause not fully established. Activity trace85ba tail-only,
+producerErrors0/statesTruncatedfalse; no whole-lifecycle claim.
 
-Fresh375 native bootstrap->joint save->resume verified. No old canonical resources,
-gifts or forced jobs. Earlier36988..108238 autonomous COLD100:772wheat,92bread,
-88breadMEAL; zero sales,hungry330->329. Startup horizon was too short for first
-grain; corrected on actual firstOutputDelay, not arbitrary longer waiting.
+b63 source defect: forestry resumeCurrent omitted completed DRAIN receiving
+preparation; ordinary monolith alone joined destination. Neutral cargo readiness
+checks retained exact execution without consuming wakes; current forestry lane
+requires current grant,nonempty unclaimed cargo,no request,and joins retained
+catalogue only. Actual receiver in memo prevents stale match.30 connected checks
+PASS,package/isolated runtime PASS,adviser no substantive defect. Scope forestry,
+not all navigation/receiving waits.
 
-071 recurring day139155..163261 (24106ticks/316.36s,COLD100,restored20):569wheat,
-549wheat input,183bread,170breadMEAL,zero sales,hungry304->314. Exact admin no
-gaps/errors/cap. Thus baking not sole dominant bottleneck. All-crop cells9027,
-growing2372->3172,mature428->861,bare6227->4994. Night jobs52->53 not daytime
-staffing; home6 daytime jobs16 and hoes18..19. Source phase budget retained;
-phase durations NOT route CPU. Trace35825b9b producerErrors3/statesTruncated,
-completeCapturefalse despite start/end/no holes. Map/evidence limitations explicit.
+b63 autonomous recurring COLD100 observation237514..285627,48113ticks/554.23s,
+restored20,no gifts/resources/assignments/loading/HOT. Exact admin interval no
+holes/errors/group cap:1913wheat extracted,1626wheat consumed,542bread produced,
+554bread MEAL,5stone+7wooden hoes produced,zero sales,hungry233->304. Thus food
+and tool activity continue, sustained regional balance NOT proved.
+Evidence m4-recurring-food-contour/{finding,interval,after-model-*,activity.summary}.
+Activity18075492:136830available/100000exported,eventsTruncatedtrue,
+containsStartfalse/endtrue,no sequence holes/JFR loss,producerErrors4,
+statesTruncatedtrue,completeCapturefalse. Endpoint owner counters have independent
+publication boundaries. Do not equate mealClosures347 with554bread consumed.
 
-Exact missing wake: field-work:settlement-6-56 completed labour147633, native
-sourcePENDING147633/147636,NO_CHANGE then no service until149925AVAILABLE.
-Does not prove FULL existed during entire interval. Lease had no callback;
-Home.boundary excluded pausedcompleted; source changes did not alter job.
-7b61 adds host-owned ephemeral NativeSourceReadiness over ONLY requested pending
-columns: bounded fair main-thread getChunkNow checks,all-footprint one-shot wake,
-cancel with lease/host. All4lease consumers connected; field/cargo/meal addressed.
-Home.sync sees actual work-column/cell custody changes. Source/grant checks stay.
-No synchronous load, new executor, canonical store or workflow framework.
+## Current cut / next
 
-7b61 native smoke190124..198008 (7884ticks/113.5s,COLD100,restored20):724wheat,
-64bread,48breadMEAL,zero sales,hungry286->290; exact admin no gaps/errors/cap.
-Trace d9fa9e4c-c023-41f3-acc5-9877a0a9bd3e:21942events,start/end,no holes/JFR loss
-or states truncation,producerErrors1,completeCapturefalse,duplicate/conflicting0;
-122field effects and35transfer closures. NO field-source-executor event: source
-stayed COLD, so missing-native-wake reproduction unproved; ordinary-path smoke
-only. No food balance/ordinary latency claim. Evidence m4-native-source-wake-observation/.
-
-## Next / remaining
-
-Receiving6-42 wait147490..152894 with2wheat and202eligible local stores remains.
-Corrected discriminator: only first sample had0route dependencies; later ready
-routes/retained reads recur across changed versions,metadata8->17. refreshDescriptions
-ALREADY preserves metadata cursor. New receiving-wait-timeline.json retained;
-attribute preparation/delivery/invalidation before repair. Do not blame whole
-wait on geometry startup, no route, or resetting candidate metadata.
-Close actual recurring field/tool/fuel/food throughput and exact/repair completion
-migration; map end has full adviser cut. Then M4admin causal joins,M5remaining
-families/trade,M6legacy/full audit. One successful operation/types not completion.
+Equipment WIP removes unconditional projected future tools/repair. Forecast actual
+baseline excludes bound repair preimage; prepared/running Individual processes and
+finite Repair services compete in same model before deficits/new-target eligibility.
+Selected exact IDs flow Definition.completions -> current physical projection.
+Repair service shares repair-target:id capacity1; free usable baseline means delta,
+bound excluded means full after-wear/unit. Remaining work/heat,one-item binding,
+actual output occupancy and pre-publication canonical handoff must remain intact.
+Terminal Individual uses ProductionOutputAdmission.request; Repair exact Prepared
+marker+transformed operation. Current exact-owner afterstate wins,never restore
+wear twice. Productive capacity must use actual facts,not terminal pending output.
+Adviser checklist retained in thread. Current tests compilation passed; focused boundary check55091 ongoing. Add meaningful terminal/selection/remaining-work boundary checks,inspect
+failures,review full diff,commit/package/deploy coherent change. No extra observer
+until this evidence or changed source gives a useful question.
+Then close actual recurring crop/tool/fuel/meal throughput, M4causal admin joins,
+M5remaining families/trade,M6legacy/full audit. One operation/types not completion.
 
 ## Tools / resources / handles
 
-Serena root correct/imported; initial instructions retained. Index refreshed
-08:10:43UTC7b61,78387nodes/862496edges,7nonJava partial/0unusable,content current.
-Semantic hints weak; consequential findings verified in source. ModLens CLI key
-points to removed pm-f06r3 checkout; used actual cached NeoForge/NeoForm sources
-for FULL-event/main-thread blocking semantics. Dependency inputs unchanged.
-All current handles terminal:92837checks,36705package,31879deployment,11207observer;
-functions1114index complete. No background work active. Source clean, pack tracked
-clean/preexisting .f0v-baseline/ preserved; governance separate.
-Last115GiB disk free/floor64,17GiB RAM available,swap8GiB full. Prior cleanup
-removed43GiB retired CP-SAT heaps/indexes+8GiB r309heap, findings retained; raw-proof
-retention inventory still incomplete. No unrelated service touched.
-Last substantive report08:11UTC: source wake fix deployed; native ordinary path
-works but target pending branch did not occur; receiving ready-result conversion
-next. Nearest milestone exact receiving cause/fix; honest ETA unknown until that
-discriminator. Full goal ETA unknown pending recurring balance/remaining families.
+Serena correct imported root/manual read; index08:10:43UTC7b61 stale only changed
+paths,78387nodes/862496edges,7nonJava partial/0unusable. Semantic hints weak;
+current source verified. Refresh after coherent cut when needed,not per edit.
+ModLens key stale removed checkout; actual cached NeoForge/NeoForm source used.
+Only running55091 tests.83787observer terminal0,67114compile terminal1,collected
+as needed;97865 earlier compile failure terminal,collected. No JFR/client left.
+Pack tracked clean/preexisting .f0v-baseline/ preserved; governance separately dirty.
+155GiB free/floor64,14GiB RAM available,swap8GiB full. Exact cleanup removed10
+retired Nov19runtime copies and late-live.hprof,then losslessly archived2538old
+JSON/JSONL throughDec6:28.292GiB->.862GiB. build nonJAR53GiB conservative raw
+upper bound under64; receipts m4-retired-runtime-cleanup.json and
+m4-historical-json-{candidates,archive}.json. Old paths now .zst,concise findings kept.
+Last substantive report:48k result and equipment cut in progress; nearest milestone
+selected tool/repair continuation verified+deployed. ETA pending checks; full goal
+ETA unknown until recurrent deficits and remaining families are closed.
