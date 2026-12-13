@@ -9,6 +9,11 @@ import java.util.concurrent.CompletableFuture;
  * policy, result consumption and failure handling; no queue or business state. */
 final class FrontierV3PreparationContinuation {
     record Observation(OwnerWait condition, String state) { }
+    sealed interface Result<T> {
+        record Completed<T>(T value) implements Result<T> { }
+        record Failed<T>(Failure failure) implements Result<T> { }
+    }
+    record Failure(OwnerWait condition, String state, String description, boolean runtimeRestartRequired) { }
     private record Registration(OwnerWait condition, CompletableFuture<?> future) { }
     private volatile Registration current;
 
@@ -22,11 +27,40 @@ final class FrontierV3PreparationContinuation {
         var registration = current;
         return registration != null && registration.future() == future && future.isDone();
     }
+    boolean active() { return current != null; }
     OwnerCalculationDependency consume(CompletableFuture<?> future) {
         var registration = current;
         if (registration == null || registration.future() != future || !future.isDone()) throw new IllegalStateException("different or unfinished preparation result");
         current = null;
         return (OwnerCalculationDependency) registration.condition().dependency();
+    }
+    /** Only a completed, still-current attempt can be read. Unexpected worker
+     * faults are distinct outcomes; a damaged JVM is never a business refusal. */
+    <T> Result<T> read(CompletableFuture<T> future) {
+        var registration = current;
+        if (registration == null || registration.future() != future || !future.isDone())
+            throw new IllegalStateException("different or unfinished preparation result");
+        return readCompleted(future, registration.condition());
+    }
+    static <T> Result<T> readCompleted(CompletableFuture<T> future, OwnerWait condition) {
+        if (!future.isDone()) throw new IllegalStateException("unfinished owner result");
+        try { return new Result.Completed<>(future.join()); }
+        catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException failed) {
+            Throwable cause = failed;
+            while ((cause instanceof java.util.concurrent.CompletionException || cause instanceof java.util.concurrent.ExecutionException)
+                    && cause.getCause() != null) cause = cause.getCause();
+            if (cause instanceof VirtualMachineError fatal) throw fatal;
+            if (cause instanceof ThreadDeath fatal) throw fatal;
+            String description = cause.getClass().getName() + ": " + String.valueOf(cause.getMessage());
+            var failure = new Failure(condition, future.isCancelled() ? "CANCELLED" : "FAILED",
+                    description.substring(0, Math.min(512, description.length())), cause instanceof LinkageError);
+            var dependency = condition.dependency();
+            String reference = dependency instanceof OwnerCalculationDependency calculation ? calculation.resultKey()
+                    : dependency instanceof OwnerProductionPlanDependency plan ? plan.resultKey() : dependency.toString();
+            org.slf4j.LoggerFactory.getLogger(FrontierV3PreparationContinuation.class)
+                    .warn("PMV3_PREPARATION_FAILED attempt={} state={}", reference, failure.state(), cause);
+            return new Result.Failed<>(failure);
+        }
     }
     boolean awaitInputs(OwnerCalculationDependency attempt, PedestrianPreparationWaitIndex.Key key,
             PedestrianRoutePlanning.Prepared<?> prepared, String reason, long tick, Runnable wake) {

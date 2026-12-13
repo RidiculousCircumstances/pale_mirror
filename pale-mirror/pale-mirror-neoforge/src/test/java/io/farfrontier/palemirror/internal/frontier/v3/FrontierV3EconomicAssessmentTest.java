@@ -10,6 +10,76 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomicAssessmentTest {
+    @Test void conflictingWitnessAtTheSameSequenceAndANewerPlanCannotConfirmTheOldIntention() {
+        var expected = plan(1, demand(10)); var initial = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        var initialPublication = new PersistentSettlementEconomy.Projection(0, initial);
+        var conflict = new SettlementEconomyEvent.ProductionPlanned(0, plan(1, demand(20))).apply(initial);
+        var delivery = new FrontierV3ProductionPlanDelivery(expected, 0,
+                command -> java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("reply lost")),
+                () -> java.util.concurrent.CompletableFuture.completedFuture(new PersistentSettlementEconomy.Receipt(true, conflict)), () -> {});
+        assertTrue(delivery.advance(Optional.of(initialPublication), false).isEmpty());
+        assertTrue(delivery.advance(Optional.of(initialPublication), false).isEmpty());
+        assertTrue(delivery.observation().uncertain()); assertEquals("PLAN_IDENTITY_CONFLICT", delivery.observation().failure());
+        var newer = new SettlementEconomyEvent.ProductionPlanned(1, plan(2, demand(30)))
+                .apply(new SettlementEconomyEvent.ProductionAdmitted(1).apply(conflict));
+        assertEquals(FrontierV3ProductionPlanDelivery.Disposition.SUPERSEDED, delivery.advance(Optional.of(new PersistentSettlementEconomy.Projection(newer.revision(), newer)), false).orElseThrow().disposition());
+    }
+    @Test void persistedPlanWithLostReplyIsConfirmedByExactOwnerReadWithoutLosingItsPreparedAdvice() {
+        var demand = demand(10); var plan = plan(1, demand);
+        var initial = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        var initialPublication = new PersistentSettlementEconomy.Projection(0, initial);
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        handle.published(initialPublication); handle.prepared(plan, demand);
+        var replies = new java.util.concurrent.CompletableFuture<PersistentSettlementEconomy.Receipt>();
+        var read = new java.util.concurrent.CompletableFuture<PersistentSettlementEconomy.Receipt>();
+        var sent = new ArrayList<SettlementEconomyEvent.ProductionPlanned>();
+        var delivery = new FrontierV3ProductionPlanDelivery(plan, 10, command -> { sent.add(command); return replies; }, () -> read, () -> {});
+        var persisted = sent.getFirst().apply(initial);
+        replies.completeExceptionally(new IllegalStateException("reply channel lost after persistence"));
+        assertTrue(delivery.advance(handle.ownerPublication(), false).isEmpty());
+        assertTrue(handle.currentProductionAssessment().isEmpty());
+        read.complete(new PersistentSettlementEconomy.Receipt(true, persisted));
+        var result = delivery.advance(handle.ownerPublication(), false).orElseThrow();
+        assertEquals(FrontierV3ProductionPlanDelivery.Disposition.CONFIRMED, result.disposition());
+        handle.published(new PersistentSettlementEconomy.Projection(result.state().revision(), result.state()));
+        assertSame(demand, handle.currentProductionAssessment().orElseThrow(), "the held assessment survives an unknown acknowledgement");
+        assertEquals(1, sent.size()); assertEquals(1, persisted.revision());
+        assertSame(result, delivery.advance(handle.ownerPublication(), false).orElseThrow());
+    }
+    @Test void successfulReadOfOlderStateIsNotPlanAcceptanceAndOnlyTheSameIntentionIsReplayed() {
+        var plan = plan(1, demand(10)); var initial = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        var initialPublication = new PersistentSettlementEconomy.Projection(0, initial);
+        var replies = new ArrayList<java.util.concurrent.CompletableFuture<PersistentSettlementEconomy.Receipt>>();
+        var sent = new ArrayList<SettlementEconomyEvent.ProductionPlanned>();
+        var delivery = new FrontierV3ProductionPlanDelivery(plan, 0, command -> {
+            sent.add(command); var reply = new java.util.concurrent.CompletableFuture<PersistentSettlementEconomy.Receipt>(); replies.add(reply); return reply;
+        }, () -> java.util.concurrent.CompletableFuture.completedFuture(new PersistentSettlementEconomy.Receipt(true, initial)), () -> {});
+        replies.getFirst().completeExceptionally(new IllegalStateException("reply unavailable"));
+        assertTrue(delivery.advance(Optional.of(initialPublication), false).isEmpty());
+        assertTrue(delivery.advance(Optional.of(initialPublication), false).isEmpty(), "Read.accepted certifies the read, not this plan");
+        assertEquals(2, sent.size()); assertSame(plan, sent.getLast().plan()); assertEquals(sent.getFirst(), sent.getLast());
+        replies.getLast().complete(new PersistentSettlementEconomy.Receipt(true, sent.getLast().apply(initial)));
+        assertEquals(FrontierV3ProductionPlanDelivery.Disposition.CONFIRMED, delivery.advance(Optional.of(initialPublication), false).orElseThrow().disposition());
+    }
+    @Test void unavailableReconciliationRetainsUnknownIntentionAndResumesFromSameRevisionRecoveryPublication() {
+        var plan = plan(1, demand(10)); var initial = SettlementEconomyState.fresh(HOME, ResidentWorkPermissions.none());
+        var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
+        handle.published(new PersistentSettlementEconomy.Projection(0, initial));
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var delivery = new FrontierV3ProductionPlanDelivery(plan, 0,
+                command -> { throw new IllegalStateException("plan peer unavailable before returning a future"); },
+                () -> { reads.incrementAndGet(); return java.util.concurrent.CompletableFuture.failedFuture(new IllegalStateException("read peer unavailable")); }, () -> {});
+        assertTrue(delivery.advance(handle.ownerPublication(), false).isEmpty());
+        assertTrue(delivery.advance(handle.ownerPublication(), false).isEmpty());
+        assertTrue(delivery.advance(handle.ownerPublication(), false).isEmpty());
+        assertEquals(1, reads.get()); assertTrue(delivery.observation().uncertain());
+        handle.published(new PersistentSettlementEconomy.Projection(0, initial));
+        assertTrue(delivery.advance(handle.ownerPublication(), false).isEmpty()); assertEquals(2, reads.get());
+        var persisted = new SettlementEconomyEvent.ProductionPlanned(0, plan).apply(initial);
+        handle.published(new PersistentSettlementEconomy.Projection(persisted.revision(), persisted));
+        assertEquals(FrontierV3ProductionPlanDelivery.Disposition.CONFIRMED, delivery.advance(handle.ownerPublication(), true).orElseThrow().disposition(),
+                "exact publication is sufficient even when the reply peer is unavailable");
+    }
     @Test void earlyFoodDoesNotWaitForOrWithdrawOtherCapacityAndLateAdviceCannotReplaceItsSuccessor() {
         var handle = new FrontierV3SecurityOwners.EconomyHandle(HOME, null);
         var initial = new IndependentFoodSupply(Map.of(FoodCatalog.BREAD, 6L), Map.of());

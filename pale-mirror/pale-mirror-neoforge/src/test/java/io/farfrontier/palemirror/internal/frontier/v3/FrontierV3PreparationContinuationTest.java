@@ -43,15 +43,30 @@ class FrontierV3PreparationContinuationTest {
         }
     }
     @Test void failureIsAReadyFailedOutcomeAndDoesNotPreventAnotherPreparationFromCompleting() {
+        for (var cause : java.util.List.of(new IllegalStateException("invalid preparation input"), new UnsatisfiedLinkError("native solver unavailable"))) {
         var failed = new FrontierV3PreparationContinuation(); var sibling = new FrontierV3PreparationContinuation();
         var broken = new FrontierV3CalculationFuture<Integer>(identity(1)); var sound = new FrontierV3CalculationFuture<Integer>(identity(2));
         var wakes = new AtomicInteger();
         failed.submitted(broken, "PREPARATION", 1, wakes::incrementAndGet);
         sibling.submitted(sound, "PREPARATION", 1, wakes::incrementAndGet);
-        broken.completeExceptionally(new IllegalStateException("invalid preparation input")); sound.complete(17);
+        broken.completeExceptionally(new CompletionException(cause)); sound.complete(17);
         assertTrue(failed.completed(broken)); assertEquals("FAILED", failed.observation().orElseThrow().state());
-        assertThrows(CompletionException.class, broken::join);
-        assertEquals(17, sound.join()); assertEquals(sound.identity(), sibling.consume(sound)); assertEquals(2, wakes.get());
+        var fault = assertInstanceOf(FrontierV3PreparationContinuation.Result.Failed.class, failed.read(broken)).failure();
+        assertEquals(broken.identity(), fault.condition().dependency()); assertTrue(fault.description().contains(cause.getMessage()));
+        assertEquals(cause instanceof LinkageError, fault.runtimeRestartRequired());
+        assertEquals(17, assertInstanceOf(FrontierV3PreparationContinuation.Result.Completed.class, sibling.read(sound)).value());
+        assertEquals(sound.identity(), sibling.consume(sound)); assertEquals(2, wakes.get());
         failed.clear(); assertTrue(failed.observation().isEmpty());
+        }
+    }
+    @Test void cancellationIsExplicitButFatalJvmErrorsAreNeverConvertedToWorkRefusals() {
+        var continuation = new FrontierV3PreparationContinuation();
+        var cancelled = new FrontierV3CalculationFuture<Integer>(identity(1));
+        continuation.submitted(cancelled, "PREPARATION", 1, () -> {}); cancelled.cancel(false);
+        assertEquals("CANCELLED", assertInstanceOf(FrontierV3PreparationContinuation.Result.Failed.class, continuation.read(cancelled)).failure().state());
+        continuation.consume(cancelled);
+        var damaged = new FrontierV3CalculationFuture<Integer>(identity(2)); var fatal = new InternalError("damaged VM");
+        continuation.submitted(damaged, "PREPARATION", 1, () -> {}); damaged.completeExceptionally(new CompletionException(fatal));
+        assertSame(fatal, assertThrows(InternalError.class, () -> continuation.read(damaged)));
     }
 }

@@ -15,4 +15,5 @@ public record OwnerCalculationDependency(String process, long sequence, Schedule
         if (process.isBlank() || sequence <= 0) throw new IllegalArgumentException("invalid calculation identity");
     }
     @Override public Set<CanonicalOwnerId> producers() { return Set.of(); }
+    public String resultKey() { return "calculation-result:" + process + "/" + sequence; }
 }

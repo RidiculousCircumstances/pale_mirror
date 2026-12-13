@@ -14,7 +14,23 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
         Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
         Map<CanonicalOwnerId, OwnerWait> stationContinuations, Map<CanonicalOwnerId, ActorBodyOwnerState> bodies,
-        List<FrontierV3OwnedProductionPlanning.PreparationState> workerPreparations) {
+        List<FrontierV3OwnedProductionPlanning.PreparationState> workerPreparations, EconomicExecution economicExecution) {
+    record EconomicExecution(List<FrontierV3OwnedProductionAllocation.PreparationState> preparations,
+            Optional<FrontierV3ProductionPlanDelivery.Observation> delivery) {
+        static final EconomicExecution EMPTY = new EconomicExecution(List.of(), Optional.empty());
+        EconomicExecution { preparations = List.copyOf(preparations); }
+    }
+    FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
+            List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
+            Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
+            List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
+            Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
+            Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
+            Map<CanonicalOwnerId, OwnerWait> stationContinuations, Map<CanonicalOwnerId, ActorBodyOwnerState> bodies,
+            List<FrontierV3OwnedProductionPlanning.PreparationState> workerPreparations) {
+        this(incarnation, world, home, tick, rules, bindings, publications, stock, stores, household, living, staffing, stations,
+                fields, forest, mining, clinical, security, equipment, deliveries, productionPreparation, stationContinuations, bodies, workerPreparations, EconomicExecution.EMPTY);
+    }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
             List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
             Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
@@ -159,7 +175,8 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                         courier == null ? List.of() : courier.continuations.get(),
                         courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock),
                         courier == null ? List.of() : courier.preparations.get()),
-                economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get());
+                economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
+                economy == null ? EconomicExecution.EMPTY : new EconomicExecution(economy.executionPreparations.get(), economy.planDelivery.get()));
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }

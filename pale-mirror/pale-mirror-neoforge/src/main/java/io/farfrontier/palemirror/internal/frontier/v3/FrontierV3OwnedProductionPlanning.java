@@ -142,27 +142,24 @@ final class FrontierV3OwnedProductionPlanning {
                 && cursor.offered.equals(offers(input))) return Optional.empty();
         if (cursor.future != null) {
             if (!cursor.continuation.completed(cursor.future)) return Optional.empty();
-            PedestrianRoutePlanning.Prepared<Optional<Step>> step;
-            try { step = cursor.future.join(); }
-            catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException error) {
-                var condition = cursor.continuation.observation().orElseThrow();
-                var cause = error.getCause() == null ? error : error.getCause();
-                String description = cause.getClass().getName() + ": " + String.valueOf(cause.getMessage());
+            var result = cursor.continuation.read(cursor.future);
+            if (result instanceof FrontierV3PreparationContinuation.Result.Failed<PedestrianRoutePlanning.Prepared<Optional<Step>>> failed) {
+                var fault = failed.failure();
                 var failure = new Failed(cursor.input.authority(), cursor.input.body().location(), List.copyOf(cursor.offered), new PreparationState(input.authority().owner().subject(),
-                        cursor.key.command(), condition.state(), Optional.of(condition.condition()), description.substring(0, Math.min(512, description.length()))));
-                clear(); failed = failure; stage = condition.state();
-                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_WORKER_PREPARATION_FAILED actor={} retry=PARTICIPANT_OR_ORDER_CHANGE_OR_OWNER_RESTART", input.authority().owner().subject(), cause);
+                        cursor.key.command(), fault.state(), Optional.of(fault.condition()), fault.description()));
+                clear(); this.failed = failure; stage = fault.state();
                 return Optional.empty();
             }
+            var step = ((FrontierV3PreparationContinuation.Result.Completed<PedestrianRoutePlanning.Prepared<Optional<Step>>>) result).value();
             var attempt = cursor.continuation.consume(cursor.future); cursor.future = null;
             if (step.observation().result().isPresent()) {
-                var result = step.observation().result().orElseThrow().job();
-                if (result.isPresent()) {
-                    var job = result.orElseThrow();
+                var offered = step.observation().result().orElseThrow().job();
+                if (offered.isPresent()) {
+                    var job = offered.orElseThrow();
                     var station = input.stations().stream().filter(value -> value.station().equals(job.station()) && value.supply().filter(value2 -> value2.output().equals(job.outputId())).isPresent()
                             && ready(input, value)).findFirst();
                     clear(); stage = "SUPPLIED_ORDER_READY";
-                    return station.isPresent() && !input.busyStations().contains(job.station().id()) ? result : Optional.empty();
+                    return station.isPresent() && !input.busyStations().contains(job.station().id()) ? offered : Optional.empty();
                 }
                 if (cursor.exhausted) { clear(); retryAfter = tick + 40; stage = "AWAITING_STATION_SUPPLY"; }
                 return Optional.empty();

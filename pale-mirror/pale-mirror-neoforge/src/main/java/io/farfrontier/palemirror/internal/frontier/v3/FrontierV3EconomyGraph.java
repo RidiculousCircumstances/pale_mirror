@@ -19,7 +19,7 @@ final class FrontierV3EconomyGraph {
     private final FrontierV3EconomyGraphSnapshot snapshot;
     private final Map<String, Node> nodes = new TreeMap<>();
     private final List<Edge> edges = new ArrayList<>();
-    private record Retained(String consumer, OwnerWait condition, String phase) { }
+    private record Retained(String consumer, OwnerWait condition, String phase, boolean reviewReady, boolean uncertain) { }
     private final Map<String, Retained> retained = new TreeMap<>();
     private final Map<String, Integer> available = new TreeMap<>();
     private final boolean complete;
@@ -50,6 +50,7 @@ final class FrontierV3EconomyGraph {
         deliveryPreparations();
         workerPreparations();
         continuationDependencies();
+        economicPlanDelivery();
         bodyJourneys();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
@@ -103,23 +104,33 @@ final class FrontierV3EconomyGraph {
     }
     private List<String> economicPreparations(String economicOwner) {
         var result = new ArrayList<String>();
-        if (!(snapshot.productionPreparation().get("preparations") instanceof Map<?, ?> active)) return result;
-        active.forEach((purpose, raw) -> {
-            if (!(raw instanceof Map<?, ?> description)) return;
-            var facts = new TreeMap<String, Object>();
-            description.forEach((key, value) -> { if (key instanceof String name) facts.put(name, value); });
-            Object captured = facts.getOrDefault("capturedTick", "UNKNOWN");
-            String id = economicOwner + "/preparation/" + purpose + "/" + captured;
-            boolean publishes = Set.of("DOMESTIC", "LOCAL_RENEWAL").contains(purpose.toString());
-            facts.put("canPublishDomesticChoice", publishes); facts.put("wakeTarget", economicOwner);
-            facts.put("wakeEvent", "ECONOMIC_COMPLETION_READY");
-            facts.put("statusSource", "LAST_PUBLISHED_PREPARATION_STATUS");
-            node(id, "PREPARATION", purpose.toString(), "CONNECTED", Boolean.TRUE.equals(facts.get("ready"))
-                    ? "RESULT_READY" : "QUEUED_OR_COMPUTING", List.of(), facts);
+        for (var preparation : snapshot.economicExecution().preparations()) {
+            var calculation = (OwnerCalculationDependency) preparation.condition().dependency();
+            String id = economicOwner + "/preparation/" + calculation.process() + "/" + calculation.sequence();
+            boolean publishes = !preparation.scope().equals("PORTFOLIO");
+            var facts = row("capturedTick", preparation.capturedTick(), "choiceGeneration", preparation.generation(), "current", preparation.current(),
+                    "canPublishDomesticChoice", publishes, "wakeTarget", economicOwner, "wakeEvent", "ECONOMIC_COMPLETION_READY",
+                    "statusSource", "ACTUAL_ECONOMIC_RESULT_CONTINUATION", "retry", preparation.retry(), "evidenceTick", snapshot.tick());
+            if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            node(id, "PREPARATION", preparation.scope(), "CONNECTED", preparation.phase(), List.of(), facts);
             edge(economicOwner, id, "ACTIVE_PREPARATION", 0, "identity");
-            if (publishes) result.add(id);
-        });
+            if (preparation.current()) {
+                preparationWait(id, preparation.condition(), preparation.phase());
+                if (publishes) result.add(id);
+            }
+        }
         return List.copyOf(result);
+    }
+    private void economicPlanDelivery() {
+        snapshot.economicExecution().delivery().ifPresent(observation -> {
+            var request = (OwnerProductionPlanDependency) observation.condition().dependency();
+            String id = request.resultKey() + "/delivery";
+            node(id, "ECONOMIC_PLAN_DELIVERY", Long.toString(request.plan().sequence()), "CONNECTED", observation.phase(), List.of(),
+                    row("owner", request.plan().owner().toString(), "planSequence", request.plan().sequence(), "failure", observation.failure(),
+                            "replyReady", observation.replyReady(), "statusSource", "ACTUAL_RETAINED_PLAN_DELIVERY", "evidenceTick", snapshot.tick()));
+            edge(publishedOwner(request.plan().owner()), id, "SUBMITTED_PLAN", 0, "exact_witness_not_stock_admission");
+            retainedWait(id, observation.condition(), observation.phase(), observation.replyReady(), observation.uncertain());
+        });
     }
     private SourceProductionView.Observation sourceView(SourceProductionRequest request) {
         return SourceProductionView.describe(request, snapshot.stock(), snapshot.fields(), snapshot.forest(), snapshot.mining(),
@@ -511,7 +522,7 @@ final class FrontierV3EconomyGraph {
     private void preparationWait(String id, OwnerWait condition, String phase) {
         retainedWait(id, condition, phase);
         if (condition.dependency() instanceof OwnerCalculationDependency calculation) {
-            String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
+            String key = calculation.resultKey();
             var result = nodes.get(key);
             nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), phase, result.reasons(), result.facts()));
         }
@@ -533,8 +544,11 @@ final class FrontierV3EconomyGraph {
         });
     }
     private void retainedWait(String consumer, OwnerWait condition, String phase) {
+        retainedWait(consumer, condition, phase, false, false);
+    }
+    private void retainedWait(String consumer, OwnerWait condition, String phase, boolean reviewReady, boolean uncertain) {
         String id = consumer + "/wait";
-        retained.put(id, new Retained(consumer, condition, phase));
+        retained.put(id, new Retained(consumer, condition, phase, reviewReady, uncertain));
         var facts = row("reason", condition.reason(), "expectedResult", condition.expectedResult().name(),
                 "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()),
                 "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_CONTINUATION_REGISTRY",
@@ -551,7 +565,14 @@ final class FrontierV3EconomyGraph {
         var dependency = condition.dependency() instanceof OwnerResultDependency awaited ? awaited.result() : condition.dependency();
         if (condition.dependency() instanceof OwnerResultDependency awaited)
             for (var producer : awaited.reconsideration().producers()) edge(id, publishedOwner(producer), "CHANGED_CONSUMER_CONTEXT", 0, "review_not_result");
-        if (dependency instanceof OwnerStockRequestDependency result) {
+        if (dependency instanceof OwnerProductionPlanDependency result) {
+            var state = snapshot.staffing().filter(value -> value.owner().equals(result.plan().owner()));
+            node(result.resultKey(), "OWNER_RESULT", "production plan", "CONNECTED", state.map(value -> ProductionPlanResponses.observe(result.plan(), value).name()).orElse("OWNER_PUBLICATION_UNAVAILABLE"), List.of(),
+                    row("producer", result.plan().owner().toString(), "planSequence", result.plan().sequence(), "resultKey", result.resultKey(),
+                            "confirmationMeaning", "EXACT_CANONICAL_PLAN_NOT_STOCK_ADMISSION", "expectedResult", condition.expectedResult().name()));
+            edge(id, result.resultKey(), "AWAITS_EXACT_RESULT", 0, "identity");
+            edge(result.resultKey(), publishedOwner(result.plan().owner()), "PRODUCED_BY", 0, "identity");
+        } else if (dependency instanceof OwnerStockRequestDependency result) {
             String key = result.resultKey();
             var request = result.request();
             var response = snapshot.stock().filter(stock -> stock.owner().equals(request.target()));
@@ -635,8 +656,9 @@ final class FrontierV3EconomyGraph {
         var result = new ArrayList<Map<String, Object>>();
         retained.forEach((id, wait) -> {
             var condition = wait.condition();
-            var evidence = wait.phase().equals("QUEUED_FOR_REVIEW")
-                    ? Evidence.known("READY_FOR_REVIEW", "SERVICE_ALREADY_QUEUED", id) : dependencyEvidence(condition.dependency());
+            var evidence = wait.phase().equals("QUEUED_FOR_REVIEW") ? Evidence.known("READY_FOR_REVIEW", "SERVICE_ALREADY_QUEUED", id)
+                    : wait.reviewReady() ? Evidence.known("READY_FOR_REVIEW", "OWNER_REPLY_READY", id) : dependencyEvidence(condition.dependency());
+            if (wait.uncertain() && !evidence.status().equals("READY_FOR_REVIEW")) evidence = Evidence.unknown("exact-request-confirmation:" + id);
             var facts = row("consumer", wait.consumer(), "wait", id, "reason", condition.reason(), "phase", wait.phase(),
                     "status", evidence.status(), "outcome", evidence.outcome(), "evidence", evidence.references(), "missing", evidence.missing(),
                     "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()), "evidenceTick", snapshot.tick(),
@@ -664,6 +686,13 @@ final class FrontierV3EconomyGraph {
                 versions.producers().stream().filter(captured::containsKey).map(owner -> "owner:" + owner.kind() + "/" + owner.subject().value()).sorted().toList(), missing);
     }
     private Evidence dependencyEvidence(OwnerDependency dependency) {
+        if (dependency instanceof OwnerProductionPlanDependency result) {
+            var state = snapshot.staffing().filter(value -> value.owner().equals(result.plan().owner()));
+            if (state.isEmpty()) return Evidence.unknown("plan-owner:" + result.plan().owner());
+            var status = ProductionPlanResponses.observe(result.plan(), state.orElseThrow());
+            return status == ProductionPlanResponses.Status.IDENTITY_CONFLICT ? Evidence.unknown("exact-plan-identity:" + result.resultKey())
+                    : Evidence.known(status == ProductionPlanResponses.Status.CONFIRMED || status == ProductionPlanResponses.Status.SUPERSEDED ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", status.name(), result.resultKey());
+        }
         if (dependency instanceof OwnerVersionDependency versions) return versionsEvidence(versions);
         if (dependency instanceof OwnerReviewDependency review) {
             var versions = versionsEvidence(review.publications());
@@ -699,7 +728,7 @@ final class FrontierV3EconomyGraph {
             } catch (IllegalArgumentException conflict) { return Evidence.unknown("native-identity-conflict:" + result.resultKey()); }
         }
         if (dependency instanceof OwnerCalculationDependency calculation) {
-            String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
+            String key = calculation.resultKey();
             var node = nodes.get(key); String state = node == null ? "RESULT_NOT_CAPTURED" : node.observation();
             return switch (state) {
                 case "FAILED", "CANCELLED" -> Evidence.known("FAILED", state, key);
@@ -711,7 +740,7 @@ final class FrontierV3EconomyGraph {
         return Evidence.unknown(dependency instanceof OwnerNavigationDependency inputs ? "exact-navigation-reads:" + inputs.consumer().command().value() : dependency.toString());
     }
     private String calculationResult(OwnerCalculationDependency result, OwnerWait.ExpectedResult expected) {
-        String key = "calculation-result:" + result.process() + "/" + result.sequence();
+        String key = result.resultKey();
         if (nodes.containsKey(key)) return key; // Do not erase an actually captured future outcome.
         node(key, "CALCULATION_RESULT", result.command().map(value -> value.value()).orElse("OWNER_PREPARATION"), "CONNECTED",
                 "RESULT_NOT_CAPTURED", List.of(), row("process", result.process(), "sequence", result.sequence(),

@@ -66,7 +66,7 @@ class FrontierV3EconomyGraphTest {
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), deliveries,
-                Map.of("preparations", Map.of("DOMESTIC", Map.of("ready", false, "capturedTick", 20L))), Map.of(), Map.of(), List.of(worker));
+                Map.of(), Map.of(), Map.of(), List.of(worker), new FrontierV3EconomyGraphSnapshot.EconomicExecution(List.of(economicPreparation("DOMESTIC", 1)), Optional.empty()));
         var graph = FrontierV3EconomyGraph.build(captured);
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).count());
         assertTrue(input.stock().orElseThrow().allocations().plan().isEmpty());
@@ -232,6 +232,13 @@ class FrontierV3EconomyGraphTest {
     private static FrontierV3EconomyGraph.Node node(FrontierV3EconomyGraph.Graph graph, String id) {
         return graph.nodes().stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow();
     }
+    private static FrontierV3OwnedProductionAllocation.PreparationState economicPreparation(String scope, long sequence) {
+        var future = new FrontierV3CalculationFuture<Integer>(new OwnerCalculationDependency("test:economic-preparation", sequence,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.empty()));
+        var continuation = new FrontierV3PreparationContinuation(); continuation.submitted(future, "ECONOMIC_" + scope, 20, () -> {});
+        var observed = continuation.observation().orElseThrow();
+        return new FrontierV3OwnedProductionAllocation.PreparationState(scope, 0, 20, observed.condition(), observed.state(), "", true, "");
+    }
     private static ContainerRecord store(SubjectId id) {
         var at = new SurfaceAnchor(new BlockPosition(0, 64, 0));
         return ContainerRecord.storage(id, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
@@ -284,9 +291,8 @@ class FrontierV3EconomyGraphTest {
         var first = plan.apply(1L, exhausted); var next = plan.apply(2L, renewed);
         var firstStock = input.stock().orElseThrow().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), first));
         var nextStock = firstStock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), next));
-        var preparation = Map.<String, Object>of("preparations", Map.of("DOMESTIC", Map.of("capturedTick", 20L, "ready", false,
-                "decisionScope", "DOMESTIC", "progress", new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation.Progress(2, 1, 0, 0, "pending", 0, 0)),
-                "PORTFOLIO", Map.of("capturedTick", 20L, "ready", false, "decisionScope", "PORTFOLIO")));
+        var preparation = new FrontierV3EconomyGraphSnapshot.EconomicExecution(
+                List.of(economicPreparation("DOMESTIC", 1), economicPreparation("PORTFOLIO", 2)), Optional.empty());
         var imports = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(
                 Map.of("minecraft:wheat", new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(1000, 0, 0, 0, 24000, Set.of(), Optional.empty())),
                 Map.of(), Map.of("minecraft:wheat", 1000L),
@@ -311,7 +317,8 @@ class FrontierV3EconomyGraphTest {
                     Optional.empty(), Optional.empty(), Optional.of(economicPlan), economicPlan.sequence());
             var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(),
                     input.bindings(), input.publications(), Optional.of(stock), input.stores(), household, living, Optional.of(economy), input.stations(),
-                    stage == 3 ? Optional.empty() : Optional.of(fields), input.forest(), input.mining(), input.clinical(), input.security(), input.equipment(), input.deliveries(), preparation);
+                    stage == 3 ? Optional.empty() : Optional.of(fields), input.forest(), input.mining(), input.clinical(), input.security(), input.equipment(), input.deliveries(),
+                    Map.of(), Map.of(), Map.of(), List.of(), preparation);
             var graph = FrontierV3EconomyGraph.build(captured);
             assertEquals(1, graph.nodes().stream().filter(value -> value.kind().equals("SOURCE_COMMITMENT")).count(),
                     "one accepted crop request must have one identity, including when the execution publication is missing");
@@ -331,7 +338,7 @@ class FrontierV3EconomyGraphTest {
                         && edge.to().contains(observedStage == 0 ? "SETTLEMENT_ECONOMY" : "RESOURCE_CUSTODY")));
                 assertEquals(stage == 0, graph.edges().stream().anyMatch(edge -> edge.from().equals(waiting.id()) && edge.relation().equals("PENDING_DECISION_PREPARATION")));
             }
-            assertFalse(graph.edges().stream().anyMatch(edge -> edge.relation().equals("PENDING_DECISION_PREPARATION") && edge.to().contains("/PORTFOLIO/")));
+            assertFalse(graph.edges().stream().anyMatch(edge -> edge.relation().equals("PENDING_DECISION_PREPARATION") && node(graph, edge.to()).label().equals("PORTFOLIO")));
             for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
             assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
         }

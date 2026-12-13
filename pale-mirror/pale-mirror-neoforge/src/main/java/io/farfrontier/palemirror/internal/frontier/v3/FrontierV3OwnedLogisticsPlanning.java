@@ -805,20 +805,16 @@ final class FrontierV3OwnedLogisticsPlanning {
         return Optional.empty();
     }
     private void harvest(Input input, long tick, Planning cursor, boolean canAdmit) {
-        PedestrianRoutePlanning.Prepared<Optional<Step>> prepared;
-        try { prepared = cursor.future.join(); }
-        catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException failed) {
-            var condition = cursor.continuation.observation().orElseThrow().condition();
-            String phase = cursor.future.isCancelled() ? "CANCELLED" : "FAILED";
-            var cause = failed.getCause() == null ? failed : failed.getCause();
-            String description = cause.getClass().getName() + ": " + String.valueOf(cause.getMessage());
+        var result = cursor.continuation.read(cursor.future);
+        if (result instanceof FrontierV3PreparationContinuation.Result.Failed<PedestrianRoutePlanning.Prepared<Optional<Step>>> failed) {
+            var failure = failed.failure();
             failures.put(cursor.selected.key(), new PreparationState(cursor.selected.value(), cursor.selected.profile(), cursor.key, cursor.lifetime,
-                    phase, Optional.of(condition), OptionalLong.empty(), description.substring(0, Math.min(512, description.length()))));
-            event(phase, "CALCULATION_NOT_A_ROUTE_RESULT", cursor);
+                    failure.state(), Optional.of(failure.condition()), OptionalLong.empty(), failure.description()));
+            event(failure.state(), "CALCULATION_NOT_A_ROUTE_RESULT", cursor);
             tasks.remove(cursor.selected.key()); retire(cursor);
-            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_DELIVERY_PREPARATION_FAILED request={} retry=REQUEST_REPLACEMENT_OR_OWNER_RESTART", cursor.selected.value().id(), cause);
             return;
         }
+        var prepared = ((FrontierV3PreparationContinuation.Result.Completed<PedestrianRoutePlanning.Prepared<Optional<Step>>>) result).value();
         var attempt = cursor.continuation.consume(cursor.future); var completion = cursor.completed;
         FrontierV3DelayTrace.observed(cursor.future);
         cursor.readyWaitMillis = completion != null && completion.future() == cursor.future ? Math.max(0, (System.nanoTime() - completion.atNanos()) / 1_000_000) : -1;

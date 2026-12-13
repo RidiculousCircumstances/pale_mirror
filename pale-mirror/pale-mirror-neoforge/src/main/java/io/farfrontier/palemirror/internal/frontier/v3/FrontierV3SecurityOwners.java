@@ -348,6 +348,8 @@ final class FrontierV3SecurityOwners {
     }
     static final class EconomyHandle {
         volatile Map<String, Object> productionPreparation = Map.of();
+        volatile java.util.function.Supplier<List<FrontierV3OwnedProductionAllocation.PreparationState>> executionPreparations = List::of;
+        volatile java.util.function.Supplier<Optional<FrontierV3ProductionPlanDelivery.Observation>> planDelivery = Optional::empty;
         volatile Map<String, Object> productionExecution = Map.of();
         final CanonicalOwnerId owner;
         final ActorRef<PersistentSettlementEconomy.Command> actor;
@@ -359,6 +361,9 @@ final class FrontierV3SecurityOwners {
         private Assessment prepared;
         private volatile boolean failed;
         EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<PersistentSettlementEconomy.Projection> ownerPublication() {
+            var current = publication; return current == null ? Optional.empty() : Optional.of(current.view());
+        }
         Optional<SettlementEconomyState> state() {
             var current = publication;
             return current == null ? Optional.empty() : Optional.of(current.view().state());
