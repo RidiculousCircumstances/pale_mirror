@@ -14,18 +14,19 @@ read-only adviser /root/db_retention_review (GPT6.1-Sol/high). Latest design rev
 DONE confirms redundant per-equipment CP funding and joint service direction.
 No approval gate. AGENTS/protocol, Serena manual, release/server-ops skills read;
 retain unchanged context. Previous conceptual turn NO_PROGRESS; current turn
-PROGRESS: diagnostics/backing fix/dedup committed, packaged/deployed, native proof.
+PROGRESS: common equipment metric benefit and separate capped use expense implemented
+and privately checkpointed; 42focused checks/native compile pass before lazy-anchor tail.
 Not goal completion; no completion/blocked audit passed.
 
 ## Current source/runtime
 
-HEADc5f1c5d95 private C1 checkpoint CLEAN, NOT packaged/deployed.
+HEADc0bbd6419 private C2 utility checkpoint CLEAN, NOT packaged/deployed.
 Installed remains2fcd0240115267119880b3013b00eac9d723af2b.
 Tree700e4d2cd44069df945bf1ed24166d66f8b35c93. Receipt
 build/economy-causality-migration/m4-renewal-dedup-deployment.json full SHA512;
 SHA256ca485f3571687fa5d542f6aa6372ecdaf2cbda292c843ca5d12826b71736f1a7.
 Deployment35279 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
-Pack tracked clean; preexisting .f0v-baseline preserved. No uncommitted source WIP. C1 is an intermediate checkpoint, not migration acceptance.
+Pack tracked clean; preexisting .f0v-baseline preserved. No uncommitted source WIP. C1/C2 utility are intermediate checkpoints, not migration acceptance.
 
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212; DB pm_main_mining_contract_20261212;
@@ -39,6 +40,7 @@ Older373pair STOPPED. Never rerun deploy-m2e.py/genesis blindly. Adapt latest
 ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
 No observer/trace/build/deploy/index/test confirmed live at this ledger update.
+Use-expense builds20168/58349 collected terminal0.
 Last88203/35489/77163 collected terminal0; old94699 failed only invalid empty-value
 fixture (corrected,not product relaxation). Read-only adviser
 completed optional-purchase review; B recommended and main accepted, no gate. Last20820
@@ -151,12 +153,18 @@ processes, SourcingMarket.none. Postfiltering requests cannot fix early cash spe
 Need original consumer roots separate from option bounds, chosen services/purchases,
 public targets/plan/requests/shortfalls/source witnesses assembled consistently.
 Confirmed loads/contracts/arrivals persist; speculative intents are not backing.
-2. Consumer utility. workPerWear is user work EXPENSE (inverse tool speed) but old
-positive wear value reuses it. Offering wood/iron choices that way rewards slower
-work; per-kind unit anchors also pay differently for same concurrent slot. Need
-one frozen unit/wear anchor per demand pool, option-specific productive-use work
-charged separately on actual capped assigned wear, identically in solve/replay/
-bounds. No imaginary source output from prospective tools. Adviser confirmed.
+2. Consumer utility CLOSED at source checkpoint c0bbd6419: common value is now on
+Metric, so providers cannot receive different benefit for identical units. Nominal
+reference = cheapest catalogue-compatible positive usable tool by max(public
+reference, Individual manufacture materials/heat/nominal work), stable ID tie.
+Wear value = reference acquisition/useful wear + reference productive work. Actual
+provider work expense charged separately on capped assigned wear, cheapest-use
+first, AFTER max(unit/wear benefit), including when concurrency wins. Same in CP,
+incumbent replay, score bounds and diagnostic serviceUseExpenseRaw. No prospective
+source capacity. This is an initial finite policy, not calibrated equilibrium.
+42focused checks (17portfolio,3service,12actualrepair/tool,10architecture) and native
+compile pass40s; final tail only lazily resolves anchor for nonempty options.
+Logs m4-service-use-expense-{check,connected-check}. No packaging/native proof.
 
 Mapped old funding chain: equipment while -> per-option allocateNewOutput ->
 manual deficit decrement -> concrete targets/services -> SupplyPlanner assessment
@@ -178,8 +186,7 @@ selected-result assembler. Keep Market qualification/own route/provisions/crew
 frames; DEFERRED physical source only in existing admitted trial/hypothetical
 comparison. No new trade workflow/native grant authority.
 
-Next ordered work: freeze common pool unit/wear anchors + separate capped use-work
-expense in solve/evaluation/bounds; add optional purchase input/choice with exact
+Next ordered work: add optional purchase input/choice with exact
 terms/costs; assemble coherent selected targets/supply/requests/sources/workplaces;
 then enumerate all equipment options and delete old funding loop. Native three
 sourcing paths INITIAL_SELECTION, ready/own-trip frames, finishSingle foreign
@@ -195,8 +202,9 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report03:14UTC:C1 shared allocation compiled/tested/checkpointed,
-not deployed; old presolves remain until sourcing assembly+utility inversion are
-closed. Optional-purchase B selected. Nearest pool-pricing check roughly30-60min based
-on C1 scope; full C2 duration depends on exact tariff/consent/result integration.
+Latest substantive report03:28UTC:common metric value and distinct capped productive
+use cost implemented; focused checks/native compile underway then passed42.
+Not deployed; old presolves remain until sourcing/assembly closed. Optional-purchase
+B selected. Next milestone exact purchase witness; duration depends on tariff/
+consent propagation into selected-result assembly, not yet honestly bounded.
 Whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.

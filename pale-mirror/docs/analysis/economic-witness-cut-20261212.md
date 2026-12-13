@@ -1355,3 +1355,28 @@ choice. Ordered implementation: common pool pricing/use-expense, optional purcha
 solver data/model, selected-result assembler, all equipment alternatives/removal
 of old funding loop, focused edge/liveness checks then coherent native deployment.
 C1 is only the checked intermediate foundation, not completion of these steps.
+
+
+### C2 utility checkpoint — c0bbd6419 (not deployed)
+
+Metric owns common per-unit value; provider Contribution owns units and nonnegative
+productive-use expense. EquipmentWearValuation freezes one demand reference from
+cheapest nominal acquisition among compatible catalogue tools with positive whole-
+operation usable wear. Nominal acquisition=max(public reference, cheapest Individual
+manufacture material/heat/nominal labour). No stock/ask/mining dependence. Wear
+benefit=ceil(reference acquisition/usable wear)+reference productive-use work.
+This is explicit initial finite policy, not optimal technology/equilibrium claim.
+
+Actual work expense uses cheapest assigned wear first, deterministic ID tie,
+exactly min(missingWear,sum(assigned*usefulWear)); subtract after max(unit,wear
+benefit), even when concurrency benefit dominates. No unused lifetime charge.
+Same expression in CP score, incumbent replay, refinement and diagnostic
+serviceUseExpenseRaw. Metric API prevents per-provider benefit inversion.
+
+Two added semantic regressions: faster provider chosen without full-lifetime
+charge and retained witness replay; two concurrency slots but ten work units,
+fast provider covers work once despite lexical order/greater unit benefit.
+42focused checks/native compile passed40s before final lazy-anchor-only tail
+(log m4-service-use-expense-connected-check). Existing actual material/identity/
+loan/repair tests retained. Source checkpoint only; old per-tool funding and
+preliminary sourcing/result assembly remain, server2fcd unchanged.
