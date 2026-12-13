@@ -134,6 +134,7 @@ final class FrontierV3ResidentEconomy {
         });
         for (int i = 0; i < stationOwners.size(); i++) {
             int index = i; completed.put(bindings.stations().get(stationOwners.get(i)).owner, level -> stations.adoptCompleted(level, index));
+            current.put(bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.resumeCurrent(level, index));
         }
         for (int i = 0; i < courierOwners.size(); i++) {
             int index = i;

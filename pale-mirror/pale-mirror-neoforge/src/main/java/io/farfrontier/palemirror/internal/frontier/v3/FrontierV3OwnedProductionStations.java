@@ -122,6 +122,24 @@ final class FrontierV3OwnedProductionStations {
         }
         deferred.forEach(entry -> entry.handle.state().ifPresent(entry::scheduleCurrent));
     }
+    /** Addressed continuation of already admitted machine work only. Supply
+     * selection, staffing and output-owner creation stay outside this lane. */
+    void resumeCurrent(ServerLevel level, int index) {
+        var entry = entries.get(index);
+        if (entry.reply != null && !entry.reply.isDone()) return;
+        entry.adoptCompleted(level);
+        if (entry.reply != null) return;
+        var state = entry.handle.state().orElse(null); var stock = entry.handle.stock.state().orElse(null);
+        if (state == null) return;
+        if (stock == null) { entry.waitForCurrentInput(level, state); return; }
+        if (state.pending().filter(effect -> effect.adopted() && effect.use() instanceof StationStockUse.Repair).isPresent()) return;
+        var operation = state.machine().operation().orElse(null);
+        if (operation == null && state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode()
+                == ProductionRecipe.ProcessingMode.AUTOMATIC).isEmpty()) return;
+        if (operation != null && operation.transformed() && state.pending().isEmpty()
+                && bootstrap.ruleset().production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Individual) return;
+        entry.reviewCurrent(level, state, stock);
+    }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var entry = entries.get(index); entry.advance(level, environment);
         entry.handle.state().ifPresent(entry::scheduleCurrent);
@@ -220,20 +238,22 @@ final class FrontierV3OwnedProductionStations {
                     var current = handle.state().orElseThrow();
                     continuation.consume();
                     boolean retainedRepair = current.pending().filter(effect -> effect.adopted() && effect.use() instanceof StationStockUse.Repair).isPresent();
-                    if (receipt.accepted() && observed != null && !retainedRepair && (current.pending().isPresent()
+                    boolean waitingForOutput = current.machine().operation().filter(operation -> operation.transformed()
+                            && bootstrap.ruleset().production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible).isPresent();
+                    if (receipt.accepted() && observed != null && !retainedRepair && (current.pending().isPresent() || waitingForOutput
                             || current.machine().operation().filter(operation -> !operation.transformed()).isPresent()
                             || current.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC).isPresent())) {
                         var versions = new HashMap<>(observed.observed());
                         // The monotone handle may already hold a later machine
                         // publication. Only the received revision was reviewed.
                         versions.put(handle.owner, receipt.state().revision()); versions.put(handle.stock.owner, receipt.observedStockRevision());
-                        if (current.pending().isPresent()) versions.keySet().removeIf(producer ->
+                        if (current.pending().isPresent() || waitingForOutput) versions.keySet().removeIf(producer ->
                                 !producer.equals(handle.owner) && !producer.equals(handle.stock.owner));
                         var at = current.pending().isEmpty() && hasCurrentDeadline(current)
                                 ? OptionalLong.of(receipt.state().revision() > observed.observed().get(handle.owner)
                                         ? current.nextReviewTick() : Math.max(current.nextReviewTick(), level.getGameTime() + 1)) : OptionalLong.empty();
                         if (!armEffect(level, current, receipt.state().revision()))
-                            arm(level, new OwnerVersionDependency(versions), at, current.pending().isPresent() ? "STATION_EFFECT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
+                            arm(level, new OwnerVersionDependency(versions), at, waitingForOutput ? "STATION_OUTPUT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
                     }
                     scheduleCurrent(current);
                     if (!receipt.accepted()) bindings.economicCompletionReady(handle.owner);
@@ -314,24 +334,21 @@ final class FrontierV3OwnedProductionStations {
             var observed = capture(state, stock);
             var automaticSupply = state.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC);
             if (automaticSupply.isPresent() && (state.machine().operation().isEmpty() || state.machine().operation().orElseThrow().transformed()) && state.pending().isEmpty()) {
-                replyFacts = observed;
-                reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
-                        answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); }); return;
+                reviewWithoutAttendance(level, state, observed); return;
             }
             if (state.machine().operation().isEmpty()) return;
             var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
-            if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC) {
-                replyFacts = observed;
-                reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
-                        answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-                reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); }); return;
+            if (recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC || state.machine().operation().orElseThrow().transformed()) {
+                reviewWithoutAttendance(level, state, observed); return;
             }
             var worker = residents.get(state.worker().orElseThrow().execution().actorId());
             var authorityView = worker.authorityView().orElse(null);
             var authority = authorityView == null ? null : authorityView.state();
             var bodyView = worker.bodyView().orElse(null);
             if (authority == null || bodyView == null) {
+                // Consuming a known material result need not wait for another
+                // body publication. No attendance means no earned worker time.
+                if (state.pending().isPresent()) { reviewWithoutAttendance(level, state, observed); return; }
                 arm(level, observed, OptionalLong.empty(), "STATION_WORKER_PUBLICATION");
                 return;
             }
@@ -385,6 +402,14 @@ final class FrontierV3OwnedProductionStations {
                     answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance),
                             Optional.ofNullable(bindings.equipment().get(state.machine().operation().orElseThrow().outputId()))
                                 .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); });
+        }
+        private void reviewWithoutAttendance(ServerLevel level, ProductionStationOwnerState state, OwnerVersionDependency observed) {
+            replyFacts = observed;
+            reply = AskPattern.<PersistentProductionStation.Command, PersistentProductionStation.Receipt>ask(handle.actor,
+                    answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.empty(),
+                            state.machine().operation().flatMap(operation -> Optional.ofNullable(bindings.equipment().get(operation.outputId())))
+                                    .flatMap(FrontierV3SecurityOwners.EquipmentHandle::state), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reply.whenComplete((ignored, error) -> { bindings.economicCompletionReady(handle.owner); FrontierV3OwnedProductionStations.this.ready.run(); });
         }
         private void preparationFinished() {
