@@ -36,6 +36,7 @@ final class FrontierV3DelayTrace {
         long sequence, monotonicNanos, cpuNanos, id, parent, observedBy, causedBy, turn, advance, observedTurn, observedAdvance, revision, tick, value;
         String world, action, kind, subject, type, phase, reference, detail, executionOwnerKind, executionOwnerSubject, operation, requester;
         long operationTick, operationRevision, dependency;
+        String assignedActionKey;
     }
     @Name("pale_mirror.DeliveryDelayPoint") @Label("Delivery dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class DeliveryPoint extends Point { }
@@ -114,12 +115,11 @@ final class FrontierV3DelayTrace {
                 "SCHEDULED/" + requester.kind().name() + "/" + requester.subject().value(), tick, 0));
     }
     private static Scope operation(Operation operation) {
-        if (!pointsEnabled()) return () -> { };
         var local = CURRENT.get(); var previous = local.operation;
         local.operation = operation;
         return () -> local.operation = previous;
     }
-    static boolean hasOperation() { return pointsEnabled() && CURRENT.get().operation != null; }
+    static boolean hasOperation() { return CURRENT.get().operation != null; }
     static void dependency(long route, String phase, String detail) {
         if (!hasOperation()) return;
         var local = CURRENT.get();
@@ -208,6 +208,13 @@ final class FrontierV3DelayTrace {
             return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance, executionOwner); }
         catch (RuntimeException ignored) { return Task.OFF; }
     }
+    /** Retained preparations may outlive the recording that observes them. Metadata belongs
+     * to the existing future, with no registry and no event/CPU collection while disabled. */
+    static Task retainedTask(String type, String world, ScheduledExecutionOwner executionOwner, CommandId assignedOperation) {
+        var local = CURRENT.get();
+        return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance,
+                executionOwner, true, assignedOperation == null ? "" : assignedOperation.value());
+    }
     static final class Task {
         static final Task OFF = new Task(0, "", null, "", 0, 0, 0, null);
         final long id;
@@ -216,10 +223,16 @@ final class FrontierV3DelayTrace {
         final long parent, turn, advance;
         final ScheduledExecutionOwner executionOwner;
         final Operation operation;
-        final boolean route;
+        final boolean route, retained;
+        final String assignedActionKey;
         Task(long id, String type, Context context, String world, long parent, long turn, long advance,
                 ScheduledExecutionOwner executionOwner) {
+            this(id, type, context, world, parent, turn, advance, executionOwner, false, "");
+        }
+        Task(long id, String type, Context context, String world, long parent, long turn, long advance,
+                ScheduledExecutionOwner executionOwner, boolean retained, String assignedActionKey) {
             this.id = id; this.type = type; this.context = context; this.world = world;
+            this.retained = retained; this.assignedActionKey = assignedActionKey;
             this.parent = parent; this.turn = turn; this.advance = advance;
             this.executionOwner = executionOwner;
             this.operation = id == 0 ? null : CURRENT.get().operation;
@@ -253,7 +266,7 @@ final class FrontierV3DelayTrace {
         void notifyReady(Runnable ready) { run(() -> { mark("NOTIFY_BEGIN"); ready.run(); }); }
         void mark(String phase) { mark(phase, "", 0); }
         void mark(String phase, String reference, long value) {
-            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner, operation, operation != null || route, 0);
+            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner, operation, retained || operation != null || route, 0, assignedActionKey);
         }
         boolean matches(ScheduledAction action, long revision) {
             return context != null && context.action().equals(action) && context.revision() == revision;
@@ -272,6 +285,11 @@ final class FrontierV3DelayTrace {
     }
     private static void point(Context context, long id, long parent, String type, String phase, String reference,
             long value, String world, long turn, long advance, ScheduledExecutionOwner executionOwner, Operation operation, boolean delivery, long dependency) {
+        point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner, operation, delivery, dependency, "");
+    }
+    private static void point(Context context, long id, long parent, String type, String phase, String reference,
+            long value, String world, long turn, long advance, ScheduledExecutionOwner executionOwner, Operation operation,
+            boolean delivery, long dependency, String assignedActionKey) {
         try {
             Point event;
             if (POINTS.isEnabled()) event = new Point();
@@ -281,7 +299,7 @@ final class FrontierV3DelayTrace {
                     || phase.equals("REVALIDATION_BEGIN") || phase.equals("ACCEPTED") || phase.equals("REJECTED")
                     || phase.startsWith("OWNER_COMPLETION_") ? cpu() : -1;
             event.world = world; event.id = id; event.parent = parent; event.type = type; event.phase = phase; event.reference = reference; event.value = value;
-            event.dependency = dependency;
+            event.dependency = dependency; event.assignedActionKey = assignedActionKey;
             if (operation != null) {
                 event.operation = operation.request(); event.requester = operation.requester();
                 event.operationTick = operation.tick(); event.operationRevision = operation.revision();

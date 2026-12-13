@@ -15,6 +15,19 @@ def point(identifier,at,phase,kind="EXACT",**fields):
     return event("DelayPoint",at,id=identifier,phase=phase,type=kind,world="w",**fields)
 
 class DelayAnalysisTest(unittest.TestCase):
+    def test_late_recorded_assigned_key_does_not_require_creation_event(self):
+        context = dict(operation="field-work:late", requester="settlement:1", operationTick=1,
+                       assignedActionKey="executor:field/late")
+        rows = [point(8,10,"RUNNING",kind="ASSIGNED_ACTION",cpuNanos=100,**context),
+                point(8,20,"SLICE_END",kind="ASSIGNED_ACTION",cpuNanos=107,**context),
+                point(8,25,"READY",kind="ASSIGNED_ACTION",**context),
+                point(8,30,"OBSERVED",kind="ASSIGNED_ACTION",**context)]
+        report = build(Trace(rows))
+        preparation = report["deliveries"]["requests"][0]["preparations"][0]
+        self.assertEqual("executor:field/late", preparation["actionKey"])
+        self.assertIsNone(preparation["queueNs"])
+        self.assertEqual(5, preparation["readyToObservedNs"])
+
     def test_assigned_continuation_keeps_worker_cpu_separate_from_wait_and_delivery(self):
         context=dict(operation="field-work:1",requester="settlement:1",operationTick=1)
         rows=[point(8,0,"QUEUED",kind="ASSIGNED_ACTION",**context),

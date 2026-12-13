@@ -2,6 +2,9 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordingFile;
+import java.nio.file.Files;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +15,54 @@ import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResidentCalculationsTest {
+    @ParameterizedTest @ValueSource(booleans = {true, false}) @Timeout(15)
+    void recordingStartedAfterAdmissionSeesTheSameRetainedPreparation(boolean forecast) throws Exception {
+        var path = Files.createTempFile("pm-retained-preparation-", ".jfr");
+        var world = new WorldId("frontier:late-preparation");
+        var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:late"));
+        var requester = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(
+                world, io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.LOGISTICS, owner.subject());
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1); var calls = new AtomicInteger();
+        try (var host = new FrontierV3ResidentCalculations(world.value(), 1); var recording = new Recording()) {
+            assertFalse(FrontierV3DelayTrace.pointsEnabled());
+            java.util.function.Supplier<Optional<Integer>> slice = () -> {
+                if (calls.incrementAndGet() == 1) {
+                    entered.countDown();
+                    try { assertTrue(release.await(5, TimeUnit.SECONDS)); }
+                    catch (InterruptedException failure) { throw new AssertionError(failure); }
+                    return Optional.empty();
+                }
+                return Optional.of(17);
+            };
+            CompletableFuture<Integer> result;
+            try (var scope = FrontierV3DelayTrace.operation(requester, "delivery:retained", 41, 9)) {
+                result = (forecast ? host.prepareForecastSlices(owner, slice)
+                        : host.prepareSlices(owner, new CommandId("assigned:retained"), ScheduledExecutionUrgency.ORDINARY, slice)).orElseThrow();
+            }
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            recording.enable("pale_mirror.DeliveryDelayPoint"); recording.start();
+            release.countDown();
+            assertEquals(17, result.get(3, TimeUnit.SECONDS));
+            FrontierV3DelayTrace.observed(result);
+            // The readiness callback may run before the final slice-end mark.
+            host.prepareForecastSlices(owner, () -> Optional.of(23)).orElseThrow().get(3, TimeUnit.SECONDS);
+            recording.stop(); recording.dump(path);
+            var events = RecordingFile.readAllEvents(path).stream()
+                    .filter(e -> "delivery:retained".equals(e.getString("operation"))).toList();
+            assertFalse(events.isEmpty(), "the recording must see work admitted before it started");
+            long id = events.getFirst().getLong("id");
+            assertTrue(id > 0);
+            assertTrue(events.stream().allMatch(e -> e.getLong("id") == id
+                    && owner.subject().value().equals(e.getString("executionOwnerSubject"))
+                    && "LOGISTICS/settlement:late".equals(e.getString("requester"))
+                    && e.getLong("operationTick") == 41 && e.getLong("operationRevision") == 9));
+            assertTrue(events.stream().allMatch(e -> (forecast ? "" : "assigned:retained").equals(e.getString("assignedActionKey"))));
+            var phases = events.stream().map(e -> e.getString("phase")).collect(java.util.stream.Collectors.toSet());
+            assertTrue(phases.containsAll(Set.of("RUNNING", "SLICE_END", "READY", "OBSERVED")));
+            assertFalse(phases.contains("QUEUED"), "pre-recording queue history must not be fabricated");
+        } finally { release.countDown(); Files.deleteIfExists(path); }
+    }
+
     @Test @Timeout(10) void saturatedForecastsCannotDelayControlOrAssignedWorkInTheSameSettlement() throws Exception {
         var entered = new CountDownLatch(2); var release = new CountDownLatch(1);
         var home = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:busy-forecast"));

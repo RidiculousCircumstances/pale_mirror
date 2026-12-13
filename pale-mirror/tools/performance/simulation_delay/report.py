@@ -138,7 +138,8 @@ def deliveries(trace):
                                          "cpuNs":b-a if a>=0 and b>=a else None,"tid":event["tid"]})
                         previous_end=event["start"]
             result["preparations"].append({"id": node["id"],
-                "kind":node["type"],"actionKey":next((e["fields"].get("reference") for e in events if e["fields"].get("phase")=="ACTION_KEY"),None),
+                "kind":node["type"],"actionKey":next((e["fields"]["assignedActionKey"] for e in events if e["fields"].get("assignedActionKey")),
+                    next((e["fields"].get("reference") for e in events if e["fields"].get("phase")=="ACTION_KEY"),None)),
                 "portions":portions,"resumptionWaitNs":resumption_wait,
                 "queueNs": elapsed(phase_time(events, "QUEUED"), phase_time(events, "RUNNING")),
                 "readyToObservedNs": elapsed(phase_time(events, "READY"), phase_time(events, "OBSERVED"))})
