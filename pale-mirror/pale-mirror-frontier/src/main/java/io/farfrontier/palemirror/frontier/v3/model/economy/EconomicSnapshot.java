@@ -8,14 +8,24 @@ public record EconomicSnapshot(long dayTicks, Map<String, SupplyPlanner.Stock> s
         Map<String, SupplyReservePlanner.Need> needs, List<SupplyReservePlanner.Flow> flows,
         Map<String, SupplyReservePlanner.Target> reserves, List<SupplyPlanner.Process> processes,
         List<SupplyPlanner.Dependency> commitments, SourcingMarket market,
-        Map<String, Long> replacementPrices, List<ExportInterest> exportInterest, long contractReceivables, Map<String, Long> renewalInputs) {
+        Map<String, Long> replacementPrices, List<ExportInterest> exportInterest, long contractReceivables, Map<String, Long> renewalInputs, Optional<LabourCalendar> labourCalendar) {
+    public EconomicSnapshot(long dayTicks, Map<String, SupplyPlanner.Stock> stocks, Map<String, SupplyReservePlanner.Need> needs,
+            List<SupplyReservePlanner.Flow> flows, Map<String, SupplyReservePlanner.Target> reserves, List<SupplyPlanner.Process> processes,
+            List<SupplyPlanner.Dependency> commitments, SourcingMarket market, Map<String, Long> replacementPrices,
+            List<ExportInterest> exportInterest, long contractReceivables, Map<String, Long> renewalInputs) {
+        this(dayTicks, stocks, needs, flows, reserves, processes, commitments, market, replacementPrices, exportInterest, contractReceivables, renewalInputs, Optional.empty());
+    }
     public EconomicSnapshot(long dayTicks, Map<String, SupplyPlanner.Stock> stocks, Map<String, SupplyReservePlanner.Need> needs, List<SupplyReservePlanner.Flow> flows, Map<String, SupplyReservePlanner.Target> reserves,
                 List<SupplyPlanner.Process> processes, List<SupplyPlanner.Dependency> commitments, SourcingMarket market, Map<String, Long> replacementPrices, List<ExportInterest> exportInterest, long contractReceivables) {
         this(dayTicks, stocks, needs, flows, reserves, processes, commitments, market, replacementPrices, exportInterest, contractReceivables, Map.of());
     }
     public EconomicSnapshot withExportInterest(List<ExportInterest> interests) {
         return new EconomicSnapshot(dayTicks, stocks, needs, flows, reserves, processes, commitments,
-                market, replacementPrices, interests, contractReceivables, renewalInputs);
+                market, replacementPrices, interests, contractReceivables, renewalInputs, labourCalendar);
+    }
+    public EconomicSnapshot withLabourCalendar(LabourCalendar calendar) {
+        return new EconomicSnapshot(dayTicks, stocks, needs, flows, reserves, processes, commitments, market,
+                replacementPrices, exportInterest, contractReceivables, renewalInputs, Optional.of(calendar));
     }
     public record ExportInterest(String buyer, String item, long quantity, long unitPrice,
                                  long availableCash, long commodityBudget, long deliveryUnitExpense, long deliveryUnitCash) {
@@ -36,7 +46,7 @@ public record EconomicSnapshot(long dayTicks, Map<String, SupplyPlanner.Stock> s
     public EconomicSnapshot {
         stocks = Map.copyOf(stocks); needs = Map.copyOf(needs); flows = List.copyOf(flows);
         reserves = Map.copyOf(reserves); processes = List.copyOf(processes); commitments = List.copyOf(commitments);
-        Objects.requireNonNull(market); replacementPrices = Map.copyOf(replacementPrices); exportInterest = List.copyOf(exportInterest);
+        Objects.requireNonNull(market); Objects.requireNonNull(labourCalendar); replacementPrices = Map.copyOf(replacementPrices); exportInterest = List.copyOf(exportInterest);
         renewalInputs = Map.copyOf(renewalInputs);
         var declared = stocks.keySet();
         if (!declared.containsAll(renewalInputs.keySet()) || renewalInputs.values().stream().anyMatch(q -> q < 1)) throw new IllegalArgumentException("invalid renewal forecast");

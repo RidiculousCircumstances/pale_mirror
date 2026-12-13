@@ -156,7 +156,13 @@ public final class OwnedProductionDemand {
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
             List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window,
             ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange,
-            List<SourceProductionRequest> sourceRequests, List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage) {
+            List<SourceProductionRequest> sourceRequests, List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage, Optional<LabourCalendar> labourCalendar) {
+        public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
+                Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport,
+                Optional<EconomicExchangePlanning.Cycle> exchange, List<SourceProductionRequest> sourceRequests,
+                List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage) {
+            this(sources, sourceExpenses, processes, costs, window, commitments, transport, exchange, sourceRequests, completions, observedProduction, stage, Optional.empty());
+        }
         public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
                 Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments,
                 Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange, List<SourceProductionRequest> sourceRequests) {
@@ -176,10 +182,10 @@ public final class OwnedProductionDemand {
             this(sources, sourceExpenses, processes, costs, window, ProductionCommitments.NONE, Optional.empty());
         }
         public Definition withTransport(TradeMarketPricing.Offer operation) {
-            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests, completions, observedProduction, stage);
+            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests, completions, observedProduction, stage, labourCalendar);
         }
         public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport); Objects.requireNonNull(exchange);
-            Objects.requireNonNull(window); Objects.requireNonNull(stage);
+            Objects.requireNonNull(window); Objects.requireNonNull(stage); Objects.requireNonNull(labourCalendar);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
             processes = List.copyOf(processes); costs = Map.copyOf(costs); sourceRequests = List.copyOf(sourceRequests); completions = List.copyOf(completions); observedProduction = Set.copyOf(observedProduction);
         }
@@ -343,7 +349,7 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, conditional, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, List.of(cycle.sale()), foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.of(new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage())), coverage, portfolio, quoteNeeds);
+                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar())), coverage, portfolio, quoteNeeds);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
@@ -391,7 +397,7 @@ public final class OwnedProductionDemand {
          * this value neither cancels a mission nor releases physical custody. */
         public Result withoutTradeAdvice() {
             var local = definition.map(old -> new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                    ProductionCommitments.NONE.protectUrgent(old.commitments().minimumUrgent()), Optional.empty(), Optional.empty(), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage()));
+                    ProductionCommitments.NONE.protectUrgent(old.commitments().minimumUrgent()), Optional.empty(), Optional.empty(), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar()));
             var pending = new TreeSet<>(pendingAssessments); pending.add("TRADE_REVIEW_REQUIRED");
             // Reconciliation retains the selected purchase quantities as well
             // as the named selections. Neither may survive a withdrawn quote.
@@ -747,7 +753,7 @@ public final class OwnedProductionDemand {
             locals.replaceAll((alias, stock) -> stock.scope().equals(normal.scope()) ? occupied : stock); locals.put(id, occupied);
         }
         return new ScopedAllocation(new ProductionChainAllocation(expanded, present(), Map.of(), labour(candidates), Map.of(),
-                referencesForPresent(), locals), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals), Map.of(), Map.copyOf(completions));
+                referencesForPresent(), locals).withLabourCalendar(labourCalendar()), Map.copyOf(aliases), List.copyOf(expanded), Map.copyOf(locals), Map.of(), Map.copyOf(completions));
     }
     private Map<String, Long> port(ProductionStationOwnerState station, ActorContainerItemOrder.StationPort port) {
         var result = new TreeMap<String, Long>();
@@ -1119,7 +1125,7 @@ public final class OwnedProductionDemand {
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
                 Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION))), continuing, completionFuels);
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar()))), continuing, completionFuels);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -1615,7 +1621,7 @@ public final class OwnedProductionDemand {
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, executionRoots, restores, List.of(), selectedPurchases,
                     independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
-                            SourceProductionRequest.select(input.sourceWitnesses(), selectedChain), witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST)), Optional.of(coverage))
+                            SourceProductionRequest.select(input.sourceWitnesses(), selectedChain), witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST, labourCalendar())), Optional.of(coverage))
                     .withQuoteNeeds(new SupplyPlanner.Plan(discovery))
                     .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
         }
@@ -1675,7 +1681,7 @@ public final class OwnedProductionDemand {
         scoped.local().forEach((id, stock) -> stations.put(id, new ProductionChainAllocation.ProcessStock(
                 stock.scope(), Map.of(), Map.of(), 0, stock.operatingTicks(), stock.predecessors())));
         var sources = new ProductionChainAllocation(scoped.processes(), empty, Map.of(), labour(processes), Map.of(),
-                referencesForPresent(), stations);
+                referencesForPresent(), stations).withLabourCalendar(labourCalendar());
         var freshProducers = scoped.recipes().keySet().stream().filter(id -> !scoped.runningCompletion(id)).collect(java.util.stream.Collectors.toSet());
         long fresh = provenCapacity(sources.allocate(bread, 4096, horizon, freshProducers));
         var fuel = new TreeMap<String, Long>();
@@ -1790,10 +1796,13 @@ public final class OwnedProductionDemand {
         var valuation = new TreeMap<String, Long>();
         stocks.keySet().forEach(item -> valuation.put(item, references.get(item)));
         var snapshot = new EconomicSnapshot(day, stocks, needs, List.of(HouseholdFoodDemand.bakingFlow(input.rules().production().require(BakeryRecipes.BREAD))), reserves, scoped.processes(), List.of(),
-                scoped.market(sourcing), valuation, List.of(), portfolioReceivables.orElseThrow());
+                scoped.market(sourcing), valuation, List.of(), portfolioReceivables.orElseThrow()).withLabourCalendar(labourCalendar().orElseThrow());
         return EconomicPlanProjection.describe(snapshot, rules.orElseThrow(), assessment, input.window());
     }
 
+    private Optional<LabourCalendar> labourCalendar() {
+        return Optional.of(LabourCalendar.at(SettlementDailySchedule.from(input.rules().residentLife()), input.tick()));
+    }
     private Map<String, Long> labour() { return labour(processes); }
     private Map<String, Long> labour(List<SupplyPlanner.Process> processes) {
         var result = new TreeMap<String, Long>(); processes.forEach(process -> process.labourCapacity().forEach(result::putIfAbsent));

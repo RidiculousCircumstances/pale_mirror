@@ -11,10 +11,14 @@ public final class ProductionBatchValuation {
             io.farfrontier.palemirror.frontier.v3.model.BoundedValueMemo.readMostly(128);
     public record Basis(List<SupplyPlanner.Process> processes, Map<String,Long> stock,
             Map<String,Long> prices, Map<String,Long> labour, long horizon,
-            ProductionChainAllocation.Costing costing) {
+            ProductionChainAllocation.Costing costing, Optional<LabourCalendar> labourCalendar) {
+        public Basis(List<SupplyPlanner.Process> processes, Map<String,Long> stock, Map<String,Long> prices,
+                Map<String,Long> labour, long horizon, ProductionChainAllocation.Costing costing) {
+            this(processes, stock, prices, labour, horizon, costing, Optional.empty());
+        }
         public Basis {
             processes=List.copyOf(processes);stock=Map.copyOf(stock);prices=Map.copyOf(prices);labour=Map.copyOf(labour);
-            Objects.requireNonNull(costing);
+            Objects.requireNonNull(costing); Objects.requireNonNull(labourCalendar);
             if(horizon<1 || !stock.keySet().equals(prices.keySet()) || prices.values().stream().anyMatch(value->value<1 || value==Long.MAX_VALUE))
                 throw new IllegalArgumentException("invalid finite replacement basis");
         }
@@ -32,7 +36,7 @@ public final class ProductionBatchValuation {
                 long cost = Math.multiplyExact(owned, prices.get(item));
                 if (owned == quantity) return Optional.of(new Quote(item, quantity, cost, List.of(), owned));
                 var remaining = new TreeMap<>(stock); remaining.merge(item, -(long) owned, Math::addExact);
-                return new Basis(processes, remaining, prices, labour, horizon, costing).quote(item, quantity - owned)
+                return new Basis(processes, remaining, prices, labour, horizon, costing, labourCalendar).quote(item, quantity - owned)
                         .map(fresh -> new Quote(item, quantity, Math.addExact(cost, fresh.expense()), fresh.branch(), owned));
             });
         }
@@ -52,7 +56,7 @@ public final class ProductionBatchValuation {
             var workers=new TreeMap<String,Long>();var expenses=new TreeMap<String,Long>();
             needed.forEach(process->{process.labourCapacity().keySet().forEach(worker->workers.put(worker,labour.getOrDefault(worker,0L)));
                 if(costing.expenses().containsKey(process.id())) expenses.put(process.id(),costing.expenses().get(process.id()));});
-            return new Basis(needed,materials,references,workers,horizon,new ProductionChainAllocation.Costing(costing.labourValuePerTick(),expenses));
+            return new Basis(needed,materials,references,workers,horizon,new ProductionChainAllocation.Costing(costing.labourValuePerTick(),expenses), labourCalendar);
         }
         private Optional<Quote> calculate(String item,int quantity) {
             var allowed=processes.stream().filter(process->process.product().equals(item)).map(SupplyPlanner.Process::id)
@@ -61,7 +65,7 @@ public final class ProductionBatchValuation {
             // Owned intermediate stocks remain finite usable inputs, valued at
             // explicit published prices. Preparing food does not require first
             // reproducing every ingredient; the root itself must be new output.
-            var allocation=new ProductionChainAllocation(processes,stock,Map.of(),labour,Map.of(),prices).costing(costing);
+            var allocation=new ProductionChainAllocation(processes,stock,Map.of(),labour,Map.of(),prices).withLabourCalendar(labourCalendar).costing(costing);
             var selected=allocation.allocateNewOutput(item,quantity,horizon,allowed);
             if(selected.quantity()!=quantity) return Optional.empty();
             return Optional.of(new Quote(item,quantity,selected.next().monetaryCost(),selected.next().plannedProcesses()));

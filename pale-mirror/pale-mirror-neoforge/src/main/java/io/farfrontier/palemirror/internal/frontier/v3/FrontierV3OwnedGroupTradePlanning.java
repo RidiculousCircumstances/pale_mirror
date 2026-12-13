@@ -461,7 +461,7 @@ final class FrontierV3OwnedGroupTradePlanning {
             int personal = plan.members().values().stream().mapToInt(ExpeditionProvisioning.PersonalSupply::existingFoodItems).sum();
             if (personal > 0) basis = basis.map(value -> {
                 var stock = new TreeMap<>(value.stock()); stock.merge(plan.foodKind(), (long) personal, Math::addExact);
-                return new ProductionBatchValuation.Basis(value.processes(), stock, value.prices(), value.labour(), value.horizon(), value.costing());
+                return new ProductionBatchValuation.Basis(value.processes(), stock, value.prices(), value.labour(), value.horizon(), value.costing(), value.labourCalendar());
             });
             // This is dated price advice. Ordinary stock/model changes must not
             // starve its calculation. Resource authority remains with canPrepare

@@ -41,6 +41,7 @@ final class CpSatProductionPlanning {
     private final List<HeatNeed> heatNeeds = new ArrayList<>();
     private final Map<String, String> eventProcesses = new HashMap<>();
     private final boolean relaxed;
+    private final CpSatLabourEnvelope labourEnvelope;
     private boolean completeExpansion = true;
     private final Map<String, Long> initialHeat = new HashMap<>();
     private final Map<String, IntVar> counts = new HashMap<>();
@@ -64,6 +65,7 @@ final class CpSatProductionPlanning {
             long optionalLatestDate) {
         this.model = model;
         this.basis = basis; this.reservations = reservations; this.relaxed = relaxed;
+        labourEnvelope = new CpSatLabourEnvelope(model, basis.labourCalendar(), basis.labour(), basis.absences());
         var roots = new ArrayList<>(goals); if (request != null) roots.add(request);
         var required = new HashSet<String>();
         roots.forEach(root -> root.carry().forEach(carry -> required.add(carry.process())));
@@ -89,7 +91,18 @@ final class CpSatProductionPlanning {
                     .flatMap(List::stream).mapToLong(SupplyPlanner.Arrival::afterTicks).max().orElse(0);
             maximumDate = Math.max(maximumDate, optionalLatestDate);
             long totalDuration = processes.stream().mapToLong(p -> p.completionTicks(p.maximumBatches())).reduce(0, Math::addExact);
-            finite = Math.addExact(maximumDate, totalDuration);
+            long totalLabour = processes.stream().mapToLong(p -> p.labourTicks(p.maximumBatches()) - p.labourTicks(basis.used().getOrDefault(p.id(), 0L)))
+                    .reduce(0, Math::addExact);
+            // No deadline means a conservative finite search bound, not a new
+            // deadline at the end of continuous service. All absences can end
+            // first and all finite work can then run serially across WORK windows.
+            maximumDate = Math.max(maximumDate, basis.absences().values().stream().flatMap(List::stream)
+                    .mapToLong(ProductionChainAllocation.Absence::until).max().orElse(0));
+            long serviceBound = Math.max(totalDuration, totalLabour);
+            if (basis.labourCalendar().isPresent()) {
+                var clock = basis.labourCalendar().orElseThrow();
+                finite = Math.subtractExact(clock.schedule().workCompletionTick(Math.addExact(clock.phase(), maximumDate), serviceBound), clock.phase());
+            } else finite = Math.addExact(maximumDate, serviceBound);
             for (var goal : roots) if (goal.deadline() != Long.MAX_VALUE) finite = Math.max(finite, goal.deadline());
         }
         horizon = Math.max(1, Math.min(finite, Long.MAX_VALUE / 1024));
@@ -233,6 +246,12 @@ final class CpSatProductionPlanning {
             var service = integer(Math.max(duration(p, maximum - prior), duration(p, maximum) - duration(p, prior)), "service");
             model.addMaxEquality(service, new LinearArgument[]{ownCalendar, difference(totalCalendar, beforeCalendar)});
             boolean declaredRelease = !p.releases().isEmpty() && p.inputs().isEmpty() && p.burnTicksPerBatch() == 0;
+            boolean humanService = !p.labourCapacity().isEmpty() && p.labourTicks(maximum) > p.labourTicks(prior);
+            IntVar elapsed = service;
+            if (!relaxed && !declaredRelease && humanService) {
+                elapsed = integer(horizon, "elapsed-service");
+                model.addEquality(elapsed, difference(end, start));
+            }
             if (!relaxed) {
                 if (declaredRelease) {
                     model.addEquality(start, 0);
@@ -240,7 +259,8 @@ final class CpSatProductionPlanning {
                     model.addGreaterOrEqual(end, step(total, curve, "release")).onlyEnforceIf(on);
                 } else {
                     model.addGreaterOrEqual(start, previousEnd).onlyEnforceIf(on);
-                    model.addEquality(end, sum(List.of(start, service))).onlyEnforceIf(on);
+                    if (humanService) model.addGreaterOrEqual(end, sum(List.of(start, service))).onlyEnforceIf(on);
+                    else model.addEquality(end, sum(List.of(start, service))).onlyEnforceIf(on);
                     model.addGreaterOrEqual(end, totalCalendar).onlyEnforceIf(on);
                 }
             }
@@ -258,7 +278,7 @@ final class CpSatProductionPlanning {
                 operatingExpense.addTerm(operations, valuation.expenses().getOrDefault(p.id(), 0L));
             } else { costs.add(labour); costs.add(added); costs.add(end); }
             if (scope != null && !relaxed) intervals.computeIfAbsent(scope, ignored -> new ArrayList<>()).add(
-                    model.newOptionalIntervalVar(start, service, end, on, "machine:" + id));
+                    model.newOptionalIntervalVar(start, elapsed, end, on, "machine:" + id));
             var output = scaled(added, p.outputPerBatch(), maximum - prior, "output");
             sources.add(new Source(p.product(), output, Math.multiplyExact(maximum - prior, p.outputPerBatch()), end, id, null, false, false, false));
             p.inputs().forEach((item, quantity) -> needs.add(new Need(item, scaled(added, quantity, maximum - prior, "input"),
@@ -317,49 +337,42 @@ final class CpSatProductionPlanning {
         if (!relaxed) successors.values().forEach(values -> model.addAtMostOne(values.toArray(Literal[]::new)));
     }
     private void constrainLabour() {
-        var allocations = workerAllocations;
-        var allProcesses = new HashMap<String, SupplyPlanner.Process>(); basis.processes().forEach(p -> allProcesses.put(p.id(), p));
         for (var p : basis.processes()) {
             var jobs = works.stream().filter(w -> w.process().id().equals(p.id())).toList();
             long reserved = p.labourTicks(reservations.getOrDefault(p.id(), 0L));
             if (p.labourCapacity().isEmpty() || jobs.isEmpty() && reserved == 0) continue;
-            // Without a calendar the aggregate formulation is smaller. With
-            // absences, bind each worker contribution to its actual work event:
-            // labour available after return cannot prepare an earlier load.
-            boolean dated = p.labourCapacity().keySet().stream().anyMatch(basis.absences()::containsKey);
-            var events = dated ? jobs : java.util.Collections.<Work>singletonList(null);
-            for (var job : events) {
+            var processAllocations = new HashMap<String, List<IntVar>>();
+            for (var job : jobs) {
                 var crew = new ArrayList<IntVar>();
                 p.labourCapacity().forEach((worker, declared) -> {
                     long capacity = Math.min(declared, basis.labour().getOrDefault(worker, 0L));
                     if (capacity > 0) {
                         var use = integer(capacity, "worker"); crew.add(use);
-                        allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
-                        if (job != null) for (var away : basis.absences().getOrDefault(worker, List.of())) {
-                            var used = model.newBoolVar("worker-used");
-                            model.addGreaterOrEqual(use, 1).onlyEnforceIf(used); model.addEquality(use, 0).onlyEnforceIf(used.not());
-                            var before = model.newBoolVar("before-absence");
-                            model.addLessOrEqual(job.end(), away.from()).onlyEnforceIf(new Literal[]{used, before});
-                            model.addGreaterOrEqual(job.start(), away.until()).onlyEnforceIf(new Literal[]{used, before.not()});
-                        }
+                        workerAllocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                        processAllocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                        if (!relaxed) labourEnvelope.add(worker, job.start(), job.end(), use);
                     }
                 });
-                if (job != null) model.addEquality(sum(crew), job.labour());
-                else {
-                    var required = LinearExpr.newBuilder().add(reserved); jobs.forEach(work -> required.add(work.labour()));
-                    model.addEquality(sum(crew), required);
-                }
+                model.addEquality(sum(crew), job.labour());
             }
-            if (dated && reserved > 0) {
+            if (reserved > 0) {
+                // Undated reservations occupy the finite total budget. They
+                // cannot be assigned a fabricated early completion deadline.
                 var crew = new ArrayList<IntVar>();
                 p.labourCapacity().forEach((worker, declared) -> {
                     var use = integer(Math.min(declared, basis.labour().getOrDefault(worker, 0L)), "reserved-worker");
-                    crew.add(use); allocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                    crew.add(use); workerAllocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
+                    processAllocations.computeIfAbsent(worker, ignored -> new ArrayList<>()).add(use);
                 });
                 model.addEquality(sum(crew), reserved);
             }
+            processAllocations.forEach((worker, values) -> model.addLessOrEqual(sum(values), p.labourCapacity().get(worker)));
         }
-        allocations.forEach((worker, values) -> model.addLessOrEqual(sum(values), basis.labour().getOrDefault(worker, 0L)));
+        workerAllocations.forEach((worker, values) -> model.addLessOrEqual(sum(values), basis.labour().getOrDefault(worker, 0L)));
+        if (!relaxed) labourEnvelope.seed(horizon);
+    }
+    private boolean refineLabour(CpSolver solver, CpSolverStatus status) {
+        return !relaxed && (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) && labourEnvelope.refine(solver);
     }
     private void constrainFinite() {
         var capacity = new TreeMap<String, Long>(); var allocations = new HashMap<String, List<IntVar>>();
@@ -694,6 +707,7 @@ final class CpSatProductionPlanning {
                 if (candidate.getParameters().hasMaxTimeInSeconds())
                     candidate.getParameters().setMaxTimeInSeconds(candidate.getParameters().getMaxTimeInSeconds() * firstWitnessBudgetScale);
                 var status = run(candidate, draft.model, "priority:" + priority + "/events:" + slots, queryId);
+                if (draft.refineLabour(candidate, status)) return false;
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid production model: " + draft.model.validate());
                 if (status == CpSolverStatus.INFEASIBLE) {
                     if (!draft.completeExpansion && expand()) return false;
@@ -754,6 +768,7 @@ final class CpSatProductionPlanning {
                 draft.model.minimize(draft.costs);
             }
             var refined = solvers.apply(stage); var status = run(refined, draft.model, stage, queryId);
+            if (draft.refineLabour(refined, status)) return false;
             if (status == CpSolverStatus.OPTIMAL || status == CpSolverStatus.FEASIBLE) witness = refined;
             if (!releaseRefinement) {
                 costOptimal = status == CpSolverStatus.OPTIMAL;
@@ -777,7 +792,9 @@ final class CpSatProductionPlanning {
     }
     private void hint(CpSolver solver) {
         model.getBuilder().clearSolutionHint();
-        for (int i = 0; i < model.getBuilder().getVariablesCount(); i++) {
+        // Later valid cuts may append auxiliary variables after this witness.
+        // Its response has no values for those; leave them for the solver.
+        for (int i = 0; i < Math.min(model.getBuilder().getVariablesCount(), solver.response().getSolutionCount()); i++) {
             var variable = model.getIntVarFromProtoIndex(i); model.addHint(variable, solver.value(variable));
         }
     }
@@ -967,6 +984,11 @@ final class CpSatProductionPlanning {
                 else model.addGreaterOrEqual(objective, Math.multiplyExact(incumbent(frames.getFirst()).score(), 2));
             }
             constrainUpperBound();
+        }
+        private boolean refineLabour(CpSolver solver, CpSolverStatus status) {
+            boolean changed = false;
+            for (var frame : frames) changed |= frame.draft().refineLabour(solver, status);
+            return changed;
         }
         private long lowerBound(LinearExpr expression) {
             var bound = java.math.BigInteger.valueOf(expression.getOffset());
@@ -1256,6 +1278,7 @@ final class CpSatProductionPlanning {
                 model.maximize(essentialObjective);
                 var solver = solvers.apply(nextPhase()); solver.getParameters().setMaxTimeInSeconds(.2 * scale);
                 var status = run(solver, model, nextPhase(), id);
+                if (refineLabour(solver, status)) return false;
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid essential service: " + model.validate());
                 if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
                     witness = solver;
@@ -1297,6 +1320,7 @@ final class CpSatProductionPlanning {
             if (phase == 0) captureProblem(model, "household-value/events:" + eventSlots, id);
             var solver = solvers.apply(nextPhase()); solver.getParameters().setMaxTimeInSeconds(0.2 * scale);
             var status = run(solver, model, nextPhase(), id);
+            if (refineLabour(solver, status)) return false;
             if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio: " + model.validate());
             if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
                 witness = solver;

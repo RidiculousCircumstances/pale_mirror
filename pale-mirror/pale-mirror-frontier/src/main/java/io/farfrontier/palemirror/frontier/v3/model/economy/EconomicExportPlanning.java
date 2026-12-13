@@ -41,7 +41,7 @@ public final class EconomicExportPlanning {
             budgets.merge(new BudgetKey(interest.buyer(), interest.item()), interest.commodityBudget(), Math::min);
         var result = new TreeMap<String, EconomicPlan.Export>();
         var valuation = new ExportProductionValuation(facts);
-        var allocation = new ProductionChainAllocation(facts.processes(), inputs, usedRecipes, labour, heat, facts.replacementPrices()).reserveLabour(usedRecipes);
+        var allocation = new ProductionChainAllocation(facts.processes(), inputs, usedRecipes, labour, heat, facts.replacementPrices()).withLabourCalendar(facts.labourCalendar()).reserveLabour(usedRecipes);
         long remaining = policy.maximumExportItems();
         var quoted = new LinkedHashMap<EconomicSnapshot.ExportInterest, Long>();
         Map<String, Long> committedProduction = Map.of();

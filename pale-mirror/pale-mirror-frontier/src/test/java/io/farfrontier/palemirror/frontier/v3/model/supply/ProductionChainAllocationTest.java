@@ -5,6 +5,68 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void knownWorkPhaseAbsenceUnionAndOnHandStockHaveDistinctAvailability() {
+        var worker = Map.of("worker", 160L); var empty = Map.of("grain", 0L);
+        var source = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1, 100, worker);
+        var schedule = new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule(200, List.of(
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(0, 100, io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.WORK),
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(100, 200, io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.FREE)));
+        for (long deadline : List.of(239L, 240L)) {
+            var plan = new ProductionChainAllocation(List.of(source), empty, Map.of(), worker, Map.of(), Map.of("grain", 1L))
+                    .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, 0)))
+                    .excludingLabour(Map.of("worker", List.of(new ProductionChainAllocation.Absence(20, 50), new ProductionChainAllocation.Absence(40, 60))));
+            assertEquals(deadline == 240 ? 1 : 0, plan.allocate("grain", 1, deadline, Set.of("harvest")).quantity(),
+                    "overlapping absences remove forty WORK ticks once; the total budget was already reduced to160");
+        }
+        for (long phase : List.of(0L, 100L)) {
+            var plan = new ProductionChainAllocation(List.of(source), empty, Map.of(), worker, Map.of(), Map.of("grain", 1L))
+                    .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, phase)));
+            assertEquals(phase == 0 ? 1 : 0, plan.allocate("grain", 1, 100, Set.of("harvest")).quantity(),
+                    "otherwise identical cached queries cannot borrow another calendar phase's witness");
+        }
+        var stored = Map.of("grain", 1L);
+        var fed = new ProductionChainAllocation(List.of(source), stored, Map.of(), worker, Map.of(), Map.of("grain", 1L))
+                .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, 100)));
+        assertEquals(1, fed.allocate("grain", 1, 100, Set.of("harvest")).quantity(), "FREE time does not hide already existing food");
+    }
+    @Test void aLongOperationMayPauseAcrossFreeTimeButKeepsItsMachineOccupied() {
+        var worker = Map.of("worker", 1000L);
+        var human = new SupplyPlanner.Process("make", "made", 1, Map.of(), 0, Map.of(), 0, 150, 150, 1, 150, worker);
+        var automatic = new SupplyPlanner.Process("auto", "automatic", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1);
+        var schedule = new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule(200, List.of(
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(0, 100, io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.WORK),
+                new io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Segment(100, 200, io.farfrontier.palemirror.frontier.v3.model.SettlementDailySchedule.Window.FREE)));
+        var stock = Map.of("made", 0L, "automatic", 0L); var machine = new ProductionChainAllocation.ProcessStock("machine", Map.of(), Map.of(), 0);
+        for (long deadline : List.of(300L, 350L, Long.MAX_VALUE)) {
+            var plan = new ProductionChainAllocation(List.of(human, automatic), stock, Map.of(), worker, Map.of(), Map.of("made", 1L, "automatic", 1L), Map.of("make", machine, "auto", machine))
+                    .withLabourCalendar(Optional.of(LabourCalendar.at(schedule, 0)));
+            var chosen = plan.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("made", 1, deadline, Set.of("make"), 0),
+                    new ProductionChainAllocation.Request("automatic", 1, deadline, Set.of("auto"), 0)));
+            assertEquals(deadline >= 350 ? 2 : 1, chosen.quantities().values().stream().mapToLong(Long::longValue).sum(),
+                    "a paused batch cannot release its machine for an overlapping automatic operation");
+        }
+    }
+    @Test void processSpecificCrewCapacityIsSharedAcrossSeparateProductionEvents() {
+        for (long privateBudget : List.of(100L, 200L)) {
+            var source = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 2, 100, Map.of("worker", privateBudget));
+            var plan = new ProductionChainAllocation(List.of(source), Map.of("grain", 0L), Map.of(), Map.of("worker", 1000L), Map.of(), Map.of("grain", 1L));
+            var early = plan.allocate("grain", 1, 100, Set.of("harvest")); assertEquals(1, early.quantity());
+            assertEquals(privateBudget == 200 ? 1 : 0, early.next().allocate("grain", 1, 400, Set.of("harvest")).quantity());
+        }
+    }
+    @Test void lateMaterialCannotUseTheWorkersEarlierFreeTimeForTwoSimultaneousJobs() {
+        var worker = Map.of("worker", 1000L);
+        var first = new SupplyPlanner.Process("first", "a", 1, Map.of("material", 1), 0, Map.of(), 0, 100, 100, 1, 100, worker);
+        var second = new SupplyPlanner.Process("second", "b", 1, Map.of("material", 1), 0, Map.of(), 0, 100, 100, 1, 100, worker);
+        var stock = Map.of("a", 0L, "b", 0L, "material", 0L);
+        for (long deadline : List.of(1000L, 1100L)) {
+            var plan = new ProductionChainAllocation(List.of(first, second), stock, Map.of(), worker, Map.of(), Map.of("a", 1L, "b", 1L, "material", 1L))
+                    .withArrivals(Map.of("material", List.of(new SupplyPlanner.Arrival(2, 900))));
+            var result = plan.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("a", 1, deadline, Set.of("first"), 0),
+                    new ProductionChainAllocation.Request("b", 1, deadline, Set.of("second"), 0)));
+            assertEquals(deadline == 1100 ? 2 : 1, result.quantities().values().stream().mapToLong(Long::longValue).sum());
+        }
+    }
     @Test void earlyIndependentReleasesCannotSpendTheSameWorkersLaterCapacityTwice() {
         for (int workerCount : List.of(1, 2)) for (long deadline : List.of(100L, 200L)) {
             var crew = new TreeMap<String, Long>();

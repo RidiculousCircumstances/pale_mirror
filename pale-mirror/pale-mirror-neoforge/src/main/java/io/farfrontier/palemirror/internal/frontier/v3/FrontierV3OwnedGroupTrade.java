@@ -284,7 +284,7 @@ final class FrontierV3OwnedGroupTrade {
         var labour=new TreeMap<String,Long>();
         definition.processes().forEach(process->process.labourCapacity().forEach((worker,ticks)->labour.merge(worker,ticks,Math::max)));
         return new ProductionBatchValuation.Basis(definition.processes(),material,prices,labour,definition.window().ticks(),
-                new ProductionChainAllocation.Costing(rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(),definition.sourceExpenses()));
+                new ProductionChainAllocation.Costing(rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(),definition.sourceExpenses()), definition.labourCalendar());
     }
     void clear() { prepared = null; searched = false; planning.clear(); clearOffers(); }
     private void clearOffers() {
