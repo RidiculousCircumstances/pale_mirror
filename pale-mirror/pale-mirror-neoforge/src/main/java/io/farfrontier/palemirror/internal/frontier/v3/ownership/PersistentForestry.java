@@ -264,8 +264,8 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
         if (!ActivityTrace.enabled(traceScope)) return;
         var work = job.work().orElseThrow(); var completed = work.completed().orElseThrow(); var extraction = work.execution().orElseThrow().extraction();
         ActivityTrace.record(traceScope, job.admission().successor(), "forestry-effect", ActivityTrace.Kind.EVENT, "EXTRACTED", "OWNER_APPLIED",
-                completed.effect().intent().toString(), job.changedAt(), revision, completed.effect().nativeResult().isPresent() ? "HOT" : "COLD",
-                Map.of("sourceRequest", job.sourceUse().map(use -> use.id().value()).orElse(""),
+                completed.effect().intent().toString(), job.changedAt(), revision, io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners.workMode(completed.effect()),
+                Map.of("workResultKey", completed.result().resultKey(), "sourceRequest", job.sourceUse().map(use -> use.id().value()).orElse(""),
                         "sourceProcess", job.sourceUse().map(SourceProductionRequest.Use::process).orElse(""),
                         "resourceOperation", completed.output().operation().toString(), "lot", completed.output().part().id().value(),
                         "tree", work.felling().tree().id().toString(), "position", extraction.target().toString(),
@@ -368,8 +368,9 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     private boolean readyToAdopt(ForestryJob job) {
         if (job.phase() != ForestryJob.Phase.EFFECT) return false;
         var completed = job.work().flatMap(ForestryJob.Work::completed).orElse(null);
-        if (completed == null || stock == null || !stock.accepted(completed.output())) return false;
-        return Optional.ofNullable(equipment.get(completed.tool().target().subject())).flatMap(ExactEquipmentState::lastWork).equals(Optional.of(completed.tool()));
+        if (completed == null) return false;
+        var result = completed.result();
+        return result.observe(Optional.ofNullable(stock), result.tool().flatMap(request -> Optional.ofNullable(equipment.get(request.target().subject())))).ready();
     }
     @Override public EventHandler<ForestryOwnerState, ForestryOwnerState.Change> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ForestryOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }

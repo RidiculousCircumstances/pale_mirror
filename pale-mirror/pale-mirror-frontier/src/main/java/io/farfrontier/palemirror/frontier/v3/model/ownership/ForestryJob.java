@@ -65,6 +65,7 @@ public record ForestryJob(ResidentAuthorityChange.Acquire admission, Phase phase
             Objects.requireNonNull(effect); Objects.requireNonNull(tool); Objects.requireNonNull(output);
             if (!tool.effect().equals(effect) || !output.effect().equals(effect)) throw new IllegalArgumentException("forestry child mixed different resource effects");
         }
+        public OwnerWorkResultDependency result() { return new OwnerWorkResultDependency(effect, Optional.of(tool), Optional.of(output)); }
     }
     public record Work(TreeFelling felling, int applied, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
         public Work {

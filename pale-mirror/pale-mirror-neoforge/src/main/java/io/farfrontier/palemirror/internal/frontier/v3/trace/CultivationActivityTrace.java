@@ -64,12 +64,13 @@ public final class CultivationActivityTrace {
         if (!ActivityTrace.enabled(scope)) return;
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
         var facts = new TreeMap<String, Object>();
+        facts.put("workResultKey", completion.result().resultKey());
         facts.put("site", job.site().value()); facts.put("cell", work.target().cellId().toString());
         facts.put("generation", work.target().generation()); facts.put("crop", work.cell().crop().toString());
         facts.put("outputQuantity", completion.output().map(value -> value.output().quantity()).orElse(0));
         work.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
         completion.output().ifPresent(value -> { facts.put("resourceOperation", value.operation().toString()); facts.put("lot", value.part().id().value()); });
         ActivityTrace.record(scope, job.admission().successor(), "field-effect", ActivityTrace.Kind.EVENT, work.outcome().name(), "OWNER_APPLIED", work.intent().toString(), job.changedAt(), revision,
-                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", facts);
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners.workMode(completion.effect()), facts);
     }
 }

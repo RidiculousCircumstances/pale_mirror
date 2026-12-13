@@ -57,6 +57,7 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
             if (!tool.effect().equals(effect) || output.filter(value -> !value.effect().equals(effect)).isPresent())
                 throw new IllegalArgumentException("mining child mixed different resource effects");
         }
+        public OwnerWorkResultDependency result() { return new OwnerWorkResultDependency(effect, Optional.of(tool), output); }
     }
     public record Work(SubjectId site, long cell, long targetCell, long sourceRevision, SurfaceAnchor station, BlockExtraction extraction,
             WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed, Optional<SourceProductionRequest.Use> sourceUse) {

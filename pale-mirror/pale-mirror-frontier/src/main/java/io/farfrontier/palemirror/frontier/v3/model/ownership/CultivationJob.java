@@ -93,6 +93,7 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
             if (tool.filter(value -> !value.effect().equals(effect)).isPresent() || output.filter(value -> !value.effect().equals(effect)).isPresent())
                 throw new IllegalArgumentException("field completion mixes different completed operations");
         }
+        public OwnerWorkResultDependency result() { return new OwnerWorkResultDependency(effect, tool, output); }
     }
     public record CellWork(UUID intent, ResourceFieldWorkTarget target, ResourceFieldLayout.Cell cell, ResourceFieldCycle.CellState before,
             ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed,

@@ -400,9 +400,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private boolean readyToAdopt(CultivationJob job) {
         if (job.phase() != CultivationJob.Phase.EFFECT) return false;
         var completed = job.work().flatMap(CultivationJob.CellWork::completed).orElse(null);
-        if (completed == null || completed.output().filter(request -> stock == null || !stock.accepted(request)).isPresent()) return false;
-        return completed.tool().map(request -> Optional.ofNullable(equipment.get(request.target().subject()))
-                .flatMap(ExactEquipmentState::lastWork).equals(Optional.of(request))).orElse(true);
+        if (completed == null) return false;
+        var result = completed.result();
+        return result.observe(Optional.ofNullable(stock), result.tool().flatMap(request -> Optional.ofNullable(equipment.get(request.target().subject())))).ready();
     }
     private Effect<CultivationOwnerState.Change, CultivationOwnerState> reviewWorks(CultivationOwnerState state,
             List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) {

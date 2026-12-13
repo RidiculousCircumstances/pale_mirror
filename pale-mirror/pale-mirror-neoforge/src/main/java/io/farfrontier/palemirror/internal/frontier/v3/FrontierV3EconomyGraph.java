@@ -51,6 +51,7 @@ final class FrontierV3EconomyGraph {
         deliveryPreparations();
         workerPreparations();
         continuationDependencies();
+        sourceWorkResults();
         economicPlanDelivery();
         bodyJourneys();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
@@ -570,6 +571,26 @@ final class FrontierV3EconomyGraph {
     }
     /** These edges describe the scheduler's actual retained condition. No
      * readiness predicate, native read or business-policy inference runs here. */
+    private void sourceWorkResults() {
+        snapshot.fields().ifPresent(state -> state.jobs().values().stream().filter(job -> job.phase() == CultivationJob.Phase.EFFECT)
+                .forEach(job -> job.work().flatMap(CultivationJob.CellWork::completed).ifPresent(completed -> sourceWorkResult(state.owner(), job.changedAt(), completed.result()))));
+        snapshot.forest().ifPresent(state -> state.jobs().values().stream().filter(job -> job.phase() == ForestryJob.Phase.EFFECT)
+                .forEach(job -> job.work().flatMap(ForestryJob.Work::completed).ifPresent(completed -> sourceWorkResult(state.owner(), job.changedAt(), completed.result()))));
+        snapshot.mining().ifPresent(state -> state.jobs().values().stream().filter(job -> job.phase() == MiningJob.Phase.EFFECT)
+                .forEach(job -> job.work().flatMap(MiningJob.Work::completed).ifPresent(completed -> sourceWorkResult(state.owner(), job.changedAt(), completed.result()))));
+    }
+    private void sourceWorkResult(CanonicalOwnerId producer, long since, OwnerWorkResultDependency result) {
+        String consumer = result.resultKey() + "/source-adoption";
+        node(consumer, "SOURCE_WORK", result.effect().activity().execution().activityOwnerId().value(), "CONNECTED", "AWAITING_ADOPTION", List.of(),
+                row("producer", producer.toString(), "execution", result.effect().activity().execution().toString(), "intent", result.effect().intent().toString(),
+                        "statusSource", "ACTUAL_RETAINED_COMPLETION", "evidenceTick", snapshot.tick()));
+        edge(publishedOwner(producer), consumer, "RETAINED_WORK_RESULT", 0, "current_effect_phase");
+        retainedWait(consumer, new OwnerWait(result, OwnerWait.ExpectedResult.EFFECT_TERMINAL, "WORK_CONSEQUENCES", since), "RETAINED_FOR_SOURCE_ADOPTION");
+    }
+    private OwnerWorkResultDependency.Observation workObservation(OwnerWorkResultDependency result) {
+        var tool = result.tool().flatMap(request -> snapshot.equipment().stream().filter(value -> value.owner().equals(request.target())).findFirst());
+        return result.observe(snapshot.stock(), tool);
+    }
     private void continuationDependencies() {
         for (var continuation : snapshot.deliveries().continuations()) {
             String consumer = deliveryExecutionId(continuation.execution());
@@ -640,6 +661,23 @@ final class FrontierV3EconomyGraph {
             edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
             edge(key, publishedOwner(request.target()), "PRODUCED_BY", 0, "identity");
             edge(key, publishedOwner(result.replyOwner()), "REFUSAL_FORWARDED_BY", 0, "identity");
+        } else if (dependency instanceof OwnerWorkResultDependency result) {
+            var observed = workObservation(result);
+            String key = result.resultKey();
+            node(key, "WORK_EFFECT_RESULT", result.effect().intent().toString(), "CONNECTED",
+                    observed.ready() ? "READY_FOR_SOURCE_ADOPTION" : observed.completeEvidence() ? "AWAITING_PEERS" : "UNKNOWN", List.of(),
+                    row("resultKey", key, "execution", result.effect().activity().execution().toString(),
+                            "material", observed.material().status().name(), "tool", observed.tool().status().name(),
+                            "meaning", "ALL_REQUIRED_CONSEQUENCES_NOT_SOURCE_ADOPTION", "evidence", "SAME_EXECUTION_DEPENDENCY_OBSERVATION"));
+            edge(id, key, "AWAITS_ALL_RESULTS", 0, "all_declared_parts");
+            for (var part : List.of(observed.material(), observed.tool())) part.result().ifPresent(operation -> {
+                node(operation.resultKey(), "OWNER_RESULT", operation.operation().kind().name(), "CONNECTED", part.status().name(), List.of(),
+                        row("resultKey", operation.resultKey(), "producer", operation.producer().toString(), "request", operation.operation().toString(),
+                                "evidence", part.status() == OwnerWorkResultDependency.Status.CONFIRMED ? "EXACT_CANONICAL_WORK_RECEIPT"
+                                        : part.status() == OwnerWorkResultDependency.Status.PUBLICATION_UNKNOWN ? "PEER_PUBLICATION_NOT_CAPTURED" : "EXACT_RECEIPT_NOT_CONFIRMED"));
+                edge(key, operation.resultKey(), "REQUIRED_RESULT", 0, "all");
+                edge(operation.resultKey(), publishedOwner(operation.producer()), "PRODUCED_BY", 0, "identity");
+            });
         } else if (dependency instanceof OwnerOperationDependency result) {
             var operation = result.operation();
             String key = result.resultKey();
@@ -808,6 +846,14 @@ final class FrontierV3EconomyGraph {
                 versions.producers().stream().filter(captured::containsKey).map(owner -> "owner:" + owner.kind() + "/" + owner.subject().value()).sorted().toList(), missing);
     }
     private Evidence dependencyEvidence(OwnerDependency dependency) {
+        if (dependency instanceof OwnerWorkResultDependency result) {
+            var observed = workObservation(result);
+            var missing = List.of(observed.material(), observed.tool()).stream().filter(part -> part.status() == OwnerWorkResultDependency.Status.PUBLICATION_UNKNOWN)
+                    .flatMap(part -> part.result().stream()).map(part -> part.producer().toString()).toList();
+            return new Evidence(observed.ready() ? "READY_FOR_REVIEW" : missing.isEmpty() ? "WAITING_SUPPORTED" : "UNKNOWN",
+                    observed.ready() ? "EXACT_WORK_CONSEQUENCES_CONFIRMED" : missing.isEmpty() ? "EXACT_WORK_CONSEQUENCES_PENDING" : "WORK_PEER_PUBLICATION_NOT_CAPTURED",
+                    List.of(result.resultKey()), missing);
+        }
         if (dependency instanceof OwnerProductionPlanDependency result) {
             var state = snapshot.staffing().filter(value -> value.owner().equals(result.plan().owner()));
             if (state.isEmpty()) return Evidence.unknown("plan-owner:" + result.plan().owner());

@@ -38,12 +38,13 @@ public final class MiningActivityTrace {
         if (!ActivityTrace.enabled(scope)) return;
         var work = job.work().orElseThrow(); var completion = work.completed().orElseThrow();
         var facts = new LinkedHashMap<String, Object>();
+        facts.put("workResultKey", completion.result().resultKey());
         facts.put("source", work.site().value()); facts.put("cell", work.cell()); facts.put("targetCell", work.targetCell()); facts.put("generation", work.sourceRevision());
         facts.put("position", work.extraction().target().toString());
         work.sourceUse().ifPresent(use -> { facts.put("sourceRequest", use.id().value()); facts.put("sourceProcess", use.process()); });
         completion.output().ifPresent(output -> { facts.put("item", output.output().itemKind()); facts.put("quantity", output.output().quantity()); facts.put("resourceOperation", output.operation().toString()); facts.put("lot", output.part().id().toString()); });
         ActivityTrace.record(scope, job.admission().successor(), "mining-effect", ActivityTrace.Kind.EVENT,
                 completion.output().isPresent() ? "EXTRACTED" : "CLEARED", "OWNER_APPLIED", completion.effect().intent().toString(), job.changedAt(), revision,
-                completion.effect().nativeResult().isPresent() ? "HOT" : "COLD", facts);
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners.workMode(completion.effect()), facts);
     }
 }

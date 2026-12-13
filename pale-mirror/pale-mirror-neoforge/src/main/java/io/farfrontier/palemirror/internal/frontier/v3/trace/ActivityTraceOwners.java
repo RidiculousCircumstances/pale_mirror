@@ -118,6 +118,9 @@ public final class ActivityTraceOwners {
                 "", state.owner().subject().value(), -1, state.generation(), "", Map.of("continuations", state.continuations().size(),
                         "continuationGrants", state.continuations().stream().map(value -> value.controller() + "/" + value.execution()).toList()));
     }
+    public static String workMode(OwnedWorkEffect effect) {
+        return effect.hotActor().isPresent() ? "HOT" : effect.nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD";
+    }
     public static void equipment(UUID incarnation, ExactEquipmentState state) {
         if (!ActivityTrace.enabled(incarnation)) return;
         var scope = new ActivityTrace.Scope(incarnation, state.owner().world(), state.lastItem().economicOwnerId());
@@ -125,9 +128,15 @@ public final class ActivityTraceOwners {
         var transfer = state.transfer().map(ExactEquipmentState.PendingTransfer::request).or(() -> state.lastAccepted()
                 .filter(ExactEquipmentChange.Closed.class::isInstance).map(ExactEquipmentChange.Closed.class::cast).map(value -> value.observed().transfer()));
         String executor = transfer.map(value -> value instanceof ExactEquipmentChange.SourceTransfer ? "NATIVE_SOURCE_CANONICAL_ACTOR" : "NATIVE_ACTOR_AND_SOURCE").orElse("");
+        var facts = new TreeMap<String, Object>();
+        facts.put("custody", state.lastItem().custody().toString()); facts.put("item", state.lastItem().itemKind());
+        facts.put("condition", state.lastItem().condition().toString()); facts.put("reserved", state.reservation().isPresent());
+        state.lastWork().ifPresent(work -> {
+            facts.put("lastWorkResultKey", OwnerWorkResultDependency.resultKey(work.effect()));
+            facts.put("lastWorkOperation", new OwnerOperationDependency(work.target(), work.operation()).resultKey());
+        });
         ActivityTrace.record(scope, execution, "equipment", ActivityTrace.Kind.STATE, state.nativePending() ? "PENDING" : state.retired() ? "RETIRED" : "SETTLED",
-                "", state.owner().subject().value(), -1, state.revision(), executor, Map.of("custody", state.lastItem().custody().toString(),
-                        "item", state.lastItem().itemKind(), "condition", state.lastItem().condition().toString(), "reserved", state.reservation().isPresent()));
+                "", state.owner().subject().value(), -1, state.revision(), executor, facts);
     }
     /** Called only after a new accepted stock event was persisted, never on replay or duplicate receipt. */
     public static void stock(ActivityTrace.Scope scope, ResourceStockChange change, long revision) {
@@ -152,8 +161,9 @@ public final class ActivityTraceOwners {
             transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold), cold, cold.access().economicUse());
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
-                    extraction.operation().toString(), -1, revision, extraction.effect().hotActor().isPresent() ? "HOT" : extraction.effect().nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD",
-                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
+                    extraction.operation().toString(), -1, revision, workMode(extraction.effect()),
+                    Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value(),
+                            "workResultKey", OwnerWorkResultDependency.resultKey(extraction.effect()), "resultKey", new OwnerOperationDependency(extraction.target(), extraction.operation()).resultKey()));
         else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision,
                 new OwnerOperationDependency(cold.target(), cold.operation()).resultKey(), Optional.empty(), Optional.of(cold.operation()));
         else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)

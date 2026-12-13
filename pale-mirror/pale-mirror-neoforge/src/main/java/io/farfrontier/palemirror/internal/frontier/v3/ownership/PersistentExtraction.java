@@ -366,8 +366,9 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     private boolean readyToAdopt(MiningJob job) {
         if (job.phase() != MiningJob.Phase.EFFECT) return false;
         var completed = job.work().flatMap(MiningJob.Work::completed).orElse(null);
-        if (completed == null || completed.output().filter(value -> stock == null || !stock.accepted(value)).isPresent()) return false;
-        return Optional.ofNullable(equipment.get(completed.tool().target().subject())).flatMap(ExactEquipmentState::lastWork).equals(Optional.of(completed.tool()));
+        if (completed == null) return false;
+        var result = completed.result();
+        return result.observe(Optional.ofNullable(stock), result.tool().flatMap(request -> Optional.ofNullable(equipment.get(request.target().subject())))).ready();
     }
     @Override public EventHandler<ExtractionOwnerState, ExtractionOwnerState.Change> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<ExtractionOwnerState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }

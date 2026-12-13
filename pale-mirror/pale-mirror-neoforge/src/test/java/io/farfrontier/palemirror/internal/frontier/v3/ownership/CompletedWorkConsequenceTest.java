@@ -85,8 +85,24 @@ class CompletedWorkConsequenceTest {
             assertFalse(tools.admits(f.tool(), wrong)); assertThrows(IllegalArgumentException.class, () -> f.tool().apply(wrong));
             var borrow = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, resumed);
             var stock = f.stock().apply(borrow); var harvest = extracted(f, borrow, effect, 2, 2, 1); assertTrue(stocks.admits(stock, harvest));
+            var result = new OwnerWorkResultDependency(effect, Optional.of(work), Optional.of(harvest));
+            assertFalse(result.observe(Optional.of(stock), Optional.of(used)).ready(), "wear alone cannot adopt an uncredited harvest");
             stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(harvest)))));
             assertEquals(2, stock.resources().totalQuantity(controller.subject(), "minecraft:wheat")); assertEquals(1, stock.resources().bindings().size());
+            long confirmedStock = stock.revision();
+            assertFalse(result.observe(Optional.of(stock), Optional.of(f.tool())).ready(), "material credit alone cannot skip this effect's wear");
+            var missingTool = result.observe(Optional.of(stock), Optional.empty());
+            assertEquals(OwnerWorkResultDependency.Status.PUBLICATION_UNKNOWN, missingTool.tool().status());
+            assertFalse(missingTool.ready());
+            assertTrue(result.observe(Optional.of(stock), Optional.of(used)).ready(), "the exact tool confirmation resumes at unchanged stock revision");
+            assertEquals(confirmedStock, stock.revision());
+            var recoveredResult = new OwnerWorkResultDependency(stock.extractions().get(controller).effect(), used.lastWork(), Optional.of(stock.extractions().get(controller)));
+            assertEquals(result, recoveredResult); assertEquals(result.resultKey(), recoveredResult.resultKey());
+            assertTrue(recoveredResult.observe(Optional.of(stock), Optional.of(returned)).ready(), "later custody cannot erase the completed tool consequence");
+            var anotherEffect = new OwnedWorkEffect(UUID.randomUUID(), effect.activity(), effect.actor(), effect.source());
+            var anotherWork = new ExactEquipmentChange.WorkUsed(work.target(), work.operation(), work.reservation(), work.use(), anotherEffect);
+            var nextResult = new OwnerWorkResultDependency(anotherEffect, Optional.of(anotherWork), Optional.empty());
+            assertFalse(nextResult.observe(Optional.of(stock), Optional.of(used)).ready(), "a previous intent cannot satisfy another work effect");
             stock = stock.apply(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), borrow));
             assertSame(stock, stock.apply(harvest), "lost acknowledgement after release cannot issue another crop lot");
         }
