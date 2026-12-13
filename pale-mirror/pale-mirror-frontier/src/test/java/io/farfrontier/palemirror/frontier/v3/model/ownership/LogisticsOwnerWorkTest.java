@@ -825,8 +825,15 @@ class LogisticsOwnerWorkTest {
         job = job.advance(LogisticsJob.Phase.TO_DESTINATION);
         var state = new LogisticsOwnerState(LOGISTICS, 1, Set.of(ACTOR, OTHER), Map.of(ACTOR, job), Optional.empty(), 1);
         var at = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
-        assertEquals(new LogisticsReview.Dependency.Preparation(LogisticsReview.WaitReason.RECEIVING_CAPACITY),
+        var dependency = assertInstanceOf(LogisticsReview.Dependency.Publication.class,
                 LogisticsReview.review(state, withCapacityPending(at)).dependency().orElseThrow());
+        assertEquals(LogisticsReview.WaitReason.RECEIVING_CAPACITY, dependency.reason());
+        assertEquals(Set.of(STOCK), dependency.publications().producers(), "warehouse capacity belongs to stock; station deliveries also name their station");
+        var stationDelivery = forProducer(job);
+        var toStation = new LogisticsOwnerState(LOGISTICS, state.revision(), state.residents(), Map.of(ACTOR, stationDelivery), state.stock(), state.sequence());
+        var stationWait = assertInstanceOf(LogisticsReview.Dependency.Publication.class,
+                LogisticsReview.review(toStation, withCapacityPending(at)).dependency().orElseThrow());
+        assertEquals(Set.of(STOCK, owner(CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge"))), stationWait.publications().producers());
         assertEquals(state, review(state, withCapacityPending(at)), "physical arrival keeps its route and cargo without acquiring stock access");
         at = input(ACTOR, authority(ACTOR, true), stock, TO, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false);
         state = review(state, at); assertEquals(LogisticsJob.Phase.PLACE, state.jobs().get(ACTOR).phase());

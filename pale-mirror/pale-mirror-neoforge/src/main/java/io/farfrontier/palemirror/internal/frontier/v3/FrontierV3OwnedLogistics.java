@@ -83,6 +83,8 @@ final class FrontierV3OwnedLogistics {
         LogisticsOwnerState replyBasis;
         ResourceStockState replyStock;
         ActorExecutionId replyExecution;
+        Map<CanonicalOwnerId, Long> replyPublications = Map.of();
+        final Set<CanonicalOwnerId> publicationSubscriptions = new HashSet<>();
         ResourceStockChange reviewedStockResponse;
         final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
         boolean suppressReview;
@@ -98,7 +100,8 @@ final class FrontierV3OwnedLogistics {
         FrontierV3ResidentEnvironment nativeEnvironment;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
-            stock.onPublication(owner.owner, () -> { if (continuations.published(stock.owner)) signalCurrent(); });
+            stock.onPublication(owner.owner, () -> publicationChanged(stock.owner));
+            owner.onPublication(owner.owner, () -> publicationChanged(owner.owner));
             people = bootstrap.settlements().stream().filter(value -> value.id().equals(owner.owner.subject())).findFirst().orElseThrow().residents().stream().map(Resident::id).sorted().toList();
             planning = new FrontierV3OwnedLogisticsPlanning(ready, () -> bindings.economicCompletionReady(owner.owner), event -> {
                 if (nativeLevel == null) return;
@@ -111,12 +114,13 @@ final class FrontierV3OwnedLogistics {
             });
             cargo = new FrontierV3OwnedCargo(owner.owner, () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
                     this::admitted, stock, bindings, residents, system, this::wakeStockWork, execution -> wakeCourier(execution.actorId()));
-            equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, ready, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
+            equipment = new FrontierV3OwnedEquipmentTransactions(bindings, system, this::wakeEquipmentWork, actor -> Optional.ofNullable(residents.get(actor)).flatMap(FrontierV3ResidentOwners.ResidentHandle::actuationFacts));
             for (var actor : people) {
                 var person = residents.get(actor);
                 if (person == null) continue;
-                person.onBodyChange(owner.owner, () -> wakeBody(person));
+                person.onBodyChange(owner.owner, () -> { publicationChanged(person.bodyId()); wakeBody(person); });
                 person.onAuthorityChange(owner.owner, () -> {
+                    publicationChanged(person.authorityId());
                     wakeCourier(actor);
                     if (!owner.demands.isEmpty() && currentJob(actor) == null
                             && person.authorityView().filter(view -> FrontierV3OwnedLogisticsPlanning.Worker.available(view.state())).isPresent()
@@ -135,7 +139,7 @@ final class FrontierV3OwnedLogistics {
         }
         private void wakeCourier(SubjectId actor) {
             var job = currentJob(actor);
-            if (job != null && continuations.signal(job.admission().successor())) signalCurrent();
+            if (job != null && continuations.requestService(job.admission().successor())) signalCurrent();
         }
         private void wakeBody(FrontierV3ResidentOwners.ResidentHandle person) {
             var job = currentJob(person.declaration().id());
@@ -146,8 +150,19 @@ final class FrontierV3OwnedLogistics {
                 bindings.staffingReady(owner.owner.subject());
             if (atTarget || job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE
                     || job.phase() == LogisticsJob.Phase.CLEARING && body.travel().isEmpty()) {
-                if (continuations.signal(job.admission().successor())) signalCurrent();
+                if (continuations.requestService(job.admission().successor())) signalCurrent();
             }
+        }
+        private void publicationChanged(CanonicalOwnerId producer) {
+            if (continuations.published(producer)) signalCurrent();
+        }
+        private void wakeEquipmentWork() {
+            // A refused transaction may leave the item revision unchanged. Its
+            // completed native reply is itself the wake, not a fake publication.
+            owner.state().ifPresent(state -> state.jobs().values().stream()
+                    .filter(job -> job.cargo() instanceof LogisticsJob.Equipment item && item.pending().isPresent())
+                    .forEach(job -> wakeCourier(job.actor())));
+            ready.run();
         }
         private void wakeStockWork() {
             owner.state().flatMap(LogisticsOwnerState::stock).ifPresent(request -> {
@@ -186,10 +201,10 @@ final class FrontierV3OwnedLogistics {
                 var receipt = reply.join();
                 tracePlacement(replyBasis, receipt.state(), replyStock, level.getGameTime());
                 boolean overtaken = receipt.state().revision() != replyBasis.revision() && !receipt.accepted();
-                var execution = replyExecution;
-                replyBasis = null; replyStock = null; replyExecution = null; reply = null;
+                var execution = replyExecution; var observed = replyPublications;
+                replyBasis = null; replyStock = null; replyExecution = null; replyPublications = Map.of(); reply = null;
                 owner.published(new PersistentLogistics.Projection(receipt.state().revision(), receipt.state(), owner.refusedStock(), owner.refusedEquipment()));
-                adoptReviewOutcome(level, execution, receipt);
+                adoptReviewOutcome(level, execution, receipt, observed);
                 if (execution != null && (receipt.accepted() || overtaken)) {
                     var currentJob = owner.state().map(state -> state.jobs().get(execution.actorId())).orElse(null);
                     if (currentJob != null && currentJob.id().equals(execution.activityOwnerId()))
@@ -211,7 +226,8 @@ final class FrontierV3OwnedLogistics {
                     level.getGameTime(), canAdmit);
             offer.ifPresent(job -> submitPreparedOffer(level, current, economy, job));
         }
-        private void adoptReviewOutcome(ServerLevel level, ActorExecutionId execution, PersistentLogistics.ReviewReceipt receipt) {
+        private void adoptReviewOutcome(ServerLevel level, ActorExecutionId execution, PersistentLogistics.ReviewReceipt receipt,
+                Map<CanonicalOwnerId, Long> observed) {
             if (execution == null) return;
             var current = owner.state().orElse(null);
             if (current == null || current.revision() != receipt.state().revision()) return;
@@ -221,6 +237,11 @@ final class FrontierV3OwnedLogistics {
             if (dependency instanceof LogisticsReview.Dependency.Operation operation) {
                 receipt.state().stock().filter(request -> request.operation().equals(operation.operation().operation()))
                         .ifPresent(request -> waitForStock(level, receipt.state(), request));
+            } else if (dependency instanceof LogisticsReview.Dependency.Publication publication) {
+                boolean subscribed = true;
+                for (var producer : publication.publications().producers()) subscribed &= subscribe(producer);
+                if (subscribed && continuations.await(execution, publication.publications(), () -> publication.publications().producers().stream()
+                        .anyMatch(producer -> publicationSequence(producer) > observed.getOrDefault(producer, -1L)))) signalCurrent();
             }
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (!ActivityTrace.enabled(scope)) return;
@@ -232,12 +253,52 @@ final class FrontierV3OwnedLogistics {
                     facts.put("producer", operation.operation().producer().toString());
                     facts.put("operation", operation.operation().operation().toString());
                 } else if (dependency instanceof LogisticsReview.Dependency.Publication publication)
-                    facts.put("producer", publication.producer().toString());
+                    facts.put("producers", publication.publications().producers().stream().map(Object::toString).sorted().toList());
             } else if (receipt.outcome() instanceof OwnerReviewOutcome.Superseded<?, ?> superseded) {
                 status = "SUPERSEDED"; reason = superseded.reason();
             } else { status = "CHANGED"; reason = "TRANSITION"; }
             ActivityTrace.record(scope, execution, "logistics-review", ActivityTrace.Kind.DECISION, status, reason,
                     job.id().value(), level.getGameTime(), receipt.state().revision(), "OWNER_REPLY", facts);
+        }
+        private boolean subscribe(CanonicalOwnerId producer) {
+            if (publicationSubscriptions.contains(producer)) return true;
+            if (producer.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) {
+                var item = bindings.equipment().get(producer.subject());
+                if (item == null || item.failed() || !item.owner.equals(producer)) return false;
+                item.onChange(owner.owner, () -> publicationChanged(producer));
+            } else if (producer.kind() == CanonicalOwnerId.Kind.PRODUCTION_STATION) {
+                var station = bindings.stations().get(producer.subject());
+                if (station == null || station.failed() || !station.owner.equals(producer)) return false;
+                station.onPublication(owner.owner, () -> publicationChanged(producer));
+            }
+            publicationSubscriptions.add(producer); return true;
+        }
+        private long publicationSequence(CanonicalOwnerId producer) {
+            if (producer.equals(owner.owner)) return owner.state().map(LogisticsOwnerState::revision).orElse(-1L);
+            if (producer.equals(stock.owner)) return stock.state().map(ResourceStockState::revision).orElse(-1L);
+            var person = residents.get(producer.subject());
+            if (person != null) {
+                if (producer.equals(person.authorityId())) return person.authorityView().map(PersistentResidentAuthority.Projection::sequence).orElse(-1L);
+                if (producer.equals(person.bodyId())) return person.bodyView().map(value -> value.state().sequence()).orElse(-1L);
+            }
+            if (producer.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) {
+                var item = bindings.equipment().get(producer.subject());
+                if (item != null && item.owner.equals(producer)) return item.state().map(ExactEquipmentState::revision).orElse(-1L);
+            } else if (producer.kind() == CanonicalOwnerId.Kind.PRODUCTION_STATION) {
+                var station = bindings.stations().get(producer.subject());
+                if (station != null && station.owner.equals(producer)) return station.state().map(ProductionStationOwnerState::revision).orElse(-1L);
+            }
+            return -1;
+        }
+        private Map<CanonicalOwnerId, Long> observePublications(LogisticsJob job) {
+            var producers = new HashSet<CanonicalOwnerId>(List.of(owner.owner, stock.owner));
+            var person = residents.get(job.actor()); producers.add(person.authorityId()); producers.add(person.bodyId());
+            if (job.cargo() instanceof LogisticsJob.Equipment equipment) producers.add(equipment.item());
+            else if (((LogisticsJob.Materials) job.cargo()).trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)
+                producers.add(new CanonicalOwnerId(owner.owner.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, port.spec().id()));
+            var result = new HashMap<CanonicalOwnerId, Long>();
+            producers.forEach(producer -> result.put(producer, publicationSequence(producer)));
+            return Map.copyOf(result);
         }
         private void submitPreparedOffer(ServerLevel level, LogisticsOwnerState state, SettlementEconomyState economy, LogisticsJob offer) {
             var person = residents.get(offer.actor());
@@ -387,6 +448,7 @@ final class FrontierV3OwnedLogistics {
             var actor = job.actor();
             var person = residents.get(actor);
             if (person == null || person.failed() || person.authorityView().isEmpty() || person.bodyView().isEmpty() || person.actuationFacts().isEmpty()) return;
+            var observed = observePublications(job);
             var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
             navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner,
                     new FrontierV3ResidentBodyActivities(() -> bindings), () -> wakeCourier(actor))).advance(level, environment);
@@ -592,6 +654,7 @@ final class FrontierV3OwnedLogistics {
             var input = new LogisticsReview.Input(authority, body, stock.state().orElseThrow(), economy, hot, arrival, coldActor, cold, sourceAction, transfer,
                     owner.refusedStock(), Optional.empty(), receiving, exact.item(), exactAction, exact.rejected(), publicClearance, unavailable,
                     Optional.empty(), level.getGameTime(), receivingState, clearance, nativeBodyAbsent);
+            if (continuations.dependency(job.admission().successor()).isPresent()) return;
             var traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (job != null && ActivityTrace.enabled(traceScope)) {
                 var diagnostic = new TreeMap<String, Object>();
@@ -632,7 +695,7 @@ final class FrontierV3OwnedLogistics {
                 ActivityTrace.record(traceScope, job.admission().successor(), "logistics-review", ActivityTrace.Kind.DECISION,
                         job.phase().name(), "ACTUAL_REVIEW_INPUT", job.id().value(), level.getGameTime(), state.revision(), hot.isPresent() ? "HOT" : "COLD", diagnostic);
             }
-            submitReview(state, input);
+            submitReview(state, input, observed);
         }
         private void rejectExactReceiver(ServerLevel level, SubjectId actor, SubjectId receiver) {
             exactRejected.computeIfAbsent(actor, ignored -> new HashMap<>()).put(receiver,
@@ -703,9 +766,10 @@ final class FrontierV3OwnedLogistics {
                     () -> FrontierV3FollowingApproach.knowledge(geometry, passages, profile),
                     () -> wakeCourier(job.actor()));
         }
-        private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input) {
+        private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input) { submitReview(state, input, Map.of()); }
+        private void submitReview(LogisticsOwnerState state, LogisticsReview.Input input, Map<CanonicalOwnerId, Long> observed) {
             if (reply != null) throw new IllegalStateException("overlapping logistics reviews");
-            replyBasis = state; replyStock = input.resources();
+            replyBasis = state; replyStock = input.resources(); replyPublications = observed;
             var existing = state.jobs().get(input.authority().owner().subject());
             replyExecution = existing == null ? input.offer().map(job -> job.admission().successor()).orElse(null) : existing.admission().successor();
             reply = FrontierV3RetainedOwnerAsk.<PersistentLogistics.Command, PersistentLogistics.ReviewReceipt>ask(owner.actor,

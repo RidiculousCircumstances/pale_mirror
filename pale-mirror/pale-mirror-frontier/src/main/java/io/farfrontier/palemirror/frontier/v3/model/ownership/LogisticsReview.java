@@ -24,8 +24,9 @@ public final class LogisticsReview {
             public Operation { Objects.requireNonNull(operation); }
             @Override public WaitReason reason() { return WaitReason.STOCK_RESPONSE; }
         }
-        record Publication(CanonicalOwnerId producer, WaitReason reason) implements Dependency {
-            public Publication { Objects.requireNonNull(producer); Objects.requireNonNull(reason); }
+        record Publication(OwnerPublicationDependency publications, WaitReason reason) implements Dependency {
+            public Publication { Objects.requireNonNull(publications); Objects.requireNonNull(reason); }
+            public Publication(CanonicalOwnerId producer, WaitReason reason) { this(new OwnerPublicationDependency(producer), reason); }
         }
         record Preparation(WaitReason reason) implements Dependency {
             public Preparation { Objects.requireNonNull(reason); }
@@ -34,7 +35,7 @@ public final class LogisticsReview {
     private static <C> OwnerReviewOutcome<C, Dependency> awaiting(CanonicalOwnerId producer, WaitReason reason) {
         return OwnerReviewOutcome.awaiting(new Dependency.Publication(producer, reason));
     }
-    private static <C> OwnerReviewOutcome<C, Dependency> receiving(Input input) {
+    private static <C> OwnerReviewOutcome<C, Dependency> receiving(LogisticsJob job, Input input) {
         var reason = switch (input.receiving()) {
             case APPROACH -> WaitReason.RECEIVING_APPROACH;
             case CONTACT_ADOPTION -> WaitReason.RECEIVING_CONTACT_ADOPTION;
@@ -43,8 +44,15 @@ public final class LogisticsReview {
             case EQUIPMENT_RECEIVER -> WaitReason.EQUIPMENT_RECEIVER;
             case READY -> throw new IllegalArgumentException("ready receiver cannot be a dependency");
         };
-        return input.receiving() == Receiving.SOURCE_PUBLICATION ? awaiting(input.resources().owner(), reason)
-                : OwnerReviewOutcome.awaiting(new Dependency.Preparation(reason));
+        if (input.receiving() == Receiving.SOURCE_PUBLICATION) return awaiting(input.resources().owner(), reason);
+        if (input.receiving() == Receiving.CAPACITY) {
+            var producers = new HashSet<CanonicalOwnerId>(); producers.add(input.resources().owner());
+            if (job.cargo() instanceof LogisticsJob.Materials materials
+                    && materials.trip().place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation port)
+                producers.add(new CanonicalOwnerId(input.resources().owner().world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, port.spec().id()));
+            return OwnerReviewOutcome.awaiting(new Dependency.Publication(new OwnerPublicationDependency(producers), reason));
+        }
+        return OwnerReviewOutcome.awaiting(new Dependency.Preparation(reason));
     }
     public record Clearance(SurfaceAnchor from, SurfaceAnchor previous, SurfaceAnchor destination) { }
     public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources, SettlementEconomyState economy,
@@ -270,7 +278,7 @@ public final class LogisticsReview {
         if (exactReview != null) return OwnerReviewOutcome.awaiting(exactReview.dependency().orElseThrow());
         // Movement remains owned by the body. A declared capacity wait cannot
         // acquire a stock loan or turn physical arrival into permission to place.
-        if (input.receiving().pending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return receiving(input);
+        if (input.receiving().pending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return receiving(job, input);
         if (input.unavailable() && job.phase() == LogisticsJob.Phase.TO_DESTINATION) return OwnerReviewOutcome.awaiting(new Dependency.Preparation(WaitReason.RECEIVING_APPROACH));
         if (input.unavailable() && job.phase() == LogisticsJob.Phase.PLACE)
             return changed(state, state.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION), state.stock()));
@@ -281,9 +289,10 @@ public final class LogisticsReview {
         if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
             if (job.phase() == LogisticsJob.Phase.TAKE && input.unavailable())
                 return changed(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
-            if (job.phase() == LogisticsJob.Phase.TAKE && input.receiving().pending()) return receiving(input);
+            if (job.phase() == LogisticsJob.Phase.TAKE && input.receiving().pending()) return receiving(job, input);
             if (!arrived(input, job.target())) return changed(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TAKE ? LogisticsJob.Phase.TO_SOURCE : LogisticsJob.Phase.TO_DESTINATION), state.stock()));
-            if (state.stock().isPresent() || stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())) return awaiting(stock.owner(), WaitReason.STOCK_ACCESS);
+            if (state.stock().isPresent()) return awaiting(state.owner(), WaitReason.STOCK_ACCESS);
+            if (stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())) return awaiting(stock.owner(), WaitReason.STOCK_ACCESS);
             if (input.actuation().isEmpty() && input.coldActor().isEmpty()) return awaiting(input.body().body().owner(), WaitReason.PHYSICAL_ACTUATION);
             var access = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
                     stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant, job.economicUse());
@@ -427,7 +436,7 @@ public final class LogisticsReview {
             return OwnerReviewOutcome.changed(job.advance(LogisticsJob.Phase.TO_DESTINATION));
         // Settled receipts above must still close. An unresolved receiving
         // choice cannot authorize a fresh approach completion or placement.
-        if (input.receiving().pending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return receiving(input);
+        if (input.receiving().pending() && (job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)) return receiving(job, input);
         if (job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TO_DESTINATION) {
             if (arrived(input, job.target())) return OwnerReviewOutcome.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE));
         } else if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {

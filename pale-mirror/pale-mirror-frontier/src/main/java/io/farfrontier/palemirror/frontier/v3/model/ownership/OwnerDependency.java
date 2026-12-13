@@ -1,0 +1,10 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import java.util.Set;
+
+/** Rebuildable wake reference. The consumer checks readiness against current
+ * authoritative publications; a wake grants no work or resource authority. */
+public sealed interface OwnerDependency permits OwnerOperationDependency, OwnerPublicationDependency {
+    Set<CanonicalOwnerId> producers();
+    default boolean observes(CanonicalOwnerId producer) { return producers().contains(producer); }
+}

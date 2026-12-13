@@ -215,11 +215,18 @@ final class FrontierV3SecurityOwners {
         Optional<LogisticsOwnerState> state() { return Optional.ofNullable(view).map(PersistentLogistics.Projection::state); }
         Set<ExactEquipmentChange> refusedEquipment() { return view == null ? Set.of() : view.refusedEquipment(); }
         boolean failed() { return failed; }
+        private final Map<CanonicalOwnerId, Runnable> publicationListeners = new java.util.concurrent.ConcurrentHashMap<>();
+        void onPublication(CanonicalOwnerId client, Runnable callback) {
+            if (!client.world().equals(owner.world()) || publicationListeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalArgumentException("duplicate or foreign owner publication subscription");
+        }
         synchronized void published(PersistentLogistics.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign logistics publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !view.state().equals(next.state())) throw new IllegalStateException("conflicting logistics publication");
+            boolean changed = view == null || !view.equals(next);
             view = next;
+            if (changed) publicationListeners.values().forEach(Runnable::run);
         }
     }
     static final class BehaviourHandle {
@@ -320,11 +327,18 @@ final class FrontierV3SecurityOwners {
                 throw new IllegalArgumentException("duplicate or foreign station lifecycle subscription");
         }
         void lifecycleChanged() { lifecycleListeners.values().forEach(Runnable::run); }
+        private final Map<CanonicalOwnerId, Runnable> publicationListeners = new java.util.concurrent.ConcurrentHashMap<>();
+        void onPublication(CanonicalOwnerId client, Runnable callback) {
+            if (!client.world().equals(owner.world()) || publicationListeners.putIfAbsent(client, Objects.requireNonNull(callback)) != null)
+                throw new IllegalArgumentException("duplicate or foreign owner publication subscription");
+        }
         synchronized void published(PersistentProductionStation.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign machine publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !view.equals(next)) throw new IllegalStateException("conflicting station publication");
+            boolean changed = view == null || !view.equals(next);
             view = next;
+            if (changed) publicationListeners.values().forEach(Runnable::run);
         }
     }
     static final class EconomyHandle {

@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerOperationDependency;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerDependency;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,7 +14,7 @@ import java.util.function.BooleanSupplier;
  * come from the current owner projections at the point of service. */
 final class FrontierV3ActivityContinuations {
     private final ConcurrentHashMap<SubjectId, ActorExecutionId> pending = new ConcurrentHashMap<>();
-    private record Waiting(ActorExecutionId execution, OwnerOperationDependency dependency, BooleanSupplier ready) { }
+    private record Waiting(ActorExecutionId execution, OwnerDependency dependency, BooleanSupplier ready) { }
     private final ConcurrentHashMap<SubjectId, Waiting> waiting = new ConcurrentHashMap<>();
     private final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
 
@@ -33,13 +33,14 @@ final class FrontierV3ActivityContinuations {
     boolean hasReady() { return !pending.isEmpty(); }
 
     boolean consume(ActorExecutionId execution) {
+        if (!pending.remove(execution.actorId(), execution)) return false;
         waiting.computeIfPresent(execution.actorId(), (actor, before) -> before.execution().equals(execution) ? null : before);
-        return pending.remove(execution.actorId(), execution);
+        return true;
     }
 
     /** Arm before re-reading readiness. A response published before/during
      * registration is observed here; a previously queued wake is never erased. */
-    boolean await(ActorExecutionId execution, OwnerOperationDependency dependency, BooleanSupplier ready) {
+    boolean await(ActorExecutionId execution, OwnerDependency dependency, BooleanSupplier ready) {
         var previous = waiting.get(execution.actorId());
         if (previous != null && previous.execution().equals(execution) && previous.dependency().equals(dependency))
             return previous.ready().getAsBoolean() && requestService(execution);
@@ -52,7 +53,7 @@ final class FrontierV3ActivityContinuations {
         return retained.execution().equals(execution) && retained.ready().getAsBoolean() && requestService(execution);
     }
 
-    private boolean requestService(ActorExecutionId execution) {
+    boolean requestService(ActorExecutionId execution) {
         signal(execution);
         // A retained pending wake may have been parked. Its presence does not
         // prove that the caller still has a service turn in the main queue.
@@ -63,12 +64,12 @@ final class FrontierV3ActivityContinuations {
      * exact readiness predicate over its current authoritative publications. */
     boolean published(CanonicalOwnerId producer) {
         boolean signalled = false;
-        for (var value : waiting.values()) if (value.dependency().producer().equals(producer) && value.ready().getAsBoolean())
+        for (var value : waiting.values()) if (value.dependency().observes(producer) && value.ready().getAsBoolean())
             signalled |= requestService(value.execution());
         return signalled;
     }
 
-    Optional<OwnerOperationDependency> dependency(ActorExecutionId execution) {
+    Optional<OwnerDependency> dependency(ActorExecutionId execution) {
         return Optional.ofNullable(waiting.get(execution.actorId())).filter(value -> value.execution().equals(execution)).map(Waiting::dependency);
     }
 
