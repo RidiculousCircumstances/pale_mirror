@@ -16,22 +16,21 @@ proof and history:docs/analysis/execution-dependency-cut-20261213.md.
 
 ## Source / runtime
 
-Source52c6dd33b clean/detached;queued observation delivered.27ba root;573e gate;5b9 demand preparation uses actual
-continuation/result identity and request correlation. CDF trace provenance,8b station
-withdrawal,e7 following preparation,014d exact capacity,eccf calculation/reconciliation
-retained.35focused checks(preparation3/graph15/logistics17),main/pilot/test compile,
-package/isolated runtime PASS. Not full-suite proof.
+Sourcece7b02a68aa9287b974431f83130e18fc336c414 clean/detached. Shared exact work
+consequence adoption delivered in cultivation/forestry/mining; detailed prior cuts
+and evidence below. 50focused checks(4completed-work/28cultivation/3forestry/15graph)
+plus10architecture/package/isolatedruntime PASS. No mining-specific suite claim.
 
 Runtime/home/rd/far-frontier-server,servicefar-frontier-v3-live.service;
 worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
 namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f. Java22/RustABI6/GenZGC12GiB/Max20GiB.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7 unchanged.
-52c6 deployment COMPLETE;process451004c0-77cf-4b28-976a-eb1739f0e42a,
-330recovered/0failed/no body conflicts,tick180793. Receipt
-build/economy-causality-migration/e1-queued-continuation-deployment.json:
-source52c6dd33befdcce7a2326b49408ef1680b44fee0,
-tree613445112caaf9021e26f584a0edb48c09efda7c,
-sha2568657dbded76712a50948c04ddcbf14e090dc953337af5a4998fccdbc91f3ddf2.
+ce7 deployment COMPLETE;process4a877dd0-ee47-4cd0-9e40-bec4125d900b,
+330recovered/0failed/no body conflicts,tick254449. Receipt
+build/economy-causality-migration/e2-work-result-deployment.json:
+treebd14985ca7d09e5559b473823ac00c2973d7cf52,
+sha25694f7bbb741d6bf521be1d4c5804c4488729890671d6dadb03deac95689994237.
+Compatible clean joint save/restart retained current world/database,no grants/reset.
 Normal20TPS/0players/noHOT,no recorder/client/observer. All sessions TERMINAL.
 
 Eccf process507f7797 crashed22:16:24local(17:16UTC) atContainerColdLease.Claim21 from
@@ -140,19 +139,42 @@ MOVEMENT/WAITING_SUPPORTED,other absent/inflight joins stayUNKNOWN. No repeated
 run for transientphase. First COLD output and deferred root evidence delivered;
 full admission/HOT and recurring contour remainwork. E2 functional recurrence next.
 
-NEXT:existing observer build/economy-causality-migration/observe-e2-recurring-food-contract.py
-prepared,NOT RUNNING yet. Supported100TPS/48k(noresources/jobs/HOT/reset,restore20
-finally). Actual cropoutput/meals/fuel/wear and nativeflowcoverage;no fullsession
-trace. Operatorstop marker e2-recurring-food-contract/stop-requested redirects on
-decisiveblocker. Beforelongrun,adviser has approved premise of onegraph proof,
-not autonomousbalance. Lastadmin165122:240hungry/330;home9at172115 had664fieldcells,
-119mature/209growing/336bare,8fieldjobs,57wheat/0bread/64mealclosures. Active COLD
-bodytravel confirmed. This is a useful recurrence setup,not no-progress proof.
+E2 48k functional observation COMPLETE, sustainability FAILED. Retained directory
+build/economy-causality-migration/e2-recurring-food-contract/finding.json.
+Original59365 print-null fault aftersample1,finally20;explicitresume2917 continued
+SAME baseline/process/target and reachedtarget,finally20;end collector45s timeout.
+Recovered SAME already-retained interval once via admin,not simulation rerun.
+Allsessions terminal. Source52c/process451004,begin182364,after230524. Functional
+100TPS target/~80measured,intervening20 repair;NOT ordinarywall-latencybenchmark.
+248→265hungry/330. Actualharvest2050wheat,productionconsumed2316wheat→772bread,
+actualeaten788bread;mealclosures+497 canuse1or2bread,not994units. Stockswheat−284,
+bread−12 from independentlytimedcaptures(notatomic balance);flowdeltas−266/−16.
+Sales0. New13woodenhoes+4stonehoes confirmed;nettoolwear/fuel woodrenewals retained.
+Fields7086→7639cells,after1648mature/2540growing/3451bare/45jobs;earlyWORKsample121jobs.
+First6230ticknoharvest was FREEcalendar14364–20600,notstalled. TwoWORKwindows included.
+Flowgroups169<2048;72snapshot_skipped gaps concern snapshotcoalescing,independent
+stockflowstream,no flow-specificgap. No full-sessiontrace/atomiccut. Insufficient
+production+stockdepletion confirmed;labour/routing/tools/plan cause NOT yet isolated.
 
-Codebase27ba indexed1797189098(terminalcell2229),new5queuedfiles newer;Serena
-correctroot. Sourceclean;pack trackedclean/preexisting.f0v-baseline preserved.
-Governance stagedcheckpoint before observation. Last106GiBfree(floor64),proof2.8GiB
-(cap64),RAM10GiBavailable(serverRSS12.3GiB),swapfull. Deploy32001/graphprobeTERMINAL.
-Noobserver/capture. Lastsubstantivereport19:17UTC;nextdue19:27. Nearest~10–15minutes
-for48kfunctionalwindow atachieved100TPS;fullETAunknown until recurringservice/trade
-measured. Continuegoal,do notstopatonebatch.
+Work-resultcut ce7 delivered;docs/analysis/work-result-cut-20261213.md. Neutral
+OwnerWorkResultDependency wraps actual OwnedWorkEffect +exact optional stock/tool
+requests. Sameobserve AND controls all3realreadyToAdopt andgraph. MissingpeerUNKNOWN;
+pending only receipt notconfirmed,not inferredcomputing. CurrentjobEFFECT Completion
+creates graphdescriptor,not schedulerregistration. READY_FOR_SOURCE_ADOPTION never
+meansalreadyApplied. Parentkey sourceowner/world/intent joins exact outputaccepted,
+historicaltoollastWork andexisting sourceappliedtraces. CorrectworkMode distinguishes
+nativeactor fromnativesource. No persistedstate/schema/queue changes. Soleadviser
+read-only reviewed:real executionreuse/no materialregression. Otherfieldwaits and
+sustainablebalance remainopen;no claim thiscut fixesunderproduction.
+
+NEXT: native ce7 work-period phase trace using existing recorder/observer,correlate
+fieldtool/approach/cellwork/selection/deposit andexact workresult keys;identify real
+losses before furtherfix. Current257324phase17324 FREE:canuse supported100TPS to
+nextWORK before ordinary20TPStrace,retainclockintervention. No repeatuntilgreen graph.
+
+Codebase27ba indexed1797189098;52c+ce7 newer;Serena correctroot,LSPready. Source/pack
+trackedclean;preexisting.f0v-baseline preserved. GovernanceWIP thisledger+workresultmap.
+Free89GiB(floor64),proof2.8GiB(cap64),sourcebuild66GiB/runtime114GiB;diskgrowthneeds
+boundedownership-awarecheck beforelongnewrun. Host9.5GiBavailable,swapfull,serverOOM0.
+Noactivehandles. Lastsubstantivereport19:54UTC. Nearest:oneactualWORKphase breakdown;
+fullETAunknown until source-delay and subsequenttradeconstraint isolated.
