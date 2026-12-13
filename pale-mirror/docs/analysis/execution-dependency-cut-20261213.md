@@ -525,3 +525,141 @@ preparation subscriptions, exact route handoff/whole delivery and automatic firs
 supported blocker/history. Station-order withdrawal trace is also not yet complete;
 Prepare/Start/Review are observed but stock-driven withdrawal has its existing
 untagged publication. Carry these as mapped work, not a new green completion claim.
+
+## E1 initial preparation and movement cut inventory (source80ba)
+
+Logistics preparation is per RequestKey(route+requester+ID+payload kind)+navigation
+profile, then worker matching. Planning.future is the actual assigned future;
+waiting gates nativeReady(key), waitingForWorker gates eligible-worker profiles,
+and prepared offer gates canAdmit before current-state validation. Existing
+future.whenComplete unconditionally signals even after cursor retirement. Native
+subscriptions retain exact requested reads but initial graph lacks these cursor
+waits (only last observation map). Production initial planning has the same future/
+waiting native pattern; FollowingApproach already retains a typed Active record.
+A helper must own only the technical wait/address/identity,not offers/workers/stock.
+Domain selection, policy and failure/retry remain in these cursors. Calculation
+identity must come from actual FrontierV3CalculationFuture before optional tracing;
+input dependency must retain same attempt+exact requests. Retire invalidates callback
+before cancelling/releasing inputs. Queued grant refusal isn't a calculation result.
+
+Movement already has body-owned ActorBodyTravel(grant,BodyJourney,coldAuthority).
+BodyJourney exposes order,departedAtTick,arrivalTick,pointAt,waypointCount. Snapshot
+capture already reads each body projection once for revision/publication metadata;
+project that same immutable state,not a new native read. Match travel execution to
+waiting job; report current-journey target/arrival as a segment wake,not delivery or
+work completion. This directly addresses the invalid60s probe recorded above.
+
+
+## Initial preparation, body clocks and execution frontier — dc170d7 / 1aa4707 / 50c1b0e
+
+Neutral FrontierV3PreparationContinuation owns only the actual assigned future's
+OwnerCalculationDependency, the same attempt's exact OwnerNavigationDependency,
+arm-before-callback and callback retirement. It has no queue, worker/stock policy
+or canonical job. Logistics initial request/profile cursors use it; retired/replaced
+attempts cannot schedule their replacement. Exceptional/cancelled futures are
+explicit terminal faults, never NO_PATH. The poisoned full cursor is released;
+a bounded minimal failure remains until request/profile replacement or owner
+restart. Independent requests/profiles continue. Quantity/date changes deliberately
+retain existing RequestKey and are not an automatic retry for an internal fault.
+
+50c1b0e connects initial production-worker preparation to the same helper, preserving
+its current supplied-station, authority/body, geometry and order-change reviews.
+A fault releases the full cursor; the failure witness names the actual calculation
+and its own participant/offered-order basis, not newer input received after it.
+A changed participant/order or controller restart permits a clean new attempt.
+No new queue or changed scheduler/budget. Existing periodic domain revalidation
+remains: initial domain gates/admission refusal are not all typed yet.
+
+Graph captures ALL retained logistics preparation cursors/faults/retry deadlines,
+not merely last selected; production workers expose their own owner provider.
+The graph projects the SAME immutable condition. Speculative nonblocking reads do
+not park runnable work. No live readiness/native/route query runs during export.
+A future only proves QUEUED_OR_COMPUTING (fixed initial CALCULATING wording),not
+an actual running CPU slice. DelayTrace remains the queue/compute timing source.
+
+Snapshot now retains the same already-read body publication. BODY_JOURNEY reports
+actual execution/grant, segment clock, projected pose and native/COLD authority;
+paused geographic clock is explicit. Only exact execution receives the journey
+edge. Segment deadline is not final delivery or HOT contact. No journey alone
+proves neither arrival nor lack of movement. Native preflight showed an old
+courier-generation wait while that body was under a newer meal generation;
+joining by resident alone would have falsely attributed movement to the courier.
+
+executionFrontier is a pure per-retained-wait reducer, not catalogue traversal or
+another readiness manager. READY_FOR_REVIEW,WAITING_SUPPORTED,FAILED,UNKNOWN;
+shared stock/native response interpreters and OwnerVersionDependency comparisons.
+Any proven ready OR trigger wins,missing alternative evidence remains visible;
+missing reads/receipts are UNKNOWN,not searching/unreachable. Queued review is not
+applied effect. Preparation failure is distinct from route refusal. Exact result
+observations are not overwritten by later generic calculation references.
+Scope FIRST_RETAINED_EXECUTION_DEPENDENCY_NOT_FULL_BUSINESS_ROOT is explicit.
+Domain gates without a common wait remain marked,not inferred as migrated.
+
+32 focused checks passed (preparation2,logistics demand17,graph13); main/pilot/test
+compile and packaged/isolated runtime checks passed. dc170d7 and 1aa4707 deployed
+same world+DB without resources/jobs/HOT. 1aa native frontier finding under
+build/economy-causality-migration/e1-frontier-live: five settlement9 courier waits
+had EXACT matching COLD segment clocks185–638ticks in the future,not stalled
+searches; settlement1 another554ticks. Actual frontier exposes responsible producer,
+wait identity/age,clock/result/source and missing data. E1-worker deployment50c1b0e
+is the next native verification. Full E1 still requires connected whole delivery/
+output,FollowingApproach exceptional/cancel handling,station withdrawal history
+and remaining admission/wake edges. E2–E5 recurrence/balance remain unproved.
+
+
+### Native verification interruption and first-plan visibility — 2be25b5 / e316029
+
+50c deployed/recovered330 residents,then production allocation's first portfolio
+future failed with UnsatisfiedLinkError mainJNI.new_Domain__SWIG_1. Exact source:
+CpSatProductionPlanning.Native called existing adapted OR-Tools9.15 Loader,which
+silently returned after every load/extraction strategy failed. Its class-init guard
+therefore falsely succeeded;later Domain JNI erased the PRIMARY load cause.
+2be makes exhausted strategies throw with original suppressed causes;regression
+repeats a failed extraction and verifies cause preservation;real packaged union
+CP-SAT solve still passes. This fixes hidden failure/false readiness,NOT proof of
+the lost original environment cause. e1-worker-native-failure/failed-runtime.log.
+Selected joint restore stop-1797144488-2375b021 PASS2.819s rolled~431k→~2917;
+new interval. Existing archive/source compatibility preserved;no supplied jobs/food.
+
+During the next diagnostic Main incorrectly used service MainPID for jcmd. Launcher
+execs run.sh whose MainPID is a shell;attach sent SIGQUIT to it and systemd stopped
+the JVM. This was AGENT DIAGNOSTIC ERROR,not recurrence of the OR-Tools fault.
+Exact clean owner stop succeeded;restarted same2be artifact/current pair,not archive
+rollback. User informed plainly. Reuse tools/performance/capture-simulation-delay.py
+PID selection(cgroup+exe==java+exact cwd);never attach to MainPID blindly. No standing
+rule missing here;existing exact-JVM requirement already applied. Further native
+mapping check used read-only /proc/PID/maps,no attach. Exact JVM1140375 mapped the
+packaged libjniortools.so and libortools.so.9;library mapping alone is not proof of
+all calls or original failure's cause. Process53080115...,330/0failed,tick5763,
+initialized3/no conflicts. No active observer/trace. Restart receipt and maps under
+e1-native-loader-restart/;fresh graph e1-worker-live/after-native-load.json.
+
+E316 fixes a source-proven initial-visibility gap: economicPreparations was called
+only inside stock.allocations.plan.ifPresent,so first pending economic calculation
+was hidden before its first successful stock admission. Capture still belongs to
+the economic owner;graph now projects it independently from accepted stock plan.
+Regression covers absent admitted stock plan with a real published preparation.
+These legacy economic preparation fields remain labelled LAST_PUBLISHED_PREPARATION_STATUS,
+not falsely claimed as migrated typed execution waits. Initial native graph had no
+active bakery orders,so no full supply/output test was attempted on invalid setup.
+
+Additional mapped E1 fault isolation: OwnedProductionAllocation.adoptCompleted
+portfolio.future.join(line235 at2be) can escape into resident-native/economy and
+terminate the whole world host. Completing the fault contract must isolate/report
+a failed owner's preparation without treating it as infeasibility or erasing a
+still accepted programme,while preserving fatal JVM errors. Native loader visibility
+alone does not migrate this boundary. Do not claim first E1 slice/balance complete.
+
+
+E316 deployed clean via pack scripts;receipt e1-first-plan-deployment.json,
+installedSHA256baee1ff6693d9a85640790f5c4a2ce2699dd0f71787252738c2590489dd05a63,
+processed5ab596-c40e-4538-b74b-8964480f3855,330/0failed/no body conflicts. Fresh
+native e1-first-plan-live/finding.json at10566 includes DOMESTIC(visits5,queries1/
+completed0,release-refinement),LOCAL_RENEWAL(queued,visits0),PORTFOLIO(visits16,
+queries4/completed3,material-bound),plus actual woodshop delivery preparation.
+This is positive current publication/visibility evidence,NOT full bakery execution
+or food balance. Owner statuses/progress are kept as observations with their own
+captured ticks,not upgraded to execution-owned typed continuation readiness.
+Codebase e316 content current1797179747,7nonJava partial/0unusable;all task tool
+sessions complete,no active trace/client/observer. Source and pack tracked clean;
+preexisting pack.f0v-baseline preserved. Six private source commits since80ba,no push.
