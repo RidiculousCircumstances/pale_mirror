@@ -1320,3 +1320,38 @@ common work basis, a shared frozen anchor, and separate option-specific producti
 use expense on capped assigned wear in objective/replay/bounds. Do not charge full
 unused durability, invent future harvest, or hide work cost as positive benefit.
 C1 keeps prior option valuation provisionally and is therefore NOT C2 acceptance.
+
+
+### Accepted C2 sourcing direction — optional purchases in common CP
+
+Main accepted adviser B after inspecting current Source.quantity (already a
+LinearArgument) and fixed constructor purchases. No second trade planner or
+workflow. Move uncommitted offer q/date/ID, shared cash, preparationGroup exclusion
+and exact transport mode into the existing captured solver input; keep actual
+owned incoming/confirmed commitments separate. Current Market route/provisions/
+crew trial and qualification remain authoritative for which conditional source
+may appear. DEFERRED is never ordinary physical stock merely by selecting q.
+
+Exact PurchaseConsent.covers matches deal/offer/quantity. A ready approved lot
+allows0 or its approved quantity; resized/changed terms require ordinary consent.
+Model the available tariff, not an average price or always economic quote(q): a
+higher-economic/lower-cash option may be the feasible one. LotTransportCost ordinary
+bands use charges; perUnitInvoice has a bounded exact table up to4096 and is not
+monotone (freight10+goods1: four16,five15). Zero quantity has zero variable cost.
+
+Today's purchased supplies are excluded from physical input expense and invoice
+is charged via external Alternative.cash/portfolioValue. Move optional invoice
+into CP/cash bound once; external fixed cash must not charge it again. Selected
+purchase quantities/terms/costs belong to Outcome/JointSelection, incumbent,
+refinement and query identity. Selected-result assembly must then reconstruct
+public targets, supply, sourcing selections, requests, raw shortfalls, exact
+workplaces and source witnesses. Never keep the old preliminary selection list
+merely because material/recipe counts were filtered later.
+
+Migrate three Market consumers together: INITIAL_SELECTION, ready/own-trip
+comparison frames, finishSingle hypothetical foreign intents. Signed loads,
+existing reservations and actual arrivals survive regardless of new equipment
+choice. Ordered implementation: common pool pricing/use-expense, optional purchase
+solver data/model, selected-result assembler, all equipment alternatives/removal
+of old funding loop, focused edge/liveness checks then coherent native deployment.
+C1 is only the checked intermediate foundation, not completion of these steps.

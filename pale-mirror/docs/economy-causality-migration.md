@@ -168,6 +168,17 @@ A common service demand caps concurrent units and productive wear across all its
 alternatives and prevents one output serving several demand pools. Exact repair
 identity remains globally single-use. Project the actual selected recipe/material/
 station/target witness; delete the old funding loop rather than retain two paths.
+Selected purchases join this same CP choice: fixed arrivals/confirmed obligations
+remain fixed, while admissible optional offer quantities and transport tariffs
+share the captured cash/crew/preparation constraints. Preserve exact approved lot
+terms and ordinary consent for changed quantities. Exact lot tariffs and invoices
+are charged once; chosen purchases survive the full witness and refinement.
+A selected-result assembler rebuilds public targets/supply/requests/source and
+workplace witnesses instead of reusing the preliminary sourcing assessment.
+Freeze consumer-pool service prices independently of tool speed/kind; charge
+option-specific productive-use work as expense on capped assigned wear. No slow-
+tool bonus from adding workPerWear to positive benefit. Remove early per-tool
+funding and early hint cash allocation together when all alternatives are exposed.
 Do not infer source output from tools that are merely planned. Source/proof map
 contains the current caller chain and remaining integration/verification questions.
 

@@ -40,8 +40,8 @@ ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
 No observer/trace/build/deploy/index/test confirmed live at this ledger update.
 Last88203/35489/77163 collected terminal0; old94699 failed only invalid empty-value
-fixture (corrected,not product relaxation). Live read-only adviser may be running
-new optional-purchase design question; inspect mailbox before reusing. Last20820
+fixture (corrected,not product relaxation). Read-only adviser
+completed optional-purchase review; B recommended and main accepted, no gate. Last20820
 observer terminal0. Server rechecked522785:REGISTERED/330/same process,20TPS/hash.
 Codebase native index488 TERMINAL at02:37:55UTC, source2fcd02401 content_current=true/
 refresh_required=false,78215nodes/859872edges,7nonJava partial/0unusable.
@@ -163,13 +163,27 @@ manual deficit decrement -> concrete targets/services -> SupplyPlanner assessmen
 -> common food allocation/portfolio. Remove this whole preselection coherently.
 ServiceCost can order hints, never eliminate the only feasible alternative.
 
-Pending material design decision: explicit nonbinding sourcing hints + selected
-assembler versus optional captured purchase quantities in existing CP (Source
-quantity already LinearArgument; current basis.purchases/cash are fixed). Adviser
-examining bounded cost/scope tradeoff, no edits/tests/runtime. Don't expand all
-alternatives into early assess: would buy/protect for all. Don't exclude gear from
-sourcing entirely: would lose purchased tools/repair ingredients. Exact freight
-uses LotTransportCost, not proportional repricing; retain signed commitments.
+Decision B accepted: bounded OPTIONAL purchases in the existing common CP, not a
+second hint cash allocator. Source.quantity already LinearArgument. Fixed owned/
+confirmed arrivals remain fixed; offer q/date/tariff/ID, cash budget and preparation-
+group exclusivity become captured solver inputs. Exact approved executable lot is
+{0,approvedQuantity}; smaller lot/changed deal requires normal consent. Ordinary
+LotTransportCost tariffs via charges; perUnitInvoice exact bounded table<=4096,
+including nonmonotonic 4/5 lots at freight10,goods1 (16/15). Select feasible tariff,
+not always economic quote(q), since lower-cash alternative may be fundable.
+Purchases currently excluded from input expense and charged in external cash;
+move optional invoice into CP exactly once, external cash retains fixed part.
+Return selected purchases in Outcome/JointSelection/incumbent/query/refinement and
+selected-result assembler. Keep Market qualification/own route/provisions/crew
+frames; DEFERRED physical source only in existing admitted trial/hypothetical
+comparison. No new trade workflow/native grant authority.
+
+Next ordered work: freeze common pool unit/wear anchors + separate capped use-work
+expense in solve/evaluation/bounds; add optional purchase input/choice with exact
+terms/costs; assemble coherent selected targets/supply/requests/sources/workplaces;
+then enumerate all equipment options and delete old funding loop. Native three
+sourcing paths INITIAL_SELECTION, ready/own-trip frames, finishSingle foreign
+intents all migrate; do not leave earlier cash spending or stale hint selections.
 Source/proof map contains C1 details and actual live API/caller inventory.
 Full M4recurrence/admin/M5families+trade/M6legacy remain OPEN.
 
@@ -181,7 +195,8 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report03:08UTC:C1 shared allocation compiled/tested/checkpointed,
+Latest substantive report03:14UTC:C1 shared allocation compiled/tested/checkpointed,
 not deployed; old presolves remain until sourcing assembly+utility inversion are
-closed. Next milestone estimate depends on resolving optional purchase representation;
-whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
+closed. Optional-purchase B selected. Nearest pool-pricing check roughly30-60min based
+on C1 scope; full C2 duration depends on exact tariff/consent/result integration.
+Whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
