@@ -1047,3 +1047,44 @@ Next bounded region-day observation tests connected grain->bread->meals over2400
 not full renewal/balance. Uses existing same-interval/per-owner counter collector,
 no trace/gifts/jobs/loading, COLD100 then restores20. Actual findings determine
 whether another connected blocker needs repair before a more costly renewal run.
+
+### M3F regional day result and the next causal boundary
+
+Region38526/PID355324 terminal TARGET_REACHED.294214->318361,24147ticks/293.35s,
+COLD100target restored20 independently verified, no players/HOT/loading/gifts/jobs.
+Same source061081/processd64/worldnamespace. Collector covers SAME exact requested
+interval;0gaps/errors,flowgroup limit not reached. Actual owner wheat/harvests+1525;
+flow1515wheat extraction/1704wheat input;568bread output/567MEAL. All-custody stocks
+wheat-181,bread+1,341meal closures;hungry266->229(minimum182 during calendarwindow).
+Independent owner counter stamps and flow boundaries retained;10grain discrepancy
+not classified as conservation bug from mixed boundaries. Mature2891->2879. No
+sales. Proof m3f-harvest-admission/region-day/finding,flow-summary,interval,models,
+actors,baseline/after/samples. Duplicate rolling histories removed from sampled
+admin files; SAME requested interval history and latest facts retained, omissions
+labelled.73MB->approximately14MB. No autonomous food/trade sustainability claim.
+
+Unlike prior48k run, grain now gets harvested and bread consumed; residual ripe
+backlog still prevents calling this only an area/biology balance problem. At end,
+home6 has13SELECT_CELL farmers,341ripe,63accepted wheat stillunproduced and source
+FIELD_LAYOUT_CHANGED;home10 has159ripe,115wheatremaining and same layoutchange label.
+Home7 source tranche has remaining0,not same failure;24bread output while grain
+stock+41. Physical usable wear counts alone are not available capacity.
+
+NEXT M3G source contradiction: CultivationProductionRequests.admission compares
+quoted layout revision for equality and blocks ALL harvest after field extension.
+But ResourceFieldLayout already retains validated append-only FieldLayoutExtension
+history: exact predecessor fingerprint/cell count/nextID,immutable old cells,monotone
+newIDs,consecutive revisions; its constructor checks these proofs. Existing growth/
+sowing stages are otherwise current. Appending new bare land should require a
+forecast renewal but must not stop accepted old-prefix harvesting while it runs.
+
+Map next change through admission, FieldSelections unsupported cells and pure
+CultivationWorkReview.SELECT_CELL before editing. Permit only preserved quoted
+prefix cells using existing extension proof; new cells cannot consume old dated
+output authority merely because siteID matches. Source change/renewal remains
+visible; nonappend geometry loss still refuses. Retain original quota/rate/wear and
+actual current target/physical source checks. Tests: old mature prefix advances
+through multiple extensions/recovery; newly appended ripe cells wait for fresh
+source witness; destructive layout revision is refused. Do not delete revision
+checks wholesale or add a new geometry/claim ledger. Also investigate home7 exhausted
+tranche renewal and downstream grain/fuel supply as a separate precise boundary.

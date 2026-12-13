@@ -106,16 +106,29 @@ Same7-6ironhoe lot625 nowharvests repeatedly(actual1650/quoted550). No gifts/job
 Native finalclock20+traceSAVED. Differentcohorts,no matchedspeedup/sustainabilityclaim.
 Evidence m3f-harvest-admission/native/analysis,finding,events,summary,models,samples.
 
-REGION observer38526/PID355324 CONFIRMED LIVE at01:21UTC. Script/log
-build/economy-causality-migration/m3f-harvest-admission/region-day/observe.py/log.
-294214->target318214,autonomous COLD100 (finallyrestores20),no trace/gifts/assignments/
-loading/player. Uses existing collector/counters, labelled map omissions. Do NOT
-restart on timeout. Poll SAME process/log and examine same retained interval.
-Question: grain->bread->meal advancement through ordinary day,not sustainability.
-Maximum viable crop renewal63000ticks(3000stage*7*3rainfed),so24k/48k insufficient
-for fullclimate renewal. Repair decisive connected blocker before costlyfullcycle.
-Baseline266hungry,grain positive almost allhomes,actualfieldjobs1..20. Current
-sources/station grants byhome retained; don't infer stalledoven from phase alone.
+REGION38526/PID355324 terminalTARGET_REACHED.294214->318361,24147ticks/293.35s,
+COLD100 restored20verified,no trace/gifts/jobs/loading/players.0collectorintervalgaps/
+errors,flowgroupsnotcapped. Owner1525wheat/harvests;flow1515wheat out/1704in,
+568bread out/567MEAL;stockwheat-181,bread+1,341mealclosures;hungry266->229(min182).
+Mature2891->2879,0sales. Independent counter/flow timestamps;10grain delta not
+classified conservationbug. Proof m3f-harvest-admission/region-day/finding,
+flow-summary,interval,models/actors/samples.73MB repeated history compacted~14MB;
+exact interval+latest retained,omissions labelled. No fullrenewal/sustainabilityclaim.
+
+NEXT M3G: home6 has13SELECT_CELL farmers,341ripe,63acceptedwheatunproduced;
+home10 has159ripe,115remaining. Both FIELD_LAYOUT_CHANGED. Source admission strict
+layoutrevision equality blocks allold harvest after adding barefieldcells. Existing
+ResourceFieldLayout.extensions constructor PROVES exact append-only predecessors
+(fingerprint,oldcount/nextID,immutableoldcells,consecutiverevs). Preserve old-prefix
+harvest during forecast renewal; new cells need fresh authority. Map admission,
+FieldSelections unsupported and pure owner SELECT_CELL; keep actual current target/
+quota/rate/wear/physical checks,nonappend refusal. No new geometry/claim ledger.
+Tests oldprefix acrossmultipleappend/recovery,newcellcannotuseoldwitness,destructive
+revrefused. Also home7 tranche203fullyproduced,grain+41/bread24: separate renewal/
+supply boundary still to diagnose,not same layout defect. Fullgrowthmax63000ticks
+(3000stage*7*3rainfed),so no costlyfullcycle yet while technicalblocker is clear.
+NO active observer/trace/acceleration/deploy/build/index. Current20+traceSAVED and
+sameprocessd64 independently verified after regional result. Source/pack clean.
 
 Next regional proof must cover SAME admin from/to,allowner asOfTicks and gaps;
 API to clamps to world.last_tick,latest ignores requestedinterval. Growth proof
@@ -124,6 +137,7 @@ Trace can be incomplete; positive retained effects valid but not exhaustive timi
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
 save.__globals__[evidence]. One graph exporter/trace at a time. No active build/
 deploy/index. Disk68GiBfree(floor64),RAM14GiBavailable,swap8GiBfull. No unrelatedservices.
-Latest substantive report01:15UTC:M3F packaged/deploying;nearest milestone native
-admission/effects proof,20-40min earlierestimate conservative;fullgoal ETA unknown
-until recurring food and remaining execution joins are measured. Goal ACTIVE.
+Latest substantive report01:26UTC:M3F delivered+regionalday result;M3G append-only
+layout authority next. Nearest milestone needs exact cell-scope API map before
+honest estimate;fullgoal ETA unknown until residual joins/recurringfood measured.
+Goal ACTIVE. Governance carries the regional result separately from source.
