@@ -16,7 +16,7 @@ proof:docs/analysis/execution-dependency-cut-20261213.md and linked cut maps.
 
 ## Source / runtime / active handles
 
-Source4b50873de clean/detached:cooperative physical path finalization,not deployed yet.
+Source4b50873de clean/detached:cooperative physical path finalization DELIVERED.
 Previousce7b02a68 shared work consequences is confirmed LIVE. Source/pack/governance
 are separate histories. Pack trackedclean/preexisting.f0v-baseline preserved.
 Governance WIP thisledger and physical-route-composition-cut-20261213.md.
@@ -30,10 +30,10 @@ Receipt build/economy-causality-migration/e2-work-result-deployment.json,
 treebd14985ca7d09e5559b473823ac00c2973d7cf52,
 sha25694f7bbb741d6bf521be1d4c5804c4488729890671d6dadb03deac95689994237.
 Compatible native save/restart retained current jointworld/DB,no grants/reset.
-Normal20TPS/0players/noHOT/no recorder/client/observer.
+Normal20TPS/0players/noHOT/no recorder/client/observer beforeglobalOOM;see recoverybelow.
 
-ACTIVE package1290: e2-route-composition-package.log;verifyPackagedJar on CLEAN4b.
-No other toolcells/processes pending. Deploy helper prepared(not executed yet):
+Package1290 TERMINAL/PASS: e2-route-composition-package.log;verifyPackagedJar and isolatedruntime on CLEAN4b.
+Deployment12791 TERMINAL/PASS. FirstattemptfailedRCONpreflight beforemutations because ce7 had alreadydied;not a newartifactfailure. Deploy helper:
 build/economy-causality-migration/deploy-e2-route-composition.py. Uses pack-owned
 preflight/publish/install/verify,samejointworld,compatiblepreviousce7sha above. Check
 packageSUCCESS before launch;then exactreceipt/newprocess/fresh330ready. No fullreset.
@@ -118,7 +118,7 @@ spent<=grant,PLANNINGnohandoff,terminal+preparedRead samewater. AllchecksTERMINA
 
 ## Next / resources
 
-Finishpackage1290,deploy4b via preparedhelper,verifyactualsource/checksum/process/world.
+Finishdeployment12791,verifyactualsource/checksum/process/world.
 Then existing observer/recorder boundedWORKtrace,ordinary20TPS;mayaccelerateFREEtoWORK
 beforecapture,restore20;no gifts/jobs/maturity/HOT. Inspect actualnewjourneys forloops
 and continuedharvest/delivery;no new48k untilprovenlossclosed. ContinueE2 dependency
@@ -130,3 +130,26 @@ checkpoint423MiB;these do notexplain transientdiskgrowth. Host17GiBavailable/swa
 No unrelatedservices touched. Never attachjcmd serviceMainPID;resolve actualcgroupJVM.
 Lastsubstantivereport20:26UTC. Nearestpackage/deploy/native~8–15min subjecttogates;
 fullETAunknown untilrepeatoutput andtradeconstraints isolated. Continueactivegoal.
+
+## Recovery interruption — current authoritative runtime change
+
+ce7 JVM2869960 was killed20:09:44UTC bykernel GLOBAL_OOM(CONSTRAINT_NONE),
+NOT cgroup20GiB andNOT new4bexception(neverinstalledatthatpoint). Servicepeak17.3GiB;
+OOMresidenttablejava16.98/qemu8.04/Serena3.19/otherJava2.77/node2.34GiB plusothers.
+No unrelatedservices modified. Evidence e2-ce7-global-oom/failed-runtime.log +service.log
+and e2-ce7-global-oom-kernel.log. No ownerclean-stop marker. Wrapperretainedoriginal
+jointpointstop-1797144488-2375b021,notachieved254kcurrentstate. Restore viaexisting
+ExecStartPrehook PASS,83d7455b-2589-4e03-bdd4-b3c973c52c48/tick2956,330/330ready.
+Thus nextnativeobservation is NEW interval;old48kandpathtrace evidence remainsvalid
+andretained,not pretendcontinuouscounterbalance afterrollback.
+
+Recovery was samece7 artifact then current4bdeploy12791 runs ordinarycleanstop/save,
+packpublish/install. JVM softheap target8GiB via JAVA_TOOL_OPTIONS verifiedsupported;
+hardmax12GiB/cgroup20 retained. Softtarget isNOT hardmemoryguarantee nor measured
+RAMfix;watchhostheadroom. NoextraJVM/index/capture duringstartup. Testoverride
+_JAVA_OPTIONS -Xmx8g was checkedbutcommandline12wins,NEVER usedforserver.
+Currenthost13GiBavailable/cgroup~11.8GiB afterrecovery;othernode/qemu untouched.
+Afterprogressmilestone create a boundedfreshjointimage through existingtool so
+futurecrashesneednotreplayfrom2.9k;do not add another checkpointframework.
+
+4b freshverify PASS:process74ed4192-9733-49aa-bd61-8087a9be4ee9/tick3625,330recovered/0failed/no bodyconflicts. Source4b50873de7985dfd3de6beb604c67d6d185e8d48,tree3635b02e37293fce30c5c24ccc29f4c1e5b5f17f,sha256dfde061e3d0240431c9a72e0f8c2c061cc1ddea36aaefc99c7b0627c843deebd. Actualreceipt e2-route-composition-deployment.json. PackagePASS. Next observer e2-route-composition-live target2000WORKticks20TPS,existingharness,no gifts/HOT/assignments;not harvested-outputbalanceafterrollback.
