@@ -305,6 +305,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         long labels = (long) distance.size() + reverseDistance.size() + previous.size() + next.size()
                 + queue.size() + reverseQueue.size() + deferred.size() + reverseDeferred.size();
         long own = 192L * labels + 64L * (regions.size() + dependencies.size() + route.size())
+                + (finalizing == null ? 0 : finalizing.retainedBytes())
                 + (expansionProof == null ? 0 : expansionProof.weight()) + window.retainedBytes() + (geographicGuidanceDiagnostic.isEmpty() ? 0 : 16384)
                 + (geographicGuidance == null ? 0 : geographicGuidance.retainedBytes())
                 + (waterConnections == null ? 0 : waterConnections.retainedBytes())
@@ -325,6 +326,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             return child.wrapped(phase, work);
         }
         String phase = terminal != null ? "TERMINAL:" + terminal.status()
+                : finalizing != null ? "COMPOSED_ROUTE_NORMALIZATION"
                 : placeConnections != null ? "PLACE_CONNECTIONS"
                 : placeSearch != null && localSearch == null && reverseLocalSearch == null ? placeSearch.phase()
                 : sharedLocal != null ? "LOCAL"
@@ -627,6 +629,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
     private PedestrianRouteResult advanceAvailable(int budget, java.util.function.BooleanSupplier mayContinue, boolean allowHeavy) {
         this.mayContinue = Objects.requireNonNull(mayContinue);
         currentHeavyPermit = allowHeavy;
+        turnLimit = work + budget;
         if (budget < 1) throw new IllegalArgumentException("navigation slice work must be positive");
         if (knowledgeRefresh != null) {
             long refreshLimit = work + budget;
@@ -636,6 +639,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
             if (budget == 0 || !mayContinue.getAsBoolean()) return result(PedestrianRouteResult.Status.PLANNING, "KNOWLEDGE_REFRESHED");
         }
         if (terminal != null) return terminal;
+        if (finalizing != null) return finalizeRoute(budget);
         if (placeConnections != null) {
             int spent = placeConnections.advance(budget, mayContinue, allowHeavy); work += spent;
             retainedTopologyBytes = placeConnections.retainedBytes();
@@ -1001,13 +1005,9 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 refinementStart = forwardEdge(refinement++).entrance();
                 continue;
             }
-            int offset = route.isEmpty() ? 0 : 1;
-            int remaining = extent.maximumSurfaces() - route.size();
-            if (!extent.equals(PedestrianRouteExtent.COMPLETE) && segment.size() - offset >= remaining) {
-                route.addAll(segment.subList(offset, offset + remaining));
-                return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
-                        : PedestrianRouteResult.Status.SEGMENT_READY, "KNOWN_ITINERARY_SEGMENT");
-            }
+            // Keep this proved regional leg until its composition is normalized.
+            // Cutting inside a loop can otherwise publish a prefix that returns
+            // to its own origin and repeatedly restarts the same calculation.
             if (route.size() + segment.size() > MAX_ROUTE_SURFACES)
                 return finish(PedestrianRouteResult.Status.SAFETY_LIMIT, "ROUTE_OUTPUT_SAFETY_LIMIT");
             if (route.isEmpty()) route.addAll(segment); else route.addAll(segment.subList(1, segment.size()));
@@ -1018,7 +1018,7 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
                 nextWater=edge.water();return finish(PedestrianRouteResult.Status.SEGMENT_READY,"KNOWN_SHORE_WATER_HANDOFF");
             }
             route.add(edge.entrance()); refinementStart = edge.entrance();
-            if (!extent.equals(PedestrianRouteExtent.COMPLETE) && route.size() == extent.maximumSurfaces())
+            if (!extent.equals(PedestrianRouteExtent.COMPLETE) && route.size() >= extent.maximumSurfaces())
                 return finish(route.getLast().equals(target) ? PedestrianRouteResult.Status.FOUND
                         : PedestrianRouteResult.Status.SEGMENT_READY, "KNOWN_ITINERARY_SEGMENT");
         }
@@ -1568,31 +1568,45 @@ public final class HierarchicalPedestrianSearch implements PedestrianSearchCurso
         return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, reason);
     }
     private PedestrianRouteResult finishLocal(List<SurfaceAnchor> path, String reason) {
-        if (geometry instanceof PedestrianPlaceGeometry places && !reason.equals("CERTIFIED_PLACE_CONNECTIONS"))
-            PedestrianPlaceConnections.remember(places, path);
         if (placeSearch != null) PedestrianPlaceSearch.quickPath();
         target = path.getLast();
-        if (reason.equals("CERTIFIED_PLACE_CONNECTIONS")) {
+        if (reason.equals("CERTIFIED_PLACE_CONNECTIONS") || extent.estimateOnly())
             terminalProof = Map.copyOf(proofDependencies(path));
-            return terminal = extent.limit(new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, path, work, regionCount(), reason));
-        }
-        if (!extent.estimateOnly()) {
-            route.addAll(path);
-            return finish(PedestrianRouteResult.Status.FOUND, reason);
-        }
-        terminalProof = Map.copyOf(proofDependencies(path));
-        terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, regionCount(),
-                reason, java.util.Optional.of(new PedestrianRouteEstimate(start, target, path.size() - 1L)));
-        return terminal;
+        route.addAll(path);
+        return finish(PedestrianRouteResult.Status.FOUND, reason);
     }
 
-    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) { expansionProof = null; terminal = extent.limit(result(status, reason)); return terminal; }
+    private PedestrianRouteResult finalizeRoute(int budget) {
+        work += finalizing.advance(budget, mayContinue);
+        if (!finalizing.finished()) return result(PedestrianRouteResult.Status.PLANNING, "COMPOSED_ROUTE_NORMALIZATION");
+        route.clear(); route.addAll(finalizing.result()); finalizing = null;
+        if (finalStatus == PedestrianRouteResult.Status.SEGMENT_READY && nextWater.isEmpty()
+                && route.size() == 1 && itinerary != null && refinement <= itinerary.size())
+            return result(PedestrianRouteResult.Status.PLANNING, "COMPOSED_PREFIX_REQUIRES_PROGRESS");
+        if (geometry instanceof PedestrianPlaceGeometry places && !finalReason.equals("CERTIFIED_PLACE_CONNECTIONS"))
+            PedestrianPlaceConnections.remember(places, route);
+        terminal = extent.limit(result(finalStatus, finalReason));
+        return terminal;
+    }
+    private PedestrianPathComposition.Finalization finalizing;
+    private PedestrianRouteResult.Status finalStatus;
+    private String finalReason;
+    private PedestrianRouteResult finish(PedestrianRouteResult.Status status, String reason) {
+        expansionProof = null;
+        if (status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY) {
+            finalStatus = status; finalReason = reason;
+            finalizing = new PedestrianPathComposition.Finalization(route);
+            return finalizeRoute(Math.toIntExact(Math.max(0, turnLimit - work)));
+        }
+        terminal = extent.limit(result(status, reason)); return terminal;
+    }
     private PedestrianRouteResult result(PedestrianRouteResult.Status status, String reason) {
         if (status == PedestrianRouteResult.Status.PLANNING && topologyPermitNeeded && !currentHeavyPermit) reason = "PLANNING_HEAVY_CAPACITY";
         return new PedestrianRouteResult(status, status == PedestrianRouteResult.Status.FOUND || status == PedestrianRouteResult.Status.SEGMENT_READY
                 ? route : List.of(), work, regionCount(), reason, java.util.Optional.empty(),
                 status == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY ? missingGeometry : java.util.Set.of(),
-                status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty(),nextWater);
+                status == PedestrianRouteResult.Status.SEGMENT_READY ? java.util.Optional.of(target) : java.util.Optional.empty(),
+                status == PedestrianRouteResult.Status.SEGMENT_READY ? nextWater : java.util.Optional.empty());
     }
     private void clearLocalSearches() {
         if (localSearch != null) localSearch.close();

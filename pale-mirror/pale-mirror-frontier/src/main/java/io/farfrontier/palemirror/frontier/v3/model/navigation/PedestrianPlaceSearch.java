@@ -53,6 +53,9 @@ final class PedestrianPlaceSearch {
     private boolean attachmentScan, repair, reconstructing, validating, fallback, fallbackTried;
     private long work;
     private PedestrianRouteResult terminal;
+    private PedestrianPathComposition.Finalization finalizing;
+    private long turnLimit;
+    private BooleanSupplier turnContinue;
     PedestrianPlaceSearch(PedestrianPlaceGeometry geometry, SurfaceAnchor start, List<SurfaceAnchor> targets,
             PedestrianRouteExtent extent, Consumer<SurfaceAnchor> observed) {
         REQUESTS.increment();
@@ -68,11 +71,12 @@ final class PedestrianPlaceSearch {
         else if (probe != null) probe.rebase(localGeometry(repair ? witness.getLast() : endpointSurface(), repair ? REPAIR_RADIUS : ATTACH_RADIUS));
     }
     int nodes() { return places.size(); }
-    String phase() { return !places.ready() ? "PLACE_DECLARATIONS" : probe != null ? "PLACE_LOCAL_PROBE"
+    String phase() { return finalizing != null ? "PLACE_ROUTE_NORMALIZATION" : !places.ready() ? "PLACE_DECLARATIONS" : probe != null ? "PLACE_LOCAL_PROBE"
             : attachmentScan ? "PLACE_ATTACHMENT" : validating ? "PLACE_WITNESS" : "PLACE_GRAPH"; }
     long work() { return work; }
     boolean needsHeavy() { return places.size() > 4_096 || fallback; }
-    long retainedBytes() { return 192L * (places.ready() ? places.size() : 0) + 128L * attachments.edgeSet().size(); }
+    long retainedBytes() { return 192L * (places.ready() ? places.size() : 0) + 128L * attachments.edgeSet().size()
+            + (finalizing == null ? 0 : finalizing.retainedBytes()); }
     private SurfaceAnchor endpointSurface() { return endpoint < 0 ? start : targets.get(endpoint); }
     private PedestrianRouteGeometry localGeometry(SurfaceAnchor centre, int radius) {
         var bounds = geometry.bounds();
@@ -81,8 +85,17 @@ final class PedestrianPlaceSearch {
         return new BoundedPedestrianGeometry(geometry, new WorldBounds(x, z, maxX - x, maxZ - z));
     }
     PedestrianRouteResult advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
-        long limit = work + budget;
+        long limit = work + budget; turnLimit = limit; turnContinue = mayContinue;
         while (terminal == null && work < limit && mayContinue.getAsBoolean()) {
+            if (finalizing != null) {
+                work += finalizing.advance(Math.toIntExact(limit - work), mayContinue);
+                if (!finalizing.finished()) break;
+                if (finalizing.result().size() == 1 && !targets.contains(finalizing.result().getFirst())) {
+                    witness.clear(); witness.addAll(finalizing.result()); finalizing = null;
+                    continue; // More of the retained candidate must prove real progress.
+                }
+                return publishFound(finalizing.result());
+            }
             if (work >= MAX_WORK) return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_WORK_LIMIT");
             if (!places.ready()) {
                 work += places.advance(Math.toIntExact(limit - work), mayContinue, allowHeavy);
@@ -131,18 +144,19 @@ final class PedestrianPlaceSearch {
             if (probe != null) {
                 work += probe.advance(Math.toIntExact(limit - work), mayContinue);
                 if (!probe.finished()) break;
-                if (probe.result() != null) {
-                    var path = probe.result(); witness.addAll(path.subList(1, path.size()));
+                var path = probe.result(); var absent = probe.missingGeometry();
+                probe.close(); probe = null; repair = false;
+                if (path != null) {
+                    witness.addAll(path.subList(1, path.size()));
                     // Rejoin the selected corridor after the repaired span.
                     candidateEdge += Math.min(REPAIR_RADIUS, reversed.size() - candidateEdge);
                     edgePoint = 0;
                     if (!extent.estimateOnly() && witness.size() >= extent.maximumSurfaces()) return found();
                 } else {
-                    rememberMissing(probe.missingGeometry());
+                    rememberMissing(absent);
                     var edge = reversed.get(reversed.size() - 1 - candidateEdge);
                     excluded.add(edge); restart();
                 }
-                probe = null; repair = false;
                 continue;
             }
             if (search == null) {
@@ -309,14 +323,22 @@ final class PedestrianPlaceSearch {
             if (!geometry.knowsSupport(point) || geometry.blocked(point))
                 return finish(PedestrianRouteResult.Status.FORECAST_EXHAUSTED, "LOCAL_PLACE_ENDPOINT_BLOCKED");
         }
+        finalizing = new PedestrianPathComposition.Finalization(witness);
+        work += finalizing.advance(Math.toIntExact(Math.max(0, turnLimit - work)), turnContinue);
+        if (finalizing.finished() && (finalizing.result().size() > 1 || targets.contains(finalizing.result().getFirst())))
+            return publishFound(finalizing.result());
+        return new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), work, 0, "PLACE_ROUTE_NORMALIZATION");
+    }
+    private PedestrianRouteResult publishFound(List<SurfaceAnchor> route) {
+        finalizing = null;
         if (fallback) REPAIRED.increment(); else CORRIDORS.increment();
-        PedestrianPlaceConnections.remember(geometry, witness);
+        PedestrianPlaceConnections.remember(geometry, route);
         if (extent.estimateOnly()) return terminal = new PedestrianRouteResult(PedestrianRouteResult.Status.ESTIMATED, List.of(), work, 0,
-                "VERIFIED_LOCAL_PLACE_ESTIMATE", Optional.of(new PedestrianRouteEstimate(start, selectedTarget, witness.size() - 1L)));
-        if (witness.size() > extent.maximumSurfaces()) witness.subList(extent.maximumSurfaces(), witness.size()).clear();
-        boolean arrived = targets.contains(witness.getLast());
+                "VERIFIED_LOCAL_PLACE_ESTIMATE", Optional.of(new PedestrianRouteEstimate(start, selectedTarget, route.size() - 1L)));
+        if (route.size() > extent.maximumSurfaces()) route = route.subList(0, extent.maximumSurfaces());
+        boolean arrived = targets.contains(route.getLast());
         return terminal = new PedestrianRouteResult(arrived ? PedestrianRouteResult.Status.FOUND : PedestrianRouteResult.Status.SEGMENT_READY,
-                List.copyOf(witness), work, 0, (fallback ? "VERIFIED_LOCAL_PLACE_REPAIR" : "VERIFIED_LOCAL_PLACE_CORRIDOR"), Optional.empty(), Set.of(), Optional.of(selectedTarget));
+                route, work, 0, (fallback ? "VERIFIED_LOCAL_PLACE_REPAIR" : "VERIFIED_LOCAL_PLACE_CORRIDOR"), Optional.empty(), Set.of(), Optional.of(selectedTarget));
     }
     void close() { if (probe != null) probe.close(); if (nativeWitness != null) nativeWitness.close(); }
 

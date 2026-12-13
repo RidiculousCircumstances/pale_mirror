@@ -23,8 +23,9 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
                 ? new PedestrianRouteExtent(Math.min(maximumSurfaces, ACTIVITY_SEGMENT.maximumSurfaces())) : this;
     }
     boolean acceptsSegmentSurfaces(int surfaces) {
-        return surfaces == maximumSurfaces
-                || detail == Detail.CERTIFIED_CONNECTION && surfaces == discovery().maximumSurfaces();
+        // Removing a proved geometric cycle can shorten a bounded prefix. It
+        // remains useful physical progress, with its final destination explicit.
+        return surfaces >= 2 && surfaces <= maximumSurfaces;
     }
     public PedestrianRouteResult limit(PedestrianRouteResult result) {
         if (estimateOnly() && result.status() == PedestrianRouteResult.Status.FOUND) {
@@ -33,7 +34,8 @@ public record PedestrianRouteExtent(int maximumSurfaces, Detail detail) {
                     result.workUnits(), result.regions(), "ESTIMATE_FROM_KNOWN_ROUTE", java.util.Optional.of(
                     new PedestrianRouteEstimate(route.getFirst(), route.getLast(), route.size() - 1L)));
         }
-        if (result.status() != PedestrianRouteResult.Status.FOUND || result.route().size() <= maximumSurfaces) return result;
+        if (result.status() != PedestrianRouteResult.Status.FOUND && result.status() != PedestrianRouteResult.Status.SEGMENT_READY
+                || result.route().size() <= maximumSurfaces) return result;
         return new PedestrianRouteResult(PedestrianRouteResult.Status.SEGMENT_READY,
                 result.route().subList(0, maximumSurfaces), result.workUnits(), result.regions(), "KNOWN_ROUTE_SEGMENT",
                 java.util.Optional.empty(), java.util.Set.of(), result.destination());

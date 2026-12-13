@@ -56,13 +56,17 @@ class WaterCrossingSearchTest {
         assertEquals(12,result.crossing().orElseThrow().waterDistance(),1e-7);
     }
     @Test void CommonHierarchyReturnsAWalkingPrefixAndTypedWaterHandoff() {
+        for (int budget : List.of(1, 127)) {
         var swimmer=new UnitNavigationProfile(PROFILE.widthMicros(),PROFILE.heightMicros(),1,1,
                 Set.of(TraversalCapability.PEDESTRIAN,TraversalCapability.SWIMMING),true);
         var geometry=new ProfiledPedestrianGeometry(river(4,at->null),swimmer,at->false);
         var search=new HierarchicalPedestrianSearch(geometry,shore(0).support(),shore(5).support());
         PedestrianRouteResult result=null;
-        for(int i=0;i<10000;i++) {
-            result=search.advance(127);
+        for(int i=0;i<100000;i++) {
+            long before = search.workUnits();
+            result=search.advance(budget);
+            assertTrue(search.workUnits() - before <= budget, "finalization must yield inside the same work grant");
+            if (result.status() == PedestrianRouteResult.Status.PLANNING) assertTrue(result.waterCrossing().isEmpty());
             if(result.status()!=PedestrianRouteResult.Status.PLANNING)break;
         }
         assertNotNull(result);
@@ -74,6 +78,8 @@ class WaterCrossingSearchTest {
         assertEquals(4,result.waterCrossing().orElseThrow().waterDistance(),1e-7);
         search.preparePublication();
         assertEquals(result.waterCrossing(),search.preparedRead().orElseThrow().result().waterCrossing());
+        search.close();
+        }
     }
     @Test void aClosedDryPlaceComponentCannotRefuseAnAllowedWaterConnection() {
         for (boolean swimming : List.of(false, true)) {

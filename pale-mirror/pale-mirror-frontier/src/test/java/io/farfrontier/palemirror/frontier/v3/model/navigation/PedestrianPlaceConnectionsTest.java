@@ -43,6 +43,24 @@ class PedestrianPlaceConnectionsTest {
         assertEquals(47, path.size()); KnownPedestrianNavigation.requireRoute(geometry, path);
         assertNull(finish(PedestrianPlaceConnections.search(geometry, at(30, 18), List.of(at(2, 0)), ignored -> { })));
     }
+    @Test void crossingCertifiedLegsDoNotMakeTheWorkerWalkAnInteriorCycle() {
+        var geometry = ground(PedestrianGeometryRevision.initial(), Set.of());
+        PedestrianPlaceConnections.remember(geometry, line(0, 20, 0));
+        var detour = new ArrayList<SurfaceAnchor>();
+        for (int z = 0; z <= 10; z++) detour.add(at(20, z));
+        for (int x = 19; x >= 10; x--) detour.add(at(x, 10));
+        for (int z = 9; z >= -5; z--) detour.add(at(10, z));
+        PedestrianPlaceConnections.remember(geometry, detour);
+        var path = finish(PedestrianPlaceConnections.search(geometry, at(2, 0), List.of(at(10, -5)), ignored -> { }));
+        assertNotNull(path); assertEquals(at(2, 0), path.getFirst()); assertEquals(at(10, -5), path.getLast());
+        assertEquals(new HashSet<>(path).size(), path.size(), "interior intersections are not mandatory work stops");
+        assertEquals(13, path.size() - 1, "the certified outgoing tail already starts at the first crossing");
+        KnownPedestrianNavigation.requireRoute(geometry, path);
+        var journey = new TimedKnownRoute(new MovementOrder(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("work:route"),
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:route"), 1, 1, List.of(path.getLast()),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION), path, 100, 10, 1);
+        assertEquals(230, journey.arrivalTick(), "execution consumes the same finalized physical path");
+    }
     @Test void changedPassageAndForeignAccessCannotReusePositiveConnection() {
         var revision = PedestrianGeometryRevision.initial(); var geometry = ground(revision, Set.of());
         PedestrianPlaceConnections.remember(geometry, line(0, 40, 0));

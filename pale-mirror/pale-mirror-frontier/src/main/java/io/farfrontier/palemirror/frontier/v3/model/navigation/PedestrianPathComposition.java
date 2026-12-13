@@ -43,4 +43,32 @@ public final class PedestrianPathComposition {
         int size() { return path.size(); }
         List<SurfaceAnchor> result() { return List.copyOf(path); }
     }
+
+    /** Finalize a proved walking witness before caching, pricing or cutting its
+     * next physical segment. Each removed tail also consumes the caller's grant. */
+    static final class Finalization {
+        private final List<SurfaceAnchor> input;
+        private final LoopErasure erasure = new LoopErasure();
+        private int cursor;
+        private List<SurfaceAnchor> result;
+        Finalization(List<SurfaceAnchor> input) {
+            if (input.isEmpty()) throw new IllegalArgumentException("walking witness is empty");
+            this.input = PedestrianPathProof.immutableSurfaces(input);
+        }
+        int advance(int budget, java.util.function.BooleanSupplier mayContinue) {
+            int spent = 0;
+            while (cursor < input.size() && spent < budget && mayContinue.getAsBoolean()) {
+                spent++;
+                if (erasure.appendStep(input.get(cursor))) cursor++;
+            }
+            if (cursor == input.size() && result == null) result = erasure.result();
+            return spent;
+        }
+        boolean finished() { return result != null; }
+        long retainedBytes() { return 8L * input.size() + 96L * erasure.size(); }
+        List<SurfaceAnchor> result() {
+            if (result == null) throw new IllegalStateException("walking witness is not finalized");
+            return result;
+        }
+    }
 }

@@ -126,6 +126,8 @@ final class PedestrianPlaceConnections {
         private boolean attached;
         private boolean finished;
         private List<SurfaceAnchor> result;
+        private PedestrianPathComposition.Finalization finalizing;
+        private Iterator<DefaultWeightedEdge> finalValidation;
         private long work;
         private long retainedBytes;
         Search(PedestrianRouteGeometry geometry, SurfaceAnchor from, List<SurfaceAnchor> targets,
@@ -134,7 +136,7 @@ final class PedestrianPlaceConnections {
             this.revision = sharedRevision(geometry); this.input = input.iterator();
         }
         long work() { return work; }
-        long retainedBytes() { return retainedBytes; }
+        long retainedBytes() { return retainedBytes + (finalizing == null ? 0 : finalizing.retainedBytes()); }
         void rebase(PedestrianRouteGeometry current) {
             geometry = current; revision = sharedRevision(current);
             // Selected certificates are checked again before publication. Do
@@ -150,6 +152,24 @@ final class PedestrianPlaceConnections {
         int advance(int budget, BooleanSupplier mayContinue, boolean allowHeavy) {
             int spent = 0;
             while (!finished && spent < budget && mayContinue.getAsBoolean()) {
+                if (finalizing != null) {
+                    int cost = finalizing.advance(budget - spent, mayContinue); spent += cost; work += cost;
+                    if (!finalizing.finished()) break;
+                    if (spent == budget || !mayContinue.getAsBoolean()) break;
+                    spent++; work++;
+                    if (finalValidation.hasNext()) {
+                        var connection = evidence.get(finalValidation.next());
+                        if (connection != null && !revision.matches(connection.revision(), connection.regions())) finished = true;
+                        continue;
+                    }
+                    var route = finalizing.result(); finalizing = null;
+                    // Erasure may change the first edge: a private departure
+                    // exception must still be granted by this exact caller.
+                    if (route.size() > 1 && geometry.transitionKnowledge(from, route.get(1)).state() == PedestrianTransitionKnowledge.State.OPEN) {
+                        result = route; HITS.increment();
+                    }
+                    finished = true; continue;
+                }
                 if (!allowHeavy && retainedBytes > HierarchicalPedestrianSearch.LIGHT_TOPOLOGY_BYTES) break;
                 spent++; work++;
                 if (input.hasNext()) {
@@ -231,13 +251,8 @@ final class PedestrianPlaceConnections {
                 }
                 for (var region : connection.regions()) observed.accept(SurfaceAnchor.at(region.x() * 16, 0, region.z() * 16));
             }
-            var route = PedestrianPathProof.joined(parts).surfaces();
-            // Only the caller may grant its private first hop. All remaining
-            // edges use certificates in the exact current access/profile scope.
-            if (route.size() > 1 && geometry.transitionKnowledge(from, route.get(1)).state() == PedestrianTransitionKnowledge.State.OPEN) {
-                result = route; HITS.increment();
-            }
-            finished = true;
+            finalizing = new PedestrianPathComposition.Finalization(PedestrianPathProof.joined(parts).surfaces());
+            finalValidation = reversed.iterator();
         }
     }
 }
