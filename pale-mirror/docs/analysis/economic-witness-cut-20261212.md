@@ -1380,3 +1380,41 @@ fast provider covers work once despite lexical order/greater unit benefit.
 (log m4-service-use-expense-connected-check). Existing actual material/identity/
 loan/repair tests retained. Source checkpoint only; old per-tool funding and
 preliminary sourcing/result assembly remain, server2fcd unchanged.
+
+
+### C2 optional purchase kernel checkpoint — 7fb2ac501 (not owner-integrated)
+
+ProductionPurchaseOptions captures cash/lot/quantity-domain/tariffs with immutable
+full terms; READY only, deferred authority remains caller's existing admitted
+trial. No trade execution or reserve owner. PortfolioProblem holds original
+fixed Basis+optional facts. JointSelection holds exact selected lot/q/tariff;
+selection bakes chosen dated purchases into next once. Incumbent validates full
+derived Basis, membership/budget/preparation groups; Key includes both options
+and choices. Refinement never treats baked selected purchases as extra fixed
+supply. Existing selected material balance reads variable Source quantity.
+
+Draft adds variable purchased sources before root/connect. Root bound now derives
+transferable nonprocess Sources, preserving fresh/local scope rules; this avoids
+zero direct-import capacity when no local producer exists. Optional latest date
+extends otherwise-unbounded horizon. Exact lots0/full quote; ordinary freight via
+ceil-charge constraints; per-unit rounding exact bounded table (existing capacity
+guard); actual tariff selected under shared cash/preparation limits.
+
+Purchase economic cost subtracted once from score; Evaluation.cash excludes invoice
+and purchaseExpense reports noncash opportunity cost. Draft production expense
+continues excluding bought input price. Selected witness quantities/modes survive
+withServiceAssignments/query/refinement and supply next ordinary allocation.
+Native choice diagnostic exposes purchaseOpportunityExpenseRaw.
+
+Five new regressions: direct import without local producer/unbounded deadline,
+replay and no extra stock/changed invoice rejection; exact approved lot no shrink;
+higher-economic/lower-cash tariff; nonmonotone rounding5items15 versus4items16;
+upstream purchases shared cash and organizer preparation exclusion. Final47checks
+(17portfolio,5purchase,3provider,12actualtool/repair,10architecture)+native compile
+pass46s. Logs m4-optional-purchase-{compile,check,connected-check}.
+
+Still REQUIRED: wire actual OwnedProductionDemand/Market offers, replace preliminary
+SupplyPlanner spending and fixed hypothetical purchases with this contract, assemble
+selected roots/supply/sourcing/requests/shortfalls/workplaces, enumerate all tool
+alternatives and remove presolves. Kernel alone has no live owner consumer and is
+not migration/native acceptance. Server remains2fcd. No new schema.

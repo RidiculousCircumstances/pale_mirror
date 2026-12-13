@@ -14,13 +14,14 @@ read-only adviser /root/db_retention_review (GPT6.1-Sol/high). Latest design rev
 DONE confirms redundant per-equipment CP funding and joint service direction.
 No approval gate. AGENTS/protocol, Serena manual, release/server-ops skills read;
 retain unchanged context. Previous conceptual turn NO_PROGRESS; current turn
-PROGRESS: common equipment metric benefit and separate capped use expense implemented
-and privately checkpointed; 42focused checks/native compile pass before lazy-anchor tail.
+PROGRESS: common equipment metric benefit/use expense and optional-purchase solver
+witness implemented and privately checkpointed; final47focused checks/native compile pass.
 Not goal completion; no completion/blocked audit passed.
 
 ## Current source/runtime
 
-HEADc0bbd6419 private C2 utility checkpoint CLEAN, NOT packaged/deployed.
+HEAD7fb2ac501 private C2 purchase-kernel checkpoint CLEAN, NOT packaged/deployed.
+Previous c0bbd6419 closes utility boundary; C1 c5f1c5d95 shared service foundation.
 Installed remains2fcd0240115267119880b3013b00eac9d723af2b.
 Tree700e4d2cd44069df945bf1ed24166d66f8b35c93. Receipt
 build/economy-causality-migration/m4-renewal-dedup-deployment.json full SHA512;
@@ -40,15 +41,17 @@ Older373pair STOPPED. Never rerun deploy-m2e.py/genesis blindly. Adapt latest
 ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
 No observer/trace/build/deploy/index/test confirmed live at this ledger update.
-Use-expense builds20168/58349 collected terminal0.
+Builds20168/58349/85146/54771/16622 collected terminal0; index exec573 terminal.
 Last88203/35489/77163 collected terminal0; old94699 failed only invalid empty-value
 fixture (corrected,not product relaxation). Read-only adviser
 completed optional-purchase review; B recommended and main accepted, no gate. Last20820
 observer terminal0. Server rechecked522785:REGISTERED/330/same process,20TPS/hash.
-Codebase native index488 TERMINAL at02:37:55UTC, source2fcd02401 content_current=true/
-refresh_required=false,78215nodes/859872edges,7nonJava partial/0unusable.
-Java LSP ready correct root. Service caller inventory now in source/proof map. Index predates C1 and is stale
-for its new APIs; source remains authoritative. Refresh when updated graph needed. Exact graph names required; similarity hints are advisory,
+Codebase native index573 TERMINAL at03:36:42UTC on dirty c0bbd6419+purchase kernel,
+78276nodes/860598edges,7nonJava partial/0unusable. content_current=true then;
+later exact-lot/hint/infinite-horizon tail makes it stale for those source changes.
+Java LSP ready correct root. Used exact PortfolioAdvice.project graph for incoming/
+outgoing and semantic neighbors (none useful); source also has compare callers
+missed by heuristic graph. Refresh when updated graph needed. Exact names required; similarity hints are advisory,
 source authoritative. No per-edit/commit indexing ritual or Stream Miner graph.
 Disk67GiBfree(floor64); latest RAM12GiBavailable/swap8GiBfull. No unrelatedservices.
 Raw new M4proof ~14MB; retain exact useful data, no duplicate terrain/history dumps.
@@ -164,7 +167,8 @@ incumbent replay, score bounds and diagnostic serviceUseExpenseRaw. No prospecti
 source capacity. This is an initial finite policy, not calibrated equilibrium.
 42focused checks (17portfolio,3service,12actualrepair/tool,10architecture) and native
 compile pass40s; final tail only lazily resolves anchor for nonempty options.
-Logs m4-service-use-expense-{check,connected-check}. No packaging/native proof.
+Logs m4-service-use-expense-{check,connected-check}; subsequent47checks cover final
+lazy anchor. No packaging/native proof.
 
 Mapped old funding chain: equipment while -> per-option allocateNewOutput ->
 manual deficit decrement -> concrete targets/services -> SupplyPlanner assessment
@@ -186,8 +190,37 @@ selected-result assembler. Keep Market qualification/own route/provisions/crew
 frames; DEFERRED physical source only in existing admitted trial/hypothetical
 comparison. No new trade workflow/native grant authority.
 
-Next ordered work: add optional purchase input/choice with exact
-terms/costs; assemble coherent selected targets/supply/requests/sources/workplaces;
+Purchase kernel implemented7fb2ac501 (no live owner consumer yet):
+ProductionPurchaseOptions cashLimit/lots; Lot stores immutable SourcingMarket offer
+and exactQuantity, only READY permitted (conditional trial must be admitted by caller).
+Choice stores full lot/q/tariff, computes exact cash/economic/selection; validate
+capture membership, offer uniqueness, shared cash/preparation exclusion. Optional
+facts on PortfolioProblem; chosen purchases on JointSelection. Key includes both;
+withServiceAssignments retains choices. withIncumbent validates complete next Basis
+equals original fixed Basis + EXACT chosen lots, plus prior arrivals/reservations.
+selection bakes chosen dated purchases once into next. Refinement uses original
+Basis/options, never baked incumbent as an extra fixed source.
+CP adds variable Source before root/connect; root cap derives transferable Source
+maxima (fresh still excludes stock); optional latest date extends only unbounded
+horizons. Tariffs: exact lot uses0/full Boolean quote, ordinary ceil-charge linear
+constraints, per-unit invoice bounded exact table with existing model capacity.
+Score subtracts economic purchase cost once; Evaluation.cash net of actual invoice,
+purchaseExpense separate noncash opportunity cost. Production expenditure excludes
+invoice, purchased inputs not charged again. Mode/quantity hinted from incumbent.
+Native diagnostic purchaseOpportunityExpenseRaw added. No actual resource effects.
+Final47checks/native compile pass46s:17portfolio+5new purchase+3service+12actual
+tool/repair+10architecture. New cases direct import without local recipe including
+unbounded deadline and replay/no extra stock/changed invoice rejection; exact lot
+cannot shrink; higher-economic/lower-cash mode; nonmonotone invoice5items15 versus
+4items16; upstream inputs share cash and preparation exclusion. Logs
+m4-optional-purchase-{compile,check,connected-check}. Not packaged/deployed.
+
+Next ordered work: ACTUAL CONSUMER integration and selected result assembly. Current
+PortfolioAdvice has no purchase options; current calculate still calls preliminary
+scopedAssessment.assess, uses fixed withPurchases and retains old plan/roots/sources.
+Do not claim kernel closes this boundary. Need keep original consumer roots versus
+option bounds, fixed signed/timed purchases separate from optional offers, selected
+targets/supply/requests/shortfalls/source/workplace witnesses from same selection;
 then enumerate all equipment options and delete old funding loop. Native three
 sourcing paths INITIAL_SELECTION, ready/own-trip frames, finishSingle foreign
 intents all migrate; do not leave earlier cash spending or stale hint selections.
@@ -202,9 +235,9 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report03:28UTC:common metric value and distinct capped productive
-use cost implemented; focused checks/native compile underway then passed42.
-Not deployed; old presolves remain until sourcing/assembly closed. Optional-purchase
-B selected. Next milestone exact purchase witness; duration depends on tariff/
-consent propagation into selected-result assembly, not yet honestly bounded.
+Latest substantive report03:41UTC:utility and exact optional-purchase kernel checked/
+checkpointed;47checks/native compile pass. NOT owner-integrated or deployed; old
+presolves remain until sourcing/assembly closed. Next milestone actual consumer
+selected-result assembly across3Market paths. Duration not yet honestly bounded
+until roots/fixed optional purchase split and public Plan projection are connected.
 Whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
