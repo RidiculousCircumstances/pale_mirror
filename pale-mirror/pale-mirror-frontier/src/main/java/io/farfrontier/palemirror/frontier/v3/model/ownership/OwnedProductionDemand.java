@@ -938,6 +938,7 @@ public final class OwnedProductionDemand {
         // A still-valid selected sale is a requirement, not spendable income.
         proposal.exportOrders().stream().filter(sale -> sale.order().lane().expires() > input.tick())
                 .forEach(sale -> roots.merge(sale.order().lane().item(), (long) sale.quantity(), Math::addExact));
+        retainHouseholdMinima(roots);
         var targets = new TreeMap<>(roots);
         var selected = proposal.chain().stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, value -> value));
         var scoped = allocation(processes.stream().filter(process -> selected.containsKey(process.id())).toList());
@@ -1118,11 +1119,7 @@ public final class OwnedProductionDemand {
             });
         }
         var repairServices = List.copyOf(repairByKey.values());
-        // An already accepted household floor is not bounded by today's softer
-        // reserve target. Preserve it even when current demand has fallen.
-        input.commitments().minimumUrgent().forEach(minimum -> targets.merge(minimum.item(),
-                Math.addExact(minimum.remaining(input.stock().allocations()),
-                        input.commitments().addedTargets().getOrDefault(minimum.item(), 0L)), Math::max));
+        retainHouseholdMinima(targets);
         // Freeze consumer roots separately from transient station obligations.
         // Every independent current order contributes its own still-undelivered
         // inputs once; completed or already delivered obligations disappear.
@@ -1445,6 +1442,13 @@ public final class OwnedProductionDemand {
         var choice = ProductionPortfolioChoice.optimize(seed.portfolio().orElseThrow().alternative(0), values.unitValues());
         if (choice.commonWitness()) return project.project(choice.alternatives().getFirst().allocation(), Optional.empty(), true);
         return seed.withoutPlanningWitness(choice.alternatives().getFirst().feasibility()).withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE");
+    }
+    /** Planning and physical re-netting retain the same accepted minimum even
+     * when a newer, softer consumption target has fallen. */
+    private void retainHouseholdMinima(Map<String, Long> targets) {
+        input.commitments().minimumUrgent().forEach(minimum -> targets.merge(minimum.item(),
+                Math.addExact(minimum.remaining(input.stock().allocations()),
+                        input.commitments().addedTargets().getOrDefault(minimum.item(), 0L)), Math::max));
     }
     private void addStationInputs(Map<String, Long> targets) {
         for (var station : input.stations()) StationSupplyPlanning.promisedOrder(station, input.stock()).ifPresent(order -> {

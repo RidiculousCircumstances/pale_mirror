@@ -577,6 +577,9 @@ class OwnedProductionDemandTest {
         assertTrue(supplied.coverage().orElseThrow().obligationsCovered());
         assertEquals(4, supplied.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::quantity).sum());
         assertTrue(supplied.targets().get(FoodCatalog.BREAD) >= 10, "execution must retain the same full consumer obligation");
+        var execution = OwnedProductionDemand.projectExecution(input, supplied, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(execution.demand().targets().get(FoodCatalog.BREAD) >= 10,
+                "physical re-netting cannot overwrite the accepted floor with the smaller current target");
         assertEquals(6, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
     }
 
