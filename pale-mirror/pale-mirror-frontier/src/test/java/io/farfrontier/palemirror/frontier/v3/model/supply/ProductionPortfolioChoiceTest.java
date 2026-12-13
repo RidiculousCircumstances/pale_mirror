@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.frontier.v3.model.supply;
 
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionPortfolioChoiceTest {
@@ -240,6 +242,48 @@ class ProductionPortfolioChoiceTest {
         assertEquals(3, chosen.materials().get("bread").consumerAllocation());
         assertEquals(0, chosen.service(), "road loading is separate from household service");
         assertTrue(chosen.allocation().next().releases().stream().filter(release -> release.releasedAt() <= 2).mapToLong(ProductionChainAllocation.Release::batches).sum() >= 2);
+    }
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void expandedLoadScheduleReusesItsOwnRelaxationsButNotAnotherPhysicalProblem(boolean boundUnknown) {
+        var phases = new HashMap<String, Integer>();
+        java.util.function.Function<String, com.google.ortools.sat.CpSolver> solvers = phase -> {
+            phases.merge(phase, 1, Integer::sum);
+            var solver = new com.google.ortools.sat.CpSolver();
+            solver.getParameters().setNumSearchWorkers(1).setMaxTimeInSeconds(.2).setRandomSeed(1).setCpModelProbingLevel(0);
+            if (boundUnknown && phase.endsWith("-bound")) solver.getParameters().setMaxDeterministicTime(0);
+            return solver;
+        };
+        java.util.function.IntFunction<ProductionPortfolioChoice.Alternative> problem = grain -> {
+            var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 4);
+            var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", (long) grain, "bread", 0L), Map.of(), Map.of(), Map.of(),
+                    Map.of("grain", 1L, "bread", 10L)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+            var early = new ProductionChainAllocation.Requirement("first-load", new ProductionChainAllocation.Request("bread", 2, 2, BAKE, 0), false);
+            var late = new ProductionChainAllocation.Requirement("second-load", new ProductionChainAllocation.Request("bread", 1, 5, BAKE, 0), false);
+            var household = List.of(new ProductionChainAllocation.Request("bread", 1, 10, BAKE, 0));
+            return essential(new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(household, List.of(early, late)),
+                    Map.of(), Map.of("bread", 1L), 0), 1);
+        };
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(
+                new ProductionPortfolioChoice.Query(List.of(problem.apply(4)), Map.of("bread", 10L)), solvers);
+        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) calculation.advance();
+        var selected = calculation.result().alternatives().getFirst();
+        assertTrue(calculation.result().commonWitness(), "unknown relaxation cannot block a feasible physical schedule");
+        assertEquals(1, selected.essentialService());
+        assertEquals(4, selected.materials().get("bread").consumerAllocation());
+        assertTrue(selected.allocation().next().releases().stream().filter(release -> release.releasedAt() <= 2)
+                .mapToLong(ProductionChainAllocation.Release::batches).sum() >= 2);
+        assertTrue(phases.keySet().stream().anyMatch(phase -> phase.startsWith("essential-service/events:2")),
+                "the required loads must really force expansion past one aggregate event");
+        int assessedProblems = boundUnknown ? 2 : 1;
+        assertEquals(assessedProblems, phases.get("portfolio-essential-bound"),
+                "event expansion reuses UNKNOWN too; a stronger physical incumbent starts a new assessment scope");
+        assertEquals(assessedProblems, phases.get("portfolio-material-bound"));
+
+        var shortage = new CpSatProductionPlanning.PortfolioCalculation(
+                new ProductionPortfolioChoice.Query(List.of(problem.apply(2)), Map.of("bread", 10L)), solvers);
+        for (int visit = 0; visit < 128 && !shortage.complete(); visit++) shortage.advance();
+        assertFalse(shortage.result().commonWitness(), "another stock must not inherit the feasible predecessor's witness");
+        assertEquals(assessedProblems + 1, phases.get("portfolio-essential-bound"), "a different physical problem owns an independent assessment");
     }
     @Test void unknownWithoutACompleteRequiredWitnessCannotBecomeExecutable() {
         var local = kitchen(false);

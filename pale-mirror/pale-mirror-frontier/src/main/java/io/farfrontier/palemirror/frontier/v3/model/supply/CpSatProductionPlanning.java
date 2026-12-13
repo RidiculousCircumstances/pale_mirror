@@ -886,17 +886,41 @@ final class CpSatProductionPlanning {
         private boolean essentialOptimal;
         private boolean infeasibleRelaxation;
         private double essentialUpper = Double.POSITIVE_INFINITY;
+        /** Reuse an assessed relaxation across event expansion of the SAME problem.
+         * A stronger incumbent may permit a tighter bound: a merely conservative
+         * old ceiling can otherwise cause needless event expansion. UNKNOWN is an
+         * assessed outcome, not a missing assessment. No native model is retained. */
+        private record Bound(CpSolverStatus status, double ceiling, ProductionPortfolioChoice.Query problem,
+                             double monetaryCeilingAtAssessment) {
+            static Bound observed(CpSolverStatus status, CpSolver solver, ProductionPortfolioChoice.Query problem, double monetaryCeiling) {
+                return new Bound(status, status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL
+                        ? Math.ceil(solver.bestObjectiveBound()) : Double.POSITIVE_INFINITY, problem, monetaryCeiling);
+            }
+        }
+        private record Bounds(Bound essential, Bound monetary) {
+            static final Bounds NONE = new Bounds(null, null);
+            Bounds forProblem(ProductionPortfolioChoice.Query problem, double monetaryCeiling) {
+                return new Bounds(essential != null && essential.problem().equals(problem)
+                        && Double.compare(essential.monetaryCeilingAtAssessment(), monetaryCeiling) == 0 ? essential : null,
+                        monetary != null && monetary.problem().equals(problem) ? monetary : null);
+            }
+            boolean infeasible() { return essential != null && essential.status() == CpSolverStatus.INFEASIBLE
+                    || monetary != null && monetary.status() == CpSolverStatus.INFEASIBLE; }
+        }
+        private Bounds bounds;
         PortfolioCalculation(ProductionPortfolioChoice.Query query) {
             this(query, ignored -> solver());
         }
         PortfolioCalculation(ProductionPortfolioChoice.Query query, java.util.function.Function<String, CpSolver> solvers) {
-            this(query, false, 1, Double.POSITIVE_INFINITY, solvers);
+            this(query, false, 1, Double.POSITIVE_INFINITY, Bounds.NONE, solvers);
         }
-        private PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean relaxed, int eventSlots, double upper,
+        private PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean relaxed, int eventSlots, double upper, Bounds inheritedBounds,
                 java.util.function.Function<String, CpSolver> solvers) {
             Native.load(); this.query = query; this.solvers = Objects.requireNonNull(solvers);
             if (query.alternatives().size() != 1) throw new IllegalArgumentException("one physical programme per calculation");
-            this.relaxed = relaxed; this.eventSlots = eventSlots; this.upper = upper;
+            this.relaxed = relaxed; this.eventSlots = eventSlots; bounds = inheritedBounds.forProblem(query, upper);
+            this.upper = Math.min(upper, bounds.monetary() == null ? Double.POSITIVE_INFINITY : bounds.monetary().ceiling());
+            essentialUpper = bounds.essential() == null ? Double.POSITIVE_INFINITY : bounds.essential().ceiling();
             long capabilityMaximum = query.alternatives().stream().mapToLong(ProductionPortfolioChoice.Alternative::maximumCapability).max().orElse(0);
             long continuityMaximum = query.alternatives().stream().mapToLong(ProductionPortfolioChoice.Alternative::maximumContinuity).max().orElse(0);
             availabilityScale = Math.addExact(continuityMaximum, 1);
@@ -906,8 +930,9 @@ final class CpSatProductionPlanning {
             long earlyMaximum = query.alternatives().getFirst().maximumEarly();
             hasEssential = earlyMaximum > 0 || capabilityMaximum > 0 || continuityMaximum > 0 || foodMaximum > 0;
             essentialOptimal = !hasEssential;
-            if (relaxed || Double.isFinite(upper)) phase = 0;
-            if (hasEssential && !relaxed) phase = -3;
+            if (relaxed) phase = 0;
+            else if (hasEssential) phase = bounds.essential() == null ? -3 : -2;
+            else phase = bounds.monetary() == null ? -1 : 0;
             for (var alternative : query.alternatives()) frames.add(build(alternative));
             var scores = new ArrayList<IntVar>();
             long scoreLower = hasEssential ? Long.MAX_VALUE : Long.MIN_VALUE, scoreUpper = Long.MIN_VALUE;
@@ -1174,7 +1199,7 @@ final class CpSatProductionPlanning {
                         .mapToInt(Integer::intValue).max().orElse(1);
                 int next = Math.multiplyExact(Math.max(eventSlots, retained), 2);
                 if (next <= MAX_BATCH_EVENTS) try {
-                    expanded = new PortfolioCalculation(query, false, next, upper, solvers);
+                    expanded = new PortfolioCalculation(query, false, next, upper, bounds, solvers);
                     frames.clear(); witness = null; model = null; objective = null; essentialObjective = null;
                     return false;
                 } catch (ProductionPlanningIncomplete bounded) { /* Unknown at the retained event/flow bound. */ }
@@ -1215,13 +1240,15 @@ final class CpSatProductionPlanning {
         @Override public boolean advance() {
             if (complete()) return true;
             if (expanded != null) return expanded.advance();
+            if (bounds.infeasible()) { infeasibleRelaxation = true; return finishWithoutWitness(CpSolverStatus.INFEASIBLE); }
             if (phase == -3) {
-                var bound = new PortfolioCalculation(query, true, 1, upper, solvers);
+                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers);
                 bound.model.maximize(bound.essentialObjective);
                 var solver = solvers.apply("portfolio-essential-bound");
                 var status = run(solver, bound.model, "portfolio-essential-bound", id);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid essential bound: " + bound.model.validate());
-                if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) essentialUpper = Math.ceil(solver.bestObjectiveBound());
+                var assessment = Bound.observed(status, solver, query, upper);
+                bounds = new Bounds(assessment, bounds.monetary()); essentialUpper = assessment.ceiling();
                 if (status == CpSolverStatus.INFEASIBLE) { infeasibleRelaxation = true; return finishWithoutWitness(status); }
                 phase = -2; return false;
             }
@@ -1239,19 +1266,20 @@ final class CpSatProductionPlanning {
                     }
                     essentialOptimal = status == CpSolverStatus.OPTIMAL && (frames.stream().allMatch(frame -> frame.draft().completeExpansion)
                             || solver.value(essentialObjective) >= essentialUpper);
-                    phase = -1; scale = 1; return false;
+                    phase = bounds.monetary() == null ? -1 : 0; scale = 1; return false;
                 }
                 if (status == CpSolverStatus.UNKNOWN && scale < 10) { scale = Math.min(10, scale * 4); return false; }
                 if (witness != null) {
-                    essentialOptimal = false; phase = -1; scale = 1; return false;
+                    essentialOptimal = false; phase = bounds.monetary() == null ? -1 : 0; scale = 1; return false;
                 }
                 return finishWithoutWitness(status);
             }
             if (phase == -1) {
-                var bound = new PortfolioCalculation(query, true, 1, upper, solvers); bound.model.maximize(bound.objective);
+                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers); bound.model.maximize(bound.objective);
                 var solver = solvers.apply("portfolio-material-bound"); var status = run(solver, bound.model, "portfolio-material-bound", id);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio bound: " + bound.model.validate());
-                if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) upper = Math.ceil(solver.bestObjectiveBound());
+                var assessment = Bound.observed(status, solver, query, upper);
+                bounds = new Bounds(bounds.essential(), assessment); upper = Math.min(upper, assessment.ceiling());
                 if (status == CpSolverStatus.INFEASIBLE) { infeasibleRelaxation = true; return finishWithoutWitness(status); }
                 constrainUpperBound();
                 phase = 0; return false;
@@ -1347,7 +1375,7 @@ final class CpSatProductionPlanning {
                         alternatives.add(old.withIncumbent(evaluated.get(i).allocation()));
                     }
                     try {
-                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);
+                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, bounds, solvers);
                         retainedWitness = proven;
                         // The child now owns the suspended search. No old
                         // IntVar/expression may keep its ancestor model alive.
