@@ -138,8 +138,11 @@ class TradeJourneyTest {
         demands.put(coal, new SupplyPlanner.Demand(2, 0, 0, 0, 0, Set.of(SupplyPlanner.Reason.PRODUCTION_FUEL,
                 SupplyPlanner.Reason.CRITICAL_PRODUCTION_DEADLINE), Optional.empty(), 1));
         var supply = new SupplyPlanner.Plan(demands);
-        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), supply,
-                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of());
+        var empty = new HashMap<>(demands);
+        empty.put(coal, new SupplyPlanner.Demand(0, 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty()));
+        var needs = new OwnedProductionDemand.Result(List.of(), Map.of(), Map.of(), List.of(), new SupplyPlanner.Plan(empty),
+                new GoodsProductionPricing.Assessment(Map.of(), Map.of(), List.of()), List.of(), Map.of()).withQuoteNeeds(supply);
+        assertEquals(0, needs.supply().require(coal).purchase(), "a discovery need must not become an execution priority");
         var quote = TradeQuotePlanning.calculate(rules, f.buyer, f.destination, List.of(), f.finance, needs,
                 List.of(), Map.of(), Map.of(planks, FixedScalar.whole(1).raw()), 1);
         var interest = quote.intents().stream().filter(intent -> intent.itemKind().equals(planks)

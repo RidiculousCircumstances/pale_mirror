@@ -439,7 +439,8 @@ class OwnedProductionDemandTest {
         assertTrue(proposed.supply().preferredPurchaseQuantities().getOrDefault(alternate, 0L) > 0);
         assertFalse(proposed.supply().preferredPurchaseQuantities().containsKey(directFuel));
         assertTrue(proposed.supply().preferredPurchaseSpending().values().stream().mapToLong(Long::longValue).sum() <= 27);
-        assertEquals(0L, proposed.supply().require(FoodCatalog.BREAD).production());
+        assertEquals(1L, proposed.supply().require(FoodCatalog.BREAD).production(), "the dated recipe is selected, while its fuel is still in transit");
+        assertTrue(proposed.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady), "quoted fuel cannot make the current operation ready");
 
         var held = batchStock(Map.of("minecraft:wheat", 3, directFuel, 8));
         var backed = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
@@ -728,6 +729,12 @@ class OwnedProductionDemandTest {
         var unfunded = demand(Map.of("minecraft:stick", 1), new ResourceCustody.Container(STORE), need, false, List.of(item));
         assertTrue(unfunded.requests().stream().noneMatch(request -> request.maintenance().isPresent()),
                 "an unselected repair wish cannot issue a canonical maintenance allowance");
+        assertTrue(unfunded.supply().demands().values().stream().allMatch(value -> value.production() == 0 && value.recoveryProduction() == 0),
+                "unfunded alternatives must not remain production work after projecting the actual witness");
+        assertTrue(unfunded.withoutPortfolio().quotingSupply().demands().entrySet().stream().anyMatch(entry -> RULES.tools().find(entry.getKey()).isPresent()
+                && entry.getValue().purchase() > 0), "no feasible local tool must not withdraw the inquiry for a compatible replacement");
+        assertEquals(unfunded.supply().inputRequirements(), unfunded.quotingSupply().inputRequirements(),
+                "discovery cannot protect or allocate inputs for all unselected alternatives");
 
         var authority = new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, worker.id());
         var acquire = new ResidentAuthorityChange.Acquire(authority, new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
@@ -1087,7 +1094,9 @@ class OwnedProductionDemandTest {
         var spent = new BatchStock(OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), input.stores());
         var demand = ammunition(spent, Map.of());
         var replacement = demand.requests().stream().filter(value -> value.recipe().product().itemKind().equals(GuardAmmunition.ARROW)).findFirst().orElseThrow();
-        assertEquals(32, replacement.batches() * replacement.recipe().product().quantity()); assertTrue(replacement.inputsReady());
+        assertEquals(4, replacement.batches() * replacement.recipe().product().quantity(), "one available cloth backs four arrows; the missing reserve is not another work grant");
+        assertEquals(28, demand.supply().require(GuardAmmunition.ARROW).purchase(), "the rest of the missing magazine remains an economic need");
+        assertTrue(replacement.inputsReady());
         assertEquals(32, spent.stock().resources().totalQuantity(HOME, GuardAmmunition.ARROW), "planning cannot create its proposed output");
         assertTrue(ammunition(carried, Map.of()).requests().isEmpty(), "a new observation cannot mutate the retained input");
     }
@@ -1419,12 +1428,12 @@ class OwnedProductionDemandTest {
         assertTrue(selected.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)), "the finite branch must respect import selection");
         var economy = guardEconomy(0);
         var program = SettlementProductionPlanning.choose(RULES, economy, f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), selected, 0);
-        var accepted = OwnedProductionDemand.calculate(input, program, Map.of());
+        var accepted = OwnedProductionDemand.projectExecution(input, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand();
         assertTrue(program.steps().isEmpty(), "executors must not manufacture the same imported loaves");
         var event = new io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementEconomyEvent.ProductionPlanned(0, program);
         var persisted = io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(io.farfrontier.palemirror.frontier.v3.persistence.SettlementEconomyCodec.event(event));
         assertEquals(event, persisted, "source selection must survive the same durable boundary as its execution plan");
-        var inTransit = OwnedProductionDemand.calculate(input, program, Map.of(FoodCatalog.BREAD, 9L));
+        var inTransit = OwnedProductionDemand.projectExecution(input, selected, Map.of(FoodCatalog.BREAD, 9L), OwnedProductionDemand.TimedSupply.EMPTY).demand();
         assertEquals(0L, inTransit.supply().preferredPurchaseQuantities().getOrDefault(FoodCatalog.BREAD, 0L), "the same contracted loaves cannot remain a second purchase");
         assertTrue(inTransit.chain().stream().noneMatch(value -> value.product().equals(FoodCatalog.BREAD)));
         var restored = OwnedProductionDemand.calculate(input);
@@ -1576,7 +1585,7 @@ class OwnedProductionDemandTest {
         var execution = scope.advance(() -> OwnedProductionDemand.projectExecution(current, proposal, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY)).orElseThrow();
         assertEquals(0, scope.progress().uniqueQueries());
         assertTrue(execution.demand().workplaces().stream().anyMatch(value -> value.station().equals(oven.station().id()) && value.batches() > 0));
-        assertFalse(execution.demand().requests().getFirst().inputsReady(), "warehouse readiness is only a hint after ingredients have been delivered");
+        assertTrue(execution.demand().requests().getFirst().inputsReady(), "readiness includes delivered station inputs and fuel even when the warehouse is empty");
         assertTrue(execution.unbackedProcesses().isEmpty(), "delivered station inputs are backing even when the warehouse is empty");
         var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), delivered, before.stores(), List.of(), List.of(worker), household,
                 List.of(oven), List.of(), execution, 1);
@@ -1839,7 +1848,7 @@ class OwnedProductionDemandTest {
         var program = SettlementProductionPlanning.choose(RULES, guardEconomy(0), f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), selected, 0);
         assertTrue(program.steps().isEmpty(), "quoted ingredients cannot admit an actual station load");
         for (long arriving : List.of(0L, 15L, 30L)) {
-            var current = OwnedProductionDemand.calculate(input, program, Map.of("minecraft:wheat", arriving));
+            var current = OwnedProductionDemand.projectExecution(input, selected, Map.of("minecraft:wheat", arriving), OwnedProductionDemand.TimedSupply.EMPTY).demand();
             assertEquals(30L - arriving, current.supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L));
             var physical = SettlementProductionPlanning.choose(RULES, guardEconomy(0), f.stock(), f.stores(), List.of(), List.of(worker), household, List.of(oven), List.of(), current, 0);
             assertTrue(physical.steps().isEmpty(), "even a contracted arrival remains unavailable to inventory admission");
@@ -1856,7 +1865,7 @@ class OwnedProductionDemandTest {
         var portStock = OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(ledger.lots(), Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
         var portInput = new OwnedProductionDemand.Input(RULES, HOME, portStock, stocked.stores(), List.of(), List.of(), household,
                 List.of(oven), List.of(worker), input.consumableTargets(), List.of(), 0, input.window());
-        assertEquals(0L, OwnedProductionDemand.calculate(portInput, program, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
+        assertEquals(0L, OwnedProductionDemand.projectExecution(portInput, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand().supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
                 "moving the shipment into its idle oven cannot recreate its import demand");
         assertEquals(0L, OwnedProductionDemand.calculate(portInput, market, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
                 "fresh source choice and retained choice must use the same scoped ingredients");
@@ -1866,7 +1875,7 @@ class OwnedProductionDemandTest {
         var secondOrder = new StationSupplyOrder(second.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:second-order"));
         var nextInput = new OwnedProductionDemand.Input(RULES, HOME, delivered.stock(), delivered.stores(), List.of(), List.of(), household,
                 List.of(oven.prepared(firstOrder).apply(oven), second.prepared(secondOrder).apply(second)), List.of(worker), input.consumableTargets(), List.of(), 0, input.window());
-        var outstanding = OwnedProductionDemand.calculate(nextInput, program, Map.of());
+        var outstanding = OwnedProductionDemand.projectExecution(nextInput, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand();
         assertEquals(24L, outstanding.supply().preferredPurchaseQuantities().get("minecraft:wheat"), "two promised loaves still require both independent station loads");
         assertEquals(0, f.stock().resources().totalQuantity(HOME, "minecraft:wheat"));
     }

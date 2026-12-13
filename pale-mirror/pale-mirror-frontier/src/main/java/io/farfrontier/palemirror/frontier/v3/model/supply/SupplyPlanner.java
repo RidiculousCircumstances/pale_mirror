@@ -328,6 +328,64 @@ public final class SupplyPlanner {
             Map<String, Long> unsecuredOutput, Map<String, ProcessLimit> limits) {
         return assess(facts, capacities, commitments, directUses, SourcingMarket.retained(selected, costs), local, unsecuredOutput, limits);
     }
+    /** Describe one captured material witness without choosing another recipe,
+     * source, fuel or invoice. Uncovered consumer demand remains a purchase need;
+     * it is not an unfunded manufacturing job. Native reconciliation separately
+     * determines which of these dated operations is physically ready now. */
+    public static Plan describeSelected(Map<String, Stock> facts, List<Process> processes,
+            ProductionChainAllocation selected, Set<String> serviceOutputs,
+            List<SourcingMarket.Selection> purchases, Map<String, Long> unsecuredOutput) {
+        var definitions = processes.stream().collect(java.util.stream.Collectors.toMap(Process::id, process -> process));
+        var produced = new TreeMap<String, Long>(); var identities = new TreeMap<String, String>();
+        var inputs = new TreeMap<String, Long>(); var fuelKinds = new HashSet<String>();
+        var dates = new TreeMap<String, Long>();
+        for (var step : selected.plannedProcesses()) {
+            var process = Objects.requireNonNull(definitions.get(step.process()), "selected process lacks its captured definition");
+            if (!serviceOutputs.contains(step.product())) {
+                produced.merge(step.product(), Math.multiplyExact(step.batches(), process.outputPerBatch()), Math::addExact);
+                identities.merge(step.product(), step.process(),
+                        (first, second) -> first.compareTo(second) <= 0 ? first : second);
+            }
+            step.inputs().forEach((item, quantity) -> inputs.merge(item, quantity, Math::addExact));
+            step.fuels().forEach((item, quantity) -> { inputs.merge(item, quantity, Math::addExact); fuelKinds.add(item); });
+        }
+        for (var release : selected.releases()) {
+            release.inputs().keySet().forEach(item -> dates.merge(item, release.startsAt(), Math::min));
+            release.fuels().keySet().forEach(item -> dates.merge(item, release.startsAt(), Math::min));
+        }
+        // Station-local inputs already belong to their physical scopes. Their
+        // consumption must not order or protect a second warehouse quantity.
+        selected.footprint().ifPresent(footprint -> footprint.localDraw().forEach((item, quantity) ->
+                inputs.computeIfPresent(item, (ignored, required) -> Math.max(0, required - quantity))));
+        var bought = new TreeMap<String, Long>(); var spending = new TreeMap<String, Long>();
+        for (var purchase : purchases) if (purchase.departure() == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY) {
+            bought.merge(purchase.item(), purchase.quantity(), Math::addExact);
+            spending.merge(purchase.item(), purchase.cash(), Math::addExact);
+        }
+        var demands = new TreeMap<String, Demand>();
+        for (var entry : facts.entrySet()) {
+            String item = entry.getKey(); var stock = entry.getValue();
+            long input = inputs.getOrDefault(item, 0L), output = produced.getOrDefault(item, 0L);
+            long required = Math.addExact(stock.target(), input);
+            long covered = Math.addExact(stock.available(), Math.addExact(stock.incoming(),
+                    Math.max(0, stock.promisedProduction() - unsecuredOutput.getOrDefault(item, 0L))));
+            long purchase = Math.max(bought.getOrDefault(item, 0L), Math.max(0, required - covered - output));
+            var reasons = EnumSet.noneOf(Reason.class);
+            if (stock.target() > 0) reasons.add(Reason.STOCK_REPLENISHMENT);
+            if (input > 0) reasons.add(fuelKinds.contains(item) ? Reason.PRODUCTION_FUEL : Reason.PRODUCTION_INPUT);
+            if (bought.getOrDefault(item, 0L) > 0) reasons.add(Reason.ECONOMIC_PURCHASE);
+            long deadline = dates.getOrDefault(item, Long.MAX_VALUE);
+            if (stock.consumptionUnits() > 0) {
+                deadline = Math.min(deadline, stock.deadline()); reasons.add(Reason.CONSUMPTION_DEADLINE);
+            }
+            if (input > 0 && deadline <= stock.policy().leadTicks()) reasons.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
+            long urgent = deadline <= stock.policy().leadTicks() ? purchase : 0;
+            long draw = selected.footprint().map(footprint -> footprint.stockDraw().getOrDefault(item, 0L)).orElse(0L);
+            demands.put(item, new Demand(purchase, output, 0, Math.max(input, draw), deadline, reasons,
+                    Optional.ofNullable(identities.get(item)), urgent));
+        }
+        return new Plan(demands, Map.of(), spending, bought, inputs, Optional.empty(), Map.of());
+    }
     private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
             Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local,
             Map<String, Long> unsecuredOutput) {

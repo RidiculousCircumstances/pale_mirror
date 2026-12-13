@@ -32,6 +32,7 @@ public final class TradeQuotePlanning {
     public static Quote calculate(FrontierRuleset rules, TradeOwnerState state, ResourceStockState stock, Collection<ContainerRecord> stores,
             FinanceOwnerState money, OwnedProductionDemand.Result needs, List<TradeMarketPricing.Offer> offers,
             Map<SubjectId, GoodsParticipantView> peers, Map<String, Long> indicativeExpenses, Map<String, Long> incoming, long tick) {
+        var quotingSupply = needs.quotingSupply();
         var available = OwnedStockAvailability.stored(stock, stores); var facts = new HashMap<String, GoodsParticipantView.Stock>();
         var catalog = rules.goodsTrade().policies().get(state.participant().policy());
         for (var commodity : catalog) {
@@ -49,12 +50,12 @@ public final class TradeQuotePlanning {
         }
         var cash = money.ledger().availableToReserve(state.owner().subject()); var participant = state.participant();
         var exposure = state.fundedReceivables(money);
-        var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()), Set.of(), exposure);
+        var view = new GoodsParticipantView(participant, state.residents().size(), cash, facts, Map.of(), Optional.of(quotingSupply), Set.of(), exposure);
         var prices = new HashMap<String, MarketPricePolicy.Quote>(); var policy = new MarketPricePolicy();
         var contexts = new HashMap<String, MarketPricePolicy.Context>();
         var references = new TreeMap<String, FixedScalar>(); catalog.forEach(commodity -> references.put(commodity.itemKind(), commodity.minimumSellPrice()));
         var fuels = rules.production().fuels();
-        var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(fuels, needs.supply());
+        var fuelNeeds = TradeMarketPricing.interchangeableFuelNeeds(fuels, quotingSupply);
         var market = TradeMarketPricing.assess(rules.goodsTrade(), view, peers, offers, fuels, tick);
         var floors = GoodsProductionPricing.floors(rules.production(), rules.workCatalog(), references);
         for (var commodity : catalog) {
@@ -62,7 +63,7 @@ public final class TradeQuotePlanning {
             // Purchase already accounts for stock, incoming and backed local
             // production, including upstream inputs with no reserve target.
             var item = commodity.itemKind();
-            long shortage = needs.supply().require(item).purchase();
+            long shortage = quotingSupply.require(item).purchase();
             var production = needs.valuation();
             var acquisition = Optional.ofNullable(market.acquisitions().get(item));
             var deferredExpense = market.conditionalUnitExpenses().getOrDefault(item, indicativeExpenses.get(item));
@@ -82,7 +83,7 @@ public final class TradeQuotePlanning {
         }
         var reviewed = new GoodsParticipant(participant.party(), participant.policy(), participant.settlementId(), participant.known(), participant.reviewRevision() + 1,
                 "OWNED_ECONOMIC_QUOTE", tick, GoodsParticipantPricing.chooseRecoverySale(prices, contexts, catalog, rules.goodsTrade().pricing()));
-        var current = new GoodsParticipantView(reviewed, state.residents().size(), cash, facts, Map.of(), Optional.of(needs.supply()), Set.of(), exposure);
+        var current = new GoodsParticipantView(reviewed, state.residents().size(), cash, facts, Map.of(), Optional.of(quotingSupply), Set.of(), exposure);
         var intents = new ArrayList<>(GoodsParticipantPolicies.require(reviewed).decide(current, rules.goodsTrade()));
         // Unpriced acquisitions need a published interest to discover real
         // transport offers. A releasable lot may coexist with uncovered later
@@ -93,7 +94,7 @@ public final class TradeQuotePlanning {
             var item = commodity.itemKind();
             var existing = intents.stream().filter(value -> value.itemKind().equals(item)).findFirst();
             if (existing.filter(value -> value.side() == GoodsTradeOrder.Side.BUY).isPresent()) continue;
-            var demand = needs.supply().require(item);
+            var demand = quotingSupply.require(item);
             long amount = existing.isPresent() ? demand.purchase() : Math.addExact(demand.purchase(), demand.production());
             var alternative = fuelNeeds.get(item);
             // Advertise one uncovered heat need in terms of actual seller fuel.
@@ -141,7 +142,7 @@ public final class TradeQuotePlanning {
      * is known. Only qualified transport offers enter executable sourcing. */
     public static Map<String, Long> indicativeExpenses(FrontierBootstrap bootstrap, TradeOwnerState buyer,
             FinanceOwnerState money, OwnedProductionDemand.Result production, Collection<SellerOutlook> sellers, long tick) {
-        var needs = production.supply();
+        var needs = production.quotingSupply();
         long cash = money.ledger().availableToReserve(buyer.owner().subject()).raw();
         if (cash == 0 || sellers.isEmpty()) return Map.of();
         var rules = bootstrap.ruleset();
