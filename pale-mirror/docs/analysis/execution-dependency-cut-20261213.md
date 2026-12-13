@@ -151,16 +151,72 @@ services each station once per pass under the existing physical budget.
 
 waitForCurrentInput currently reschedules an active operation at max(deadline,
 now+1). It is used for missing authority/body publications AND unresolved native
-actuation/vacancy. These are not equivalent signals: disappearance of a foreign
-body need not change this worker's body revision. The replacement must retain
+actuation/vacancy. These are not equivalent signals: native saved-body custody,
+ledger operations and insertion/adoption permits may change without a new worker
+body revision. BodyVacancy.read checks this actor's own custody, not foreign
+occupancy of a chair or cell. The replacement must retain
 the actual publication/contact condition and a justified clock recheck, preserving
 clock progress/attendance expiry when inventory work is pending. A publication-
 only park without checking these producers could strand an active operation.
 Output creation/departure is a separate acknowledged equipment protocol; ordinary
-bread output remains a canonical stock receipt. No station waits migrated yet.
+bread output remains a canonical stock receipt. This was the pre8d inventory;
+review/clock waits are now migrated as described below.
 
 Remaining E1 failure boundary: FollowingApproach still joins an exceptional
 future through the existing error path; exact callback identity is not explicit
 domain refusal/failure handling. Include terminal failure/cancellation explanation
 and current-participant revalidation when completing the first slice. Do not
 claim those outcomes migrated merely because completion now requests service.
+
+
+## Station review/clock checkpoint — 8d016ed8e
+
+OwnerReviewDependency captures ANY changed publication OR the declared game-time
+boundary. ReviewContinuation is one actual volatile slot backed by the two existing
+station/owner deadline indexes; no new queue or business registry. Arm removes old
+keys (including overdue clocks before a publication-only wait), preserves age for
+the same condition, and scheduling/skip/graph use this same descriptor.
+
+Station Entry removed parallel stock/authority/body/reviewed/start revision guards.
+Actual Review captures publication facts before missing-input/contact checks and
+before the owner Ask. Receipt adoption keeps the received own revision, observed
+stock revision and original worker versions. A monotone handle may already have a
+NEWER station publication; that publication is not marked reviewed by rebasing to
+current.revision. Arm->reread requests current bounded service. Pending material
+state retains station+stock producers only, excluding unrelated worker changes.
+An advanced receipt preserves the canonical machine clock; an unchanged overdue
+review uses the next tick rather than a same-turn Ask loop. Native custody/contact
+rechecks keep their own deadline, including when body position is unchanged.
+
+scheduleCurrent, resumeCurrentReviews and outward owner deadline registration now
+respect the effective retained condition. Canonical future clocks cannot block an
+earlier contact recheck; publication-only waiting cannot inherit a stale overdue
+key. Reply adoption owns the next deadline. Existing home resident listeners fan
+out publication readiness; no per-station resident listener violates controller
+home identity or listener bounds. Publisher callbacks enqueue bounded service only;
+they neither alter due queues nor inspect Minecraft off-thread.
+
+Graph snapshot copies StationHandle's actual review wait. Alternative fact and clock
+edges expose captured versions/game-time deadlines and do not claim queued service
+or realized output. Missing stock captures -1 from the absence observation, never
+a newer revision read after it. COLD BodyVacancy probes use this resident's native
+custody/adoption bookkeeping, not a scan for nearby blocking citizens.
+
+41focused checks PASS:ReviewContinuation2,EconomyGraph10,ProductionStationOwner29.
+The new scheduling checks exercise both existing queues, overdue->publication-only
+replacement, sibling progress, early contact deadline and publication-before-arm;
+graph checks show the same alternative condition. Adviser caught the own-revision
+absorption race; final source corrected it and narrowed stock-stage producers.
+Packaged JAR/isolated runtime PASS. Compatible deployment complete,330 recovered,
+0failed/bodyConflicts0; receipt in continuity. Native home9main292338 op6245 had
+actual stock-effect wait with station/stock only and no overdue clock.293620 had
+main revision6279, no current operation, new supply6278; the wait is gone. This
+is progress, not proof6245 succeeded (refusal/cancellation were not distinguished).
+All12 instant graph snapshots had ready publications/closed endpoints; none caught
+a running bread clock. No native clock-transition/steady-balance claim.
+
+Still E1-open: actual station effect/terminal receipt keys across HOT/COLD,
+owner-Ask pending/completed phases, bounded transition history and automatic first
+supported blocker through the complete selected batch. Machinery output is not
+proved by the existence of a clock/wait node. Recurrence and regional balance are
+later E2/E4 requirements, not satisfied by this increment.

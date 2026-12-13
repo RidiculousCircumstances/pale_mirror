@@ -19,19 +19,19 @@ continuation delta reviewed; no material lifecycle/authority defect found).
 
 ## Source and runtime
 
-Source3d3def147 CLEAN; calculation/native-read dependencies drive required
-courier continuation and graph projection. Earlier55 stock/publication retention
-and01a gathered-manifest graph fix included.22focused checks/package/isolated
-runtimePASS. Installed3d verified after compatible joint save/restart, no rollback
-or gifts. Receipt build/economy-causality-migration/e1-calculation-wait-deployment.json;
-verify e1-calculation-wait-deploy-verify.log; deploy85449 TERMINAL. Source private,
-no push. Installed SHA25656b29ad308e2a9b23d23c3392bf261e2fadef793cfbd47be05017ef5227facf8.
+Source8d016ed8e CLEAN; station fact/clock conditions drive both existing due
+indexes and graph projection. Includes3d actual calculation/native read identities
+and55 stock/publication retention.41focused checks/package/isolatedruntimePASS.
+Installed8d verified compatible joint save/restart, no rollback/gifts. Receipt
+build/economy-causality-migration/e1-station-wait-deployment.json; verification
+ e1-station-wait-deploy-verify.log; deploy19632 TERMINAL. No push.
+Installed SHA2569012b1ded57349697d13fa916431457cf154f885c1cbe2af4f29d318facd25f8.
 Earlier49 scoped bounds,467 singlecropgraph,fd07 LOCAL_RENEWAL checkpoint and191
 explicit delivery graph remain included; see retained findings/maps below.
 Service far-frontier-v3-live.service,runtime /home/rd/far-frontier-server,
 world natural-station-completion-seed140-20261213,DB pm_main_station_completion_20261213,
 namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process0ffbfced-e924-47af-95d0-3f76add3488c. Prior process18dfdc5f/3249266c and scopedfd07JFR
+process09f3a3c6-8155-4aa5-a9ae-00b10c08bdd5. Prior process0ffbfced/18dfdc5f/3249266c and scopedfd07JFR
 3902644/1797162205842 must not be joined to this restarted JVM.330recovered/0failed/bodyConflicts0,12owners.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. Ordinary20TPS,no players/HOT/manual
@@ -40,7 +40,7 @@ loading/task clients. Compatible restarts preserved state after earlier rollback
 IMPORTANT:9e3 independently crashed at fully-paid repair labourCapacity mismatch;
 434 fixed it (88demand+3finite checks PASS). Existing hook restored paired
 stop-1797144488-2375b021 (~tick2917), rolling back earlier~400k progress. Current
-world has since reached273k; earlier first-growing measurements are historical,
+world has since reached293k; earlier first-growing measurements are historical,
 NOT an uninterrupted before/after comparison or proof current hunger is startup.
 Joint images main-station-completion-checkpoints-20261213 under pale-mirror-work.
 
@@ -158,13 +158,36 @@ samples; do not call this native proof of those transitions or sustained balance
 No active capture/tool; deploy85449 and native50160 TERMINAL; ordinary20TPS.
 Index3d current1797170529,78500nodes/864599edges,7nonJava partial/0unusable;
 refresh cell1632 TERMINAL. No active sessions/recordings.
-Exact station input/attendance/deadline waits, bounded result history, first-blocker
-explanation and full bakery slice remain E1 next. Station map now details existing
-clock scheduling, pending-stock parking and native vacancy/actuation rechecks;
-publication-only parking would lose vacancy changes without worker revision.
-Last substantive report14:01UTC:3d deployed/recovered330;12-home wait inventory,
-next station boundary; no hunger/throughput improvement claim. Nearest milestone
-is connected E1 station waits through actual bread output; next implementation
-estimate depends on exact contact/deadline wake producers. Full-goal ETA unknown
-until remaining adoption/losses sized.154GiBdiskfree/floor64;15GiBRAMavailable,
-swapfull. Pack trackedclean with preexisting .f0v-baseline/ preserved.
+Current8d:OwnerReviewDependency facts OR clock; one volatile slot backed by both
+existing due indexes, no newqueue. Actual station skip/schedule/graph use same
+condition; old parallel review revision guards removed. Pending effect keeps
+station+stock only/no overdue clock; native attendance/custody can recheck on
+clock without body revision. Original Review facts retained to adoption; received
+own revision (NOT monotone handle current) prevents absorbing later publication.
+Source absence baseline-1; callbacks only bounded ready, no offthread due mutation.
+41focused PASS:ReviewContinuation2,graph10,ProductionStationOwner29; adviser race
+and irrelevant worker-wake findings corrected before final checks/package.
+Native e1-station-wait-native:all12 graphs292326..292692 publicationsready,
+closed endpoints;home9main op6245 actual STATION_EFFECT_PUBLICATION wait at292338,
+only exactstation6247/stock15878 producer versions, no inherited overdue clock.
+Followup293620:main revision6279/no operation/new supply6278/wheat20; initial wait
+is gone. This does NOT establish whether6245 was applied, refused or cancelled.
+East2752 completed/matching bread aggregate visible, not attributed to6245.
+No running bread/burning clock was captured in these instantaneous12-home samples;
+no native clock-transition, sustained throughput or balance proof claimed.
+Index8dcurrent1797171416,78531nodes/864995edges,7nonJava partial/0unusable;
+refresh1659 TERMINAL. Source/package/deploy/native tools terminal; no trace,
+observer,HOT,manual chunks or task clients. Ordinary20TPS,0players.
+Next E1:exact station effect/terminal receipt dependencies (reuse pending Effect,
+StationStockCold/Native and canonical stock response checks); owner-Ask phase and
+bounded lifecycle history/first supported blocker through actual full bread batch.
+Inspect existing ProductionStationReview.pending before changing it; actual native
+post-wait state change alone cannot prove the earlier effect's outcome.
+FollowingApproach exceptional future still existing join error path, explicit
+failure/cancellation explanation not migrated. E1 fullslice NOT complete.
+Last substantive report14:18UTC:8d deployed/recovered330; actual station wait and
+later advancement observed, no claim pinned6245 baked. Nearest milestone is
+exact effect->receipt causal closure for a real bread party; estimate depends on
+canonical native/COLD terminal key map. Full-goal ETA unknown until remaining
+adoption/losses sized.154GiBdiskfree/floor64;14GiBRAMavailable,swapfull.
+Pack trackedclean, preexisting .f0v-baseline/ preserved. Governance separatecommit.
