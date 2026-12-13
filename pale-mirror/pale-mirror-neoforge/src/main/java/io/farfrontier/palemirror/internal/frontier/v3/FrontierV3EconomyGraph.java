@@ -41,6 +41,7 @@ final class FrontierV3EconomyGraph {
         nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
         commitments();
         sourceCommitments();
+        deliveryDependencies();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -360,6 +361,94 @@ final class FrontierV3EconomyGraph {
         node("need:internal-delivery", "CONSUMER", "internal material and equipment delivery", service(CanonicalOwnerId.Kind.LOGISTICS) ? "CONNECTED" : "NOT_CONNECTED",
                 view.state().isEmpty() ? "UNKNOWN" : !view.state().orElseThrow().jobs().isEmpty() ? "RETAINED_WORK" : view.needs().isEmpty() ? "IDLE" : "DEMAND",
                 view.state().isEmpty() ? List.of("LOGISTICS_PUBLICATION_UNKNOWN") : List.of(), facts);
+    }
+    /** Request identity survives changing station orders. It is not proof that
+     * an old manifest still covers the current port's economic assignment. */
+    private void deliveryDependencies() {
+        var view = snapshot.deliveries();
+        var state = view.state();
+        var logistics = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.LOGISTICS, snapshot.home());
+        String executor = owner(logistics, state.map(LogisticsOwnerState::revision).orElse(-1L));
+        var jobs = state.map(value -> value.jobs().values()).orElse(List.of());
+        var active = jobs.stream().filter(job -> job.phase() != LogisticsJob.Phase.CLEARING && job.phase() != LogisticsJob.Phase.RELEASING).toList();
+        for (var need : view.needs()) {
+            String id = deliveryRequestId(need.requester(), need.id());
+            var facts = row("requester", need.requester().toString(), "request", need.id().value(),
+                    "priority", need.priority().name(), "route", need.route().toString(), "payload", need.payload().toString(),
+                    "logisticsRevision", state.map(LogisticsOwnerState::revision).orElse(-1L),
+                    "evidenceTick", snapshot.tick(), "waitAgeKnown", false,
+                    "consistency", "INDEPENDENT_OWNER_PUBLICATIONS");
+            need.timing().ifPresent(dates -> facts.put("timing", row("basis", dates.basis(), "milestones", dates.milestones())));
+            boolean known = state.isPresent() && snapshot.stock().isPresent();
+            String observed = "UNKNOWN";
+            if (known) {
+                var remaining = need.remainingAfter(active, snapshot.stock().orElseThrow().allocations());
+                observed = remaining.isEmpty() ? "COVERED_BY_RETAINED_EXECUTION"
+                        : remaining.orElseThrow().equals(need) ? "AWAITING_ADMISSION" : "PARTIALLY_COMMITTED";
+                facts.put("remainingPayload", remaining.map(value -> value.payload().toString()).orElse(""));
+                facts.put("coverageMeaning", "RETAINED_MANIFEST_NOT_ARRIVAL_OR_DELIVERY_RECEIPT");
+            }
+            node(id, "DELIVERY_REQUEST", need.id().value(), "CONNECTED", observed,
+                    known ? List.of() : List.of("DELIVERY_OR_STOCK_PUBLICATION_UNKNOWN"), facts);
+            edge("need:internal-delivery", id, "CURRENT_DELIVERY_REQUEST", 0, "identity");
+            edge(id, executor, "EXECUTED_BY", 0, "identity");
+            switch (need.route()) {
+                case CargoDeliveryNeed.Supply supply -> deliveryPort(id, supply.receiving(), "DECLARED_RECEIVING_PORT");
+                case CargoDeliveryNeed.Collect collect -> deliveryPort(id, collect.pickup(), "DECLARED_PICKUP_PORT");
+                case CargoDeliveryNeed.Drain drain -> deliveryPort(id, drain.pickup(), "DECLARED_PICKUP_PORT");
+                case CargoDeliveryNeed.Relocate move -> {
+                    deliveryPort(id, move.pickup(), "DECLARED_PICKUP_PORT");
+                    deliveryPort(id, move.receiving(), "DECLARED_RECEIVING_PORT");
+                }
+            }
+            if (need.payload() instanceof CargoDeliveryNeed.Material material) snapshot.stock().ifPresent(stock ->
+                    need.materialDestination().flatMap(destination -> stock.allocations().purpose(need.requester(), destination, material.kind()))
+                            .ifPresent(use -> deliveryPurpose(id, use, "CURRENT_PORT_ALLOCATION")));
+        }
+        for (var job : jobs.stream().sorted(Comparator.comparing(LogisticsJob::actor)).toList()) {
+            var execution = job.admission().successor();
+            String id = "delivery-execution:" + execution.actorId().value() + "/" + execution.activityOwnerId().value() + "/" + execution.generation();
+            boolean cleanup = job.phase() == LogisticsJob.Phase.CLEARING || job.phase() == LogisticsJob.Phase.RELEASING;
+            var facts = row("actor", job.actor().value(), "execution", execution.toString(), "requester", job.requester().toString(),
+                    "request", job.request().value(), "phase", job.phase().name(), "transition", job.transition(),
+                    "cargo", cargo(job.cargo()), "target", job.target().toString(), "historicalProgressProven", false,
+                    "deliveryReceiptKnown", false, "cleanupOnly", cleanup, "evidenceTick", snapshot.tick());
+            job.economicUse().ifPresent(use -> {
+                facts.put("economicUse", row("step", use.step().value(), "producer", use.producer().toString(),
+                        "destination", use.destination().toString(), "item", use.item()));
+                snapshot.stock().ifPresent(stock -> facts.put("retainedByCurrentAllocation", stock.allocations().retainsDelivery(use)));
+            });
+            state.orElseThrow().stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().equals(execution))
+                    .ifPresent(request -> facts.put("pendingStockOperation", request.operation().toString()));
+            node(id, "DELIVERY_EXECUTION", job.id().value(), "CONNECTED", cleanup ? "CLEANUP" : "RETAINED_WORK", List.of(), facts);
+            edge(id, executor, "EXECUTED_BY", 0, "identity");
+            view.needs().stream().filter(need -> need.requester().equals(job.requester()) && need.id().equals(job.request()))
+                    .forEach(need -> edge(deliveryRequestId(need.requester(), need.id()), id, "SAME_REQUEST_IDENTITY", 0, "identity_not_coverage"));
+            if (!cleanup) snapshot.stock().ifPresent(stock -> view.needs().stream()
+                    .filter(need -> !need.remainingAfter(List.of(job), stock.allocations()).equals(Optional.of(need)))
+                    .forEach(need -> edge(id, deliveryRequestId(need.requester(), need.id()), "CONTRIBUTES_TO_CURRENT_REQUEST", 0, "manifest_not_delivery_receipt")));
+            job.economicUse().ifPresent(use -> deliveryPurpose(id, use, "RETAINED_ECONOMIC_PURPOSE"));
+        }
+    }
+    private static String deliveryRequestId(CanonicalOwnerId requester, SubjectId request) {
+        return "delivery-request:" + requester.kind() + "/" + requester.subject().value() + "/" + request.value();
+    }
+    private void deliveryPort(String request, ShipmentEndpoint endpoint, String relation) {
+        if (!(endpoint instanceof ShipmentEndpoint.ProductionPort port)) return;
+        String id = "station:" + port.spec().id().value();
+        if (!nodes.containsKey(id)) node(id, "STATION", port.spec().id().value(), "UNKNOWN", "UNKNOWN",
+                List.of("STATION_PUBLICATION_UNAVAILABLE"), row("declarationSource", "DELIVERY_REQUEST"));
+        edge(request, id, relation, 0, port.port().name());
+    }
+    private void deliveryPurpose(String source, EconomicResourceUse use, String relation) {
+        snapshot.stock().flatMap(stock -> stock.allocations().plan()).ifPresent(plan -> plan.steps().stream()
+                .filter(step -> step.id().equals(use.step()) && step.producer().equals(use.producer())
+                        && (step.input().equals(use.destination()) || step.fuelPort().filter(use.destination()::equals).isPresent()))
+                .findFirst().ifPresent(step -> {
+                    String commitment = "production-plan:" + plan.sequence() + "/" + step.producer().subject().value() + "/" + step.id().value();
+                    edge(source, commitment, relation, 0, "identity");
+                    if (relation.equals("CURRENT_PORT_ALLOCATION")) edge(commitment, source, "CURRENT_PORT_DEMAND", 0, "identity_not_confirmation_of_request_basis");
+                }));
     }
     private static Map<String, Object> cargo(LogisticsJob.Cargo cargo) {
         return switch (cargo) {

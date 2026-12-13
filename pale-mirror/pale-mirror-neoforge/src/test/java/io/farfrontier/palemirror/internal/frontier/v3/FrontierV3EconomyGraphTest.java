@@ -4,6 +4,7 @@ import com.google.gson.JsonParser;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.nio.file.*;
 import java.util.*;
@@ -151,6 +152,78 @@ class FrontierV3EconomyGraphTest {
             }
             assertFalse(graph.edges().stream().anyMatch(edge -> edge.relation().equals("PENDING_DECISION_PREPARATION") && edge.to().contains("/PORTFOLIO/")));
             for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+            assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
+        }
+    }
+
+    @Test void deliveryIdentityDoesNotCreditAnObsoleteOrAbandonedManifestAndRetainsCargoAfterNeedDisappears(@TempDir Path directory) {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var bakery = input.stations().getFirst(); var station = bakery.station();
+        var port = new ShipmentEndpoint.ProductionPort(HOME, station, ActorContainerItemOrder.StationPort.INPUT, station.workerStation());
+        var need = new CargoDeliveryNeed(bakery.owner(), new SubjectId("delivery:bakery-grain-0"), new CargoDeliveryNeed.Supply(port),
+                new CargoDeliveryNeed.Material("minecraft:wheat", 3), true);
+        var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME); var actor = resident().id();
+        var admission = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(logistics, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:graph-courier"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var source = new ResourceCustody.Container(new SubjectId("container:source")); var carried = new ResourceCustody.Actor(actor);
+        var carryingAccount = new SubjectId("custody:graph-courier");
+        var take = new ActorContainerItemOrder(admission.successor().activityOwnerId(), actor, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(source), source, carryingAccount, carried,
+                        Optional.empty(), "minecraft:wheat", Map.of(new SubjectId("lot:grain"), 2)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(source.containerId()), station.workerStation(), new ActorItemSlot.Pocket(0), 2, 1);
+        var place = new ActorContainerItemOrder(admission.successor().activityOwnerId(), actor, ActorContainerItemOrder.Direction.PLACE,
+                new ActorContainerItemOrder.Portion.Fungible(carryingAccount, carried, ContainerResourceAccounts.id(port.custody()), port.custody(),
+                        Optional.empty(), "minecraft:wheat", Map.of(new SubjectId("lot:grain"), 2)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.INPUT), station.workerStation(), new ActorItemSlot.Pocket(0), 4, 1);
+        var firstOutput = new SubjectId("lot:bread-first"); var nextOutput = new SubjectId("lot:bread-next");
+        var purpose = new EconomicResourceUse(firstOutput, bakery.owner(), port.custody(), "minecraft:wheat");
+        var job = new LogisticsJob(admission, bakery.owner(), need.id(), new LogisticsJob.Materials(new CargoTrip(take, place)),
+                LogisticsJob.Phase.TO_DESTINATION, station.workerStation(), Optional.empty(), 1).allocated(purpose);
+        for (int stage = 0; stage < 6; stage++) {
+            var currentNeed = stage == 5 ? new CargoDeliveryNeed(need.requester(), new SubjectId("delivery:new-grain-request"), need.route(), need.payload(), need.priority()) : need;
+            var output = stage == 1 ? nextOutput : firstOutput;
+            var order = new StationSupplyOrder(bakery.owner(), stage == 1 ? 2 : 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), output);
+            var step = new SettlementProductionPlan.Step(output, bakery.owner(), order.recipe(), SettlementProductionPlan.Phase.SUPPLY,
+                    port.custody(), Optional.of(station.custody(ActorContainerItemOrder.StationPort.FUEL)), order.materials(), Optional.of(order),
+                    Map.of("minecraft:coal", 1L), Optional.of("minecraft:coal"), 1, 0, Map.of());
+            var plan = new SettlementProductionPlan(ECONOMY, stage + 1, Set.of(), Set.of("minecraft:wheat", "minecraft:coal", FoodCatalog.BREAD), List.of(step), Map.of(),
+                    List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(FoodCatalog.BREAD, 1L),
+                    List.of(new SettlementProductionPlan.Allocation(output, true, Map.of(), Map.of())));
+            var stock = input.stock().orElseThrow().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, stage + 1), plan));
+            var retained = stage == 2 ? job.advance(LogisticsJob.Phase.TO_SOURCE).abandonedAt(station.workerStation()) : job;
+            var state = new LogisticsOwnerState(logistics, 1, Set.of(actor), Map.of(actor, retained), Optional.empty(), 1);
+            var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(stage == 4 ? Optional.empty() : Optional.of(state),
+                    stage == 3 ? List.of() : List.of(currentNeed), Optional.empty(), Optional.empty());
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), input.tick(), input.rules(), input.bindings(), input.publications(),
+                    Optional.of(stock), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                    input.clinical(), input.security(), input.equipment(), deliveries);
+            var graph = FrontierV3EconomyGraph.build(captured);
+            var requests = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_REQUEST")).toList();
+            var executions = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_EXECUTION")).toList();
+            if (stage == 3) assertTrue(requests.isEmpty(), "a retired request must not be invented for cargo still in custody");
+            else {
+                var request = requests.getFirst();
+                assertEquals(stage == 4 ? "UNKNOWN" : stage == 0 || stage == 5 ? "PARTIALLY_COMMITTED" : "AWAITING_ADMISSION", request.observation());
+                assertEquals(stage != 4, request.facts().containsKey("remainingPayload"));
+                if (stage < 3) assertTrue(request.facts().get("remainingPayload").toString().contains("quantity=" + (stage == 0 ? 1 : 3)));
+                assertEquals(stage == 4 || stage == 5 ? 0 : 1, graph.edges().stream().filter(edge -> edge.from().equals(request.id()) && edge.relation().equals("SAME_REQUEST_IDENTITY")).count());
+                assertEquals(stage == 0 || stage == 5 ? 1 : 0, graph.edges().stream().filter(edge -> edge.to().equals(request.id()) && edge.relation().equals("CONTRIBUTES_TO_CURRENT_REQUEST")).count(),
+                        "same identity and actual coverage must remain distinct, including useful cargo from an older request ID");
+                var current = graph.edges().stream().filter(edge -> edge.from().equals(request.id()) && edge.relation().equals("CURRENT_PORT_ALLOCATION")).findFirst().orElseThrow();
+                assertTrue(current.to().endsWith(output.value()), "current port assignment is distinct from the manifest's original step");
+            }
+            if (stage == 4) assertTrue(executions.isEmpty());
+            else {
+                var execution = executions.getFirst();
+                assertEquals(stage == 2 ? "CLEANUP" : "RETAINED_WORK", execution.observation());
+                assertEquals(stage != 1, execution.facts().get("retainedByCurrentAllocation"));
+                assertEquals(false, execution.facts().get("deliveryReceiptKnown"));
+                assertEquals(stage == 1 ? 0 : 1, graph.edges().stream().filter(edge -> edge.from().equals(execution.id()) && edge.relation().equals("RETAINED_ECONOMIC_PURPOSE")).count());
+            }
+            for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+            assertEquals(state, deliveries.state().orElse(state));
             assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
         }
     }
