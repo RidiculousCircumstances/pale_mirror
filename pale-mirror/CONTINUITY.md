@@ -4,10 +4,9 @@ Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114
 
 ## Goal / authority
 
-Goal1797093220 full causal economy migration and autonomous regional food/tool/
-fuel/trade proof remains incomplete. User explicitly resumed work and accepted
-causal graph feature on2026-12-13. Goal API still returns PAUSED; API cannot resume;
-do not replace/redefine the objective. Work is authorized by the user's message.
+Goal1797093220 ACTIVE (API confirmed after user resumed). Full causal economy
+migration and autonomous regional food/tool/fuel/trade proof remains incomplete.
+Causal graph feature accepted2026-12-13; preserve the entire original objective.
 Plan docs/economy-causality-migration.md (M3 graph subsection); source/proof map
  docs/analysis/economic-witness-cut-20261212.md. Hive excluded,no push authority.
 LOCAL; SSH source/config needs approved patch. Main implements; only adviser
@@ -16,20 +15,21 @@ equipment completions,first admitted-plan graph joins,verified native deployment
 
 ## Source / runtime
 
-Implementation HEADc5fee0c75e369def36067aa2a2e5d63d2bd772f0 CLEAN,
-treea15d6433b67c2f042561b987b39cbb6eedb599c1. Private66e98e835 implements
+Implementation HEAD9e3e5ea5c435587f838eeb13d1635de2e9197df4 CLEAN,
+tree539347eec958bfad9d6d78b8292a6e0aee4b0cb1. 9e3source causal graph deployed;
+priorc5equipment completion/Optional fix remains verified. Private66e98e835 implements
 selected Individual/Repair completion; c5fee0c75 fixes diagnostic Optional encoding.
 Priorb63forestry current receiver,630assigned-action analyzer,7b61native source wake,
 071domestic feasible checkpoint,3b43selected fungible completion.
 
-Installedc5fee0c75 via compatible joint save/restart SAME375world/database.
-Receipt build/economy-causality-migration/m4-completion-json-deployment.json;
+Installed9e3e5ea5c via compatible joint save/restart SAME375world/database.
+Receipt build/economy-causality-migration/m4-source-causality-deployment.json;
 -deploy-verify.log and-after-status.json. SHA256
-31d1f5ff3dd09d54c6d3bc2c48fb1967ba01fd9aa6425f1a8e5fe876262d7671.
+fbb1a78ce8fe2ef9d208546d02795ebd9531231e805d39b95e1c6919f6a6b612.
 Service far-frontier-v3-live.service,runtime/home/rd/far-frontier-server,
 world natural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213.
 Namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process139313de-7910-450a-b497-dbfe85a06980;330recovered/0failed/bodyConflicts0,
+process4e1a7ca5-80a2-4afa-a68c-d50f1949abd3;330recovered/0failed/bodyConflicts0,
 12economic/security owners. Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
 Joint images project/main-station-completion-checkpoints-20261213;374inactive.
@@ -95,8 +95,8 @@ full goal; one repair or new graph types are not completion.
 
 ## Tools / resources
 
-Serena correct imported root/manual retained. Index refreshed09:10:52UTC c5,
-78399nodes/863093edges,content current,7nonJava partial/0unusable. Semantic hints
+Serena correct imported root/manual retained. Index refreshed9e3 (functions1346 done),
+78418nodes/863374edges,content current,7nonJava partial/0unusable. Semantic hints
 weak; consequential facts verified in source. ModLens CLI key stale removed
 checkout; actual cached NeoForge/NeoForm source used when necessary.
 All handles terminal:3530checks,21249package,31537deployment,23563diag checks,
@@ -107,6 +107,57 @@ updated.154GiB disk free/floor64,16GiB RAM available,swap8GiB full. Exact previo
 cleanup receipts m4-retired-runtime-cleanup.json,m4-historical-json-archive.json:
 10oldruntime copies+late-live.hprof removed;2538historicalJSON throughDec6
 losslessly28.292GiB->.862GiB. Old raw paths now .zst; findings/current proof kept.
-Last substantive report09:11UTC:all12exports and recovery verified,first graph
-layer delivered; next milestone explicit wait/wake causal joins. Full goal ETA
-unknown until recurring production losses and remaining families are resolved.
+Current turn PROGRESS: new source quota/progress graph,9e3 native delivery,
+short profile and source-grounded attribution. m4-causal-waits-current/{model-1,
+graph-1,trade-1,admin}:at~364091Northwatch8SELECT_CELL/512mature/342usablewear,
+admitted349393quota21 exhausted. Later366619new acceptedquota117/remaining49/
+output68 baseline1030:47additional outputs sinceformer1051. Renewal exists.
+Adviser found no missing renewal trigger through full alternative paths; do not
+add a quota bypass or blame old quota for later waiting.
+
+9e3 unifies SourceProductionView for crop/timber/mining across model+graph,
+actual admitted request IDs and remaining/output units (mining batches converted).
+Adds source commitments and waits for economic choice versus stock adoption,
+with existing published preparations and actual expected wake events. Missing/
+stale owner state staysUNKNOWN; new quota removes old exhausted explanation;
+PORTFOLIO cannot get domestic-publication edge. Adviser caught rawwheatMissing
+false local need after chosen imports; now uses SAME OwnedCropDemand.read with
+stock-admitted supply,including emergency safety.16focused native graph/diagnostic/
+observatory checks PASS;package/isolated runtime PASS. Test fixture issues (reversed
+release args,missing purchase demand key,30tick metabolic loss) corrected,not hidden.
+No gameplay policy/scheduler change or food-balance fix claimed from diagnostic cut.
+
+m4-source-causality-native/finding.json:all12ordinary model+graph exports PASS,
+all pubs ready/all edges closed,source families all3 present. At400042..400085
+source quotasSELECTED; no exhausted DEPENDENCY_WAIT branch reproduced natively.
+That branch has component6-stage coverage: economic wait->stock wait->newquota,
+missingproducer,import-coveredneed,andstaleeconomicpublication. No trace/HOT/
+loading/gifts/jobs/acceleration. Current missing-source-selection case (no local
+request at all) is NOT yet represented as a renewal node; don't claim full graph.
+
+One ordinary30s c5 JFR m4-source-quota-delay/:264658events/no loss,CPU339.79s,
+raw25MiB;events.ndjson and forecast-analysis.json retained.46NEW forecast tasks;
+first queue can6-13.5s. Old tasks created while tracingOFF have Task.OFF/id0 and
+are opaque; matched2.7sCPU is NOT total forecast CPU. CP-SAT samples present.
+All captures/exports terminal; no background monitor or JFR active.
+
+NEXT concrete implementation: late-enabled retained-preparation tracing. Adviser
+recommends stable lightweight Task+TracedFuture for retained calculations at
+creation; not every one-shot task. Preserve bounded type/world/owner/assigned
+command/compactOperation while OFF; emit JFR/CPU only enabled. Current operation()
+also skips scope whenOFF and ACTION_KEY only emitted atcreation: capture it and
+repeat identity on later events. DeliveryPoint filter must allow retained types.
+Pair only full RUNNING/SLICE_END on same task/thread; mid-slice boundary remains
+censored. No new registry/store. Review Task/TracedFuture before edit; source
+contexts are small immutable descriptors,not CPmodels. Then measure same existing
+calculations without restart to separate queue/CPU and fix evidenced bottleneck.
+Also later inspect immediate food need versus wantsFood threshold:30ticks after
+full nourishment yields breadImmediate via positive nutritionWanted; this was a
+test precondition issue,NOT yet a proved policy bug. No unsolicited policy change.
+
+New terminal handles:94533/47855initial test casesfailed,59830finalchecksPASS,
+45226packagePASS,52722deploymentPASS,86918native12PASS,functions1346indexDONE;
+7421oldfixturefailure collected as needed. Main source/pack tracked clean;
+governance separately updated. Last substantive report:stageM3 delivered source
+joins;M4regional balance incomplete. Nearest result late-enabled profile of retained
+work,without new pools or guessed renewal changes. Full goal ETA unknown.

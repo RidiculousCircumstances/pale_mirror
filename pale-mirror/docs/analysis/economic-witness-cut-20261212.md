@@ -1920,3 +1920,42 @@ EXECUTION repair_stone_hoe,outputlot:station-station-structure-4-forge-35,sequen
 nextBatches1 matches stock admission and published station order. Evidence
 selected-repair-handoff.json. Proves selected/admitted/published continuation,
 not finished repair/tool use,full causal graph,sustained food balance or latency.
+
+
+### Source quota causality and actual renewal — 9e3e5ea5c
+
+Nativec5current cut m4-causal-waits-current:Northwatch~3640918SELECT_CELL,
+512mature/342usablewear;admitted349393cropquota21fullyproduced. Latertrade366619
+has accepted newrequesta3120...quantity117/remaining49/outputSinceCapture68 from
+baseline1030:47additional outputs afterformer1051. Thus renewal occurs; an old
+quota denial is not the cause of later waits. Source/adviser found no demonstrated
+missing renewal trigger across unbacked work,source support and exhausted recipe
+paths. Do not add a quota bypass or another renewal trigger from this evidence.
+
+9e3 introduces read-only SourceProductionView shared by model and graph for all3
+source families. Exact stock-admitted requests join actual remaining/output units,
+producer revision and active economic preparations. Exhausted quota with uncovered
+consumer need distinguishes economic decision from stock admission; newer quota
+removes the old cause. Unknown producer/stale economic images stayUNKNOWN; wait
+age not invented; PORTFOLIO has no domestic publication edge. Import-adjusted crop
+need uses the same OwnedCropDemand.read and stock-admitted supply (review caught
+false extra local grain need from raw food.wheatMissing). No new mutable store,
+workflow or gameplay policy. No-request-at-all selection gap still not a renewal
+node:full graph/first-blocker coverage remains incomplete.
+
+16 focused graph/diagnostic/observatory checks PASS,including six-state snapshot
+progression and real JSON writer;package/isolated runtime PASS. Source9e3 clean,
+compatible same375pair deployed/verified,process4e1a7ca5;330recovered/0failed/
+bodyConflicts0. Native m4-source-causality-native:all12exports,all pubsready/edges
+closed,all3sourcefamilies. At400042..400085all observedquotasSELECTED:exhausted
+wait branch NOT reproduced natively. No resources/jobs/loading/HOT/acceleration.
+
+One ordinary30s c5 JFR m4-source-quota-delay raw25MiB,264658events/no loss,
+CPU339.79s,46NEW forecast tasks;initial queue6-13.5s in some paired observations.
+Native samples include CP-SAT. Lifecycle totals omit old tasks created while
+tracingOFF (Task.OFF/id0) and unfinished pairs;matched2.7sCPU is NOT whole forecast
+CPU. Retain forecast-analysis.json limitations. Next fix stable lightweight
+identity for retained Task/TracedFuture,including compact operation scope and late
+assigned key; gate events/CPU whileOFF,no new registry. Mid-recording-boundary
+RUNNING remains censored;never infer pre-capture history. No performance fix
+claimed yet from the source graph or this partial attribution.
