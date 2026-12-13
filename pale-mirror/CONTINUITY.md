@@ -14,14 +14,15 @@ read-only adviser /root/db_retention_review (GPT6.1-Sol/high). Latest design rev
 DONE confirms redundant per-equipment CP funding and joint service direction.
 No approval gate. AGENTS/protocol, Serena manual, release/server-ops skills read;
 retain unchanged context. Previous conceptual turn NO_PROGRESS; current turn
-PROGRESS: common equipment metric benefit/use expense and optional-purchase solver
-witness implemented and privately checkpointed; final47focused checks/native compile pass.
+Previous goal turn PROGRESS (utility/purchase kernel). Current turn PROGRESS:
+selected supply/quote view integrated in actual owner composition, legacy aggregate
+recalculation removed,123checks/native compile pass before finance-projection tail.
 Not goal completion; no completion/blocked audit passed.
 
 ## Current source/runtime
 
-HEAD7fb2ac501 private C2 purchase-kernel checkpoint CLEAN, NOT packaged/deployed.
-Previous c0bbd6419 closes utility boundary; C1 c5f1c5d95 shared service foundation.
+HEADaa80a9f25 private C2 selected-supply checkpoint CLEAN, NOT packaged/deployed.
+Previous7fb2ac501 purchase kernel, c0bbd6419 utility, c5f1c5d95 service foundation.
 Installed remains2fcd0240115267119880b3013b00eac9d723af2b.
 Tree700e4d2cd44069df945bf1ed24166d66f8b35c93. Receipt
 build/economy-causality-migration/m4-renewal-dedup-deployment.json full SHA512;
@@ -41,7 +42,8 @@ Older373pair STOPPED. Never rerun deploy-m2e.py/genesis blindly. Adapt latest
 ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
 No observer/trace/build/deploy/index/test confirmed live at this ledger update.
-Builds20168/58349/85146/54771/16622 collected terminal0; index exec573 terminal.
+Build91962 terminal0;76095/33368 terminal1, product/test-semantics findings resolved;
+88729 terminal0 (123checks/nativecompile63s). All collected. Index573 terminal.
 Last88203/35489/77163 collected terminal0; old94699 failed only invalid empty-value
 fixture (corrected,not product relaxation). Read-only adviser
 completed optional-purchase review; B recommended and main accepted, no gate. Last20820
@@ -121,111 +123,92 @@ adoption sample. Proves advancement after renewal, not exact effect origin or
 stable balance/full crop cycle/ordinary20 latency comparison. Evidence under
 m4-renewal-dedup/region-day/{finding,interval,samples,ordinary-successor}.
 
-## C1 checkpoint and next connected cut
+## Current C2 cut — actual consumer integration still incomplete
 
-c5f1c5d95 introduces neutral ProductionServiceDemand: finite option quantities,
-capped alternative metrics for the SAME benefit (units/wear valued by max,not sum).
-Joint CP assigns each additional actual consumer output once across service pools;
-selected assignments survive JointSelection, PortfolioProblem key/incumbent and
-refinement. Whole-witness scoring replaces public partial quantity-only scoring.
-PortfolioAdvice.alternative(cash) and Alternative.withIncumbent carry complete data.
+Full maps/proofs in docs/analysis/economic-witness-cut-20261212.md, final sections.
+Do not deploy until the connected C2 cut closes. No schema changes yet.
 
-Real consumer groups CURRENTLY PRESELECTED manufacture+exact repairs per original
-EquipmentStockProjection.Deficit. FiniteProductionService now only provider scope;
-removed obsolete provider value and old PortfolioAdvice/Alternative.serviceValues
-maps. Native domestic/foreign comparisons consume the same grouped contract.
-Old funding while/allocateNewOutput remains temporarily. Do NOT call presolves
-removed or all tool alternatives offered. No deployment until connected C2.
+C1c5f shared bounded ProductionServiceDemand, actual output assigned once across
+consumer pools, max(unit/wear benefit), query/incumbent/refinement retention.
+Real consumer STILL receives old preselected manufacture/repair options.
+c0bb utility: Metric owns common benefit; provider only amount/use expense.
+Catalogue-compatible cheapest nominal positive usable tool anchors pool value;
+actual capped wear work charged cheapest-use first AFTER max benefit. No future
+harvest capacity. Initial finite policy, not calibrated equilibrium.
 
-40focused checks passed before metadata-tail changes:15portfolio,3finite provider,
-12repair/source-material/loan cases,10architecture. Final28portfolio/provider/arch
-plus native compile passed40s after tail. Three new business cases: one output
-cannot close two concurrency pools, multiple needed units can be made while
-unit/wear benefit counted once, heterogeneous wear variants cannot each earn a
-separate full demand. Selected-material/exact-ID/cancellation checks reused.
-Initial new fixture Map.empty violated existing nonempty economic-values contract;
-fixed fixture only. Logs m4-service-{wip,assignment,contract,contract-final}-check.
-Not packaged/native accepted; server remains2fcd. No schema changes.
+7fb purchase kernel: ProductionPurchaseOptions(lots,cashLimit), Lot(Offer,exact),
+Choice(full lot,q,tariff). READY only; admitted own/foreign trial stays caller's
+responsibility. Shared cash/preparation constraints; exact0/full quote, ordinary
+ceil charges, bounded per-unit rounding table. PortfolioProblem stores original
+fixed Basis/options; JointSelection exact choices; selected next bakes lots once.
+withIncumbent validates whole derived Basis+terms/budget; refinement never fixes
+baked optional supply again. Root bounds read Source maxima, fresh preserved;
+unbounded horizon accounts for optional dates. Score subtracts economics once;
+Evaluation.cash net invoice, purchaseExpense noncash. Native diagnostics expose
+serviceUseExpenseRaw/purchaseOpportunityExpenseRaw. 47checks+compile, not deployed.
 
-C2 must close TWO further boundaries before exposing all alternatives:
-1. Selected result assembly. Current calculate performs SupplyPlanner assess on
-preliminary item targets -> purchases/arrivals, then project returns old plan/roots/
-sourcing selections even if common CP chose another chain. projectExecution is
-NOT a selected-root assembler: retains proposal.targets/selections, only selected
-processes, SourcingMarket.none. Postfiltering requests cannot fix early cash spend.
-Need original consumer roots separate from option bounds, chosen services/purchases,
-public targets/plan/requests/shortfalls/source witnesses assembled consistently.
-Confirmed loads/contracts/arrivals persist; speculative intents are not backing.
-2. Consumer utility CLOSED at source checkpoint c0bbd6419: common value is now on
-Metric, so providers cannot receive different benefit for identical units. Nominal
-reference = cheapest catalogue-compatible positive usable tool by max(public
-reference, Individual manufacture materials/heat/nominal work), stable ID tie.
-Wear value = reference acquisition/useful wear + reference productive work. Actual
-provider work expense charged separately on capped assigned wear, cheapest-use
-first, AFTER max(unit/wear benefit), including when concurrency wins. Same in CP,
-incumbent replay, score bounds and diagnostic serviceUseExpenseRaw. No prospective
-source capacity. This is an initial finite policy, not calibrated equilibrium.
-42focused checks (17portfolio,3service,12actualrepair/tool,10architecture) and native
-compile pass40s; final tail only lazily resolves anchor for nonempty options.
-Logs m4-service-use-expense-{check,connected-check}; subsequent47checks cover final
-lazy anchor. No packaging/native proof.
+NEW aa80 selected-supply consumer:
+- SupplyPlanner.describeSelected describes exact captured scheduled operations,
+  chosen materials/heat, dates/invoices, subtracts station-local draw, excludes
+  service tokens, retains unmet purchase need; no second recipe/flow selection.
+  Captured backedRecipes empty; physical readiness comes from projectExecution.
+- OwnedProductionDemand.project uses selected gear quantities, chosen repair
+  inputs/fuels and consumer roots. Requests ONLY chosen chain/exact repairs.
+  Original full need no longer becomes an unfunded work allowance. Execution
+  roots retain repair materials for existing physical projection; economic roots
+  count service inputs via witness once. Existing source-development raw needs
+  remain nonbinding from preliminary assessment, so cotton/fuel exploration lives.
+- Result.quoteNeeds holds lightweight normalized purchase-only discovery facts;
+  quotingSupply overlays ONLY trade view. Every real with*/withoutPortfolio and
+  withoutTradeAdvice retains facts. Holding them only in PortfolioAdvice was WRONG:
+  native strips solver capture before actual trade quotation. TradeQuotePlanning
+  calculate/indicativeExpenses use quote view (peers receive it). Canonical supply,
+  priorities, protected inputs/backing/invoices never acquire hint grants.
+- Removed unused live calculate(Input,SettlementProductionPlan,...) overloads and
+  AcceptedSupply.targets. Serena refs: only two old test methods used them; same
+  meaningful import/interruption obligations now exercised through projectExecution.
+- Readiness checks actual eligible station/warehouse materials AND heat, not only
+  warehouse ingredient presence; delivered ports count as ready. Last tail removes
+  unused early describePlan finance projection (only demands/purchases were read).
 
-Mapped old funding chain: equipment while -> per-option allocateNewOutput ->
-manual deficit decrement -> concrete targets/services -> SupplyPlanner assessment
--> common food allocation/portfolio. Remove this whole preselection coherently.
-ServiceCost can order hints, never eliminate the only feasible alternative.
+123checks/native compile pass63s before last finance-projection/doc-only tail:
+77OwnedProductionDemand,17portfolio,5purchase,13TradeJourney,1GroupTradeJourney,
+10architecture. Logs m4-selected-supply-{compile,check,connected-check,handoff-check}.
+Initial failures included lost open cotton/fuel need (fixed), obsolete aggregate
+recalc import accounting (ported to actual projection), three changed expectations:
+4 backed arrows vs32 unfunded, dated future bake1 vsphysical0, ready delivered
+station true vsold warehouse-only hint. Tests retain actual no-stock/no-double-
+import/finite-material/admission assertions. Discovery regression survives native
+withoutPortfolio boundary; substitute fuel inquiry has no canonical work priority.
 
-Decision B accepted: bounded OPTIONAL purchases in the existing common CP, not a
-second hint cash allocator. Source.quantity already LinearArgument. Fixed owned/
-confirmed arrivals remain fixed; offer q/date/tariff/ID, cash budget and preparation-
-group exclusivity become captured solver inputs. Exact approved executable lot is
-{0,approvedQuantity}; smaller lot/changed deal requires normal consent. Ordinary
-LotTransportCost tariffs via charges; perUnitInvoice exact bounded table<=4096,
-including nonmonotonic 4/5 lots at freight10,goods1 (16/15). Select feasible tariff,
-not always economic quote(q), since lower-cash alternative may be fundable.
-Purchases currently excluded from input expense and charged in external cash;
-move optional invoice into CP exactly once, external cash retains fixed part.
-Return selected purchases in Outcome/JointSelection/incumbent/query/refinement and
-selected-result assembler. Keep Market qualification/own route/provisions/crew
-frames; DEFERRED physical source only in existing admitted trial/hypothetical
-comparison. No new trade workflow/native grant authority.
+NEXT connected work (do not reinterpret above as completed migration):
+1. Replace preliminary sourcing spend/fixed hypothetical withPurchases with optional
+   kernel in actual PortfolioAdvice/Market. Current calculate STILL does early
+   scopedAssessment.assess(sourcing), fixed purchases, old per-tool CP while/manual
+   deficit decrement. Selected result description does not undo earlier spending.
+   projection currently falls back to old selections when choices empty; when
+   wiring optional model must distinguish a REAL zero-selection from old mode.
+2. Original consumer roots vs all equipment option bounds. Enumerate all compatible
+   manufacture/buy options and exact repair alternatives BEFORE common choice.
+   Use existing FiniteProductionCapacity resource1 per exact repair target across
+   recipes/pools (don't preempt target by loop order). PRODUCE_LOCAL needs produced
+   flow into additional consumer roots, not merely total production also used by
+   hard loads. No imaginary grain from prospective hoes.
+3. Derive discovery across ALL bounded alternatives: per-pool/item alternative max,
+   sum only independent pools. Current quoteNeeds derives old preselected plan;
+   don't assess all variant targets together and buy/protect them all. Include raw
+   upstream commodity needs even when no local output currently feasible.
+4. Keep fixed signed loads/real timed arrivals separate; preserve quote qualification,
+   own crew/route/provision trials and foreign-DEFERRED nonphysical intent. Exact
+   approved lot remains0/full; TradeMarketPricing.sourcing currently loses explicit
+   organizerApproved metadata, so propagate exact lot domain coherently. Native
+   qualified() clears approval if quantity changes. Smaller lot needs normal consent.
+5. Move optional invoice into CP once; remove corresponding external cashValue debit.
+   Migrate INITIAL_SELECTION, ready/own-trip frames, finishSingle foreign-intent trial
+   TOGETHER; do not expose DEFERRED as ordinary stock. Then delete old funding loop,
+   preserve selected sources/targets/workplaces, connected checks/package/native run.
 
-Purchase kernel implemented7fb2ac501 (no live owner consumer yet):
-ProductionPurchaseOptions cashLimit/lots; Lot stores immutable SourcingMarket offer
-and exactQuantity, only READY permitted (conditional trial must be admitted by caller).
-Choice stores full lot/q/tariff, computes exact cash/economic/selection; validate
-capture membership, offer uniqueness, shared cash/preparation exclusion. Optional
-facts on PortfolioProblem; chosen purchases on JointSelection. Key includes both;
-withServiceAssignments retains choices. withIncumbent validates complete next Basis
-equals original fixed Basis + EXACT chosen lots, plus prior arrivals/reservations.
-selection bakes chosen dated purchases once into next. Refinement uses original
-Basis/options, never baked incumbent as an extra fixed source.
-CP adds variable Source before root/connect; root cap derives transferable Source
-maxima (fresh still excludes stock); optional latest date extends only unbounded
-horizons. Tariffs: exact lot uses0/full Boolean quote, ordinary ceil-charge linear
-constraints, per-unit invoice bounded exact table with existing model capacity.
-Score subtracts economic purchase cost once; Evaluation.cash net of actual invoice,
-purchaseExpense separate noncash opportunity cost. Production expenditure excludes
-invoice, purchased inputs not charged again. Mode/quantity hinted from incumbent.
-Native diagnostic purchaseOpportunityExpenseRaw added. No actual resource effects.
-Final47checks/native compile pass46s:17portfolio+5new purchase+3service+12actual
-tool/repair+10architecture. New cases direct import without local recipe including
-unbounded deadline and replay/no extra stock/changed invoice rejection; exact lot
-cannot shrink; higher-economic/lower-cash mode; nonmonotone invoice5items15 versus
-4items16; upstream inputs share cash and preparation exclusion. Logs
-m4-optional-purchase-{compile,check,connected-check}. Not packaged/deployed.
-
-Next ordered work: ACTUAL CONSUMER integration and selected result assembly. Current
-PortfolioAdvice has no purchase options; current calculate still calls preliminary
-scopedAssessment.assess, uses fixed withPurchases and retains old plan/roots/sources.
-Do not claim kernel closes this boundary. Need keep original consumer roots versus
-option bounds, fixed signed/timed purchases separate from optional offers, selected
-targets/supply/requests/shortfalls/source/workplace witnesses from same selection;
-then enumerate all equipment options and delete old funding loop. Native three
-sourcing paths INITIAL_SELECTION, ready/own-trip frames, finishSingle foreign
-intents all migrate; do not leave earlier cash spending or stale hint selections.
-Source/proof map contains C1 details and actual live API/caller inventory.
-Full M4recurrence/admin/M5families+trade/M6legacy remain OPEN.
+Full M4recurrence/admin/M5otherfamilies+trade/M6legacy remain OPEN. Goal ACTIVE.
 
 ## Operational references
 
@@ -235,9 +218,8 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report03:41UTC:utility and exact optional-purchase kernel checked/
-checkpointed;47checks/native compile pass. NOT owner-integrated or deployed; old
-presolves remain until sourcing/assembly closed. Next milestone actual consumer
-selected-result assembly across3Market paths. Duration not yet honestly bounded
-until roots/fixed optional purchase split and public Plan projection are connected.
-Whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
+Latest substantive report04:03UTC:actual selected supply/quote view connected,123
+checks/native compile pass; private checkpointaa80. Not deployed. Old per-tool and
+preliminary purchase selection remain; next actual optional purchase/alternative
+integration. Nearest ETA not honest yet until exact-source metadata+fixed supply
+split connected. Full ETA unknown pending autonomous recurring food/real trade.

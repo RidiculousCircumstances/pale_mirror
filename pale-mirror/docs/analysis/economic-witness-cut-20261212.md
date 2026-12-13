@@ -1418,3 +1418,45 @@ SupplyPlanner spending and fixed hypothetical purchases with this contract, asse
 selected roots/supply/sourcing/requests/shortfalls/workplaces, enumerate all tool
 alternatives and remove presolves. Kernel alone has no live owner consumer and is
 not migration/native acceptance. Server remains2fcd. No new schema.
+
+
+### C2 actual selected-supply checkpoint — aa80a9f25 (not deployed)
+
+SupplyPlanner.describeSelected now supplies the actual OwnedProductionDemand
+projection: only selected scheduled processes determine production, inputs/fuel,
+station-local net draw and current invoices. No unbacked recovery wish becomes a
+manufacturing Request. Selected gear quantities/repair inputs form execution roots;
+service tokens stay internal. Captured backedRecipes intentionally empty, current
+physical projection owns readiness/backing. Actual station/warehouse heat and
+materials determine request readiness, including delivered ports.
+
+Result.quoteNeeds stores normalized purchase-only discovery facts independently
+of the heavyweight portfolio; quotingSupply is used by TradeQuotePlanning's actual
+calculate/indicativeExpenses paths and peer quote views. Native withoutPortfolio
+previously would have erased discovery; with/without transformations now preserve
+lightweight facts. Canonical supply retains its own priorities/protection/invoices.
+Open raw source-development needs (cotton/fuel etc.) remain nonbinding requests,
+not selected manufacturing allowances. At this checkpoint they and quote needs
+still derive from OLD preliminary/provider selection; all-alternative max-per-pool
+discovery is required with removal of that selection.
+
+Removed calculate(Input,SettlementProductionPlan,...) and AcceptedSupply.targets: no
+live caller, Serena found only two test methods. Their unique import accounting,
+no fictitious inventory and persisted-plan assertions now use actual current
+projectExecution. Changed affected semantic expectations: partial available cloth
+backs4arrows, not32unfunded; future ready-fuel bake is a selected dated operation
+but not physically ready; delivered ports are ready despite empty warehouse.
+Source-failure tests exposed lost cotton/fuel discovery and were fixed rather
+than removed. Existing repair/material/loan/native-admission obligations retained.
+
+123checks/native compile passed63s:77OwnedProductionDemand,17portfolio,5purchase,
+13TradeJourney,1GroupTradeJourney,10architecture. Last tail only removes unused
+early finance projection (unchanged consumed demand/purchase fields) and documents
+readiness. Logs m4-selected-supply-{compile,check,connected-check,handoff-check}.
+
+Remaining C2: actual optional purchases+exact approved terms across3Market paths,
+fixed signed/timed supply split, no fallback to preliminary selections after real
+zero choice, all tool alternatives/shared exact repair capacity, max-per-pool quote
+discovery, remove per-tool funding/manual deficits. Current projection improvement
+cannot refund the still-earlier purchase allocation. No schema/native acceptance;
+installed server remains2fcd.
