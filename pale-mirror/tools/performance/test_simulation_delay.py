@@ -15,6 +15,27 @@ def point(identifier,at,phase,kind="EXACT",**fields):
     return event("DelayPoint",at,id=identifier,phase=phase,type=kind,world="w",**fields)
 
 class DelayAnalysisTest(unittest.TestCase):
+    def test_assigned_continuation_keeps_worker_cpu_separate_from_wait_and_delivery(self):
+        context=dict(operation="field-work:1",requester="settlement:1",operationTick=1)
+        rows=[point(8,0,"QUEUED",kind="ASSIGNED_ACTION",**context),
+              point(8,1,"ACTION_KEY",kind="ASSIGNED_ACTION",reference="executor:cargo-receiving/field-work/1",**context),
+              point(8,10,"RUNNING",kind="ASSIGNED_ACTION",cpuNanos=100,**context),
+              point(8,20,"SLICE_END",kind="ASSIGNED_ACTION",cpuNanos=107,**context),
+              point(8,80,"RUNNING",kind="ASSIGNED_ACTION",cpuNanos=5,**context),
+              point(8,85,"READY",kind="ASSIGNED_ACTION",**context),
+              point(8,90,"SLICE_END",kind="ASSIGNED_ACTION",cpuNanos=9,**context),
+              point(8,130,"OBSERVED",kind="ASSIGNED_ACTION",**context)]
+        for e in rows[4:7]:e.update(tid=2,thread="other-worker")
+        result=build(Trace(reversed(rows)))
+        preparation=result["deliveries"]["requests"][0]["preparations"][0]
+        self.assertEqual("executor:cargo-receiving/field-work/1",preparation["actionKey"])
+        self.assertEqual(10,preparation["queueNs"])
+        self.assertEqual(60,preparation["resumptionWaitNs"])
+        self.assertEqual(45,preparation["readyToObservedNs"])
+        self.assertEqual([7,4],[p["cpuNs"] for p in preparation["portions"]])
+        node=next(n for n in result["graph"]["nodes"] if n["id"]=="8")
+        self.assertEqual(11,node["workerCpuNs"],"READY before SLICE_END must not discard the final portion")
+
     def test_shared_route_and_partial_placement_keep_distinct_boundaries(self):
         first = dict(operation="fuel", requester="station/a", operationTick=1)
         second = dict(operation="bread", requester="station/b", operationTick=2)

@@ -11,18 +11,24 @@ def lifecycle(trace):
     for node in trace.nodes.values():
         if node["type"] in ("ClockTurn","ClockAttempt","TRANSACTION","ACTION"): continue
         points=sorted(node["points"],key=lambda e:(e["start"],e["fields"].get("sequence",0)))
-        previous=None; node["terminal"]=False
+        previous=None; running={}; node["terminal"]=False
         for e in points:
             phase=e["fields"].get("phase","")
             if phase in ("COALESCED","MEMBER","NOTIFY_BEGIN","DEPENDS_ON_ROUTE"): continue
+            if phase == "RUNNING": running[e["tid"]] = e
+            elif phase in ("SLICE_END", "COMPUTED", "YIELDED", "FAILED"):
+                started = running.pop(e["tid"], None)
+                if started is not None:
+                    a=started["fields"].get("cpuNanos",-1);b=e["fields"].get("cpuNanos",-1)
+                    if a>=0 and b>=a: node["workerCpuNs"]=node.get("workerCpuNs",0)+b-a
             if previous:
                 old=previous["fields"].get("phase","")
                 if e["start"]>previous["start"]:
                     # RUNNING belongs to its actual worker; queue/ready phases
                     # retain their emitting thread, never inferred from names.
                     a=previous["fields"].get("cpuNanos",-1);b=e["fields"].get("cpuNanos",-1)
-                    if old in ("RUNNING","OWNER_COMPLETION_BEGIN","REVALIDATION_BEGIN") and a>=0 and b>=a and previous["tid"]==e["tid"]:
-                        field={"RUNNING":"workerCpuNs","OWNER_COMPLETION_BEGIN":"ownerCompletionCpuNs",
+                    if old in ("OWNER_COMPLETION_BEGIN","REVALIDATION_BEGIN") and a>=0 and b>=a and previous["tid"]==e["tid"]:
+                        field={"OWNER_COMPLETION_BEGIN":"ownerCompletionCpuNs",
                                "REVALIDATION_BEGIN":"revalidationCpuNs"}[old]
                         node[field]=node.get(field,0)+b-a
                     spans.append({"start":previous["start"],"end":e["start"],"node":node["id"],"phase":old,
@@ -106,7 +112,7 @@ def deliveries(trace):
                 "invalidated": phase_time(events, "INVALIDATED") is not None,
             }
         if not fields.get("operation") or node["type"] not in (
-                "DELIVERY_REQUEST", "DELIVERY_PREPARATION", "OWNER_PREPARATION", "ROUTE_WAIT", "DELIVERY_JOB"):
+                "DELIVERY_REQUEST", "DELIVERY_PREPARATION", "OWNER_PREPARATION", "ASSIGNED_ACTION", "ROUTE_WAIT", "DELIVERY_JOB"):
             continue
         key = (fields["world"], fields["requester"], fields["operation"])
         result = groups.setdefault(key, {"world": key[0], "requester": key[1], "request": key[2],
@@ -117,8 +123,23 @@ def deliveries(trace):
                                            "atNs": e["start"], "tick": e["fields"]["operationTick"]} for e in events)
         elif node["type"] == "DELIVERY_PREPARATION":
             result["attempts"].append(node["id"])
-        elif node["type"] == "OWNER_PREPARATION":
+        elif node["type"] in ("OWNER_PREPARATION", "ASSIGNED_ACTION"):
+            portions=[]; running={}; previous_end=None; resumption_wait=0
+            for event in events:
+                phase=event["fields"].get("phase")
+                if phase == "RUNNING":
+                    running[event["tid"]]=event
+                    if previous_end is not None: resumption_wait+=max(0,event["start"]-previous_end)
+                elif phase in ("SLICE_END", "COMPUTED", "YIELDED", "FAILED"):
+                    started=running.pop(event["tid"],None)
+                    if started is not None:
+                        a=started["fields"].get("cpuNanos",-1);b=event["fields"].get("cpuNanos",-1)
+                        portions.append({"wallNs":event["start"]-started["start"],
+                                         "cpuNs":b-a if a>=0 and b>=a else None,"tid":event["tid"]})
+                        previous_end=event["start"]
             result["preparations"].append({"id": node["id"],
+                "kind":node["type"],"actionKey":next((e["fields"].get("reference") for e in events if e["fields"].get("phase")=="ACTION_KEY"),None),
+                "portions":portions,"resumptionWaitNs":resumption_wait,
                 "queueNs": elapsed(phase_time(events, "QUEUED"), phase_time(events, "RUNNING")),
                 "readyToObservedNs": elapsed(phase_time(events, "READY"), phase_time(events, "OBSERVED"))})
         elif node["type"] == "ROUTE_WAIT":
