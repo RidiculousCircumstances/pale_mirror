@@ -128,17 +128,24 @@ Native73710/PID482886 terminalFINISHED.337986->339232ordinaryCOLD20WORK,4711even
 115adopts compute6/69ms,adoption37/71(median/max).Home10wheat+14.0oldprefixadmissions:
 plans had naturally renewed, so don't claim native reproduced oldlayout incident.
 Oldprefix/newcell/recovery behavior proved in source/regression. No gifts/jobs/
-loading/HOT/player;timeprep notused(targetsame). Native finalclock20/traceSAVED.
-Proof m3g-field-scope/native/*. No active observer/trace/acceleration/build/deploy.
+loading/HOT/player;timeprep notused(targetsame). Native finalclock20/traceSAVED before next run.
+Proof m3g-field-scope/native/*. No active trace/build/deploy; regional run below active.
 
-NEXT: regional72000ticks(three days>63000maxgrowth) to measure recurring grain/
-bread/meal/tools/stock/trade. Reuse existing interval counter harness; no gifts/
-forcedwork/reset/loading/player. COLD100 thenrestore20; finite1800wallhangbound.
-Stop on actual technicaldiscriminator instead of wasting wholewindow. Prior home7
-exhaustedgraintranche+supply remains to diagnose if it recurs; don't infer from
-one phase or SOURCE_*hint alone. Full M3exit/M4renewal+diagnosis/M5chains+trade/
-M6legacy remain OPEN. Add actual processhandle after launch; never restart on an
-observation timeout. Fullgrowthelapsedalone is not proof of renewable balance.
+REGIONAL observer63149/PID513638 CONFIRMED LIVE at01:48UTC. Script/log
+build/economy-causality-migration/m3g-field-scope/region-72k/observe.py/log.
+Begin343598,target415598(72000ticks),samec6/source/process780/worldnamespace;
+COLD100target,finallyrestores20. Firstsample347603/51.58s:hungry244,wheat1707,bread43,
+cumulativegrain15892,meals3037;not a terminal balance result. No gifts/forcedwork/
+reset/loading/player/HOT/trace. Finite1800wallhangbound,stop-requested supported.
+Do NOT launch a second observer on timeout. Poll SAME handle/PID/log. If terminal,
+inspect finding and SAME interval coverage, allowner counterstamps/flows/toolwear/
+fieldstates. Any actual technical blocker redirects diagnosis early, not a rerun.
+Prior home7 exhaustedgraintranche+supply remains to diagnose if it recurs; source
+SOURCE_*renewal hint alone isn't failure. Full M3exit/M4renewal+diagnosis/M5chains+
+trade/M6legacy remain OPEN.72000>63000maxgrowth,elapsedalone isn't proof of balance.
+Possible next M4 diagnostic refinement: distinguish a preserved append footprint
+needing forecast renewal from destructive loss; current FIELD_LAYOUT_CHANGED label
+can coexist with valid old-prefix work. Don't weaken real authority or add stores.
 
 Next regional proof must cover SAME admin from/to,allowner asOfTicks and gaps;
 API to clamps to world.last_tick,latest ignores requestedinterval. Growth proof
