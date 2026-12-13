@@ -1148,3 +1148,103 @@ output/stocks/wear and consumption, not a promise of sustainability from elapsed
 clock. No resources/work/loading/player/HOT, COLD100 target thenrestore20; bounded
 1800wallsec hanglimit. A decisive technical blocker redirects diagnosis early via
 existing stop-requested path; do not blindly wait. Full goal remains open.
+
+
+## M4A/B — Source diagnosis and renewal of an unsupported remainder
+
+M3G regional proof completed343598->415645 (72047ticks/822.25s,COLD100,
+restored20). Owner3321grain, flow3315grain/3654consumed,1218bread/1225MEAL;
+stockgrain-333,bread-7,ripe2619->3928,hungry248->269,zero sales/gaps/errors.
+A full elapsed growth horizon contradicted sustainability, rather than proving it.
+Retained `m3g-field-scope/region-72k/finding.json` and exact interval; independent
+owner publication boundaries are not exact output attribution.
+
+Exact contradiction home1: future bread allowance29/unexpired, old wheat quota94
+already produced178/remaining0, stockwheat1,641ripe, no station/supply/delivery
+steps. Native needsLocalRenewal inspected stock rawRequirements from actual
+orders (empty), then required exhausted/expired recipe allowance. Authorization
+survived without replenishing its material backing.
+
+41e6e9736 adds one readonly CultivationSourceView shared by production_model and
+existing graph: per-request current/preserved/unproven footprint, exclusive cell
+limit, admission and output; global portfolio review is separately labelled.
+A missing cotton footprint must not label healthy wheat refused. Diagnostic
+regressions extend the real source-admission fixture; no new canonical state.
+
+b47866578 uses Execution.unbackedProcesses derived from SAME finite execution
+reconciliation/backedRecipes, with actual selected remaining chain, port stock,
+incoming/source limits and shared inputs. Native projects before local renewal;
+unsupported work can request renewal despite positive recipe allowance. Bounded
+last-projection facts reset on a new choice and show generation/projection tick.
+Incoming changes invalidate the physical projection. Existing cadence/semantic
+retry guards and stock mutation authority remain; no new solver or graph.
+40CropDemand+4targeted core checks passed, including depleted inputs before any
+station order, delivered ports, satisfied demand and spent allowance. Diagnostic
+6source checks passed. Package/isolated verify9s passed.
+
+The initial b478 native observation ended12477ticks/158.66s. Original PLAYER_JOINED
+label is UNCONFIRMED_PLAYER_LIST_RESPONSE: no login in startup log, immediate list0,
+anomalous original raw reply unavailable. Preserve method-review.json; do not
+assert a real player intervention or guess the exact response. Counters/flows are
+retained, not full balance evidence. Native later home1 localRenewals1 confirmed.
+
+2fcd02401 prevents a duplicate local forecast over the exact baseline already
+owned by a newly started domestic calculation; a changed baseline can still
+supersede an older optional search. Package/isolated verify10s passed. Same374pair,
+source/tree/hash in m4-renewal-dedup-deployment.json;process4cdfc30b-c0f3-40cf-8eb0-0eef5dce43df,
+330recovered/0failed/bodyConflicts0. Source clean; no gifts/jobs/reset/loading/HOT.
+
+Native20820 terminal TARGET_REACHED454086->478184,24098ticks/287.28s,COLD100,
+restored20. Owner/flow1068grain,1209grain inputs,403bread/428MEAL;stockgrain-141,
+bread-25,257mealclosures,hungry224->225,zero sales/gaps/errors,notcapped. Eight
+accepted local renewals in six homes. Renewed source capture precedes adoption:
+outputSinceCapture alone includes work done under the predecessor and is NOT
+proof of post-adoption advancement. Ordinary20 successor at481245..481249 retains
+the SAME accepted wheat source IDs: homes5/9/11/12 grain counters advanced18/3/10/8
+after terminal adoption sample. This proves advancement after renewed admission,
+not exact individual effect attribution or sustainable regional food.
+Evidence m4-renewal-dedup/region-day/{finding,interval,samples,ordinary-successor}.
+
+## Next connected cut — Joint equipment-service alternatives (mapped, not implemented)
+
+Observed local renewals advanced through crossbow/axe/hoe CP queries before the
+common essential-food portfolio; several had not finished after the 24k interval.
+This is progress in live calculations, not an established deadlock. Acceleration
+scales game time, not optimizer wall time; no ordinary20 delay ratio inferred.
+
+Source chain: OwnedProductionDemand.calculate(boolean), equipment deficit while
+loop -> equipmentOptions.planner -> allocateNewOutput per sorted alternative ->
+manual missingUnits/missingWear decrement and concrete item targets/exact repair
+services -> SupplyPlanner assessment -> common due allocation/portfolio objective.
+Separate candidate funding CP calls are NOT ownership checks. They both delay the
+first useful checkpoint and discard alternatives before common scarce-resource
+selection. The pure actual owner admission remains later and must be preserved.
+Read-only adviser independently confirmed this boundary and the following cut.
+
+Prepare bounded alternatives for each EquipmentDemand (manufacture and exact
+repairs), useful wear, restored units, actual material/station scopes and finite
+counts. Feed them into the existing common CP-SAT physical witness before its
+first allocation. Essential food stays first; remaining equipment/other household
+service is valued jointly over the same inputs/labour/heat. Project only chosen
+manufacture Requests/Workplaces and exact-target repairs. Remove the old per-tool
+funding loop and manual hypothetical deficit spending in the same integration.
+ServiceCost can order hints; it cannot preselect the only allowed alternative.
+
+Reuse finite services/portfolio and OR-Tools constraints. Current FiniteProductionService
+is ONE token and one value: insufficient for batch manufacture, heterogeneous wear
+and shared deficit caps. Add a bounded aggregate service demand (concurrency AND
+wear, capped utility) and allocation of tool output between demand pools; the same
+tool output cannot serve two pools or also be sold. Exact repair target max1 is
+shared across stations and pools. Do not add one independently valuable root per
+alternative, scalarize units+wear unsafely, or just delete the presolve and keep
+its first potentially unavailable recipe. Material witness and exact repair ID
+must survive projection/reconciliation/cancellation unchanged.
+
+Actual source forecasts remain limited by actual tools. A hypothetical new hoe
+must NOT create free future harvest/mining capacity. Investment timing is a
+separate physical dependency, not an assumed benefit of this cut. Map all live
+FiniteProductionService/ServiceValue/PortfolioAdvice/Alternative constructors,
+CP goal/material balances, projection and test consumers before edits. Reuse
+existing scarce-input, exact-repair, selected-material, delivered-port and portfolio
+cases; add missing shared-pool/quantity progression cases rather than mirror APIs.
+Whole M4recurrence/admin, M5families/trade, M6legacy/full audit stay open.

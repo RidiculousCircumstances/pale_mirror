@@ -159,6 +159,18 @@ completed food/tool/fuel renewal and a causally explained regional balance over 
 representative growth/consumption interval; technical stalls are fixed, real
 capacity/specialization constraints remain explicit.
 
+#### Connected equipment-selection refinement
+
+The mapped M4 continuation removes preliminary per-candidate equipment funding
+solves in OwnedProductionDemand. Prepare bounded manufacture/exact-repair options
+and select them jointly with food and other work using the existing CP-SAT model.
+A common service demand caps concurrent units and productive wear across all its
+alternatives and prevents one output serving several demand pools. Exact repair
+identity remains globally single-use. Project the actual selected recipe/material/
+station/target witness; delete the old funding loop rather than retain two paths.
+Do not infer source output from tools that are merely planned. Source/proof map
+contains the current caller chain and remaining integration/verification questions.
+
 ### M5 — Remaining active economic chains and trade
 
 Apply the same selected-witness/admission/result contract to mining/metallurgy,
