@@ -415,55 +415,9 @@ final class FrontierV3OwnedTrade {
         var forest = Optional.ofNullable(bindings.forestries().get(home)).flatMap(handle -> handle.state());
         var fields = Optional.ofNullable(bindings.cultivations().get(home)).flatMap(handle -> handle.state());
         var mines = Optional.ofNullable(bindings.extractions().get(home)).flatMap(handle -> handle.state());
-        production.stream().flatMap(plan -> plan.sourceRequests().stream()).limit(32).forEach(request -> {
-            var row = new com.google.gson.JsonObject(); var witness = request.witness();
-            row.addProperty("id", request.id().value()); row.addProperty("producer", witness.producer().subject().value());
-            row.addProperty("process", witness.process()); row.addProperty("item", witness.item()); row.addProperty("quantity", request.quantity());
-            row.addProperty("capturedAtTick", witness.capturedAtTick());
-            boolean admitted = stock.flatMap(value -> value.allocations().plan())
-                    .stream().flatMap(plan -> plan.sourceRequests().stream()).anyMatch(request::equals);
-            row.addProperty("stockOwnerAdmitted", admitted);
-            row.addProperty("stockPlanSequence", stock.map(value -> value.allocations().sequence()).orElse(0L));
-            switch (witness) {
-                case MiningProductionWitness mining -> {
-                    row.addProperty("producerKind", "EXTRACTION"); row.addProperty("outputPerBatch", mining.outputPerBatch());
-                    row.addProperty("selectedTargetCount", mining.prefix(request.quantity()).size()); row.addProperty("cutCount", mining.cuts().size());
-                    if (stock.isPresent() && mines.isPresent()) {
-                        var progress = MiningProductionRequests.progress(request, stock.orElseThrow(), mines.orElseThrow());
-                        row.addProperty("remainingBatches", progress.remainingBatches()); row.addProperty("availableBatches", progress.availableBatches());
-                        row.addProperty("producedQuotedItems", progress.outputItems());
-                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : progress.remainingBatches() == 0 ? "PRODUCED"
-                                : progress.awaitingAdmission() > 0 ? "WAITING_PROJECT_ADMISSION"
-                                : progress.availableBatches() < progress.remainingBatches() ? "SOURCE_REVIEW_REQUIRED" : "SELECTED");
-                    } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
-                }
-                case CultivationProductionWitness crop -> {
-                    row.addProperty("producerKind", "CULTIVATION"); row.addProperty("producedBefore", crop.producedBefore());
-                    row.addProperty("workerCount", crop.labourCapacity().size()); row.addProperty("toolCount", crop.tools().available().size());
-                    row.addProperty("fieldCount", crop.layouts().size());
-                    row.add("continuedSourceRequests", new com.google.gson.Gson().toJsonTree(crop.continuations().stream().map(use -> use.id().value()).toList()));
-                    if (stock.isPresent() && fields.isPresent()) {
-                        var tools = bindings.equipment().values().stream().flatMap(item -> item.state().stream())
-                                .filter(item -> item.lastItem().economicOwnerId().equals(home)).toList();
-                        var facts = FrontierV3ServerDiagnostic.jsonTree(CultivationSourceView.describe(
-                                request, fields.orElseThrow(), stock.orElseThrow(), rules, tools)).getAsJsonObject();
-                        facts.entrySet().forEach(entry -> row.add(entry.getKey(), entry.getValue()));
-                    } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
-                }
-                case TimberProductionWitness timber -> {
-                    row.addProperty("worker", timber.worker().value()); row.addProperty("tool", timber.tool().value());
-                    row.addProperty("selectedVisitCount", timber.prefix(request.quantity()).size());
-                    row.add("continuedSourceRequests", new com.google.gson.Gson().toJsonTree(timber.prefix(request.quantity()).stream()
-                            .flatMap(visit -> visit.continuation().stream()).map(use -> use.id().value()).distinct().toList()));
-                    if (stock.isPresent() && forest.isPresent()) {
-                        var progress = TimberProductionRequests.progress(request, stock.orElseThrow(), forest.orElseThrow());
-                        row.addProperty("remaining", progress.remaining()); row.addProperty("available", progress.available());
-                        row.addProperty("status", !admitted ? "PENDING_STOCK_ADOPTION" : progress.remaining() == 0 ? "PRODUCED" : progress.available() < progress.remaining() ? "SOURCE_REVIEW_REQUIRED" : "SELECTED");
-                    } else row.addProperty("status", "OWNER_PUBLICATION_PENDING");
-                }
-            }
-            rows.add(row);
-        });
+        var equipment = bindings.homeEquipment(home).stream().flatMap(handle -> handle.state().stream()).toList();
+        production.stream().flatMap(plan -> plan.sourceRequests().stream()).limit(32).forEach(request ->
+                rows.add(FrontierV3ServerDiagnostic.jsonTree(SourceProductionView.describe(request, stock, fields, forest, mines, rules, equipment).facts())));
         return rows;
     }
     static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick, FrontierRuleset rules) {

@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationSourceView;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.SourceProductionView;
 import java.util.*;
 
 /** Read-only dependency projection. Recipes retain AND inputs and OR alternatives;
@@ -39,6 +40,7 @@ final class FrontierV3EconomyGraph {
         for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
         nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
         commitments();
+        sourceCommitments();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -53,6 +55,86 @@ final class FrontierV3EconomyGraph {
     }
     private void storedInputs() {
         snapshot.stock().ifPresent(stock -> available.putAll(OwnedStockAvailability.stored(stock, snapshot.stores())));
+    }
+    private String owner(CanonicalOwnerId id, long revision) {
+        String key = "owner:" + id.kind() + "/" + id.subject().value();
+        node(key, "OWNER", id.kind() + ": " + id.subject().value(), revision < 0 ? "UNKNOWN" : "CONNECTED",
+                revision < 0 ? "UNKNOWN" : "PUBLISHED", List.of(), row("owner", id.toString(), "revision", revision));
+        return key;
+    }
+    private List<String> economicPreparations(String economicOwner) {
+        var result = new ArrayList<String>();
+        if (!(snapshot.productionPreparation().get("preparations") instanceof Map<?, ?> active)) return result;
+        active.forEach((purpose, raw) -> {
+            if (!(raw instanceof Map<?, ?> description)) return;
+            var facts = new TreeMap<String, Object>();
+            description.forEach((key, value) -> { if (key instanceof String name) facts.put(name, value); });
+            Object captured = facts.getOrDefault("capturedTick", "UNKNOWN");
+            String id = economicOwner + "/preparation/" + purpose + "/" + captured;
+            boolean publishes = Set.of("DOMESTIC", "LOCAL_RENEWAL").contains(purpose.toString());
+            facts.put("canPublishDomesticChoice", publishes); facts.put("wakeTarget", economicOwner);
+            facts.put("wakeEvent", "ECONOMIC_COMPLETION_READY");
+            facts.put("statusSource", "LAST_PUBLISHED_PREPARATION_STATUS");
+            node(id, "PREPARATION", purpose.toString(), "CONNECTED", Boolean.TRUE.equals(facts.get("ready"))
+                    ? "RESULT_READY" : "QUEUED_OR_COMPUTING", List.of(), facts);
+            edge(economicOwner, id, "ACTIVE_PREPARATION", 0, "identity");
+            if (publishes) result.add(id);
+        });
+        return List.copyOf(result);
+    }
+    private SourceProductionView.Observation sourceView(SourceProductionRequest request) {
+        return SourceProductionView.describe(request, snapshot.stock(), snapshot.fields(), snapshot.forest(), snapshot.mining(),
+                snapshot.rules(), snapshot.equipment());
+    }
+    /** Completed source work is not an unlimited extraction permit. Relate the
+     * exact admitted quota to the next decision/admission, not to station charges. */
+    private void sourceCommitments() {
+        snapshot.stock().ifPresent(stock -> stock.allocations().plan().ifPresent(plan -> {
+            String root = "production-plan:" + plan.sequence();
+            var economic = snapshot.staffing();
+            String economicOwner = owner(plan.owner(), economic.map(SettlementEconomyState::revision).orElse(-1L));
+            String stockOwner = owner(stock.owner(), stock.revision());
+            var preparations = economicPreparations(economicOwner);
+            var byItem = new TreeMap<String, List<SourceProductionView.Observation>>();
+            for (var request : plan.sourceRequests()) {
+                var observation = sourceView(request); var witness = request.witness();
+                byItem.computeIfAbsent(witness.item(), ignored -> new ArrayList<>()).add(observation);
+                String id = "source-request:" + request.id().value();
+                long revision = ((Number) observation.facts().getOrDefault("producerRevision", -1L)).longValue();
+                String producer = owner(witness.producer(), revision);
+                node(id, "SOURCE_COMMITMENT", witness.process(), "CONNECTED", observation.state().name(),
+                        observation.remainingItems().isEmpty() ? List.of("OWNER_PUBLICATION_REQUIRED") : List.of(), observation.facts());
+                edge(root, id, "ACCEPTED_SOURCE", request.quantity(), "selected_source_batches");
+                edge(id, producer, "EXECUTED_BY", 0, "identity");
+                edge(id, item(witness.item()), "QUOTED_OUTPUT", ((Number) observation.facts().get("quotedOutputItems")).longValue(), "items");
+            }
+            byItem.forEach((kind, observations) -> {
+                if (observations.stream().anyMatch(value -> value.remainingItems().isEmpty() || value.remainingItems().getAsLong() > 0)) return;
+                long rawNeed = stock.allocations().rawRequirements().getOrDefault(kind, 0L);
+                long householdNeed = kind.equals("minecraft:wheat") && food != null
+                        ? OwnedCropDemand.read(snapshot.rules(), food, Map.of(), plan.supply()).getOrDefault(ResourceSiteKind.WHEAT_FIELD, 0L) : 0;
+                long needed = Math.max(rawNeed, householdNeed); if (needed == 0) return;
+                var economicPlan = economic.flatMap(SettlementEconomyState::production);
+                boolean unknown = economicPlan.isEmpty() || economicPlan.orElseThrow().sequence() < plan.sequence();
+                var pending = economicPlan.filter(value -> value.sequence() > plan.sequence()).stream()
+                        .flatMap(value -> value.sourceRequests().stream()).filter(request -> request.witness().item().equals(kind))
+                        .map(this::sourceView).anyMatch(value -> value.remainingItems().orElse(0) > 0);
+                String id = root + "/source-renewal/" + kind;
+                var facts = row("condition", "ADDITIONAL_SOURCE_OUTPUT_NOT_ADMITTED", "requiredItems", needed,
+                        "rawInputNeed", rawNeed, "householdNeedAfterSelectedImports", householdNeed, "remainingAdmittedOutput", 0,
+                        "requestIds", observations.stream().map(value -> value.facts().get("id")).toList(),
+                        "wakeEvent", "STOCK_ADMITTED_SOURCE_REQUEST_CHANGED", "waitAgeKnown", false,
+                        "evidenceTick", snapshot.tick(), "consistency", "INDEPENDENT_OWNER_PUBLICATIONS");
+                if (!unknown) facts.put("awaitedOwner", pending ? stockOwner : economicOwner);
+                node(id, "DEPENDENCY_WAIT", "new " + kind + " source admission", unknown ? "UNKNOWN" : "CONNECTED",
+                        unknown ? "UNKNOWN" : pending ? "WAITING_STOCK_ADMISSION" : "WAITING_ECONOMIC_DECISION",
+                        unknown ? List.of("ECONOMIC_PUBLICATION_REQUIRED") : List.of("ADMITTED_SOURCE_QUOTA_EXHAUSTED"), facts);
+                edge(root, id, "UNCOVERED_SOURCE_NEED", needed, "items");
+                if (!unknown) edge(id, pending ? stockOwner : economicOwner, "AWAITED_OWNER", 0, "identity");
+                if (!pending && !unknown) for (var preparation : preparations) edge(id, preparation, "PENDING_DECISION_PREPARATION", 0, "identity");
+                for (var observation : observations) edge(id, "source-request:" + observation.facts().get("id"), "EXHAUSTED_ADMISSION", 0, "identity");
+            });
+        }));
     }
     /** Join actual stock admission to independent station publications. Missing
      * correspondence is unknown: a snapshot alone cannot prove a lost wake. */

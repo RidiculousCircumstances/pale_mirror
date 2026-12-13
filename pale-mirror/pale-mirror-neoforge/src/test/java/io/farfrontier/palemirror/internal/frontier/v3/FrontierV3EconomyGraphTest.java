@@ -82,6 +82,75 @@ class FrontierV3EconomyGraphTest {
         }
     }
 
+    @Test void exhaustedSourceWaitFollowsTheAdmittedRequestThenMovesToStockAndDisappearsAfterRenewal(@TempDir Path directory) {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var source = owner(CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        var fields = new CultivationOwnerState(source, 1, 0, new ResourceSiteState(Map.of(), Map.of(), Map.of()), Map.of(),
+                Optional.empty(), 0, 0, Map.of(), Map.of(), 0, Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L));
+        var capacity = new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity(Map.of("tool:test", 6L),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(6, 6)));
+        java.util.function.LongFunction<SourceProductionRequest> request = before -> SourceProductionRequest.selected(new CultivationProductionWitness(
+                source, ResourceSiteKind.WHEAT_FIELD, before + 1, before, before, Map.of(new SubjectId("site:previous-field"), 0L), 1000,
+                Map.of(resident().id().value(), 1000L), List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.OutputRelease(1, 6)),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FiniteProductionCapacity.Limit(6, 6)), capacity,
+                capacity.requirements().getFirst().cumulative(), List.of()), before == 0 ? 3 : 6);
+        var exhausted = request.apply(0); var renewed = request.apply(3);
+        java.util.function.BiFunction<Long, SourceProductionRequest, SettlementProductionPlan> plan = (sequence, selected) -> new SettlementProductionPlan(
+                ECONOMY, sequence, Set.of(), Set.of("minecraft:wheat"), List.of(), Map.of("minecraft:wheat", 3L), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of("minecraft:wheat", 3L),
+                List.of(), List.of(), List.of(), List.of(selected));
+        var first = plan.apply(1L, exhausted); var next = plan.apply(2L, renewed);
+        var firstStock = input.stock().orElseThrow().apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), first));
+        var nextStock = firstStock.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), next));
+        var preparation = Map.<String, Object>of("preparations", Map.of("DOMESTIC", Map.of("capturedTick", 20L, "ready", false,
+                "decisionScope", "DOMESTIC", "progress", new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningContinuation.Progress(2, 1, 0, 0, "pending", 0, 0)),
+                "PORTFOLIO", Map.of("capturedTick", 20L, "ready", false, "decisionScope", "PORTFOLIO")));
+        var imports = new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(
+                Map.of("minecraft:wheat", new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Demand(1000, 0, 0, 0, 24000, Set.of(), Optional.empty())),
+                Map.of(), Map.of("minecraft:wheat", 1000L),
+                Map.of("minecraft:wheat", 1000L), Map.of(), Optional.empty());
+        var imported = new SettlementProductionPlan(ECONOMY, 1, Set.of(), Set.of("minecraft:wheat"), List.of(), Map.of(), List.of(), imports,
+                Map.of("minecraft:wheat", 3L), List.of(), List.of(), List.of(), List.of(exhausted));
+        var staleEconomicStock = firstStock.apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), plan.apply(2L, exhausted)));
+        for (int stage = 0; stage < 6; stage++) {
+            final int observedStage = stage;
+            var stock = stage == 5 ? staleEconomicStock : stage == 2 ? nextStock : stage == 4 ? input.stock().orElseThrow().apply(new ResourceAllocationChanged(STOCK,
+                    new OwnerOperationId(ECONOMY, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), imported)) : firstStock;
+            var economicPlan = stage == 4 ? imported : stage == 0 || stage == 3 || stage == 5 ? first : next;
+            var living = stage == 4 ? BOOTSTRAP.settlements().getFirst().residents().stream().map(person -> HumanPopulation.initialProfile(BOOTSTRAP, person, 0)).toList() : input.living();
+            var household = stage == 4 ? Optional.of(new SettlementActivityState(HOUSE, 0, living.stream().collect(java.util.stream.Collectors.toMap(
+                    ResidentProfile::id, person -> new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(30, RULES.residentLife()), Optional.empty(), 0))), Optional.empty())) : input.household();
+            if (stage == 4) {
+                var need = HouseholdFoodDemand.calculate(RULES, living, household.orElseThrow(), stock, 30);
+                assertTrue(need.wheatMissing() > 0); assertEquals(0, need.wheatSafety(), "reserve import does not replace an immediate food safety need");
+            }
+            var economy = new SettlementEconomyState(ECONOMY, 1, input.staffing().orElseThrow().permissions(), 0, 0,
+                    Optional.empty(), Optional.empty(), Optional.of(economicPlan), economicPlan.sequence());
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(),
+                    input.bindings(), input.publications(), Optional.of(stock), input.stores(), household, living, Optional.of(economy), input.stations(),
+                    stage == 3 ? Optional.empty() : Optional.of(fields), input.forest(), input.mining(), input.clinical(), input.security(), input.equipment(), input.deliveries(), preparation);
+            var graph = FrontierV3EconomyGraph.build(captured);
+            var waits = graph.nodes().stream().filter(value -> value.kind().equals("DEPENDENCY_WAIT")).toList();
+            if (stage == 5) {
+                assertEquals(1, waits.size()); assertEquals("UNKNOWN", waits.getFirst().observation());
+                assertFalse(waits.getFirst().facts().containsKey("awaitedOwner"), "an older economic image cannot identify the next responsible boundary");
+            } else if (stage >= 2) assertTrue(waits.isEmpty(), "new quota or unknown source facts cannot inherit the old exhausted-quota explanation");
+            else {
+                assertEquals(1, waits.size()); var waiting = waits.getFirst();
+                assertEquals(stage == 0 ? "WAITING_ECONOMIC_DECISION" : "WAITING_STOCK_ADMISSION", waiting.observation());
+                assertEquals(false, waiting.facts().get("waitAgeKnown"));
+                assertEquals(List.of(exhausted.id().value()), waiting.facts().get("requestIds"));
+                assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(waiting.id()) && edge.relation().equals("AWAITED_OWNER")
+                        && edge.to().contains(observedStage == 0 ? "SETTLEMENT_ECONOMY" : "RESOURCE_CUSTODY")));
+                assertEquals(stage == 0, graph.edges().stream().anyMatch(edge -> edge.from().equals(waiting.id()) && edge.relation().equals("PENDING_DECISION_PREPARATION")));
+            }
+            assertFalse(graph.edges().stream().anyMatch(edge -> edge.relation().equals("PENDING_DECISION_PREPARATION") && edge.to().contains("/PORTFOLIO/")));
+            for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+            assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
+        }
+    }
+
     @Test void exhaustedDisplayedToolsDoNotHideServiceableItemsOutsideTheSample() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var items = new ArrayList<ExactEquipmentState>();
