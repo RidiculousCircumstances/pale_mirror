@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
@@ -101,6 +102,44 @@ class OwnedForestrySupplyCapacityTest {
         var unskilled = new ResidentProfile(substitute.id(), substitute.householdId(), HOME, substitute.role(), substitute.name(), substitute.birthTick(),
                 substitute.skills(), capabilities, substitute.characteristics(), substitute.combatStyle(), substitute.combatProfile());
         assertFalse(TimberProductionRequests.canExecute(witness, unskilled, tool, RULES));
+        var slowed = substitute.withCharacteristics(substitute.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:hungry-logger"), HumanCapability.EXTRACTION, 500))));
+        var operation = RULES.workCatalog().require(witness.workKind(), WorkOperation.EXTRACT);
+        int actualRate = io.farfrontier.palemirror.frontier.v3.model.tooling.ToolWorkRate.speedPermille(
+                ResidentWorkStatistics.speedPermille(slowed, operation, RULES.workCatalog()), RULES.tools(), tool, RULES.forestry().tool());
+        assertTrue(actualRate < witness.workSpeedPermille());
+        assertTrue(TimberProductionRequests.canExecute(witness, slowed, tool, RULES), "a stale time estimate must not strand backed wood");
+        var paidAtActualRate = WorkProgress.pending(operation.workUnits(), 0).resume(0, actualRate, Long.MAX_VALUE);
+        assertTrue(paidAtActualRate.activeUntilTick() > Math.ceilDiv(operation.workUnits() * 1000L, witness.workSpeedPermille()),
+                "slower permission does not grant the forecast's faster work clock");
+        var request = SourceProductionRequest.selected(witness, 3);
+        var admission = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, slowed.id()),
+                new OwnerOperationId(forest.owner(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FORESTRY, new SubjectId("forest-work:slow"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var endpoint = new ShipmentEndpoint.Depot(HOME, new SubjectId("building:forest"), new SubjectId("container:tools"), new SurfaceAnchor(ORIGIN));
+        var toolOwner = new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, tool.id());
+        var claim = new ExactEquipmentChange.Reserve(toolOwner, new OwnerOperationId(forest.owner(), OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, tool, admission, endpoint);
+        var tree = forest.sources().values().iterator().next().tree();
+        var work = new ForestryJob.Work(TreeFelling.prepareKnown(tree, admission.successor(), new SurfaceAnchor(ORIGIN), "forestry:slow", RULES.forestry()),
+                0, WorkProgress.pending(operation.workUnits(), 0), Optional.empty(), Optional.empty());
+        var job = new ForestryJob(admission, ForestryJob.Phase.TO_TREE, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0),
+                Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), new SurfaceAnchor(ORIGIN), Optional.empty(), 1, 0).withSourceUse(request.use());
+        var retained = new ForestryOwnerState(forest.owner(), 1, forest.sources(), forest.pending(), 0, 1, Map.of(slowed.id(), job));
+        var equipment = List.of(ExactEquipmentState.fresh(toolOwner, tool, Map.of(forest.owner(), Set.of(ActorActivityKind.FORESTRY))));
+        var observation = TimberProductionRequests.performance(request, retained, RULES, equipment, List.of(slowed)).getFirst();
+        assertTrue(observation.slower()); assertEquals(actualRate, observation.actualRatePermille());
+        var next = new TimberProductionWitness(witness.producer(), witness.process(), witness.item(), 10, witness.worker(), witness.tool(), witness.workKind(),
+                witness.workSpeedPermille(), witness.visits().stream().map(visit -> new TimberProductionWitness.Visit(visit.source(), visit.producedBefore(),
+                    visit.quantity(), visit.workTicks(), Math.max(10, visit.releasedAtTick()), Optional.of(request.use()))).toList());
+        var renewed = SourceProductionRequest.selected(next, 3);
+        assertNotEquals(request.id(), renewed.id());
+        assertTrue(TimberProductionRequests.performance(renewed, retained, RULES, equipment, List.of(slowed)).getFirst().slower(),
+                "the selected exact visit explicitly continues this job's older source use");
+        assertTrue(TimberProductionRequests.performance(request, retained, RULES, equipment, List.of()).isEmpty());
+        var returning = new ForestryOwnerState.JobChanged(slowed.id(), Optional.of(job), Optional.of(job.phase(ForestryJob.Phase.TO_RETURN_TOOL, 10))).apply(retained);
+        assertTrue(TimberProductionRequests.performance(request, returning, RULES, equipment, List.of(slowed)).isEmpty(),
+                "tool return is not unfinished productive labour");
     }
 
     @Test void anAlreadyCreditedChildDoesNotConsumeTheNewRetainedPrefixAfterSourceAcknowledgement() {

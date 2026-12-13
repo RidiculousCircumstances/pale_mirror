@@ -126,7 +126,8 @@ public final class MiningProductionRequests {
                         && toolBinding.test(cut) && available(key, cut, owner)
                         && !produced(bound.target().key(), quote.cuts().get(bound.target().key()), owner, stock)
                         && rules.tools().serviceable(tool, cut.material().toolRequirement())
-                        && MiningWorkEstimate.rate(rules, worker, tool, cut.material()) >= cut.minimumRate()) return Optional.of(bound.request().use());
+                        && worker.capability(rules.workCatalog().require(cut.material().before().kind(), WorkOperation.EXTRACT).capability()) > 0)
+                    return Optional.of(bound.request().use());
             }
             return Optional.empty();
         }
@@ -174,7 +175,39 @@ public final class MiningProductionRequests {
                             || progress.availableBatches() + progress.awaitingAdmission() < progress.remainingBatches();
                 });
     }
-    public enum SupportChange { TOOL_CAPACITY_LOST, DEPLETED }
+    public static List<SourceWorkPerformance> performance(SourceProductionRequest request, ExtractionOwnerState owner,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        var witness = (MiningProductionWitness) request.witness();
+        var people = new HashMap<SubjectId, ResidentProfile>(); workers.forEach(person -> people.put(person.id(), person));
+        var tools = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(tool -> tools.put(tool.owner().subject(), tool));
+        var result = new ArrayList<SourceWorkPerformance>();
+        for (var job : owner.jobs().values()) {
+            if (job.work().isEmpty() || job.work().orElseThrow().progress().complete() || switch (job.phase()) {
+                case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK -> false;
+                default -> true;
+            }) continue;
+            var work = job.work().orElseThrow();
+            if (work.sourceUse().isEmpty()) continue;
+            var key = new MiningProductionWitness.Key(work.site(), work.cell());
+            var cut = witness.cuts().get(key); var use = work.sourceUse().orElseThrow();
+            if (cut == null || witness.prefix(request.quantity()).stream().noneMatch(target -> target.required().contains(key))
+                    || !use.equals(request.use()) && cut.continuation().filter(use::equals).isEmpty()) continue;
+            var person = people.get(job.actor()); var tool = tools.get(job.toolClaim().target().subject());
+            if (cut == null || person == null || tool == null || tool.nativePending() || tool.currentItem().isEmpty()
+                    || !rules.tools().serviceable(tool.item(), cut.material().toolRequirement())) continue;
+            result.add(new SourceWorkPerformance(person.id(), tool.item().id(), MiningWorkEstimate.rate(rules, person, tool.item(), cut.material()), cut.minimumRate()));
+        }
+        return List.copyOf(result);
+    }
+    public enum SupportChange { TOOL_CAPACITY_LOST, DEPLETED, PRODUCTIVE_RATE_CHANGED }
+    public static Optional<SupportChange> supportChange(ExtractionOwnerState owner, ResourceStockState stock,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        var structural = supportChange(owner, stock, rules, equipment);
+        if (structural.isPresent()) return structural;
+        return read(stock, owner).stream().filter(request -> progress(request, stock, owner).remainingBatches() > 0)
+                .flatMap(request -> performance(request, owner, rules, equipment, workers).stream()).anyMatch(SourceWorkPerformance::slower)
+                ? Optional.of(SupportChange.PRODUCTIVE_RATE_CHANGED) : Optional.empty();
+    }
     public static Optional<SupportChange> supportChange(ExtractionOwnerState owner, ResourceStockState stock,
             FrontierRuleset rules, List<ExactEquipmentState> equipment) {
         for (var request : read(stock, owner)) {

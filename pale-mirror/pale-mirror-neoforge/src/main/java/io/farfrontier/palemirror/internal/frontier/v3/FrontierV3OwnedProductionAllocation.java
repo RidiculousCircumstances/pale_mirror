@@ -648,7 +648,9 @@ final class FrontierV3OwnedProductionAllocation {
         var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
                 snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name))
                 .or(() -> snapshot.input().mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, snapshot.input().stock(),
-                        snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name)));
+                        snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name)))
+                .or(() -> snapshot.input().forest().flatMap(forest -> TimberProductionRequests.supportChange(forest, snapshot.input().stock(),
+                        snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name)));
         boolean sourceLost = sourceChange.isPresent();
         if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the

@@ -49,6 +49,17 @@ class MiningProductionContractTest {
         var shovel = tools.stream().filter(tool -> tool.itemKind().endsWith("shovel")).findFirst().orElseThrow();
         assertEquals(Optional.of(request.use()), selection.bind(person, pick, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()));
         assertTrue(selection.bind(person, shovel, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()).isEmpty());
+        var slowed = person.withCharacteristics(person.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:hungry-miner"), HumanCapability.EXTRACTION, 500))));
+        var cut = quote.cuts().get(new MiningProductionWitness.Key(chosen.source().deposit().site().id(), chosen.cell().id()));
+        assertTrue(MiningWorkEstimate.rate(RULES, slowed, pick, cut.material()) < cut.minimumRate());
+        assertEquals(Optional.of(request.use()), selection.bind(slowed, pick, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()),
+                "a slower qualified miner retains the accepted cut, tool and finite quota");
+        var capabilities = new EnumMap<HumanCapability, Integer>(HumanCapability.class); capabilities.putAll(person.capabilities());
+        capabilities.put(HumanCapability.EXTRACTION, 0);
+        var unskilled = new ResidentProfile(person.id(), person.householdId(), person.settlementId(), person.role(), person.name(), person.birthTick(),
+                person.skills(), capabilities, person.characteristics(), person.combatStyle(), person.combatProfile());
+        assertTrue(selection.bind(unskilled, pick, RULES, chosen.source().deposit().site().id(), chosen.cell().id(), chosen.targetCell()).isEmpty());
         var opened = replace(owner, chosen.source().deposit().extracted(1, 1, "test:stone-cleared"));
         assertEquals(0, MiningProductionRequests.progress(request, stock, opened).outputItems(), "access coproduct is not coal production");
         var next = new MiningProductionRequests.Selection(stock, opened).advance(PreparationSliceBudget.inline()).orElseThrow().getFirst();
@@ -103,8 +114,24 @@ class MiningProductionContractTest {
         var job = new MiningJob(admission, MiningJob.Phase.WORK, claim, endpoint, new InventoryCustody.ContainerSlot(endpoint.containerId(), 0),
                 Optional.empty(), Optional.of(work), Optional.empty(), Optional.empty(), at, Optional.empty(), 1, 10);
         var retained = new ExtractionOwnerState(owner.owner(), 1, owner.sources(), owner.pending(), 0, 1, Map.of(person.id(), job));
+        var request = SourceProductionRequest.selected(quote, 1); var stock = admit(retained, request);
+        var equipment = tools.stream().map(item -> ExactEquipmentState.fresh(
+                new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item,
+                Map.of(owner.owner(), Set.of(ActorActivityKind.EXTRACTION)))).toList();
+        var slowed = person.withCharacteristics(person.characteristics().withWorkModifiers(ResidentWorkModifiers.initial().with(
+                new ResidentWorkModifiers.Modifier(new SubjectId("modifier:retained-miner"), HumanCapability.EXTRACTION, 500))));
+        var observations = MiningProductionRequests.performance(request, retained, RULES, equipment, List.of(slowed));
+        assertEquals(1, observations.size()); assertTrue(observations.getFirst().slower());
+        assertEquals(Optional.of(MiningProductionRequests.SupportChange.PRODUCTIVE_RATE_CHANGED),
+                MiningProductionRequests.supportChange(retained, stock, RULES, equipment, List.of(slowed)));
+        assertTrue(MiningProductionRequests.performance(request, retained, RULES, equipment, List.of()).isEmpty(),
+                "missing profile publication cannot invent a nominal actual rate");
         var next = coal(OwnedMiningWork.capacity(RULES, retained, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
                 List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10));
+        var renewed = SourceProductionRequest.selected(next, 1);
+        assertNotEquals(request.id(), renewed.id());
+        assertTrue(MiningProductionRequests.performance(renewed, retained, RULES, equipment, List.of(slowed)).getFirst().slower(),
+                "the new exact cut explicitly continues this job's older source use");
         var cut = next.cuts().get(new MiningProductionWitness.Key(source.deposit().site().id(), 1));
         assertEquals(borrowed.id(), cut.tool(), "already admitted work cannot silently change to the fresh faster item");
         assertTrue(cut.minimumRate() <= currentRate); assertTrue(cut.workTicks() >= Math.ceilDiv(work.progress().requiredMilliWork() - half, currentRate));
@@ -112,6 +139,8 @@ class MiningProductionContractTest {
         var paid = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
         var paidJob = job.transition(job.phase(), job.toolRequest(), Optional.of(paid), job.stock(), job.delivery(), job.release(), 10);
         var paidOwner = new ExtractionOwnerState.JobChanged(person.id(), Optional.of(job), Optional.of(paidJob)).apply(retained);
+        assertTrue(MiningProductionRequests.performance(request, paidOwner, RULES, equipment, List.of(slowed)).isEmpty(),
+                "already paid labour needs no speed review while its effect or cargo waits");
         var paidCapacity = OwnedMiningWork.capacity(RULES, paidOwner, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
                 List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10);
         var stone = paidCapacity.processes().stream().filter(process -> process.product().equals("minecraft:cobblestone")).findFirst().orElseThrow();

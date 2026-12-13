@@ -59,16 +59,46 @@ public final class TimberProductionRequests {
             return bound == null || maximumLogs(worker, tool, rules, tree) == 0 ? Optional.empty() : Optional.of(bound.request());
         }
     }
-    /** Substitution retains the exact tool/source and cannot worsen the quoted
-     * productive rate. Authority admission independently checks actual vacancy. */
+    /** The forecast rate is an estimate, not a physical permission. Exact
+     * tool/source, skill and authority admission still bound execution. */
     public static boolean canExecute(TimberProductionWitness witness, ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules) {
         if (!witness.tool().equals(tool.id()) || !witness.producer().subject().equals(worker.settlementId())
                 || !rules.tools().serviceable(tool, rules.forestry().tool())) return false;
         var definition = rules.workCatalog().require(witness.workKind(), WorkOperation.EXTRACT);
         if (worker.capability(definition.capability()) < 1) return false;
-        int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(worker,
-                definition, rules.workCatalog()), rules.tools(), tool, rules.forestry().tool());
-        return rate >= witness.workSpeedPermille();
+        return true;
+    }
+    public static List<SourceWorkPerformance> performance(SourceProductionRequest request, ForestryOwnerState forest,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        var witness = (TimberProductionWitness) request.witness();
+        var people = new HashMap<SubjectId, ResidentProfile>(); workers.forEach(person -> people.put(person.id(), person));
+        var tools = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(tool -> tools.put(tool.owner().subject(), tool));
+        var result = new ArrayList<SourceWorkPerformance>();
+        for (var job : forest.jobs().values()) {
+            if (job.sourceUse().isEmpty() || job.work().isEmpty()
+                    || job.work().orElseThrow().progress().complete() || switch (job.phase()) {
+                        case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_TREE, WORK -> false;
+                        default -> true;
+                    }) continue;
+            var use = job.sourceUse().orElseThrow();
+            if (witness.prefix(request.quantity()).stream().noneMatch(visit -> visit.source().equals(job.work().orElseThrow().felling().tree())
+                    && (use.equals(request.use()) || visit.continuation().filter(use::equals).isPresent()))) continue;
+            var person = people.get(job.actor()); var tool = tools.get(job.toolClaim().target().subject());
+            if (person == null || tool == null || tool.nativePending() || tool.currentItem().isEmpty()
+                    || !canExecute(witness, person, tool.item(), rules)) continue;
+            var definition = rules.workCatalog().require(witness.workKind(), WorkOperation.EXTRACT);
+            int rate = ToolWorkRate.speedPermille(ResidentWorkStatistics.speedPermille(person, definition, rules.workCatalog()),
+                    rules.tools(), tool.item(), rules.forestry().tool());
+            result.add(new SourceWorkPerformance(person.id(), tool.item().id(), rate, witness.workSpeedPermille()));
+        }
+        return List.copyOf(result);
+    }
+    public enum SupportChange { PRODUCTIVE_RATE_CHANGED }
+    public static Optional<SupportChange> supportChange(ForestryOwnerState forest, ResourceStockState stock,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        return read(stock, forest).stream().filter(request -> progress(request, stock, forest).remaining() > 0)
+                .flatMap(request -> performance(request, forest, rules, equipment, workers).stream()).anyMatch(SourceWorkPerformance::slower)
+                ? Optional.of(SupportChange.PRODUCTIVE_RATE_CHANGED) : Optional.empty();
     }
     public static Selection select(ResourceStockState stock, ForestryOwnerState forest) { return new Selection(read(stock, forest), stock, forest); }
     public static boolean sameSelection(List<SourceProductionRequest> before, List<SourceProductionRequest> after) {

@@ -45,6 +45,7 @@ public final class SourceProductionView {
                     facts.put("producerRevision", owner.orElseThrow().revision());
                     facts.put("remainingBatches", progress.remainingBatches()); facts.put("availableBatches", progress.availableBatches());
                     facts.put("producedQuotedItems", progress.outputItems());
+                    performance(facts, MiningProductionRequests.performance(request, owner.orElseThrow(), rules, equipment, workers), workers);
                     state = !admitted ? State.PENDING_STOCK_ADOPTION : progress.remainingBatches() == 0 ? State.PRODUCED
                             : progress.awaitingAdmission() > 0 ? State.WAITING_PROJECT_ADMISSION
                             : progress.availableBatches() < progress.remainingBatches() ? State.SOURCE_REVIEW_REQUIRED : State.SELECTED;
@@ -72,6 +73,7 @@ public final class SourceProductionView {
                     var progress = TimberProductionRequests.progress(request, stock.orElseThrow(), owner.orElseThrow());
                     remaining = OptionalLong.of(progress.remaining()); facts.put("remaining", progress.remaining());
                     facts.put("producerRevision", owner.orElseThrow().revision()); facts.put("available", progress.available());
+                    performance(facts, TimberProductionRequests.performance(request, owner.orElseThrow(), rules, equipment, workers), workers);
                     state = !admitted ? State.PENDING_STOCK_ADOPTION : progress.remaining() == 0 ? State.PRODUCED
                             : progress.available() < progress.remaining() ? State.SOURCE_REVIEW_REQUIRED : State.SELECTED;
                 }
@@ -79,5 +81,15 @@ public final class SourceProductionView {
         }
         remaining.ifPresent(value -> facts.put("remainingOutputItems", value)); facts.put("status", state.name());
         return new Observation(state, remaining, facts);
+    }
+    private static void performance(Map<String, Object> facts, List<SourceWorkPerformance> observations, Collection<ResidentProfile> workers) {
+        facts.put("performanceFactsCaptured", !workers.isEmpty());
+        facts.put("activeWorkRates", observations.stream().limit(32).map(value -> Map.of(
+                "actor", value.actor().value(), "tool", value.tool().value(), "actualRatePermille", value.actualRatePermille(),
+                "quotedRatePermille", value.quotedRatePermille(), "slower", value.slower())).toList());
+        facts.put("activeWorkRatesTruncated", observations.size() > 32);
+        boolean slower = observations.stream().anyMatch(SourceWorkPerformance::slower);
+        facts.put("portfolioReviewReason", slower ? "PRODUCTIVE_RATE_CHANGED" : "NONE");
+        facts.put("forecastReadiness", slower ? "REVIEW_REQUIRED" : workers.isEmpty() ? "PERFORMANCE_NOT_CAPTURED" : "CONDITIONAL_CAPTURE");
     }
 }
