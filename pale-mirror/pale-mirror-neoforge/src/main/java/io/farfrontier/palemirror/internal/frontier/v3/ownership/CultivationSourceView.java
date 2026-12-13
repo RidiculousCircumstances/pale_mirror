@@ -11,6 +11,10 @@ public final class CultivationSourceView {
     private CultivationSourceView() { }
     public static Map<String, Object> describe(SourceProductionRequest request, CultivationOwnerState owner,
             ResourceStockState stock, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        return describe(request, owner, stock, rules, equipment, List.of());
+    }
+    public static Map<String, Object> describe(SourceProductionRequest request, CultivationOwnerState owner,
+            ResourceStockState stock, FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
         var witness = (CultivationProductionWitness) request.witness();
         var result = new TreeMap<String, Object>();
         long remaining = CultivationProductionRequests.remaining(request, owner, stock);
@@ -42,7 +46,12 @@ public final class CultivationSourceView {
         result.put("fieldScopes", List.copyOf(scopes)); result.put("fieldScopesTruncated", witness.layouts().size() > scopes.size());
         result.put("usableFieldCount", usable); result.put("preservedPrefixCount", preserved);
         result.put("scopeReviewRequired", usable < witness.layouts().size() || preserved > 0);
-        result.put("portfolioReviewReason", CultivationProductionRequests.supportChange(owner, stock, rules, equipment).map(Enum::name).orElse("NONE"));
+        var review = CultivationProductionRequests.supportChange(owner, stock, rules, equipment, workers);
+        result.put("portfolioReviewReason", review.map(Enum::name).orElse("NONE"));
+        result.put("performanceFactsCaptured", !workers.isEmpty());
+        result.put("forecastReadiness", review.isPresent() ? "REVIEW_REQUIRED" : workers.isEmpty() ? "PERFORMANCE_NOT_CAPTURED" : "CONDITIONAL_CAPTURE");
+        // A forecast review does not revoke a finite, backed physical harvest.
+        // These dates describe a captured estimate, never a confirmed receipt.
         result.put("status", !admitted ? "PENDING_STOCK_ADOPTION" : remaining == 0 ? "PRODUCED" : usable == 0 ? "SOURCE_SCOPE_UNAVAILABLE" : "SELECTED");
         return Collections.unmodifiableMap(result);
     }

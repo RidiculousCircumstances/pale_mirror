@@ -1222,8 +1222,18 @@ final class FrontierV3OwnedManufacturing {
                     CultivationWorkload.receivingStores(rules(), home, stores), surveys)));
         }
         private FieldSupplyCapacity.Capacity cultivationSources(Optional<CultivationWorkload> cultivation) {
-            var workers = cultivation.map(CultivationWorkload::potentialWorkers).orElse(List.of());
-            if (field.isEmpty() || workers.isEmpty()) return FieldSupplyCapacity.Capacity.EMPTY;
+            if (field.isEmpty()) return FieldSupplyCapacity.Capacity.EMPTY;
+            var crew = new LinkedHashMap<SubjectId, ResidentProfile>();
+            cultivation.map(CultivationWorkload::potentialWorkers).orElse(List.of()).forEach(worker -> crew.put(worker.id(), worker));
+            // Retained physical farmers are real productive candidates. Their
+            // slower rate must enter the next quote instead of perpetually
+            // comparing them with a faster hypothetical replacement crew.
+            var active = field.orElseThrow().jobs().values().stream().filter(CultivationJob::retainsToolClaim)
+                    .map(CultivationJob::actor).collect(java.util.stream.Collectors.toSet());
+            living.stream().filter(worker -> active.contains(worker.id()) && worker.capability(HumanCapability.AGRICULTURE) > 0
+                    && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, worker.id())).forEach(worker -> crew.put(worker.id(), worker));
+            var workers = List.copyOf(crew.values());
+            if (workers.isEmpty()) return FieldSupplyCapacity.Capacity.EMPTY;
             var key = new FieldCapacityKey(this, workers.stream().map(ResidentProfile::id).toList());
             return ProductionPlanningContinuation.prepared(key, () -> {
                 var tools = equipment.stream().filter(value -> !value.nativePending() && value.reservation()

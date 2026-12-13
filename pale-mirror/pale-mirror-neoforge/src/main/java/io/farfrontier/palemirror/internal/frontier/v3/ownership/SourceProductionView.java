@@ -16,6 +16,11 @@ public final class SourceProductionView {
     public static Observation describe(SourceProductionRequest request, Optional<ResourceStockState> stock,
             Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mines,
             FrontierRuleset rules, List<ExactEquipmentState> equipment) {
+        return describe(request, stock, fields, forest, mines, rules, equipment, List.of());
+    }
+    public static Observation describe(SourceProductionRequest request, Optional<ResourceStockState> stock,
+            Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mines,
+            FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
         var witness = request.witness(); var facts = new TreeMap<String, Object>();
         boolean admitted = stock.flatMap(value -> value.allocations().plan()).stream()
                 .flatMap(plan -> plan.sourceRequests().stream()).anyMatch(request::equals);
@@ -51,7 +56,7 @@ public final class SourceProductionView {
                 facts.put("continuedSourceRequests", crop.continuations().stream().map(use -> use.id().value()).toList());
                 var owner = fields.filter(value -> value.owner().equals(witness.producer()));
                 if (stock.isPresent() && owner.isPresent()) {
-                    facts.putAll(CultivationSourceView.describe(request, owner.orElseThrow(), stock.orElseThrow(), rules, equipment));
+                    facts.putAll(CultivationSourceView.describe(request, owner.orElseThrow(), stock.orElseThrow(), rules, equipment, workers));
                     remaining = OptionalLong.of(CultivationProductionRequests.remaining(request, owner.orElseThrow(), stock.orElseThrow()));
                     facts.put("producerRevision", owner.orElseThrow().revision());
                     state = State.valueOf((String) facts.get("status"));

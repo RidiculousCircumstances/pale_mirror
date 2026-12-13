@@ -637,7 +637,7 @@ final class FrontierV3OwnedProductionAllocation {
         // copy of the calculation just started from these same physical facts.
         if (snapshot.basis().sameRenewalInputs(tail.snapshot().basis())) return;
         var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
-                snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name))
+                snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name))
                 .or(() -> snapshot.input().mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, snapshot.input().stock(),
                         snapshot.input().rules(), snapshot.input().equipment()).map(Enum::name)));
         boolean sourceLost = sourceChange.isPresent();
@@ -687,7 +687,7 @@ final class FrontierV3OwnedProductionAllocation {
                 input.stock().allocations().rawRequirements())).isPresent()) return true;
         if (input.field().filter(field -> CultivationProductionRequests.needsRenewal(
                 demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()), input.stock(), field,
-                input.stock().allocations().rawRequirements(), input.rules(), input.equipment())).isPresent()) return true;
+                input.stock().allocations().rawRequirements(), input.rules(), input.equipment(), input.living())).isPresent()) return true;
         // Execution projection deliberately drops diagnostic coverage. Targets
         // survive it; current household demand also renews a formerly unmet
         // food goal even when the old witness authorized no bread at all.

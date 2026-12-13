@@ -117,8 +117,25 @@ class CultivationHarvestAdmissionTest {
         var stock = allocate(supply.stock(), List.of(SourceProductionRequest.selected(witness, 1)));
         var iron = replacement(f, "minecraft:iron_hoe"); var tools = List.of(f.resources().tool(), iron);
         var plain = CultivationProductionRequests.admission(stock, f.fields(), f.job().site(), supply.person(), f.resources().tool().item(), RULES, tools);
-        assertEquals(CultivationProductionRequests.AdmissionReason.RATE_BELOW_QUOTE, plain.reason());
+        assertEquals(CultivationProductionRequests.AdmissionReason.ADMITTED_WITH_RATE_DRIFT, plain.reason());
+        assertTrue(plain.use().isPresent(), "forecast error does not prohibit otherwise backed physical harvesting");
+        assertEquals(Optional.of(CultivationProductionRequests.SupportChange.PRODUCTIVE_RATE_CHANGED),
+                CultivationProductionRequests.supportChange(f.fields(), stock, RULES, tools, List.of(supply.person())),
+                "the existing renewal path must see the real retained crew's slower service");
+        assertTrue(CultivationProductionRequests.needsRenewal(List.of(SourceProductionRequest.selected(witness, 1)), stock, f.fields(),
+                Map.of(witness.item(), 1L), RULES, tools, List.of(supply.person())));
+        var work = RULES.workCatalog().require(witness.item(), WorkOperation.HARVEST);
+        var actual = WorkProgress.pending(work.workUnits(), 0).resume(0, plain.actualRate(), 10000);
+        var predicted = WorkProgress.pending(work.workUnits(), 0).resume(0, plain.quotedRate(), 10000);
+        assertFalse(actual.pause(predicted.activeUntilTick()).complete(), "late work cannot claim output at the old forecast date");
+        assertTrue(actual.pause(actual.activeUntilTick()).complete());
         assertTrue(plain.actualRate() < plain.quotedRate());
+        var drift = CultivationSourceView.describe(SourceProductionRequest.selected(witness, 1), f.fields(), stock, RULES, tools, List.of(supply.person()));
+        assertEquals("PRODUCTIVE_RATE_CHANGED", drift.get("portfolioReviewReason"));
+        assertEquals("REVIEW_REQUIRED", drift.get("forecastReadiness"));
+        assertEquals("SELECTED", drift.get("status"), "reviewing predicted dates does not revoke the backed harvest");
+        var partial = CultivationSourceView.describe(SourceProductionRequest.selected(witness, 1), f.fields(), stock, RULES, tools);
+        assertEquals("PERFORMANCE_NOT_CAPTURED", partial.get("forecastReadiness"), "missing worker facts cannot certify the old rate");
         assertTrue(CultivationProductionRequests.admission(stock, f.fields(), f.job().site(), supply.person(), iron.item(), RULES, tools).use().isPresent(),
                 "a worker below the captured worker-only speed can meet the actual forecast with a faster tool");
         assertEquals(CultivationProductionRequests.AdmissionReason.QUOTED_TOOL_FACTS_PENDING,

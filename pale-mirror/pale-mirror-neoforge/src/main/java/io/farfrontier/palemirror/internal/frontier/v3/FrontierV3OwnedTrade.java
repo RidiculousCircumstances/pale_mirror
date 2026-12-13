@@ -409,7 +409,7 @@ final class FrontierV3OwnedTrade {
         }
     }
     private static com.google.gson.JsonArray sourceRequests(FrontierV3SecurityOwners.Bindings bindings, SubjectId home,
-            Optional<SettlementProductionPlan> production, FrontierRuleset rules) {
+            Optional<SettlementProductionPlan> production, FrontierRuleset rules, List<ResidentProfile> workers) {
         var rows = new com.google.gson.JsonArray();
         var stock = Optional.ofNullable(bindings.resources().get(home)).flatMap(handle -> handle.state());
         var forest = Optional.ofNullable(bindings.forestries().get(home)).flatMap(handle -> handle.state());
@@ -417,7 +417,7 @@ final class FrontierV3OwnedTrade {
         var mines = Optional.ofNullable(bindings.extractions().get(home)).flatMap(handle -> handle.state());
         var equipment = bindings.homeEquipment(home).stream().flatMap(handle -> handle.state().stream()).toList();
         production.stream().flatMap(plan -> plan.sourceRequests().stream()).limit(32).forEach(request ->
-                rows.add(FrontierV3ServerDiagnostic.jsonTree(SourceProductionView.describe(request, stock, fields, forest, mines, rules, equipment).facts())));
+                rows.add(FrontierV3ServerDiagnostic.jsonTree(SourceProductionView.describe(request, stock, fields, forest, mines, rules, equipment, workers).facts())));
         return rows;
     }
     static com.google.gson.JsonObject diagnostic(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick, FrontierRuleset rules) {
@@ -431,7 +431,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         result.addProperty("sourceRequestCount", production.map(plan -> plan.sourceRequests().size()).orElse(0));
         result.addProperty("sourceRequestsTruncated", production.map(plan -> plan.sourceRequests().size() > 32).orElse(false));
-        result.add("sourceRequests", sourceRequests(bindings, home, production, rules));
+        result.add("sourceRequests", sourceRequests(bindings, home, production, rules, List.of()));
         if (economic != null) result.add("productionPreparation", FrontierV3ServerDiagnostic.jsonTree(economic.productionPreparation));
         result.addProperty("productionAssessmentReady", economic != null && production.flatMap(economic::productionAssessment).isPresent());
         result.addProperty("productionForecastReady", economic != null && economic.forecast(tick).isPresent());
@@ -547,7 +547,7 @@ final class FrontierV3OwnedTrade {
         return result;
     }
     /** Already admitted planning facts; inspecting never starts a forecast or changes a plan. */
-    static com.google.gson.JsonObject productionModel(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, FrontierRuleset rules) {
+    static com.google.gson.JsonObject productionModel(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, FrontierRuleset rules, List<ResidentProfile> workers) {
         var result = new com.google.gson.JsonObject();
         var economic = bindings.economies().get(home);
         if (economic == null) { result.addProperty("status", "unknown_settlement"); return result; }
@@ -555,7 +555,7 @@ final class FrontierV3OwnedTrade {
         result.addProperty("productionPlanSequence", production.map(SettlementProductionPlan::sequence).orElse(0L));
         result.addProperty("sourceRequestCount", production.map(plan -> plan.sourceRequests().size()).orElse(0));
         result.addProperty("sourceRequestsTruncated", production.map(plan -> plan.sourceRequests().size() > 32).orElse(false));
-        result.add("sourceRequests", sourceRequests(bindings, home, production, rules));
+        result.add("sourceRequests", sourceRequests(bindings, home, production, rules, workers));
         var current = production.flatMap(economic::productionAssessment);
         result.add("acceptedExecution", FrontierV3ServerDiagnostic.jsonTree(economic.productionExecution));
         result.add("stockExecution", stockExecution(bindings, home));

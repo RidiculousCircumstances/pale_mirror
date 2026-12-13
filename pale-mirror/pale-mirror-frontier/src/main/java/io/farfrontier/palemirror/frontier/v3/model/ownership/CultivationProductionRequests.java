@@ -64,7 +64,7 @@ public final class CultivationProductionRequests {
         return Math.max(0, request.quantity() - Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore()));
     }
     public enum AdmissionReason { ADMITTED, NO_ACCEPTED_SOURCE, FIELD_CHANGED, TOOL_UNAVAILABLE,
-        TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, RATE_BELOW_QUOTE, QUOTA_PENDING, CELL_OUTSIDE_QUOTE }
+        TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, ADMITTED_WITH_RATE_DRIFT, QUOTA_PENDING, CELL_OUTSIDE_QUOTE }
     public record Admission(Optional<SourceProductionRequest.Use> use, AdmissionReason reason, int actualRate, int quotedRate, long cellIdLimit) {
         public Admission forCell(ResourceFieldLayout.CellId cell) {
             return use.isPresent() && cell.value() >= cellIdLimit
@@ -80,9 +80,9 @@ public final class CultivationProductionRequests {
         return layout.extensions().stream().filter(value -> value.predecessorRevision() == quotedRevision)
                 .mapToLong(FieldLayoutExtension::predecessorNextCellId).findFirst().orElse(0);
     }
-    /** The quote fixes a productive rate and wear pools, not a permanent loan of
-     * every quoted item. A real replacement may execute at least that rate;
-     * per-cell wear admission still protects the ORIGINAL future pools. */
+    /** A quote predicts rate; it does not prohibit slower, otherwise backed
+     * physical work. The real work clock determines completion. Drift renews
+     * the forecast; quota and original shared wear pools remain authoritative. */
     public static Admission admission(ResourceStockState stock, CultivationOwnerState owner, SubjectId site,
             ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
         var facts = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(value -> facts.put(value.owner().subject(), value));
@@ -120,9 +120,9 @@ public final class CultivationProductionRequests {
                     else {
                         quotedRate = ToolWorkRate.combine(
                                 witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
-                        if (rate < quotedRate) reason = AdmissionReason.RATE_BELOW_QUOTE;
-                        else if (remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
-                        else return new Admission(Optional.of(request.use()), AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
+                        if (remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
+                        else return new Admission(Optional.of(request.use()), rate < quotedRate
+                                ? AdmissionReason.ADMITTED_WITH_RATE_DRIFT : AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
                     }
                 }
             }
@@ -154,13 +154,37 @@ public final class CultivationProductionRequests {
     }
     public static boolean needsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock, CultivationOwnerState owner, Map<String, Long> needed,
             FrontierRuleset rules, List<ExactEquipmentState> equipment) {
-        return supportChange(owner, stock, rules, equipment).isPresent() || requests.stream().filter(request -> request.witness() instanceof CultivationProductionWitness && request.witness().producer().equals(owner.owner())
+        return supportChange(owner, stock, rules, equipment).isPresent() || quotaNeedsRenewal(requests, stock, owner, needed);
+    }
+    private static boolean quotaNeedsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock,
+            CultivationOwnerState owner, Map<String, Long> needed) {
+        return requests.stream().filter(request -> request.witness() instanceof CultivationProductionWitness && request.witness().producer().equals(owner.owner())
                         && needed.getOrDefault(request.witness().item(), 0L) > 0)
                 .anyMatch(request -> remaining(request, owner, stock) == 0 || owner.jobs().values().stream().anyMatch(job -> job.work()
                         .flatMap(CultivationJob.CellWork::sourceUse).filter(use -> use.id().equals(request.id())).isPresent()
                         && !((CultivationProductionWitness) request.witness()).labourCapacity().containsKey(job.actor().value())));
     }
-    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST, ACTIVE_CAPACITY_CHANGED }
+    public static boolean needsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock, CultivationOwnerState owner,
+            Map<String, Long> needed, FrontierRuleset rules, List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        return supportChange(owner, stock, rules, equipment, workers).isPresent()
+                || quotaNeedsRenewal(requests, stock, owner, needed);
+    }
+    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST, ACTIVE_CAPACITY_CHANGED, PRODUCTIVE_RATE_CHANGED }
+    public static Optional<SupportChange> supportChange(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules,
+            List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
+        var structural = supportChange(owner, stock, rules, equipment);
+        if (structural.isPresent()) return structural;
+        var profiles = new HashMap<SubjectId, ResidentProfile>(); workers.forEach(profile -> profiles.put(profile.id(), profile));
+        var tools = new HashMap<SubjectId, ExactEquipmentState>(); equipment.forEach(item -> tools.put(item.owner().subject(), item));
+        for (var job : owner.jobs().values()) {
+            if (!job.retainsToolClaim()) continue;
+            var profile = profiles.get(job.actor()); var tool = tools.get(job.toolClaim().target().subject());
+            if (profile == null || tool == null || tool.nativePending() || tool.currentItem().isEmpty()) continue;
+            if (admission(stock, owner, job.site(), profile, tool.item(), rules, equipment).reason() == AdmissionReason.ADMITTED_WITH_RATE_DRIFT)
+                return Optional.of(SupportChange.PRODUCTIVE_RATE_CHANGED);
+        }
+        return Optional.empty();
+    }
     public static Optional<SupportChange> supportChange(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
         for (var request : read(stock, owner)) if (remaining(request, owner, stock) > 0) {
             var witness = (CultivationProductionWitness) request.witness();

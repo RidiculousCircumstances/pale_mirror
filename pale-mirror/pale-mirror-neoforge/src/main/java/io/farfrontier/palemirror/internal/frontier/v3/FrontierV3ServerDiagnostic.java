@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityState;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import java.util.Objects;
@@ -73,7 +74,10 @@ final class FrontierV3ServerDiagnostic {
             if (owners == null) result = head + ",\"status\":\"pending\"}";
             else {
                 var facts = view.equals("production_model")
-                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id), host.diagnosticRules())
+                        ? FrontierV3OwnedTrade.productionModel(owners, new SubjectId(id), host.diagnosticRules(), host.residents().values().stream()
+                                .flatMap(person -> person.authorityView().stream()).map(value -> value.state())
+                                .filter(ResidentAuthorityState::alive).flatMap(value -> value.profile().stream())
+                                .filter(person -> person.settlementId().equals(new SubjectId(id))).toList())
                         : FrontierV3OwnedTrade.diagnostic(owners, new SubjectId(id), level.getGameTime(), host.diagnosticRules());
                 var value = com.google.gson.JsonParser.parseString(head + "}").getAsJsonObject(); facts.entrySet().forEach(entry -> value.add(entry.getKey(), entry.getValue()));
                 result = view.equals("trade") ? encodeTrade(value) : JSON.toJson(value);

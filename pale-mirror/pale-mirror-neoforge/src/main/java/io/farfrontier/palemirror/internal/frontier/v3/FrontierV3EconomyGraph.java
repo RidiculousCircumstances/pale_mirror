@@ -140,7 +140,7 @@ final class FrontierV3EconomyGraph {
     }
     private SourceProductionView.Observation sourceView(SourceProductionRequest request) {
         return SourceProductionView.describe(request, snapshot.stock(), snapshot.fields(), snapshot.forest(), snapshot.mining(),
-                snapshot.rules(), snapshot.equipment());
+                snapshot.rules(), snapshot.equipment(), snapshot.living());
     }
     /** Completed source work is not an unlimited extraction permit. Relate the
      * exact admitted quota to the next decision/admission, not to station charges. */
