@@ -220,3 +220,114 @@ owner-Ask pending/completed phases, bounded transition history and automatic fir
 supported blocker through the complete selected batch. Machinery output is not
 proved by the existence of a clock/wait node. Recurrence and regional balance are
 later E2/E4 requirements, not satisfied by this increment.
+
+
+## Exact stock outcome and shared trace key checkpoint — d09521f0e
+
+OwnerResultDependency is an exact result OR changed consumer context, not another
+operation. Consumer revision is the received revision; refusal/cancellation/new
+work can request revalidation without pretending the former result succeeded.
+The existing ReviewContinuation slot has a result predicate over authoritative
+stock publications. Unrelated stock changes do not resume the parent Ask. No new
+queue, resource ledger, result retention store or persistence schema was added.
+
+COLD uses the actual StationStockCold operation address and exact stock.accepted
+request. A higher sequence is not evidence an old request succeeded. HOT uses
+OwnerNativeEffectDependency(intent UUID, exact effect, TERMINAL/RELEASED).
+ResourceStockNativeResponses is shared by actual ProductionStationReview.pending,
+continuation and graph. Missing/admitted/AMBIGUOUS are not terminal. Closed APPLIED
+and resolved NOT_APPLIED both resume review; only APPLIED transforms the machine.
+RELEASED is armed only after canonical effect.adopted and means reply removal,
+not material application. Changed payload under the same intention is a conflict.
+
+Adoption handles pending effects independently of untransformed operation. The
+first review missed this connection: an ordinary HOT bakery is already transformed
+while it still retains acknowledged pending effect. Final code includes that
+RELEASED branch (also manufacture). Adopted native repair retains its old separate
+exact-item maintenance path explicitly; that additional domain condition is not
+silently treated as a ready native release or as fully migrated.
+
+The same typed resultKey is used by graph and existing ActivityTraceOwners actual
+stock events. COLD APPLIED and HOT Closed/Unused carry canonical operation/intent.
+REFUSED is recorded only from PersistentProductionStation.Delivered's real stock
+refusal after its corresponding owner transition, with the exact receipt reason;
+timeouts, absent history and changed phases are not refusals. Existing slot emits
+ARMED, RESULT_READY/RECONSIDERATION_READY/PUBLICATION_READY/DEADLINE_READY,
+REVIEWING and CLEARED into the bounded JFR activity recorder. Readiness requests
+bounded review; it is not an application event. Publisher events use tick=-1 when
+no current game tick was sampled, retaining their real JFR time. Disabled recording
+has no execution role. An observer exception logs once and cannot park execution.
+
+42focused checks PASS:ProductionStationOwner29 (real native ambiguous->closed,
+unused, adoption->acknowledgement and changed payload cases),ReviewContinuation3
+(exact result vs unrelated stock/context change, early result, diagnostic failure),
+EconomyGraph10 (exact wrapper keys/current canonical receipt boundaries). Initial
+failures were test setup's wrong producer for UnusedBeforeNative and a JUnit
+overloaded method reference; corrected without weakening runtime checks. Package/
+isolated runtime PASS. Source committed; deployment/native receipt in continuity.
+
+Full E1 still needs admitted decision/input/worker witness to completed batch,
+owner-Ask phases, automatic first supported blocker and full bounded causal
+history adoption. A successful result-key join is not regional balance. Follow
+actual selected operation identities; no substitution if the pinned party changes.
+
+
+## First shared-key native evidence and ready-service correction — 049e51ea3
+
+Native d095 home9 capture606bc2df:75s/4496events,completeCapture=true. No bread
+operation started to pin. Actual woodshop585 applied1log->4planks under exact cold
+station-use591. Same resultKey links resource APPLIED14:38:06.995869085Z,
+ARMED14:38:07.005166984Z,RESULT_READY14:38:07.005208912Z and REVIEWING14:38:08.810322651Z.
+This proves real response-before-registration and shared producer/continuation
+identity, including actual material result. It is not a bakery or balance proof.
+Ready->review delayed1.805114s; analysis changed next action rather than another
+blind growth wait. Proof e1-exact-effect-live/finding.json.
+
+Static delivery map established the registration gap: stations existed in
+completionSteps but not currentSteps. ReadyResults.adopt could accept their
+reply but not retain the next short activity; result-only waits have no due clock,
+so service fell to the ordinary economic owner queue.049 registers all stations
+in the existing bounded current adapter registry and adds short resumeCurrent.
+It reuses the reply fence and physical budget, with no supply choice, staffing,
+new route query, output-owner creation or additional queue. Actual accepted AUTO
+supply may start through its owner Review.
+
+Transformed fungible output waits on stock/self publication with no worker/clock;
+otherwise accepted unchanged reply -> retained service -> unchanged reply would
+loop while output remains in port. Actual collection then wakes/reviews release.
+Transformed Individual creation and adopted native repair are excluded from this
+short path. Result release/completed fungible cleanup does not require worker
+attendance; exact target state is still sent to the pure reducer. A material
+result can be consumed with missing body publication using no attendance, which
+earns no worker time, rather than inventing current physical permission.
+
+47focused checks PASS:ReadyResults5,ReviewContinuation3,EconomyGraph10,
+ProductionStationOwner29. Main/pilot/test compilation and packaged/isolatedruntime
+PASS. Deployment/post-latency observation must be verified from its own receipt;
+one old1.8s trace does not prove an after-fix latency or aggregate CPU saving.
+
+
+## Post-current-adapter native proof
+
+049 deployment verified,330 recovered/0failed/bodyConflicts0. Home9 capture67c4b874,
+ordinary20TPS/no players/HOT/gifts/jobs. Complete2864events, no window truncation,
+sequence gaps,JFR loss,producer errors,cache evictions or conflicting effects.
+Pinned bakery7461 at326641 (output lot7461,5bread) and kept that identity through
+completion. Actual stock STATION_RECIPE APPLIED327824 consumed15wheat and emitted
+5bread under exact station-use7625. Canonical APPLIED14:48:04.717585453Z ->
+ARMED14:48:04.761019854Z ->RESULT_READY14:48:04.761072252Z ->REVIEWING14:48:04.763266691Z.
+Ready->review2.194ms; physical publication->registration43.4ms is a separate span.
+Four actual spruce-plank fuel debits (300burn ticks each) joined station-use7499,
+7528,7569,7608. Their ready->review delays were745.539,104.195,106.731,6.731ms.
+All five result spans median104.195ms, max745.539ms. Small different-case samples
+before/after do NOT establish a global speedup, CPU saving or steady performance.
+The residual745ms has not been attributed to exact queue/adoption/budget stage.
+
+Proof e1-station-current-live/finding.json and activity.events.jsonl/summary.json.
+The exporter may enumerate thread chunks out of chronological order; use sequence/
+timestamps when correlating. Publication can also see an armed slot before its
+ARMED observation hook emits, so marker order alone is not a registration failure.
+The selected party was already running when pinned: initial plan/material/worker
+admission is not claimed as fully captured. Full E1 explanation/first-blocker,
+remaining food/tool/fuel recurrence, HOT physical handoff and regional balance
+remain unproven. Both observation processes/captures are closed; normal20TPS retained.
