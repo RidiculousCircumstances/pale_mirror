@@ -267,6 +267,7 @@ final class FrontierV3SecurityOwners {
     static final class CultivationHandle {
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         java.util.function.Supplier<List<FrontierV3OwnedFieldWork.SelectionObservation>> cellSelections = List::of;
+        java.util.function.Supplier<Optional<FrontierV3OwnedFieldWork.AdmissionObservation>> workerPreparation = Optional::empty;
         private volatile PersistentCultivation.Projection view; private volatile boolean failed;
         volatile UUID processEpoch;
         CultivationHandle(CanonicalOwnerId owner, ActorRef<PersistentCultivation.Command> actor) { this.owner = owner; this.actor = actor; }

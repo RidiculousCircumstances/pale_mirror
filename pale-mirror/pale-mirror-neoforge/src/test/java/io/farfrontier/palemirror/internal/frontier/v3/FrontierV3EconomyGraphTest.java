@@ -29,14 +29,20 @@ class FrontierV3EconomyGraphTest {
                         new OwnerWait(ready, OwnerWait.ExpectedResult.CALCULATION_PART, "FIELD_CELL_SELECTION", 10), "ADVICE_READY", "FAILED", ""),
                 new FrontierV3OwnedFieldWork.SelectionObservation(resident().id(), execution,
                         new OwnerWait(failed, OwnerWait.ExpectedResult.CALCULATION_PART, "FIELD_CELL_SELECTION", 10), "FAILED", "FAILED", "broken sibling"));
+        var workerCalculation = new OwnerCalculationDependency(parent.process(), 2, parent.executor(), Optional.empty());
+        var worker = new FrontierV3OwnedFieldWork.AdmissionObservation("FAILED", Optional.of(new OwnerWait(workerCalculation,
+                OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_WORKER_PREPARATION", 10)), "admission input failed");
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),
-                FrontierV3EconomyGraphSnapshot.EconomicExecution.EMPTY, selections);
+                FrontierV3EconomyGraphSnapshot.EconomicExecution.EMPTY, new FrontierV3EconomyGraphSnapshot.CultivationPreparations(selections, Optional.of(worker)));
         var graph = FrontierV3EconomyGraph.build(captured);
         assertEquals("ADVICE_READY", node(graph, ready.resultKey()).observation());
         assertEquals("FAILED", node(graph, failed.resultKey()).observation());
         assertEquals("FAILED", node(graph, parent.resultKey()).observation());
+        assertEquals("FAILED", node(graph, workerCalculation.resultKey()).observation());
+        assertTrue(graph.nodes().stream().anyMatch(node -> node.kind().equals("FIELD_WORKER_PREPARATION")
+                && node.facts().get("failure").equals("admission input failed")));
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(ready.resultKey()) && edge.to().equals(parent.resultKey())
                 && edge.relation().equals("COMPUTED_IN")));
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("FIELD_CELL_SELECTION")).count());

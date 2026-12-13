@@ -564,7 +564,14 @@ final class FrontierV3EconomyGraph {
     }
     private void fieldSelections() {
         var controller = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.CULTIVATION, snapshot.home());
-        for (var selection : snapshot.cellSelections()) {
+        snapshot.cultivationPreparations().worker().ifPresent(preparation -> {
+            String id = "field-worker-preparation:" + snapshot.home().value();
+            node(id, "FIELD_WORKER_PREPARATION", snapshot.home().value(), "CONNECTED", preparation.phase(), List.of(),
+                    row("failure", preparation.failure(), "statusSource", "ACTUAL_FIELD_ADMISSION_PREPARATION", "meaning", "PREPARATION_NOT_WORKER_OR_TOOL_ADMISSION"));
+            edge(publishedOwner(controller), id, "RETAINED_WORKER_PREPARATION", 0, "identity_not_admission");
+            preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
+        });
+        for (var selection : snapshot.cultivationPreparations().cells()) {
             var part = (OwnerCalculationPartDependency) selection.condition().dependency();
             String id = "field-selection:" + part.resultKey();
             node(id, "FIELD_CELL_SELECTION", selection.actor().value(), "CONNECTED", selection.phase(), List.of(),

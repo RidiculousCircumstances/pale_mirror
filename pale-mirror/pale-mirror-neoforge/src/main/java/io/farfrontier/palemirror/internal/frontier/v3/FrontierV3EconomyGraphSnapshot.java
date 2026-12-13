@@ -15,7 +15,12 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
         Map<CanonicalOwnerId, OwnerWait> stationContinuations, Map<CanonicalOwnerId, ActorBodyOwnerState> bodies,
         List<FrontierV3OwnedProductionPlanning.PreparationState> workerPreparations, EconomicExecution economicExecution,
-        List<FrontierV3OwnedFieldWork.SelectionObservation> cellSelections) {
+        CultivationPreparations cultivationPreparations) {
+    record CultivationPreparations(List<FrontierV3OwnedFieldWork.SelectionObservation> cells,
+            Optional<FrontierV3OwnedFieldWork.AdmissionObservation> worker) {
+        static final CultivationPreparations EMPTY = new CultivationPreparations(List.of(), Optional.empty());
+        CultivationPreparations { cells = List.copyOf(cells); }
+    }
     record EconomicExecution(List<FrontierV3OwnedProductionAllocation.PreparationState> preparations,
             Optional<FrontierV3ProductionPlanDelivery.Observation> delivery) {
         static final EconomicExecution EMPTY = new EconomicExecution(List.of(), Optional.empty());
@@ -30,7 +35,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
             Map<CanonicalOwnerId, OwnerWait> stationContinuations, Map<CanonicalOwnerId, ActorBodyOwnerState> bodies,
             List<FrontierV3OwnedProductionPlanning.PreparationState> workerPreparations, EconomicExecution economicExecution) {
         this(incarnation, world, home, tick, rules, bindings, publications, stock, stores, household, living, staffing, stations,
-                fields, forest, mining, clinical, security, equipment, deliveries, productionPreparation, stationContinuations, bodies, workerPreparations, economicExecution, List.of());
+                fields, forest, mining, clinical, security, equipment, deliveries, productionPreparation, stationContinuations, bodies, workerPreparations, economicExecution, CultivationPreparations.EMPTY);
     }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
             List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
@@ -124,7 +129,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         bindings = List.copyOf(bindings); publications = List.copyOf(publications); stores = List.copyOf(stores);
         living = List.copyOf(living); stations = List.copyOf(stations); equipment = List.copyOf(equipment);
         productionPreparation = Map.copyOf(productionPreparation); stationContinuations = Map.copyOf(stationContinuations); bodies = Map.copyOf(bodies);
-        workerPreparations = List.copyOf(workerPreparations); cellSelections = List.copyOf(cellSelections);
+        workerPreparations = List.copyOf(workerPreparations); Objects.requireNonNull(cultivationPreparations);
     }
     static FrontierV3EconomyGraphSnapshot capture(FrontierV3PersistentHost host, SubjectId home, long tick) {
         var declaration = host.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst()
@@ -203,7 +208,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                         courier == null ? Optional.empty() : courier.demandPreparation.get()),
                 economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
                 economy == null ? EconomicExecution.EMPTY : new EconomicExecution(economy.executionPreparations.get(), economy.planDelivery.get()),
-                cultivation == null ? List.of() : cultivation.cellSelections.get());
+                cultivation == null ? CultivationPreparations.EMPTY : new CultivationPreparations(cultivation.cellSelections.get(), cultivation.workerPreparation.get()));
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }
