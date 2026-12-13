@@ -260,6 +260,9 @@ public final class ProductionChainAllocation {
                     - nearTerm.getOrDefault(entry.getKey(), 0L))
                 throw new IllegalArgumentException("service assignment exceeds additional consumer quantity");
         }
+        public JointSelection withNearTerm(Map<String, Long> timely) {
+            return new JointSelection(next, quantities, coverageOptimal, timely, query, serviceAssignments, purchases);
+        }
         public JointSelection withServiceAssignments(Map<String, Map<String, Long>> assignments) {
             return new JointSelection(next, quantities, coverageOptimal, nearTerm, query, assignments, purchases);
         }
@@ -272,13 +275,14 @@ public final class ProductionChainAllocation {
         final Map<String, List<SupplyPlanner.Arrival>> arrivals;
         final Map<String, Long> reservations;
         final List<Request> requests;
-        final Map<String, Long> nearTerm;
+        final Map<String, Long> fixedConsumer;
+        final Set<Integer> consumerGoals;
         final JointSelection incumbent;
         final boolean incumbentFeasible;
         final Map<String, Integer> retainedEvents;
         final ProductionPurchaseOptions purchaseOptions;
         private record Key(Basis basis, List<Goal> accepted, Map<String, List<SupplyPlanner.Arrival>> arrivals,
-                Map<String, Long> reservations, List<Request> requests, Map<String, Long> nearTerm,
+                Map<String, Long> reservations, List<Request> requests, Map<String, Long> fixedConsumer, Set<Integer> consumerGoals, Map<String, Long> timely,
                 Map<String, Long> quantities, Map<String, Map<String, Long>> serviceAssignments, ProductionPurchaseOptions purchaseOptions,
                 List<ProductionPurchaseOptions.Choice> purchases, List<Release> releases, Expenditure expenditure, boolean incumbentFeasible) { }
         private final Key key;
@@ -286,6 +290,9 @@ public final class ProductionChainAllocation {
             this(original, next, original.purchaseOptions, true);
         }
         private PortfolioProblem(PortfolioProblem original, JointSelection next, ProductionPurchaseOptions options, boolean feasible) {
+            this(original, next, options, feasible, List.of());
+        }
+        private PortfolioProblem(PortfolioProblem original, JointSelection next, ProductionPurchaseOptions options, boolean feasible, List<Goal> extension) {
             options.validate(next.purchases());
             var expected = new ProductionChainAllocation(original.basis, List.of(), Map.of(), Map.of(), CpSatProductionPlanning.Outcome.EMPTY)
                     .withPurchases(ProductionPurchaseOptions.arrivals(next.purchases())).basis;
@@ -296,13 +303,27 @@ public final class ProductionChainAllocation {
                     || !next.next().goals.subList(0, original.accepted.size()).equals(original.accepted)))
                 throw new IllegalArgumentException("portfolio witness does not retain its full obligations");
             purchaseOptions = options;
-            basis = original.basis; accepted = original.accepted; arrivals = original.arrivals; reservations = original.reservations;
-            requests = original.requests; nearTerm = original.nearTerm; incumbent = next; retainedEvents = next.next().outcome.events();
+            basis = original.basis;
+            var hard = new ArrayList<>(original.accepted); hard.addAll(extension); accepted = List.copyOf(hard);
+            arrivals = original.arrivals; reservations = original.reservations;
+            requests = original.requests; fixedConsumer = original.fixedConsumer; consumerGoals = original.consumerGoals; incumbent = next; retainedEvents = next.next().outcome.events();
             incumbentFeasible = feasible;
-            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, next.quantities(), next.serviceAssignments(), purchaseOptions,
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, next.nearTerm(), next.quantities(), next.serviceAssignments(), purchaseOptions,
                     next.purchases(), next.next().releases(), next.next().expenditure().orElseThrow(), incumbentFeasible);
         }
         public PortfolioProblem withIncumbent(JointSelection next) { return new PortfolioProblem(this, next); }
+        /** Source exports selected after household allocation retain their exact
+         * extra goals, without fixing the free household roots or rebuying supply. */
+        public PortfolioProblem withFinished(JointSelection selected, ProductionChainAllocation finished) {
+            var prior = selected.next();
+            if (!prior.basis.equals(finished.basis) || !prior.arrivals.equals(finished.arrivals)
+                    || !prior.labourReservations.equals(finished.labourReservations) || finished.goals.size() < prior.goals.size()
+                    || !finished.goals.subList(0, prior.goals.size()).equals(prior.goals))
+                throw new IllegalArgumentException("export extension changed its selected physical basis");
+            var retained = new JointSelection(finished, selected.quantities(), selected.coverageOptimal(), selected.nearTerm(),
+                    selected.query(), selected.serviceAssignments(), selected.purchases());
+            return new PortfolioProblem(this, retained, purchaseOptions, true, finished.goals.subList(prior.goals.size(), finished.goals.size()));
+        }
         public PortfolioProblem withPurchaseOptions(ProductionPurchaseOptions options) {
             if (options.lots().stream().anyMatch(lot -> !basis.stock().containsKey(lot.offer().item())))
                 throw new IllegalArgumentException("unknown optional purchase commodity");
@@ -319,19 +340,23 @@ public final class ProductionChainAllocation {
             // Retain actual export/reserve obligations, not the previously
             // maximized household quantities between prefix and this suffix.
             hard.addAll(finished.goals.subList(incumbent.next().goals.size(), finished.goals.size()));
-            nearTerm = incumbent.nearTerm();
+            fixedConsumer = incumbent.nearTerm();
+            var household = new HashSet<Integer>();
             for (var request : due) {
-                long quantity = nearTerm.getOrDefault(request.item(), 0L);
-                if (quantity > 0) hard.add(new Goal(request.item(), quantity, request.deadline(), request.allowed(), false, -1,
-                        prefix.outcome.carry().getOrDefault(request.item(), List.of()), events));
+                long quantity = fixedConsumer.getOrDefault(request.item(), 0L);
+                if (quantity > 0) {
+                    household.add(hard.size());
+                    hard.add(new Goal(request.item(), quantity, request.deadline(), request.allowed(), false, -1,
+                            prefix.outcome.carry().getOrDefault(request.item(), List.of()), events));
+                }
             }
             for (var request : total) remainder.add(new Request(request.item(),
-                    Math.max(0, request.maximum() - nearTerm.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
-            accepted = List.copyOf(hard); requests = List.copyOf(remainder);
-            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), nearTerm,
+                    Math.max(0, request.maximum() - fixedConsumer.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
+            accepted = List.copyOf(hard); requests = List.copyOf(remainder); consumerGoals = Set.copyOf(household);
+            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), fixedConsumer,
                     incumbent.query(), incumbent.serviceAssignments(), incumbent.purchases());
             incumbentFeasible = true;
-            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, incumbent.nearTerm(), incumbent.quantities(), incumbent.serviceAssignments(), purchaseOptions, incumbent.purchases(),
                     finished.releases(), finished.expenditure().orElseThrow(), incumbentFeasible);
         }
         private PortfolioProblem(ProductionChainAllocation prefix, List<Request> total, List<Requirement> required) {
@@ -357,21 +382,22 @@ public final class ProductionChainAllocation {
                 var root = roots.get(request.item());
                 return root == null || request.deadline() > root.deadline() || !root.allowed().containsAll(request.allowed());
             })) throw new IllegalArgumentException("required consumer service differs from its captured root");
-            nearTerm = Map.copyOf(consumer);
+            fixedConsumer = Map.copyOf(consumer);
+            consumerGoals = java.util.stream.IntStream.range(0, required.size()).filter(index -> required.get(index).consumer()).boxed().collect(java.util.stream.Collectors.toUnmodifiableSet());
             requests = total.stream().map(request -> new Request(request.item(), request.maximum() - consumer.getOrDefault(request.item(), 0L),
                     request.deadline(), request.allowed(), request.priority())).toList();
             incumbent = new JointSelection(prefix, Map.of(), true);
             // A nonempty hard problem has no executable seed until the same
             // solver satisfies its complete obligations, including purchases.
             incumbentFeasible = required.isEmpty();
-            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, Map.of(), Map.of(), purchaseOptions, List.of(),
+            key = new Key(basis, accepted, arrivals, reservations, requests, fixedConsumer, consumerGoals, Map.of(), Map.of(), Map.of(), purchaseOptions, List.of(),
                     List.of(), prefix.expenditure().orElseThrow(), incumbentFeasible);
         }
         @Override public boolean equals(Object other) { return other instanceof PortfolioProblem problem && key.equals(problem.key); }
         @Override public int hashCode() { return key.hashCode(); }
         public Map<String, Long> maximum() {
             var result = new TreeMap<String, Long>();
-            requests.forEach(request -> result.put(request.item(), Math.addExact(request.maximum(), nearTerm.getOrDefault(request.item(), 0L))));
+            requests.forEach(request -> result.put(request.item(), Math.addExact(request.maximum(), fixedConsumer.getOrDefault(request.item(), 0L))));
             return Map.copyOf(result);
         }
         JointSelection selection(CpSatProductionPlanning.Outcome outcome, Map<String, Long> quantities, String query,
@@ -382,10 +408,10 @@ public final class ProductionChainAllocation {
                 long amount = quantities.getOrDefault(request.item(), 0L);
                 if (amount > 0) goals.add(new Goal(request.item(), amount, request.deadline(), request.allowed(), false));
             });
-            var total = new TreeMap<>(quantities); nearTerm.forEach((item, amount) -> total.merge(item, amount, Math::addExact));
+            var total = new TreeMap<>(quantities); fixedConsumer.forEach((item, amount) -> total.merge(item, amount, Math::addExact));
             var selected = new ProductionChainAllocation(basis, goals, arrivals, reservations, outcome)
                     .withPurchases(ProductionPurchaseOptions.arrivals(purchases));
-            return new JointSelection(selected, total, outcome.coverageOptimal(), nearTerm, Optional.of(query), Map.of(), purchases);
+            return new JointSelection(selected, total, outcome.coverageOptimal(), fixedConsumer, Optional.of(query), Map.of(), purchases);
         }
     }
     public PortfolioProblem portfolioProblem(List<Request> total, List<Request> due, JointSelection incumbent, ProductionChainAllocation finished) {

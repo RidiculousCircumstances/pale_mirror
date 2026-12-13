@@ -77,7 +77,7 @@ public final class TradeMarketPricing {
                     goods.raw(), goods.raw(), deliveryTicks,
                     collection ? io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixed(quantity, expense, 0)
                             : io.farfrontier.palemirror.frontier.v3.model.supply.LotTransportCost.fixedPerUnitInvoice(quantity, expense, cashFreight()),
-                    sourcingDeparture(), Optional.of(organizer));
+                    sourcingDeparture(), Optional.of(organizer), organizerApproved);
         }
         public long invoice(int items) {
             if (items < 1 || items > quantity) throw new IllegalArgumentException("invoice exceeds quoted lot");
@@ -92,7 +92,7 @@ public final class TradeMarketPricing {
             if (items == quantity) return this;
             if (items < 1 || items > quantity) throw new IllegalArgumentException("invalid lot for offer");
             return new Offer(reference, buyer, seller, organizer, item, items, goods, delivery, collection,
-                    deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved);
+                    deliveryTicks, atTick, expires, departure, preparation, requirements, false);
         }
         /** The buyer's own collection may cost less than its admitted goods budget.
          * This compares price only; route, stock, crew, dates and approvals stay separate. */
@@ -142,7 +142,7 @@ public final class TradeMarketPricing {
                     collection, deliveryTicks, atTick, expires, departure, Optional.empty(), requirements, organizerApproved);
         }
         long cashFreight() { return collection ? 0 : delivery.resourceExpense().raw(); }
-        Offer quantity(int count) { return new Offer(reference, buyer, seller, organizer, item, count, goods, delivery, collection, deliveryTicks, atTick, expires, departure, preparation, requirements, organizerApproved); }
+        Offer quantity(int count) { return lot(count); }
         ProcurementSelection.Offer procurement() { return new ProcurementSelection.Offer(reference,
                 Map.of(item, new ProcurementSelection.Line(quantity, goods)), delivery.resourceExpense(), deliveryTicks, collection ? delivery.workerTicks() : 0, sourcingDeparture()); }
         SellerPriceDiscovery.Offer competing() { return new SellerPriceDiscovery.Offer(seller, quantity, goods, delivery.resourceExpense(), new FixedScalar(cashFreight()), deliveryTicks,

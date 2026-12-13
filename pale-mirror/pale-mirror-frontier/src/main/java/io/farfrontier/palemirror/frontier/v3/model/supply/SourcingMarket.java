@@ -9,7 +9,11 @@ import io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.D
 public record SourcingMarket(long availableMoney, int switchingSavingsPermille,
                              Map<String, Long> processUnitCosts, List<Offer> offers) {
     public record Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem,
-                        long deliveryTicks, LotTransportCost transport, Departure departure, Optional<SubjectId> preparationGroup) {
+                        long deliveryTicks, LotTransportCost transport, Departure departure, Optional<SubjectId> preparationGroup, boolean exactQuantity) {
+        public Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem,
+                long deliveryTicks, LotTransportCost transport, Departure departure, Optional<SubjectId> preparationGroup) {
+            this(id, item, quantity, cashPerItem, deliveredCostPerItem, deliveryTicks, transport, departure, preparationGroup, false);
+        }
         public Offer(String id, String item, long quantity, long cashPerItem, long deliveredCostPerItem,
                 long deliveryTicks, LotTransportCost transport) {
             this(id, item, quantity, cashPerItem, deliveredCostPerItem, deliveryTicks, transport, Departure.READY, Optional.empty());

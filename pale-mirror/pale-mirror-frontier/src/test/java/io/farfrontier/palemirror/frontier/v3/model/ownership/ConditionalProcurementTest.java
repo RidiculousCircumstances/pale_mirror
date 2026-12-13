@@ -16,6 +16,9 @@ class ConditionalProcurementTest {
         var lane = new TradeMarketPricing.Offer(new SubjectId("test:rounded-freight"), OTHER, HOME, HOME, "minecraft:coal", 5,
                 new FixedScalar(1), new DeliveryCost(new FixedScalar(10), 0), false, 100, 0, 1000);
         var sourcing = lane.sourcing(0);
+        assertTrue(sourcing.exactQuantity(), "organizer approval belongs to the whole captured lot");
+        assertTrue(new ProductionPurchaseOptions.Lot(sourcing).exactQuantity());
+        assertThrows(IllegalArgumentException.class, () -> new ProductionPurchaseOptions.Lot(sourcing, false));
         var tariff = sourcing.transport();
         assertEquals(16, 4 * sourcing.cashPerItem() + tariff.quote(4).cash());
         assertEquals(15, 5 * sourcing.cashPerItem() + tariff.quote(5).cash());
@@ -41,7 +44,9 @@ class ConditionalProcurementTest {
                 new CanonicalOwnerId(TransportJourneyTest.WORLD, CanonicalOwnerId.Kind.TRADE, OTHER), new GoodsTradeParty(OTHER, EconomicOwnerKind.SETTLEMENT_TREASURY),
                 new CanonicalOwnerId(TransportJourneyTest.WORLD, CanonicalOwnerId.Kind.TRADE, HOME), new GoodsTradeParty(HOME, EconomicOwnerKind.SETTLEMENT_TREASURY),
                 lane.item(), 4, new FixedScalar(4), new FixedScalar(10), 1, 1, 1000, parcel);
-        assertTrue(new TradeMarketPricing.PurchaseConsent(lane.lot(4), selected).covers(agreement, 1));
+        var resized = lane.lot(4);
+        assertFalse(new TradeMarketPricing.PurchaseConsent(resized, selected).covers(agreement, 1), "a resized lot needs its organizer's new consent");
+        assertTrue(new TradeMarketPricing.PurchaseConsent(resized.organizationApproved(true), selected).covers(agreement, 1));
     }
     private static final String COAL = "minecraft:coal";
     private static TradeMarketPricing.Offer offer() {

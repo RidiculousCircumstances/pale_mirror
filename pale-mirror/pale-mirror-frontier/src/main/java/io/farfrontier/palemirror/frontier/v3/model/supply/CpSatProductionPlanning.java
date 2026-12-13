@@ -838,7 +838,7 @@ final class CpSatProductionPlanning {
         long score = Math.subtractExact(Math.subtractExact(Math.subtractExact(Math.addExact(service, alternative.cash()), cost), useExpense), purchaseEconomic);
         return new ProductionPortfolioChoice.Evaluation(allocation, service, Math.subtractExact(alternative.cash(), purchaseCash), cost,
                 useExpense, purchaseEconomic - purchaseCash, score, alternative.capabilityService(allocation), alternative.continuityService(allocation), Map.of(),
-                alternative.essentialServices(), alternative.essentialCoverage(allocation.quantities()));
+                alternative.essentialServices(), alternative.essentialCoverage(allocation.quantities()), alternative.earlyCoverage(allocation));
     }
     /** One captured programme. Every hard need and optional purchase belongs to
      * this world; no other alternative can make its material flow infeasible. */
@@ -847,7 +847,7 @@ final class CpSatProductionPlanning {
         private record Purchases(List<PurchaseVariables> variables, LinearExpr cash, LinearExpr economic) { }
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
                 List<Root> roots, LinearExpr service, LinearExpr useExpense, LinearExpr essential, LinearExpr capability, LinearExpr continuity, LinearExpr score, IntVar zero,
-                Map<String, Map<String, IntVar>> serviceAssignments, Purchases purchases) { }
+                Map<String, Map<String, IntVar>> serviceAssignments, Purchases purchases, Map<String, IntVar> timely) { }
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
@@ -862,7 +862,7 @@ final class CpSatProductionPlanning {
         private final boolean relaxed;
         private final int eventSlots;
         private final boolean hasEssential;
-        private final long foodScale, availabilityScale;
+        private final long earlyScale, foodScale, availabilityScale;
         private PortfolioCalculation expanded;
         private double scale = 1, upper = Double.POSITIVE_INFINITY;
         private boolean optimal;
@@ -884,7 +884,10 @@ final class CpSatProductionPlanning {
             long continuityMaximum = query.alternatives().stream().mapToLong(ProductionPortfolioChoice.Alternative::maximumContinuity).max().orElse(0);
             availabilityScale = Math.addExact(continuityMaximum, 1);
             foodScale = Math.multiplyExact(Math.addExact(capabilityMaximum, 1), availabilityScale);
-            hasEssential = capabilityMaximum > 0 || continuityMaximum > 0 || query.alternatives().getFirst().essentialServices().values().stream().anyMatch(value -> value > 0);
+            long foodMaximum = query.alternatives().getFirst().essentialServices().values().stream().reduce(0L, Math::addExact);
+            earlyScale = Math.multiplyExact(Math.addExact(foodMaximum, 1), foodScale);
+            long earlyMaximum = query.alternatives().getFirst().maximumEarly();
+            hasEssential = earlyMaximum > 0 || capabilityMaximum > 0 || continuityMaximum > 0 || foodMaximum > 0;
             essentialOptimal = !hasEssential;
             if (relaxed || Double.isFinite(upper)) phase = 0;
             if (hasEssential && !relaxed) phase = -3;
@@ -912,7 +915,7 @@ final class CpSatProductionPlanning {
                 if (hasEssential && frame.alternative().production().incumbentFeasible) retain(frame.essential(), frame.score(), incumbent(frame));
             }
             var selectedScore = model.newIntVar(scoreLower, scoreUpper, "portfolio-value");
-            long essentialMaximum = Math.addExact(Math.multiplyExact(foodScale, query.alternatives().getFirst().essentialServices().values().stream().reduce(0L, Math::addExact)), Math.addExact(Math.multiplyExact(availabilityScale, capabilityMaximum), continuityMaximum));
+            long essentialMaximum = Math.addExact(Math.multiplyExact(earlyScale, earlyMaximum), Math.addExact(Math.multiplyExact(foodScale, foodMaximum), Math.addExact(Math.multiplyExact(availabilityScale, capabilityMaximum), continuityMaximum)));
             essentialObjective = model.newIntVar(0, essentialMaximum, "portfolio-essential");
             model.addEquality(selectedScore, scores.getFirst());
             model.addEquality(essentialObjective, frames.getFirst().essential());
@@ -936,7 +939,7 @@ final class CpSatProductionPlanning {
         /** More essential service may cost more money. At the same service
          * level the complete incumbent must still remain available. */
         private void retain(LinearArgument essential, LinearArgument score, ProductionPortfolioChoice.Evaluation incumbent) {
-            long minimum = Math.addExact(Math.multiplyExact(foodScale, incumbent.essentialService()), Math.addExact(Math.multiplyExact(availabilityScale, incumbent.capabilityService()), incumbent.continuityService()));
+            long minimum = Math.addExact(Math.multiplyExact(earlyScale, incumbent.earlyService()), Math.addExact(Math.multiplyExact(foodScale, incumbent.essentialService()), Math.addExact(Math.multiplyExact(availabilityScale, incumbent.capabilityService()), incumbent.continuityService())));
             model.addGreaterOrEqual(essential, minimum);
             var improved = model.newBoolVar("essential-improved");
             model.addGreaterOrEqual(essential, Math.addExact(minimum, 1)).onlyEnforceIf(improved);
@@ -959,15 +962,40 @@ final class CpSatProductionPlanning {
                     problem.arrivals, problem.reservations, eventSlots, relaxed,
                     problem.purchaseOptions.lots().stream().mapToLong(lot -> lot.offer().deliveryTicks()).max().orElse(0));
             var purchases = purchases(draft, problem.purchaseOptions);
-            for (var goal : problem.accepted) {
+            var household = Collections.newSetFromMap(new IdentityHashMap<Need, Boolean>());
+            for (int index = 0; index < problem.accepted.size(); index++) {
+                var goal = problem.accepted.get(index);
                 var need = new Need(goal.item(), model.newConstant(goal.quantity()), goal.quantity(), model.newConstant(Math.min(goal.deadline(), draft.horizon)),
                         null, null, false, goal.allowed(), goal.fresh(), true, goal.carry());
                 draft.needs.add(need);
+                if (problem.consumerGoals.contains(index)) household.add(need);
                 if (goal.held() >= 0) draft.heldByAcceptedRoot.put(need, goal.held());
             }
             var roots = new ArrayList<Root>();
             for (var request : requests) roots.add(draft.root(request, 0, problem.arrivals));
+            roots.forEach(root -> household.add(root.need()));
             draft.connect();
+            var timely = new TreeMap<String, IntVar>();
+            var early = LinearExpr.newBuilder();
+            alternative.earlyServices().forEach((item, requirement) -> {
+                var available = LinearExpr.newBuilder();
+                for (var flow : draft.flows) if (household.contains(flow.need()) && item.equals(flow.need().item())) {
+                    if (flow.source().date() instanceof IntVar date && date.getDomain().max() <= requirement.withinTicks()) available.add(flow.quantity());
+                    else if (!(flow.source().date() instanceof IntVar date) || date.getDomain().min() <= requirement.withinTicks()) {
+                        var onTime = model.newBoolVar("household-flow-on-time");
+                        var credit = draft.integer(Math.min(flow.source().maximum(), flow.need().maximum()), "timely-household-flow");
+                        model.addLessOrEqual(flow.source().date(), requirement.withinTicks()).onlyEnforceIf(onTime);
+                        model.addGreaterThan(flow.source().date(), requirement.withinTicks()).onlyEnforceIf(onTime.not());
+                        model.addEquality(credit, flow.quantity()).onlyEnforceIf(onTime);
+                        model.addEquality(credit, 0).onlyEnforceIf(onTime.not()); available.add(credit);
+                    }
+                }
+                var own = draft.integer(requirement.quantity(), "timely-household:" + item);
+                model.addMinEquality(own, new LinearArgument[]{available, model.newConstant(requirement.quantity())}); timely.put(item, own);
+                var served = draft.integer(requirement.quantity(), "early-service:" + item);
+                model.addMinEquality(served, new LinearArgument[]{LinearExpr.affine(own, 1, alternative.earlyCredits().getOrDefault(item, 0L)), model.newConstant(requirement.quantity())});
+                early.add(served);
+            });
             var service = LinearExpr.newBuilder();
             var useExpense = LinearExpr.newBuilder();
             var capability = LinearExpr.newBuilder().add(alternative.capabilityCredit());
@@ -976,7 +1004,7 @@ final class CpSatProductionPlanning {
             for (var limit : alternative.serviceLimits().entrySet()) {
                 long value = alternative.value(limit.getKey(), query.values()); if (value == 0) continue;
                 var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(limit.getKey(), 0L))
-                        .add(problem.nearTerm.getOrDefault(limit.getKey(), 0L));
+                        .add(problem.fixedConsumer.getOrDefault(limit.getKey(), 0L));
                 roots.stream().filter(root -> root.goal().item().equals(limit.getKey())).forEach(root -> amount.add(root.quantity()));
                 var served = draft.integer(limit.getValue(), "portfolio-served:" + limit.getKey());
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(limit.getValue())});
@@ -1040,7 +1068,7 @@ final class CpSatProductionPlanning {
             for (var requirement : alternative.essentialServices().entrySet()) {
                 String item = requirement.getKey(); long maximum = Math.min(requirement.getValue(), alternative.serviceLimits().get(item));
                 var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(item, 0L))
-                        .add(problem.nearTerm.getOrDefault(item, 0L));
+                        .add(problem.fixedConsumer.getOrDefault(item, 0L));
                 roots.stream().filter(root -> root.goal().item().equals(item)).forEach(root -> amount.add(root.quantity()));
                 var served = draft.integer(maximum, "essential-served:" + item);
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(maximum)});
@@ -1049,7 +1077,7 @@ final class CpSatProductionPlanning {
             var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1)
                     .addTerm(useExpense, -1).addTerm(purchases.economic(), -1).build();
             for (var root : roots) model.addHint(root.quantity(), Math.max(0, problem.incumbent.quantities().getOrDefault(root.goal().item(), 0L)
-                    - problem.nearTerm.getOrDefault(root.goal().item(), 0L)));
+                    - problem.fixedConsumer.getOrDefault(root.goal().item(), 0L)));
             for (var process : problem.incumbent.next().plannedProcesses()) {
                 var count = draft.counts.get(process.process());
                 if (count != null) model.addHint(count, Math.addExact(problem.basis.used().getOrDefault(process.process(), 0L), process.batches()));
@@ -1062,7 +1090,7 @@ final class CpSatProductionPlanning {
                         && selected.tariff() == variable.tariff()).mapToLong(ProductionPurchaseOptions.Choice::quantity).sum();
                 model.addHint(variable.quantity(), quantity);
             }
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), LinearExpr.newBuilder().addTerm(essential, foodScale).addTerm(capability, availabilityScale).add(continuity).build(), capability.build(), continuity.build(), score, model.newConstant(0), Map.copyOf(assignments), purchases);
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), LinearExpr.newBuilder().addTerm(early, earlyScale).addTerm(essential, foodScale).addTerm(capability, availabilityScale).add(continuity).build(), capability.build(), continuity.build(), score, model.newConstant(0), Map.copyOf(assignments), purchases, Map.copyOf(timely));
         }
         private Purchases purchases(CpSatProductionPlanning draft, ProductionPurchaseOptions options) {
             var variables = new ArrayList<PurchaseVariables>();
@@ -1261,11 +1289,15 @@ final class CpSatProductionPlanning {
                 var purchases = frame.purchases().variables().stream().filter(value -> witness.value(value.quantity()) > 0)
                         .map(value -> new ProductionPurchaseOptions.Choice(value.lot(), witness.value(value.quantity()), value.tariff())).toList();
                 var allocation = frame.alternative().production().selection(outcome, quantities, id, purchases).withServiceAssignments(assignments);
+                if (!frame.timely().isEmpty()) {
+                    var early = new TreeMap<String, Long>(); frame.timely().forEach((item, quantity) -> early.put(item, witness.value(quantity)));
+                    allocation = allocation.withNearTerm(early);
+                }
                 long purchaseCash = witness.value(frame.purchases().cash());
                 evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), Math.subtractExact(frame.alternative().cash(), purchaseCash),
                         outcome.monetaryCost(), witness.value(frame.useExpense()), witness.value(frame.purchases().economic()) - purchaseCash,
                         witness.value(frame.score()), witness.value(frame.capability()), witness.value(frame.continuity()), frame.draft().materials(witness),
-                        frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities())));
+                        frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()), frame.alternative().earlyCoverage(allocation)));
             }
             int selected = 0;
             optimal |= essentialOptimal && Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;

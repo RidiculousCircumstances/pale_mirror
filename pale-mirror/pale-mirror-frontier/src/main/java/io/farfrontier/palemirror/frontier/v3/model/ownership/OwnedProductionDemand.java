@@ -183,25 +183,27 @@ public final class OwnedProductionDemand {
         ExportRetention { orders = List.copyOf(orders); sales = List.copyOf(sales); }
     }
     private interface AllocationProjection {
-        Result project(ProductionChainAllocation.JointSelection domestic, Optional<ExportRetention> retained);
+        Result project(ProductionChainAllocation.JointSelection domestic, Optional<ExportRetention> retained, boolean witnessed);
     }
     /** Pure captured allocation plus its ordinary business projection. Never an execution authority. */
     public static final class PortfolioAdvice {
         private final ProductionChainAllocation.PortfolioProblem problem;
         private final AllocationProjection projection;
         private final ExportRetention retained;
-        private final Map<String, Long> credits, limits, essentialServices;
+        private final Map<String, Long> credits, limits, essentialServices, earlyCredits;
+        private final Map<String, ProductionRequirement> earlyServices;
         private final List<ProductionServiceDemand> serviceDemands;
         private final long capabilityCredit, continuityCredit;
         private PortfolioAdvice(ProductionChainAllocation.PortfolioProblem problem,
                 AllocationProjection projection, ExportRetention retained, Map<String, Long> credits, Map<String, Long> limits,
                 Map<String, Long> essentialServices,
-                List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit) {
+                List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit, Map<String, ProductionRequirement> earlyServices, Map<String, Long> earlyCredits) {
             this.problem = problem; this.projection = projection; this.retained = retained;
             this.credits = Map.copyOf(credits); this.limits = Map.copyOf(limits);
             this.essentialServices = Map.copyOf(essentialServices);
             this.serviceDemands = List.copyOf(serviceDemands);
             this.capabilityCredit = capabilityCredit; this.continuityCredit = continuityCredit;
+            this.earlyServices = Map.copyOf(earlyServices); this.earlyCredits = Map.copyOf(earlyCredits);
         }
         public ProductionChainAllocation.PortfolioProblem problem() { return problem; }
         public Map<String, Long> credits() { return credits; }
@@ -209,14 +211,15 @@ public final class OwnedProductionDemand {
         public Map<String, Long> essentialServices() { return essentialServices; }
         public List<ProductionServiceDemand> serviceDemands() { return serviceDemands; }
         public ProductionPortfolioChoice.Alternative alternative(long cash) {
-            return new ProductionPortfolioChoice.Alternative(problem, credits, limits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit);
+            return new ProductionPortfolioChoice.Alternative(problem, credits, limits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits);
         }
         public Result project(ProductionChainAllocation.JointSelection selected) {
-            return projection.project(selected, Optional.of(retained))
-                    .withPortfolio(new PortfolioAdvice(problem.withIncumbent(selected), projection, retained, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit));
+            var captured = problem.withIncumbent(selected);
+            return projection.project(selected, Optional.of(retained), true)
+                    .withPortfolio(new PortfolioAdvice(captured, projection, retained, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
         }
-        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && essentialServices.equals(advice.essentialServices) && serviceDemands.equals(advice.serviceDemands) && capabilityCredit == advice.capabilityCredit && continuityCredit == advice.continuityCredit; }
-        @Override public int hashCode() { return Objects.hash(problem, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit); }
+        @Override public boolean equals(Object other) { return other instanceof PortfolioAdvice advice && problem.equals(advice.problem) && credits.equals(advice.credits) && limits.equals(advice.limits) && essentialServices.equals(advice.essentialServices) && serviceDemands.equals(advice.serviceDemands) && capabilityCredit == advice.capabilityCredit && continuityCredit == advice.continuityCredit && earlyServices.equals(advice.earlyServices) && earlyCredits.equals(advice.earlyCredits); }
+        @Override public int hashCode() { return Objects.hash(problem, credits, limits, essentialServices, serviceDemands, capabilityCredit, continuityCredit, earlyServices, earlyCredits); }
     }
     public record Result(List<Request> requests, Map<String, Long> rawShortfalls, Map<String, String> blocked,
             List<EquipmentStockProjection.Deficit> toolDeficits, SupplyPlanner.Plan supply, GoodsProductionPricing.Assessment valuation,
@@ -347,6 +350,18 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets,
                     capacityRestoration, consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders,
                     foodOutlook, workplaces, pending, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
+        }
+        public Result withoutPlanningWitness(ProductionPortfolioChoice.Feasibility status) {
+            if (status == ProductionPortfolioChoice.Feasibility.FEASIBLE || !requests.isEmpty() || !chain.isEmpty())
+                throw new IllegalArgumentException("only a non-executable planning capture may lack a witness");
+            var constraints = status == ProductionPortfolioChoice.Feasibility.INFEASIBLE
+                    ? DomesticProductionCoverage.ConstraintStatus.INFEASIBLE : DomesticProductionCoverage.ConstraintStatus.UNKNOWN;
+            var revised = coverage.map(old -> new DomesticProductionCoverage(old.capturedTick(), old.horizon(), old.urgent(), old.quantities(), old.targets(), old.priorities(),
+                    false, false, constraints, old.obligations().stream().map(need -> new DomesticProductionCoverage.Obligation(need.kind(), need.item(), need.required(), need.credited(),
+                            0, need.deadlineTick(), constraints, need.query())).toList(), old.footprint(), old.expenditure()));
+            return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets,
+                    capacityRestoration, consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders,
+                    foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, revised, portfolio, quoteNeeds);
         }
         public Map<String, Long> independentFoodCapacity() { return independentFoodSupply.capacity(); }
         public Result withIndependentFoodSupply(IndependentFoodSupply advice) { return withForecast(advice, foodOutlook); }
@@ -564,15 +579,6 @@ public final class OwnedProductionDemand {
             }
             return new ScopedAllocation(planner.withServices(additions.stream().map(RepairService::service).toList()),
                     Map.copyOf(aliases), List.copyOf(all), Map.copyOf(stocks), Map.copyOf(keys));
-        }
-        SupplyPlanner.Assessment assess(Map<String, SupplyPlanner.Stock> facts, SourcingMarket market,
-                Optional<AcceptedSupply> accepted, Map<String, Long> unsecured) {
-            var direct = new TreeMap<String, Long>(); facts.forEach((item, value) -> direct.put(item, value.target()));
-            var planner = new SupplyPlanner();
-            var scoped = market(market);
-            return accepted.isPresent()
-                    ? planner.reconcileScoped(facts, processes, List.of(), accepted.orElseThrow().supply(), scoped.processUnitCosts(), local, direct, unsecured)
-                    : planner.assessScoped(facts, processes, List.of(), scoped, local, direct, unsecured);
         }
         SourcingMarket market(SourcingMarket source) {
             var costs = new TreeMap<String, Long>();
@@ -869,18 +875,6 @@ public final class OwnedProductionDemand {
         return List.copyOf(result);
     }
 
-    /** Add the selected transport's provision need without choosing another
-     * procurement portfolio or treating its conditional goods as arrivals. */
-    public static Result reconcile(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
-        return reconcile(input, decision, incoming, timed, List.of());
-    }
-    public static Result reconcile(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed,
-            List<TradeMarketPricing.ProspectiveExport> exports) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
-                Optional.of(new AcceptedSupply(decision.supply(), decision.sourcingSelections())), timed, exports,
-                decision.foodOutlook().isPresent() ? OptionalLong.of(0) : OptionalLong.empty())
-                .calculate().withSources(decision.sourcingSelections());
-    }
     public static Result calculateDomestic(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
         return calculateDomestic(input, market, incoming, timed, List.of());
     }
@@ -896,15 +890,6 @@ public final class OwnedProductionDemand {
     public static Result prepareComparison(Input input, SourcingMarket market, Map<String, Long> incoming, TimedSupply timed) {
         return new OwnedProductionDemand(input, market, Map.copyOf(incoming), Optional.empty(), timed,
                 List.of(), OptionalLong.empty(), Purpose.DOMESTIC).calculate(true);
-    }
-    public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed) {
-        return reconcileDomestic(input, decision, incoming, timed, List.of());
-    }
-    public static Result reconcileDomestic(Input input, Result decision, Map<String, Long> incoming, TimedSupply timed,
-            List<TradeMarketPricing.ProspectiveExport> exports) {
-        return new OwnedProductionDemand(input, SourcingMarket.none(), Map.copyOf(incoming),
-                Optional.of(new AcceptedSupply(decision.supply(), decision.sourcingSelections())),
-                timed, exports, OptionalLong.empty(), Purpose.DOMESTIC).calculate().withSources(decision.sourcingSelections());
     }
     /** Re-net the selected branch against current stock and commitments. This
      * performs no optimization and makes no claim about future dated capacity.
@@ -1133,44 +1118,30 @@ public final class OwnedProductionDemand {
             });
         }
         var repairServices = List.copyOf(repairByKey.values());
+        // An already accepted household floor is not bounded by today's softer
+        // reserve target. Preserve it even when current demand has fallen.
+        input.commitments().minimumUrgent().forEach(minimum -> targets.merge(minimum.item(),
+                Math.addExact(minimum.remaining(input.stock().allocations()),
+                        input.commitments().addedTargets().getOrDefault(minimum.item(), 0L)), Math::max));
         // Freeze consumer roots separately from transient station obligations.
         // Every independent current order contributes its own still-undelivered
         // inputs once; completed or already delivered obligations disappear.
         var roots = new TreeMap<>(targets);
-        targets.clear(); targets.putAll(roots);
         addStationInputs(targets);
         var facts = stockFacts(targets);
         var foodRate = input.consumableTargets().containsKey(FoodCatalog.BREAD)
                 ? HouseholdFoodDemand.breadConsumption(input.rules(), input.workers(), input.tick()) : SupplyReservePlanner.Rate.ZERO;
         var scopedAssessment = allocation(processes);
-        var assessment = scopedAssessment.assess(facts, sourcing, accepted, unsecured);
-        // Discovery needs no second finance projection. Only the selected
-        // physical programme below receives ordinary economic advice.
-        var preliminaryPlan = scopedAssessment.publicPlan(assessment.plan());
         var byId = recipes.stream().collect(java.util.stream.Collectors.toMap(recipe -> recipe.id().value(), recipe -> recipe));
-        // Select a single finite branch across roots. Retain its actual recursive
-        // fuel choices: per-station advice must not independently spend the same
-        // conversion feedstock as raw fuel.
-        var selections = accepted.map(AcceptedSupply::selections).orElse(assessment.sourcingSelections());
-        var selectedPurchases = SourcingMarket.readyArrivals(selections, preliminaryPlan.preferredPurchaseQuantities());
-        var purchases = new TreeMap<>(selectedPurchases);
-        timed.purchases().forEach((item, lots) -> { var combined = new ArrayList<>(purchases.getOrDefault(item, List.of())); combined.addAll(lots); purchases.put(item, List.copyOf(combined)); });
-        // An archer's carried magazine or an accepted order covers its own
-        // target. Without an ETA it cannot release inputs for another job.
-        var undatedTargets = new HashMap<>(incoming);
-        timed.allArrivals().forEach((item, cargo) -> cargo.forEach(lot ->
-                undatedTargets.merge(item, -lot.quantity(), Math::addExact)));
-        promised.forEach((item, count) -> undatedTargets.merge(item, count - Math.min(
-                unsecured.getOrDefault(item, 0L), preliminaryPlan.preferredPurchaseQuantities().getOrDefault(item, 0L)), Math::addExact));
-        // Carried goods and already backed orders reduce the household root.
-        // Preserve their coverage in the witness; a deferred purchase does not.
+        // Only existing undated backing reduces a consumer root. New offers
+        // remain optional dated sources inside the same physical allocation.
         var backedCoverage = new TreeMap<>(incoming);
         timed.allArrivals().forEach((item, cargo) -> cargo.forEach(lot -> backedCoverage.merge(item, -lot.quantity(), Math::addExact)));
         promised.forEach((item, quantity) -> backedCoverage.merge(item, Math.max(0, quantity - unsecured.getOrDefault(item, 0L)), Math::addExact));
-        preliminaryPlan.preferredPurchaseQuantities().forEach((item, count) -> {
-            long dated = selectedPurchases.getOrDefault(item, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum();
-            undatedTargets.merge(item, count - dated, Math::addExact);
-        });
+        var undatedTargets = new TreeMap<>(backedCoverage);
+        // An already admitted unfinished order retains its own missing inputs;
+        // it must not become another manufacturing order for the same output.
+        unsecured.forEach((item, quantity) -> undatedTargets.merge(item, quantity, Math::addExact));
         var scoped = scopedAssessment.withServices(repairServices);
         var repairKeys = repairServices.stream().map(service -> service.service().key()).collect(java.util.stream.Collectors.toSet());
         var quoteFacts = new TreeMap<>(facts);
@@ -1182,32 +1153,23 @@ public final class OwnedProductionDemand {
         var discovery = new SupplyPlanner().quoteAlternatives(quoteFacts, scoped.processes(), targets, equipmentServices, input.window().ticks());
         var prefix = scoped.planner().costing(new ProductionChainAllocation.Costing(
                 input.rules().goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick(), input.sourceExpenses()))
-                .excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals());
+                .excludingLabour(input.commitments().absences()).withArrivals(timed.arrivals()).withPurchases(timed.purchases());
+        var beforeDomestic = prefix;
+        var requirements = new ArrayList<ProductionChainAllocation.Requirement>();
         var obligationCoverage = new ArrayList<DomesticProductionCoverage.Obligation>();
         var datedInputs = new TreeMap<Long, Map<String, Long>>();
         input.commitments().loading().forEach(lot -> datedInputs.computeIfAbsent(Math.min(input.window().ticks(), lot.afterTicks()), ignored -> new TreeMap<>())
                 .merge(lot.item(), lot.quantity(), Math::addExact));
-        var committedQuantities = new TreeMap<String, Long>(); boolean commitmentsOptimal = true;
-        var constraintStatus = DomesticProductionCoverage.ConstraintStatus.FEASIBLE;
-        for (var date : datedInputs.entrySet()) {
-            var requiredInputs = date.getValue().entrySet().stream().map(lot -> new ProductionChainAllocation.Request(lot.getKey(), lot.getValue(), date.getKey(),
+        var committedQuantities = new TreeMap<String, Long>();
+        for (var date : datedInputs.entrySet()) for (var lot : date.getValue().entrySet()) {
+            var required = new ProductionChainAllocation.Request(lot.getKey(), lot.getValue(), date.getKey(),
                     scoped.ids(processes.stream().filter(process -> process.product().equals(lot.getKey())).map(SupplyPlanner.Process::id)
-                            .collect(java.util.stream.Collectors.toSet())), 0)).toList();
-            var committed = prefix.allocateRequiredAll(requiredInputs);
-            for (var required : requiredInputs) {
-                long allocated = committed.quantities().getOrDefault(required.item(), 0L);
-                obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.LOADING,
-                        required.item(), required.maximum(), 0, allocated, Math.addExact(input.tick(), date.getKey()),
-                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= required.maximum(), committed.coverageOptimal()),
-                        committed.query().orElse("")));
-            }
-            constraintStatus = constraintStatus.require(requiredInputs.stream().allMatch(required ->
-                    committed.quantities().getOrDefault(required.item(), 0L) >= required.maximum()), committed.coverageOptimal());
-            committed.quantities().forEach((item, quantity) -> committedQuantities.merge(item, quantity, Math::addExact));
-            commitmentsOptimal &= committed.coverageOptimal(); prefix = committed.next();
+                            .collect(java.util.stream.Collectors.toSet())), 0);
+            requirements.add(new ProductionChainAllocation.Requirement("loading:" + date.getKey() + ":" + lot.getKey(), required, false));
+            obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.LOADING,
+                    lot.getKey(), lot.getValue(), 0, 0, Math.addExact(input.tick(), date.getKey()), DomesticProductionCoverage.ConstraintStatus.UNKNOWN, ""));
+            committedQuantities.merge(lot.getKey(), lot.getValue(), Math::addExact);
         }
-        var beforeDomestic = prefix;
-        prefix = prefix.withPurchases(purchases);
         var productionRoots = new ArrayList<ProductionChainAllocation.Request>();
         for (var root : targets.entrySet()) {
             long wanted = Math.max(0L, root.getValue() - undatedTargets.getOrDefault(root.getKey(), 0L)
@@ -1223,18 +1185,9 @@ public final class OwnedProductionDemand {
                         .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet())), 1)));
         repairServices.forEach(service -> productionRoots.add(new ProductionChainAllocation.Request(service.service().key(), 1,
                 service.service().deadline(), service.service().processes(), 1)));
-        var due = new ArrayList<ProductionChainAllocation.Request>();
-        if (input.consumableTargets().containsKey(FoodCatalog.BREAD)) {
-            var food = HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick());
-            productionRoots.stream().filter(root -> root.item().equals(FoodCatalog.BREAD)).findFirst().ifPresent(root -> {
-                long quantity = Math.min(root.maximum(), Math.max(0, food.breadImmediate() - input.commitments().urgentCoverage().getOrDefault(FoodCatalog.BREAD, 0L)));
-                long deadline = Math.min(root.deadline(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks());
-                if (quantity > 0) due.add(new ProductionChainAllocation.Request(root.item(), quantity, deadline, root.allowed(), root.priority()));
-            });
-        }
-        // These are cumulative household minima, not additional consumption.
-        // Previous dated cargo goals remain hard constraints in the same CP
-        // model; their ingredients and workers may be rearranged to meet both.
+        // Cumulative household minima are additional only after their real
+        // credits and prior cumulative minimum. No achieved partial quantity is
+        // allowed to replace the complete requested obligation.
         long carriedBread = Math.max(0, incoming.getOrDefault(FoodCatalog.BREAD, 0L)
                 - timed.allArrivals().getOrDefault(FoodCatalog.BREAD, List.of()).stream().mapToLong(SupplyPlanner.Arrival::quantity).sum());
         var urgentCredits = new TreeMap<>(input.commitments().urgentCoverage());
@@ -1244,44 +1197,38 @@ public final class OwnedProductionDemand {
             long date = Math.min(input.window().ticks(), Math.max(0, minimum.deadlineTick() - input.tick()));
             floors.computeIfAbsent(date, ignored -> new TreeMap<>()).merge(minimum.item(), minimum.remaining(input.stock().allocations()), Math::max);
         }
-        var protectedDomestic = new TreeMap<String, Long>();
-        boolean floorsOptimal = true;
-        for (var date : floors.entrySet()) {
-            var required = new ArrayList<ProductionChainAllocation.Request>();
-            for (var floor : date.getValue().entrySet()) {
-                var root = productionRoots.stream().filter(value -> value.item().equals(floor.getKey())).findFirst();
-                long credits = urgentCredits.getOrDefault(floor.getKey(), 0L);
-                long need = root.map(ProductionChainAllocation.Request::maximum).orElse(0L) + credits;
-                long remaining = Math.max(0, Math.min(need, floor.getValue()) - credits - protectedDomestic.getOrDefault(floor.getKey(), 0L));
-                if (remaining > 0) required.add(new ProductionChainAllocation.Request(floor.getKey(), remaining,
-                        date.getKey(), root.orElseThrow().allowed(), 0));
-            }
-            if (required.isEmpty()) continue;
-            var selected = prefix.allocateRequiredAll(required);
-            for (var minimum : required) {
-                long allocated = selected.quantities().getOrDefault(minimum.item(), 0L);
-                obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.HOUSEHOLD_MINIMUM,
-                        minimum.item(), minimum.maximum(), urgentCredits.getOrDefault(minimum.item(), 0L) + protectedDomestic.getOrDefault(minimum.item(), 0L),
-                        allocated, Math.addExact(input.tick(), date.getKey()),
-                        DomesticProductionCoverage.ConstraintStatus.FEASIBLE.require(allocated >= minimum.maximum(), selected.coverageOptimal()),
-                        selected.query().orElse("")));
-            }
-            constraintStatus = constraintStatus.require(required.stream().allMatch(value ->
-                    selected.quantities().getOrDefault(value.item(), 0L) >= value.maximum()), selected.coverageOptimal());
-            selected.quantities().forEach((item, quantity) -> protectedDomestic.merge(item, quantity, Math::addExact));
-            floorsOptimal &= selected.coverageOptimal(); prefix = selected.next();
+        // Undated production promises may reduce an ordinary target, but they
+        // cannot silently reduce a dated, accepted household obligation.
+        for (var date : floors.values()) for (var floor : date.entrySet()) {
+            long remaining = Math.max(0, floor.getValue() - urgentCredits.getOrDefault(floor.getKey(), 0L));
+            if (remaining == 0) continue;
+            int index = java.util.stream.IntStream.range(0, productionRoots.size())
+                    .filter(value -> productionRoots.get(value).item().equals(floor.getKey())).findFirst().orElse(-1);
+            var root = index >= 0 ? productionRoots.get(index) : new ProductionChainAllocation.Request(floor.getKey(), 0,
+                    input.window().ticks(), scoped.ids(processes.stream().filter(process -> process.product().equals(floor.getKey()))
+                            .map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet())), 0);
+            var full = new ProductionChainAllocation.Request(root.item(), Math.max(root.maximum(), remaining), root.deadline(), root.allowed(), root.priority());
+            if (index >= 0) productionRoots.set(index, full); else productionRoots.add(full);
         }
-        var remainingRoots = productionRoots.stream().map(root -> new ProductionChainAllocation.Request(root.item(),
-                Math.max(0, root.maximum() - protectedDomestic.getOrDefault(root.item(), 0L)), root.deadline(), root.allowed(), root.priority()))
-                .filter(root -> root.maximum() > 0).toList();
-        var remainingDue = due.stream().map(root -> new ProductionChainAllocation.Request(root.item(),
-                Math.max(0, root.maximum() - protectedDomestic.getOrDefault(root.item(), 0L)), root.deadline(), root.allowed(), root.priority()))
-                .filter(root -> root.maximum() > 0).toList();
-        var finalConstraints = constraintStatus;
-        boolean finalCommitmentsOptimal = commitmentsOptimal, finalFloorsOptimal = floorsOptimal;
-        var portfolioPrefix = prefix;
+        var consumerRequired = new TreeMap<String, Long>();
+        for (var date : floors.entrySet()) for (var floor : date.getValue().entrySet()) {
+            var root = productionRoots.stream().filter(value -> value.item().equals(floor.getKey())).findFirst();
+            long credits = urgentCredits.getOrDefault(floor.getKey(), 0L);
+            long previous = consumerRequired.getOrDefault(floor.getKey(), 0L);
+            long quantity = Math.max(0, floor.getValue() - credits - previous);
+            if (quantity == 0) continue;
+            var required = new ProductionChainAllocation.Request(floor.getKey(), quantity, date.getKey(), root.orElseThrow().allowed(), 0);
+            requirements.add(new ProductionChainAllocation.Requirement("household:" + date.getKey() + ":" + floor.getKey(), required, true));
+            obligationCoverage.add(new DomesticProductionCoverage.Obligation(DomesticProductionCoverage.ObligationKind.HOUSEHOLD_MINIMUM,
+                    floor.getKey(), quantity, credits + previous, 0, Math.addExact(input.tick(), date.getKey()), DomesticProductionCoverage.ConstraintStatus.UNKNOWN, ""));
+            consumerRequired.merge(floor.getKey(), quantity, Math::addExact);
+        }
+        var purchaseOptions = new ProductionPurchaseOptions(sourcing.availableMoney(), sourcing.offers().stream()
+                .filter(offer -> offer.departure() == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY)
+                .map(ProductionPurchaseOptions.Lot::new).toList());
+        var capturedProblem = prefix.requiredPortfolio(productionRoots, requirements).withPurchaseOptions(purchaseOptions);
         var project = new AllocationProjection() {
-        @Override public Result project(ProductionChainAllocation.JointSelection domestic, Optional<ExportRetention> retained) {
+        @Override public Result project(ProductionChainAllocation.JointSelection domestic, Optional<ExportRetention> retained, boolean witnessed) {
             var shared = domestic.next();
             var selectedRoots = new TreeMap<>(roots);
             var equipmentProducts = equipmentServices.stream().flatMap(service -> service.optionLimits().keySet().stream())
@@ -1297,21 +1244,22 @@ public final class OwnedProductionDemand {
             }
             addStationInputs(selectedRoots);
             var selectedFacts = stockFacts(selectedRoots);
-            var selectedPurchases = domestic.purchases().isEmpty() ? selections
-                    : domestic.purchases().stream().map(ProductionPurchaseOptions.Choice::selection).toList();
+            var selectedPurchases = domestic.purchases().stream().map(ProductionPurchaseOptions.Choice::selection).toList();
+            var purchases = new TreeMap<>(timed.purchases());
+            ProductionPurchaseOptions.arrivals(domestic.purchases()).forEach((item, lots) -> {
+                var combined = new ArrayList<>(purchases.getOrDefault(item, List.of())); combined.addAll(lots); purchases.put(item, List.copyOf(combined));
+            });
             var selectedSupply = SupplyPlanner.describeSelected(selectedFacts, scoped.processes(), shared, repairKeys, selectedPurchases, unsecured);
             var plan = scoped.publicPlan(describePlan(selectedFacts, scoped, new SupplyPlanner.Assessment(selectedSupply, List.of(), selectedPurchases)));
             if (!domestic.coverageOptimal()) pendingAssessments.add("DOMESTIC_COVERAGE");
-            long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L) + protectedDomestic.getOrDefault(FoodCatalog.BREAD, 0L);
+            long coveredMeals = domestic.quantities().getOrDefault(FoodCatalog.BREAD, 0L);
             var coverageTargets = new TreeMap<String, Long>(); var coveragePriorities = new TreeMap<String, Integer>();
             productionRoots.stream().filter(root -> !repairKeys.contains(root.item())).forEach(root -> {
                 coverageTargets.put(root.item(), root.maximum()); coveragePriorities.put(root.item(), root.priority()); });
             var covered = new TreeMap<>(domestic.quantities()); covered.keySet().removeAll(repairKeys);
-            protectedDomestic.forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
             backedCoverage.forEach((item, quantity) -> { if (quantity > 0) covered.merge(item, quantity, Math::addExact); });
             input.commitments().coveredDemand().forEach((item, quantity) -> covered.merge(item, quantity, Math::addExact));
             var urgentCovered = new TreeMap<>(domestic.nearTerm());
-            protectedDomestic.forEach((item, quantity) -> urgentCovered.merge(item, quantity, Math::addExact));
             // Only currently held undated food can meet the immediate need.
             if (carriedBread > 0) urgentCovered.merge(FoodCatalog.BREAD, carriedBread, Math::addExact);
             input.commitments().urgentCoverage().forEach((item, quantity) -> urgentCovered.merge(item, quantity, Math::addExact));
@@ -1341,7 +1289,7 @@ public final class OwnedProductionDemand {
             if (purpose == Purpose.PORTFOLIO && !independent.capacity().isEmpty())
                 ProductionPlanningContinuation.publish(ProductionForecast.FoodCapacity.class,
                         new ProductionForecast.FoodCapacity(input.tick(), Math.addExact(input.tick(), input.window().ticks()), independent));
-            if (purpose == Purpose.PORTFOLIO && maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty() || accepted.isPresent())) {
+            if (witnessed && purpose == Purpose.PORTFOLIO && maximum > 0 && (portfolioReceivables.isPresent() || !exports.isEmpty())) {
                 String bread = FoodCatalog.BREAD;
                 long householdFood = Math.max(foodRate.over(input.window().ticks()), targets.getOrDefault(bread, 0L));
                 var sources = exportable.stream()
@@ -1388,7 +1336,7 @@ public final class OwnedProductionDemand {
             if (retained.isPresent()) {
                 exportOrders = retained.orElseThrow().orders();
                 if (plan.economy().isPresent()) publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(retained.orElseThrow().sales()));
-            } else if (!exports.isEmpty()) {
+            } else if (witnessed && !exports.isEmpty()) {
                 final var base = shared;
                 var outlook = optionalAssessment("EXPORT_EXTENSION", () -> EconomicExportPlanning.extendSources(base, scoped.processes(), scoped.market(sourcing).processUnitCosts(), exports, reserve, exportLimits, input.tick(), input.window().ticks(),
                         maximum, policy.sourcing().orElseThrow().labourValuePerTick()));
@@ -1399,8 +1347,6 @@ public final class OwnedProductionDemand {
                     publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(List.of()));
                 }
             }
-            if (exports.isEmpty() && accepted.isPresent() && plan.economy().isPresent())
-                publishedPlan = plan.withEconomy(plan.economy().orElseThrow().withExportOutlook(List.of()));
             var selectedChain = scoped.recipes(shared);
             var chosen = selectedChain.stream().collect(java.util.stream.Collectors.toMap(ProductionChainAllocation.PlannedProcess::process, java.util.function.Function.identity()));
             var requests = new ArrayList<Request>();
@@ -1412,7 +1358,7 @@ public final class OwnedProductionDemand {
             // physical programme cannot yet manufacture its downstream output.
             var openTargets = new TreeMap<String, Long>();
             targets.forEach((item, quantity) -> {
-                long supplied = domestic.quantities().getOrDefault(item, 0L) + protectedDomestic.getOrDefault(item, 0L)
+                long supplied = domestic.quantities().getOrDefault(item, 0L)
                         + input.commitments().coveredDemand().getOrDefault(item, 0L)
                         + committedQuantities.getOrDefault(item, 0L);
                 if (quantity > supplied) openTargets.put(item, quantity - supplied);
@@ -1455,12 +1401,16 @@ public final class OwnedProductionDemand {
             if (purpose == Purpose.DOMESTIC) pendingAssessments.add("PORTFOLIO_OUTLOOK");
             var outlook = purpose == Purpose.PORTFOLIO && portfolioReceivables.isPresent() ? optionalAssessment("FOOD_OUTLOOK", () -> foodOutlook(scopedAssessment, independent,
                     purchases, selectedChain, foodRate)).orElse(Optional.empty()) : Optional.<FoodOutlook>empty();
+            var constraints = witnessed || requirements.isEmpty() ? DomesticProductionCoverage.ConstraintStatus.FEASIBLE : DomesticProductionCoverage.ConstraintStatus.UNKNOWN;
+            var obligations = obligationCoverage.stream().map(need -> new DomesticProductionCoverage.Obligation(need.kind(), need.item(), need.required(), need.credited(),
+                    witnessed ? need.required() : 0, need.deadlineTick(), witnessed ? DomesticProductionCoverage.ConstraintStatus.FEASIBLE : DomesticProductionCoverage.ConstraintStatus.UNKNOWN,
+                    domestic.query().orElse(""))).toList();
             var coverage = new DomesticProductionCoverage(input.tick(), input.window().ticks(), urgentCovered, covered,
-                    coverageTargets, coveragePriorities, finalConstraints == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
-                    finalCommitmentsOptimal && finalFloorsOptimal && domestic.coverageOptimal(), finalConstraints, obligationCoverage, shared.footprint(), shared.expenditure());
-            var problem = portfolioPrefix.portfolioProblem(remainingRoots, remainingDue, domestic, shared);
+                    coverageTargets, coveragePriorities, constraints == DomesticProductionCoverage.ConstraintStatus.FEASIBLE,
+                    witnessed && domestic.coverageOptimal(), constraints, obligations, shared.footprint(), shared.expenditure());
+            var problem = witnessed ? capturedProblem.withFinished(domestic, shared) : capturedProblem;
             var retainedExports = new ExportRetention(exportOrders, publishedPlan.economy().map(value -> value.exports()).orElse(List.of()));
-            var serviceCredits = new TreeMap<>(protectedDomestic);
+            var serviceCredits = new TreeMap<String, Long>();
             backedCoverage.forEach((item, quantity) -> { if (quantity > 0) serviceCredits.merge(item, quantity, Math::addExact); });
             input.commitments().coveredDemand().forEach((item, quantity) -> serviceCredits.merge(item, quantity, Math::addExact));
             var serviceLimits = new TreeMap<>(targets);
@@ -1474,28 +1424,27 @@ public final class OwnedProductionDemand {
                     ? Map.of(FoodCatalog.BREAD, Math.max(foodRate.over(input.window().ticks()),
                             HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()))
                     : Map.<String, Long>of();
+            long immediate = input.consumableTargets().containsKey(FoodCatalog.BREAD)
+                    ? Math.min(serviceLimits.getOrDefault(FoodCatalog.BREAD, 0L), HouseholdFoodDemand.calculate(input.rules(), input.workers(), input.activities(), input.stock(), input.tick()).breadImmediate()) : 0;
+            var earlyServices = immediate > 0 ? Map.of(FoodCatalog.BREAD, new ProductionRequirement(immediate,
+                    Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()))) : Map.<String, ProductionRequirement>of();
+            var earlyCredits = immediate > 0 ? Map.of(FoodCatalog.BREAD, Math.addExact(carriedBread,
+                    input.commitments().urgentCoverage().getOrDefault(FoodCatalog.BREAD, 0L))) : Map.<String, Long>of();
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, executionRoots, restores, List.of(), selectedPurchases,
                     independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
                             SourceProductionRequest.select(input.sourceWitnesses(), selectedChain))), Optional.of(coverage))
                     .withQuoteNeeds(new SupplyPlanner.Plan(discovery))
-                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit));
+                    .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
         }
         };
-        if (comparisonFrame) {
-            var early = prefix.allocateAll(remainingDue);
-            return project.project(new ProductionChainAllocation.JointSelection(early.next(), early.quantities(),
-                    early.coverageOptimal(), early.quantities()), Optional.empty());
-        }
-        var early = prefix.allocateAll(remainingDue);
-        var seed = project.project(new ProductionChainAllocation.JointSelection(early.next(), early.quantities(),
-                early.coverageOptimal(), early.quantities()), Optional.empty());
+        var seed = project.project(new ProductionChainAllocation.JointSelection(prefix, Map.of(), true), Optional.empty(), false);
+        if (comparisonFrame) return seed;
         var values = io.farfrontier.palemirror.frontier.v3.model.economy.HouseholdServiceValuation.read(
                 input.rules(), processes, seed.coverage().orElseThrow());
-        var advice = seed.portfolio().orElseThrow();
-        var choice = ProductionPortfolioChoice.optimize(advice.alternative(0), values.unitValues());
-        return choice.commonWitness() ? advice.project(choice.alternatives().getFirst().allocation())
-                : seed.withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE");
+        var choice = ProductionPortfolioChoice.optimize(seed.portfolio().orElseThrow().alternative(0), values.unitValues());
+        if (choice.commonWitness()) return project.project(choice.alternatives().getFirst().allocation(), Optional.empty(), true);
+        return seed.withoutPlanningWitness(choice.alternatives().getFirst().feasibility()).withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE");
     }
     private void addStationInputs(Map<String, Long> targets) {
         for (var station : input.stations()) StationSupplyPlanning.promisedOrder(station, input.stock()).ifPresent(order -> {

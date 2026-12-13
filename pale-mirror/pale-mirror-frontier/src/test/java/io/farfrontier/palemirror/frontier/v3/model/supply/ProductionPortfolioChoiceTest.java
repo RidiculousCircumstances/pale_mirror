@@ -63,6 +63,38 @@ class ProductionPortfolioChoiceTest {
         assertEquals(120, chosen.service());
     }
     private static final Set<String> BAKE = Set.of("bake");
+    @Test void earlyMealsAndLaterMealsShareOneMaterialBudgetAcrossRefinement() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 10, 1);
+        var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", 10L, "bread", 0L), Map.of(),
+                Map.of(), Map.of(), Map.of("grain", 1L, "bread", 1L)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var root = new ProductionChainAllocation.Request("bread", 10, 20, BAKE, 0);
+        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(List.of(root), List.of()),
+                Map.of(), Map.of("bread", 10L), 0, Map.of("bread", 10L), List.of(), 0, 0,
+                Map.of("bread", new ProductionRequirement(2, 2)), Map.of());
+        var selected = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 1L)).alternatives().getFirst();
+        assertEquals(2, selected.earlyService());
+        assertEquals(10, selected.essentialService());
+        assertEquals(10, selected.materials().get("grain").productionUse());
+        var replay = ProductionPortfolioChoice.optimize(frame.withIncumbent(selected.allocation()), Map.of("bread", 1L)).alternatives().getFirst();
+        assertEquals(2, replay.earlyService());
+        assertEquals(10, replay.allocation().quantities().get("bread"), "timely meals are part of the same total, not another grant");
+        assertEquals(10, replay.materials().get("grain").productionUse());
+    }
+    @Test void identicalLoadingAndHouseholdRequirementsDoNotCreditCargoAsAnEarlyMeal() {
+        var local = new ProductionChainAllocation(List.of(), Map.of("bread", 2L), Map.of(), Map.of(), Map.of(), Map.of("bread", 1L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var total = new ProductionChainAllocation.Request("bread", 2, 10, Set.of(), 0);
+        var one = new ProductionChainAllocation.Request("bread", 1, 10, Set.of(), 0);
+        var required = List.of(new ProductionChainAllocation.Requirement("household", one, true),
+                new ProductionChainAllocation.Requirement("cargo", one, false));
+        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(List.of(total), required),
+                Map.of(), Map.of("bread", 2L), 0, Map.of("bread", 2L), List.of(), 0, 0,
+                Map.of("bread", new ProductionRequirement(2, 5)), Map.of());
+        var selected = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 1L)).alternatives().getFirst();
+        assertEquals(1, selected.earlyService());
+        assertEquals(1, selected.allocation().nearTerm().get("bread"));
+        assertEquals(2, selected.materials().get("bread").consumerAllocation());
+    }
     @Test void aLargeContinuityReserveCannotDisplaceAnAbsentWorkingTool() {
         var missingUnit = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
                 Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false, ProductionServiceDemand.Minimum.AVAILABILITY);

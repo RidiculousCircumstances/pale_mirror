@@ -282,7 +282,7 @@ class OwnedProductionDemandTest {
         assertEquals(16, sale.additionalProduction());
         assertEquals(0, projected.contractReceivables());
         assertEquals(domestic.supply().economy().orElseThrow().purchaseBudgets(), projected.purchaseBudgets());
-        assertEquals(trading.rawShortfalls(), OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, List.of(offer)).rawShortfalls());
+        assertEquals(trading.rawShortfalls(), OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, List.of(offer), 0).rawShortfalls());
         var longLane = new TradeMarketPricing.Offer(lane.reference(), buyer, HOME, buyer, timber, 16,
                 lane.goods(), freight, true, input.window().ticks(), 0, 400);
         var longTrip = new TradeMarketPricing.ProspectiveExport(longLane, offer.deliveredCeiling(), offer.buyerCash(),
@@ -295,7 +295,7 @@ class OwnedProductionDemandTest {
                 List.of(new TradeMarketPricing.ProspectiveExport(lane, offer.deliveredCeiling(), offer.buyerCash(), 10)),
                 List.of(new TradeMarketPricing.ProspectiveExport(lane, new FixedScalar(lane.goods().raw() - 1), offer.buyerCash(), 500)),
                 List.of(new TradeMarketPricing.ProspectiveExport(loss, loss.goods(), offer.buyerCash(), 500)))) {
-            var revised = OwnedProductionDemand.reconcile(input, trading, Map.of(), supply, alternatives);
+            var revised = OwnedProductionDemand.calculatePortfolio(input, SourcingMarket.none(), Map.of(), supply, alternatives, 0);
             assertEquals(domestic.rawShortfalls(), revised.rawShortfalls());
             assertTrue(revised.supply().economy().orElseThrow().exports().isEmpty());
         }
@@ -446,7 +446,18 @@ class OwnedProductionDemandTest {
         var backed = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
                 household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(forest),
                 0, new SupplyPlanningWindow(RULES.residentLife().dayTicks()));
-        var ready = OwnedProductionDemand.calculate(backed, market, Map.of());
+        // A cheaper replacement may be rational at equal service, but it must
+        // not displace food that can already be made before its arrival.
+        var local = OwnedProductionDemand.calculate(backed, SourcingMarket.none(), Map.of());
+        long firstMeal = local.workplaces().stream().flatMap(place -> place.releases().stream())
+                .mapToLong(ProductionWorkplace.Release::releasedAtTick).min().orElseThrow();
+        var protectedInput = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
+                household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(forest),
+                0, backed.window(), Map.of(), ProductionCommitments.NONE.protectUrgent(List.of(
+                        new EconomicCoverageFloor(FoodCatalog.BREAD, 1, firstMeal, 0))));
+        var lateOffer = new SourcingMarket.Offer("late-fuel", alternate, 12, 2, 2,
+                firstMeal, 3, 3);
+        var ready = OwnedProductionDemand.calculate(protectedInput, new SourcingMarket(27, 0, Map.of(), List.of(lateOffer)), Map.of());
         assertTrue(ready.requests().stream().anyMatch(value -> value.recipe().id().equals(BakeryRecipes.BREAD) && value.inputsReady()),
                 () -> diagnostic(ready));
         assertFalse(ready.supply().preferredPurchaseQuantities().containsKey(alternate), () -> diagnostic(ready));
@@ -471,7 +482,7 @@ class OwnedProductionDemandTest {
         assertEquals(0L, accepted.rawShortfalls().getOrDefault(FoodCatalog.BREAD, 0L),
                 "the paid and additional arrivals cover eight meals, without an invented shortage");
     }
-    @Test void selectedConditionalFuelAndAddedProvisionsKeepOnePortfolioWithoutInventingExecutableInputs() {
+    @Test void deferredFuelInquiryAndAddedProvisionsCannotInventExecutableInputs() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var oven = station("conditional", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
@@ -484,18 +495,20 @@ class OwnedProductionDemandTest {
                 io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.DEFERRED, Optional.of(HOME));
         var selected = OwnedProductionDemand.calculatePortfolio(input, new SourcingMarket(27, 0, Map.of(), List.of(fuel)),
                 Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, List.of(), 0);
-        assertFalse(selected.sourcingSelections().isEmpty());
+        assertTrue(selected.sourcingSelections().isEmpty(), "a deferred source is not an admitted physical acquisition");
+        assertTrue(selected.quotingSupply().require("minecraft:oak_planks").purchase() > 0, "the unmet fuel remains discoverable without an order");
         var provisions = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(),
                 household, List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 2L), List.of(),
                 0, input.window());
-        var projected = OwnedProductionDemand.reconcile(provisions, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var projected = OwnedProductionDemand.projectExecution(provisions, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand();
         assertEquals(selected.sourcingSelections(), projected.sourcingSelections());
-        assertEquals(selected.supply().economy(), projected.supply().economy());
+        assertEquals(0L, projected.supply().economy().map(plan -> plan.purchaseBudgets().values().stream().mapToLong(Long::longValue).sum()).orElse(0L),
+                "revising provisions cannot finance a deferred source or invent an executable purchase");
         assertEquals(2L, projected.targets().get(FoodCatalog.BREAD));
         assertTrue(projected.supply().preferredPurchaseQuantities().isEmpty());
         assertEquals(0, projected.supply().require(FoodCatalog.BREAD).production());
         assertTrue(projected.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady));
-        assertTrue(projected.rawShortfalls().getOrDefault("minecraft:oak_planks", 0L) > 0);
+        assertEquals(6, held.stock().resources().totalQuantity(HOME, "minecraft:wheat"), "planning and projection cannot consume physical grain");
     }
     @Test void oneKnownCoalDoesNotCoverTheRestOfAnOvenBatchOrTriggerAProspectForWheat() {
         String coal = "minecraft:coal", iron = "minecraft:raw_iron", grain = "minecraft:wheat";
@@ -546,6 +559,27 @@ class OwnedProductionDemandTest {
             assertEquals(0, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
         }
     }
+    @Test void aFullAcceptedHouseholdMinimumCannotBeClippedToTodaysSmallerTarget() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var held = batchStock(Map.of(FoodCatalog.BREAD, 6));
+        var commitments = ProductionCommitments.NONE.protectUrgent(List.of(new EconomicCoverageFloor(FoodCatalog.BREAD, 10, 100, 0)));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(), household,
+                List.of(), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(), 0, new SupplyPlanningWindow(24000), Map.of(), commitments);
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var coverage = selected.coverage().orElseThrow();
+        assertEquals(10, coverage.obligations().stream().mapToLong(DomesticProductionCoverage.Obligation::required).sum());
+        assertFalse(coverage.obligationsCovered(), "six held loaves cannot witness an accepted minimum of ten");
+        assertTrue(selected.requests().isEmpty());
+        var market = new SourcingMarket(1_000, 0, Map.of(), List.of(new SourcingMarket.Offer("confirmed-bread",
+                FoodCatalog.BREAD, 4, 1, 1, 20, 0)));
+        var supplied = OwnedProductionDemand.calculateDomestic(input, market, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(supplied.coverage().orElseThrow().obligationsCovered());
+        assertEquals(4, supplied.sourcingSelections().stream().mapToLong(SourcingMarket.Selection::quantity).sum());
+        assertTrue(supplied.targets().get(FoodCatalog.BREAD) >= 10, "execution must retain the same full consumer obligation");
+        assertEquals(6, held.stock().resources().totalQuantity(HOME, FoodCatalog.BREAD));
+    }
+
     @Test void anUnsuppliedStationOrderCannotHideAGenuineRecoveryPurchase() {
         String product = "minecraft:oak_planks";
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
@@ -1876,8 +1910,12 @@ class OwnedProductionDemandTest {
                 List.of(oven), List.of(worker), input.consumableTargets(), List.of(), 0, input.window());
         assertEquals(0L, OwnedProductionDemand.projectExecution(portInput, selected, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY).demand().supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
                 "moving the shipment into its idle oven cannot recreate its import demand");
-        assertEquals(0L, OwnedProductionDemand.calculate(portInput, market, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
-                "fresh source choice and retained choice must use the same scoped ingredients");
+        long reference = RULES.goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT).stream()
+                .filter(policy -> policy.itemKind().equals("minecraft:wheat")).findFirst().orElseThrow().minimumSellPrice().raw();
+        var parityMarket = new SourcingMarket(1_000_000_000L, 0, Map.of(), List.of(new SourcingMarket.Offer(
+                "offer:grain-at-parity", "minecraft:wheat", 30, reference, reference, 1, 1, 1)));
+        assertEquals(0L, OwnedProductionDemand.calculate(portInput, parityMarket, Map.of()).supply().preferredPurchaseQuantities().getOrDefault("minecraft:wheat", 0L),
+                "a fresh plan must see the idle oven input; no replacement saving justifies rebuying it");
         var delivered = batchStock(Map.of("minecraft:oak_planks", 20, "minecraft:wheat", 6));
         var second = station("importgrainsecond", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
         var firstOrder = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:first-order"));

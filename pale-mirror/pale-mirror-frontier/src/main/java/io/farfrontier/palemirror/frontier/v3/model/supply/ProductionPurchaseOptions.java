@@ -9,10 +9,12 @@ public record ProductionPurchaseOptions(long cashLimit, List<Lot> lots) {
     public static final ProductionPurchaseOptions NONE = new ProductionPurchaseOptions(0, List.of());
     /** Exact approved lots cannot be silently resized by the economic solver. */
     public record Lot(SourcingMarket.Offer offer, boolean exactQuantity) {
+        public Lot(SourcingMarket.Offer offer) { this(offer, offer.exactQuantity()); }
         public Lot {
             Objects.requireNonNull(offer);
             if (offer.departure() != Departure.READY)
                 throw new IllegalArgumentException("conditional purchase requires an admitted physical trial");
+            if (offer.exactQuantity() && !exactQuantity) throw new IllegalArgumentException("approved source lot cannot become resizable");
         }
     }
     /** The complete immutable terms survive replay and re-optimization. */
