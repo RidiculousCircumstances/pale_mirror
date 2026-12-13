@@ -17,25 +17,26 @@ current cuts/proofs; don't rediscover whole project. Prior goal1797093220cleared
 
 ## Source and delivered runtime
 
-Source0f6c3a05d051c6023c5ae342e29fae9804536e30 CLEAN/detached,
-tree e2c16195f0f7ca85f992a56140ce0c3280e6217c. Includes39bf optional JFR owner-service
-spans; underlying049station adapter andd095exact effect results.48focused checks
-PASS:ReadyResults5,PhysicalPass6,ReviewContinuation3,DelayTrace5,ProductionStation29;
-main/pilot/test compile,packaged JAR/isolated runtimePASS. Private commits/no push.
-InstalledSHA2568b6996373d3ff3ae8dbd1307e68c8be74dd5cff56e1264704209d9817bfda500.
-Receipt build/economy-causality-migration/e1-short-service-deployment.json;
-verify e1-short-service-deploy-verify.log; deploy38222 TERMINAL.
+Source80ba248322b3c3345b30eed9f6b40705d39b4e95 CLEAN/detached,
+tree8b69798eacb8800edfaad9a7864bc9f8607aef17. Includes0f short-lane boundary,
+39bf JFR scopes,049station adapter,d095exact effect results. Current31focused checks
+PASS:StockSourceReply5,EconomyGraph11,ActivityContinuations10,ResourceStockRecovery5;
+main/pilot/test compile,packaged JAR/isolatedruntimePASS. Prior0f48checks remain
+scoped evidence,not a full-suite claim. Private commits/no push.
+InstalledSHA2560da0600823e892cf9fad2f3a2b2909267ae53ae95ff80e57dde7f6450528b160.
+Receipt build/economy-causality-migration/e1-courier-result-deployment.json;
+verify e1-courier-result-deploy-verify.log;deploy12985 TERMINAL.
 Servicefar-frontier-v3-live.service,runtime/home/rd/far-frontier-server;
 worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
 namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f,
-process5d7c7230-c96b-45e3-8456-786a9f39e52e.330recovered/0failed/bodyConflicts0,
+process985c60b7-25d2-45e0-81d0-8782d2cc1199.330recovered/0failed/bodyConflicts0,
 12economic/security owners;schema375/extraction7/resource34/economy13/cultivation12/
 forestry5/checkpoint7;Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB. Compatible joint
 save/restart,no reset/rollback/resources/jobs. Ordinary20TPS,0players,noHOT/manual
 chunks/task clients. All task trace/observer/build/index/tool sessions TERMINAL.
 
 Older9e3repair labour crash fixed434; checkpoint hook rolled back~400k to2917.
-Current world since reached362k. Old pre-rollback intervals aren't uninterrupted
+Current world since reached391k. Old pre-rollback intervals aren't uninterrupted
 comparisons. Joint snapshots at/home/rd/proj/pale-mirror-work/main-station-completion-checkpoints-20261213.
 
 ## Actual contract and newest findings
@@ -86,27 +87,63 @@ previous66236/14877 CLOSED. Raw/normalized/findings kept; timelines regenerated 
 needed. JRE22hasnojcmd;installedJDK17attach/exportworks. Earlier failed attach did
 not startJFR. Source map retains exact earlier evidence and trace-order cautions.
 
+## Courier-result cut80ba and native evidence
+
+Source-proven missing wake: stock wait observed only resource owner, while actual
+REFUSED came via logistics projection at unchanged canonical revision. New neutral
+OwnerStockRequestDependency retains exact immutable request plus real forwarder.
+Shared ResourceStockResponses.observe serves execution/graph and distinguishes
+pending/ambiguous/observed-before-close from terminal APPLIED/UNUSED or REFUSED.
+Exact retained consumer request replacement wakes review; sibling revisions don't
+reset its age. Graph captures state/refusal from ONE logistics projection. Common
+activity registry emits actual optional lifecycle records; failed observer disables
+once,never parks service; observer runs outside map atomic updates. Legacy bespoke
+logistics-wait WAITING marker removed. Producer transfer/borrow/release/refusal and
+actual consumer OBSERVED share original request resultKey. HOT close reference
+kept distinct. Existing EconomicResourceUse carried unchanged,not reconstructed.
+Read-only adviser found no additional material defect in mapped cut.
+
+Native first capture43e3d1cc (e1-courier-result-live) complete3750events/no loss or
+errors but no courier transfer. Invalid terminal-observation window,NOT a stall:
+body poses advanced; last expected arrivals389591/388593 after endpoint388467.
+Initial commentary called it a stop prematurely,corrected. observation-analysis.json
+retains exact reasons; don't repeat that60swindow. Native graph should expose
+body travel/arrival to avoid this diagnostic gap.
+Fresh preflight found a courier near arrival. Capture10dacfd7 (e1-courier-result-
+handoff-live) stopped on exact actual result join: resident9-20 work108/gen110 took
+15wheat for east-bakery order4772. Canonical transfer1536 APPLIED atstock22592 ->
+same request/actor/execution/generation OBSERVED24.984mslater.686events,complete,
+no gaps/JFRloss/errors/evictions/conflicts. No wait needed before this ready reply.
+TAKE only,not completed PLACE. Earlier preflight job106 isn't claimed as matched:
+criterion was any exact courier handoff,actual matched subject108 explicitly kept.
+No resources/jobs/HOT/CPUprofile,tickrate20retained. Captures/observers62352/23074
+CLOSED. Receipt/findings/raw events under build/economy-causality-migration/.
+
 ## Next / unresolved
 
-E1 NOT complete: exact supply route/stock handoff and worker admission joins,
-automatic first-supported-blocker plus bounded history for real stopped/deferred
-case. Extend actual retained dependencies,not handwritten graph rules. Following-
-Approach exceptional future remains old join-error path. Native repair target wait,
-HOT physical handoff and full E2–E5recurrence/trade/balance still open. No gift or
-forced assignment may substitute for autonomy. Don't expand profiling campaign
-instead of completing E1. Existing four preexisting trade failures remain:
-lateFoodDelivery purchaseCapacityAt;sellingCoal firstphysicalstep;finiteFuelImport
-ORGANIZER_APPROVAL_CHANGED;jointTrip expectedINFEASIBLE gotUNKNOWN. Scoped passing
-checks don't make full suite green. Earlier49COLD48k startup transient694wheat/
-124bread/120meal/49hoes,330→326hungry/0sales FAILED balance; not current steady proof.
+E1 NOT complete: initial courier/worker preparation subscriptions, route handoff/
+whole supply delivery,automatic first-supported-blocker plus bounded history for
+real stopped/deferred case. Extend actual retained dependencies,not handwritten
+graph rules. Body travel/ETA projection needed (actual route556edges was outside
+window). Station-order withdrawal trace gap: Prepare/Start/Review tagged; stock-
+driven withdrawal still existing untagged publication. FollowingApproach exceptional
+future remains old join-error path. Native repair target wait,HOT physical handoff
+and fullE2–E5recurrence/trade/balance remain open. No gifts/forced assignments may
+substitute for autonomy. Don't expand profiling instead of completingE1. Existing
+four preexisting trade failures remain:lateFoodDelivery purchaseCapacityAt;
+sellingCoal firstphysicalstep;finiteFuelImport ORGANIZER_APPROVAL_CHANGED;jointTrip
+expectedINFEASIBLE gotUNKNOWN. Scoped passing checks don't make full suite green.
+Earlier49COLD48k startup694wheat/124bread/120meal/49hoes,330→326hungry/0sales FAILED
+balance; not current steady proof. Source map has exact historical/new evidence.
 
 ## Tools/resources/report
 
-Codebase0f current1797174927,78574nodes/865585edges,7nonJava partial/0unusable;
-refresh1783 TERMINAL. Serena manual/root retained. Source clean. Packtrackedclean,
-preexistinguntracked.f0v-baseline/preserved. Governance separate history.
-153GiBdiskfree(floor64),~12GiBRAMavailable,swapfull;raw proof cap64GiB.
-Last substantive report15:20UTC:0f actual accepted-plan/order/start/output and
-0.57/0.60msready continuations,not full economy. Nearest milestone:E1 causal closure/
-first-blocker; estimate depends on remaining handoff/readiness adoption map.
-Full-goal ETA unknown until families/admission losses sized. Continue activegoal.
+Codebase80ba current1797176330,78608nodes/865994edges,7nonJava partial/0unusable;
+refresh1832 TERMINAL. Serena references confirm shared observer consumed by runtime/
+graph. Source clean. Packtrackedclean,preexistinguntracked.f0v-baseline/preserved;
+governance separate history.153GiBdiskfree(floor64),~16GiBRAMavailable,swapfull;
+raw proof cap64GiB. No task-owned live observers/recorders/tool sessions.
+Last substantive report15:45UTC:new exact courier result/refusal contract,actual
+15wheatTAKE→consumer24.984ms,not completed delivery or food balance. Nearest:E1
+preparation/first-blocker closure; timing depends on remaining boundary inventory.
+Full-goal ETA unknown until remaining family/admission losses sized. Continuegoal.

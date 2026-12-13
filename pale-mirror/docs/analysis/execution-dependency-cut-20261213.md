@@ -425,3 +425,103 @@ same retained dependencies; automatic first-supported-blocker and bounded histor
 must explain a real stopped/deferred case. Native adopted repair additional target
 condition and exceptional FollowingApproach future remain unmigrated. Then E2–E5;
 no full bakery slice or regional balance completion claim.
+
+## E1 courier stock-result boundary (next connected cut)
+
+Source0f: logistics waitForStock stores only OwnerOperationDependency(stock,op).
+Actual predicate ResourceStockResponses.ready also reads owner.refusedStock.
+PersistentLogistics.StockDelivered REFUSED changes refusedStock and publishes the
+SAME LogisticsOwnerState revision. LogisticsHandle.published notifies listeners on
+changed Projection even at equal revision. Home subscribes to that owner, but the
+wait's producers contain only stock, so continuations.published(logistics) skips
+this exact refusal; ordinary polling can eventually mask the missing addressed
+wake. A version-only dependency cannot fix equal-revision refusal delivery.
+
+Graph currently interprets every OwnerOperationDependency through stock.stationUses;
+that is valid for station cold effects, insufficient for courier borrow/transfer/
+release. Producer transfer trace also lacks the consumer's shared resultKey and
+EconomicResourceUse, and HOT close uses a different close-operation reference.
+This is a real contract/diagnosis gap, not proof of failed physical transfer.
+
+Cut: retain the exact immutable ResourceStockChange plus real reply-forwarding
+owner in a neutral owner dependency; ResourceStockResponses supplies one observed
+status consumed by execution and graph. Refusal producer is explicit, replacement of the exact retained
+consumer request requests reconsideration (not every sibling-job owner revision);
+terminal native result stays distinct from
+admitted pending. Snapshot logistics state/refusal from ONE immutable Projection.
+Add same request resultKey/economicUse to actual transfer/borrow/release/refusal
+producer events and consuming wait. No new business state/history authority.
+Verify equal-revision refusal before/after registration, wrong/late request,
+prepared-not-terminal, and graph unknown-vs-refused from shared semantics.
+
+### Courier-result implementation80ba24832
+
+The exact-stock dependency carries the existing request and its actual forwarding
+owner, not a second operation. ResourceStockResponses.observe is now the shared
+readiness/status authority: waiting owner,admitted awaiting effect,ambiguous,
+observed awaiting close,accepted,APPLIED,UNUSED,REFUSED. Pending/ambiguous/unclosed
+observation never unlock terminal consumption. Exact payload matching retained;
+foreign stock rejected. Graph snapshot freezes logistics state+refusal from ONE
+immutable projection. The result and consumerContext are separate: changed/absent
+retained request requests review, does not mean success. Replaced exact request
+wakes through the declared consumer publication. No broad logistics revision
+fence, so sibling transitions preserve wait identity/age.
+
+Shared ActivityContinuations emits optional ARMED/CONDITION_READY/REVIEWING and
+replacement/superseded observations from its actual retained records. Observer
+failure disables it once and cannot stall service; callbacks/serialization run
+outside concurrent-map atomic updates. Logistics uses immutable trace scope off
+thread, never reads native level from a publisher. Removed the old bespoke
+logistics-wait WAITING marker (it could still call a queued ready result waiting).
+Actual consumer resource-result OBSERVED is emitted from the same observer even
+when a reply arrived before any wait was necessary. No fictitious wait is created.
+
+Transfer,borrow/release and real refusal producer events share the consumer's
+original resultKey. HOT close keeps its separate close-operation reference while
+facts name the original prepared request. Transfer copies its existing exact
+EconomicResourceUse; current station/recipe is not used to reconstruct it.
+No schema or persistence change.31focused checks PASS (stockreply5,graph11,
+continuations10,stockrecovery5),main/pilot/test compile,packaged/isolatedruntimePASS.
+Read-only adviser found no additional material contradiction in the mapped cut.
+Native deployment/result must be read from e1-courier-result-* receipts; native
+probe has no concurrent CPU profile, no gifts/jobs/HOT and stops on an exact
+APPLIED→OBSERVED courier join or finite hang bound. E1 full first-blocker and
+initial logistics/worker preparation remain open; this cut isn't full migration.
+
+### Courier-result native evidence and observation boundary
+
+80ba deployed via pack scripts,330recovered/0failed/bodyConflicts0; compatible same
+world/database,process985c60b7-25d2-45e0-81d0-8782d2cc1199,installedSHA256
+0da0600823e892cf9fad2f3a2b2909267ae53ae95ff80e57dde7f6450528b160.
+Receipt e1-courier-result-deployment.json / deploy-verify.log.
+
+First native60s capture43e3d1cc was COMPLETE3750events/no loss/errors/conflicts but
+had no courier terminal event. This was NOT a product-failure proof: body samples
+showed interpolated movement on actual timed routes, arrivals389591/388593 after
+capture endpoint388467. The556-edge route genuinely extended beyond the window;
+calling that a stall was premature. Retained observation-analysis.json identifies
+the invalid scope and measured progress. Do not retry an unchanged window or call
+this a missing stock response. Body arrival information needs graph projection so
+that an ordinary travel wait is directly distinguishable from a technical stall.
+
+A new current snapshot/preflight then found an active bakery courier close to
+arrival. Second capture10dacfd7 COMPLETED on exact actual transfer-consumption join
+(3snapshots,686events,containsSTART/END,no gaps/JFRloss/errors/evictions/conflicts).
+Actual resident9-20 courier work108/generation110 took15wheat from warehouse for
+EconomicResourceUse east-bakery order4772. Canonical COLD transfer1536 APPLIED
+15:43:44.766092527Z,stockrevision22592; logistics observed SAME original request
+key/sameactor/execution/generation15:43:44.791076507Z,24.984mslater. This result was
+ready before a wait was necessary; no fictitious wait is inferred. This is TAKE,
+not completed PLACE/delivery. The earlier preflight job106 isn't substituted into
+this claim: the observation criterion was any exact courier handoff; actual
+matched subject is explicitly108. No forced jobs/resources/HOT/CPUprofile,normal20TPS
+retained. Proof e1-courier-result-handoff-live/finding.json and native events/summary.
+Both captures closed; no task-owned observers remain.
+
+Current index80ba1797176330,78608nodes/865994edges,7nonJava partial/0unusable. Serena
+references confirm the same response observer is consumed by runtime/graph, not
+a separate diagnostic readiness rule. Full E1 remains OPEN: initial courier/worker
+preparation subscriptions, exact route handoff/whole delivery and automatic first
+supported blocker/history. Station-order withdrawal trace is also not yet complete;
+Prepare/Start/Review are observed but stock-driven withdrawal has its existing
+untagged publication. Carry these as mapped work, not a new green completion claim.
