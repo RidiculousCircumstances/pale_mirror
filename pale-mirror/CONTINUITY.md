@@ -18,20 +18,17 @@ checks/scoped commit/deployment/native. Not completion.
 
 ## Source and runtime
 
-HEAD41e6e9736: crop-source diagnostic increment committed, focused admission checks pass; NOT yet installed.
-M4 backing-renewal WIP: OwnedProductionDemand.Execution.unbackedProcesses, native
-allocation caller/review/diagnostic plus real depleted-input regression in progress.
-Installed remains c6a9fca927d029a6669eac22d6ea079a53596942.
-Tree2cc68933942bfe3baf40e8dd6f49c8867085ef3d. Current receipt
-build/economy-causality-migration/m3g-field-scope-deployment.json has full SHA512;
-SHA2565765a2f241bca3b8048e735267515341cd430a42163d81bc5669be20d522524a.
-Deployment52894 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
-Pack tracked clean;preexisting .f0v-baseline preserved. Source WIP as above.
+HEADb478665781f91042c946213d924fb3e3408c2d9d CLEAN,installed SAME.
+Treee5d1513d393dbad37b97c9b70ea55b2aea469f58. Receipt
+build/economy-causality-migration/m4-backing-deployment.json full SHA512;
+SHA25682d408e00ece0f356cbd0bc302e34b871089eb8785742c0332bcd492ca94e2c4.
+Deployment28585 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
+Pack tracked clean;preexisting .f0v-baseline preserved. No source WIP.
 
 Service far-frontier-v3-live.service;runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;DB pm_main_mining_contract_20261212;
 namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c;
-process78021db3-b14d-4229-b8cc-9266241ec909. Schema374/extraction7/resource34/
+processd8e299f8-d1ed-4ff0-b78c-239e3ec83025. Schema374/extraction7/resource34/
 economy13/cultivation12/forestry5/checkpoint7 unchanged. Java22/RustABI6/GenZGC12GiB/
 MemoryMax20GiB;runtime soft budget9ms,12towns/330residents. SAME compatible joint
 save/restart, no gifts/forcedjobs/reset. Checkpoint root project/main-mining-contract-
@@ -152,16 +149,35 @@ reconciliation already jointly computes backedRecipes. Reuse its unsupported
 selected remainder as renewal signal; do not build a second requirements graph.
 Preserve current-work execution, semantic retry guard, incoming/pending/custody.
 Read-only adviser confirmed this direction; no extra review gate. Main implements.
-Focused Gradle session70948 live at02:13UTC; log m4-backing-check.log; first
-regression only, no deployment/package yet. Diagnostic check45904 terminal0.
+M4A diagnostic41e6: shared readonly CultivationSourceView supplies production_model
+and graph with per-request field scopes/current/preserved/unproven limits, admitted
+status/progress; global portfolio review is separate. Cross-crop missing footprint
+cannot label healthy wheat refused.6targeted admission checks pass(no skips).
+M4B backingb478: Execution.unbackedProcesses derives selected unsupported batches
+from SAME finite projection/backedRecipes. Native normal advance reconciles before
+local renewal, retains bounded generation-reset diagnostic map+projection tick;
+positive recipe allowance no longer suppresses review. Incoming changes invalidate
+execution projection. Shared semantic retry/cadence guard remains. No second graph,
+ledger/pool/solver or source/stock grant.40CropDemand+4selected core checks pass;
+package/isolated verify9s pass. Exact missing-input/no-station case, delivered ports,
+satisfied/spent goals covered. Diagnostic/root cause correction is not full balance.
+Native deployment same compatible joint save/restart,no gifts/jobs/reset/loading.
+Current regional95423 LIVE at02:20UTC; log/script m4-backing/region-day/observe.*.
+Begin436470,target460470,autonomous COLD100TPS,finally restore20,600s wall bound,
+stop-requested supported. Baseline436399,hungry268; first438041/26s,hungry268,
+allhomes have selected-source and execution publications; backing reviews started
+in10homes,none accepted at first sample (calculations still running). This is not
+proof of stalled calculations; use same handle and actual query progress. No trace.
+Question: finite unbacked remainder leads to accepted upstream renewal and real
+harvest/bread/meal progress.24k is NOT full63000crop-renewal/sustainable proof.
 M3 full exit/M4recurrence+causaladmin/M5chains+trade/M6legacy remain OPEN.
 Next regional proof must cover SAME admin from/to,allowner asOfTicks and gaps;
 API to clamps to world.last_tick,latest ignores requestedinterval. Growth proof
 needs actualcycle horizon, not arbitrary48k. Use explicit counters, not hungry alone.
 Trace can be incomplete; positive retained effects valid but not exhaustive timing.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
-save.__globals__[evidence]. One graph exporter/trace at a time. No deploy/index/trace active; test handle above. Disk67GiBfree(floor64);swap8GiBfull. No unrelatedservices.
-Latest substantive report02:13UTC:72k unsustainable,diagnostic committed, backing
-renewal fix/regression in progress. Nearest verified/deployed increment15-25min
-if checks hold;fullgoal ETA unknown until residual joins/recurringfood/trade measured.
+save.__globals__[evidence]. One graph exporter/trace at a time. No deploy/index/trace/test active; observer handle above. Disk67GiBfree(floor64);swap8GiBfull. No unrelatedservices.
+Latest substantive report02:20UTC:41e6+b478 deployed,330owner recovery clean,
+region-day backing-renewal observation running (~5min at observed clock).
+Fullgoal ETA unknown until residual joins/recurringfood/trade measured.
 Goal ACTIVE. Governance carries the regional result separately from source.
