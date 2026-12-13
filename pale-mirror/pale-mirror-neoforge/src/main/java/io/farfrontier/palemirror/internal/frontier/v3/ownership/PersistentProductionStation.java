@@ -157,7 +157,15 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station stock publication");
                     if (resources == null || resources.revision() <= command.state().revision()) resources = command.state();
                     var withdrawn = state.withdrawUnbacked(resources.allocations());
-                    if (withdrawn.isPresent()) return Effect().persist(withdrawn.orElseThrow()).thenRun(this::publishAndResume);
+                    if (withdrawn.isPresent()) {
+                        var observedStock = resources;
+                        var order = state.supply().orElseThrow();
+                        return Effect().persist(withdrawn.orElseThrow()).thenRun(next -> {
+                            try { ActivityTraceOwners.stationOrderWithdrawn(traceScope, order, state.owner(), next.revision(), observedStock); }
+                            catch (RuntimeException diagnosticFailure) { context.getLog().warn("Station withdrawal observation failed; execution continues", diagnosticFailure); }
+                            publishAndResume(next);
+                        });
+                    }
                     resume(state); return Effect().none();
                 })
                 .onCommand(RetryDelivery.class, (state, command) -> {

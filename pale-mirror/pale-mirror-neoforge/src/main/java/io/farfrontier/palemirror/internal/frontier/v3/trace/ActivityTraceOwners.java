@@ -39,6 +39,20 @@ public final class ActivityTraceOwners {
                     tick, after.revision(), "CANONICAL", facts);
         });
     }
+    /** Called only after committing the actual stock-driven order withdrawal.
+     * The stock publication carries no game clock; wall time is recorded normally. */
+    public static void stationOrderWithdrawn(ActivityTrace.Scope scope, StationSupplyOrder order,
+            CanonicalOwnerId producer, long revision, ResourceStockState stock) {
+        if (!ActivityTrace.enabled(scope)) return;
+        var facts = new TreeMap<String, Object>();
+        facts.put("station", producer.subject().value()); facts.put("output", order.output().value());
+        facts.put("orderSequence", order.sequence()); facts.put("recipe", order.recipe().value());
+        facts.put("stockRevision", stock.revision());
+        facts.put("observedPlanSequence", stock.allocations().plan().map(SettlementProductionPlan::sequence).orElse(-1L));
+        facts.put("gameClock", "NOT_CARRIED_BY_STOCK_PUBLICATION");
+        ActivityTrace.record(scope, null, "station-order", ActivityTrace.Kind.EVENT, "WITHDRAWN", "STOCK_ALLOCATION_WITHDRAWN",
+                order.output().value(), -1, revision, "CANONICAL", facts);
+    }
     public static void allocation(ActivityTrace.Scope scope, ResourceStockState state) {
         if (!ActivityTrace.enabled(scope) || state.allocations().plan().isEmpty()) return;
         var plan = state.allocations().plan().orElseThrow();
