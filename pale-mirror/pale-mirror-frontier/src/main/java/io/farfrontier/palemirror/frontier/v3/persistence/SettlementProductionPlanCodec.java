@@ -40,7 +40,9 @@ final class SettlementProductionPlanCodec {
         out.writeInt(value.allocations().size());
         for (var allocation : value.allocations()) {
             out.writeUTF(allocation.step().value()); out.writeBoolean(allocation.required());
-            quantities(out, allocation.materials()); quantities(out, allocation.fuel());
+            quantities(out, allocation.materials()); quantities(out, allocation.fuel()); out.writeInt(allocation.operationBatches());
+            out.writeInt(allocation.operationMaterials().size());
+            for (var entry : new TreeMap<>(allocation.operationMaterials()).entrySet()) { out.writeUTF(entry.getKey()); out.writeInt(entry.getValue()); }
         }
     }
     static SettlementProductionPlan plan(DataInputStream in) throws IOException {
@@ -67,8 +69,12 @@ final class SettlementProductionPlanCodec {
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
         var allocations = new ArrayList<SettlementProductionPlan.Allocation>();
-        for (int i = 0, n = count(in, 8192); i < n; i++)
-            allocations.add(new SettlementProductionPlan.Allocation(new SubjectId(in.readUTF()), in.readBoolean(), quantities(in), quantities(in)));
+        for (int i = 0, n = count(in, 8192); i < n; i++) {
+            var step = new SubjectId(in.readUTF()); boolean required = in.readBoolean(); var materials = quantities(in); var fuel = quantities(in); int batches = in.readInt();
+            var operationMaterials = new TreeMap<String, Integer>();
+            for (int j = 0, m = count(in, 256); j < m; j++) unique(operationMaterials, in.readUTF(), in.readInt());
+            allocations.add(new SettlementProductionPlan.Allocation(step, required, materials, fuel, batches, operationMaterials));
+        }
         return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimum, sourceRequests);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {

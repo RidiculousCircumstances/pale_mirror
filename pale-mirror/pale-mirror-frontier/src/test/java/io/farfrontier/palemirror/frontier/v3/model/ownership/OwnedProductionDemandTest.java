@@ -602,6 +602,34 @@ class OwnedProductionDemandTest {
         assertEquals(0, empty.stock().resources().totalQuantity(HOME, product));
     }
 
+    @Test void aRunningBatchUsesOnlyRemainingWorkAndNeverRebuysItsBoundGrain() {
+        var f = batchStock(Map.of("minecraft:wheat", 3, "minecraft:coal", 8));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("paid_progress", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var lot = f.stock().resources().lots().values().stream().filter(value -> value.itemKind().equals("minecraft:wheat")).findFirst().orElseThrow().id();
+        var source = f.stock().resources().accounts().values().stream().filter(value -> value.lotQuantities().containsKey(lot)).findFirst().orElseThrow();
+        var custody = oven.station().custody(ActorContainerItemOrder.StationPort.INPUT); var account = ContainerResourceAccounts.id(custody);
+        var ledger = f.stock().resources().transferToNewAccount(source.id(), new CustodyAccount(account, custody, Map.of(lot, 3), Map.of()));
+        var stock = OwnedStockFixtures.fresh(STOCK, ledger, f.stock().controllers());
+        long full = Math.multiplyExact(RULES.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits(), 1000L);
+        var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:paid-progress")), oven.station().id(),
+                new SubjectId("work:paid-progress"), recipe.id(), new ProductionOperation.FungibleInput(account, Map.of(lot, 3), Map.of()),
+                new SubjectId("lot:paid-progress"), 3, 1, Optional.of(new WorkProgress(full, full / 2, 0, 0, 0)), false,
+                new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+        oven = new ProductionStationOwnerState(oven.owner(), HOME, oven.station(), 1, oven.machine().start(operation), Optional.empty(), Optional.empty(), 0);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 1L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var selected = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(1, selected.coverage().orElseThrow().quantities().get(FoodCatalog.BREAD));
+        assertTrue(selected.definition().orElseThrow().completions().stream().anyMatch(value -> value.operation().filter(operation.id()::equals).isPresent()));
+        assertTrue(selected.requests().stream().noneMatch(value -> value.recipe().id().equals(recipe.id())), "completion is not a second manufacture request");
+        int speed = StationSupplyPlanning.provisioningSpeed(RULES, recipe, List.of(worker));
+        assertEquals(Math.ceilDiv(full - full / 2, speed), selected.coverage().orElseThrow().expenditure().orElseThrow().productiveTicks());
+        assertEquals(3, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+    }
+
     @Test void missingHoesForMatureWheatAreCapacityRestorationForTheFoodChain() {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var permissions = new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(worker.id())));
@@ -877,6 +905,60 @@ class OwnedProductionDemandTest {
                     new ShipmentEndpoint.Storage(HOME, store, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)));
         }
         return new BatchStock(OwnedStockFixtures.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), accounts, Map.of()), Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION))), stores);
+    }
+    private static ResourceStockState loadedOven(BatchStock fixture, ProductionStationOwnerState oven) {
+        var ledger = fixture.stock().resources();
+        for (var entry : Map.of("minecraft:wheat", ActorContainerItemOrder.StationPort.INPUT,
+                "minecraft:coal", ActorContainerItemOrder.StationPort.FUEL).entrySet()) {
+            var lot = ledger.lots().values().stream().filter(value -> value.itemKind().equals(entry.getKey())).findFirst().orElseThrow().id();
+            var source = ledger.accounts().values().stream().filter(value -> value.lotQuantities().containsKey(lot)).findFirst().orElseThrow();
+            var custody = oven.station().custody(entry.getValue());
+            ledger = ledger.transferToNewAccount(source.id(), new CustodyAccount(ContainerResourceAccounts.id(custody), custody,
+                    Map.of(lot, source.lotQuantities().get(lot)), Map.of()));
+        }
+        return OwnedStockFixtures.fresh(STOCK, ledger, fixture.stock().controllers());
+    }
+    @Test void aDeclinedSuppliedOrderCannotEraseItsChosenReplacementDuringPhysicalProjection() {
+        var f = batchStock(Map.of("minecraft:wheat", 3, "minecraft:coal", 1));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("declined_completion", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var order = new StationSupplyOrder(oven.owner(), 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), new SubjectId("lot:declined-bread"));
+        oven = oven.prepared(order).apply(oven); var stock = loadedOven(f, oven);
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 4L), List.of(), 0, new SupplyPlanningWindow(24000));
+        var market = new SourcingMarket(1_000, 0, Map.of(), List.of(new SourcingMarket.Offer("replacement-bread", FoodCatalog.BREAD, 64, 1, 1, 1, 0)));
+        var chosen = OwnedProductionDemand.calculateDomestic(input, market, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertTrue(chosen.definition().orElseThrow().completions().isEmpty(), "exercise choosing the ready replacement instead of the supplied order");
+        assertTrue(chosen.supply().preferredPurchaseQuantities().getOrDefault(FoodCatalog.BREAD, 0L) > 0);
+        var execution = OwnedProductionDemand.projectExecution(input, chosen, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(chosen.supply().preferredPurchaseQuantities(), execution.demand().supply().preferredPurchaseQuantities(),
+                "an unselected old promise cannot replace the selected import during re-netting");
+        assertFalse(execution.continuing().contains(order.output()));
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), stock, f.stores(), List.of(), List.of(worker), household,
+                List.of(oven), List.of(), execution, 0);
+        assertTrue(plan.steps().stream().noneMatch(step -> step.id().equals(order.output()) && step.phase() == SettlementProductionPlan.Phase.SUPPLY));
+        assertEquals(3, stock.resources().totalQuantity(HOME, "minecraft:wheat"));
+    }
+    @Test void anEarlyPrefixOfAnExistingOrderIsNotCountedAgainAsNewProgrammeAllowance() {
+        var f = batchStock(Map.of("minecraft:wheat", 63, "minecraft:coal", 8));
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("partial_completion", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var recipe = RULES.production().require(BakeryRecipes.BREAD);
+        var order = new StationSupplyOrder(oven.owner(), 1, recipe.id(), 21, Map.of("minecraft:wheat", 63), Optional.empty(), new SubjectId("lot:partial-bread"));
+        oven = oven.prepared(order).apply(oven); var stock = loadedOven(f, oven);
+        long first = Math.ceilDiv(RULES.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits() * 1000L,
+                StationSupplyPlanning.provisioningSpeed(RULES, recipe, List.of(worker)));
+        var commitments = ProductionCommitments.NONE.protectUrgent(List.of(new EconomicCoverageFloor(FoodCatalog.BREAD, 1, first, 0)));
+        var input = new OwnedProductionDemand.Input(RULES, HOME, stock, f.stores(), List.of(), List.of(), household,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 21L), List.of(), 0, new SupplyPlanningWindow(24000), Map.of(), commitments);
+        var chosen = OwnedProductionDemand.calculateDomestic(input, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(1, chosen.definition().orElseThrow().completions().getFirst().nextBatches());
+        assertEquals(20, ProductionExecutionProgramme.limits(chosen).get(recipe.id().value()));
+        var execution = OwnedProductionDemand.projectExecution(input, chosen, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        assertEquals(20, execution.demand().chain().stream().filter(value -> value.process().equals(recipe.id().value())).mapToLong(value -> value.batches()).sum());
+        assertEquals(20, ProductionExecutionProgramme.limits(execution.demand()).get(recipe.id().value()), "physical projection already excluded its existing prefix");
     }
     @Test void firstDatedReleaseCapsManufactureWithoutTurningTheHorizonIntoOneAtomicBatch() {
         var recipe = RULES.production().require(BakeryRecipes.BREAD);
@@ -1789,9 +1871,12 @@ class OwnedProductionDemandTest {
                 List.of(waiting), List.of(worker), Map.of(nextProduct, 4L, RULES.production().require(order.recipe()).product().itemKind(),
                     (long) order.batches() * RULES.production().require(order.recipe()).product().quantity()), List.of(), 1,
                 new SupplyPlanningWindow(RULES.residentLife().dayTicks())));
-        assertTrue(suppliedNeeds.chain().stream().noneMatch(process -> process.process().equals(order.recipe().value())));
+        assertTrue(suppliedNeeds.definition().orElseThrow().completions().stream().anyMatch(completion ->
+                completion.preparation().filter(order::equals).isPresent()),
+                "the forecast must identify completion of the existing supplied order");
         var keep = SettlementProductionPlanning.choose(RULES, economy, supplied, f.stores(), List.of(), List.of(worker), household,
                 List.of(waiting), List.of(), suppliedNeeds, 1);
+        assertEquals(order.output(), keep.step(waiting.owner()).orElseThrow().id(), "completion retains its identity instead of creating another order");
         supplied = supplied.apply(new ResourceAllocationChanged(STOCK, new OwnerOperationId(economy.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, keep.sequence()), keep));
         assertTrue(waiting.withdrawUnbacked(supplied.allocations()).isEmpty(), "a supplied promise cannot be cancelled by its own coverage");
         var changed = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, admitted, f.stores(), List.of(), List.of(), household,

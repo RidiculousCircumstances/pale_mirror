@@ -34,14 +34,22 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     public enum Phase { SUPPLY, WORK, DISPATCH, RESTOCK }
     /** One indivisible group of target quantities at a producer's ports.
      * An empty required group authorizes preparation after the earlier groups for that step. */
-    public record Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
+    public record Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel,
+            int operationBatches, Map<String, Integer> operationMaterials) {
+        public Allocation(SubjectId step, boolean required, Map<String, Long> materials, Map<String, Long> fuel) {
+            this(step, required, materials, fuel, 0, Map.of());
+        }
         public Allocation {
             Objects.requireNonNull(step);
             materials = Map.copyOf(materials);
             fuel = Map.copyOf(fuel);
+            operationMaterials = Map.copyOf(operationMaterials);
             if (materials.size() > 256 || fuel.size() > 1 || materials.isEmpty() && fuel.isEmpty() && !required
                     || materials.values().stream().anyMatch(count -> count < 1)
-                    || fuel.values().stream().anyMatch(count -> count < 1 || count > 64))
+                    || fuel.values().stream().anyMatch(count -> count < 1 || count > 64)
+                    || operationBatches < 0 || operationBatches > 64 || operationBatches > 0 && (!required || !materials.isEmpty() || !fuel.isEmpty() || operationMaterials.isEmpty())
+                    || operationBatches == 0 && !operationMaterials.isEmpty() || operationMaterials.size() > 256
+                    || operationMaterials.values().stream().anyMatch(count -> count < 1 || count > 64))
                 throw new IllegalArgumentException("invalid economic allocation group");
         }
         boolean authorizesPreparation() { return materials.isEmpty() && fuel.isEmpty(); }
@@ -49,7 +57,9 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
             return operation.phase() != Phase.DISPATCH && step.equals(operation.id())
                     && (!authorizesPreparation() || operation.phase() == Phase.SUPPLY && operation.preparation().isPresent())
                     && materials.entrySet().stream().allMatch(entry -> entry.getValue() <= operation.materials().getOrDefault(entry.getKey(), 0))
-                    && (fuel.isEmpty() || operation.fuelPort().isPresent() && operation.fuels().keySet().containsAll(fuel.keySet()));
+                    && (fuel.isEmpty() || operation.fuelPort().isPresent() && operation.fuels().keySet().containsAll(fuel.keySet()))
+                    && operationMaterials.entrySet().stream().allMatch(entry -> entry.getValue() <= operation.preparation()
+                            .map(order -> order.materials().getOrDefault(entry.getKey(), 0)).orElse(0));
         }
     }
     public record Step(SubjectId id, CanonicalOwnerId producer, ProductionRecipe.Id recipe,
@@ -102,6 +112,13 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     boolean authorizesPreparation(StationSupplyOrder order) {
         return step(order.producer()).flatMap(Step::preparation).filter(order::equals).isPresent()
                 && allocations.stream().anyMatch(group -> group.step().equals(order.output()) && group.authorizesPreparation());
+    }
+    /** The stock owner's admitted first operation, not the staged order's
+     * potentially larger horizon quantity. No second execution allowance. */
+    public Optional<Allocation> operationAdmission(StationSupplyOrder order) {
+        if (step(order.producer()).flatMap(Step::preparation).filter(order::equals).isEmpty()) return Optional.empty();
+        return allocations.stream().filter(group -> group.step().equals(order.output()) && group.authorizesPreparation() && group.operationBatches() > 0)
+                .min(Comparator.comparingInt(Allocation::operationBatches));
     }
     public boolean sameDecision(SettlementProductionPlan other) {
         return sameDecisionExceptSteps(other) && steps.equals(other.steps);

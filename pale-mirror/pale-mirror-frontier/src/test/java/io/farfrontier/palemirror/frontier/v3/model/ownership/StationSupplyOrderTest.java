@@ -187,7 +187,11 @@ class StationSupplyOrderTest {
         var operation = StationSupplyPlanning.bind(RULES, station, stock, grant.execution().activityOwnerId());
         station = station.started(operation, grant, 0).apply(station);
         var after = StationDeliveryNeeds.read(RULES, station, stock, List.of(store()), List.of(), FLOOR, 100, 0);
-        assertEquals(before, after, "starting manufacture does not withdraw or rename its still-needed physical fuel delivery");
+        assertEquals(before.stream().map(value -> List.of(value.requester(), value.id(), value.route(), value.payload(), value.priority(),
+                        value.timing().map(CargoDeliveryNeed.Timing::milestones))).toList(),
+                after.stream().map(value -> List.of(value.requester(), value.id(), value.route(), value.payload(), value.priority(),
+                        value.timing().map(CargoDeliveryNeed.Timing::milestones))).toList(),
+                "starting manufacture keeps the physical delivery and milestones; its timing basis may advance from first to next phase");
     }
     @Test void aSlowAvailableMasterCreatesTheExtraFuelRequestBeforeAppointment() {
         var initial = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);

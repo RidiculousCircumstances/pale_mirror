@@ -32,6 +32,9 @@ public record ProductionExecutionProgramme(CanonicalOwnerId owner, long generati
     public static Map<String, Long> limits(OwnedProductionDemand.Result demand) {
         var result = new TreeMap<String, Long>();
         demand.chain().forEach(process -> result.merge(process.process(), process.batches(), Math::addExact));
+        demand.definition().filter(definition -> definition.stage() == OwnedProductionDemand.ProgrammeStage.FORECAST).stream()
+                .flatMap(definition -> definition.completions().stream()).filter(completion -> completion.preparation().isPresent())
+                .forEach(completion -> result.computeIfPresent(completion.recipe().value(), (recipe, quantity) -> Math.max(0, quantity - completion.nextBatches())));
         demand.requests().stream().filter(request -> request.maintenance().isPresent())
                 .forEach(request -> result.merge(request.recipe().id().value(), request.batches(), Math::addExact));
         return Map.copyOf(result);

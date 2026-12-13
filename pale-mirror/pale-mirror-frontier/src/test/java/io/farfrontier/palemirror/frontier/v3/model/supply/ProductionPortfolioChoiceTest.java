@@ -63,6 +63,23 @@ class ProductionPortfolioChoiceTest {
         assertEquals(120, chosen.service());
     }
     private static final Set<String> BAKE = Set.of("bake");
+    @Test void anOccupiedStationCannotStartASuccessorBeforeItsBlockedOperationCompletes() {
+        var running = new SupplyPlanner.Process("running", "bread", 2, Map.of(), 1, Map.of("coal", 1L), 0, 10, 10, 1);
+        var next = new SupplyPlanner.Process("next", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 3);
+        var machine = new ProductionChainAllocation.ProcessStock("oven", Map.of(), Map.of(), 0, 30, Set.of("running"));
+        var local = new ProductionChainAllocation(List.of(running, next), Map.of("grain", 3L, "bread", 0L, "coal", 0L), Map.of(),
+                Map.of(), Map.of(), Map.of("grain", 1L, "bread", 1L, "coal", 1L), Map.of("running", machine, "next", machine));
+        assertEquals(0, local.allocate("bread", 3, 30, Set.of("next")).quantity(),
+                "free successor inputs do not release the machine from its real blocked operation");
+        var funded = local.withPurchases(Map.of("coal", List.of(new SupplyPlanner.Arrival(1, 5))))
+                .allocate("bread", 3, 30, Set.of("next"));
+        assertEquals(3, funded.quantity());
+        long completed = funded.next().releases().stream().filter(value -> value.process().equals("running"))
+                .mapToLong(ProductionChainAllocation.Release::releasedAt).max().orElseThrow();
+        assertTrue(completed >= 15);
+        assertTrue(funded.next().releases().stream().filter(value -> value.process().equals("next"))
+                .allMatch(value -> value.startsAt() >= completed));
+    }
     @Test void earlyMealsAndLaterMealsShareOneMaterialBudgetAcrossRefinement() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 10, 1);
         var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", 10L, "bread", 0L), Map.of(),

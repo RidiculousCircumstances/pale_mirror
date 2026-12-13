@@ -114,7 +114,7 @@ final class SettlementWorkAllocation {
             });
             long needed = Math.max(0, Math.multiplyExact(heatPerBatch, count) - combustionAndIncoming);
             if (support(step, targets, needed, recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED)) {
-                groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of()));
+                groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of(), count, quantities));
                 return Optional.of(new StationSupplyOrder.ReadyBatch(count, quantities));
             }
         }
@@ -123,21 +123,23 @@ final class SettlementWorkAllocation {
 
     /** Prepare tangible inputs while the first batch waits for heat. Arrival
      * advice gates this staging only; no fuel spending permission is created. */
-    boolean stageInputs(SettlementProductionPlan.Step step, Collection<LogisticsJob> couriers, long perBatch,
+    boolean stageInputs(SettlementProductionPlan.Step step, ProductionRecipe recipe, int batches, Collection<LogisticsJob> couriers, long perBatch,
             long combustionAndIncoming, boolean restoresCapacity, ProductionFuelArrivals arrivals) {
         var order = step.preparation().orElseThrow();
-        long missing = perBatch * order.batches() - combustionAndIncoming - coveredHeat(step);
+        var selected = recipe.allocate(order.materials(), batches); if (selected.isEmpty()) return false;
+        var operationMaterials = selected.orElseThrow().quantities();
+        long missing = perBatch * batches - combustionAndIncoming - coveredHeat(step);
         if (missing <= 0) return false;
         boolean forecastBacked = arrivals.canCover(step.fuels(), missing);
         if (!restoresCapacity && !forecastBacked) return false;
         var materials = new TreeMap<String, Long>();
-        order.materials().forEach((item, count) -> {
+        operationMaterials.forEach((item, count) -> {
             long target = count - SettlementProductionPlanning.incoming(couriers, step.id(), step.producer(), step.input(), item);
             if (target > 0) materials.put(item, target);
         });
         if (!assign(step, materials, Map.of())) return false;
         if (forecastBacked) arrivals.commit(step.fuels(), step.preferredFuel(), missing);
-        groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of()));
+        groups.add(new SettlementProductionPlan.Allocation(step.id(), true, Map.of(), Map.of(), batches, operationMaterials));
         return true;
     }
 

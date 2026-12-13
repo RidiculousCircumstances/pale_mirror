@@ -23,13 +23,17 @@ public final class ProductionChainAllocation {
     }
     /** Material is usable only by processes bound to this physical scope. Two
      * recipe alternatives at one workplace share the same finite local stock. */
-    public record ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat, long operatingTicks) {
+    public record ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat, long operatingTicks,
+            Set<String> predecessors) {
+        public ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat, long operatingTicks) {
+            this(scope, inputs, fuels, heat, operatingTicks, Set.of());
+        }
         /** A local stock scope need not declare a machine calendar. */
         public ProcessStock(String scope, Map<String, Long> inputs, Map<String, Long> fuels, long heat) {
             this(scope, inputs, fuels, heat, Long.MAX_VALUE);
         }
         public ProcessStock {
-            inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels);
+            inputs = Map.copyOf(inputs); fuels = Map.copyOf(fuels); predecessors = Set.copyOf(predecessors);
             if (scope.isBlank() || heat < 0 || operatingTicks < 0 || inputs.values().stream().anyMatch(n -> n < 0)
                     || fuels.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("invalid process stock");
         }
@@ -97,8 +101,10 @@ public final class ProductionChainAllocation {
                     || !stock.keySet().containsAll(purchases.keySet()))
                 throw new IllegalArgumentException("invalid local production allocation");
             var scopes = new HashMap<String, ProcessStock>();
+            var processIds = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
             for (var entry : local.entrySet()) {
                 if (processes.stream().noneMatch(process -> process.id().equals(entry.getKey()))
+                        || !processIds.containsAll(entry.getValue().predecessors())
                         || !stock.keySet().containsAll(entry.getValue().inputs().keySet())
                         || !stock.keySet().containsAll(entry.getValue().fuels().keySet())) throw new IllegalArgumentException("foreign process stock");
                 var before = scopes.putIfAbsent(entry.getValue().scope(), entry.getValue());
@@ -140,7 +146,10 @@ public final class ProductionChainAllocation {
             prices.put(service.key(), 0L); caps.put(service.key(), 1L);
             processes.addAll(service.alternatives());
             service.workplaces().forEach((id, workplace) -> {
-                if (local.putIfAbsent(id, workplace) != null) throw new IllegalArgumentException("duplicate service workplace");
+                var predecessors = local.values().stream().filter(existing -> existing.scope().equals(workplace.scope()))
+                        .findFirst().map(ProcessStock::predecessors).orElse(workplace.predecessors());
+                var captured = new ProcessStock(workplace.scope(), workplace.inputs(), workplace.fuels(), workplace.heat(), workplace.operatingTicks(), predecessors);
+                if (local.putIfAbsent(id, captured) != null) throw new IllegalArgumentException("duplicate service workplace");
             });
         }
         return new ProductionChainAllocation(new Basis(processes, stock, basis.used(), basis.labour(), basis.heat(), prices,
@@ -184,7 +193,7 @@ public final class ProductionChainAllocation {
             throw new IllegalArgumentException("expected positive heat for known workstations");
         var locals = new HashMap<String, ProcessStock>();
         basis.local().forEach((id, value) -> locals.put(id, stations.contains(value.scope())
-                ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks()) : value));
+                ? new ProcessStock(value.scope(), value.inputs(), value.fuels(), Math.addExact(value.heat(), ticks), value.operatingTicks(), value.predecessors()) : value));
         return new ProductionChainAllocation(new Basis(basis.processes(), basis.stock(), basis.used(), basis.labour(), basis.heat(), basis.prices(), locals, basis.absences(),basis.costing(), basis.purchases(), basis.serviceCaps()),
                 goals, arrivals, labourReservations, outcome);
     }

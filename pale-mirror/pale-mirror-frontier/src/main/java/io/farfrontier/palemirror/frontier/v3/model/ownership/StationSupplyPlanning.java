@@ -165,12 +165,15 @@ public final class StationSupplyPlanning {
     }
     public static ProductionOperation bind(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work) {
         var order = state.supply().orElseThrow();
-        var batch = order.readyBatch(recipes.require(order.recipe()), stock, state.station(), state.home()).orElseThrow();
+        var batch = admittedOrder(stock, order).readyBatch(recipes.require(order.recipe()), stock.resources(), state.station(), state.home()).orElseThrow();
         return bind(recipes, state, stock, work, batch);
     }
     static ProductionOperation bind(ProductionCatalog recipes, ProductionStationOwnerState state, ResourceStockState stock, SubjectId work,
             StationSupplyOrder.ReadyBatch batch) {
         var order = state.supply().orElseThrow();
+        var admitted = admittedOrder(stock, order);
+        if (batch.batches() > admitted.batches() || batch.materials().entrySet().stream().anyMatch(entry -> entry.getValue() > admitted.materials().getOrDefault(entry.getKey(), 0)))
+            throw new IllegalArgumentException("station batch exceeds its admitted first operation");
         if (order.maintenance().isPresent()) throw new IllegalArgumentException("maintenance retains its own target admission");
         var recipe = recipes.require(order.recipe());
         var account = ContainerResourceAccounts.id(state.station().custody(ActorContainerItemOrder.StationPort.INPUT));
@@ -230,15 +233,21 @@ public final class StationSupplyPlanning {
             ResourceStockState stock, int speed, long tick, List<LogisticsJob> couriers, StationSupplyOrder order) {
         var recipe = catalog.require(order.recipe());
         long perBatch = ProductionFuelPolicy.batchBurnTicks(work, recipe, speed);
-        if (perBatch == 0) return order.readyBatch(recipe, stock, station.station(), station.home());
+        var admitted = admittedOrder(stock, order);
+        if (perBatch == 0) return admitted.readyBatch(recipe, stock.resources(), station.station(), station.home());
         long heat = heatAtPort(catalog, station, stock, tick);
         // An already arrived courier can use the slot as soon as ignition
         // empties it. A warehouse assignment or a walk still in progress
         // cannot authorize a batch's first irreversible step.
         if (heat > 0 && heat < perBatch)
             heat += waitingFuel(catalog, station, stock, order, couriers);
-        int supported = (int) Math.min(order.batches(), heat / perBatch);
-        return supported == 0 ? Optional.empty() : order.readyBatch(recipe, stock.resources(), station.station(), station.home(), supported);
+        int supported = (int) Math.min(admitted.batches(), heat / perBatch);
+        return supported == 0 ? Optional.empty() : admitted.readyBatch(recipe, stock.resources(), station.station(), station.home(), supported);
+    }
+    private static StationSupplyOrder admittedOrder(ResourceStockState stock, StationSupplyOrder order) {
+        return stock.allocations().plan().flatMap(plan -> plan.operationAdmission(order))
+                .map(admission -> new StationSupplyOrder(order.producer(), order.sequence(), order.recipe(), Math.min(order.batches(), admission.operationBatches()),
+                        admission.operationMaterials(), order.maintenance(), order.output())).orElse(order);
     }
     private static long waitingFuel(ProductionCatalog catalog, ProductionStationOwnerState station, ResourceStockState stock,
             StationSupplyOrder order, List<LogisticsJob> couriers) {

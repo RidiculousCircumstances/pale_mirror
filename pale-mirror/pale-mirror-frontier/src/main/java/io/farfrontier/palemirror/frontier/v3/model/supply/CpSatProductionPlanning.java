@@ -72,10 +72,12 @@ final class CpSatProductionPlanning {
         boolean changed;
         do {
             var inputs = new HashSet<String>();
+            var predecessors = new HashSet<String>();
             for (var p : basis.processes()) if (required.contains(p.id())) {
                 inputs.addAll(p.inputs().keySet()); inputs.addAll(p.fuels().keySet());
+                var stock = basis.local().get(p.id()); if (stock != null) predecessors.addAll(stock.predecessors());
             }
-            changed = false;
+            changed = required.addAll(predecessors);
             for (var p : basis.processes()) if (inputs.contains(p.product())) changed |= required.add(p.id());
         } while (changed);
         processes = basis.processes().stream().filter(p -> required.contains(p.id())).sorted(Comparator.comparing(SupplyPlanner.Process::id)).toList();
@@ -119,7 +121,7 @@ final class CpSatProductionPlanning {
         }
         if (events > MAX_BATCH_EVENTS) throw new ProductionPlanningIncomplete("production event model exceeds retained capacity");
         for (var p : processes) addWork(p, slotCounts.get(p.id()));
-        constrainLabour(); constrainFinite(); if (!relaxed) constrainMachines();
+        constrainLabour(); constrainFinite(); constrainPredecessors(); if (!relaxed) constrainMachines();
         connectHeat();
     }
     private void addLocalSource(String scope, String item, long amount, boolean fuel) {
@@ -379,6 +381,21 @@ final class CpSatProductionPlanning {
             }
         }
         allocations.forEach((pool, values) -> model.addLessOrEqual(sum(values), capacity.get(pool)));
+    }
+    /** A real operation may still occupy a shared station while waiting for
+     * input. Its successor cannot use the calendar merely because the sum fits. */
+    private void constrainPredecessors() {
+        for (var work : works) {
+            var stock = basis.local().get(work.process().id());
+            if (stock == null) continue;
+            for (var predecessor : stock.predecessors()) {
+                if (predecessor.equals(work.process().id())) continue;
+                var prior = processes.stream().filter(process -> process.id().equals(predecessor)).findFirst().orElseThrow();
+                model.addEquality(counts.get(predecessor), prior.maximumBatches()).onlyEnforceIf(work.active());
+                if (!relaxed) for (var previous : works) if (previous.process().id().equals(predecessor))
+                    model.addGreaterOrEqual(work.start(), previous.end()).onlyEnforceIf(work.active());
+            }
+        }
     }
     private void constrainMachines() {
         var totals = new HashMap<String, LinearExprBuilder>(); var calendars = new HashMap<String, Long>();

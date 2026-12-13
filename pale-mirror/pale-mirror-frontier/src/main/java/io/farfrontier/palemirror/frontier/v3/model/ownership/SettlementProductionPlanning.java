@@ -110,7 +110,7 @@ public final class SettlementProductionPlanning {
                     // An unstarted ordinary order is not permanent ownership of
                     // this workplace. Follow today's selected production chain;
                     // machine work and exact-item maintenance close separately.
-                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(rules, state, order, selected.keySet(), stock, living, tick))
+                    .filter(order -> execution.continuing().contains(order.output()) || retainOrder(rules, state, order, demand, stock, living, tick))
                     .filter(order -> order.maintenance().filter(item -> lostTools.contains(item.id())).isEmpty());
             prior.ifPresent(order -> {
                 priorOrders.put(state.owner(), order);
@@ -176,6 +176,9 @@ public final class SettlementProductionPlanning {
             boolean existing = retained.contains(step.id());
             int limit = existing || order.maintenance().isPresent() ? order.batches()
                     : Math.toIntExact(Math.min(order.batches(), remaining.getOrDefault(step.recipe().value(), 0L)));
+            if (order.maintenance().isEmpty()) limit = Math.min(limit, demand.definition().stream().flatMap(value -> value.completions().stream())
+                    .filter(value -> value.output().equals(order.output()) && value.matches(stationStates.get(step.producer()), stock))
+                    .mapToInt(ProductionCompletion::nextBatches).min().orElse(limit));
             var recipe = rules.production().require(step.recipe());
             var station = stationStates.get(step.producer());
             int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
@@ -187,10 +190,10 @@ public final class SettlementProductionPlanning {
                     couriers, perBatch, backed);
             if (supplied.isEmpty()) {
                 boolean repairCapacity = order.maintenance().isPresent() && restorations.contains(recipe.product().itemKind());
-                if (limit >= order.batches() && allocation.stageInputs(step, couriers, perBatch, backed, repairCapacity, forecastFuel)) {
+                if (limit > 0 && allocation.stageInputs(step, recipe, limit, couriers, perBatch, backed, repairCapacity, forecastFuel)) {
                     staged.add(step.id());
                     if (!existing && order.maintenance().isEmpty())
-                        remaining.merge(step.recipe().value(), -(long) order.batches(), Math::addExact);
+                        remaining.merge(step.recipe().value(), -(long) limit, Math::addExact);
                 }
                 continue;
             }
@@ -244,17 +247,15 @@ public final class SettlementProductionPlanning {
     }
 
     private static boolean retainOrder(FrontierRuleset rules, ProductionStationOwnerState station, StationSupplyOrder order,
-            Set<String> selected, ResourceStockState stock, Collection<ResidentProfile> living, long tick) {
+            OwnedProductionDemand.Result demand, ResourceStockState stock, Collection<ResidentProfile> living, long tick) {
         var recipe = rules.production().require(order.recipe());
-        if (order.maintenance().isPresent() || selected.contains(order.recipe().value())) return true;
+        if (order.maintenance().isPresent()) return true;
         if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
             return station.supply().filter(order::equals).isPresent()
                     && StationSupplyPlanning.backsIndividualOutput(rules, station, stock, living, tick);
-        // Supplied output already covers its root, so it may be absent from
-        // the additional chain. Do not cancel that promise and recreate it.
-        int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, living);
-        return speed > 0 && station.supply().filter(order::equals).isPresent()
-                && StationSupplyPlanning.suppliedBatch(rules.workCatalog(), rules.production(), station, stock, speed, tick).isPresent();
+        return demand.definition().map(definition -> definition.completions().stream().anyMatch(completion ->
+                        completion.preparation().filter(order::equals).isPresent() && completion.matches(station, stock)))
+                .orElseGet(() -> ProductionWorkplace.find(demand.workplaces(), station.station().id(), order.recipe().value(), Optional.empty()).isPresent());
     }
 
     /** Prefer the otherwise equally urgent first batch with fewer port
@@ -361,6 +362,11 @@ public final class SettlementProductionPlanning {
                 heat = Math.max(currentHeat, Math.max(0, ProductionFuelPolicy.requiredBurnTicks(rules.workCatalog(), recipe, station.machine(), batches, speed, tick, floor) - backed));
             }
         }
+        if (phase == SettlementProductionPlan.Phase.WORK && recipe.outcome() instanceof ProductionRecipeOutcome.Fungible
+                && demand.definition().filter(definition -> definition.completions().stream().noneMatch(completion ->
+                        completion.operation().isPresent() && completion.output().equals(id) && completion.matches(station, stock))).isPresent()) {
+            heat = 0; currentHeat = 0;
+        }
         return new SettlementProductionPlan.Step(id, station.owner(), recipeId, phase, input, fuelPort,
                 outstanding, preparation, fuels, preferred, heat, currentHeat, dependencies);
     }
@@ -375,6 +381,8 @@ public final class SettlementProductionPlanning {
 
     static int incoming(Collection<LogisticsJob> jobs, SubjectId step, CanonicalOwnerId owner, ResourceCustody destination, String kind) {
         return Math.toIntExact(jobs.stream().filter(job -> job.pendingDestination(owner, destination, kind))
+                .filter(job -> job.economicUse().filter(use -> use.step().equals(step) && use.producer().equals(owner)
+                        && use.destination().equals(destination) && use.item().equals(kind)).isPresent())
                 .mapToLong(job -> {
                     var trip = ((LogisticsJob.Materials) job.cargo()).trip();
                     return job.pendingPickup() ? trip.gathered().values().stream().mapToLong(Integer::longValue).sum()

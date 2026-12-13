@@ -979,6 +979,21 @@ class ProductionStationOwnerTest {
         int expected = Math.toIntExact(heat / ProductionFuelPolicy.batchBurnTicks(RULES.workCatalog(), recipe, speed));
         assertEquals(expected, batch.batches());
         assertEquals(Map.of("minecraft:wheat", expected * recipe.inputUnitsPerBatch()), batch.materials());
+        var producer = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME);
+        var step = new SettlementProductionPlan.Step(order.output(), station.owner(), recipe.id(), SettlementProductionPlan.Phase.SUPPLY,
+                spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.of(spec.custody(ActorContainerItemOrder.StationPort.FUEL)),
+                order.materials(), Optional.of(order), Map.of("minecraft:oak_log", heat), Optional.of("minecraft:oak_log"), heat, heat, Map.of());
+        var plan = new SettlementProductionPlan(producer, 1, Set.of(), Set.of("minecraft:wheat", "minecraft:oak_log"), List.of(step),
+                Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(),
+                List.of(new SettlementProductionPlan.Allocation(order.output(), true, Map.of(), Map.of(), 1, Map.of("minecraft:wheat", 3))));
+        var capped = stock.apply(new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(producer, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        var restored = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(capped));
+        assertEquals(1, StationSupplyPlanning.suppliedBatch(RULES.workCatalog(), RULES.production(), station, restored, speed, 0).orElseThrow().batches(),
+                "extra port stock and heat cannot enlarge the stock owner's admitted first operation after recovery");
+        assertEquals(recipe.product().quantity(), StationSupplyPlanning.bind(RULES, station, restored, new SubjectId("work:bounded-first-batch")).outputQuantity());
+        var selectedStation = station;
+        assertThrows(IllegalArgumentException.class, () -> StationSupplyPlanning.bind(RULES.production(), selectedStation, restored,
+                new SubjectId("work:oversized-first-batch"), new StationSupplyOrder.ReadyBatch(2, Map.of("minecraft:wheat", 6))));
         var unfuelled = ResourceStockState.fresh(stock.owner(), resources.destroy(fuel.id(), Map.of(COAL, 1), Map.of()), stock.controllers(), stock.sources());
         assertFalse(StationSupplyPlanning.ready(RULES, station, unfuelled, List.of(), 1000, 0), "no fuel cannot authorize a powered operation");
         var missingInput = ResourceStockState.fresh(stock.owner(), resources.destroy(input.id(), Map.of(WHEAT, 1), Map.of()), stock.controllers(), stock.sources());
