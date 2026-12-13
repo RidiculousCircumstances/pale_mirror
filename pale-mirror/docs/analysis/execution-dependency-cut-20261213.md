@@ -45,3 +45,63 @@ registration, no predicate evaluation on inspect. Reuse existing relevant tests.
 Exit of first increment is actual stock/publication continuation + graph projection,
 not full E1. Route/preparation identity, station conditions/deadline, complete
 batch/result explanation and remaining contours are explicit next boundaries.
+
+
+## First implementation checkpoint — 55ed8c1f5
+
+OwnerVersionDependency owns captured producer versions and the actual changed()
+condition. OwnerWait holds dependency, expected OWNER_RESPONSE/EFFECT_TERMINAL/
+PUBLICATION_CHANGE, reason and first tick. ResourceStockResponses.expectedResult
+is also used by the existing real readiness branch; pending Prepared is not ready.
+Actual Logistics.Home uses these registrations. ActivityContinuations preserves
+the descriptor through signal/coalescing/selection, consumes at real review start,
+and explicitly defers missing body/authority publication. Graph snapshot captures
+actual scheduling records and projects exact result/producer or versioned fact
+edges without invoking predicates. A queued review is not a successful effect.
+
+Independent review caught an implementation race: absence checked before version
+capture could absorb an intervening publication and park an already-ready actor.
+Capture now precedes absence check; arm->reread sees the newer result. Check
+covers arrival before defer as well as after. No blind timeout/queue-size change.
+21focused checks PASS:ActivityContinuations8,StockSourceReply4,EconomyGraph9.
+Packaged JAR and isolated runtime verification PASS. No persistent schema change.
+Compatible deployment completed: clean55ed8c1f5, installed checksum/process in
+continuity;330 residents recovered/0failed/bodyConflicts0. Native snapshots at
+256466..256477 expose2/2/7 actual movement/publication waits in homes1/9/11,
+all graph endpoints closed. No exact stock-terminal wait in those instantaneous
+samples; focused stock response checks, not these samples, cover that interleaving.
+
+Still not E1 exit: concrete preparation/route producer identity, station input/
+attendance/deadline waits, complete root/result history and automated first-blocker
+explanation remain. Current generic projection covers actual admitted courier waits.
+Catalog graph/old indirect edges remain for not-yet-migrated participants only.
+
+## Next boundary: preparation is not one undifferentiated result
+
+Source55 static inventory, confirmed against current source/index:
+
+- Home.receivingApproach can wait before starting any calculation: a declared
+  receiver source publication is missing. This is a fact wait, not a route result.
+- FollowingApproach owns the admitted ActorExecutionId, immutable Endpoints,
+  existing PedestrianPreparationWaitIndex.Key, future, retained native reads and
+  geometry footprint. The key is reused across changes; exact result identity
+  therefore also needs the actual execution/endpoints/attempt, not just key text.
+- Its async future completion wakes the courier. A completed WAITING observation
+  arms ResidentNavigation.awaitNative with the same preparation key. These are
+  two different stages: assigned calculation completion, then missing native
+  reads; successful read does not itself prove a reachable or applied movement.
+- Optional lookahead may be deliberately deferred without a future/native wait.
+  It must not be reported as a producer already computing a mandatory result.
+- Receiver/source changes, activity replacement and geometry invalidation clear
+  or invalidate the preparation. Late completion may request revalidation but
+  cannot become the current departure merely because the key text matches.
+- LogisticsReview.Dependency.Preparation currently carries only WaitReason.
+  AdoptReviewOutcome handles Operation and Publication, not Preparation. Existing
+  preparation callbacks remain the actual continuation; adding a graph-only key
+  would not unify execution. Migrate the typed observation and real callback
+  lifecycle together, preserving existing cursor, fairness and ahead preparation.
+
+Station input/body/authority revisions and nextReviewTick remain the next mapped
+consumer. Deadlines are clock conditions; do not invent async operations for them.
+This inventory chooses the next implementation cut; it is not a claim that every
+listed waiting branch is currently a measured economic stall.
