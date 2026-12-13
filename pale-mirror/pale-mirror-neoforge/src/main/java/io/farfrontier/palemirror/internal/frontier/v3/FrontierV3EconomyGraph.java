@@ -21,6 +21,7 @@ final class FrontierV3EconomyGraph {
     private final List<Edge> edges = new ArrayList<>();
     private record Retained(String consumer, OwnerWait condition, String phase, boolean reviewReady, boolean uncertain) { }
     private final Map<String, Retained> retained = new TreeMap<>();
+    private final Map<String, Map<String, Object>> queuedServices = new TreeMap<>();
     private final Map<String, Integer> available = new TreeMap<>();
     private final boolean complete;
     private HouseholdFoodDemand.Demand food;
@@ -61,6 +62,7 @@ final class FrontierV3EconomyGraph {
                 "publications", snapshot.publications(), "registeredServices", snapshot.bindings(),
                 "executionFrontier", executionFrontier,
                 "commitmentFrontier", commitmentFrontier(executionFrontier),
+                "queuedServiceReadiness", List.copyOf(queuedServices.values()),
                 "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
                         "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
                         "A supported wait is not proof of technical stagnation; frontier covers actual retained waits, not every admission gate",
@@ -573,7 +575,18 @@ final class FrontierV3EconomyGraph {
             String consumer = deliveryExecutionId(continuation.execution());
             if (!nodes.containsKey(consumer)) node(consumer, "CONTINUATION", continuation.execution().activityOwnerId().value(), "UNKNOWN", "UNKNOWN",
                     List.of("EXECUTION_PUBLICATION_NOT_CORRELATED"), row("execution", continuation.execution().toString()));
-            retainedWait(consumer, continuation.condition(), continuation.phase().name());
+            if (continuation.condition().isPresent()) retainedWait(consumer, continuation.condition().orElseThrow(), continuation.phase().name());
+            else {
+                String id = consumer + "/service-ready";
+                var facts = row("consumer", consumer, "service", id, "execution", continuation.execution().toString(),
+                        "status", "READY_FOR_REVIEW", "outcome", "SERVICE_ALREADY_QUEUED", "phase", continuation.phase().name(),
+                        "reason", "OWNER_SERVICE_QUEUED", "expectedWake", "SERVICE_ALREADY_QUEUED", "producers", List.of(),
+                        "statusSource", "ACTUAL_CONTINUATION_QUEUE", "evidenceTick", snapshot.tick(),
+                        "readyMeaning", "BOUNDED_REVIEW_NOT_SUCCESS", "prerequisiteCaptured", false);
+                queuedServices.put(id, Collections.unmodifiableMap(facts));
+                node(id, "OWNER_SERVICE", continuation.execution().activityOwnerId().value(), "CONNECTED", "READY_FOR_REVIEW", List.of(), facts);
+                edge(consumer, id, "ACTUAL_QUEUED_REVIEW", 0, "exact_execution_in_pending_queue");
+            }
         }
         snapshot.stationContinuations().forEach((station, condition) -> {
             String consumer = "station:" + station.subject().value();
@@ -720,12 +733,13 @@ final class FrontierV3EconomyGraph {
     private List<Map<String, Object>> commitmentFrontier(List<Map<String, Object>> executionFrontier) {
         var frontier = new HashMap<String, Map<String, Object>>();
         executionFrontier.forEach(value -> frontier.put((String) value.get("wait"), value));
+        frontier.putAll(queuedServices);
         var links = new HashMap<String, List<Edge>>();
         var responsible = new HashMap<String, List<String>>();
         edges.stream().filter(edge -> edge.relation().equals("EXECUTED_BY")).distinct()
                 .forEach(edge -> responsible.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge.to()));
         var allowed = Set.of("SAME_OUTPUT_OPERATION", "CURRENT_PORT_DEMAND", "CURRENT_COMMITTED_DELIVERY",
-                "CURRENT_REQUEST_COVERAGE", "CURRENT_REMAINDER_PREPARATION", "RETAINED_RECEIVING_APPROACH", "ACTUAL_CONTINUATION");
+                "CURRENT_REQUEST_COVERAGE", "CURRENT_REMAINDER_PREPARATION", "RETAINED_RECEIVING_APPROACH", "ACTUAL_CONTINUATION", "ACTUAL_QUEUED_REVIEW");
         edges.stream().filter(edge -> allowed.contains(edge.relation())).distinct()
                 .sorted(Comparator.comparing(Edge::from).thenComparing(Edge::to).thenComparing(Edge::relation))
                 .forEach(edge -> links.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge));

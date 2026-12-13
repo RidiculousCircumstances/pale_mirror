@@ -445,7 +445,8 @@ class FrontierV3EconomyGraphTest {
             var condition = new OwnerWait(new OwnerVersionDependency(Map.of(STOCK, stock.revision())),
                     OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "CURRENT_TRANSFER_PUBLICATION", input.tick());
             boolean queued = stage == 0;
-            continuations.await(admission.successor(), condition, () -> queued);
+            if (stage == 3) continuations.signal(admission.successor());
+            else continuations.await(admission.successor(), condition, () -> queued);
             var preparations = new ArrayList<FrontierV3OwnedLogisticsPlanning.PreparationState>();
             if (stage == 0 || stage == 5) {
                 var selected = stage == 0 ? currentNeed : currentNeed.remainingAfter(List.of(retained), stock.allocations()).orElseThrow();
@@ -470,11 +471,15 @@ class FrontierV3EconomyGraphTest {
                     "an old request ID or abandoned/obsolete manifest cannot attribute a different commitment");
             if (!dependencies.isEmpty()) {
                 var dependency = (Map<?, ?>) dependencies.getFirst();
-                assertEquals(stage == 0 ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", dependency.get("status"));
-                assertTrue(((List<?>) dependency.get("producers")).contains(STOCK.toString()));
+                assertEquals(stage == 0 || stage == 3 ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", dependency.get("status"));
+                if (stage == 3) {
+                    assertEquals("ACTUAL_CONTINUATION_QUEUE", dependency.get("statusSource"));
+                    assertFalse((Boolean) dependency.get("prerequisiteCaptured"));
+                    assertTrue(((List<?>) dependency.get("producers")).isEmpty(), "queued review has no invented upstream prerequisite");
+                } else assertTrue(((List<?>) dependency.get("producers")).contains(STOCK.toString()));
                 var path = (List<?>) dependency.get("commitmentPath");
                 assertEquals(root.get("commitment"), path.getFirst());
-                assertTrue(path.getLast().toString().endsWith("/wait"));
+                assertTrue(path.getLast().toString().endsWith(stage == 3 ? "/service-ready" : "/wait"));
             }
             if (stage != 3 && stage != 5) assertFalse(((List<?>) root.get("missingJoins")).isEmpty(),
                     "a ready partial delivery or old preparation payload cannot hide unassigned remaining input");

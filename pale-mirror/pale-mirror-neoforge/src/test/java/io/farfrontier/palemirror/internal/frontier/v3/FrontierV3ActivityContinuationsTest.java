@@ -20,7 +20,7 @@ class FrontierV3ActivityContinuationsTest {
             var ready = new FrontierV3ActivityContinuations((observation, phase) -> {
                 callbacks.incrementAndGet();
                 if (broken) throw new IllegalStateException("recorder unavailable");
-                assertEquals(condition, observation.condition()); phases.add(phase);
+                assertEquals(Optional.of(condition), observation.condition()); phases.add(phase);
             });
             var execution = execution("observed", 1);
             assertFalse(ready.await(execution, condition, done::get));
@@ -83,7 +83,7 @@ class FrontierV3ActivityContinuationsTest {
         assertFalse(ready.await(execution, new OwnerWait(dependency, OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "STOCK_CHANGED", 10), changed));
         assertFalse(ready.await(execution, new OwnerWait(dependency, OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "STOCK_CHANGED", 20), changed));
         int beforeInspect = reads.get();
-        assertEquals(10, ready.observations().getFirst().condition().sinceTick());
+        assertEquals(10, ready.observations().getFirst().condition().orElseThrow().sinceTick());
         assertEquals(beforeInspect, reads.get(), "inspection must not evaluate an executable predicate");
         versions.put(body, 1L); assertFalse(ready.published(body), "an unrelated publication cannot satisfy the stock condition");
         versions.put(stock, 11L); assertTrue(ready.published(stock));
@@ -92,7 +92,7 @@ class FrontierV3ActivityContinuationsTest {
         assertTrue(ready.hasReady()); assertEquals(Optional.of(dependency), ready.dependency(execution));
         var missing = new OwnerVersionDependency(Map.of(body, 1L));
         assertFalse(ready.defer(execution, new OwnerWait(missing, OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "BODY_REQUIRED", 21), () -> missing.changed(versions::get)));
-        assertFalse(ready.hasReady()); assertEquals(21, ready.observations().getFirst().condition().sinceTick());
+        assertFalse(ready.hasReady()); assertEquals(21, ready.observations().getFirst().condition().orElseThrow().sinceTick());
         versions.put(body, 2L); assertTrue(ready.published(body));
         assertTrue(ready.consume(execution)); assertTrue(ready.observations().isEmpty());
 
@@ -158,6 +158,8 @@ class FrontierV3ActivityContinuationsTest {
         assertTrue(ready.eligible(actor -> current, Optional.empty()).isEmpty());
         done.set(true); assertFalse(ready.published(producer));
         assertTrue(ready.signal(current));
+        assertEquals(current, ready.observations().getFirst().execution());
+        assertTrue(ready.observations().getFirst().condition().isEmpty(), "replacement has a real queue entry, not the old generation's prerequisite");
         ready.await(old, waitFor(dependency), () -> false);
         assertEquals(Optional.of(current), ready.next(ready.eligible(actor -> current, Optional.empty())));
         assertTrue(ready.dependency(old).isEmpty());
@@ -170,8 +172,13 @@ class FrontierV3ActivityContinuationsTest {
         var ready = new FrontierV3ActivityContinuations();
 
         assertTrue(ready.signal(waiting));
+        var queued = ready.observations().getFirst();
+        assertEquals(waiting, queued.execution());
+        assertEquals(FrontierV3ActivityContinuations.Phase.QUEUED_FOR_REVIEW, queued.phase());
+        assertTrue(queued.condition().isEmpty(), "a direct ready signal must not invent an upstream wait");
         assertFalse(ready.signal(waiting), "another position notification coalesces");
         assertTrue(ready.eligible(current::get, Optional.of(holder)).isEmpty());
+        assertEquals(java.util.List.of(queued), ready.observations(), "a parked service stays queued and inspection consumes no turn");
         assertTrue(ready.signal(holder));
         assertEquals(Optional.of(holder), ready.next(ready.eligible(current::get, Optional.of(holder))));
         assertTrue(ready.eligible(current::get, Optional.of(holder)).isEmpty());

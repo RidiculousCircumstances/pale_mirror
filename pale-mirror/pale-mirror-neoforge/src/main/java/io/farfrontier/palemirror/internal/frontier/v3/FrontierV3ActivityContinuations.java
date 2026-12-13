@@ -16,7 +16,13 @@ import java.util.function.BooleanSupplier;
 final class FrontierV3ActivityContinuations {
     private final ConcurrentHashMap<SubjectId, ActorExecutionId> pending = new ConcurrentHashMap<>();
     enum Phase { WAITING, QUEUED_FOR_REVIEW }
-    record Observation(ActorExecutionId execution, OwnerWait condition, Phase phase) { }
+    record Observation(ActorExecutionId execution, Optional<OwnerWait> condition, Phase phase) {
+        Observation(ActorExecutionId execution, OwnerWait condition, Phase phase) { this(execution, Optional.of(condition), phase); }
+        Observation {
+            java.util.Objects.requireNonNull(execution); java.util.Objects.requireNonNull(condition); java.util.Objects.requireNonNull(phase);
+            if (condition.isEmpty() && phase != Phase.QUEUED_FOR_REVIEW) throw new IllegalArgumentException("unobserved prerequisite is not a wait");
+        }
+    }
     private record Waiting(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) { }
     private final ConcurrentHashMap<SubjectId, Waiting> waiting = new ConcurrentHashMap<>();
     private final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
@@ -25,9 +31,12 @@ final class FrontierV3ActivityContinuations {
     FrontierV3ActivityContinuations() { observer = null; }
     FrontierV3ActivityContinuations(java.util.function.BiConsumer<Observation, String> observer) { this.observer = observer; }
     private void observe(Waiting value, String phase) {
-        if (value == null || observer == null || observerFailed.get()) return;
-        try { observer.accept(new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
-                ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING), phase); }
+        if (value != null && observer != null && !observerFailed.get()) observe(new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
+                ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING), phase);
+    }
+    private void observe(Observation observation, String phase) {
+        if (observer == null || observerFailed.get()) return;
+        try { observer.accept(observation, phase); }
         catch (RuntimeException failure) {
             if (observerFailed.compareAndSet(false, true)) org.slf4j.LoggerFactory.getLogger(FrontierV3ActivityContinuations.class)
                     .warn("PMV3_ACTIVITY_OBSERVER_FAILED executionContinues=true", failure);
@@ -37,8 +46,10 @@ final class FrontierV3ActivityContinuations {
     boolean signal(ActorExecutionId execution) {
         discardWait(execution, true, "SUPERSEDED");
         var previous = pending.putIfAbsent(execution.actorId(), execution);
-        return previous == null || previous.generation() < execution.generation()
-                && advanceGeneration(execution);
+        boolean added = previous == null || previous.generation() < execution.generation() && advanceGeneration(execution);
+        if (added && observer != null && !observerFailed.get() && !waiting.containsKey(execution.actorId()))
+            observe(new Observation(execution, Optional.empty(), Phase.QUEUED_FOR_REVIEW), "QUEUED");
+        return added;
     }
 
     private boolean advanceGeneration(ActorExecutionId execution) {
@@ -51,6 +62,9 @@ final class FrontierV3ActivityContinuations {
     boolean consume(ActorExecutionId execution) { return consume(execution, "CONSUMED"); }
     boolean consume(ActorExecutionId execution, String phase) {
         if (!pending.remove(execution.actorId(), execution)) return false;
+        var retained = waiting.get(execution.actorId());
+        if (observer != null && !observerFailed.get() && (retained == null || !retained.execution().equals(execution)))
+            observe(new Observation(execution, Optional.empty(), Phase.QUEUED_FOR_REVIEW), phase);
         discardWait(execution, false, phase);
         return true;
     }
@@ -135,9 +149,13 @@ final class FrontierV3ActivityContinuations {
 
     /** Copies scheduling records only; inspection never evaluates readiness. */
     List<Observation> observations() {
-        return waiting.values().stream().sorted(java.util.Comparator.comparing(value -> value.execution().actorId()))
-                .map(value -> new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
-                        ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING)).toList();
+        var queued = java.util.Map.copyOf(pending);
+        var result = new java.util.HashMap<ActorExecutionId, Observation>();
+        waiting.values().forEach(value -> result.put(value.execution(), new Observation(value.execution(), value.condition(),
+                value.execution().equals(queued.get(value.execution().actorId())) ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING)));
+        queued.values().forEach(execution -> result.putIfAbsent(execution, new Observation(execution, Optional.empty(), Phase.QUEUED_FOR_REVIEW)));
+        return result.values().stream().sorted(java.util.Comparator.comparing((Observation value) -> value.execution().actorId())
+                .thenComparingLong(value -> value.execution().generation())).toList();
     }
 
     List<ActorExecutionId> eligible(Function<SubjectId, ActorExecutionId> current, Optional<ActorExecutionId> stockHolder) {
