@@ -1460,3 +1460,90 @@ zero choice, all tool alternatives/shared exact repair capacity, max-per-pool qu
 discovery, remove per-tool funding/manual deficits. Current projection improvement
 cannot refund the still-earlier purchase allocation. No schema/native acceptance;
 installed server remains2fcd.
+
+
+### C2 shared equipment selection — 08a35f38c (not deployed)
+
+Actual OwnedProductionDemand no longer runs the per-tool allocateNewOutput loop,
+chooses one recipe before the common objective, decrements private deficits or
+preempts an exact repair target by enumeration order. All compatible bounded
+manufacture/buy tool products and eligible exact repair alternatives enter the
+same service assignment. Repair variants share finite `repair-target:<id>`1;
+local-only service must use produced flows into its additional consumer roots,
+not production already committed to an earlier fresh load. Requests/workplaces
+come only from the chosen witness. Old equipment-only valuation state removed.
+Native comparison captures the same options; normal calculate now also runs the
+common objective rather than maximizing all mutually exclusive provider roots.
+
+The widened choice exposed an actual c0bb valuation defect. Correct value is
+max(overlapping capital metrics) + independent reference productive-work benefit
+- actual productive-use expense. The previous max hid the work budget under unit
+capital. Work reference uses actual usable compatible technology, basic compatible
+fallback if absent, not a hypothetical cheapest faster technology that makes
+renewable wooden tools uneconomic by construction. Still finite initial policy,
+not a calibrated regional equilibrium or invented harvest output.
+
+Explicit bounded lexicographic service policy now food -> concurrent availability
+-> nominal continuity wear -> money. Continuity is one whole operation per worker
+plus forecast wear during compatible equipment's nominal SupplyPolicy.leadTicks,
+capped by the captured forecast/window. This prevents waiting for the last tool
+to become unusable without declaring all optional horizon wear mandatory. Existing
+coverage receives the same credits in comparison, replay and refinement. Continuity
+has no second productive-use expense. It is NOT a dated proof for burst work or
+actual procurement lead; downstream capacity and renewal dates still need the
+full connected native recurrence proof.
+
+Quote inquiry is separate from canonical work/resource grants: per-item maximum
+across one consumer pool's alternatives, add independent pools, deduct shared
+coverage once. Known carried/promised intermediates stop redundant raw ingredient
+expansion; they do NOT make execution ready. Existing continuation caches each
+bounded branch. Raw source development uses only remaining service/consumer needs
+and the selected programme's residual shared supply, with undated actual backing
+counted once. A fully selected wood tool no longer asks for stone/iron alternatives
+as additional canonical raw needs. No cash/reservation from these inquiries.
+
+Checks: connected OwnedDemand77 + portfolio20 + purchase5 + TradeJourney13 +
+GroupTradeJourney1 + architecture10 pass (126); focused SupplyPlanner21 +
+portfolio20 + architecture10 pass (51, overlapping). Native compile passes after
+removing unused valuation/repair-material fields. Logs m4-equipment-{connected,
+inquiry-policy}-check and m4-equipment-final-compile. The initial 11 failures were
+not hidden: work/capital/minimum algebra and remaining source coverage repaired;
+wooden lifecycle fixture now pairs full healthy coverage (no forced repair) with
+still-usable near-exhausted working tool (exact worn spare repaired). Two upstream
+recipe fixtures declare actual grade2 need so they test ore/iron chain rather
+than accidentally demand iron when wooden manufacture is an admitted alternative.
+Three distinct regressions cover local-only fresh-load reuse, lost independent
+work budget, and large wear reserve displacing an absent working unit; inquiry
+regression covers shared stock and carried intermediate double production.
+
+Still NOT connected: optional purchase kernel to actual owner offers; preliminary
+consumer sourcing/fixed hypothetical purchases remain. Gear imports cannot yet be
+claimed integrated. Full quoted alternative inputs are still fixed by existing
+buildDefinition/repairService recipe-material selection, not arbitrary CP ingredient
+substitution. Preserve that limit during the next connected source change.
+
+Next mandatory-source boundary, established by prior adviser/source review:
+1. allocateRequiredAll retains found partial amounts in prefix.goals. Full failed
+   loading/floor requirements survive only in diagnostic obligationCoverage and
+   frozen flags. Optional purchases cannot repair requirements absent from CP.
+   Capture full dated requested obligations after real credits, count cumulative
+   household floors once, and distinguish loading from household service.
+2. Distinguish inadmissible seed from executable feasible incumbent. Derive final
+   obligation coverage/protection from the completed SAME witness; do not retain
+   monetary/essential floors from an invalid seed or execute it on UNKNOWN.
+3. Current paired model builds both frames' hard goals unconditionally. A truly
+   impossible trip must not make valid domestic work infeasible when pre-gates
+   are removed. Resolve frame admissibility/feasibility before accepting optional
+   sources; merely deleting obligationsCovered gates is incorrect.
+4. Restricted eventSlots1 INFEASIBLE is not full impossibility. Existing expansion
+   only follows a witness. Missing seed requires bounded expansion/PENDING rather
+   than a terminal rejection or executable fallback (early+late two-event case).
+5. Then separate fixed signed arrivals from optional READY/admitted-trial offers;
+   retain exact organizer-approved0/full terms (TradeMarketPricing.sourcing currently
+   drops approval; native qualified clears approval on resize); selected zero cannot
+   fall back to old source selections; remove corresponding external cash debit.
+   INITIAL_SELECTION, own/ready comparisons and finishSingle foreign intent must
+   switch together; DEFERRED remains nonphysical outside an explicit trial.
+
+No schema change, package/deploy/native run this cut. Server remains2fcd; full
+M4 recurrence/admin, M5 remaining families/trade and M6 replaced-path removal open.
