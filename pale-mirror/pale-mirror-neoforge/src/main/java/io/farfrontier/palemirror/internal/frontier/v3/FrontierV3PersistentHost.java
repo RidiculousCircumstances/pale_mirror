@@ -97,6 +97,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void sourceChunkChanged(net.minecraft.world.level.ChunkPos column) {
         if (initialContent.changed(column)) ready.run();
     }
+    private final FrontierV3NativeSourceReadiness sourceReadiness = new FrontierV3NativeSourceReadiness();
+    FrontierV3NativeSourceReadiness sourceReadiness() { return sourceReadiness; }
     private static FrontierV3PhysicalTransitionBudget nativeBudget() {
         return new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
     }
@@ -338,6 +340,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             nativeStage("route-delivery", () -> FrontierV3ResidentNavigation.resume(environment));
             nativePass.begin(level.getGameTime());
             long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
+            nativeStage("source-readiness", () -> sourceReadiness.advance(column ->
+                    level.getChunkSource().getChunkNow(column.x, column.z) != null, remainingNativeBudget()));
             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
                 // Route delivery can wake another response. This shares the same per-tick budget.
                 nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment));
@@ -534,6 +538,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var navigationRegistration = phase == Phase.REGISTERED ? worldRegistration() : null;
         if(economy!=null)economy.releaseNativeSources(level);
         if(stockNative!=null)stockNative.releaseNativeSources(level);
+        sourceReadiness.clear();
         nativeReady.close(); if (content != null) content.close(); if (environment != null) environment.close();
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
         stockSourceAddress.completeExceptionally(new IllegalStateException("source host stopped"));

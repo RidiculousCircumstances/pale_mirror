@@ -219,6 +219,7 @@ final class FrontierV3OwnedFieldWork {
         ActivityTrace.Scope traceScope;
         long visitTick, sentTick;
         Map<SubjectId, CultivationJob> previousJobs = Map.of();
+        Map<SubjectId, CultivationSurface> previousSurfaces = Map.of();
         List<SourceProductionRequest> observedSourceRequests = List.of();
         Map<ResourceSiteKind, Long> observedProduced = Map.of();
         Map<SubjectId, WorkCapacityImage> observedWorkCapacity = Map.of();
@@ -234,6 +235,14 @@ final class FrontierV3OwnedFieldWork {
             tracedDue.keySet().retainAll(state.jobs().keySet());
             for (var job : state.jobs().values()) {
                 if (!job.equals(previousJobs.get(job.actor()))) markReady(job.actor());
+                // Source custody can become usable without changing the job.
+                // Observe the worker's column/cell, not unrelated field biology.
+                job.work().ifPresent(work -> {
+                    var before = previousSurfaces.get(job.site()); var after = state.surfaces().get(job.site());
+                    var column = ResourceFieldPhysicalSurface.chunkOf(work.cell()); var cell = work.target().cellId();
+                    if (after != null && (before == null || !Objects.equals(before.columns().get(column), after.columns().get(column))
+                            || !Objects.equals(before.savedGenerations().get(cell), after.savedGenerations().get(cell)))) markReady(job.actor());
+                });
                 var boundary = boundary(job);
                 if (boundary != null && boundary.progress().activeUntilTick() <= tick && !boundary.equals(dispatchedWork.get(job.actor()))) {
                     readyActors.add(job.actor());
@@ -246,6 +255,7 @@ final class FrontierV3OwnedFieldWork {
                 }
             }
             previousJobs = state.jobs();
+            previousSurfaces = state.surfaces();
         }
         void observeStock(CultivationOwnerState state, ResourceStockState stock) {
             var requests = CultivationProductionRequests.read(stock, state);
@@ -296,7 +306,7 @@ final class FrontierV3OwnedFieldWork {
         final Runnable currentReady;
         Home(CanonicalOwnerId owner, Runnable ready, Runnable currentReady) {
             this.ready = ready; this.currentReady = currentReady;
-            sourceLeases = new FrontierV3NativeSourceLease(owner);
+            sourceLeases = new FrontierV3NativeSourceLease(owner, ready);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
                     new CommandId("executor:field-selection/" + owner.subject().value().replace(':', '/')));
         }
@@ -814,7 +824,7 @@ final class FrontierV3OwnedFieldWork {
         if ((ordinary || completedLabour) && job != null && OwnedFieldColdWork.retainsNativeSource(state, job,
                 Optional.ofNullable(grant).filter(value -> authority.permitsActuation(value.execution())), Optional.of(body))) {
             var work = job.work().orElseThrow(); var soil = work.cell().soil().support(); var crop = work.cell().crop();
-            boolean available = home.sourceLeases.request(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())));
+            boolean available = home.sourceLeases.request(level, work.intent(), List.of(new BlockPos(soil.x(), soil.y(), soil.z()), new BlockPos(crop.x(), crop.y(), crop.z())), () -> home.wake(actor));
             if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, job.admission().successor(), "field-source-executor", ActivityTrace.Kind.DECISION,
                     available ? "AVAILABLE" : "PENDING", "CURRENT_WORK_FOOTPRINT", work.intent().toString(), level.getGameTime(), state.revision(), "NATIVE_SOURCE",
                     Map.of("labourRunning", work.progress().running(), "labourComplete", work.progress().complete(),

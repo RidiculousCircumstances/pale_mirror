@@ -30,7 +30,7 @@ final class FrontierV3OwnedStockNative {
         boolean denied;
         CompletableFuture<PersistentResourceStock.Receipt> cancellation;
         Channel(FrontierV3SecurityOwners.ResourceHandle owner,UUID intent,ResourceStockNativeEffect effect,long basis,ActorSystem<?> system,Runnable ready) {
-            this.owner=owner;this.intent=intent;this.effect=effect;this.basis=basis;execution=new FrontierV3OwnedStockOperation(owner,system,ready);sourceLease=new FrontierV3NativeSourceLease(owner.owner);
+            this.owner=owner;this.intent=intent;this.effect=effect;this.basis=basis;execution=new FrontierV3OwnedStockOperation(owner,system,ready);sourceLease=new FrontierV3NativeSourceLease(owner.owner,ready);
         }
     }
     private final FrontierV3SecurityOwners.Bindings owners;

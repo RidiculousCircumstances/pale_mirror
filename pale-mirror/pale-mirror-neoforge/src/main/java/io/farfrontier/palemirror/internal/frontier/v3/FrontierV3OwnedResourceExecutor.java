@@ -130,14 +130,14 @@ final class FrontierV3OwnedResourceExecutor {
     private SourceDemand sourceDemand;
     ResourceStockSourcePreparation prepareSourceTransfer(ServerLevel level, FrontierV3SecurityOwners.Bindings bindings,
             FrontierV3SecurityOwners.ResourceHandle resource, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
-            ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
+            ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent, Runnable continuation) {
         if (!resource.owner.equals(owner) || !access.client().equals(client)) throw new IllegalArgumentException("foreign source readiness client");
         var state = resource.state().orElse(null); var installed = source.fixedSource(order.containerEndpoint().containerId()).orElse(null);
         var demand = new SourceDemand(access, order, actor, visitCurrent);
         if (state == null || installed == null || !demand.retainedBy(state, source.sourceActorCurrent(level, access, actor))) return ResourceStockSourcePreparation.waiting();
         sourceDemand = demand;
         var at = installed.surface().position();
-        boolean available = sourceLeases.request(level, demand.lease(), List.of(new net.minecraft.core.BlockPos(at.x(), at.y(), at.z())));
+        boolean available = sourceLeases.request(level, demand.lease(), List.of(new net.minecraft.core.BlockPos(at.x(), at.y(), at.z())), continuation);
         var scope = FrontierV3ActivityTrace.scope(level, owner.subject());
         if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, access.activity().execution(), "stock-source-readiness",
@@ -154,7 +154,7 @@ final class FrontierV3OwnedResourceExecutor {
     FrontierV3OwnedResourceExecutor(CanonicalOwnerId owner, CanonicalOwnerId client, ActorRef<PersistentResourceStock.Command> resource,
             ActorSystem<?> system, Source source, Runnable ready, Duration timeout) {
         this.owner = Objects.requireNonNull(owner); this.client = Objects.requireNonNull(client); this.resource = Objects.requireNonNull(resource);
-        this.sourceLeases=new FrontierV3NativeSourceLease(client);
+        this.sourceLeases=new FrontierV3NativeSourceLease(client, ready);
         this.system = Objects.requireNonNull(system); this.source = Objects.requireNonNull(source); this.ready = Objects.requireNonNull(ready); this.timeout = Objects.requireNonNull(timeout);
         if (owner.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || !owner.world().equals(client.world())
                 || timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofSeconds(10)) > 0)

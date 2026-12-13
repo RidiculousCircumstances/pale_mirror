@@ -872,7 +872,7 @@ final class FrontierV3ResidentEconomy {
                             var preparation=this.resources.prepareSourceTransfer(level,bindings,stock,access,meal.supply(),coldActor.orElseThrow(),
                                     () -> meal(actor).filter(current -> current.stage() == SettlementActivityState.Stage.ACTIVE
                                         && current.activity().executionId().equals(access.activity().execution()) && current.activity().phase() == ResidentMeal.Phase.TAKE
-                                        && current.supply().equals(meal.supply())).isPresent());
+                                        && current.supply().equals(meal.supply())).isPresent(), () -> wake(actor));
                             sourceAction=preparation.request(); unavailable=preparation.unavailable();
                             sourceAction.ifPresent(request -> {stock.prepareSourceTransfer(request);sourcePins.put(actor,request);});
                         }

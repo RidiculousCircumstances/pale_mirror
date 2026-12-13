@@ -591,7 +591,8 @@ final class FrontierV3OwnedCargo {
     }
     ResourceStockSourcePreparation sourceTransfer(ServerLevel level, ResourceStockChange.Borrow access, ActorContainerItemOrder order,
             ResourceStockColdChange.Actor actor, java.util.function.BooleanSupplier visitCurrent) {
-        return executor.prepareSourceTransfer(level, bindings, resource, access, order, actor, visitCurrent);
+        return executor.prepareSourceTransfer(level, bindings, resource, access, order, actor, visitCurrent,
+                () -> actorReady.accept(access.activity().execution()));
     }
     Optional<ActorItemTransferStep> step(ServerLevel level, ActorContainerItemOrder order, ActorActuationId hot, long bodySequence) { var source = resource.sources.get(order.containerEndpoint().containerId());
         if (source == null) return Optional.empty();

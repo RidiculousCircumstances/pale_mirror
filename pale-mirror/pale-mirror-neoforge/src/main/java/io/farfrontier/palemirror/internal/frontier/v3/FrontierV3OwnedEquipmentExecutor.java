@@ -115,7 +115,7 @@ final class FrontierV3OwnedEquipmentExecutor {
     FrontierV3OwnedEquipmentExecutor(CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> resource,
             ActorSystem<?> system, Source source, Runnable ready, Duration timeout) {
         this.owner = Objects.requireNonNull(owner); this.resource = Objects.requireNonNull(resource); this.system = Objects.requireNonNull(system);
-        this.source = Objects.requireNonNull(source); this.sourceLeases = new FrontierV3NativeSourceLease(owner); this.ready = Objects.requireNonNull(ready); this.timeout = Objects.requireNonNull(timeout);
+        this.source = Objects.requireNonNull(source); this.sourceLeases = new FrontierV3NativeSourceLease(owner, ready); this.ready = Objects.requireNonNull(ready); this.timeout = Objects.requireNonNull(timeout);
         if (owner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofSeconds(10)) > 0)
             throw new IllegalArgumentException("equipment executor requires its exact owner and bounded transport timeout");
     }
