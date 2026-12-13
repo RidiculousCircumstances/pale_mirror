@@ -804,14 +804,41 @@ a sound sibling event afterward;ActivityTrace suite and package/isolated runtime
 Current cdf compatible deployment handle40380 running,no world reset. This adds
 attribution,not proof that the unidentified original producer is fixed.
 
-Remaining concrete E1 migration edge: OwnedLogistics.adoptDemands829 reads assigned
-pure DemandPreparation future.join unguarded; prepareDemands888–924 has unconditional
-completion callback,unlike shared initial request/worker/following preparations.
-Captured DemandBasis allocation/station/export witness and last accepted demands
-must be retained;failed pure preparation must not erase them or stop global host.
-Its initial producer is missing from graph before requests exist. Next map/cut is
-this real producer→request-list boundary,not a whole-repository future rewrite.
-Station Review receipt joins237 are different:already catch timeout/reconcile and
-represent authoritative owner availability,not pure calculation infeasibility.
-Do not blanket-catch owner-state failures as successful work. E1 also retains full
-business-root attribution/admission/native/HOT coverage obligations;E2–E5 OPEN.
+### Demand producer continuation — 5b9e626bf
+
+OwnedLogistics.adoptDemands now retains the real captured DemandBasis and shared
+calculation continuation before any request exists. Failure retains prior accepted
+demands/fuel/buffers/jobs;changed meaningful basis authorizes retry,no clock spin.
+Graph projects the same preparation. PUBLISHED and each produced REQUEST share
+actual resultKey and allocation sequence. Native ordinary20TPS proof
+e1-demand-preparation-live/finding.json:2published keys,3requestrows,0unmatched,
+0producererrors,completeCapturetrue,START/END/no gaps. No setup/gifts/forcedwork.
+
+### Station decision and continuation — 573e41241
+
+Connected map:station-readiness-cut-20261213.md. Same reducer now returns Changed
+and typed Gate;PersistentProductionStation sends actual reviewed gate bound to
+committed station/observed stock revisions. Adapter uses this gate,not heuristic
+STATION_CLOCK_OR_INPUT from a possibly newer machine. Overtaken/non-review reply
+requests current review. Full OUTPUT and confirmed missing input/attendance await
+publication;real work/presence/nativecontact clocks stay explicit. Exact repair
+subscribes before capture and removes old exact callback;stock unchanged does not
+hide maintenance progress. Missing exact owner retains honest recovery discovery.
+Completed work does not renew attendance or persist paused-clock polling.
+OUTPUT_CREATION remains actual adapter-owned future/OutputCreated,not fake stock
+publication wait. Detailed future/admission migration remains a subsequent slice.
+
+Native ordinary20TPS/no setup proof e1-station-gate-live/finding.json,
+capture7bfadbf6-edb1-455a-9e8f-7bac351bcfe4:STATION_OUTPUT_DISPATCH from actual reducer
+and same retained continuation graph,0producererrors/completeCapturetrue/no gaps.
+Actual cause was smelter output;bakery orders had no operation and awaited active
+courier supply. Not HOT,exact repair native acceptance,regional service or latency
+proof. Broad stock publication wakes still cause conservative revalidation(574
+trace transitions over400ticks);not a lost-work claim or claim of polling removal
+from every owner.59focused checks PASS(station31/architecture10/continuation3/graph15),
+package/isolatedruntime PASS. Compatible joint deployment retained current world
+and DB,all330recovered,no body conflicts. Ledger owns current identity.
+
+Full E1 boundary progression is under narrow review against its actual exit.
+Pre-start worker/admission/native contact and business-root blocker traversal must
+remain explicit work;E2–E5 recurrence and sustainable regional balance are OPEN.

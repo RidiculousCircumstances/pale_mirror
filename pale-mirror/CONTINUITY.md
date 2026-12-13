@@ -16,22 +16,23 @@ proof and history:docs/analysis/execution-dependency-cut-20261213.md.
 
 ## Source / runtime
 
-Sourcecdf1154f6 clean/detached:trace error provenance;8b4860fd1 station withdrawal;
-e7dca0b9f following continuation;014d36ca2 exact capacity snapshot;eccf98506 failed
-calculation/exact Plan reconciliation. Earlier e316/2be/50c/1aa/dc170/80ba/0f evidence
-in map.34focused checks(preparation3/graph14/logistics17),9ActivityTrace checks,
-main/pilot/test compile and package/isolated runtime PASS. Not full-suite proof.
+Source52c6dd33b clean/detached;queued observation delivered.27ba root;573e gate;5b9 demand preparation uses actual
+continuation/result identity and request correlation. CDF trace provenance,8b station
+withdrawal,e7 following preparation,014d exact capacity,eccf calculation/reconciliation
+retained.35focused checks(preparation3/graph15/logistics17),main/pilot/test compile,
+package/isolated runtime PASS. Not full-suite proof.
 
 Runtime/home/rd/far-frontier-server,servicefar-frontier-v3-live.service;
 worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
 namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f. Java22/RustABI6/GenZGC12GiB/Max20GiB.
 Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7 unchanged.
-CDF deployment COMPLETE,handle40380 TERMINAL;process9ba8c54a-a863-48e6-98da-d63c4d53eafc,
-330recovered/0failed/no body conflicts,tick91044.Receipt
-build/economy-causality-migration/e1-trace-provenance-deployment.json:
-sourcecdf1154f6c8f30bd6c9c2c9031b06815c8b0ddad,treec12d375a9d115c93dceed381e55df45cea6994d5,
-sha256d36582ceea4e364c09f13a05ce844169ed47aaddde2f056a270bd192727bfa0a.
-Current20TPS/0players/noHOT,no recorder/client/observer. All sessions TERMINAL.
+52c6 deployment COMPLETE;process451004c0-77cf-4b28-976a-eb1739f0e42a,
+330recovered/0failed/no body conflicts,tick180793. Receipt
+build/economy-causality-migration/e1-queued-continuation-deployment.json:
+source52c6dd33befdcce7a2326b49408ef1680b44fee0,
+tree613445112caaf9021e26f584a0edb48c09efda7c,
+sha2568657dbded76712a50948c04ddcbf14e090dc953337af5a4998fccdbc91f3ddf2.
+Normal20TPS/0players/noHOT,no recorder/client/observer. All sessions TERMINAL.
 
 Eccf process507f7797 crashed22:16:24local(17:16UTC) atContainerColdLease.Claim21 from
 EquipmentTransactions.receiverAvailable158. Capacity omitted accepted manufacture
@@ -99,22 +100,59 @@ attach MainPID;latermapping used/proc/PID/maps only.
 
 ## Next / resources
 
-NextE1:OwnedLogistics.adoptDemands829 pure assignedDemandPreparation.future.join can
-escape globally;prepareDemands888–924 completion ignores retirement. Capture its
-DemandBasis(allocation/stations/exports) and continuation BEFORE request list exists.
-Reuse helper;fault retains prior demands/fuel/buffers/sibling progress,not empty/no-path
-or unchanged-request spin. Graph must project same actual producer/failure. Station
-Review receipt joins237 already timeout/reconcile and are AUTHORITATIVE-owner
-availability,not pure calculation;do not blanket swallow them as successful work.
-E1 still needs this boundary and full business-root/admission/native/HOT contract
-coverage. E2–E5 OPEN. Four preexisting trade failures mapped;oldCOLD48k/start-stock
-330→326hungry/0sales FAILEDbalance. No new gifts/forced work.
+Demand producer delivered in5b9:keeps accepted previous demand/fuel/buffer state on
+failure;actual DemandBasis owns retry,not clock expiry;graph uses SAME preparation.
+Native normal20TPS proof e1-demand-preparation-live/finding.json,capture95928326-85c1-46a0-bf14-dbb00b35b21d:
+2published calculation keys,3requestrows,0unmatched,0producererrors,completeCapturetrue,
+START/END/no gaps. No gifts/jobs/setup. Not injected-fault proof.
 
-Codebaseeccf indexed1797182503,7nonJava partial/0unusable;CDF newer. Incremental refresh
-when fresh cross-component facts needed,not per edit. Serena correct root/manual.
-Source clean;pack tracked clean/preexisting.f0v-baseline preserved. Governance WIP.
-Last109GiBfree(floor64),RAM5–6GiBavailable with100TPS+build,swapfull;now20TPS/buildoff.
-Raw proof cap64GiB. No active sessions. Last substantive report18:04UTC:first correlated
-batch,diagnostic fix delivered,E1 next demand producer. Nearest cut15–30min based on
-mapped local boundary;full-goal ETA unknown until repeated service/trade measured.
-Continue goal,do not stop at graph/one batch.
+Station gate573e delivered(map station-readiness-cut-20261213.md):same reducer
+Decision(change,Gate)→Reviewed Receipt bound state/stock→actual OwnerWait/graph.
+FullOUTPUT no work-clock/event polling;actual native contact and cancellation still
+recheck. Exact repair publication subscription before capture/removal on target
+change,including unchanged stock. Missing exact owner has honest20tick discovery.
+Adapter-owned OUTPUT_CREATION retains real future,not stock gate.59focused checks
+PASS(station31/architecture10/continuation3/graph15),package/isolated runtimePASS.
+Native proof e1-station-gate-live/finding.json,capture7bfadbf6-edb1-455a-9e8f-7bac351bcfe4:
+ordinary20TPS/400ticks/no setup;actualSTATION_OUTPUT_DISPATCH smelter gate equals
+graph retained condition,0producererrors/completeCapturetrue/no gaps. Bakery had
+nooperation,supplies assigned activecouriers;no bakery-progress claim from this run.
+574transitions show conservative broadstock wakes remain,not clockpoll/performance
+proof. No active observer/capture.
+
+27ba root cut joins exact selected output→current retained manifest / matching
+request remainder preparation→actual wait;old identity,abandoned/obsolete cargo and
+stale preparation quantity cannot explain new work. Partial remainder staysUNKNOWN
+even if siblingready. Older-than-wait captured publication staysmissing,readyOR wins.
+15expanded graphchecks/package/isolatedruntimePASS. Native onegraph proof
+e1-commitment-frontier-live/finding.json at170513:2exact bakery commitments→7real
+couriers and an unassigned10wheat remainder. No retained waits atthatcapture,marked
+UNKNOWN NOT deadlock. Later9-14 actualnewexecution/COLDtravel confirmed progress.
+Review:positive exactCOLD party supports E2 start;full E1root-exit remains open until
+actual continued stage attribution;HOT/manufacture/admission gaps remain explicit.
+
+52c6 queued observation delivered:Optional<OwnerWait> empty only for actualqueue.
+Samepending/waiting copy,exactexecutiongeneration;graph/trace donot inventwait,
+producer,age or worldtick.25focused checks/package/isolatedruntimePASS. Native
+e1-queued-continuation-live/finding.json at181288:barequeuedcount0atthatinstant,
+NOT positive queuedphase acceptance. Exact bakery5284 DOES join courier→real
+MOVEMENT/WAITING_SUPPORTED,other absent/inflight joins stayUNKNOWN. No repeated
+run for transientphase. First COLD output and deferred root evidence delivered;
+full admission/HOT and recurring contour remainwork. E2 functional recurrence next.
+
+NEXT:existing observer build/economy-causality-migration/observe-e2-recurring-food-contract.py
+prepared,NOT RUNNING yet. Supported100TPS/48k(noresources/jobs/HOT/reset,restore20
+finally). Actual cropoutput/meals/fuel/wear and nativeflowcoverage;no fullsession
+trace. Operatorstop marker e2-recurring-food-contract/stop-requested redirects on
+decisiveblocker. Beforelongrun,adviser has approved premise of onegraph proof,
+not autonomousbalance. Lastadmin165122:240hungry/330;home9at172115 had664fieldcells,
+119mature/209growing/336bare,8fieldjobs,57wheat/0bread/64mealclosures. Active COLD
+bodytravel confirmed. This is a useful recurrence setup,not no-progress proof.
+
+Codebase27ba indexed1797189098(terminalcell2229),new5queuedfiles newer;Serena
+correctroot. Sourceclean;pack trackedclean/preexisting.f0v-baseline preserved.
+Governance stagedcheckpoint before observation. Last106GiBfree(floor64),proof2.8GiB
+(cap64),RAM10GiBavailable(serverRSS12.3GiB),swapfull. Deploy32001/graphprobeTERMINAL.
+Noobserver/capture. Lastsubstantivereport19:17UTC;nextdue19:27. Nearest~10–15minutes
+for48kfunctionalwindow atachieved100TPS;fullETAunknown until recurringservice/trade
+measured. Continuegoal,do notstopatonebatch.
