@@ -656,8 +656,8 @@ class OwnedProductionDemandTest {
         assertEquals(1, selected.requests().stream().filter(value -> value.maintenance().isPresent()).count(), "both providers compete for one exact target");
     }
 
-    @ParameterizedTest @ValueSource(booleans = {false, true})
-    void aBoundToolManufactureOrRepairUsesOnlyRemainingWorkAndNoSecondMaterialPurchase(boolean repair) {
+    @ParameterizedTest @CsvSource({"false,50", "true,50", "false,100", "true,100"})
+    void aBoundToolManufactureOrRepairUsesOnlyRemainingWorkAndNoSecondMaterialPurchase(boolean repair, int completedPercent) {
         var rules = FrontierRulesets.installed("frontier-v3-natural-twelve-r43");
         String kind = "minecraft:wooden_hoe";
         var recipe = rules.production().recipes().stream().filter(value -> value.product().itemKind().equals(kind)
@@ -678,10 +678,11 @@ class OwnedProductionDemandTest {
                 new InventoryCustody.ContainerSlot(forge.station().containerId(), forge.station().maintenanceSlot().orElseThrow()), new ItemCondition(59, 58));
         var gear = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, target.id()), target, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
         long full = Math.multiplyExact(rules.workCatalog().require(kind, WorkOperation.PRODUCE).workUnits(), 1000L);
+        long completed = full * completedPercent / 100;
         var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("operation:bound-tool")), forge.station().id(),
                 new SubjectId("work:bound-tool"), recipe.id(), repair ? new ProductionOperation.RepairInput(bound, target) : bound,
                 repair ? target.id() : new SubjectId("item:new-hoe"), materials.values().stream().mapToInt(Integer::intValue).sum(), 1,
-                Optional.of(new WorkProgress(full, full / 2, 0, 0, 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
+                Optional.of(new WorkProgress(full, completed, 0, 0, 0)), false, new ProductionOperation.SettlementInitiator(HOME), Optional.empty());
         forge = new ProductionStationOwnerState(forge.owner(), HOME, forge.station(), 1, forge.machine().start(operation), Optional.empty(), Optional.empty(), 0);
         var needs = List.of(new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 20, 100));
         var input = new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), needs, repair ? List.of(gear) : List.of(), household,
@@ -692,7 +693,8 @@ class OwnedProductionDemandTest {
         assertTrue(selected.requests().isEmpty(), "a bound continuation is not another manufacture or repair request");
         assertTrue(selected.supply().preferredPurchaseQuantities().isEmpty());
         int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, List.of(worker));
-        assertEquals(Math.ceilDiv(full - full / 2, speed), selected.coverage().orElseThrow().expenditure().orElseThrow().productiveTicks());
+        assertEquals(Math.ceilDiv(full - completed, speed), selected.coverage().orElseThrow().expenditure().orElseThrow().productiveTicks(),
+                "paid work needs no second labour assignment while its physical transformation is still pending");
         assertTrue(ProductionEquipmentCoverage.read(rules, HOME, repair ? List.of(gear) : List.of(), List.of(forge), stock, List.of()).projected().isEmpty(),
                 "an unselected bound operation is not available equipment");
         assertEquals(1, ProductionEquipmentCoverage.read(rules, HOME, repair ? List.of(gear) : List.of(), List.of(forge), stock,

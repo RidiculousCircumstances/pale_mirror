@@ -935,8 +935,9 @@ public final class OwnedProductionDemand {
             long burn = operation.isEmpty() ? base.burnTicksPerBatch() : recipe.requiresCombustion()
                     ? ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(),
                         StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers()), input.tick()) : 0;
+            boolean labour = remaining != 0 && base.labourTicksPerOperation() > 0;
             var process = new SupplyPlanner.Process(id, key, 1, materials, burn, base.fuels(), 0, duration, duration, 1,
-                    remaining == 0 ? 0 : base.labourTicksPerOperation() == 0 ? 0 : duration, base.labourCapacity(), 1, List.of(),
+                    labour ? duration : 0, labour ? base.labourCapacity() : Map.of(), 1, List.of(),
                     Optional.of(new FiniteProductionCapacity(Map.of("repair-target:" + target.id().value(), 1L), List.of(new FiniteProductionCapacity.Limit(1, 1)))));
             var binding = new CompletionBinding(station, preparation, operation);
             var local = localStock(station);
