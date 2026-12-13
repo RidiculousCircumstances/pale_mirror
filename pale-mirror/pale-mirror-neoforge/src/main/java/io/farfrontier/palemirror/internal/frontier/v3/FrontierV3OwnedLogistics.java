@@ -43,6 +43,8 @@ final class FrontierV3OwnedLogistics {
             }).toList(), List.copyOf(exports));
         }
     }
+    record DemandPreparationState(long allocationSequence, long plannedAtTick, String phase,
+            Optional<OwnerWait> condition, String failure) { }
     private record DemandPreparation(List<CargoDeliveryNeed> deliveries, Map<SubjectId, StationFuelReceiving.Requirement> fuel,
             Set<SubjectId> buffers, DemandBasis basis, String trigger, long plannedAtTick, long completedAtNanos) {
         DemandPreparation { deliveries = List.copyOf(deliveries); fuel = Map.copyOf(fuel); buffers = Set.copyOf(buffers); }
@@ -90,6 +92,10 @@ final class FrontierV3OwnedLogistics {
         volatile ActivityTrace.Scope traceScope;
         boolean suppressReview;
         CompletableFuture<DemandPreparation> demands;
+        final FrontierV3PreparationContinuation demandContinuation = new FrontierV3PreparationContinuation();
+        DemandBasis preparingDemandBasis, failedDemandBasis;
+        long preparingDemandTick;
+        FrontierV3PreparationContinuation.Failure demandFailure;
         DemandBasis demandedBasis;
         Map<SubjectId, StationFuelReceiving.Requirement> fuelRequirements = Map.of();
         long nextDemands;
@@ -103,6 +109,7 @@ final class FrontierV3OwnedLogistics {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
             continuations = new FrontierV3ActivityContinuations(this::traceContinuation);
             owner.continuations = continuations::observations;
+            owner.demandPreparation = this::demandPreparation;
             owner.followingApproaches = () -> onward.values().stream().flatMap(value -> value.observation().stream()).toList();
             stock.onPublication(owner.owner, () -> publicationChanged(stock.owner));
             owner.onPublication(owner.owner, () -> publicationChanged(owner.owner));
@@ -826,8 +833,23 @@ final class FrontierV3OwnedLogistics {
         }
         private void adoptDemands(ServerLevel level) {
             if (demands == null || !demands.isDone()) return;
-            var selected = demands.join();
-            demands = null;
+            var result = demandContinuation.read(demands);
+            if (result instanceof FrontierV3PreparationContinuation.Result.Failed<DemandPreparation> failed) {
+                demandFailure = failed.failure(); failedDemandBasis = preparingDemandBasis;
+                demandContinuation.consume(demands); demands = null;
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "logistics-demand", ActivityTrace.Kind.EVENT,
+                        demandFailure.state(), "CALCULATION_NOT_A_DEMAND_LIST", owner.owner.subject().value(), level.getGameTime(),
+                        owner.state().orElseThrow().revision(), "ADVISORY", Map.of("resultKey",
+                                ((OwnerCalculationDependency) demandFailure.condition().dependency()).resultKey(),
+                                "capturedAllocationSequence", preparingDemandBasis.allocation(), "failure", demandFailure.description()));
+                // A failed preparation is not an empty demand list. Existing
+                // jobs and the last published requests retain their own checks.
+                return;
+            }
+            var selected = ((FrontierV3PreparationContinuation.Result.Completed<DemandPreparation>) result).value();
+            var attempt = demandContinuation.consume(demands); FrontierV3DelayTrace.observed(demands);
+            demands = null; preparingDemandBasis = null;
             long tick = level.getGameTime();
             boolean changed = !owner.demands.equals(selected.deliveries());
             traceDemandChanges(owner.demands, selected.deliveries(), tick);
@@ -846,9 +868,17 @@ final class FrontierV3OwnedLogistics {
             if (ActivityTrace.enabled(scope)) {
                 ActivityTrace.record(scope, null, "logistics-demand", ActivityTrace.Kind.DECISION,
                         "PUBLISHED", "", owner.owner.subject().value(), tick, owner.state().orElseThrow().revision(), "ADVISORY",
-                        Map.of("plannedAtTick", selected.plannedAtTick(), "publicationWaitMillis",
+                        Map.of("resultKey", attempt.resultKey(), "capturedAllocationSequence", selected.basis().allocation(),
+                                "plannedAtTick", selected.plannedAtTick(), "publicationWaitMillis",
                                 Math.max(0L, (System.nanoTime() - selected.completedAtNanos()) / 1_000_000),
                                 "requests", selected.deliveries().size(), "changed", changed, "trigger", selected.trigger()));
+                // One bounded row per actual output connects the calculation
+                // result to request identities; a count alone cannot explain a trip.
+                for (var need : selected.deliveries()) ActivityTrace.record(scope, null, "logistics-demand", ActivityTrace.Kind.STATE,
+                        "REQUEST", "PUBLISHED_RESULT", need.id().value(), tick, owner.state().orElseThrow().revision(), "ADVISORY",
+                        Map.of("resultKey", attempt.resultKey(), "capturedAllocationSequence", selected.basis().allocation(),
+                                "requesterKind", need.requester().kind().name(), "requester", need.requester().subject().value(),
+                                "request", need.id().value()));
             }
         }
 
@@ -861,6 +891,10 @@ final class FrontierV3OwnedLogistics {
             var resources = stock.state().orElseThrow();
             var exportDemands = Optional.ofNullable(bindings.trades().get(owner.owner.subject())).map(value -> value.exportDemands).orElse(List.of());
             var basis = DemandBasis.read(resources, stations, exportDemands, level.getGameTime());
+            if (demandFailure != null) {
+                if (demandFailure.runtimeRestartRequired() || basis.equals(failedDemandBasis)) return;
+                demandFailure = null; failedDemandBasis = null;
+            }
             boolean basisChanged = !basis.equals(demandedBasis);
             if (!basisChanged && level.getGameTime() < nextDemands) return;
             var trigger = basisChanged ? "EXECUTABLE_INPUT_CHANGED" : "REVIEW_DEADLINE";
@@ -921,7 +955,17 @@ final class FrontierV3OwnedLogistics {
                 }
                 return Optional.of(new DemandPreparation(ConsumptionStagingNeeds.coordinateCollections(result, staging, courierManifests,
                         resources.allocations()), heat, localBuffers, basis, trigger, tick, System.nanoTime()));
-            }).ifPresent(future -> { demands = future; future.whenComplete((ignored, failure) -> signalCurrent()); });
+            }).ifPresent(future -> {
+                demands = future; preparingDemandBasis = basis; preparingDemandTick = tick;
+                demandContinuation.submitted(future, "DELIVERY_DEMANDS", tick, this::signalCurrent);
+            });
+        }
+        private Optional<DemandPreparationState> demandPreparation() {
+            if (demandFailure != null) return Optional.of(new DemandPreparationState(failedDemandBasis.allocation(), preparingDemandTick,
+                    demandFailure.state(), Optional.of(demandFailure.condition()), demandFailure.description()));
+            var active = demandContinuation.observation();
+            return active.map(value -> new DemandPreparationState(preparingDemandBasis.allocation(), preparingDemandTick,
+                    value.state(), Optional.of(value.condition()), ""));
         }
         private void traceDemandChanges(List<CargoDeliveryNeed> before, List<CargoDeliveryNeed> after, long tick) {
             if (!FrontierV3DelayTrace.pointsEnabled()) return;

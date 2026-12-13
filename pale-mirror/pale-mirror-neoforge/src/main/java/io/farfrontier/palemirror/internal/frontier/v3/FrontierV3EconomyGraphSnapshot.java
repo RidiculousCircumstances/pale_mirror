@@ -72,7 +72,14 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
     record Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
             List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock,
             List<FrontierV3OwnedLogisticsPlanning.PreparationState> preparations,
-            List<FrontierV3FollowingApproach.Observation> followingApproaches) {
+            List<FrontierV3FollowingApproach.Observation> followingApproaches,
+            Optional<FrontierV3OwnedLogistics.DemandPreparationState> demandPreparation) {
+        Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
+                List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock,
+                List<FrontierV3OwnedLogisticsPlanning.PreparationState> preparations, List<FrontierV3FollowingApproach.Observation> followingApproaches) {
+            this(state, needs, trade, money, continuations, refusedStock, preparations, followingApproaches, Optional.empty());
+        }
+
         Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
                 List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock,
                 List<FrontierV3OwnedLogisticsPlanning.PreparationState> preparations) {
@@ -180,7 +187,8 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money,
                         courier == null ? List.of() : courier.continuations.get(),
                         courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock),
-                        courier == null ? List.of() : courier.preparations.get(), courier == null ? List.of() : courier.followingApproaches.get()),
+                        courier == null ? List.of() : courier.preparations.get(), courier == null ? List.of() : courier.followingApproaches.get(),
+                        courier == null ? Optional.empty() : courier.demandPreparation.get()),
                 economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
                 economy == null ? EconomicExecution.EMPTY : new EconomicExecution(economy.executionPreparations.get(), economy.planDelivery.get()));
     }

@@ -111,6 +111,37 @@ class FrontierV3EconomyGraphTest {
             assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(dependency.resultKey()) && edge.relation().equals("REFUSAL_FORWARDED_BY")));
         }
     }
+    @Test void demandCalculationIsVisibleBeforeAnyDeliveryRequestExistsAndKeepsItsFailureIdentity() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var calculation = new OwnerCalculationDependency("process:demands", 4,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.empty());
+        var future = new FrontierV3CalculationFuture<Integer>(calculation);
+        var continuation = new FrontierV3PreparationContinuation();
+        continuation.submitted(future, "DELIVERY_DEMANDS", 10, () -> {});
+        for (boolean failed : List.of(false, true)) {
+            String failure = "";
+            if (failed) {
+                future.completeExceptionally(new IllegalStateException("source catalogue failed"));
+                failure = assertInstanceOf(FrontierV3PreparationContinuation.Result.Failed.class, continuation.read(future)).failure().description();
+            }
+            var actual = continuation.observation().orElseThrow();
+            var preparation = new FrontierV3OwnedLogistics.DemandPreparationState(12, 10, actual.state(), Optional.of(actual.condition()), failure);
+            var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), List.of(),
+                    Optional.empty(), List.of(), List.of(), Optional.of(preparation));
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                    input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                    input.clinical(), input.security(), input.equipment(), deliveries);
+            var graph = FrontierV3EconomyGraph.build(captured);
+            var node = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_DEMAND_PREPARATION")).findFirst().orElseThrow();
+            assertEquals(failed ? "FAILED" : "QUEUED_OR_COMPUTING", node.observation());
+            assertEquals(12L, node.facts().get("capturedAllocationSequence"));
+            assertEquals(failed ? "FAILED" : "QUEUED_OR_COMPUTING", node(graph, calculation.resultKey()).observation());
+            assertTrue(graph.nodes().stream().noneMatch(value -> value.kind().equals("DELIVERY_REQUEST")),
+                    "an uncompleted demand calculation cannot invent a request list");
+            assertEquals(actual.condition(), continuation.observation().orElseThrow().condition());
+        }
+    }
     @Test void failedReceivingPreparationKeepsItsExactExecutionAndIsNotReportedAsUnreachable() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident().id(), ActorActivityKind.COURIER,

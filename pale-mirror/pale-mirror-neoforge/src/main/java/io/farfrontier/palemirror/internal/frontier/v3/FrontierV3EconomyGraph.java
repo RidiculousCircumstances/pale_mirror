@@ -486,6 +486,17 @@ final class FrontierV3EconomyGraph {
         return "delivery-execution:" + execution.actorId().value() + "/" + execution.activityOwnerId().value() + "/" + execution.generation();
     }
     private void deliveryPreparations() {
+        snapshot.deliveries().demandPreparation().ifPresent(preparation -> {
+            String id = "delivery-demand-preparation:" + snapshot.home().value();
+            var facts = row("capturedAllocationSequence", preparation.allocationSequence(), "plannedAtTick", preparation.plannedAtTick(),
+                    "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_RETAINED_DEMAND_PREPARATION",
+                    "outcomeMeaning", "CALCULATION_NOT_A_DELIVERY_OR_RESOURCE_ADMISSION");
+            if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            node(id, "DELIVERY_DEMAND_PREPARATION", "delivery requests", "CONNECTED", preparation.phase(), List.of(), facts);
+            edge(publishedOwner(new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.LOGISTICS, snapshot.home())),
+                    id, "RETAINED_DEMAND_PREPARATION", 0, "actual_owner_calculation");
+            preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
+        });
         for (var preparation : snapshot.deliveries().preparations()) {
             var need = preparation.need();
             String request = deliveryRequestId(need.requester(), need.id());
