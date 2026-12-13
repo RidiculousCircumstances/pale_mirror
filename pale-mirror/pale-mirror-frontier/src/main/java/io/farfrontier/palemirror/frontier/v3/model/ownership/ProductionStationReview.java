@@ -163,7 +163,8 @@ public final class ProductionStationReview {
             ProductionCatalog recipes, WorkCatalog work, long tick, Optional<ExactEquipmentState> target, Optional<Attendance> attendance) {
         var effect = state.pending().orElseThrow();
         if (effect.hot().isPresent() && effect.adopted()) {
-            if (stock.nativeEffects().intention(effect.intent()).isPresent()
+            var response = new OwnerNativeEffectDependency(stock.owner(), effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.RELEASED);
+            if (!ResourceStockNativeResponses.ready(response, stock)
                     || effect.use() instanceof StationStockUse.Repair && target.flatMap(ExactEquipmentState::maintenance).isPresent()) return Optional.empty();
             return Optional.of(new ProductionStationOwnerState.Changed(state.revision(), state.machine(), state.worker(), Optional.empty(), tick));
         }
@@ -172,10 +173,10 @@ public final class ProductionStationReview {
             if (!stock.accepted(effect.cold().orElseThrow())) return Optional.empty();
             applied = true;
         } else {
-            var intention = stock.nativeEffects().intention(effect.intent()).orElse(null); if (intention == null) return Optional.empty();
-            if (!intention.effect().equals(effect.hot().orElseThrow())) throw new IllegalArgumentException("station native intention changed under its retained identity");
-            var terminal = stock.nativeEffects().closed().get(intention.operation().sequence()); if (terminal == null) return Optional.empty();
-            applied = terminal instanceof ResourceStockNativeChange.Closed closed && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED;
+            var response = new OwnerNativeEffectDependency(stock.owner(), effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.TERMINAL);
+            var outcome = ResourceStockNativeResponses.observe(response, stock);
+            if (!ResourceStockNativeResponses.ready(outcome)) return Optional.empty();
+            applied = outcome == ResourceStockNativeResponses.Outcome.APPLIED;
         }
         var machine = state.machine();
         if (applied) machine = switch (effect.use()) {

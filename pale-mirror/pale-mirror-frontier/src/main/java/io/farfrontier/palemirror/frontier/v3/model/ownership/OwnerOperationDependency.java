@@ -12,4 +12,9 @@ public record OwnerOperationDependency(CanonicalOwnerId producer, OwnerOperation
     }
     @Override public boolean observes(CanonicalOwnerId owner) { return producer.equals(owner); }
     @Override public Set<CanonicalOwnerId> producers() { return Set.of(producer); }
+    /** Join key within the world/incarnation scope of the operation. */
+    public String resultKey() {
+        return "owner-result:" + producer.kind() + "/" + producer.subject().value() + "/" + operation.producer().kind() + "/"
+                + operation.producer().subject().value() + "/" + operation.kind() + "/" + operation.sequence();
+    }
 }

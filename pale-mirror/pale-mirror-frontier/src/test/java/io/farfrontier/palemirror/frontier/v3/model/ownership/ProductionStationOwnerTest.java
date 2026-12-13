@@ -848,12 +848,25 @@ class ProductionStationOwnerTest {
         var hot = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(f.stock().owner(), bound, f.stock().controllers());
         var prepared = hot.prepareNative(UUID.randomUUID(), effect, "a".repeat(64), hot.nativeEffects().admitted());
         assertEquals(prepared, ResourceStockCodec.event(ResourceStockCodec.event(prepared)), "complete station use survives stock event recovery");
+        var expected = new OwnerNativeEffectDependency(hot.owner(), prepared.intentId(), effect, OwnerNativeEffectDependency.Phase.TERMINAL);
+        assertEquals(ResourceStockNativeResponses.Outcome.NOT_ADMITTED, ResourceStockNativeResponses.observe(expected, hot));
+        assertFalse(ResourceStockNativeResponses.ready(expected, hot));
         hot = hot.apply(prepared);
+        var admitted = hot;
+        assertFalse(ResourceStockNativeResponses.ready(expected, hot), "an admitted native effect is not terminal");
+        var changedIdentity = new OwnerNativeEffectDependency(hot.owner(), prepared.intentId(),
+                new StationStockNative(use, effect.authority(), List.of(outputBinding, binding)), OwnerNativeEffectDependency.Phase.TERMINAL);
+        assertThrows(IllegalArgumentException.class, () -> ResourceStockNativeResponses.observe(changedIdentity, admitted));
         var physicalOwner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
         var observed = new ResourceStockNativeChange.Observed(prepared, new OwnerOperationId(physicalOwner, OwnerOperationId.Kind.RESOURCE_NATIVE_OUTCOME, prepared.operation().sequence()),
                 ResourceStockChange.Outcome.APPLIED, UUID.randomUUID(), prepared.fingerprint());
         var closed = new ResourceStockNativeChange.Closed(observed, new OwnerOperationId(physicalOwner, OwnerOperationId.Kind.RESOURCE_NATIVE_CLOSED, prepared.operation().sequence()));
+        var ambiguous = new ResourceStockNativeChange.Observed(prepared, observed.operation(), ResourceStockChange.Outcome.AMBIGUOUS,
+                observed.nativeTicket(), observed.nativeFingerprint());
+        hot = hot.apply(ambiguous);
+        assertFalse(ResourceStockNativeResponses.ready(expected, hot), "an unresolved physical observation must remain parked");
         hot = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(hot.apply(observed).apply(closed)));
+        assertEquals(ResourceStockNativeResponses.Outcome.APPLIED, ResourceStockNativeResponses.observe(expected, hot));
         var pendingMachine = new ProductionStationOwnerState(f.station().owner(), HOME, f.station().station(), f.station().revision(),
                 f.station().machine().replace(f.station().machine().operation().orElseThrow(), operation), f.station().worker(),
                 Optional.of(new ProductionStationOwnerState.Effect(prepared.intentId(), use, Optional.empty(), Optional.of(effect), false)), required);
@@ -861,6 +874,19 @@ class ProductionStationOwnerTest {
         var adopted = review(f, pendingMachine, hot, required, false);
         assertTrue(adopted.adopted(prepared.intentId(), use)); assertTrue(adopted.machine().operation().orElseThrow().transformed());
         assertEquals(closed, hot.nativeEffects().closed().get(prepared.operation().sequence()), "consumer adoption precedes resource receipt release");
+        var released = new OwnerNativeEffectDependency(hot.owner(), prepared.intentId(), effect, OwnerNativeEffectDependency.Phase.RELEASED);
+        assertFalse(ResourceStockNativeResponses.ready(released, hot));
+        hot = hot.apply(new ResourceStockNativeChange.Acknowledged(closed, new OwnerOperationId(physicalOwner,
+                OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED, prepared.operation().sequence())));
+        assertTrue(ResourceStockNativeResponses.ready(released, hot));
+        assertEquals(ResourceStockNativeResponses.Outcome.NOT_ADMITTED, ResourceStockNativeResponses.observe(expected, hot), "removed receipt cannot retrospectively prove application");
+        assertTrue(review(f, adopted, hot, required + 1, false).pending().isEmpty());
+        var unused = new ResourceStockNativeChange.UnusedBeforeNative(prepared, new OwnerOperationId(prepared.target(),
+                OwnerOperationId.Kind.RESOURCE_NATIVE_UNUSED, prepared.operation().sequence()));
+        var notApplied = admitted.apply(unused);
+        assertEquals(ResourceStockNativeResponses.Outcome.NOT_APPLIED, ResourceStockNativeResponses.observe(expected, notApplied));
+        assertTrue(ResourceStockNativeResponses.ready(expected, notApplied));
+        assertFalse(review(f, pendingMachine, notApplied, required, false).machine().operation().orElseThrow().transformed());
         var retainedImage = effect.after();
         var next = effect.apply(f.stock().owner(), bound);
         assertEquals(retainedImage, effect.after(), "an APPLIED stock publication cannot rebuild the physical result from consumed inputs");

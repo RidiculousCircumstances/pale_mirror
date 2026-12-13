@@ -32,7 +32,9 @@ class FrontierV3EconomyGraphTest {
                 new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key(calculation.executor(), calculation.command().orElseThrow()), List.of(route));
         for (var condition : List.of(new OwnerWait(dependency, OwnerWait.ExpectedResult.EFFECT_TERMINAL, "STOCK_RESPONSE", 10),
                 new OwnerWait(calculation, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "RECEIVING_APPROACH", 10),
-                new OwnerWait(inputs, OwnerWait.ExpectedResult.PREPARATION_INPUT, "RECEIVING_APPROACH", 10))) {
+                new OwnerWait(inputs, OwnerWait.ExpectedResult.PREPARATION_INPUT, "RECEIVING_APPROACH", 10),
+                new OwnerWait(new OwnerResultDependency(dependency, new OwnerVersionDependency(Map.of(logistics, 0L))),
+                        OwnerWait.ExpectedResult.EFFECT_TERMINAL, "STATION_EFFECT_RESULT", 10))) {
             var continuations = new FrontierV3ActivityContinuations();
             continuations.await(execution, condition, () -> false);
             for (boolean queued : List.of(false, true)) {
@@ -46,8 +48,9 @@ class FrontierV3EconomyGraphTest {
                 assertEquals(queued ? "QUEUED_FOR_REVIEW" : "WAITING", waiting.observation());
                 assertEquals(10L, waiting.facts().get("sinceTick")); assertEquals(20L, waiting.facts().get("ageTicks"));
                 assertEquals(condition.expectedResult().name(), waiting.facts().get("expectedResult"));
-                var result = graph.nodes().stream().filter(value -> value.kind().equals(condition.dependency() instanceof OwnerOperationDependency ? "OWNER_RESULT" : "CALCULATION_RESULT")).findFirst().orElseThrow();
-                if (condition.dependency() instanceof OwnerOperationDependency) {
+                var expected = condition.dependency() instanceof OwnerResultDependency response ? response.result() : condition.dependency();
+                var result = graph.nodes().stream().filter(value -> value.kind().equals(expected instanceof OwnerOperationDependency ? "OWNER_RESULT" : "CALCULATION_RESULT")).findFirst().orElseThrow();
+                if (expected instanceof OwnerOperationDependency) {
                     assertEquals("RECEIPT_NOT_CAPTURED", result.observation(), "a queued signal is not a successful stock effect");
                     assertTrue(result.facts().get("request").toString().contains("sequence=3"));
                 } else {

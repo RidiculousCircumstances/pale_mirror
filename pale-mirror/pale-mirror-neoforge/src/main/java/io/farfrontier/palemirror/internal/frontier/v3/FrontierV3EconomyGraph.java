@@ -460,23 +460,45 @@ final class FrontierV3EconomyGraph {
                 "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_CONTINUATION_REGISTRY",
                 "wakeMeaning", "BOUNDED_REVIEW_NOT_SUCCESS_OR_RESOURCE_AUTHORITY");
         var observedVersions = condition.dependency() instanceof OwnerReviewDependency review ? review.publications()
-                : condition.dependency() instanceof OwnerVersionDependency versions ? versions : null;
+                : condition.dependency() instanceof OwnerVersionDependency versions ? versions
+                : condition.dependency() instanceof OwnerResultDependency result ? result.reconsideration() : null;
         if (observedVersions != null) facts.put("observedVersions", observedVersions.observed().entrySet().stream()
                 .sorted(Comparator.comparing(entry -> entry.getKey().toString())).map(entry -> row("producer", entry.getKey().toString(), "sequence", entry.getValue())).toList());
         if (condition.dependency() instanceof OwnerReviewDependency) facts.put("wakeMode", "ANY_CHANGED_PUBLICATION_OR_DEADLINE");
+        if (condition.dependency() instanceof OwnerResultDependency) facts.put("wakeMode", "EXACT_RESULT_OR_CHANGED_CONSUMER");
         node(id, "CONTINUATION_WAIT", condition.reason(), "CONNECTED", phase, List.of(), facts);
         edge(consumer, id, "ACTUAL_CONTINUATION", 0, "identity");
-        if (condition.dependency() instanceof OwnerOperationDependency result) {
+        var dependency = condition.dependency() instanceof OwnerResultDependency awaited ? awaited.result() : condition.dependency();
+        if (condition.dependency() instanceof OwnerResultDependency awaited)
+            for (var producer : awaited.reconsideration().producers()) edge(id, publishedOwner(producer), "CHANGED_CONSUMER_CONTEXT", 0, "review_not_result");
+        if (dependency instanceof OwnerOperationDependency result) {
             var operation = result.operation();
-            String key = "owner-result:" + result.producer().kind() + "/" + result.producer().subject().value() + "/"
-                    + operation.producer().kind() + "/" + operation.producer().subject().value() + "/" + operation.kind() + "/" + operation.sequence();
-            node(key, "OWNER_RESULT", operation.kind().name(), "CONNECTED", "RECEIPT_NOT_CAPTURED", List.of(),
-                    row("producer", result.producer().toString(), "request", operation.toString(), "expectedResult", condition.expectedResult().name()));
+            String key = result.resultKey();
+            var cold = snapshot.stock().filter(stock -> stock.owner().equals(result.producer()))
+                    .map(stock -> stock.stationUses().get(operation.producer())).filter(receipt -> receipt.operation().equals(operation));
+            String observation = cold.isPresent() ? "APPLIED" : "RECEIPT_NOT_CAPTURED";
+            node(key, "OWNER_RESULT", operation.kind().name(), "CONNECTED", observation, List.of(),
+                    row("producer", result.producer().toString(), "request", operation.toString(), "expectedResult", condition.expectedResult().name(),
+                            "resultKey", key, "evidence", cold.isPresent() ? "EXACT_CANONICAL_STATION_RECEIPT" : "NO_TERMINAL_RECEIPT_IN_SNAPSHOT"));
             edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
             edge(key, publishedOwner(result.producer()), "PRODUCED_BY", 0, "identity");
-        } else if (condition.dependency() instanceof OwnerCalculationDependency result) {
+        } else if (dependency instanceof OwnerNativeEffectDependency result) {
+            String key = result.resultKey();
+            var nativeFacts = row("producer", result.producer().toString(), "intent", result.intent().toString(), "phase", result.phase().name(),
+                    "resultKey", key, "releaseMeaning", "REPLY_REMOVAL_NOT_RESOURCE_OUTCOME");
+            String observation = "STOCK_PUBLICATION_UNAVAILABLE";
+            var stock = snapshot.stock().filter(value -> value.owner().equals(result.producer()));
+            if (stock.isPresent()) {
+                try { observation = ResourceStockNativeResponses.observe(result, stock.orElseThrow()).name(); }
+                catch (IllegalArgumentException inconsistent) { observation = "IDENTITY_CONFLICT"; nativeFacts.put("conflict", inconsistent.getMessage()); }
+                stock.orElseThrow().nativeEffects().intention(result.intent()).ifPresent(request -> nativeFacts.put("admittedOperation", request.operation().toString()));
+            }
+            node(key, "NATIVE_EFFECT_RESULT", result.phase().name(), "CONNECTED", observation, List.of(), nativeFacts);
+            edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
+            edge(key, publishedOwner(result.producer()), "PRODUCED_BY", 0, "identity");
+        } else if (dependency instanceof OwnerCalculationDependency result) {
             edge(id, calculationResult(result, condition.expectedResult()), "AWAITS_CALCULATION", 0, "identity");
-        } else if (condition.dependency() instanceof OwnerNavigationDependency inputs) {
+        } else if (dependency instanceof OwnerNavigationDependency inputs) {
             String attempt = calculationResult(inputs.calculation(), condition.expectedResult());
             edge(id, attempt, "PREPARATION_ATTEMPT", 0, "identity_not_pending_future");
             int index = 0;
@@ -489,7 +511,7 @@ final class FrontierV3EconomyGraph {
                                 "readMeaning", "REQUESTED_READ_NOT_ROUTE_OR_ARRIVAL_PROOF"));
                 edge(id, read, "AWAITS_NAVIGATION_READ", 0, "exact_retained_request");
             }
-        } else if (condition.dependency() instanceof OwnerReviewDependency review) {
+        } else if (dependency instanceof OwnerReviewDependency review) {
             for (var producer : review.producers()) edge(id, publishedOwner(producer), "ALTERNATIVE_PUBLICATION", 0, "identity");
             review.deadline().ifPresent(at -> {
                 String clock = id + "/clock";

@@ -109,9 +109,16 @@ public final class ActivityTraceOwners {
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
                     extraction.operation().toString(), -1, revision, extraction.effect().hotActor().isPresent() ? "HOT" : extraction.effect().nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD",
                     Map.of("item", extraction.part().itemKind(), "quantity", extraction.output().quantity(), "carriedQuantity", extraction.part().quantity(), "lot", extraction.part().id().value(), "account", extraction.account().value()));
-        else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision);
+        else if (change instanceof StationStockCold cold) station(scope, cold.use(), "APPLIED", "COLD", revision,
+                new OwnerOperationDependency(cold.target(), cold.operation()).resultKey(), Optional.empty(), Optional.of(cold.operation()));
         else if (change instanceof ResourceStockNativeChange.Closed closed && closed.observed().request().effect() instanceof StationStockNative nativeUse)
-            station(scope, nativeUse.use(), closed.observed().outcome().name(), "HOT", revision);
+            station(scope, nativeUse.use(), closed.observed().outcome().name(), "HOT", revision,
+                    new OwnerNativeEffectDependency(closed.target(), closed.request().intentId(), nativeUse, OwnerNativeEffectDependency.Phase.TERMINAL).resultKey(),
+                    Optional.of(closed.request().intentId()), Optional.of(closed.request().operation()));
+        else if (change instanceof ResourceStockNativeChange.UnusedBeforeNative unused && unused.request().effect() instanceof StationStockNative nativeUse)
+            station(scope, nativeUse.use(), "UNUSED", "HOT", revision,
+                    new OwnerNativeEffectDependency(unused.target(), unused.request().intentId(), nativeUse, OwnerNativeEffectDependency.Phase.TERMINAL).resultKey(),
+                    Optional.of(unused.request().intentId()), Optional.of(unused.request().operation()));
         else if (change instanceof ResourceStockChange.Borrow borrow)
             ActivityTrace.record(scope, borrow.activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "BORROWED", "", borrow.client().toString(), -1, revision, "", Map.of());
         else if (change instanceof ResourceStockChange.Release release)
@@ -123,8 +130,21 @@ public final class ActivityTraceOwners {
         if (ActivityTrace.enabled(scope)) ActivityTrace.record(scope, null, "finance", ActivityTrace.Kind.EVENT, change.operation().kind().name(), "ACCEPTED",
                 change.reservation().reasonId().value(), -1, revision, "MONEY", Map.of("payer", change.reservation().payerId().value(), "payee", change.reservation().payeeId().value(), "amount", change.reservation().amount().raw()));
     }
-    private static void station(ActivityTrace.Scope scope, StationStockUse use, String outcome, String mode, long revision) {
+    public static void stationRefused(ActivityTrace.Scope scope, ProductionStationOwnerState.Effect effect, CanonicalOwnerId stock, long revision, String reason) {
+        if (!ActivityTrace.enabled(scope)) return;
+        String key = effect.cold().map(request -> new OwnerOperationDependency(stock, request.operation()).resultKey()).orElseGet(() ->
+                new OwnerNativeEffectDependency(stock, effect.intent(), effect.hot().orElseThrow(), OwnerNativeEffectDependency.Phase.TERMINAL).resultKey());
+        var facts = new TreeMap<String, Object>(); facts.put("resultKey", key); facts.put("station", effect.use().station().id().value());
+        effect.cold().ifPresent(request -> facts.put("stockOperation", request.operation().toString()));
+        effect.hot().ifPresent(ignored -> facts.put("nativeIntent", effect.intent().toString()));
+        ActivityTrace.record(scope, null, "resource-result", ActivityTrace.Kind.EVENT, "REFUSED", reason, key,
+                -1, revision, effect.cold().isPresent() ? "COLD" : "HOT", facts);
+    }
+    private static void station(ActivityTrace.Scope scope, StationStockUse use, String outcome, String mode, long revision,
+            String resultKey, Optional<java.util.UUID> intention, Optional<OwnerOperationId> request) {
         var facts = new TreeMap<String, Object>(); facts.put("station", use.station().id().value());
+        facts.put("resultKey", resultKey); intention.ifPresent(id -> facts.put("nativeIntent", id.toString()));
+        request.ifPresent(operation -> facts.put("stockOperation", operation.toString()));
         var lots = new TreeMap<String, Integer>(); use.lots().forEach((id, quantity) -> lots.put(id.value(), quantity)); facts.put("inputs", lots);
         io.farfrontier.palemirror.frontier.v3.model.ProductionOperation operation = null; String phase;
         switch (use) {

@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners;
 import java.time.Duration;
 import java.util.*;
 import org.apache.pekko.actor.typed.*;
@@ -30,6 +32,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     public record Receipt(boolean accepted, ProductionStationOwnerState state, long observedStockRevision) { }
     public record Projection(long sequence, ProductionStationOwnerState state) { }
     private final UUID lifetime = UUID.randomUUID();
+    private final ActivityTrace.Scope traceScope;
     private final ActorContext<Command> context;
     private final ProductionStationOwnerState initial;
     private final ResourceStockGenesis.Source installed;
@@ -48,6 +51,7 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     private PersistentProductionStation(ActorContext<Command> context, UUID incarnation, ProductionStationOwnerState initial, ResourceStockGenesis.Source installed,
             ProductionCatalog recipes, WorkCatalog work, io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog tools, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.STATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
+        this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.home());
         this.context = context; this.initial = initial; this.installed = installed; this.recipes = recipes; this.work = work; this.tools = tools; this.stock = stock; this.publications = publications;
     }
     @Override public ProductionStationOwnerState emptyState() { return initial; }
@@ -177,7 +181,10 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         var machine = state.machine();
                         if (effect.use() instanceof StationStockUse.Fuel) machine = new ProductionStations.Machine(machine.stationId(), machine.combustion(), machine.operation(),
                                 Math.incrementExact(machine.revision()), Optional.empty(), Optional.empty(), machine.outputAuthority(), machine.outputAdmission());
-                        return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), state.nextReviewTick())).thenRun(this::publishAndResume);
+                        return Effect().persist(new ProductionStationOwnerState.Changed(state.revision(), machine, state.worker(), Optional.empty(), state.nextReviewTick())).thenRun(next -> {
+                            ActivityTraceOwners.stationRefused(traceScope, effect, command.receipt().state().owner(), command.receipt().state().revision(), command.receipt().reason());
+                            publishAndResume(next);
+                        });
                     }
                     delivered = command.effect(); return Effect().none();
                 }).build();

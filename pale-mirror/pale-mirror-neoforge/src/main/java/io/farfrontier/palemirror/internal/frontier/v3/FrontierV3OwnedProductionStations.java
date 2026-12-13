@@ -133,12 +133,29 @@ final class FrontierV3OwnedProductionStations {
         CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> creation;
         final FrontierV3ReviewContinuation<CanonicalOwnerId> continuation;
         OwnerVersionDependency replyFacts;
+        volatile ActivityTrace.Scope traceScope;
         Entry(FrontierV3SecurityOwners.StationHandle handle) {
             this.handle = handle; ready = bindings.economicContinuation(handle.owner, FrontierV3OwnedProductionStations.this.ready);
-            continuation = new FrontierV3ReviewContinuation<>(handle.owner, List.of(currentReviews, ownerDeadlines));
+            continuation = new FrontierV3ReviewContinuation<>(handle.owner, List.of(currentReviews, ownerDeadlines), this::traceWait);
             handle.reviewWait = continuation::observation;
             handle.stock.onPublication(handle.owner, () -> publicationChanged(handle.stock.owner));
             handle.onPublication(handle.owner, () -> publicationChanged(handle.owner));
+        }
+        private void traceWait(OwnerWait condition, String phase) {
+            var scope = traceScope;
+            if (scope == null || !ActivityTrace.enabled(scope)) return;
+            var facts = new TreeMap<String, Object>();
+            facts.put("expectedResult", condition.expectedResult().name()); facts.put("sinceTick", condition.sinceTick());
+            facts.put("consumer", handle.owner.toString()); facts.put("wakeMeaning", "BOUNDED_REVALIDATION_NOT_RESULT_AUTHORITY");
+            String key = "station:" + handle.owner.subject().value();
+            if (condition.dependency() instanceof OwnerResultDependency awaited) {
+                key = awaited.result() instanceof OwnerOperationDependency result ? result.resultKey()
+                        : ((OwnerNativeEffectDependency) awaited.result()).resultKey();
+                facts.put("resultKey", key);
+            } else if (condition.dependency() instanceof OwnerReviewDependency review)
+                review.deadline().ifPresent(at -> facts.put("deadlineTick", at));
+            ActivityTrace.record(scope, null, "owner-continuation", ActivityTrace.Kind.STATE, phase, condition.reason(), key,
+                    phase.equals("ARMED") ? condition.sinceTick() : -1, -1, "REVIEW", facts);
         }
         private long publicationSequence(CanonicalOwnerId owner) {
             if (owner.equals(handle.owner)) return handle.state().map(ProductionStationOwnerState::revision).orElse(-1L);
@@ -165,11 +182,32 @@ final class FrontierV3OwnedProductionStations {
             return new OwnerVersionDependency(versions);
         }
         private void arm(ServerLevel level, OwnerVersionDependency facts, OptionalLong at, String reason) {
+            traceScope = FrontierV3ActivityTrace.scope(level, handle.stock.owner.subject());
             continuation.arm(new OwnerWait(new OwnerReviewDependency(facts, at), at.isPresent()
                     ? OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE : OwnerWait.ExpectedResult.PUBLICATION_CHANGE, reason, level.getGameTime()));
             if (continuation.ready(level.getGameTime(), this::publicationSequence)) {
                 bindings.economicCompletionReady(handle.owner); ready.run();
             }
+        }
+        private boolean armEffect(ServerLevel level, ProductionStationOwnerState state, long reviewedRevision) {
+            var effect = state.pending().orElse(null);
+            if (effect == null) return false;
+            // A native repair's exact-item completion is an additional domain
+            // condition; retain its existing review path until that family moves.
+            if (effect.adopted() && effect.use() instanceof StationStockUse.Repair) return false;
+            OwnerDependency result = effect.cold().<OwnerDependency>map(request -> new OwnerOperationDependency(handle.stock.owner, request.operation()))
+                    .orElseGet(() -> new OwnerNativeEffectDependency(handle.stock.owner, effect.intent(), effect.hot().orElseThrow(),
+                            effect.adopted() ? OwnerNativeEffectDependency.Phase.RELEASED : OwnerNativeEffectDependency.Phase.TERMINAL));
+            var dependency = new OwnerResultDependency(result, new OwnerVersionDependency(Map.of(handle.owner, reviewedRevision)));
+            traceScope = FrontierV3ActivityTrace.scope(level, handle.stock.owner.subject());
+            var condition = new OwnerWait(dependency, effect.adopted() ? OwnerWait.ExpectedResult.EFFECT_RELEASED : OwnerWait.ExpectedResult.EFFECT_TERMINAL,
+                    effect.adopted() ? "STATION_EFFECT_RELEASE" : "STATION_EFFECT_RESULT", level.getGameTime());
+            continuation.arm(condition, () -> handle.stock.state().filter(stock -> result instanceof OwnerNativeEffectDependency nativeEffect
+                    ? ResourceStockNativeResponses.ready(nativeEffect, stock) : stock.accepted(effect.cold().orElseThrow())).isPresent());
+            if (continuation.ready(level.getGameTime(), this::publicationSequence)) {
+                bindings.economicCompletionReady(handle.owner); ready.run();
+            }
+            return true;
         }
         void adoptCompleted(ServerLevel level) {
             if (reply != null) {
@@ -181,7 +219,9 @@ final class FrontierV3OwnedProductionStations {
                     handle.published(new PersistentProductionStation.Projection(receipt.state().revision(), receipt.state()));
                     var current = handle.state().orElseThrow();
                     continuation.consume();
-                    if (receipt.accepted() && observed != null && (current.machine().operation().filter(operation -> !operation.transformed()).isPresent()
+                    boolean retainedRepair = current.pending().filter(effect -> effect.adopted() && effect.use() instanceof StationStockUse.Repair).isPresent();
+                    if (receipt.accepted() && observed != null && !retainedRepair && (current.pending().isPresent()
+                            || current.machine().operation().filter(operation -> !operation.transformed()).isPresent()
                             || current.supply().filter(order -> bootstrap.ruleset().production().require(order.recipe()).processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC).isPresent())) {
                         var versions = new HashMap<>(observed.observed());
                         // The monotone handle may already hold a later machine
@@ -192,7 +232,8 @@ final class FrontierV3OwnedProductionStations {
                         var at = current.pending().isEmpty() && hasCurrentDeadline(current)
                                 ? OptionalLong.of(receipt.state().revision() > observed.observed().get(handle.owner)
                                         ? current.nextReviewTick() : Math.max(current.nextReviewTick(), level.getGameTime() + 1)) : OptionalLong.empty();
-                        arm(level, new OwnerVersionDependency(versions), at, current.pending().isPresent() ? "STATION_EFFECT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
+                        if (!armEffect(level, current, receipt.state().revision()))
+                            arm(level, new OwnerVersionDependency(versions), at, current.pending().isPresent() ? "STATION_EFFECT_PUBLICATION" : "STATION_CLOCK_OR_INPUT");
                     }
                     scheduleCurrent(current);
                     if (!receipt.accepted()) bindings.economicCompletionReady(handle.owner);
@@ -221,7 +262,7 @@ final class FrontierV3OwnedProductionStations {
             var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
             if (state == null || stock == null) return;
             if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
-            continuation.consume();
+            continuation.consume("REVIEWING");
             if (state.canPrepare() || state.machine().operation().isEmpty()) {
                 if (prepareSupply(level, environment, state, stock)) return;
                 if (state.machine().operation().isEmpty()) { reviewCurrent(level, state, stock); return; }
@@ -267,7 +308,7 @@ final class FrontierV3OwnedProductionStations {
             if (reply != null) return;
             if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
             if (!continuation.ready(level.getGameTime(), this::publicationSequence)) { scheduleCurrent(state); return; }
-            continuation.consume();
+            continuation.consume("REVIEWING");
             // Capture before any absence/contact check; a racing publication
             // must remain newer when the resulting condition is armed.
             var observed = capture(state, stock);
