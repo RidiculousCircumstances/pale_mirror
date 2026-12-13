@@ -2,143 +2,106 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Assignment and authority
+## Assignment
 
-Goal1797168277 ACTIVE,never complete/pause/narrow. Outcome: autonomous sustainable
-regional economy/trade via execution-owned neutral dependencies automatically
-projected to causal graph/history. Canonical plan docs/economy-causality-migration.md,
-E0–E5. E1 bakery admission→courier/transfer→work/output/explanation;E2recurring whole
-food/tools/fuel/meals;E3other production/trade;E4regional sustainability;E5full
-adoption/removal. Old M identifiers are evidence,not execution order. Hive excluded,
-NO PUSH. Main writes; sole read-only adviser/root/db_retention_review Sol/high DONE.
-SSH code/config needs shown approved patch; current work LOCAL. Dependency inventory
-and all earlier proofs:docs/analysis/execution-dependency-cut-20261213.md.
+Goal1797168277 ACTIVE; do not complete/pause/narrow. Outcome: autonomous sustainable
+regional economy/trade via execution-owned neutral dependency/continuation contracts
+and automatic causal graph/history. Plan docs/economy-causality-migration.md:
+E0 inventory; current E1 economic choice→stock admission→courier/transfer→machine
+work/output/explanation; E2 recurring whole food/wood/tools/fuel/meals; E3 other
+production/trade; E4 regional sustainability; E5 full adoption/removal. Old M labels
+are evidence, not order. Hive excluded. NO PUSH. Main implements; sole read-only
+adviser /root/db_retention_review Sol/high DONE. SSH code/config needs shown approved
+patch; current work LOCAL. Detailed boundary map and prior proofs:
+docs/analysis/execution-dependency-cut-20261213.md.
 
-## Source and current delivery
+## Source / delivery / immediate native interruption
 
-Sourcee31602969 private commit(first-plan graph visibility),2be25b560(loader failure),
-50c1b0ebe(worker preparation),1aa47079e(frontier),
-dc170d7a6(courier preparation/body clocks),80ba24832(stock replies),0f6c3a05d(short
-service). Source clean/detached. Current32focused checks PASS(preparation2,graph13,
-logistics demand17),main/pilot/test compile,packaged/isolatedruntimePASS. Loader
-regression+real packaged union native solve PASS. Not a full-suite/balance claim.
+Source014d36ca2 clean/detached: same exact-inventory snapshot for COLD capacity and
+courier/field/forestry/mining transfer. Previous eccf98506 calculation-fault isolation
+and exact Plan acknowledgement; e31602969 first-plan graph visibility;2be25b560
+native loader errors;50c1b0ebe worker preparation;1aa47079e frontier;dc170d7a6 courier
+preparation/body clocks;80ba24832 exact stock replies;0f6c3a05d short service.
+Current29 focused checks PASS(receiver5/preparation3/assessment8/graph13),main/pilot/
+test compile and packaged/isolated-runtime PASS. Earlier eccf41 checks and additional
+recovery/helper11 PASS; unaffected evidence retained. Not full-suite/balance proof.
 
-Target servicefar-frontier-v3-live.service,runtime/home/rd/far-frontier-server,
-worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
-namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f. Java22/RustABI6/GenZGC12GiB/Max20GiB.
-Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7unchanged.
-Current e316 deployment COMPLETE/handle75685 TERMINAL,receipt
-build/economy-causality-migration/e1-first-plan-deployment.json;verify log PASS.
-SourceRefe31602969a10e5f6aec1b76e8cde79f9dca4b738,tree6230b0b42f3cd49eb1353bd70f4daa04d0b173dd.
-InstalledSHA256baee1ff6693d9a85640790f5c4a2ce2699dd0f71787252738c2590489dd05a63.
-Processed5ab596-c40e-4538-b74b-8964480f3855,330recovered/0failed/bodyConflicts0,
-12economic/security owners. Current tick10563(initial resumed interval).
-50c earlier recovered330 then crashed on first CP-SAT native call;its old READY
-receipt is NOT continuing-runtime acceptance. No active native trace/client/observer.
+Runtime /home/rd/far-frontier-server,service far-frontier-v3-live.service;
+world natural-station-completion-seed140-20261213,DB pm_main_station_completion_20261213,
+namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f. Java22/RustABI6/GenZGC12GiB/Max20GiB.
+Schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7 unchanged.
+Last eccf deployment f14c7395...sha512,6fd7506e...sha256:
+e1-calculation-failure-deployment.json. Process507f7797-05e1-473c-aa3d-3c31e5993c18
+recovered330/0failed/no conflicts,then CRASHED22:16:24local(17:16UTC). Native failed at
+ContainerColdLease.Claim21→EquipmentTransactions.receiverAvailable158→logistics642:
+capacity omitted accepted manufacture births which exact image included. Source
+contradiction reproduced in regression; no route/terrain explanation. Failed log
+build/economy-causality-migration/e1-container-snapshot-failure/failed-runtime.log.
+Owner clean stop absent; native terrain save alone cannot certify joint restart.
+Joint restore stop-1797144488-2375b021 PASS3.049s,rolls to~2917; NEW interval,not
+uninterrupted balance. Current deployment handle11135 RUNNING via
+build/economy-causality-migration/deploy-e1-container-snapshot.py; console/receipt
+prefix e1-container-snapshot. Reuse handle, do not restart because a wait expires.
+No trace/HOT/client/acceleration running. Final delivery identity still pending.
 
-## Immediate blocker: actual native solver startup failure
+## Delivered mechanics / evidence limits
 
-50c process51ec77e5-5ac7-4509-a234-487c2817bafa failed21:19:44local/16:19:44UTC:
-UnsatisfiedLinkError mainJNI.new_Domain__SWIG_1 at CpModel.newConstant,
-CpSatProductionPlanning.Calculation.build→production allocation future.join.
-NOT a worker helper failure and NOT proven CPU/memory.11.1GiBpeak;disk149GiBfree.
-Original log saved e1-worker-native-failure/failed-runtime.log. Runtime unit collected.
-Native.load static guard calls existing adapted upstream Loader,which swallowed
-ALL IOException/UnsatisfiedLinkError strategy failures and returned loaded=false:
-caller guard falsely succeeded and lost the real cause.2be makes failure explicit
-with suppressed original system/extraction errors. Regression forces absent native
-resource directory;both calls must fail with IOException retained,not return
-success. Existing actual mounted NeoForge union solve also passes. This fixes
-hidden-failure semantics;PRIMARY native load cause is NOT yet established/resolved.
-Current restart mapped packaged JNI+libortools and has no repeat load error;
-legacy economic preparation reports completedQueries3. Lost PRIMARY cause remains
-unknown,not claimed fixed. Original24294 TERMINAL;see following operational note.
+OwnerWait is actual execution condition; graph observes immutable retained facts,
+no live readiness/native/routes during export. Exact result keys do not authorize
+work: authority/body/grants, stock/custody and source generation remain checked.
+Future preparation registers identity before callbacks; early result and retirement
+are covered. Errors retire own cursor, preserve accepted programme/siblings; typed
+runtime/cancel/Linkage faults are not infeasibility/NO_PATH. Fatal JVM errors still
+propagate. Failed unchanged choice generation does not spin retries; Linkage needs
+restart. Scope/generation survive local→ordinary promotion. Graph now projects SAME
+typed economic preparation records instead of old published-status inference.
 
-Failed stop had no clean owner receipt,so selected JOINT checkpoint restored via
-pack baseline tool,then existing after-stop published exact restored clean receipt.
-restore35473 TERMINAL,PASS2.819s;report e1-worker-native-failure/joint-restore.json.
-Checkpointstop-1797144488-2375b021,archive artifactef0d1c0b...,bound resume50c.
-Restore rolls world~431k to~2917;NEW interval,not uninterrupted food comparison.
-2be initially resumed restored pair,then Main's diagnostic jcmd was sent to the
-service shell MainPID instead of the child JVM. Attach SIGQUIT stopped it;this was
-AGENT ERROR,not native fault recurrence. User informed. Native owner clean-stop
-SUCCEEDED;restart preserved SAME current2be pair(no second archive rollback).
-Reuse exact JVM selector in tools/performance/capture-simulation-delay.py:
-cgroup+exe==java+cwd==runtime,pid>1;never blindly attach to MainPID. Subsequent
-check used /proc/PID/maps only. Restart53080115.../exactJVM1140375 mapped JNI+
-libortools;receipt/maps e1-native-loader-restart/. Current e316 clean deployment
-then preserved that resumed interval. Ordinary20TPS/0players/noHOT/resources/jobs.
+Plan delivery retains SAME immutable plan/sequence on lost-reply reconciliation.
+Exact canonical publication confirms; older Read replays same command; newer plan
+supersedes; same sequence/different payload conflicts. Successful Read alone is
+not acceptance. Failed Read wakes on new actual publication, including same-revision
+recovery; advice remains held through uncertainty. Stock admission is separate.
+Eccf native homes9/1 showed accepted programme generations3/6,continuing admissions,
+no observed prep faults. No active bakery parties: grain harvest had not occurred.
+Home9 had313GROWING/71ABSENT wheat,3field jobs; stage3000×7×climate1–3 means21k–63k
+ticks from planting. Do not call arbitrary zero-harvest sample a growth stall.
+Native samples e1-calculation-failure-live/; no supplied resources/jobs/food.
 
-## Delivered execution/diagnostic cuts
+014d snapshot includes accepted births in capacity AND exact witness,from same stock
+publication. All five exact-transfer call sites migrated; fungible capacity uses
+same full image. Each birth ID resolves one captured exact state; current custody/
+retirement wins over historical output even if directory recovery changed index.
+No new authority/registry; real duplicate conflicts remain failures.5receiver tests
+include pre-registration birth and recovered birth moved to another port.
 
-OwnerWait is actual execution condition,graph immutable observation,no readiness
-suppliers/native/route queries during export. Actual future has process/sequence/
-owner/command identity before optional tracing. Version facts captured before
-absence check;ANY changed publication OR deadline;exact result OR changed consumer
-requests review,not work authority. Stock cold/native replies distinguish exact
-payload/APPLIED/NOT_APPLIED/release;newer receipt never certifies old operation.
-80ba addresses REFUSED forwarded by logistics at unchanged canonical revision:
-OwnerStockRequestDependency names exact request+forwarder. Producer/consumer share
-resultKey;optional observer failure cannot park execution.
+Earlier actual bakery0f sequence plan6954→order9077→3wheat/1bread;ready→review0.567/
+0.599ms(two samples only). Trace START aged out,not complete-session proof.80ba
+15wheat TAKE exact consumer24.984mslater,capture686events complete;TAKE notPLACE.
+1aa five courier waits matched body segment clocks185–638futureticks,not stalls.
+These remain scoped evidence,not present full E1 or sustainability.
 
-0f moved expensive economic completion reconstruction from short current lane to
-ordinary economyReady,keeps original reserved ReadyResults FIFO budget including
-adoption cost. Native accepted plan6954→order9077→operation→3wheat/1bread;
-ready→review0.567/0.599ms;APPLIED→review32.290/44.089ms(two samples,not global).
-Activity START aged out under simultaneous JFR,completeCapture=false;positive
-sequence retained,not complete-session proof. Proof e1-short-service-live/.
-80ba actual15wheatTAKE for east order4772 consumed SAMErequest/actor/generation
-24.984mslater;capture10dacfd7complete686events/no loss/errors. TAKE,not PLACE.
-First60s capture incorrectly scoped before arrival;corrected,not a stall proof.
+50c prior UnsatisfiedLinkError mainJNI.Domain killed host;2be fixes Loader swallowing
+all IOException/UnsatisfiedLinkError strategies. PRIMARY lost native load cause
+still unknown,not claimed fixed. Packaged union native solve PASS. A prior agent
+jcmd mistakenly targeted service shell MainPID and stopped server;user informed.
+Use exact JVM cgroup+exe==java+runtime cwd selector from capture-simulation-delay.py;
+never blindly attach to MainPID. Further mapping used /proc/PID/maps only.
 
-Neutral PreparationContinuation now drives initial courier and worker futures,
-exact native input subscriptions,arm-before-callback/retirement. Domain cursors,
-offers,policy remain independent. Errors release poisoned cursors,retain bounded
-explicit fault until request/profile or participant/order changes/controller
-restart;not NO_PATH or stock-churn retry. Initial ordinary revalidation remains.
-Graph captures ALL courier preparations plus real worker provider. Future only
-proves QUEUED_OR_COMPUTING;precise service timing still DelayTrace.
-Snapshot reuses SAME body projection,exact grant/clock/pose;segment clock!=delivery
-or HOT arrival. executionFrontier per actual wait uses shared stock/native/version
-contracts,READY_FOR_REVIEW/WAITING_SUPPORTED/FAILED/UNKNOWN. Proven OR-ready wins,
-missing alternative retained. Not a catalogue/root-cause walker. Native1aa graph
-showed5couriers with exact matching future segment clocks185–638ticks,not stalls.
-Proof e1-frontier-live/finding.json. Old courier9-17gen125 body was mealgen126;
-never join by resident alone. Worker50c full native proof interrupted by loader. E316 fixes initial-economic
-preparation invisibility:previously economicPreparations ran only inside admitted
-stock-plan branch. Current e1-first-plan-live/finding.json shows actual DOMESTIC,
-LOCAL_RENEWAL and PORTFOLIO(captured9735/10239/9541,progress visits5/0/16) plus
-woodshop delivery preparation. These fields remain labelled LAST_PUBLISHED_PREPARATION_STATUS,
-NOT typed future waits. Some first-slice admission paths remain outside the contract.
+## Next / tools / resources
 
-## Next / remaining
+Finish current014d deployment/recovery proof. Then accelerate real biological cycle
+using supported tick rate100 with finally restore20; follow actual first harvest,
+then exact grain delivery→same bakery output. Do not wait an arbitrary empty trace.
+E1 still needs whole root-to-output join,FollowingApproach exceptional/cancel path,
+station withdrawal history and remaining admission/native/HOT dependency edges.
+E2–E5 recurrence/trade/balance OPEN. Four preexisting trade failures remain mapped;
+old COLD48k/start-stock proof330→326hungry/0sales FAILED balance. No gifts/forcedjobs.
 
-Server restored and current e316 RUNNING;lost original native load cause remains
-open for explicit evidence if it recurs. Next map and implement economic preparation
-fault isolation:OwnedProductionAllocation.adoptCompleted portfolio.future.join at
-line235 can escape to global resident turn and shut down world. Isolate/report the
-failed owner's actual attempt,keep accepted programmes,avoid infeasibility/spinning
-retries and preserve fatal JVM errors. Then current preflight/trace of exact
-whole delivery→same output,and actual worker preparation. Use real journey ETA
-or faithful acceleration,not an arbitrary60sno-output window. E1 still includes
-FollowingApproach exceptional/cancel path,station stock-driven withdrawal history,
-remaining initial admission/native/HOT dependencies and complete root-to-output
-joins. E2–E5 recurrence/trade/balance OPEN. Four preexisting trade failures remain
-listed in source map;don't claim full suite green. Earlier COLD48k/start-stock
-proof330→326hungry/0sales FAILED balance;not current sustainability.
-
-## Tools/resources/report
-
-Codebasee3161797179747content_current=true,partial coverage7nonJava/0unusable;
-refresh exec1970 TERMINAL(native moderate).
-Refresh after coherent changes when needed,not each edit.
-Serena current root/manual retained. Adviser last recommends per-wait typed frontier,
-three-valued OR and EXACT body grant;no runtime edits. Packtrackedclean,preexisting
-.f0v-baseline/preserved. Governance map/ledger WIP,separate history.144GiBfree(floor64),
-12GiBRAMavailable,swapfull;rawproofcap64GiB. All build/deploy/observer handles TERMINAL;
-index exec1970 also TERMINAL;no task tool sessions remain. Last substantive report16:35UTC:current e316 delivered,
-first pending economic preparations visible,E1 still needs forecast-fault isolation
-and full delivery/output. Own diagnostic stop+lost original load cause disclosed.
-Nearest milestone needs remaining forecast-failure dependency map;earlier5–10min
-native estimate was interrupted by the solver crash and diagnostic error. Full-goal ETA unknown pending family
-inventory/remaining losses;continue objective,do not stop at diagnostics.
+Codebaseeccf indexed1797182503(content current then),7nonJava partial/0unusable;
+014d now newer; incremental refresh when fresh graph facts needed,not per edit.
+Serena correct root/manual retained. Source clean; pack tracked clean/preexisting
+.f0v-baseline preserved. Governance map/ledger WIP.108GiBfree(floor64),RAM30GiBavailable
+with server stopped,swapfull; raw proof cap64GiB. All build/restore handles TERMINAL;
+only deployment11135 active. Last substantive report~17:34UTC:shared snapshot fix,
+29checks+package, E1 still open,nearest restart/connected outcome10–20min absent
+recovery failure;full-goal ETA unknown until repeated autonomous cycle is measured.

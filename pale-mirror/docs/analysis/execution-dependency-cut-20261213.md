@@ -663,3 +663,60 @@ captured ticks,not upgraded to execution-owned typed continuation readiness.
 Codebase e316 content current1797179747,7nonJava partial/0unusable;all task tool
 sessions complete,no active trace/client/observer. Source and pack tracked clean;
 preexisting pack.f0v-baseline preserved. Six private source commits since80ba,no push.
+
+
+### Economic preparation and exact-plan results — eccf98506
+
+The neutral preparation continuation now reads the retained exact future as a
+Completed/Failed outcome. Completion/ExecutionException wrappers preserve the
+actual cause; cancellation/runtime/Linkage failures are explicit bounded faults,
+not infeasibility/NO_PATH. VirtualMachineError/ThreadDeath still propagate. A
+failed calculation retires only its own cursor; accepted programme/advice and
+other owners continue. Stable original scope and shared accepted-choice generation
+survive local→ordinary promotion. Unchanged generation does not spin retries;
+Linkage faults require restart. Prefix publication before subscription is replayed.
+
+Plan delivery retains its exact immutable command/witness. Lost/failed Plan replies
+reconcile with actual owner publication/Read. Only the same full plan confirms it;
+an older Read replays the same command, newer plan supersedes, same sequence with
+different payload conflicts. Read.accepted is not Plan acceptance. A failed Read
+waits for a new actual publication, including same-revision owner recovery; view
+identity is retained rather than a fabricated wrapper. Prepared advice survives
+uncertain delivery; stock admission remains separate. Graph projects these SAME
+typed preparation/delivery records and result keys instead of the former status
+maps. No second workflow, inventory, polling scheduler or graph business authority.
+41 focused checks plus changed recovery/helper checks, compile and package passed.
+Deployment receipt e1-calculation-failure-deployment.json binds source/tree/checksum.
+Native e1-calculation-failure-live shows accepted programme generations3/6 and
+continuing plan admission in homes9/1,not a whole delivery/output proof. No bakery
+party existed: grain had not yet been harvested. Home9 had313GROWING/71ABSENT wheat
+cells,3active field jobs; declared3000tick stage ×7stages ×climate1–3periods means
+21k–63k ticks after planting. Zero harvest at an arbitrary tick is not a growth bug.
+No food/resources/jobs supplied. Current native interval ended in following crash.
+
+### Shared exact-inventory capacity — 014d36ca2
+
+Native22:16:24local process507f7797 stopped at ContainerColdLease.Claim21 from
+EquipmentTransactions.receiverAvailable158/logistics.reviewJob642. Failed log:
+build/economy-causality-migration/e1-container-snapshot-failure/failed-runtime.log.
+Reachable source contradiction: captureExact counted only recovered container
+owners, while currentExact also counted accepted manufactured outputs awaiting
+registration. Claim requires identical occupied slots, so a normal birth can throw
+out of the global native turn. This is independent of terrain/route cost.
+
+ColdStorageCapacity now captures one Snapshot(capacity,exact) from the SAME full
+image, including accepted births from the same resource publication. Courier
+advice/preparation and field/forestry/mining handoffs all consume that snapshot;
+fungible capacity derives its occupied slots by the same path. Each manufacture ID
+uses one captured current exact state; recovered current custody/retirement wins
+over historical birth even if recovery changed the container index during reading.
+Missing/failed owners and source fences retain their prior policy; conflicting
+slots/payloads are not converted to free capacity. No resource/custody mutation in
+capture. Two meaningful regressions cover birth before registration and recovered
+birth moved to another occupied port; five receiver checks and24continuation/
+assessment/graph checks PASS. One attempted extra fungible check required Minecraft
+registry bootstrap and was removed: the shared construction is statically covered,
+not worth a new game bootstrap just to assert the same occupied set.
+Package/deployment/recovery proof pending; no clean owner stop from this crash,
+so recovery must restore the selected joint pair, not reuse the crashed live save.
+E1 root-to-output/recurrence acceptance remains OPEN.
