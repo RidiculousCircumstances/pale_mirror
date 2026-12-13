@@ -106,6 +106,8 @@ final class FrontierV3EconomyGraph {
                         observation.remainingItems().isEmpty() ? List.of("OWNER_PUBLICATION_REQUIRED") : List.of(), observation.facts());
                 edge(root, id, "ACCEPTED_SOURCE", request.quantity(), "selected_source_batches");
                 edge(id, producer, "EXECUTED_BY", 0, "identity");
+                if (witness instanceof CultivationProductionWitness crop)
+                    edge(id, "source:field:" + crop.crop().name(), "EXECUTION_SOURCE", 0, "identity");
                 edge(id, item(witness.item()), "QUOTED_OUTPUT", ((Number) observation.facts().get("quotedOutputItems")).longValue(), "items");
             }
             byItem.forEach((kind, observations) -> {
@@ -418,14 +420,6 @@ final class FrontierV3EconomyGraph {
                 }
 
                 state.jobs().forEach((actor, job) -> { if (sites.contains(job.site())) jobs.add(row("actor", actor.value(), "execution", job.admission().successor().toString(), "phase", job.phase().name(), "changedAt", job.changedAt())); });
-                if (snapshot.stock().isPresent()) for (var request : CultivationProductionRequests.read(snapshot.stock().orElseThrow(), state)) {
-                    if (((CultivationProductionWitness) request.witness()).crop() != kind) continue;
-                    var view = CultivationSourceView.describe(request, state, snapshot.stock().orElseThrow(), snapshot.rules(), snapshot.equipment());
-                    String commitment = "commitment:" + request.id().value();
-                    node(commitment, "SOURCE_COMMITMENT", request.witness().process(), "ADMITTED", view.get("status").toString(), List.of(), view);
-                    edge(commitment, id, "EXECUTED_BY", 0, "owner");
-                    edge(commitment, item(kind.resourceKind()), "PROMISES", request.quantity(), "items");
-                }
                 if (cells == 0) reasons.add("NO_ADMITTED_FIELD");
                 if (state.pending().isPresent()) reasons.add("LAND_REPLY_PENDING");
             } else reasons.add("FIELD_PUBLICATION_UNKNOWN");

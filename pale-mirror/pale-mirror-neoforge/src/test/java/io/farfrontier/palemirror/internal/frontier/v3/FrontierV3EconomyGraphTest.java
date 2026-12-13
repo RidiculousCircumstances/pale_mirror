@@ -131,6 +131,10 @@ class FrontierV3EconomyGraphTest {
                     input.bindings(), input.publications(), Optional.of(stock), input.stores(), household, living, Optional.of(economy), input.stations(),
                     stage == 3 ? Optional.empty() : Optional.of(fields), input.forest(), input.mining(), input.clinical(), input.security(), input.equipment(), input.deliveries(), preparation);
             var graph = FrontierV3EconomyGraph.build(captured);
+            assertEquals(1, graph.nodes().stream().filter(value -> value.kind().equals("SOURCE_COMMITMENT")).count(),
+                    "one accepted crop request must have one identity, including when the execution publication is missing");
+            assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals("source-request:" + (observedStage == 2 ? renewed : exhausted).id().value())
+                    && edge.relation().equals("EXECUTION_SOURCE") && edge.to().equals("source:field:WHEAT_FIELD")));
             var waits = graph.nodes().stream().filter(value -> value.kind().equals("DEPENDENCY_WAIT")).toList();
             if (stage == 5) {
                 assertEquals(1, waits.size()); assertEquals("UNKNOWN", waits.getFirst().observation());
