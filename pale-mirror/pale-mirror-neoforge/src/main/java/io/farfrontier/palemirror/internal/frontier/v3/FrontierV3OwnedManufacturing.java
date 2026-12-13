@@ -877,9 +877,8 @@ final class FrontierV3OwnedManufacturing {
                 HouseholdServiceValuation values, long domesticCash, long proposedCash) {
             var result = evaluate(input, domestic, proposed, values, domesticCash, proposedCash);
             var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
-            return result.commonWitness()
-                    ? new PortfolioComparison(home.project(result.alternatives().get(0).allocation()), candidate.project(result.alternatives().get(1).allocation()), result)
-                    : new PortfolioComparison(domestic, proposed, result);
+            return new PortfolioComparison(result.alternatives().get(0).witness().map(home::project).orElse(domestic),
+                    result.alternatives().get(1).witness().map(candidate::project).orElse(proposed), result);
         }
         private static ProductionPortfolioChoice.Result evaluate(Input input, OwnedProductionDemand.Result domestic, OwnedProductionDemand.Result proposed,
                 HouseholdServiceValuation values, long domesticCash, long proposedCash) {
@@ -892,10 +891,14 @@ final class FrontierV3OwnedManufacturing {
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
             return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
-                    "alternatives", choice.alternatives().stream().map(value -> Map.of("serviceValueRaw", value.service(), "cashRaw", value.cash(),
-                            "productionExpenseRaw", value.expenditure(), "serviceUseExpenseRaw", value.useExpense(), "purchaseOpportunityExpenseRaw", value.purchaseExpense(),
-                            "scoreRaw", value.score(), "minimumCapability", Map.of("units", value.capabilityService(), "continuityWear", value.continuityService()), "materials", value.materials(),
-                            "essentialTargets", value.essentialTargets(), "essentialCoverage", value.essentialCoverage())).toList());
+                    "alternatives", choice.alternatives().stream().map(Market::evaluationFacts).toList());
+        }
+        private static Map<String, Object> evaluationFacts(ProductionPortfolioChoice.Evaluation value) {
+            return Map.ofEntries(Map.entry("feasibility", value.feasibility()), Map.entry("serviceValueRaw", value.service()), Map.entry("cashRaw", value.cash()),
+                    Map.entry("productionExpenseRaw", value.expenditure()), Map.entry("serviceUseExpenseRaw", value.useExpense()),
+                    Map.entry("purchaseOpportunityExpenseRaw", value.purchaseExpense()), Map.entry("scoreRaw", value.score()),
+                    Map.entry("minimumCapability", Map.of("units", value.capabilityService(), "continuityWear", value.continuityService())),
+                    Map.entry("materials", value.materials()), Map.entry("essentialTargets", value.essentialTargets()), Map.entry("essentialCoverage", value.essentialCoverage()));
         }
         private static Map<String, Object> attempt(Map<String, Object> assessment) {
             var result = new LinkedHashMap<String, Object>();

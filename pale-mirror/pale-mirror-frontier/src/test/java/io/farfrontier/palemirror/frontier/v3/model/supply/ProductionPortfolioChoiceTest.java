@@ -164,6 +164,49 @@ class ProductionPortfolioChoiceTest {
         return new ProductionPortfolioChoice.Alternative(prefix.portfolioProblem(NEED, List.of(), incumbent, incumbent.next()),
                 Map.of(), Map.of("bread", 32L), cash);
     }
+    @Test void impossibleJourneyHasNoAllocationAndCannotSuppressFeasibleDomesticWork() {
+        var local = kitchen(false);
+        var home = alternative(local, local.allocateAll(NEED), 0);
+        var cargo = new ProductionChainAllocation.Requirement("road-load", new ProductionChainAllocation.Request("bread", 65, 50, BAKE, 0), false);
+        var journey = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(NEED, List.of(cargo)), Map.of(), Map.of("bread", 32L), 10000);
+        var result = ProductionPortfolioChoice.choose(home, journey, Map.of("bread", 10L));
+        assertTrue(result.commonWitness());
+        assertEquals(0, result.selected());
+        assertEquals(32, result.alternatives().getFirst().allocation().quantities().get("bread"));
+        var refused = result.alternatives().get(1);
+        assertEquals(ProductionPortfolioChoice.Feasibility.INFEASIBLE, refused.feasibility());
+        assertTrue(refused.witness().isEmpty(), "an impossible trip cannot supply a fake zero-stock physical programme");
+        assertThrows(IllegalStateException.class, refused::allocation);
+    }
+    @Test void requiredEarlyAndLateOutputCanExpandWithoutAnAlreadyFeasibleSeed() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 3);
+        var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", 3L, "bread", 0L), Map.of(), Map.of(), Map.of(),
+                Map.of("grain", 1L, "bread", 10L)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var early = new ProductionChainAllocation.Requirement("first-load", new ProductionChainAllocation.Request("bread", 2, 2, BAKE, 0), false);
+        var late = new ProductionChainAllocation.Requirement("second-load", new ProductionChainAllocation.Request("bread", 1, 5, BAKE, 0), false);
+        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(List.of(), List.of(early, late)), Map.of(), Map.of(), 0);
+        var result = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 10L));
+        assertTrue(result.commonWitness(), "one aggregate event being infeasible cannot reject the complete two-load plan");
+        var chosen = result.alternatives().getFirst();
+        assertEquals(3, chosen.materials().get("bread").consumerAllocation());
+        assertEquals(0, chosen.service(), "road loading is separate from household service");
+        assertTrue(chosen.allocation().next().releases().stream().filter(release -> release.releasedAt() <= 2).mapToLong(ProductionChainAllocation.Release::batches).sum() >= 2);
+    }
+    @Test void unknownWithoutACompleteRequiredWitnessCannotBecomeExecutable() {
+        var local = kitchen(false);
+        var floor = new ProductionChainAllocation.Requirement("meal", new ProductionChainAllocation.Request("bread", 2, 50, BAKE, 0), true);
+        var frame = new ProductionPortfolioChoice.Alternative(local.requiredPortfolio(NEED, List.of(floor)), Map.of(), Map.of("bread", 32L), 0);
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 10L)), phase -> {
+            var solver = new com.google.ortools.sat.CpSolver();
+            solver.getParameters().setMaxDeterministicTime(0);
+            return solver;
+        });
+        for (int visit = 0; visit < 16 && !calculation.complete(); visit++) calculation.advance();
+        assertTrue(calculation.complete());
+        assertFalse(calculation.result().commonWitness());
+        assertEquals(ProductionPortfolioChoice.Feasibility.UNKNOWN, calculation.result().alternatives().getFirst().feasibility());
+        assertTrue(calculation.result().alternatives().getFirst().witness().isEmpty());
+    }
     @Test void aTruncatedFirstWitnessCannotEndEconomicSearchBeforeProfitableProductionIsConsidered() {
         var local = kitchen(false);
         var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 1, 200, BAKE, 0)));

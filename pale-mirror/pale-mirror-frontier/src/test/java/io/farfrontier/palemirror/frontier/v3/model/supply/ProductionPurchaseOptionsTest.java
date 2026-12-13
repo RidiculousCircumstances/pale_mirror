@@ -31,6 +31,25 @@ class ProductionPurchaseOptionsTest {
         assertTrue(result.commonWitness());
         return result.alternatives().getFirst();
     }
+    @Test void optionalInputsMustBackFullLoadingAndHouseholdFloorsInTheSameWitness() {
+        var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), 0, Map.of(), 0, 1, 1, 10);
+        var local = new ProductionChainAllocation(List.of(bake), Map.of("grain", 0L, "bread", 0L), Map.of(), Map.of(), Map.of(),
+                Map.of("grain", 1L, "bread", 100L)).costing(new ProductionChainAllocation.Costing(1, Map.of()));
+        var floor = new ProductionChainAllocation.Requirement("household", new ProductionChainAllocation.Request("bread", 3, 20, Set.of("bake"), 0), true);
+        var cargo = new ProductionChainAllocation.Requirement("road", new ProductionChainAllocation.Request("bread", 2, 20, Set.of("bake"), 0), false);
+        var quote = lot("grain", 7, LotTransportCost.fixed(7, 0, 0), false, Optional.empty());
+        var problem = local.requiredPortfolio(List.of(bread(5)), List.of(floor, cargo)).withPurchaseOptions(new ProductionPurchaseOptions(7, List.of(quote)));
+        var alternative = new ProductionPortfolioChoice.Alternative(problem, Map.of(), Map.of("bread", 5L), 0);
+        var chosen = choose(alternative);
+        assertEquals(5, chosen.allocation().quantities().get("bread"), "the three required household loaves are included in the five, not added again");
+        assertEquals(7, chosen.materials().get("bread").consumerAllocation(), "road cargo is an additional real consumption");
+        assertEquals(7, chosen.materials().get("grain").purchased());
+        assertEquals(500, chosen.service(), "road cargo provides no household benefit");
+        assertEquals(-7, chosen.cash());
+        var replay = choose(alternative.withIncumbent(chosen.allocation()));
+        assertEquals(chosen.allocation().quantities(), replay.allocation().quantities());
+        assertEquals(chosen.materials().get("bread").consumerAllocation(), replay.materials().get("bread").consumerAllocation());
+    }
     @Test void directImportNeedsNoLocalRecipeAndReplayCannotDuplicatePurchasedStock() {
         var quote = lot("bread", 5, LotTransportCost.fixed(5, 0, 0), false, Optional.empty());
         var unlimited = new ProductionChainAllocation.Request("bread", 5, Long.MAX_VALUE, Set.of(), 0);

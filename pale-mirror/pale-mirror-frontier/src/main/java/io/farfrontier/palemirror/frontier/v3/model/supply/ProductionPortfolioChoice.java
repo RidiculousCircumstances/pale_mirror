@@ -113,13 +113,32 @@ public final class ProductionPortfolioChoice {
                 throw new IllegalArgumentException("unbalanced portfolio material");
         }
     }
-    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score, long capabilityService, long continuityService,
+    public enum Feasibility { FEASIBLE, INFEASIBLE, UNKNOWN }
+    public record Evaluation(Optional<ProductionChainAllocation.JointSelection> witness, Feasibility feasibility,
+            long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score, long capabilityService, long continuityService,
             Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
-        public Evaluation { materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); }
+        public Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense,
+                long score, long capabilityService, long continuityService, Map<String, MaterialBalance> materials,
+                Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
+            this(Optional.of(allocation), Feasibility.FEASIBLE, service, cash, expenditure, useExpense, purchaseExpense, score,
+                    capabilityService, continuityService, materials, essentialTargets, essentialCoverage);
+        }
+        public Evaluation {
+            Objects.requireNonNull(witness); Objects.requireNonNull(feasibility);
+            if (witness.isPresent() != (feasibility == Feasibility.FEASIBLE)) throw new IllegalArgumentException("feasibility differs from allocation witness");
+            materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage);
+        }
+        public static Evaluation unavailable(Feasibility status, Map<String, Long> essentialTargets) {
+            return new Evaluation(Optional.empty(), status, 0, 0, 0, 0, 0, 0, 0, 0, Map.of(), essentialTargets, Map.of());
+        }
+        public boolean feasible() { return witness.isPresent(); }
+        public ProductionChainAllocation.JointSelection allocation() { return witness.orElseThrow(() -> new IllegalStateException("no feasible production witness: " + feasibility)); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
     }
     /** The same order governs solver incumbents, refinements and actual adoption. */
     public static int compare(Evaluation first, Evaluation second) {
+        if (first.feasible() != second.feasible()) return first.feasible() ? 1 : -1;
+        if (!first.feasible()) return 0;
         int essential = Long.compare(first.essentialService(), second.essentialService());
         if (essential != 0) return essential;
         int capability = Long.compare(first.capabilityService(), second.capabilityService());
@@ -127,8 +146,9 @@ public final class ProductionPortfolioChoice {
         int continuity = Long.compare(first.continuityService(), second.continuityService());
         return continuity != 0 ? continuity : Long.compare(first.score(), second.score());
     }
-    /** commonWitness=false retains the domestic incumbent without proving a
-     * rejection or projecting independently obtained alternative witnesses. */
+    /** commonWitness means a selected feasible programme over the same frozen
+     * values. An unresolved peer is not a proven refusal; optimal remains false.
+     * Unavailable alternatives carry no allocation that an executor can project. */
     public record Result(int selected, List<Evaluation> alternatives, boolean commonWitness, boolean optimal, Optional<Double> scoreUpperBound, String query) {
         public Result { alternatives = List.copyOf(alternatives); }
     }
@@ -152,6 +172,6 @@ public final class ProductionPortfolioChoice {
     public static Result choose(Alternative withoutTrip, Alternative withTrip, Map<String, Long> values) {
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
         var query = new Query(List.of(withoutTrip, withTrip), values);
-        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query));
+        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioComparisonCalculation(query));
     }
 }
