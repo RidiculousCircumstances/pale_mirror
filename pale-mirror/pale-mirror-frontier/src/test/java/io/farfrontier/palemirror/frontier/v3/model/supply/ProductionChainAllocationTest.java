@@ -5,6 +5,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionChainAllocationTest {
+    @Test void earlyIndependentReleasesCannotSpendTheSameWorkersLaterCapacityTwice() {
+        for (int workerCount : List.of(1, 2)) for (long deadline : List.of(100L, 200L)) {
+            var crew = new TreeMap<String, Long>();
+            for (int n = 0; n < workerCount; n++) crew.put("worker-" + n, 1000L);
+            var grain = new SupplyPlanner.Process("harvest", "grain", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1,
+                    100, crew, 1, List.of(new SupplyPlanner.OutputRelease(100, 1)), Optional.empty());
+            var wood = new SupplyPlanner.Process("fell", "wood", 1, Map.of(), 0, Map.of(), 0, 100, 100, 1,
+                    100, crew, 1, List.of(new SupplyPlanner.OutputRelease(100, 1)), Optional.empty());
+            var stock = Map.of("grain", 0L, "wood", 0L);
+            var plan = new ProductionChainAllocation(List.of(grain, wood), stock, Map.of(), crew, Map.of(), Map.of("grain", 1L, "wood", 1L));
+            var result = plan.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("grain", 1, deadline, Set.of("harvest"), 0),
+                    new ProductionChainAllocation.Request("wood", 1, deadline, Set.of("fell"), 0)));
+            long completed = result.quantities().values().stream().mapToLong(Long::longValue).sum();
+            assertEquals(workerCount == 1 && deadline == 100 ? 1 : 2, completed,
+                    "independent source forecasts share actual time before the deadline; later unused capacity cannot prepare earlier output: crew=" + workerCount + ", deadline=" + deadline);
+        }
+    }
     @Test void completedOutcomesAndOptionalRefusalsReplayWithoutReadingTheRetiredOptimizer() {
         record Query(String label) implements ProductionPlanningContinuation.Query<String> { }
         for (boolean refuse : List.of(false, true)) {
