@@ -160,6 +160,10 @@ Deliver in connected cuts, starting with equipment and the food contour:
    IDs. Distinguish mandatory prerequisites, alternatives and optional lookahead.
    Check quantities, exact resources, shared capacity and dates of the SAME
    witness. Speculative offers and unfinished solves are not confirmed supply.
+   Delivery requests and retained executions are separate nodes. Request identity
+   can survive a changed station order: distinguish identity from current manifest
+   coverage, current port allocation and the execution's original economic purpose.
+   Reuse existing stock/logistics predicates; cleanup is not delivery success.
    Renewal cycles are legal with finite dated stages and real initial resources;
    report an unsupported bootstrap rather than reject every cycle.
 3. **Live owner overlay.** Show plan versus fact, stage, missing condition,

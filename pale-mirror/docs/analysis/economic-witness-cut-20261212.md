@@ -2090,3 +2090,41 @@ Derive explicit request and execution nodes from the existing publications, pres
 exact requester+request/economic-use identity and typed ports. Do not infer delivery
 success from CLEARING,missing need,age or mixed publications. Then use those joins
 to follow funded inputs and completed outputs before another long balance run.
+
+
+### Explicit delivery joins — 191f2d044
+
+Read-only derived graph now exposes CargoDeliveryNeed and retained LogisticsJob
+as stable nodes. Edges separate SAME_REQUEST_IDENTITY, current manifest coverage,
+CURRENT_PORT_ALLOCATION, and RETAINED_ECONOMIC_PURPOSE. remainingAfter/purpose/
+retainsDelivery are the existing admission/accounting policies,not new economic
+selection. Typed ports distinguish pickup from receiving. Current assignment is
+an independently published fact,not proof that the request was created for it.
+No timing.basis parsing: existing replenishment basis includes output/port/item/
+present quantity, and request sequence0 can outlive several machine batches.
+
+Meaningful six-stage regression covers partial coverage, same-ID obsolete step,
+pre-pickup abandonment/cleanup, missing need with retained cargo, missing logistics
+publication, and coverage by an older/different request ID. Cleanup credits no
+supply; observations are not receipts; inspection cannot mutate inputs. Existing
+writer exports tested with real nodes/edges. Eight graph checks + packaged/isolated
+runtime PASS. Initial fixture used container-ID helper for actor custody and
+failed compilation; fixed with explicit carrying account before passing checks.
+
+Native m4-delivery-graph-native exports homes1/9/11 at127400..127413:all captured
+publicationsready,closed endpoints. Home9 two current requests/three executions;
+home11one/five. Actual home9 grain request's current port assignment1391 differs
+from retained courier9-8/job30/gen28 economic purpose1356,still retained as RESTOCK;
+both relations are represented without declaring a broken handoff. Same pinned
+execution observed TO_DESTINATION127411 -> CLEARING128245,target unchanged.
+Afterstation INPUT12wheat,completed1bread,not proof that this courier caused that
+bread. CLEARING has an empty/consumed carrying-account path too,so no PLACE receipt
+inferred. Observation ordinary20TPS,no gifts/forcedjobs/HOT/loading/acceleration.
+
+Installed191f2d044d33368d4c23f5f554f01a9af86aa498,
+tree b525a316f56f24df969233c227120096812e7f53,
+SHA256686d258982b5ac86bccd369c7965b1b60e1f3643ac96b35c923c6d2490558dda,
+process3249266c-d364-48c8-90be-10ee77ef68e1,same375pair,native save/compatible
+restart,330recovered/0failed/bodyConflicts0. No world rollback/resources created.
+Receipt m4-delivery-graph-deployment.json. This completes this identity cut,
+not full M3 structural/first-blocker/change-history/admin coverage or M4 balance.
