@@ -17,7 +17,8 @@ docs/analysis/execution-dependency-cut-20261213.md.
 
 ## Source / delivery / immediate native interruption
 
-Source014d36ca2 clean/detached: same exact-inventory snapshot for COLD capacity and
+Source8b4860fd1 clean/detached,station withdrawal trace; e7dca0b9f following approach
+common continuation/graph;014d36ca2 same exact-inventory snapshot for COLD capacity and
 courier/field/forestry/mining transfer. Previous eccf98506 calculation-fault isolation
 and exact Plan acknowledgement; e31602969 first-plan graph visibility;2be25b560
 native loader errors;50c1b0ebe worker preparation;1aa47079e frontier;dc170d7a6 courier
@@ -39,10 +40,15 @@ contradiction reproduced in regression; no route/terrain explanation. Failed log
 build/economy-causality-migration/e1-container-snapshot-failure/failed-runtime.log.
 Owner clean stop absent; native terrain save alone cannot certify joint restart.
 Joint restore stop-1797144488-2375b021 PASS3.049s,rolls to~2917; NEW interval,not
-uninterrupted balance. Current deployment handle11135 RUNNING via
-build/economy-causality-migration/deploy-e1-container-snapshot.py; console/receipt
-prefix e1-container-snapshot. Reuse handle, do not restart because a wait expires.
-No trace/HOT/client/acceleration running. Final delivery identity still pending.
+uninterrupted balance. 014d deployment verified330/0failed/no conflicts,processc2fcd936-a06c-4d8c-9472-72436c4e7168,
+sha256d18db46345516717046d4750238ccd68a61bf95efd7a3dd475c09c569c7a697f.
+Accelerated native prelude finished handle90161 TERMINAL,720.68wallsecs,~4260→57k
+actualticks,0grain yet,5fieldjobs near end. This does NOT span63k from late planting;
+not a stalled-growth proof. No gifts/jobs/food/maturity manipulation. Restored20TPS.
+Receipt e1-harvest-to-bread-live/finding.json. Current8b deployment56483 RUNNING via
+deploy-e1-following-withdrawal.py/prefixe1-following-withdrawal; compatible CURRENT
+joint save/restart,not another rollback. Reuse handle; identity proof pending.
+No activity trace/HOT/player/client running.
 
 ## Delivered mechanics / evidence limits
 
@@ -89,19 +95,27 @@ never blindly attach to MainPID. Further mapping used /proc/PID/maps only.
 
 ## Next / tools / resources
 
-Finish current014d deployment/recovery proof. Then accelerate real biological cycle
-using supported tick rate100 with finally restore20; follow actual first harvest,
-then exact grain delivery→same bakery output. Do not wait an arbitrary empty trace.
-E1 still needs whole root-to-output join,FollowingApproach exceptional/cancel path,
-station withdrawal history and remaining admission/native/HOT dependency edges.
+Finish current8b compatible deployment proof; inspect new actual plant stage
+histogram/lastBiologicalTick BEFORE extending acceleration. Continue achieved~57k
+state until actual first harvest,then trace exact delivery→same bakery output.
+E7d neutral helper removes unchecked FollowingApproach join,retains exact faults
+without NO_PATH/spinning retries,and reuses registration guard for inputs. Graph
+projects same retained cursor/fault.34focused checks(preparation3/graph14/logistics17)
+and package PASS.8b stock-driven order withdrawal emits same committed transition
+and observed stock/plan/output afterpersist;no fabricated tick(game clock unknown).
+Existing ActivityTrace checks and package PASS. Native claim still pending.
+E1 still needs whole root-to-output join and remaining admission/native/HOT
+edges,plus automatic first supported business obstacle beyond per-wait frontier.
 E2–E5 recurrence/trade/balance OPEN. Four preexisting trade failures remain mapped;
 old COLD48k/start-stock proof330→326hungry/0sales FAILED balance. No gifts/forcedjobs.
 
 Codebaseeccf indexed1797182503(content current then),7nonJava partial/0unusable;
-014d now newer; incremental refresh when fresh graph facts needed,not per edit.
+8b now newer; incremental refresh when fresh graph facts needed,not per edit.
 Serena correct root/manual retained. Source clean; pack tracked clean/preexisting
 .f0v-baseline preserved. Governance map/ledger WIP.108GiBfree(floor64),RAM30GiBavailable
 with server stopped,swapfull; raw proof cap64GiB. All build/restore handles TERMINAL;
-only deployment11135 active. Last substantive report~17:34UTC:shared snapshot fix,
-29checks+package, E1 still open,nearest restart/connected outcome10–20min absent
-recovery failure;full-goal ETA unknown until repeated autonomous cycle is measured.
+only deployment56483 active. Last substantive report17:41UTC:E1 still open;shared approach contract/history
+packaged,current native run is biological prelude,not sustained service proof.
+Nearest next result: actual growth stage after compatible restart,then remaining
+maturity/delivery window determines ETA. Full-goal ETA unknown until repeated
+production/consumption/trade losses are measured. Continue goal,do not stop at graph.

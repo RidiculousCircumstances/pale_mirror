@@ -717,6 +717,101 @@ birth moved to another occupied port; five receiver checks and24continuation/
 assessment/graph checks PASS. One attempted extra fungible check required Minecraft
 registry bootstrap and was removed: the shared construction is statically covered,
 not worth a new game bootstrap just to assert the same occupied set.
-Package/deployment/recovery proof pending; no clean owner stop from this crash,
+Packaging passed; 014d deployment/recovery verified330 residents/0failed/no body conflicts.
+Receipt e1-container-snapshot-deployment.json,installedSHA256d18db463...,process
+c2fcd936-a06c-4d8c-9472-72436c4e7168,initialtick2930. No clean owner stop from this crash,
 so recovery must restore the selected joint pair, not reuse the crashed live save.
 E1 root-to-output/recurrence acceptance remains OPEN.
+
+
+### Following approach and committed withdrawal — e7dca0b9f / 8b4860fd1
+
+FollowingApproach now uses the SAME neutral continuation for assigned future,
+exact native-input wait, early completion and retirement. Its unchecked future.join
+is removed. Failed/cancelled preparation retains the exact attempt, releases its
+native reads and exposes a bounded fault,not unreachable receiver. Unchanged
+request+geometry does not resubmit a poisoned calculation; linkage needs restart.
+Changed request/profile/execution resets it; meaningful geometry change can retry
+other faults. Optional lookahead remains background and cannot overwrite current
+movement's continuation. Await predicates retain the exact registration identity,
+so a replacement cannot satisfy its predecessor. No new dispatcher or business
+owner. Graph snapshots actual following cursor/fault records by SAME execution
+and result key,without running readiness functions. Plant stage histogram and last
+biological tick are direct immutable owner facts,not a maturity forecast.
+34 focused checks PASS(preparation3/graph14/logistics-demand17),package/isolated
+runtime PASS. One regression joins a real failed preparation's contract to graph
+without treating it as NO_PATH or consuming it. This isn't native fault injection.
+
+StockChanged station-order withdrawal previously persisted/published without trace.
+The SAME actual transition now emits WITHDRAWN only in thenRun after commit,with
+old order/output/sequence plus observed stock/plan revision. Stock publication has
+no game timestamp:tick-1 is explicitly unknown,normal wall time retained. Optional
+observation errors cannot block publish/resume; disabled tracing changes no game
+state. Existing ActivityTrace checks PASS;not a separate business state machine.
+These coherent changes deployed8b4860fd1 via compatible CURRENT save/restart,
+no rollback:process0253c565-4342-461b-b8d7-393a1e4f81f1,recovered330/0failed/no
+conflicts,tick59438.Receipt e1-following-withdrawal-deployment.json,sha2565df270a4...
+
+Current014d native functional observation uses supported tick rate100,no resources/
+assignments/crop maturity/routes supplied,noHOT or player. At53125,grain0/5fieldjobs,
+choicegen24 and no observed preparation faults in home9. Earlier comparison had
+0fieldjobs temporarily when sowing finished;later sowing resumed after area change.
+These statuses alone do not prove a stall or a completed biological cycle. Observer
+build/economy-causality-migration/observe-e1-harvest-to-bread.py handle90161 restores20
+infinally;bound720wallsecs is a finite interval,not proof the longest63k growth from
+late planting elapsed. Reuse achieved state across next compatible deployment and
+inspect actual stage histogram before extending the observation. E1 remains OPEN.
+
+
+### First correlated native harvest/supply/output — 8b4860fd1
+
+Proof build/economy-causality-migration/e1-supply-output-live/joined-proof.json;
+raw capture8cec5423-815e-4b2c-9410-5c20c2f714b5,30130events,START/END present,no missing
+sequences/truncation/duplicate/conflicting effects. producerErrors1,completeCapture
+FALSE: positive correlated events remain evidence,not complete-session acceptance.
+Native graph showed wheat maxstage5 atplantTick57000,then6 at63000 and mature at72000;
+first actual output accrual at~73026. No resources/food/jobs/maturity/routes supplied.
+Supported100TPS functional mode,restored20; no wall-clock performance claim.
+
+Exact order lot:station-station-structure-9-workshop-bakery-1 ADMITTED under stock
+plan344(rev1090,stockAdmitsOrdertrue),graph pinned74034. Source accruals12532/13081/
+13286 created/increased TWO crop lots later consumed by recipe. Fuel spruce_log1
+PLACE25753/stockRESOURCE_TRANSFER114,revision1207;wheat3PLACE27566/operation117,
+revision1225,both carry SAME economicUse.step(output/order). Consumers resource-result
+OBSERVED25754 and27569 name SAME resultKey/actor/execution/generation as the applied
+transfers. Station operation STARTED29162 at81208,then canonical STATION_RECIPE/APPLIED
+30012 at81506 consumed exact1+2wheat from those crop lots and created1bread with SAME
+output key. Station effect result34 has RESULT_READY/ARMED/REVIEWING with same key;
+ready-before-arm is allowed. Different current-plan sequence at later capture is
+not a witness for original344's choices. Full chain retained under normal replans.
+This establishes one positive COLD batch,not HOT,meals,recurrence or regional balance.
+Actual graph also captured QUEUED_OR_COMPUTING following preparations for admitted
+couriers9-15gen29 and9-8gen10 with exact execution/calculation identities. Adviser
+found no new lost-wake: ordinary review still revisits meaningful changed geometry;
+pending receiving releases Borrow,so failed preparation does not monopolize stock.
+Unchanged input fault remains diagnosed,not promised automatic healing.
+
+### Trace producer failure provenance — cdf1154f6
+
+The old recorder incremented errors and discarded oversize/serialization failures
+without component/reference. The original native producerErrors1 cannot now be
+attributed retrospectively;no SAMPLE_FAILED event was recorded. cdf emits bounded
+PRODUCER_ERROR(component,phase,reference,factChars,cause) through SAME JFR buffer;
+no recursion into failed payload,no canonical callbacks/state,new sidecar or changed
+retention. Failure of error observation still cannot escape to gameplay. Existing
+negative trace test now distinguishes oversize and serialization error and verifies
+a sound sibling event afterward;ActivityTrace suite and package/isolated runtimePASS.
+Current cdf compatible deployment handle40380 running,no world reset. This adds
+attribution,not proof that the unidentified original producer is fixed.
+
+Remaining concrete E1 migration edge: OwnedLogistics.adoptDemands829 reads assigned
+pure DemandPreparation future.join unguarded; prepareDemands888–924 has unconditional
+completion callback,unlike shared initial request/worker/following preparations.
+Captured DemandBasis allocation/station/export witness and last accepted demands
+must be retained;failed pure preparation must not erase them or stop global host.
+Its initial producer is missing from graph before requests exist. Next map/cut is
+this real producer→request-list boundary,not a whole-repository future rewrite.
+Station Review receipt joins237 are different:already catch timeout/reconcile and
+represent authoritative owner availability,not pure calculation infeasibility.
+Do not blanket-catch owner-state failures as successful work. E1 also retains full
+business-root attribution/admission/native/HOT coverage obligations;E2–E5 OPEN.
