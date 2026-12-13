@@ -221,14 +221,33 @@ public final class ProductionChainAllocation {
         }
     }
     public record JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
-                                 Map<String, Long> nearTerm, Optional<String> query) {
+                                 Map<String, Long> nearTerm, Optional<String> query, Map<String, Map<String, Long>> serviceAssignments) {
+        public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal,
+                Map<String, Long> nearTerm, Optional<String> query) {
+            this(next, quantities, coverageOptimal, nearTerm, query, Map.of());
+        }
         public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal) {
             this(next, quantities, coverageOptimal, Map.of());
         }
         public JointSelection(ProductionChainAllocation next, Map<String, Long> quantities, boolean coverageOptimal, Map<String, Long> nearTerm) {
             this(next, quantities, coverageOptimal, nearTerm, Optional.empty());
         }
-        public JointSelection { quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); Objects.requireNonNull(query); }
+        public JointSelection {
+            quantities = Map.copyOf(quantities); nearTerm = Map.copyOf(nearTerm); Objects.requireNonNull(query);
+            serviceAssignments = serviceAssignments.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> Map.copyOf(entry.getValue())));
+            var assigned = new TreeMap<String, Long>();
+            serviceAssignments.values().forEach(pool -> pool.forEach((item, quantity) -> {
+                if (quantity < 0) throw new IllegalArgumentException("negative service assignment");
+                assigned.merge(item, quantity, Math::addExact);
+            }));
+            for (var entry : assigned.entrySet()) if (entry.getValue() > quantities.getOrDefault(entry.getKey(), 0L)
+                    - nearTerm.getOrDefault(entry.getKey(), 0L))
+                throw new IllegalArgumentException("service assignment exceeds additional consumer quantity");
+        }
+        public JointSelection withServiceAssignments(Map<String, Map<String, Long>> assignments) {
+            return new JointSelection(next, quantities, coverageOptimal, nearTerm, query, assignments);
+        }
     }
     /** A captured free-root problem. Dated load/floor goals are hard; ordinary
      * consumer quantities remain variables in a portfolio comparison. */
@@ -243,7 +262,7 @@ public final class ProductionChainAllocation {
         final Map<String, Integer> retainedEvents;
         private record Key(Basis basis, List<Goal> accepted, Map<String, List<SupplyPlanner.Arrival>> arrivals,
                 Map<String, Long> reservations, List<Request> requests, Map<String, Long> nearTerm,
-                Map<String, Long> quantities, List<Release> releases, Expenditure expenditure) { }
+                Map<String, Long> quantities, Map<String, Map<String, Long>> serviceAssignments, List<Release> releases, Expenditure expenditure) { }
         private final Key key;
         private PortfolioProblem(PortfolioProblem original, JointSelection next) {
             if (!original.basis.equals(next.next().basis) || !original.arrivals.equals(next.next().arrivals)
@@ -251,7 +270,7 @@ public final class ProductionChainAllocation {
                 throw new IllegalArgumentException("portfolio witness belongs to another physical basis");
             basis = original.basis; accepted = original.accepted; arrivals = original.arrivals; reservations = original.reservations;
             requests = original.requests; nearTerm = original.nearTerm; incumbent = next; retainedEvents = next.next().outcome.events();
-            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, next.quantities(), next.next().releases(), next.next().expenditure().orElseThrow());
+            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, next.quantities(), next.serviceAssignments(), next.next().releases(), next.next().expenditure().orElseThrow());
         }
         public PortfolioProblem withIncumbent(JointSelection next) { return new PortfolioProblem(this, next); }
         private PortfolioProblem(ProductionChainAllocation prefix, List<Request> total, List<Request> due, JointSelection incumbent,
@@ -273,8 +292,9 @@ public final class ProductionChainAllocation {
             for (var request : total) remainder.add(new Request(request.item(),
                     Math.max(0, request.maximum() - nearTerm.getOrDefault(request.item(), 0L)), request.deadline(), request.allowed(), request.priority()));
             accepted = List.copyOf(hard); requests = List.copyOf(remainder);
-            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), nearTerm);
-            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, incumbent.quantities(),
+            this.incumbent = new JointSelection(finished, incumbent.quantities(), incumbent.coverageOptimal(), nearTerm,
+                    incumbent.query(), incumbent.serviceAssignments());
+            key = new Key(basis, accepted, arrivals, reservations, requests, nearTerm, incumbent.quantities(), incumbent.serviceAssignments(),
                     finished.releases(), finished.expenditure().orElseThrow());
         }
         @Override public boolean equals(Object other) { return other instanceof PortfolioProblem problem && key.equals(problem.key); }

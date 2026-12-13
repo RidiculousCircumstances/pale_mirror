@@ -5,6 +5,63 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionPortfolioChoiceTest {
+    private static ProductionChainAllocation workshop(int ore, boolean alternatives) {
+        var tools = new ArrayList<SupplyPlanner.Process>();
+        tools.add(new SupplyPlanner.Process("make_tool", "tool", 1, Map.of("ore", 1), 0, Map.of(), 0, 1, 1, 3, 1, Map.of("maker", 100L)));
+        if (alternatives) tools.add(new SupplyPlanner.Process("make_better", "better", 1, Map.of("ore", 1), 0, Map.of(), 0, 1, 1, 1, 1, Map.of("maker", 100L)));
+        return new ProductionChainAllocation(tools, Map.of("ore", (long) ore, "tool", 0L, "better", 0L), Map.of(),
+                Map.of("maker", 100L), Map.of(), Map.of("ore", 1L, "tool", 1000L, "better", 1000L))
+                .costing(new ProductionChainAllocation.Costing(1, Map.of()));
+    }
+    private static ProductionPortfolioChoice.Alternative services(ProductionChainAllocation prefix,
+            List<ProductionChainAllocation.Request> roots, List<ProductionServiceDemand> services) {
+        var empty = prefix.allocateAll(List.of());
+        return new ProductionPortfolioChoice.Alternative(prefix.portfolioProblem(roots, List.of(), empty, empty.next()),
+                Map.of(), Map.of(), 0, Map.of(), services);
+    }
+    @Test void oneProducedToolCannotBeCreditedToTwoConcurrentServicePools() {
+        var contribution = new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)));
+        var metric = new ProductionServiceDemand.Metric("units", 1, Map.of("tool", contribution));
+        var first = new ProductionServiceDemand("field", Map.of("tool", 1L), List.of(metric));
+        var second = new ProductionServiceDemand("mine", Map.of("tool", 1L), List.of(metric));
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 2, 100, Set.of("make_tool"), 1));
+        var alternative = services(workshop(1, false), roots, List.of(first, second));
+        var result = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1000L));
+        var chosen = result.alternatives().getFirst();
+        assertTrue(result.commonWitness());
+        assertEquals(1, chosen.allocation().quantities().get("tool"));
+        assertEquals(1000, chosen.service(), "one actual tool must not close both consumer deficits");
+        assertEquals(1, chosen.allocation().serviceAssignments().values().stream().flatMap(map -> map.values().stream()).mapToLong(Long::longValue).sum());
+        assertEquals(chosen.service(), alternative.service(chosen.allocation(), Map.of("tool", 1000L)), "incumbent replay keeps the selected allocation of service");
+    }
+    @Test void quantityAndWearAreOneCappedBenefitWhileSeveralRequiredToolsCanBeMade() {
+        var unit = new ProductionServiceDemand.Metric("units", 3, Map.of("tool",
+                new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)))));
+        var wear = new ProductionServiceDemand.Metric("wear", 180, Map.of("tool",
+                new ProductionServiceDemand.Contribution(60, new ProductionPortfolioChoice.ServiceValue(10, Map.of()))));
+        var demand = new ProductionServiceDemand("field", Map.of("tool", 3L), List.of(unit, wear));
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 3, 100, Set.of("make_tool"), 1));
+        var alternative = services(workshop(3, false), roots, List.of(demand));
+        var result = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1000L));
+        var chosen = result.alternatives().getFirst();
+        assertEquals(3, chosen.allocation().quantities().get("tool"));
+        assertEquals(3, chosen.materials().get("ore").productionUse());
+        assertEquals(3000, chosen.service(), "concurrency and wear describe the same three tools, not two paid services");
+    }
+    @Test void differentWearAlternativesShareOneDemandInsteadOfEachBuyingItsOwnMaximum() {
+        var value = new ProductionPortfolioChoice.ServiceValue(1, Map.of());
+        var metric = new ProductionServiceDemand.Metric("wear", 120, Map.of("tool", new ProductionServiceDemand.Contribution(60, value),
+                "better", new ProductionServiceDemand.Contribution(120, value)));
+        var demand = new ProductionServiceDemand("field", Map.of("tool", 2L, "better", 1L), List.of(metric));
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 2, 100, Set.of("make_tool"), 1),
+                new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
+        var result = ProductionPortfolioChoice.optimize(services(workshop(2, true), roots, List.of(demand)), Map.of("tool", 1000L, "better", 1000L));
+        var chosen = result.alternatives().getFirst();
+        assertEquals(1, chosen.allocation().quantities().get("better"));
+        assertEquals(0, chosen.allocation().quantities().get("tool"));
+        assertEquals(1, chosen.materials().get("ore").productionUse());
+        assertEquals(120, chosen.service());
+    }
     private static final Set<String> BAKE = Set.of("bake");
     private static final List<ProductionChainAllocation.Request> NEED = List.of(new ProductionChainAllocation.Request("bread", 32, 200, BAKE, 0));
     private static ProductionChainAllocation kitchen(boolean fuel) {
@@ -148,7 +205,7 @@ class ProductionPortfolioChoiceTest {
     }
     private static ProductionPortfolioChoice.Alternative essential(ProductionPortfolioChoice.Alternative alternative, long quantity) {
         return new ProductionPortfolioChoice.Alternative(alternative.production(), alternative.serviceCredits(), alternative.serviceLimits(),
-                alternative.cash(), alternative.serviceValues(), Map.of("bread", quantity));
+                alternative.cash(), Map.of("bread", quantity), alternative.serviceDemands());
     }
     @Test void attainableEssentialFoodIsNotRejectedForHavingNegativeMonetaryMargin() {
         var local = kitchen(false).costing(new ProductionChainAllocation.Costing(100, Map.of()));
@@ -194,8 +251,8 @@ class ProductionPortfolioChoiceTest {
 
         var credits = Map.of("bread", 32L);
         var covered = ProductionPortfolioChoice.choose(new ProductionPortfolioChoice.Alternative(alternative(local, home, 0).production(),
-                        credits, credits, 0, Map.of(), Map.of("bread", 12L)),
-                new ProductionPortfolioChoice.Alternative(alternative(local, home, 0).production(), credits, credits, 1, Map.of(), Map.of("bread", 12L)),
+                        credits, credits, 0, Map.of("bread", 12L), List.of()),
+                new ProductionPortfolioChoice.Alternative(alternative(local, home, 0).production(), credits, credits, 1, Map.of("bread", 12L), List.of()),
                 Map.of("bread", 1L));
         assertEquals(1, covered.selected(), "covered households leave the same ordinary cash comparison available");
         assertEquals(12, covered.alternatives().get(1).essentialService(), "credits are capped and never counted twice");
@@ -211,7 +268,7 @@ class ProductionPortfolioChoiceTest {
         var roots = new ArrayList<>(NEED); roots.add(new ProductionChainAllocation.Request("cloth", 4, 200, Set.of("weave"), 2));
         var empty = local.allocateAll(List.of());
         var independent = new ProductionPortfolioChoice.Alternative(local.portfolioProblem(roots, List.of(), empty, empty.next()),
-                Map.of(), Map.of("bread", 32L, "cloth", 4L), 0, Map.of(), Map.of("bread", 12L));
+                Map.of(), Map.of("bread", 32L, "cloth", 4L), 0, Map.of("bread", 12L), List.of());
         var impossible = ProductionPortfolioChoice.optimize(independent, Map.of("bread", 1L, "cloth", 10L));
         assertTrue(impossible.commonWitness());
         assertEquals(0, impossible.alternatives().getFirst().essentialService());
@@ -222,7 +279,7 @@ class ProductionPortfolioChoiceTest {
         var early = available.allocateAll(urgent);
         var firstLoad = new ProductionChainAllocation.JointSelection(early.next(), early.quantities(), early.coverageOptimal(), early.quantities());
         var frame = new ProductionPortfolioChoice.Alternative(available.portfolioProblem(NEED, urgent, firstLoad, firstLoad.next()),
-                Map.of(), Map.of("bread", 32L), 0, Map.of(), Map.of("bread", 32L));
+                Map.of(), Map.of("bread", 32L), 0, Map.of("bread", 32L), List.of());
         var chosen = ProductionPortfolioChoice.optimize(frame, Map.of("bread", 1L)).alternatives().getFirst();
         assertEquals(32, chosen.essentialService());
         assertEquals(10, chosen.allocation().nearTerm().get("bread"));

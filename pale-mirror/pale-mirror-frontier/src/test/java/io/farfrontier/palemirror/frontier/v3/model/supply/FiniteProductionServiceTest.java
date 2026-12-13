@@ -11,7 +11,7 @@ class FiniteProductionServiceTest {
         for (String station : List.of("a", "b")) alternatives.add(new SupplyPlanner.Process("repair@" + station,
                 REPAIR, 1, Map.of("stone", 1, "handle", 1), 5, Map.of("fuel", 5L), 0, 10, 10, 1, 10,
                 Map.of("worker", 100L)));
-        return new FiniteProductionService(REPAIR, alternatives, Map.of(), new ProductionPortfolioChoice.ServiceValue(100, Map.of()), 100);
+        return new FiniteProductionService(REPAIR, alternatives, Map.of(), 100);
     }
     private static ProductionChainAllocation allocation(int handles, int fuel) {
         var secondary = new SupplyPlanner.Process("secondary", "secondary", 1, Map.of("stone", 1),
@@ -26,7 +26,9 @@ class FiniteProductionServiceTest {
                 new ProductionChainAllocation.Request(REPAIR, 1, 100, service().processes(), 1));
         var incumbent = planner.allocateAll(roots);
         var alternative = new ProductionPortfolioChoice.Alternative(planner.portfolioProblem(roots, List.of(), incumbent, incumbent.next()),
-                Map.of(), Map.of("secondary", 2L, REPAIR, 1L), 0, Map.of(REPAIR, service().value()), Map.of());
+                Map.of(), Map.of("secondary", 2L), 0, Map.of(), List.of(new ProductionServiceDemand("restoration", Map.of(REPAIR, 1L),
+                        List.of(new ProductionServiceDemand.Metric("completion", 1, Map.of(REPAIR,
+                                new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(100, Map.of()))))))));
         return ProductionPortfolioChoice.optimize(alternative, Map.of("secondary", 20L)).alternatives().getFirst();
     }
     @Test void fullServiceCompetesForTheSameInputsWithoutCreatingATool() {

@@ -785,7 +785,7 @@ final class FrontierV3OwnedManufacturing {
                 if (!frame.chain().isEmpty())
                     publishDomesticPrefix(frame, DomesticCheckpoint.URGENT, "DOMESTIC_OPTIMIZATION");
                 var advice = frame.portfolio().orElseThrow();
-                var alternative = new ProductionPortfolioChoice.Alternative(advice.problem(), advice.credits(), advice.limits(), cashValue(input, frame), advice.serviceValues(), advice.essentialServices());
+                var alternative = advice.alternative(cashValue(input, frame));
                 // A domestic incumbent needs one bounded feasible improvement,
                 // not a proof that its identical copy is a losing journey.
                 var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues());
@@ -888,8 +888,7 @@ final class FrontierV3OwnedManufacturing {
                 throw new IllegalArgumentException("economic alternatives have different captured windows");
             var home = domestic.portfolio().orElseThrow(); var candidate = proposed.portfolio().orElseThrow();
             return ProductionPortfolioChoice.choose(
-                    new ProductionPortfolioChoice.Alternative(home.problem(), home.credits(), home.limits(), domesticCash, home.serviceValues(), home.essentialServices()),
-                    new ProductionPortfolioChoice.Alternative(candidate.problem(), candidate.credits(), candidate.limits(), proposedCash, candidate.serviceValues(), candidate.essentialServices()), values.unitValues());
+                    home.alternative(domesticCash), candidate.alternative(proposedCash), values.unitValues());
         }
         private static Map<String, Object> choiceFacts(ProductionPortfolioChoice.Result choice) {
             return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),

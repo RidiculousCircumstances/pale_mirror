@@ -22,17 +22,19 @@ public final class ProductionPortfolioChoice {
         }
     }
     public record Alternative(ProductionChainAllocation.PortfolioProblem production,
-            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash, Map<String, ServiceValue> serviceValues,
-            Map<String, Long> essentialServices) {
+            Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash,
+            Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands) {
         public Alternative(ProductionChainAllocation.PortfolioProblem production,
                 Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash) {
-            this(production, serviceCredits, serviceLimits, cash, Map.of(), Map.of());
+            this(production, serviceCredits, serviceLimits, cash, Map.of(), List.of());
         }
         public Alternative {
-            serviceValues = Map.copyOf(serviceValues);
+            serviceDemands = List.copyOf(serviceDemands);
+            var separatelyCredited = Set.copyOf(serviceLimits.keySet());
+            if (serviceDemands.stream().map(ProductionServiceDemand::key).distinct().count() != serviceDemands.size()
+                    || serviceDemands.stream().anyMatch(demand -> demand.optionLimits().keySet().stream().anyMatch(separatelyCredited::contains)))
+                throw new IllegalArgumentException("duplicate household service credit");
             essentialServices = Map.copyOf(essentialServices);
-            if (!serviceLimits.keySet().containsAll(serviceValues.keySet()))
-                throw new IllegalArgumentException("invalid service values");
             if (!serviceLimits.keySet().containsAll(essentialServices.keySet()) || essentialServices.values().stream().anyMatch(value -> value < 0))
                 throw new IllegalArgumentException("invalid essential service");
             Objects.requireNonNull(production); serviceCredits = Map.copyOf(serviceCredits); serviceLimits = Map.copyOf(serviceLimits);
@@ -40,14 +42,23 @@ public final class ProductionPortfolioChoice {
                 throw new IllegalArgumentException("negative household service");
         }
         public long value(String item, Map<String, Long> values) {
-            var service = serviceValues.get(item); return service == null ? values.getOrDefault(item, 0L) : service.value(values);
+            return values.getOrDefault(item, 0L);
         }
-        public long service(Map<String, Long> quantities, Map<String, Long> values) {
+        public Alternative withIncumbent(ProductionChainAllocation.JointSelection selected) {
+            return new Alternative(production.withIncumbent(selected), serviceCredits, serviceLimits, cash, essentialServices, serviceDemands);
+        }
+        private long commodityService(Map<String, Long> quantities, Map<String, Long> values) {
             long result = 0;
             for (var limit : serviceLimits.entrySet()) {
                 long quantity = Math.min(limit.getValue(), Math.addExact(quantities.getOrDefault(limit.getKey(), 0L), serviceCredits.getOrDefault(limit.getKey(), 0L)));
                 result = Math.addExact(result, Math.multiplyExact(quantity, value(limit.getKey(), values)));
             }
+            return result;
+        }
+        public long service(ProductionChainAllocation.JointSelection allocation, Map<String, Long> values) {
+            long result = commodityService(allocation.quantities(), values);
+            for (var demand : serviceDemands) result = Math.addExact(result,
+                    demand.value(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of()), values));
             return result;
         }
         /** Household allocation only: loading/export roots are not service.

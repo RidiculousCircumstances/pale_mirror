@@ -5,10 +5,10 @@ import java.util.*;
 /** A complete, bounded service in the hypothetical production model. Its
  * output is a solver token, never an inventory item or an execution receipt. */
 public record FiniteProductionService(String key, List<SupplyPlanner.Process> alternatives,
-        Map<String, ProductionChainAllocation.ProcessStock> workplaces, ProductionPortfolioChoice.ServiceValue value, long deadline) {
+        Map<String, ProductionChainAllocation.ProcessStock> workplaces, long deadline) {
     public FiniteProductionService {
         alternatives = List.copyOf(alternatives); workplaces = Map.copyOf(workplaces);
-        if (!key.startsWith("service:") || alternatives.isEmpty() || value == null || deadline < 1
+        if (!key.startsWith("service:") || alternatives.isEmpty() || deadline < 1
                 || alternatives.stream().anyMatch(process -> !process.product().equals(key)
                     || process.outputPerBatch() != 1 || process.maximumBatches() != 1)
                 || alternatives.stream().map(SupplyPlanner.Process::id).distinct().count() != alternatives.size()

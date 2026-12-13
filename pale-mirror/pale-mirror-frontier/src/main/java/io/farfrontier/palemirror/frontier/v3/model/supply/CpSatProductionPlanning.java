@@ -778,7 +778,8 @@ final class CpSatProductionPlanning {
      * Only the selected witness can be projected into ordinary owner advice. */
     static final class PortfolioCalculation implements ProductionPlanningContinuation.Calculation<ProductionPortfolioChoice.Result> {
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
-                List<Root> roots, LinearExpr service, LinearExpr essential, LinearExpr score, IntVar zero) { }
+                List<Root> roots, LinearExpr service, LinearExpr essential, LinearExpr score, IntVar zero,
+                Map<String, Map<String, IntVar>> serviceAssignments) { }
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
@@ -826,6 +827,8 @@ final class CpSatProductionPlanning {
                 for (var limit : frame.alternative().serviceLimits().entrySet())
                     ceiling = ceiling.add(java.math.BigInteger.valueOf(limit.getValue())
                             .multiply(java.math.BigInteger.valueOf(frame.alternative().value(limit.getKey(), query.values()))));
+                for (var demand : frame.alternative().serviceDemands())
+                    ceiling = ceiling.add(java.math.BigInteger.valueOf(demand.maximumValue(query.values())));
                 long maximum = ceiling.min(java.math.BigInteger.valueOf(Long.MAX_VALUE / 8)).longValueExact();
                 if (incumbent > maximum) throw new IllegalArgumentException("portfolio incumbent exceeds finite monetary score capacity");
                 long minimum = hasEssential ? lowerBound(frame.score()) : incumbent;
@@ -914,6 +917,44 @@ final class CpSatProductionPlanning {
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(limit.getValue())});
                 service.addTerm(served, value);
             }
+            var assignments = new TreeMap<String, Map<String, IntVar>>();
+            var assignedByProduct = new TreeMap<String, LinearExprBuilder>();
+            for (var demand : alternative.serviceDemands()) {
+                var assigned = new TreeMap<String, IntVar>();
+                for (var option : new TreeMap<>(demand.optionLimits()).entrySet()) {
+                    var quantity = draft.integer(option.getValue(), "service-assigned:" + demand.key() + ":" + option.getKey());
+                    assigned.put(option.getKey(), quantity);
+                    assignedByProduct.computeIfAbsent(option.getKey(), ignored -> LinearExpr.newBuilder()).add(quantity);
+                }
+                assignments.put(demand.key(), Map.copyOf(assigned));
+                var metrics = new ArrayList<LinearArgument>();
+                for (var metric : demand.metrics()) {
+                    IntVar remaining = model.newConstant(metric.maximum());
+                    var valued = LinearExpr.newBuilder();
+                    for (var contribution : metric.ordered(query.values())) {
+                        var credit = contribution.getValue();
+                        long maximum = Math.min(metric.maximum(), Math.multiplyExact(demand.optionLimits().get(contribution.getKey()), credit.unitsPerItem()));
+                        var used = draft.integer(maximum, "service-credit:" + demand.key() + ":" + metric.key());
+                        model.addMinEquality(used, new LinearArgument[]{remaining, LinearExpr.term(assigned.get(contribution.getKey()), credit.unitsPerItem())});
+                        var nextRemaining = draft.integer(metric.maximum(), "service-remaining:" + demand.key() + ":" + metric.key());
+                        model.addEquality(nextRemaining, LinearExpr.newBuilder().add(remaining).addTerm(used, -1));
+                        remaining = nextRemaining;
+                        valued.addTerm(used, credit.value().value(query.values()));
+                    }
+                    metrics.add(valued.build());
+                }
+                var value = draft.integer(demand.maximumValue(query.values()), "service-value:" + demand.key());
+                model.addMaxEquality(value, metrics.toArray(LinearArgument[]::new));
+                service.add(value);
+            }
+            // An actual output can be assigned once across household services.
+            // Hard loading/earlier goals keep their separate physical custody;
+            // only this frame's additional consumer roots can fund service.
+            assignedByProduct.forEach((item, assigned) -> {
+                var output = LinearExpr.newBuilder();
+                roots.stream().filter(root -> root.goal().item().equals(item)).forEach(root -> output.add(root.quantity()));
+                model.addEquality(assigned, output);
+            });
             for (var requirement : alternative.essentialServices().entrySet()) {
                 String item = requirement.getKey(); long maximum = Math.min(requirement.getValue(), alternative.serviceLimits().get(item));
                 var amount = LinearExpr.newBuilder().add(alternative.serviceCredits().getOrDefault(item, 0L))
@@ -933,11 +974,11 @@ final class CpSatProductionPlanning {
             // Reuse the same frame's complete captured release schedule, not
             // just its totals. These are hints; all physical constraints remain.
             draft.hintSchedule(problem.incumbent.next());
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), essential.build(), score, model.newConstant(0));
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), essential.build(), score, model.newConstant(0), Map.copyOf(assignments));
         }
         private ProductionPortfolioChoice.Evaluation incumbent(Frame frame) {
             var allocation = frame.alternative().production().incumbent;
-            long service = frame.alternative().service(allocation.quantities(), query.values());
+            long service = frame.alternative().service(allocation, query.values());
             long cost = allocation.next().expenditure().orElseThrow().total();
             long score = Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost);
             return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, score, Map.of(),
@@ -1067,7 +1108,13 @@ final class CpSatProductionPlanning {
                 var first = frame.roots().isEmpty() ? null : frame.roots().getFirst();
                 var outcome = frame.draft().read(witness, first == null ? frame.zero() : first.quantity(), first == null ? frame.zero() : first.ready(),
                         first == null ? null : first.need(), false, false, id);
-                var allocation = frame.alternative().production().selection(outcome, quantities, id);
+                var assignments = new TreeMap<String, Map<String, Long>>();
+                frame.serviceAssignments().forEach((service, options) -> {
+                    var assigned = new TreeMap<String, Long>();
+                    options.forEach((item, quantity) -> { if (witness.value(quantity) > 0) assigned.put(item, witness.value(quantity)); });
+                    assignments.put(service, Map.copyOf(assigned));
+                });
+                var allocation = frame.alternative().production().selection(outcome, quantities, id).withServiceAssignments(assignments);
                 evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), frame.alternative().cash(),
                         outcome.monetaryCost(), witness.value(frame.score()), frame.draft().materials(witness),
                         frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities())));
@@ -1093,8 +1140,7 @@ final class CpSatProductionPlanning {
                     var alternatives = new ArrayList<ProductionPortfolioChoice.Alternative>();
                     for (int i = 0; i < frames.size(); i++) {
                         var old = frames.get(i).alternative();
-                        alternatives.add(new ProductionPortfolioChoice.Alternative(old.production().withIncumbent(evaluated.get(i).allocation()),
-                                old.serviceCredits(), old.serviceLimits(), old.cash(), old.serviceValues(), old.essentialServices()));
+                        alternatives.add(old.withIncumbent(evaluated.get(i).allocation()));
                     }
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, solvers);
