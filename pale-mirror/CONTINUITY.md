@@ -2,89 +2,107 @@
 
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
 
-## Goal and authority
+## Goal / authority
 
-Goal1797093220 ACTIVE, full causal economic migration and autonomous regional
-food/tool/fuel/trade proof. Plan docs/economy-causality-migration.md; active source
-map docs/analysis/economic-witness-cut-20261212.md (latest C2/completion sections).
-Hive excluded. No push authority. LOCAL; SSH edits need an approved patch.
-Main implements; sole read-only GPT6.1-Sol/high adviser /root/db_retention_review
-DONE, concrete findings incorporated. AGENTS/protocol/Serena manual retained.
-Latest goal turn PROGRESS: actual owner optional/full capture, timed household
-service, native source-choice wiring, complete floor through physical re-net.
+Goal1797093220 ACTIVE: full causal economic migration and autonomous regional
+food/tool/fuel/trade proof. Plan docs/economy-causality-migration.md; source/proof
+map docs/analysis/economic-witness-cut-20261212.md (latest completion/handoff cuts).
+Hive excluded; no push authority. LOCAL; SSH changes need approved patch.
+Main implements. Sole read-only Sol/high adviser /root/db_retention_review DONE;
+latest conclusion: real retained-witness publication gap, early native visits
+alone do not prove a witness existed. AGENTS/protocol/Serena and release/server
+skills retained. Last goal turn PROGRESS: coherent375deployment, native first
+harvest/food evidence, new071handoff fix and actual stock-owner acceptance.
 Not complete; no completion/blocked audit passed.
 
-## Source / evidence
+## Source / delivery
 
-HEAD3b43ab3c620423a68555ce7cffea6d27f732011e private checkpoint CLEAN:
-refactor(economy): plan and admit exact station continuations. Prior98069/db067
-full dated household floors and actual owner optional supplies retained.
-Connected166 component checks PASS and NeoForge compilation PASS; log
-build/economy-causality-migration/m4-station-completion-projection-check.log.
-Packaged jar verification and isolated runtime verification PASS from clean3b43;
-log m4-station-completion-package.log. Artifact NOT installed/deployed.
-Candidate schema375 versus installed374 requires a fresh joint world/database.
+HEAD071115aaf2d7abb6f9b9f5558971fb6038bed632 CLEAN, private commit:
+fix(economy): publish feasible domestic work during event refinement.
+Tree d8b0f7b625f311dbad8da9c9c57f2614a712d6a0.
+Prior3b43 exact station completion/admission,98069 full household floors,
+db067 actual optional/full capture,3d255 independent feasibility,08a35 equipment.
+071 connected117core+22native checks PASS, package/isolated runtime PASS. Logs
+build/economy-causality-migration/m4-domestic-checkpoint-{connected-check,package}.log.
+No product failure disabled. Real CP timeout case proves early callback BEFORE
+completion, retained service and non-regression; UNKNOWN cannot publish.
 
-## Closed boundary / remaining work
-
-Unsecured station output no longer hides a real replacement purchase. Fresh CP
-uses actual full inputs/heat/unpaid work and exact selected completion identity.
-Running operations have finite completion processes with bound inputs counted
-once, remaining labor/heat and predecessor constraints on the same machine.
-Prepared first-batch grants persist exact batch cap and ingredient mix; physical
-binding obeys both despite extra port stock. Original unselected orders cannot
-be adopted during reprojection; genuinely new owner-admitted handoffs can.
-Physical completion filtering happens BEFORE output credit and input reservation.
-Same capped fact feeds both, preventing a declined order from erasing an import.
-Programme budget subtracts a retained prefix once; repeat EXECUTION projection
-does not subtract twice. Incoming cargo matches exact economic use/destination.
-Dead AcceptedSupply plumbing removed; no second workflow or stock authority.
-
-Meaningful checks cover an unavailable predecessor, paid partial progress without
-rebuy, supplied-but-declined replacement, a21-batch order admitted as first1,
-physical oversized-bind rejection and persisted grant roundtrip. No product
-failure disabled. Exact/repair reservations remain preserved, not fully migrated;
-recipe variants and worker-speed model remain existing limitations.
-
-NEXT: select connected native adapter checks for actual own/ready/foreign-intent
-boundary; identify packaged hashes, publish/install clean3b43 through pack scripts
-and bootstrap fresh schema375 geographic world/database (ordinary seed140,
-12towns/330residents, no gifts). Inspect current free capacity before joint images.
-Fresh template build/economy-causality-migration/m2e-fresh/bootstrap.py requires
-new exact target names/hash/settings; do NOT run its obsolete constants blindly.
-Then accelerate and trace actual recurring food/tool/fuel/trade, following the
-next causal blocker. M4recurrence/admin/M5otherfamilies+trade/M6legacy open.
-No full-goal completion or regional balance claim.
-
-## Runtime unchanged / full-goal limits
-
-Installed2fcd0240115267119880b3013b00eac9d723af2b, tree700e4d2cd44069df945bf1ed24166d66f8b35c93,
-SHA256ca485f3571687fa5d542f6aa6372ecdaf2cbda292c843ca5d12826b71736f1a7.
-Receipt build/economy-causality-migration/m4-renewal-dedup-deployment.json.
+071 installed through pack scripts, compatible joint save/restart of SAME375pair.
+Receipt build/economy-causality-migration/m4-domestic-checkpoint-deployment.json;
+verify m4-domestic-checkpoint-deploy-verify.log. SHA256
+2fd0fa83c5f328655b72215cfede815bb78e42ea337e63d500874edcf012e38b.
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server;
-world natural-mining-contract-seed140-20261212,DB pm_main_mining_contract_20261212;
-namespace d2ae11c0-bf7a-4079-af1b-00c2440d517c. Last verified process
-4cdfc30b-c0f3-40cf-8eb0-0eef5dce43df (no fresh runtime status this turn).
-Deployment35279 terminal0/330recovered/0failed/12towns. Java22/RustABI6/GenZGC12GiB/
-MemoryMax20GiB; installed schema374/extraction7/resource34/economy13/cultivation12/forestry5/
-checkpoint7 unchanged. No gifts/reset/HOT/loading/speed changes. Joint checkpoint
-project/main-mining-contract-checkpoints-20261212. Old373pair stopped; don't blindly
-rerun deploy-m2e/genesis. Release/server-ops skills before actual operations.
-M4recurrence/admin/M5otherfamilies+trade/M6legacy open. Prior20820 observation
-terminal24,098ticks COLD100/restored20:1068grain/403bread/428meals, stocks decline,
-hungry224->225,0sales. Recurring successor advancement proven, regional balance NOT.
+world natural-station-completion-seed140-20261213, DB pm_main_station_completion_20261213.
+Namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f,
+process e68e3ae9-71b8-4c82-b6a9-a3204fe54dfc;330recovered/0failed,
+12economic/security owners/bodyConflicts0. Java22/RustABI6/GenZGC12GiB/MemoryMax20GiB;
+schema375/extraction7/resource34/economy13/cultivation12/forestry5/checkpoint7.
+Joint images project/main-station-completion-checkpoints-20261213. Old374pair
+retained inactive. Ordinary20TPS,no active trace/HOT/loading/client or observer.
+
+## Implemented boundary / native evidence
+
+3b43 removes unsecured station promises from fresh output credit. CP has finite
+running fungible completion options with exact canonical identity, bound inputs
+once, remaining labor/heat and predecessor edges on SAME machine. First-operation
+grants carry batch cap/material mix through stock admission/codec/binding.
+Physical filtering precedes output credit/input reservation. Declined preparation
+cannot erase a real READY replacement; original unselected orders cannot be
+readopted; genuine new admitted handoff survives. Remove dead AcceptedSupply.
+Exact/repair reservations preserved, not fully migrated.
+
+071 adds an optional immutable checkpoint to existing Calculation/evaluate and
+explicit optimize callback. Expose completed bounded retainedWitness through
+child event expansion, best by existing comparator. No arbitrary first essential/
+value solution, relaxed bound or UNKNOWN is an executable checkpoint. Only local
+DOMESTIC/no-export baseline opts into existing URGENT publication and normal
+adoption/stock/generation/coverage guards. Counterfactual/trade/export authority
+unchanged; no new pool/workflow/store. Pending DOMESTIC_EVENT_REFINEMENT.
+
+Native ordinary20 evidence at127913..127927 in m4-domestic-checkpoint-native/:
+homes1/6/10 accepted URGENT+DOMESTIC_EVENT_REFINEMENT, economic plan sequence equals
+stock admitted sequence946/907/659 with5/2/2steps. This proves real handoff, not
+whole latency improvement or food balance. Home7 pending image is not itself a
+proved failure; independent owner publications remain labelled.
+
+Fresh375bootstrap -> native joint save -> resume verified before observation.
+No old canonical resources imported, no gifts/forced work. Startup3237..35130
+ended on method discriminator: Northwatch first wheat capture3188+delay69131 was
+beyond original48k target. Startup-only proof, not food failure.
+Same world36988..108238 (71250ticks/925.69s,COLD100,restored20): exact admin interval
+no gaps/errors/cap:772wheat extraction,276input,92bread output,88bread MEAL,
+zero sales,hungry330->329. Evidence m4-station-completion-fresh/{region-cycle,
+first-harvest}/{finding,interval,after-model-*}. Food advances, balance NOT.
+Trace33335e78-116a-4ca5-935f-df65de0538f1 is tail-only:containsStartfalse,
+producerErrors5/statesTruncated/completeCapturefalse; not full latency proof.
+Midpoint economic ready completions mean6–11ms; current/full queuing separate.
+Acceleration scales game time, not solver wall time; no ordinary20 delay ratio.
+
+## Next / remaining
+
+M4: trace available grain through supply/heat/work/output/meals and remaining
+technical delay; map exact/repair equipment completion coverage before changing
+it (ProductionEquipmentCoverage projected promises vs actual resources/dates).
+Large WORK/RESTOCK tool material rows alone do NOT prove multi-item loss:
+executableBatches caps nonfungible starts1; check actual producer path first.
+Close recurring source/tool/fuel renewal and explain capacity versus demand;
+first harvest or one successful party is insufficient. M4admin causal joins,
+M5remaining families/trade and M6legacy/full audit remain. No balance claim.
 
 ## Tools / processes / resources
 
-Index last terminal05:47:42UTC98069 (now stale for3b43),78343nodes/861634edges;7nonJava partial,
-0unusable. Refresh when updated cross-component facts are needed; no rebuild per edit. Serena correct root/
-LSP imported; refs confirm removed scoped assess unused. Graph search stale before
-refresh gave useful named symbols, semantic neighbors generic/irrelevant; current
-source confirmed actual ownership map. No task-owned process remains; connected checks/package collected terminal.
+Serena correct root/LSP imported. Index last06:45:49UTC3b43,
+78364nodes/862316edges,7nonJava partial/0unusable; now stale after071.
+Refresh when updated cross-component facts needed, not per checkpoint. Graph
+symbol links useful; semantic neighbors weak; findings verified in current source.
+All task sessions collected terminal:73273deployment,91545/1926observers,
+49940/90909checks,28634package,47963deployment,44365native read. No active test job.
 Pack tracked clean/preexisting .f0v-baseline/ preserved; governance separate.
-Latest66GiB disk free (floor64),10GiB RAM available,8GiB swap full. No unrelated
-service touched. Last substantive report06:37UTC: station continuation implemented,
-component checks/package pass, fresh deployment and full recurrence still open.
-06:40UTC user asked whether this is a reusable framework for future hive: explain
-neutral operation contract and domain-specific policy; do not add hive to scope.
-Nearest/full ETA unknown until native deployment and recurrence evidence exists.
+Latest114GiB free/floor64,21GiB RAM available,swap8GiB full. Removed retired43GiB
+CP-SAT heaps/MAT indexes and8GiB r309heap; findings retained. Cleanup receipts
+m4-retired-{heap,extra-heap}-cleanup.json. Further historical retention inventory
+not completed; no unrelated service touched.
+Last substantive report07:30UTC: deployed071/actual early stock admission,
+remaining supply/heat/work/renewal and full regional proof. Next milestone is
+source-grounded explanation/correction of ready-grain delay; honest ETA unknown
+until earliest blocker is resolved. Full goal ETA remains unknown. Hive excluded.

@@ -1717,3 +1717,63 @@ Candidate schema375 requires fresh world/database; installed runtime remains2fcd
 schema374. Native adapter checks/deployment and autonomous recurring regional proof
 are next. This is reusable admission/continuation protocol with existing owners,
 not a new workflow framework; future hive may reuse it without economic policy.
+
+
+### Fresh375 native deployment and first harvest — 2026-12-13
+
+Clean3b43 packaged/installed; fresh world natural-station-completion-seed140-20261213,
+DB pm_main_station_completion_20261213, namespace c321ccf9-5a4f-441d-9324-c3fcb1ad512f.
+Initial bootstrap -> native saved joint point -> resume proves330recovered/0failed,
+12economic/security owners, bodyConflicts0. Native adapter22checks passed.
+
+Initial COLD100 interval3237..35130 was ended on an actual method discriminator:
+Northwatch's retained wheat capture3188 has firstOutputDelay69131, beyond the
+initial48k target. That interval proves startup/planting/material work, not food
+failure or sustainable balance. Same world then continued36988..108238 (71250ticks,
+925.69s), no gifts/resources/forced assignments/loading/HOT, restored20TPS.
+Exact admin interval has no gaps/errors/group cap:772wheat extraction,276wheat
+input,92bread output,88bread MEAL, zero sales,hungry330->329. Food chain advances,
+regional food balance NOT proved. Initial empty grain/bread stock is real.
+Northwatch trace33335e78-116a-4ca5-935f-df65de0538f1 is tail-only:containsStartfalse,
+containsEndtrue,no sequence holes/JFR loss,producerErrors5,statesTruncatedtrue,
+completeCapturefalse; do NOT infer whole-lifecycle latency from it. Admin flow
+interval and independent owner counters are separate evidence.
+Evidence build/economy-causality-migration/m4-station-completion-fresh/
+{region-cycle,first-harvest}/{finding,interval,after-model-*,activity.summary}.
+
+### Feasible domestic witness handoff during refinement — 071115aaf
+
+Source/adviser established a real publication gap, not the cause of all native
+hunger: PortfolioCalculation retains a completed feasible bounded programme then
+expands event slots; evaluate yielded without exposing that programme, and
+Market.domesticBaseline published only after the whole optimize call returned.
+The early native visits/events counter alone does NOT prove a witness existed;
+restricted-model INFEASIBLE expansion produces similar counters.
+
+Added optional immutable checkpoint to existing Calculation/evaluate and an
+explicit optimize callback. PortfolioCalculation exposes only completed bounded
+retainedWitness, best across children using existing coverage/value comparator.
+Arbitrary essential/value first solutions, UNKNOWN and relaxed bounds do not
+publish. Query remains unfinished and continues refinement. Only local DOMESTIC
+baseline without exports opts in: same advice.project -> existing URGENT prefix,
+normal generation/stock/adoption/coverage guard and ordered-stage dedup remain.
+Own-trip/foreign/export/counterfactual solves receive no publication authority.
+No new pool, store, workflow or owner. Pending reason DOMESTIC_EVENT_REFINEMENT.
+
+Existing real-solver timeout test now proves callback delivery BEFORE completion,
+retained physical service and non-regression; UNKNOWN negative proves no checkpoint.
+Connected117core+22native checks pass, package/isolated runtime pass. Source071115aaf
+clean; compatible same375world deployment VERIFIED (47963 terminal0), with native
+admission below. Next: trace ready grain through supply/heat/work/output/meals.
+Individual/repair completion coverage and remaining families still require closure;
+no inference from large RESTOCK tool materials to actual operation batch size
+(executableBatches already caps nonfungible starts at1).
+
+
+071 native acceptance: process e68e3ae9-71b8-4c82-b6a9-a3204fe54dfc,
+330recovered/0failed/bodyConflicts0. At ordinary20 ticks127913/127919/127927,
+homes1/6/10 accepted URGENT + DOMESTIC_EVENT_REFINEMENT and economic/stock plan
+sequences match946/907/659 with5/2/2steps. Thus the actual early handoff reaches
+stock admission; not merely a callback/type test. Evidence
+build/economy-causality-migration/m4-domestic-checkpoint-native/model-{1,6,10}.json.
+No whole latency or regional food claim; no observer/trace remains active.
