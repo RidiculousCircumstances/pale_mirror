@@ -14,6 +14,33 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomyGraphTest {
+    @Test void aReadyFieldPartRemainsReadyWhenItsParentFailsAndSiblingHasNoOutput() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var parent = new OwnerCalculationDependency("test:field-parts", 1,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME),
+                Optional.of(new CommandId("field:cell-selection")));
+        var ready = new OwnerCalculationPartDependency(parent, "ready-worker");
+        var failed = new OwnerCalculationPartDependency(parent, "failed-worker");
+        var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident().id(),
+                ActorActivityKind.FIELD_HARVEST, new SubjectId("field-work:graph-part"), 1);
+        var selections = List.of(
+                new FrontierV3OwnedFieldWork.SelectionObservation(resident().id(), execution,
+                        new OwnerWait(ready, OwnerWait.ExpectedResult.CALCULATION_PART, "FIELD_CELL_SELECTION", 10), "ADVICE_READY", "FAILED", ""),
+                new FrontierV3OwnedFieldWork.SelectionObservation(resident().id(), execution,
+                        new OwnerWait(failed, OwnerWait.ExpectedResult.CALCULATION_PART, "FIELD_CELL_SELECTION", 10), "FAILED", "FAILED", "broken sibling"));
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),
+                FrontierV3EconomyGraphSnapshot.EconomicExecution.EMPTY, selections);
+        var graph = FrontierV3EconomyGraph.build(captured);
+        assertEquals("ADVICE_READY", node(graph, ready.resultKey()).observation());
+        assertEquals("FAILED", node(graph, failed.resultKey()).observation());
+        assertEquals("FAILED", node(graph, parent.resultKey()).observation());
+        assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(ready.resultKey()) && edge.to().equals(parent.resultKey())
+                && edge.relation().equals("COMPUTED_IN")));
+        assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("FIELD_CELL_SELECTION")).count());
+    }
     @Test void retainedSegmentClockIsVisibleWithoutInventingDeliveryOrArrivalFromItsEndpoint() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var actor = resident().id(); var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);

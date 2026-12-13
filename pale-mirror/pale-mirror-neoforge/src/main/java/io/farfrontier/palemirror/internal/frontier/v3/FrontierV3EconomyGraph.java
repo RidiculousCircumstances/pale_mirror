@@ -50,6 +50,7 @@ final class FrontierV3EconomyGraph {
         deliveryDependencies();
         deliveryPreparations();
         workerPreparations();
+        fieldSelections();
         continuationDependencies();
         sourceWorkResults();
         economicPlanDelivery();
@@ -561,10 +562,25 @@ final class FrontierV3EconomyGraph {
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
         }
     }
+    private void fieldSelections() {
+        var controller = new CanonicalOwnerId(snapshot.world(), CanonicalOwnerId.Kind.CULTIVATION, snapshot.home());
+        for (var selection : snapshot.cellSelections()) {
+            var part = (OwnerCalculationPartDependency) selection.condition().dependency();
+            String id = "field-selection:" + part.resultKey();
+            node(id, "FIELD_CELL_SELECTION", selection.actor().value(), "CONNECTED", selection.phase(), List.of(),
+                    row("actor", selection.actor().value(), "execution", selection.execution().toString(), "failure", selection.failure(),
+                            "statusSource", "ACTUAL_FIELD_SELECTION_ATTEMPT", "meaning", "ADVICE_NOT_CELL_ADMISSION_OR_WORK"));
+            edge(publishedOwner(controller), id, "RETAINED_CELL_SELECTION", 0, "identity_not_admission");
+            preparationWait(id, selection.condition(), selection.phase());
+            var parent = nodes.get(part.calculation().resultKey());
+            nodes.put(parent.id(), new Node(parent.id(), parent.kind(), parent.label(), parent.connection(), selection.parentPhase(), parent.reasons(), parent.facts()));
+        }
+    }
     private void preparationWait(String id, OwnerWait condition, String phase) {
         retainedWait(id, condition, phase);
-        if (condition.dependency() instanceof OwnerCalculationDependency calculation) {
-            String key = calculation.resultKey();
+        if (condition.dependency() instanceof OwnerCalculationDependency || condition.dependency() instanceof OwnerCalculationPartDependency) {
+            String key = condition.dependency() instanceof OwnerCalculationDependency calculation ? calculation.resultKey()
+                    : ((OwnerCalculationPartDependency) condition.dependency()).resultKey();
             var result = nodes.get(key);
             nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), phase, result.reasons(), result.facts()));
         }
@@ -703,6 +719,13 @@ final class FrontierV3EconomyGraph {
             node(key, "NATIVE_EFFECT_RESULT", result.phase().name(), "CONNECTED", observation, List.of(), nativeFacts);
             edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
             edge(key, publishedOwner(result.producer()), "PRODUCED_BY", 0, "identity");
+        } else if (dependency instanceof OwnerCalculationPartDependency part) {
+            String parent = calculationResult(part.calculation(), OwnerWait.ExpectedResult.CALCULATION_COMPLETION);
+            node(part.resultKey(), "CALCULATION_PART_RESULT", part.part(), "CONNECTED", "RESULT_NOT_CAPTURED", List.of(),
+                    row("parentResult", parent, "resultKey", part.resultKey(), "expectedResult", condition.expectedResult().name(),
+                            "meaning", "ONE_CHILD_NOT_PARENT_COMPLETION"));
+            edge(id, part.resultKey(), "AWAITS_CALCULATION_PART", 0, "identity");
+            edge(part.resultKey(), parent, "COMPUTED_IN", 0, "identity_not_completion_barrier");
         } else if (dependency instanceof OwnerCalculationDependency result) {
             edge(id, calculationResult(result, condition.expectedResult()), "AWAITS_CALCULATION", 0, "identity");
         } else if (dependency instanceof OwnerNavigationDependency inputs) {
@@ -894,6 +917,15 @@ final class FrontierV3EconomyGraph {
                 var observation = ResourceStockNativeResponses.observe(result, stock.orElseThrow());
                 return Evidence.known(ResourceStockNativeResponses.ready(observation) ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", observation.name(), result.resultKey());
             } catch (IllegalArgumentException conflict) { return Evidence.unknown("native-identity-conflict:" + result.resultKey()); }
+        }
+        if (dependency instanceof OwnerCalculationPartDependency part) {
+            var node = nodes.get(part.resultKey()); String state = node == null ? "RESULT_NOT_CAPTURED" : node.observation();
+            return switch (state) {
+                case "FAILED", "CANCELLED", "MISSING_OUTPUT" -> Evidence.known("FAILED", state, part.resultKey());
+                case "PART_READY", "ADVICE_READY" -> Evidence.known("READY_FOR_REVIEW", state, part.resultKey());
+                case "QUEUED_OR_COMPUTING" -> Evidence.known("WAITING_SUPPORTED", state, part.resultKey());
+                default -> Evidence.unknown(part.resultKey());
+            };
         }
         if (dependency instanceof OwnerCalculationDependency calculation) {
             String key = calculation.resultKey();
