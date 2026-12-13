@@ -60,6 +60,32 @@ class ResourceStockRecoveryTest {
     }
     private static int quantity(ResourceStockState state){return state.resources().lots().values().stream().mapToInt(ResourceLot::quantity).sum();}
 
+    @Test void sharedResponseObservationRequiresAnExactTerminalEffectRatherThanAdmissionOrAnAmbiguousAttempt() {
+        var client = client(1); var state = persisted(initial(client), client.access());
+        var first = client.use(1, client.binding());
+        assertEquals(ResourceStockResponses.Status.WAITING_FOR_OWNER, ResourceStockResponses.observe(state, first, Optional.empty()));
+        state = persisted(state, first);
+        assertEquals(ResourceStockResponses.Status.AWAITING_EFFECT, ResourceStockResponses.observe(state, first, Optional.empty()));
+        assertFalse(ResourceStockResponses.ready(state, first, Optional.empty()));
+        var ticket = UUID.randomUUID();
+        state = persisted(state, outcome(first, ResourceStockChange.Outcome.AMBIGUOUS, ticket));
+        assertEquals(ResourceStockResponses.Status.EFFECT_AMBIGUOUS, ResourceStockResponses.observe(state, first, Optional.empty()));
+        assertFalse(ResourceStockResponses.ready(state, first, Optional.empty()));
+        var applied = outcome(first, ResourceStockChange.Outcome.APPLIED, ticket);
+        state = persisted(state, applied);
+        assertEquals(ResourceStockResponses.Status.EFFECT_OBSERVED_AWAITING_CLOSE, ResourceStockResponses.observe(state, first, Optional.empty()));
+        assertFalse(ResourceStockResponses.ready(state, first, Optional.empty()));
+        state = persisted(state, close(applied));
+        assertEquals(ResourceStockResponses.Status.APPLIED, ResourceStockResponses.observe(state, first, Optional.empty()));
+        var later = client.use(2, state.resources().bindingsAtAccount(client.binding().accountId()).getFirst());
+        assertFalse(ResourceStockResponses.ready(state, later, Optional.of(first)), "neither an old success nor an old refusal is the later request");
+        state = persisted(state, later);
+        var unused = new ResourceStockChange.Unattempted(later, new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, client.actor()));
+        state = persisted(state, unused);
+        assertEquals(ResourceStockResponses.Status.UNUSED, ResourceStockResponses.observe(state, later, Optional.empty()));
+        assertEquals(ResourceStockResponses.Status.REFUSED, ResourceStockResponses.observe(state, later, Optional.of(later)));
+    }
+
     @Test void recoveryKeepsAmbiguousClientAsleepWhileAnotherSpendsAndOldCallbacksCannotSpendAgain() {
         var a=client(1);var b=client(2);var state=initial(a,b);
         state=persisted(persisted(state,a.access()),b.access());

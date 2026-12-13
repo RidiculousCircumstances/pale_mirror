@@ -213,6 +213,7 @@ final class FrontierV3SecurityOwners {
         private volatile PersistentLogistics.Projection view; private volatile boolean failed;
         LogisticsHandle(CanonicalOwnerId owner, ActorRef<PersistentLogistics.Command> actor) { this.owner = owner; this.actor = actor; }
         Optional<ResourceStockChange> refusedStock() { return Optional.ofNullable(view).flatMap(PersistentLogistics.Projection::refusedStock); }
+        Optional<PersistentLogistics.Projection> projection() { return Optional.ofNullable(view); }
         Optional<LogisticsOwnerState> state() { return Optional.ofNullable(view).map(PersistentLogistics.Projection::state); }
         Set<ExactEquipmentChange> refusedEquipment() { return view == null ? Set.of() : view.refusedEquipment(); }
         boolean failed() { return failed; }

@@ -13,6 +13,34 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomyGraphTest {
+    @Test void courierGraphUsesTheSameExactRequestResponseAndForwardedRefusalAsExecution() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME); var actor = resident().id();
+        var acquire = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(logistics, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:graph-courier"),
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var request = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(logistics, OwnerOperationId.Kind.RESOURCE_BORROW, 1), logistics, grant);
+        var later = new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(logistics, OwnerOperationId.Kind.RESOURCE_BORROW, 2), logistics, grant);
+        var dependency = new OwnerStockRequestDependency(request, logistics);
+        var condition = new OwnerWait(dependency,
+                ResourceStockResponses.expectedResult(request), "STOCK_RESPONSE", 0);
+        for (var refused : List.of(Optional.<ResourceStockChange>empty(), Optional.<ResourceStockChange>of(later), Optional.<ResourceStockChange>of(request))) {
+            var continuations = new FrontierV3ActivityContinuations();
+            continuations.await(acquire.successor(), condition, () -> ResourceStockResponses.ready(input.stock().orElseThrow(), request, refused));
+            var delivery = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.of(LogisticsOwnerState.fresh(logistics, Set.of(actor))),
+                    List.of(), Optional.empty(), Optional.empty(), continuations.observations(), refused);
+            var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 10, input.rules(), input.bindings(), input.publications(),
+                    input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                    input.clinical(), input.security(), input.equipment(), delivery);
+            var graph = FrontierV3EconomyGraph.build(captured); var result = node(graph, dependency.resultKey());
+            assertEquals(refused.equals(Optional.of(request)) ? "REFUSED" : "WAITING_FOR_OWNER", result.observation());
+            assertEquals(refused.equals(Optional.of(request)), continuations.hasReady());
+            assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(dependency.resultKey()) && edge.relation().equals("REFUSAL_FORWARDED_BY")));
+        }
+    }
     @Test void graphProjectsActualWaitAndQueuedReviewWithoutInventingACompletedEffect(@TempDir Path directory) {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);

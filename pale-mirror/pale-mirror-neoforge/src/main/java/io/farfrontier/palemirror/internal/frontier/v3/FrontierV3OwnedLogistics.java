@@ -86,7 +86,8 @@ final class FrontierV3OwnedLogistics {
         Map<CanonicalOwnerId, Long> replyPublications = Map.of();
         final Set<CanonicalOwnerId> publicationSubscriptions = new HashSet<>();
         ResourceStockChange reviewedStockResponse;
-        final FrontierV3ActivityContinuations continuations = new FrontierV3ActivityContinuations();
+        final FrontierV3ActivityContinuations continuations;
+        volatile ActivityTrace.Scope traceScope;
         boolean suppressReview;
         CompletableFuture<DemandPreparation> demands;
         DemandBasis demandedBasis;
@@ -100,6 +101,7 @@ final class FrontierV3OwnedLogistics {
         FrontierV3ResidentEnvironment nativeEnvironment;
         Home(FrontierV3SecurityOwners.LogisticsHandle owner) {
             this.owner = owner; ready = bindings.economicContinuation(owner.owner, FrontierV3OwnedLogistics.this.ready); stock = bindings.resources().get(owner.owner.subject());
+            continuations = new FrontierV3ActivityContinuations(this::traceContinuation);
             owner.continuations = continuations::observations;
             stock.onPublication(owner.owner, () -> publicationChanged(stock.owner));
             owner.onPublication(owner.owner, () -> publicationChanged(owner.owner));
@@ -380,15 +382,20 @@ final class FrontierV3OwnedLogistics {
         }
         private void waitForStock(ServerLevel level, LogisticsOwnerState state, ResourceStockChange request) {
             var execution = LogisticsOwnerState.access(request).activity().execution();
-            var dependency = new OwnerOperationDependency(stock.owner, request.operation());
+            var dependency = new OwnerStockRequestDependency(request, owner.owner);
             var waiting = new OwnerWait(dependency, ResourceStockResponses.expectedResult(request), "STOCK_RESPONSE", level.getGameTime());
-            if (continuations.await(execution, waiting, () -> stock.state()
+            traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+            if (continuations.await(execution, waiting, () -> owner.state().filter(current -> !dependency.retainedBy(current.stock())).isPresent() || stock.state()
                     .filter(current -> ResourceStockResponses.ready(current, request, owner.refusedStock())).isPresent())) signalCurrent();
-            var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
-            if (ActivityTrace.enabled(scope) && continuations.dependency(execution).isPresent()) ActivityTrace.record(scope, execution,
-                    "logistics-wait", ActivityTrace.Kind.STATE, "WAITING", "STOCK_RESPONSE", request.operation().toString(),
-                    level.getGameTime(), state.revision(), "PUBLICATION", Map.of("producer", dependency.producer().toString(),
-                            "operation", dependency.operation().toString()));
+        }
+        private void traceContinuation(FrontierV3ActivityContinuations.Observation observation, String phase) {
+            var scope = traceScope;
+            if (scope == null || !(observation.condition().dependency() instanceof OwnerStockRequestDependency result) || !ActivityTrace.enabled(scope)) return;
+            var condition = observation.condition();
+            ActivityTrace.record(scope, observation.execution(), "owner-continuation", ActivityTrace.Kind.STATE, phase, condition.reason(), result.resultKey(),
+                    phase.equals("ARMED") ? condition.sinceTick() : -1, -1, "REVIEW", Map.of("resultKey", result.resultKey(),
+                            "sinceTick", condition.sinceTick(), "expectedResult", condition.expectedResult().name(),
+                            "producer", result.request().target().toString(), "replyOwner", result.replyOwner().toString()));
         }
         private void retireTransfers(LogisticsOwnerState state) {
             sourcePins.entrySet().removeIf(entry -> {
@@ -465,10 +472,19 @@ final class FrontierV3OwnedLogistics {
                 if (continuations.defer(job.admission().successor(), waiting, () -> versions.changed(this::publicationSequence))) signalCurrent();
                 return;
             }
-            continuations.consume(job.admission().successor());
-            state.stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().equals(job.admission().successor())
-                    && ResourceStockResponses.ready(stock.state().orElseThrow(), request, owner.refusedStock()))
-                    .ifPresent(request -> reviewedStockResponse = request);
+            continuations.consume(job.admission().successor(), "REVIEWING");
+            state.stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().equals(job.admission().successor())).ifPresent(request -> {
+                var observedStock = stock.state().orElseThrow();
+                var response = ResourceStockResponses.observe(observedStock, request, owner.refusedStock());
+                if (!response.ready()) return;
+                reviewedStockResponse = request;
+                var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
+                if (ActivityTrace.enabled(scope)) {
+                    String key = new OwnerOperationDependency(request.target(), request.operation()).resultKey();
+                    ActivityTrace.record(scope, job.admission().successor(), "resource-result", ActivityTrace.Kind.STATE, "OBSERVED", response.name(), key,
+                            level.getGameTime(), observedStock.revision(), "REVIEW", Map.of("resultKey", key, "consumer", owner.owner.toString()));
+                }
+            });
             var authority = person.authorityView().orElseThrow().state(); var body = person.bodyView().orElseThrow().state(); var facts = person.actuationFacts().orElseThrow();
             navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person, owner.owner,
                     new FrontierV3ResidentBodyActivities(() -> bindings), () -> wakeCourier(actor))).advance(level, environment);

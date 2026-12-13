@@ -131,11 +131,11 @@ public final class ActivityTraceOwners {
         else if (change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockChange.Transfer transfer
                 && transfer.order() instanceof ActorContainerItemOrder order)
             transfer(scope, transfer.access().activity().execution(), order, "OWNER_CLOSED", closed.observed().outcome().name(), "HOT", revision,
-                    closed.operation().toString());
+                    closed.operation().toString(), transfer, transfer.access().economicUse());
         else if(change instanceof ResourceStockChange.Closed closed && closed.observed().request() instanceof ResourceStockSourceTransfer transfer)
-            transfer(scope,transfer.access().activity().execution(),transfer.order(),"OWNER_CLOSED",closed.observed().outcome().name(),"COLD_ACTOR_NATIVE_SOURCE",revision,closed.operation().toString());
+            transfer(scope,transfer.access().activity().execution(),transfer.order(),"OWNER_CLOSED",closed.observed().outcome().name(),"COLD_ACTOR_NATIVE_SOURCE",revision,closed.operation().toString(), transfer, transfer.access().economicUse());
         else if (change instanceof ResourceStockColdChange.Transfer cold)
-            transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold));
+            transfer(scope, cold.access().activity().execution(), cold.order(), "OWNER_CLOSED", "APPLIED", "COLD", revision, addressedOperation(cold), cold, cold.access().economicUse());
         else if (change instanceof ResourceExtractionAccrued extraction)
             ActivityTrace.record(scope, extraction.access().activity().execution(), "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED",
                     extraction.operation().toString(), -1, revision, extraction.effect().hotActor().isPresent() ? "HOT" : extraction.effect().nativeResult().isPresent() ? "COLD_ACTOR_NATIVE_SOURCE" : "COLD",
@@ -151,9 +151,17 @@ public final class ActivityTraceOwners {
                     new OwnerNativeEffectDependency(unused.target(), unused.request().intentId(), nativeUse, OwnerNativeEffectDependency.Phase.TERMINAL).resultKey(),
                     Optional.of(unused.request().intentId()), Optional.of(unused.request().operation()));
         else if (change instanceof ResourceStockChange.Borrow borrow)
-            ActivityTrace.record(scope, borrow.activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "BORROWED", "", borrow.client().toString(), -1, revision, "", Map.of());
+            ActivityTrace.record(scope, borrow.activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "BORROWED", "", borrow.client().toString(), -1, revision, "",
+                    Map.of("resultKey", new OwnerOperationDependency(borrow.target(), borrow.operation()).resultKey(), "stockOperation", borrow.operation().toString()));
         else if (change instanceof ResourceStockChange.Release release)
-            ActivityTrace.record(scope, release.access().activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "RELEASED", "", release.access().client().toString(), -1, revision, "", Map.of());
+            ActivityTrace.record(scope, release.access().activity().execution(), "stock-access", ActivityTrace.Kind.STATE, "RELEASED", "", release.access().client().toString(), -1, revision, "",
+                    Map.of("resultKey", new OwnerOperationDependency(release.target(), release.operation()).resultKey(), "stockOperation", release.operation().toString()));
+    }
+    public static void stockRefused(ActivityTrace.Scope scope, ResourceStockChange request, long stockRevision, String reason) {
+        if (!ActivityTrace.enabled(scope)) return;
+        String key = new OwnerOperationDependency(request.target(), request.operation()).resultKey();
+        ActivityTrace.record(scope, null, "resource-result", ActivityTrace.Kind.EVENT, "REFUSED", reason, key, -1, stockRevision, "OWNER_RESPONSE",
+                Map.of("resultKey", key, "producer", request.target().toString(), "stockOperation", request.operation().toString()));
     }
     private static String addressedOperation(ResourceStockChange change) { return change.target() + "/" + change.operation(); }
     public static void finance(UUID incarnation, FinanceChange change, long revision) {
@@ -195,9 +203,16 @@ public final class ActivityTraceOwners {
     }
 
     private static void transfer(ActivityTrace.Scope scope, ActorExecutionId execution, ActorContainerItemOrder order,
-            String phase, String outcome, String mode, long revision, String reference) {
+            String phase, String outcome, String mode, long revision, String reference, ResourceStockChange request, Optional<EconomicResourceUse> use) {
         int quantity = order.portion() instanceof ActorContainerItemOrder.Portion.Fungible value ? value.lotQuantities().values().stream().mapToInt(Integer::intValue).sum() : 0;
+        var facts = new TreeMap<String, Object>();
+        facts.put("direction", order.direction().name()); facts.put("item", order.portion().itemKind()); facts.put("quantity", quantity);
+        facts.put("container", order.containerEndpoint().containerId().value());
+        facts.put("resultKey", new OwnerOperationDependency(request.target(), request.operation()).resultKey());
+        facts.put("stockOperation", request.operation().toString());
+        use.ifPresent(purpose -> facts.put("economicUse", Map.of("producer", purpose.producer().toString(), "step", purpose.step().value(),
+                "destination", purpose.destination().toString(), "item", purpose.item())));
         ActivityTrace.record(scope, execution, "transfer", ActivityTrace.Kind.EVENT, phase, outcome, reference, -1, revision, mode,
-                Map.of("direction", order.direction().name(), "item", order.portion().itemKind(), "quantity", quantity, "container", order.containerEndpoint().containerId().value()));
+                facts);
     }
 }

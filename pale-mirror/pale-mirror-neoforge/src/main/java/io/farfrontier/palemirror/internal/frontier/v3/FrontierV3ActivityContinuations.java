@@ -20,9 +20,22 @@ final class FrontierV3ActivityContinuations {
     private record Waiting(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) { }
     private final ConcurrentHashMap<SubjectId, Waiting> waiting = new ConcurrentHashMap<>();
     private final FrontierV3FairTurn<SubjectId> turns = new FrontierV3FairTurn<>();
+    private final java.util.function.BiConsumer<Observation, String> observer;
+    private final java.util.concurrent.atomic.AtomicBoolean observerFailed = new java.util.concurrent.atomic.AtomicBoolean();
+    FrontierV3ActivityContinuations() { observer = null; }
+    FrontierV3ActivityContinuations(java.util.function.BiConsumer<Observation, String> observer) { this.observer = observer; }
+    private void observe(Waiting value, String phase) {
+        if (value == null || observer == null || observerFailed.get()) return;
+        try { observer.accept(new Observation(value.execution(), value.condition(), value.execution().equals(pending.get(value.execution().actorId()))
+                ? Phase.QUEUED_FOR_REVIEW : Phase.WAITING), phase); }
+        catch (RuntimeException failure) {
+            if (observerFailed.compareAndSet(false, true)) org.slf4j.LoggerFactory.getLogger(FrontierV3ActivityContinuations.class)
+                    .warn("PMV3_ACTIVITY_OBSERVER_FAILED executionContinues=true", failure);
+        }
+    }
 
     boolean signal(ActorExecutionId execution) {
-        waiting.computeIfPresent(execution.actorId(), (actor, before) -> before.execution().generation() < execution.generation() ? null : before);
+        discardWait(execution, true, "SUPERSEDED");
         var previous = pending.putIfAbsent(execution.actorId(), execution);
         return previous == null || previous.generation() < execution.generation()
                 && advanceGeneration(execution);
@@ -35,10 +48,21 @@ final class FrontierV3ActivityContinuations {
 
     boolean hasReady() { return !pending.isEmpty(); }
 
-    boolean consume(ActorExecutionId execution) {
+    boolean consume(ActorExecutionId execution) { return consume(execution, "CONSUMED"); }
+    boolean consume(ActorExecutionId execution, String phase) {
         if (!pending.remove(execution.actorId(), execution)) return false;
-        waiting.computeIfPresent(execution.actorId(), (actor, before) -> before.execution().equals(execution) ? null : before);
+        discardWait(execution, false, phase);
         return true;
+    }
+    private void discardWait(ActorExecutionId execution, boolean olderGeneration, String phase) {
+        while (true) {
+            var value = waiting.get(execution.actorId());
+            if (value == null || (olderGeneration ? value.execution().generation() >= execution.generation()
+                    : !value.execution().equals(execution))) return;
+            // Optional serialization/logging runs outside the concurrent map's
+            // atomic update. A replacement cannot be removed by a stale read.
+            if (waiting.remove(execution.actorId(), value)) { observe(value, phase); return; }
+        }
     }
 
     /** Arm before re-reading readiness. A response published before/during
@@ -46,14 +70,22 @@ final class FrontierV3ActivityContinuations {
     boolean await(ActorExecutionId execution, OwnerWait condition, BooleanSupplier ready) {
         var previous = waiting.get(execution.actorId());
         if (previous != null && previous.execution().equals(execution) && previous.condition().sameCondition(condition))
-            return previous.ready().getAsBoolean() && requestService(execution);
+            return ready(previous);
         var candidate = new Waiting(execution, condition, ready);
         var retained = waiting.compute(execution.actorId(), (actor, before) -> {
             if (before == null || before.execution().generation() < execution.generation()) return candidate;
             if (before.execution().equals(execution)) return before.condition().sameCondition(condition) ? before : candidate;
             return before;
         });
-        return retained.execution().equals(execution) && retained.ready().getAsBoolean() && requestService(execution);
+        if (retained != previous && retained == candidate) {
+            if (previous != null) observe(previous, "REPLACED");
+            observe(retained, "ARMED");
+        }
+        return retained.execution().equals(execution) && ready(retained);
+    }
+    private boolean ready(Waiting value) {
+        if (!value.ready().getAsBoolean()) return false;
+        observe(value, "CONDITION_READY"); return requestService(value.execution());
     }
 
     /** An attempted service found a different prerequisite. Arm before the
@@ -79,7 +111,7 @@ final class FrontierV3ActivityContinuations {
     boolean completed(ActorExecutionId execution, OwnerWait condition) {
         var retained = waiting.get(execution.actorId());
         return retained != null && retained.execution().equals(execution) && retained.condition().sameCondition(condition)
-                && retained.ready().getAsBoolean() && requestService(execution);
+                && ready(retained);
     }
 
     boolean requestService(ActorExecutionId execution) {
@@ -93,8 +125,7 @@ final class FrontierV3ActivityContinuations {
      * exact readiness predicate over its current authoritative publications. */
     boolean published(CanonicalOwnerId producer) {
         boolean signalled = false;
-        for (var value : waiting.values()) if (value.condition().dependency().observes(producer) && value.ready().getAsBoolean())
-            signalled |= requestService(value.execution());
+        for (var value : waiting.values()) if (value.condition().dependency().observes(producer)) signalled |= ready(value);
         return signalled;
     }
 
@@ -110,10 +141,12 @@ final class FrontierV3ActivityContinuations {
     }
 
     List<ActorExecutionId> eligible(Function<SubjectId, ActorExecutionId> current, Optional<ActorExecutionId> stockHolder) {
-        waiting.forEach((actor, value) -> { if (!value.execution().equals(current.apply(actor))) waiting.remove(actor, value); });
+        waiting.forEach((actor, value) -> {
+            if (!value.execution().equals(current.apply(actor)) && waiting.remove(actor, value)) observe(value, "SUPERSEDED");
+        });
         return pending.values().stream().filter(execution -> {
             if (execution.equals(current.apply(execution.actorId()))) return stockHolder.isEmpty() || stockHolder.orElseThrow().equals(execution);
-            consume(execution);
+            consume(execution, "SUPERSEDED");
             return false;
         }).toList();
     }

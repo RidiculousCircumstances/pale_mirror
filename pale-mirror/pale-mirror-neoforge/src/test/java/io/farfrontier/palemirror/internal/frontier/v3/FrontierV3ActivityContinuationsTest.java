@@ -11,6 +11,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ActivityContinuationsTest {
+    @Test void actualWaitLifecycleRemainsConsumableWhenItsOptionalObserverFails() {
+        var owner = new CanonicalOwnerId(new WorldId("test:observer"), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, new SubjectId("settlement:test"));
+        var condition = new OwnerWait(new OwnerVersionDependency(Map.of(owner, 1L)), OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "STOCK_CHANGED", 10);
+        for (boolean broken : java.util.List.of(false, true)) {
+            var phases = new java.util.ArrayList<String>(); var done = new java.util.concurrent.atomic.AtomicBoolean();
+            var callbacks = new java.util.concurrent.atomic.AtomicInteger();
+            var ready = new FrontierV3ActivityContinuations((observation, phase) -> {
+                callbacks.incrementAndGet();
+                if (broken) throw new IllegalStateException("recorder unavailable");
+                assertEquals(condition, observation.condition()); phases.add(phase);
+            });
+            var execution = execution("observed", 1);
+            assertFalse(ready.await(execution, condition, done::get));
+            done.set(true); assertTrue(ready.published(owner));
+            assertEquals(Optional.of(execution), ready.select(ready.eligible(actor -> execution, Optional.empty())));
+            assertTrue(ready.consume(execution, "REVIEWING"));
+            assertTrue(ready.observations().isEmpty()); assertFalse(ready.hasReady());
+            if (broken) assertEquals(1, callbacks.get(), "a failed observer is disabled, not retried on every publication");
+            else assertEquals(java.util.List.of("ARMED", "CONDITION_READY", "REVIEWING"), phases);
+        }
+    }
     @Test void calculationCompletionBeforeRegistrationAndReplacedAttemptCannotLoseOrMisaddressService() {
         var executor = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:test"));

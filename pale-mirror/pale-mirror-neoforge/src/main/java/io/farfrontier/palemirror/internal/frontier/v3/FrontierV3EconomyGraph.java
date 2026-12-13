@@ -471,7 +471,23 @@ final class FrontierV3EconomyGraph {
         var dependency = condition.dependency() instanceof OwnerResultDependency awaited ? awaited.result() : condition.dependency();
         if (condition.dependency() instanceof OwnerResultDependency awaited)
             for (var producer : awaited.reconsideration().producers()) edge(id, publishedOwner(producer), "CHANGED_CONSUMER_CONTEXT", 0, "review_not_result");
-        if (dependency instanceof OwnerOperationDependency result) {
+        if (dependency instanceof OwnerStockRequestDependency result) {
+            String key = result.resultKey();
+            var request = result.request();
+            var response = snapshot.stock().filter(stock -> stock.owner().equals(request.target()));
+            var consumerState = snapshot.deliveries().state().filter(state -> state.owner().equals(result.replyOwner()));
+            // Only the captured forwarding owner can certify its refusal.
+            var refused = consumerState.flatMap(ignored -> snapshot.deliveries().refusedStock());
+            String observation = response.map(stock -> ResourceStockResponses.observe(stock, request, refused).name()).orElse("STOCK_PUBLICATION_UNAVAILABLE");
+            node(key, "OWNER_RESULT", request.operation().kind().name(), "CONNECTED", observation, List.of(),
+                    row("producer", request.target().toString(), "replyOwner", result.replyOwner().toString(), "request", request.operation().toString(),
+                            "requestType", request.getClass().getSimpleName(), "expectedResult", condition.expectedResult().name(),
+                            "resultKey", key, "consumerContext", consumerState.map(state -> result.retainedBy(state.stock()) ? "REQUEST_RETAINED" : "REVIEW_REQUIRED").orElse("UNKNOWN"),
+                            "evidence", "EXACT_REQUEST_AND_CAPTURED_OWNER_PUBLICATIONS"));
+            edge(id, key, "AWAITS_EXACT_RESULT", 0, "identity");
+            edge(key, publishedOwner(request.target()), "PRODUCED_BY", 0, "identity");
+            edge(key, publishedOwner(result.replyOwner()), "REFUSAL_FORWARDED_BY", 0, "identity");
+        } else if (dependency instanceof OwnerOperationDependency result) {
             var operation = result.operation();
             String key = result.resultKey();
             var cold = snapshot.stock().filter(stock -> stock.owner().equals(result.producer()))

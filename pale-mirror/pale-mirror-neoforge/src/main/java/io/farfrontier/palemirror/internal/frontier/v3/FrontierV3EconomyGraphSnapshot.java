@@ -33,9 +33,13 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 fields, forest, mining, clinical, security, equipment, deliveries, Map.of());
     }
     record Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
-            List<FrontierV3ActivityContinuations.Observation> continuations) {
+            List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock) {
+        Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
+                List<FrontierV3ActivityContinuations.Observation> continuations) {
+            this(state, needs, trade, money, continuations, Optional.empty());
+        }
         Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money) {
-            this(state, needs, trade, money, List.of());
+            this(state, needs, trade, money, List.of(), Optional.empty());
         }
         Deliveries { needs = List.copyOf(needs); continuations = List.copyOf(continuations); }
     }
@@ -81,7 +85,8 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         var clinical = medical == null ? Optional.<ClinicalOwnerState>empty() : medical.state();
         if (medical != null) publications.add(new Publication(medical.owner, clinical.map(ClinicalOwnerState::revision).orElse(-1L), status(medical.failed(), clinical.isPresent())));
         var courier = owners.logistics().get(home);
-        var logistics = courier == null ? Optional.<LogisticsOwnerState>empty() : courier.state();
+        var courierPublication = courier == null ? Optional.<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection>empty() : courier.projection();
+        var logistics = courierPublication.map(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::state);
         if (courier != null) publications.add(new Publication(courier.owner, logistics.map(LogisticsOwnerState::revision).orElse(-1L), status(courier.failed(), logistics.isPresent())));
         var trader = owners.trades().get(home); var trade = trader == null ? Optional.<TradeOwnerState>empty() : trader.state();
         if (trader != null) publications.add(new Publication(trader.owner, trade.map(TradeOwnerState::revision).orElse(-1L), status(trader.failed(), trade.isPresent())));
@@ -122,7 +127,8 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 services.stream().filter(value -> value.owner().subject().equals(home) || homeStations.contains(value.owner())).toList(), publications,
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
                 household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money,
-                        courier == null ? List.of() : courier.continuations.get()),
+                        courier == null ? List.of() : courier.continuations.get(),
+                        courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock)),
                 economy == null ? Map.of() : economy.productionPreparation, stationContinuations);
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }

@@ -3,6 +3,8 @@ package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.LogisticsOwnerCodec;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners;
 import java.time.Duration;
 import java.util.*;
 import org.apache.pekko.actor.typed.*;
@@ -39,6 +41,7 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
     private final Set<ExactEquipmentChange> refusedEquipment = new HashSet<>();
     private Optional<ResourceStockChange> refusedStock = Optional.empty();
+    private final ActivityTrace.Scope traceScope;
     public static Behavior<Command> create(UUID incarnation, LogisticsOwnerState initial,
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> peers, ActorRef<PersistentResourceStock.Command> stock,
             ActorRef<Projection> publications) {
@@ -48,6 +51,7 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
             Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> peers, ActorRef<PersistentResourceStock.Command> stock,
             ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.LOGISTICS), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
+        traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.peers = Map.copyOf(peers); stockPeer = stock; this.publications = publications;
         if (!peers.keySet().equals(initial.residents())) throw new IllegalArgumentException("logistics peers differ from declared roster");
     }
@@ -95,6 +99,8 @@ public final class PersistentLogistics extends EventSourcedBehavior<PersistentLo
                     sent.add(command.request());
                     if (command.receipt().status() == PersistentResourceStock.Status.REFUSED) {
                         if (command.request() instanceof ResourceStockChange.Release) throw new IllegalStateException("retained courier access release refused");
+                        if (!refusedStock.equals(Optional.of(command.request())))
+                            ActivityTraceOwners.stockRefused(traceScope, command.request(), command.receipt().state().revision(), command.receipt().reason());
                         refusedStock = Optional.of(command.request()); publishAndResume(state);
                     } else resume(state);
                     return Effect().none();

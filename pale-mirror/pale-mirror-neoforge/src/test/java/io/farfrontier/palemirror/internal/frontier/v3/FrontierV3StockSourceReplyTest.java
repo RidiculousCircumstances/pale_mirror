@@ -16,6 +16,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
 class FrontierV3StockSourceReplyTest {
+    @Test void forwardedRefusalAtUnchangedOwnerRevisionWakesOnlyItsExactRequestBeforeOrAfterRegistration() {
+        for (boolean responseFirst : List.of(false, true)) {
+            var resources = fresh(); var client = new CanonicalOwnerId(resources.owner().world(), CanonicalOwnerId.Kind.LOGISTICS, resources.owner().subject());
+            var actor = new SubjectId("resident:courier-reply");
+            var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(client.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                    new OwnerOperationId(client, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                    new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:courier-reply"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                    ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+            var request = new ResourceStockChange.Borrow(resources.owner(), new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_BORROW, 1), client, grant);
+            var later = new ResourceStockChange.Borrow(resources.owner(), new OwnerOperationId(client, OwnerOperationId.Kind.RESOURCE_BORROW, 2), client, grant);
+            var state = LogisticsOwnerState.fresh(client, Set.of(actor));
+            var handle = new FrontierV3SecurityOwners.LogisticsHandle(client, null);
+            var ready = new FrontierV3ActivityContinuations();
+            handle.onPublication(client, () -> ready.published(client));
+            handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.empty(), Set.of()));
+            if (responseFirst) handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.of(request), Set.of()));
+            var condition = new OwnerWait(new OwnerStockRequestDependency(request, client), ResourceStockResponses.expectedResult(request), "STOCK_RESPONSE", 0);
+            assertEquals(responseFirst, ready.await(acquire.successor(), condition,
+                    () -> ResourceStockResponses.ready(resources, request, handle.refusedStock())));
+            if (!responseFirst) {
+                handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.of(later), Set.of()));
+                assertFalse(ready.hasReady(), "a different request's refusal is not this result");
+                handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.of(request), Set.of()));
+            }
+            assertTrue(ready.consume(acquire.successor()), "the real forwarding publication must wake the parked courier without a stock revision");
+            assertEquals(0, handle.state().orElseThrow().revision()); assertEquals(0, resources.revision());
+            var next = new OwnerWait(new OwnerStockRequestDependency(later, client), ResourceStockResponses.expectedResult(later), "STOCK_RESPONSE", 1);
+            assertFalse(ready.await(acquire.successor(), next, () -> ResourceStockResponses.ready(resources, later, handle.refusedStock())));
+            handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.of(request), Set.of()));
+            assertFalse(ready.hasReady(), "the old refused request cannot revive or complete its replacement");
+            handle.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection(0, state, Optional.of(later), Set.of()));
+            assertTrue(ready.consume(acquire.successor()));
+        }
+    }
     @Test void realStockPublicationResumesItsExactOperationBeforeOrAfterWaitRegistrationWithoutDuplicateNotifications() {
         for (boolean responseFirst : List.of(false, true)) {
             var seed = new ResourceStockGenesis(new SubjectId("settlement:reply"), FungibleResourceLedger.empty(), List.of());
