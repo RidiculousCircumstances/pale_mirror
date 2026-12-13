@@ -347,7 +347,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 nativeStage("urgent-ready", () -> economy.resumeUrgent(level, environment));
                 long adoptionAllowance = Math.max(1L, allowance / 4);
                 nativePass.completeReady(() -> nativePass.elapsed() < adoptionAllowance,
-                        () -> nativeStage("economy/completed", () -> economy.resumeCompleted(level, adoptionAllowance)));
+                        () -> nativeStage("economy/ready-results", () -> economy.resumeReadyResults(level, environment, adoptionAllowance, nativePass::elapsed)));
                 nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> {
                     var service = nativeServices.get(index); nativeStage(service.name(), service.action());
                 });

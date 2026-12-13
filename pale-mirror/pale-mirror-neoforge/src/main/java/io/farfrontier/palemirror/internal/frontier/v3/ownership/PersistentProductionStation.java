@@ -66,7 +66,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     ProductionStationOwnerState.Changed change;
                     try { command.order().require(recipes, state.station()); change = state.prepared(command.order(), command.basis()); change.apply(state); }
                     catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
-                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
+                    var observedStock = resources;
+                    return Effect().persist(change).thenRun(next -> publishTransition(state, next, observedStock, -1))
+                            .thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(Start.class, (state, command) -> {
                     if (resources != null && resources.allocations().plan().isPresent()
@@ -119,7 +121,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                         if (!outputReady) throw new IllegalArgumentException("station output has no compatible capacity");
                         change = state.started(operation, command.worker(), command.tick()); change.apply(state);
                     } catch (IllegalArgumentException invalid) { return Effect().reply(command.reply(), receipt(false, state)); }
-                    return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
+                    var observedStock = resources;
+                    return Effect().persist(change).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
+                            .thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(OutputCreated.class, (state, command) -> {
                     var retained = state.machine().outputAdmission().orElse(null);
@@ -145,7 +149,9 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
                     if (resources == null) return Effect().reply(command.reply(), receipt(false, state));
                     var change = ProductionStationReview.review(state, resources, command.attendance(), installed, recipes, work, tools, command.tick(), command.target());
                     if (change.isEmpty()) return Effect().reply(command.reply(), receipt(true, state));
-                    return Effect().persist(change.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> receipt(true, next));
+                    var observedStock = resources;
+                    return Effect().persist(change.orElseThrow()).thenRun(next -> publishTransition(state, next, observedStock, command.tick()))
+                            .thenReply(command.reply(), next -> receipt(true, next));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {
                     if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.home())) throw new IllegalArgumentException("foreign station stock publication");
@@ -191,6 +197,11 @@ public final class PersistentProductionStation extends EventSourcedBehavior<Pers
     }
     private Receipt receipt(boolean accepted, ProductionStationOwnerState state) {
         return new Receipt(accepted, state, resources == null ? -1 : resources.revision());
+    }
+    private void publishTransition(ProductionStationOwnerState before, ProductionStationOwnerState after, ResourceStockState observedStock, long tick) {
+        try { ActivityTraceOwners.stationTransition(traceScope, before, after, observedStock, tick); }
+        catch (RuntimeException diagnosticFailure) { context.getLog().warn("Station transition observation failed; execution continues", diagnosticFailure); }
+        publishAndResume(after);
     }
     private void publishAndResume(ProductionStationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resume(ProductionStationOwnerState state) {

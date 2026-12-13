@@ -152,9 +152,11 @@ final class FrontierV3ResidentEconomy {
             current.put(bindings.extractions().get(miningOwners.get(i)).owner, (level, environment, budget) -> mining.resumeCurrent(level, environment, index, budget));
         }
         for (int i = 0; i < bootstrap.settlements().size(); i++) {
-            int index = i; completed.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner, level -> allocations.adoptCompleted(level, index));
-            current.put(bindings.economies().get(bootstrap.settlements().get(i).id()).owner,
-                    (level, environment, budget) -> allocations.resumeCurrent(level, index));
+            var owner = bindings.economies().get(bootstrap.settlements().get(i).id()).owner;
+            // Reconciliation can rebuild the accepted economic portfolio. Its
+            // ready answer wakes the ordinary economic adapter; that work must
+            // not consume the short admitted-activity continuation allowance.
+            completed.put(owner, level -> bindings.economyReady(owner));
         }
         completionSteps = Map.copyOf(completed);
         currentSteps = Map.copyOf(current);
@@ -171,12 +173,27 @@ final class FrontierV3ResidentEconomy {
     }
     private boolean currentReviewsFirst;
     int pendingCurrentActivities() { return readyResults.pending(); }
-    void resumeCompleted(ServerLevel level, long allowanceNanos) {
-        var budget = new FrontierV3PhysicalTransitionBudget(allowanceNanos, System::nanoTime);
-        readyResults.adopt(bindings.economicCompletionCount(), bindings::pollEconomicCompletion, owner -> {
-            try (var ignored = FrontierV3DelayTrace.ownerService("adoption", owner, level.getGameTime())) {
-                var step = completionSteps.get(owner);
-                if (step != null) step.accept(level);
+    void resumeReadyResults(ServerLevel level, FrontierV3ResidentEnvironment environment, long allowanceNanos,
+            java.util.function.LongSupplier spentNanos) {
+        long remaining = allowanceNanos - spentNanos.getAsLong();
+        if (remaining > 0) {
+            var budget = new FrontierV3PhysicalTransitionBudget(Math.min(remaining, Math.max(1L, allowanceNanos / 2)), System::nanoTime);
+            readyResults.adopt(bindings.economicCompletionCount(), bindings::pollEconomicCompletion, owner -> {
+                try (var ignored = FrontierV3DelayTrace.ownerService("adoption", owner, level.getGameTime())) {
+                    var step = completionSteps.get(owner);
+                    if (step != null) step.accept(level);
+                }
+            }, budget);
+        }
+        // Admission and service share the host's existing reserved allowance.
+        // Retaining a current key is insufficient if it then waits for the
+        // ordinary physical round to reach the economic suffix again.
+        resumeReadyActivities(level, environment, FrontierV3PhysicalTransitionBudget.shared(allowanceNanos, spentNanos));
+    }
+    private void resumeReadyActivities(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
+        readyResults.resume((owner, shared) -> {
+            try (var ignored = FrontierV3DelayTrace.ownerService("current", owner, level.getGameTime())) {
+                currentSteps.get(owner).advance(level, environment, shared);
             }
         }, budget);
     }
@@ -189,11 +206,7 @@ final class FrontierV3ResidentEconomy {
             if (!readyResults.requestCurrent(owner)) bindings.economicCompletionReady(owner);
         }
         if (reviewsFirst) stations.resumeCurrentReviews(level, budget);
-        readyResults.resume((owner, shared) -> {
-            try (var ignored = FrontierV3DelayTrace.ownerService("current", owner, level.getGameTime())) {
-                currentSteps.get(owner).advance(level, environment, shared);
-            }
-        }, budget);
+        resumeReadyActivities(level, environment, budget);
         if (!reviewsFirst) stations.resumeCurrentReviews(level, budget);
     }
     void resumeUrgent(ServerLevel level, FrontierV3ResidentEnvironment environment) { behaviours.resumeUrgent(level, environment); }

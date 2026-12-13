@@ -510,14 +510,8 @@ final class FrontierV3OwnedProductionAllocation {
         startLocalRenewal(environment, home, economy, snapshot, tick);
         describe(home, economy);
     }
-    /** Addressed execution of an already accepted finite choice. No forecast,
-     * route discovery or wait for the concurrent optimizer runs in this path. */
-    void resumeCurrent(ServerLevel level, int index) {
-        var home = homes.get(index); var economy = bindings.economies().get(home.id);
-        if (economy == null || home.choice == null || home.delivery != null || !admitted(economy)) return;
-        var snapshot = capture(level, home);
-        if (snapshot != null) resumeCurrent(level, home, economy, snapshot);
-    }
+    /** Reconcile an accepted finite choice on the ordinary economic lane;
+     * rebuilding its execution projection is not a short physical continuation. */
     private void resumeCurrent(ServerLevel level, Home home, FrontierV3SecurityOwners.EconomyHandle economy, Snapshot snapshot) {
         if (home.choice == null || home.delivery != null || !admitted(economy)) return;
         long tick = level.getGameTime();

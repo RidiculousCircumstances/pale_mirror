@@ -8,6 +8,37 @@ import java.util.*;
 /** Shared authority, equipment and custody observations. No consumer's job state is inspected. */
 public final class ActivityTraceOwners {
     private ActivityTraceOwners() { }
+    /** Committed station transitions, rather than a planner's proposed release.
+     * Recovery publications do not call this and cannot invent a new admission. */
+    public static void stationTransition(ActivityTrace.Scope scope, ProductionStationOwnerState before,
+            ProductionStationOwnerState after, ResourceStockState stock, long tick) {
+        if (!ActivityTrace.enabled(scope)) return;
+        if (!before.supply().equals(after.supply())) after.supply().ifPresent(order -> {
+            var facts = new TreeMap<String, Object>();
+            facts.put("station", after.station().id().value()); facts.put("output", order.output().value());
+            facts.put("orderSequence", order.sequence()); facts.put("recipe", order.recipe().value());
+            facts.put("batches", order.batches()); facts.put("materials", order.materials());
+            facts.put("stockRevision", stock == null ? -1L : stock.revision());
+            var plan = stock == null ? Optional.<SettlementProductionPlan>empty() : stock.allocations().plan();
+            facts.put("observedPlanSequence", plan.map(SettlementProductionPlan::sequence).orElse(-1L));
+            facts.put("observedPlanStep", plan.flatMap(value -> value.step(after.owner())).map(value -> value.id().value()).orElse(""));
+            facts.put("stockAdmitsOrder", stock == null ? "UNKNOWN" : stock.allocations().acceptsPreparation(order));
+            ActivityTrace.record(scope, null, "station-order", ActivityTrace.Kind.EVENT, "ADMITTED", "OWNER_COMMITTED",
+                    order.output().value(), tick, after.revision(), "CANONICAL", facts);
+        });
+        after.machine().operation().filter(operation -> before.machine().operation()
+                .filter(previous -> previous.id().equals(operation.id())).isEmpty()).ifPresent(operation -> {
+            var facts = new TreeMap<String, Object>();
+            facts.put("station", after.station().id().value()); facts.put("output", operation.outputId().value());
+            facts.put("operation", operation.id().value().value()); facts.put("recipe", operation.recipeId().value());
+            facts.put("inputQuantity", operation.inputQuantity()); facts.put("outputQuantity", operation.outputQuantity());
+            facts.put("orderSequence", before.supply().filter(order -> order.output().equals(operation.outputId()))
+                    .map(StationSupplyOrder::sequence).orElse(-1L));
+            ActivityTrace.record(scope, after.worker().map(ResidentAuthorityState.Grant::execution).orElse(null),
+                    "station-operation", ActivityTrace.Kind.EVENT, "STARTED", "OWNER_COMMITTED", operation.outputId().value(),
+                    tick, after.revision(), "CANONICAL", facts);
+        });
+    }
     public static void allocation(ActivityTrace.Scope scope, ResourceStockState state) {
         if (!ActivityTrace.enabled(scope) || state.allocations().plan().isEmpty()) return;
         var plan = state.allocations().plan().orElseThrow();
