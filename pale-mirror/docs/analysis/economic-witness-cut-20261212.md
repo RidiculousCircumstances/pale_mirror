@@ -948,3 +948,102 @@ concrete next question, NOT yet proof of which handler/queue budget causes it.
 Map callers/budget/elapsed counters and the source-request eligibility branch,
 then systemic correction. Do not just increase budgets, add a pool, expand fields,
 force assignments or suppress the remaining diagnostic condition.
+
+### M3E result delivery separated from current execution
+
+Source4b3251af0b61cf9284282ed1c8d814e3600b7dda deployed on SAME374 world/DB;
+receipt build/economy-causality-migration/m3e-ready-results-deployment.json.
+Processb706daa7-aa4b-4666-9617-c1f19c7dc109,330recovered/0failed/bodyConflicts0.
+No gifts/forcedwork/loading. Shared runtime soft budget remains9ms.
+
+Neutral FrontierV3ReadyResults retains a coalesced current-owner queue, no business
+state. Reserved adoption service drains only the captured result cohort. Separate
+native economy/current uses the SAME remaining PhysicalPass budget and existing
+stage rotation; station clocks/current deadlines join that lane. Expensive current
+continuation of one owner cannot occupy the reserved adoption turn before the next
+owner result. Atomic adopters can still overshoot a soft budget; not preemption.
+Final5ReadyResults+6PhysicalPass checks pass; earlier7ActivityContinuations unchanged
+and reused. Package/isolated verify passed. No new pool/scheduler/workflow ledger.
+
+Native observer56925/PID208328 terminal FINISHED; capture498e82aa-deb8-4bdd-b741-
+d551e5162f00 SAVED,3311events/0loss/0producerErrors/complete.266285->267203 ordinary
+COLD20TPS entirely WORK; time-only COLD100preparation256245->266136, restored20.
+Actual field adopts16:compute median7/max34ms,adoption median39/max84ms (prior ordinary
+cohort346/663). Different cohorts, no matched causal speedup/throughput claim.
+Actual effects1HARVESTED/9PLANTED/5TILLED; cumulative wheat+2. currentQueued varies
+16..57, ends14; result queue ends28. Work progresses; bounded sample doesn't prove
+no service delays/wholegoal completion. Evidence m3e-ready-results/native/analysis,
+finding,capture,before/after models/performance/samples,final-clock.
+
+Ripe358 yet workers7-6,7-11,7-23 getharvestEligible0;7-14gets358. Trace exact tool:
+7-6iron_hoe245wear,7-11wood4wear,7-23wood29wear;7-14wood3wear. Individual rejected
+fact still unknown: toolID or captured minimum worker speed. Source contradiction
+confirmed: Preparation contact dedup chooses best serviceable tool without accepted
+source compatibility; bind subsequently requires quoted exactID and worker-only
+minimum. Forecast actual duration uses worker*tool rate. Reviewer independently
+confirms these two halves disagree. Next coherent cut: typed crop admission facts
+shared by preparation/selection/owner, rate-compatible actual replacement with
+original wear backing preserved, worker/contact tool choice before dedup. No blind
+removal of ID or speed guard, no second inventory/reservation store. Native reasons
+must distinguish quota, rate, physical tool and quoted metadata. M3/M4 remain open.
+
+### M3F crop execution admission: implementation mapped
+
+CultivationProductionRequests.admission is a typed pure assessment reused at
+worker/contact selection, native harvest eligibility and owner SELECT_CELL. It
+reads actual exact equipment publication/custody/home/reservation/serviceability,
+accepted layout/quota and combined worker*tool productive rate. Captured minimum
+rate is reconstructed from witness.minimumWorkerSpeed and immutable kind metadata
+of every ORIGINAL quoted tool (lastItem survives exhaustion). ToolWorkRate.combine
+is the same arithmetic used by actual work, not a new forecast. Missing metadata
+is QUOTED_TOOL_FACTS_PENDING; unknown actual item cannot become spare capacity.
+No witness/codec/schema additions; no second business/claim store.
+
+Same-contact tool alternatives stay grouped into ONE route candidate per worker/
+contact. Select an admitted productive tool before throwing alternatives away;
+independent till/plant can retain their own valid reason. No worker/tool Cartesian
+route multiplication. Existing retained farmer may use a real faster replacement
+without changing the selected source Use. Per-cell actual wear admission still
+uses original future eligible pools; spare is NOT retrospectively inserted there.
+
+ToolSupport includes real spare wear, excludes foreign/pending/unregistered tool
+kinds and other domains' reservations, explicitly rejects unavailable wear. Besides
+joint matching deficit, compare each original crop pool's shortfall: a lost wheat
+pool cannot finance taking cotton's last backed wear. Cultivation currently has
+wheat/cotton; do not claim this is a general all-subsets resource theorem.
+
+Found adjacent renewal gap: needsRenewal previously noticed an unquoted worker only
+AFTER a sourceUse was attached. Such worker can be excluded before first harvest.
+SupportChange.ACTIVE_CAPACITY_CHANGED now makes current serviceable crew/tool
+changes visible BEFORE first source-bound output; existing local renewal lane and
+basis dedup handle it. Already safe equivalent work continues while renewed quote
+is prepared. No new solver cadence/pool or forced assignment.
+
+Permanent regression3cases: held new iron hoe reaches owner TO_CELL/HARVEST with
+original accepted Use; combined rate admits faster equipment for worker below old
+worker-only floor but denies actual slow rate/missing/phantom facts; spare can
+finish lost wheat branch without taking backed cotton wear. Existing source quota,
+pending once, whole-cell and cultivation continuation tests retained/adapted API.
+Native trace field-rules now names harvestAdmission,actualRate,quotedRate,actualtool
+instead of leaving all harvestEligible0 indistinguishable. Runtime validation and
+full food proof remain outstanding; source tests are not geographic productivity.
+
+M3F committed06108103f2d95ef7300fa25f744630426b89f231, clean source, packaged/isolated
+verified and deployed SAME374pair. Receipt m3f-harvest-admission-deployment.json;
+processd64e3de4-f44c-414d-9d53-e130c9804a44.330recovered/0failed/bodyConflicts0.
+Native observer22991/PID330846 terminalFINISHED.290227->291475 ordinaryCOLD20WORK,
+capture587cba4e-2f0b-4756-a014-eb12eaf04c00,3385events/0loss/errors COMPLETE.
+18HARVESTED+18PLANTED, actual owner wheat+18. All18recorded field-rules have ADMITTED;
+57adopts compute median6/max44ms,adoption37/max77ms. Same resident7-6 with SAME iron
+hoe lot625 now actualRate1650 versus quoted550, harvests repeatedly.7actors appear
+in field-rules,8jobs by ending model; no forced assignments/resources. Captures
+not matched workload benchmark and do not prove regional sustainability. Final
+native clock20 and traceSAVED; subsequent regional run separately changes rate.
+
+Agronomy horizon resolved statically: NaturalWorldProfile uses rainfed slowPeriods3,
+Cadence.resourceGrowthStageInterval3000, MATURE_STAGE7 => maximum viable seed-to-ripe
+period63000ticks. Existing48k observation could not prove all-climate renewal.
+Next bounded region-day observation tests connected grain->bread->meals over24000,
+not full renewal/balance. Uses existing same-interval/per-owner counter collector,
+no trace/gifts/jobs/loading, COLD100 then restores20. Actual findings determine
+whether another connected blocker needs repair before a more costly renewal run.
