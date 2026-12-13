@@ -778,7 +778,7 @@ final class CpSatProductionPlanning {
      * Only the selected witness can be projected into ordinary owner advice. */
     static final class PortfolioCalculation implements ProductionPlanningContinuation.Calculation<ProductionPortfolioChoice.Result> {
         private record Frame(ProductionPortfolioChoice.Alternative alternative, CpSatProductionPlanning draft,
-                List<Root> roots, LinearExpr service, LinearExpr essential, LinearExpr score, IntVar zero,
+                List<Root> roots, LinearExpr service, LinearExpr useExpense, LinearExpr essential, LinearExpr score, IntVar zero,
                 Map<String, Map<String, IntVar>> serviceAssignments) { }
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
@@ -907,6 +907,7 @@ final class CpSatProductionPlanning {
             for (var request : requests) roots.add(draft.root(request, 0, problem.arrivals));
             draft.connect();
             var service = LinearExpr.newBuilder();
+            var useExpense = LinearExpr.newBuilder();
             var essential = LinearExpr.newBuilder();
             for (var limit : alternative.serviceLimits().entrySet()) {
                 long value = alternative.value(limit.getKey(), query.values()); if (value == 0) continue;
@@ -931,7 +932,7 @@ final class CpSatProductionPlanning {
                 for (var metric : demand.metrics()) {
                     IntVar remaining = model.newConstant(metric.maximum());
                     var valued = LinearExpr.newBuilder();
-                    for (var contribution : metric.ordered(query.values())) {
+                    for (var contribution : metric.ordered()) {
                         var credit = contribution.getValue();
                         long maximum = Math.min(metric.maximum(), Math.multiplyExact(demand.optionLimits().get(contribution.getKey()), credit.unitsPerItem()));
                         var used = draft.integer(maximum, "service-credit:" + demand.key() + ":" + metric.key());
@@ -939,7 +940,8 @@ final class CpSatProductionPlanning {
                         var nextRemaining = draft.integer(metric.maximum(), "service-remaining:" + demand.key() + ":" + metric.key());
                         model.addEquality(nextRemaining, LinearExpr.newBuilder().add(remaining).addTerm(used, -1));
                         remaining = nextRemaining;
-                        valued.addTerm(used, credit.value().value(query.values()));
+                        valued.addTerm(used, metric.value().value(query.values()));
+                        useExpense.addTerm(used, credit.expensePerUnit());
                     }
                     metrics.add(valued.build());
                 }
@@ -964,7 +966,7 @@ final class CpSatProductionPlanning {
                 model.addMinEquality(served, new LinearArgument[]{amount, model.newConstant(maximum)});
                 essential.add(served);
             }
-            var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1).build();
+            var score = LinearExpr.newBuilder().add(service).add(alternative.cash()).addTerm(draft.costs, -1).addTerm(useExpense, -1).build();
             for (var root : roots) model.addHint(root.quantity(), Math.max(0, problem.incumbent.quantities().getOrDefault(root.goal().item(), 0L)
                     - problem.nearTerm.getOrDefault(root.goal().item(), 0L)));
             for (var process : problem.incumbent.next().plannedProcesses()) {
@@ -974,14 +976,15 @@ final class CpSatProductionPlanning {
             // Reuse the same frame's complete captured release schedule, not
             // just its totals. These are hints; all physical constraints remain.
             draft.hintSchedule(problem.incumbent.next());
-            return new Frame(alternative, draft, List.copyOf(roots), service.build(), essential.build(), score, model.newConstant(0), Map.copyOf(assignments));
+            return new Frame(alternative, draft, List.copyOf(roots), service.build(), useExpense.build(), essential.build(), score, model.newConstant(0), Map.copyOf(assignments));
         }
         private ProductionPortfolioChoice.Evaluation incumbent(Frame frame) {
             var allocation = frame.alternative().production().incumbent;
             long service = frame.alternative().service(allocation, query.values());
             long cost = allocation.next().expenditure().orElseThrow().total();
-            long score = Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost);
-            return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, score, Map.of(),
+            long useExpense = frame.alternative().useExpense(allocation);
+            long score = Math.subtractExact(Math.subtractExact(Math.addExact(service, frame.alternative().cash()), cost), useExpense);
+            return new ProductionPortfolioChoice.Evaluation(allocation, service, frame.alternative().cash(), cost, useExpense, score, Map.of(),
                     frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()));
         }
         @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) {
@@ -1116,7 +1119,7 @@ final class CpSatProductionPlanning {
                 });
                 var allocation = frame.alternative().production().selection(outcome, quantities, id).withServiceAssignments(assignments);
                 evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), frame.alternative().cash(),
-                        outcome.monetaryCost(), witness.value(frame.score()), frame.draft().materials(witness),
+                        outcome.monetaryCost(), witness.value(frame.useExpense()), witness.value(frame.score()), frame.draft().materials(witness),
                         frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities())));
             }
             // Refining the other frame can find a better stay-home plan. Its

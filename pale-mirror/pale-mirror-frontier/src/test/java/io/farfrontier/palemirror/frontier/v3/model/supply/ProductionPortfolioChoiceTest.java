@@ -20,8 +20,8 @@ class ProductionPortfolioChoiceTest {
                 Map.of(), Map.of(), 0, Map.of(), services);
     }
     @Test void oneProducedToolCannotBeCreditedToTwoConcurrentServicePools() {
-        var contribution = new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)));
-        var metric = new ProductionServiceDemand.Metric("units", 1, Map.of("tool", contribution));
+        var contribution = new ProductionServiceDemand.Contribution(1, 0);
+        var metric = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)), Map.of("tool", contribution));
         var first = new ProductionServiceDemand("field", Map.of("tool", 1L), List.of(metric));
         var second = new ProductionServiceDemand("mine", Map.of("tool", 1L), List.of(metric));
         var roots = List.of(new ProductionChainAllocation.Request("tool", 2, 100, Set.of("make_tool"), 1));
@@ -35,10 +35,10 @@ class ProductionPortfolioChoiceTest {
         assertEquals(chosen.service(), alternative.service(chosen.allocation(), Map.of("tool", 1000L)), "incumbent replay keeps the selected allocation of service");
     }
     @Test void quantityAndWearAreOneCappedBenefitWhileSeveralRequiredToolsCanBeMade() {
-        var unit = new ProductionServiceDemand.Metric("units", 3, Map.of("tool",
-                new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)))));
-        var wear = new ProductionServiceDemand.Metric("wear", 180, Map.of("tool",
-                new ProductionServiceDemand.Contribution(60, new ProductionPortfolioChoice.ServiceValue(10, Map.of()))));
+        var unit = new ProductionServiceDemand.Metric("units", 3, new ProductionPortfolioChoice.ServiceValue(0, Map.of("tool", 1L)), Map.of("tool",
+                new ProductionServiceDemand.Contribution(1, 0)));
+        var wear = new ProductionServiceDemand.Metric("wear", 180, new ProductionPortfolioChoice.ServiceValue(10, Map.of()), Map.of("tool",
+                new ProductionServiceDemand.Contribution(60, 0)));
         var demand = new ProductionServiceDemand("field", Map.of("tool", 3L), List.of(unit, wear));
         var roots = List.of(new ProductionChainAllocation.Request("tool", 3, 100, Set.of("make_tool"), 1));
         var alternative = services(workshop(3, false), roots, List.of(demand));
@@ -50,8 +50,8 @@ class ProductionPortfolioChoiceTest {
     }
     @Test void differentWearAlternativesShareOneDemandInsteadOfEachBuyingItsOwnMaximum() {
         var value = new ProductionPortfolioChoice.ServiceValue(1, Map.of());
-        var metric = new ProductionServiceDemand.Metric("wear", 120, Map.of("tool", new ProductionServiceDemand.Contribution(60, value),
-                "better", new ProductionServiceDemand.Contribution(120, value)));
+        var metric = new ProductionServiceDemand.Metric("wear", 120, value, Map.of("tool", new ProductionServiceDemand.Contribution(60, 0),
+                "better", new ProductionServiceDemand.Contribution(120, 0)));
         var demand = new ProductionServiceDemand("field", Map.of("tool", 2L, "better", 1L), List.of(metric));
         var roots = List.of(new ProductionChainAllocation.Request("tool", 2, 100, Set.of("make_tool"), 1),
                 new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
@@ -63,6 +63,43 @@ class ProductionPortfolioChoiceTest {
         assertEquals(120, chosen.service());
     }
     private static final Set<String> BAKE = Set.of("bake");
+    @Test void productiveUseCostFavorsTheFasterToolAndSurvivesIncumbentReplay() {
+        var value = new ProductionPortfolioChoice.ServiceValue(20, Map.of());
+        var metric = new ProductionServiceDemand.Metric("wear", 10, value, Map.of(
+                "tool", new ProductionServiceDemand.Contribution(60, 10),
+                "better", new ProductionServiceDemand.Contribution(120, 2)));
+        var demand = new ProductionServiceDemand("field", Map.of("tool", 1L, "better", 1L), List.of(metric));
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 1, 100, Set.of("make_tool"), 1),
+                new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
+        var alternative = services(workshop(1, true), roots, List.of(demand));
+        var result = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1000L, "better", 1000L));
+        var chosen = result.alternatives().getFirst();
+        assertEquals(1, chosen.allocation().quantities().get("better"));
+        assertEquals(0, chosen.allocation().quantities().get("tool"));
+        assertEquals(200, chosen.service());
+        assertEquals(20, chosen.useExpense(), "charge only the ten needed wear units, not all 120 future durability");
+        assertEquals(chosen.service() + chosen.cash() - chosen.expenditure() - chosen.useExpense(), chosen.score());
+        var replay = ProductionPortfolioChoice.optimize(alternative.withIncumbent(chosen.allocation()), Map.of("tool", 1000L, "better", 1000L))
+                .alternatives().getFirst();
+        assertTrue(replay.score() >= chosen.score());
+        assertEquals(replay.useExpense(), alternative.useExpense(replay.allocation()));
+    }
+    @Test void concurrentUnitsStillPayActualWorkOnceEvenWhenTheirBenefitDominatesWear() {
+        var units = new ProductionServiceDemand.Metric("units", 2, new ProductionPortfolioChoice.ServiceValue(1000, Map.of()), Map.of(
+                "tool", new ProductionServiceDemand.Contribution(1, 0), "better", new ProductionServiceDemand.Contribution(1, 0)));
+        var wear = new ProductionServiceDemand.Metric("wear", 10, new ProductionPortfolioChoice.ServiceValue(20, Map.of()), Map.of(
+                "tool", new ProductionServiceDemand.Contribution(60, 10), "better", new ProductionServiceDemand.Contribution(120, 2)));
+        var demand = new ProductionServiceDemand("field", Map.of("tool", 1L, "better", 1L), List.of(units, wear));
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 1, 100, Set.of("make_tool"), 1),
+                new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
+        var alternative = services(workshop(2, true), roots, List.of(demand));
+        var chosen = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1000L, "better", 1000L)).alternatives().getFirst();
+        assertEquals(1, chosen.allocation().quantities().get("tool"));
+        assertEquals(1, chosen.allocation().quantities().get("better"));
+        assertEquals(2000, chosen.service(), "the same tools do not earn both unit and wear benefits");
+        assertEquals(20, chosen.useExpense(), "the faster assigned tool can cover all the forecast work; ID order cannot overcharge it");
+        assertEquals(chosen.useExpense(), alternative.useExpense(chosen.allocation()));
+    }
     private static final List<ProductionChainAllocation.Request> NEED = List.of(new ProductionChainAllocation.Request("bread", 32, 200, BAKE, 0));
     private static ProductionChainAllocation kitchen(boolean fuel) {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 1), fuel ? 1 : 0,

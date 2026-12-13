@@ -26,6 +26,40 @@ public final class EquipmentWearValuation {
         return Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(demand.labourTicksPerWear(), 1000L), labourValuePerTick), tool.speedPermille());
     }
 
+    /** Initial finite policy shared by all providers of one demand. The
+     * reference is catalogue technology, not a locally selected recipe, seller
+     * ask or treasury. Productive work is included in the reference benefit and
+     * charged separately at the actual provider's speed on assigned work only. */
+    public record ServiceAnchor(long unitValue, long wearValue) { }
+    public static ServiceAnchor serviceAnchor(EquipmentDemand demand, FrontierRuleset rules) {
+        var prices = new HashMap<String, FixedScalar>();
+        rules.goodsTrade().policies().getOrDefault(GoodsPolicyKind.PUBLIC_SETTLEMENT, List.of())
+                .forEach(commodity -> prices.put(commodity.itemKind(), commodity.minimumSellPrice()));
+        var fuels = rules.production().fuels().stream().filter(fuel -> prices.containsKey(fuel.itemKind()))
+                .map(fuel -> new ProductionValuation.Fuel(prices.get(fuel.itemKind()), fuel.burnTicks())).toList();
+        long labour = rules.goodsTrade().supplyPlanning().sourcing().orElseThrow().labourValuePerTick();
+        var manufacture = new HashMap<String, Long>();
+        for (var recipe : rules.production().recipes()) if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+            var inputs = ProductionRecipeInputs.select(recipe, item -> prices.containsKey(item) ? prices.get(item).raw() : Long.MAX_VALUE);
+            ProductionValuation.unitCost(inputs, recipe.product().quantity(), recipe.nominalBurnTicksPerBatch(rules.workCatalog()), prices, fuels)
+                    .ifPresent(material -> {
+                        long work = recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC ? 0
+                                : rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits();
+                        manufacture.merge(recipe.product().itemKind(), Math.addExact(material.raw(), Math.multiplyExact(work, labour)), Math::min);
+                    });
+        }
+        var anchors = new TreeMap<String, Long>();
+        for (var tool : rules.tools().definitions().values()) if (demand.supports(tool) && demand.usableWear(tool, tool.pristine()) > 0) {
+            var price = prices.get(tool.itemKind());
+            if (price != null) anchors.put(tool.itemKind(), Math.max(price.raw(), manufacture.getOrDefault(tool.itemKind(), price.raw())));
+        }
+        var reference = anchors.entrySet().stream().min(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+                .orElseThrow(() -> new IllegalArgumentException("equipment service has no catalogue reference: " + demand.pool()));
+        var tool = rules.tools().require(reference.getKey());
+        long wearValue = Math.addExact(Math.ceilDiv(reference.getValue(), demand.usableWear(tool, tool.pristine())), workPerWear(demand, tool, labour));
+        return new ServiceAnchor(reference.getValue(), wearValue);
+    }
+
     public static Map<String, Long> read(FrontierRuleset rules, Collection<ProductionStationSpec> stations) {
         var prices = new HashMap<String, FixedScalar>();
         rules.goodsTrade().policies().getOrDefault(GoodsPolicyKind.PUBLIC_SETTLEMENT, List.of())

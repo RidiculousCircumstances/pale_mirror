@@ -7,34 +7,41 @@ import java.util.*;
  * added. Assignment of an output is shared across consumers by the joint model;
  * these captured facts neither reserve inventory nor grant work. */
 public record ProductionServiceDemand(String key, Map<String, Long> optionLimits, List<Metric> metrics) {
-    public record Contribution(long unitsPerItem, ProductionPortfolioChoice.ServiceValue value) {
+    public record Contribution(long unitsPerItem, long expensePerUnit) {
         public Contribution {
-            Objects.requireNonNull(value);
-            if (unitsPerItem < 1) throw new IllegalArgumentException("empty service contribution");
+            if (unitsPerItem < 1 || expensePerUnit < 0) throw new IllegalArgumentException("invalid service contribution");
         }
     }
-    public record Metric(String key, long maximum, Map<String, Contribution> contributions) {
+    public record Metric(String key, long maximum, ProductionPortfolioChoice.ServiceValue value,
+            Map<String, Contribution> contributions) {
         public Metric {
+            Objects.requireNonNull(value);
             contributions = Map.copyOf(contributions);
             if (key.isBlank() || maximum < 1 || contributions.isEmpty())
                 throw new IllegalArgumentException("empty service metric");
         }
-        public List<Map.Entry<String, Contribution>> ordered(Map<String, Long> values) {
+        public List<Map.Entry<String, Contribution>> ordered() {
             return contributions.entrySet().stream().sorted(Comparator
-                    .<Map.Entry<String, Contribution>>comparingLong(entry -> entry.getValue().value().value(values)).reversed()
+                    .<Map.Entry<String, Contribution>>comparingLong(entry -> entry.getValue().expensePerUnit())
                     .thenComparing(Map.Entry::getKey)).toList();
         }
-        public long value(Map<String, Long> assigned, Map<String, Long> values) {
+        private long credited(Map<String, Long> assigned, boolean expense) {
             long remaining = maximum, result = 0;
-            for (var entry : ordered(values)) {
+            for (var entry : ordered()) {
                 long used = Math.min(remaining, Math.multiplyExact(assigned.getOrDefault(entry.getKey(), 0L), entry.getValue().unitsPerItem()));
-                result = Math.addExact(result, Math.multiplyExact(used, entry.getValue().value().value(values)));
+                result = Math.addExact(result, Math.multiplyExact(used, expense ? entry.getValue().expensePerUnit() : 1));
                 remaining -= used;
             }
             return result;
         }
+        public long value(Map<String, Long> assigned, Map<String, Long> values) {
+            return Math.multiplyExact(credited(assigned, false), value.value(values));
+        }
+        /** Charge productive use of the selected service, not the unused life
+         * of every manufactured option. Cheapest assigned capacity is used first. */
+        public long useExpense(Map<String, Long> assigned) { return credited(assigned, true); }
         public long maximumValue(Map<String, Long> values) {
-            return Math.multiplyExact(maximum, contributions.values().stream().mapToLong(value -> value.value().value(values)).max().orElse(0));
+            return Math.multiplyExact(maximum, value.value(values));
         }
     }
     public ProductionServiceDemand {
@@ -54,5 +61,8 @@ public record ProductionServiceDemand(String key, Map<String, Long> optionLimits
     }
     public long maximumValue(Map<String, Long> values) {
         return metrics.stream().mapToLong(metric -> metric.maximumValue(values)).max().orElse(0);
+    }
+    public long useExpense(Map<String, Long> assigned) {
+        return metrics.stream().mapToLong(metric -> metric.useExpense(assigned)).reduce(0L, Math::addExact);
     }
 }

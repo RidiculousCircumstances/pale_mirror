@@ -61,6 +61,12 @@ public final class ProductionPortfolioChoice {
                     demand.value(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of()), values));
             return result;
         }
+        public long useExpense(ProductionChainAllocation.JointSelection allocation) {
+            long expense = 0;
+            for (var demand : serviceDemands) expense = Math.addExact(expense,
+                    demand.useExpense(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of())));
+            return expense;
+        }
         /** Household allocation only: loading/export roots are not service.
          * Targets name service at this frame's horizon, not a guarantee of earlier delivery. */
         public Map<String, Long> essentialCoverage(Map<String, Long> quantities) {
@@ -79,7 +85,7 @@ public final class ProductionPortfolioChoice {
                 throw new IllegalArgumentException("unbalanced portfolio material");
         }
     }
-    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long score,
+    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long score,
             Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
         public Evaluation { materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }

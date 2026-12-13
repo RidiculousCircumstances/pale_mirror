@@ -27,8 +27,8 @@ class FiniteProductionServiceTest {
         var incumbent = planner.allocateAll(roots);
         var alternative = new ProductionPortfolioChoice.Alternative(planner.portfolioProblem(roots, List.of(), incumbent, incumbent.next()),
                 Map.of(), Map.of("secondary", 2L), 0, Map.of(), List.of(new ProductionServiceDemand("restoration", Map.of(REPAIR, 1L),
-                        List.of(new ProductionServiceDemand.Metric("completion", 1, Map.of(REPAIR,
-                                new ProductionServiceDemand.Contribution(1, new ProductionPortfolioChoice.ServiceValue(100, Map.of()))))))));
+                        List.of(new ProductionServiceDemand.Metric("completion", 1, new ProductionPortfolioChoice.ServiceValue(100, Map.of()), Map.of(REPAIR,
+                                new ProductionServiceDemand.Contribution(1, 0)))))));
         return ProductionPortfolioChoice.optimize(alternative, Map.of("secondary", 20L)).alternatives().getFirst();
     }
     @Test void fullServiceCompetesForTheSameInputsWithoutCreatingATool() {

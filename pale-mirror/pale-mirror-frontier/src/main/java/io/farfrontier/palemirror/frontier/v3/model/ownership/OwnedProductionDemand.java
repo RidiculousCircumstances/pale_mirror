@@ -90,21 +90,25 @@ public final class OwnedProductionDemand {
     /** Adapter from one real equipment deficit to the shared service model. */
     private static final class EquipmentServiceOptions {
         final EquipmentStockProjection.Deficit deficit;
+        final FrontierRuleset rules;
         final Map<String, Long> limits = new TreeMap<>();
         final Map<String, ProductionServiceDemand.Contribution> units = new TreeMap<>(), wear = new TreeMap<>();
-        EquipmentServiceOptions(EquipmentStockProjection.Deficit deficit) { this.deficit = deficit; }
+        EquipmentServiceOptions(EquipmentStockProjection.Deficit deficit, FrontierRuleset rules) {
+            this.deficit = deficit; this.rules = rules;
+        }
         void add(String output, long quantity, EquipmentChoice choice, long workPerWear) {
             limits.merge(output, quantity, Math::addExact);
-            if (choice.units() > 0) units.put(output, new ProductionServiceDemand.Contribution(choice.units(),
-                    new ProductionPortfolioChoice.ServiceValue(0, Map.of(choice.recipe().product().itemKind(), 1L))));
-            wear.put(output, new ProductionServiceDemand.Contribution(choice.useful(),
-                    new ProductionPortfolioChoice.ServiceValue(workPerWear, Map.of())));
+            if (choice.units() > 0) units.put(output, new ProductionServiceDemand.Contribution(choice.units(), 0));
+            wear.put(output, new ProductionServiceDemand.Contribution(choice.useful(), workPerWear));
         }
         Optional<ProductionServiceDemand> demand() {
             if (limits.isEmpty()) return Optional.empty();
+            var anchor = EquipmentWearValuation.serviceAnchor(deficit.demand(), rules);
             var metrics = new ArrayList<ProductionServiceDemand.Metric>();
-            if (deficit.missingUnits() > 0 && !units.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("units", deficit.missingUnits(), units));
-            if (deficit.missingWear() > 0 && !wear.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("wear", deficit.missingWear(), wear));
+            if (deficit.missingUnits() > 0 && !units.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("units", deficit.missingUnits(),
+                    new ProductionPortfolioChoice.ServiceValue(anchor.unitValue(), Map.of()), units));
+            if (deficit.missingWear() > 0 && !wear.isEmpty()) metrics.add(new ProductionServiceDemand.Metric("wear", deficit.missingWear(),
+                    new ProductionPortfolioChoice.ServiceValue(anchor.wearValue(), Map.of()), wear));
             return metrics.isEmpty() ? Optional.empty() : Optional.of(new ProductionServiceDemand("equipment:" + deficit.demand().pool(), limits, metrics));
         }
     }
@@ -1037,7 +1041,7 @@ public final class OwnedProductionDemand {
         var equipmentServices = new ArrayList<ProductionServiceDemand>();
         var admittedRecipes = processes.stream().map(SupplyPlanner.Process::id).collect(java.util.stream.Collectors.toSet());
         for (var deficit : deficits) {
-            var serviceOptions = new EquipmentServiceOptions(deficit);
+            var serviceOptions = new EquipmentServiceOptions(deficit, input.rules());
             int missingUnits = deficit.missingUnits(); long missingWear = deficit.missingWear();
             while (missingUnits > 0 || missingWear > 0) {
                 var choices = new ArrayList<EquipmentChoice>();
