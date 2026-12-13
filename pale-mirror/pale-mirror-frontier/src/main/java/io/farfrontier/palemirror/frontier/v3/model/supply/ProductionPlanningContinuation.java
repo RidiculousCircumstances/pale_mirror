@@ -21,6 +21,9 @@ public final class ProductionPlanningContinuation {
         boolean complete();
         T result();
         String nextPhase();
+        /** A physically feasible immutable prefix, never a relaxed bound or
+         * a timeout interpreted as success. The calculation remains pending. */
+        default Optional<T> checkpoint() { return Optional.empty(); }
     }
     /** Replay retains the immutable outcome, not a finished native optimizer's
      * model, solver response and captured search state. A terminal optional
@@ -148,6 +151,13 @@ public final class ProductionPlanningContinuation {
     }
 
     static <T> T evaluate(Query<T> query, Supplier<? extends Calculation<T>> create) {
+        return evaluate(query, create, null);
+    }
+
+    /** Only the caller that owns this decision may opt into an early handoff.
+     * Optional comparisons do not inherit publication authority. */
+    static <T> T evaluate(Query<T> query, Supplier<? extends Calculation<T>> create,
+            java.util.function.Consumer<? super T> checkpoint) {
         var scope = ACTIVE.get();
         if (scope == null) {
             var calculation = create.get();
@@ -165,7 +175,10 @@ public final class ProductionPlanningContinuation {
             calculation = create.get(); scope.assessments.put(query, calculation); scope.unique++;
         }
         scope.phase = query.label() + "/" + calculation.nextPhase();
-        if (!calculation.advance()) throw YIELD;
+        if (!calculation.advance()) {
+            if (checkpoint != null) calculation.checkpoint().ifPresent(checkpoint);
+            throw YIELD;
+        }
         scope.finished++;
         Finished<T> finished;
         try { finished = new Finished<>(calculation.result(), null); }

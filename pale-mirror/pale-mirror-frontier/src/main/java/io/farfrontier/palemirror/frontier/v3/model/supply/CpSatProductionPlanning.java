@@ -1191,6 +1191,16 @@ final class CpSatProductionPlanning {
             case -1 -> "material-bound"; case 0 -> "joint-value/events:" + eventSlots;
             default -> "release-refinement"; }; }
         @Override public boolean complete() { return result != null || expanded != null && expanded.complete(); }
+        @Override public Optional<ProductionPortfolioChoice.Result> checkpoint() {
+            // Only a completed bounded programme crosses this boundary. An
+            // arbitrary first solution of the essential/value phase may still
+            // spend scarce resources on unchosen discretionary work.
+            var next = expanded == null ? Optional.<ProductionPortfolioChoice.Result>empty() : expanded.checkpoint();
+            if (retainedWitness == null) return next;
+            return next.filter(value -> value.commonWitness() && ProductionPortfolioChoice.compare(
+                    value.alternatives().getFirst(), retainedWitness.alternatives().getFirst()) >= 0)
+                    .or(() -> Optional.of(retainedWitness));
+        }
         @Override public ProductionPortfolioChoice.Result result() {
             if (expanded != null) {
                 var refined = expanded.result();

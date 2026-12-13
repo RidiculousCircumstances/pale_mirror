@@ -196,6 +196,15 @@ public final class ProductionPortfolioChoice {
         var query = new Query(List.of(programme), values);
         return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query));
     }
+    /** Publish a completed bounded local witness while a larger event model
+     * refines it. The caller still owns admission; this is not a trade choice. */
+    public static Result optimize(Alternative programme, Map<String, Long> values,
+            java.util.function.Consumer<? super Result> checkpoint) {
+        Objects.requireNonNull(checkpoint);
+        if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
+        var query = new Query(List.of(programme), values);
+        return ProductionPlanningContinuation.evaluate(query, () -> new CpSatProductionPlanning.PortfolioCalculation(query), checkpoint);
+    }
     public static Result choose(Alternative withoutTrip, Alternative withTrip, Map<String, Long> values) {
         if (values.isEmpty() || values.values().stream().anyMatch(value -> value < 0)) throw new IllegalArgumentException("invalid finite service values");
         var query = new Query(List.of(withoutTrip, withTrip), values);

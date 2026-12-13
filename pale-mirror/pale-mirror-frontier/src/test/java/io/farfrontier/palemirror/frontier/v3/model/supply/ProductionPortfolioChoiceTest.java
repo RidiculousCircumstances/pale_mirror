@@ -250,7 +250,10 @@ class ProductionPortfolioChoiceTest {
             solver.getParameters().setMaxDeterministicTime(0);
             return solver;
         });
-        for (int visit = 0; visit < 16 && !calculation.complete(); visit++) calculation.advance();
+        for (int visit = 0; visit < 16 && !calculation.complete(); visit++) {
+            calculation.advance();
+            assertTrue(calculation.checkpoint().isEmpty(), "an unknown search or a relaxed bound cannot publish a physical programme");
+        }
         assertTrue(calculation.complete());
         assertFalse(calculation.result().commonWitness());
         assertEquals(ProductionPortfolioChoice.Feasibility.UNKNOWN, calculation.result().alternatives().getFirst().feasibility());
@@ -403,7 +406,8 @@ class ProductionPortfolioChoiceTest {
         var weak = local.allocateAll(List.of(new ProductionChainAllocation.Request("bread", 2, 200, BAKE, 0)));
         var frame = essential(alternative(local, weak, 0), 32);
         var first = new java.util.concurrent.atomic.AtomicReference<com.google.ortools.sat.CpSolver>();
-        var calculation = new CpSatProductionPlanning.PortfolioCalculation(new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 1L)), phase -> {
+        var query = new ProductionPortfolioChoice.Query(List.of(frame), Map.of("bread", 1L));
+        var calculation = new CpSatProductionPlanning.PortfolioCalculation(query, phase -> {
             var solver = new com.google.ortools.sat.CpSolver();
             solver.getParameters().setNumSearchWorkers(1).setRandomSeed(1).setCpModelProbingLevel(0);
             if (phase.startsWith("essential-service")) {
@@ -413,8 +417,22 @@ class ProductionPortfolioChoiceTest {
             }
             return solver;
         });
-        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) calculation.advance();
+        var continuation = new ProductionPlanningContinuation();
+        var checkpoints = new ArrayList<ProductionPortfolioChoice.Result>();
+        boolean publishedBeforeCompletion = false;
+        for (int visit = 0; visit < 128 && !calculation.complete(); visit++) {
+            var done = continuation.advance(() -> ProductionPlanningContinuation.evaluate(query, () -> calculation, checkpoints::add));
+            publishedBeforeCompletion |= done.isEmpty() && !checkpoints.isEmpty();
+        }
         assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
+        assertTrue(publishedBeforeCompletion, "the feasible local programme must be available while later event models still wait");
+        for (var checkpoint : checkpoints) {
+            assertTrue(checkpoint.commonWitness());
+            assertFalse(checkpoint.optimal(), "a useful bounded programme is not proof of the expanded optimum");
+            assertTrue(checkpoint.alternatives().getFirst().essentialService() >= 2);
+            assertTrue(ProductionPortfolioChoice.compare(calculation.result().alternatives().getFirst(), checkpoint.alternatives().getFirst()) >= 0,
+                    "unfinished child search cannot withdraw the published physical service");
+        }
         assertTrue(calculation.result().commonWitness(), "expiry of a later attempt does not invalidate the captured feasible plan");
         assertTrue(calculation.result().alternatives().getFirst().essentialService() >= 2);
     }

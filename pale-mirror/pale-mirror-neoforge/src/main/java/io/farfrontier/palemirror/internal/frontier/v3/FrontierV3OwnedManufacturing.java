@@ -764,7 +764,10 @@ final class FrontierV3OwnedManufacturing {
             // optimizer's output. The same values govern the later trip pair.
             var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
             var advice = frame.portfolio().orElseThrow();
-            var choice = ProductionPortfolioChoice.optimize(advice.alternative(cashValue(input, frame)), values.unitValues());
+            var choice = ProductionPortfolioChoice.optimize(advice.alternative(cashValue(input, frame)), values.unitValues(), checkpoint -> {
+                if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
+                        DomesticCheckpoint.URGENT, "DOMESTIC_EVENT_REFINEMENT");
+            });
             if (choice.commonWitness()) {
                 var decision = advice.project(choice.alternatives().getFirst().allocation());
                 publishDomesticPrefix(decision, DomesticCheckpoint.URGENT, "TRANSPORT_ALTERNATIVES");
