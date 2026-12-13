@@ -611,7 +611,8 @@ class OwnedProductionDemandTest {
                 new InventoryCustody.ContainerSlot(materials.stores().getFirst().id(), 20),
                 new ItemCondition(definition.durability(), definition.durability() - 1));
         var healthy = new ExactItemStack(new SubjectId("item:working-wood"), HOME, kind, 1,
-                new InventoryCustody.ContainerSlot(materials.stores().getFirst().id(), 21), definition.pristine());
+                new InventoryCustody.ContainerSlot(materials.stores().getFirst().id(), 21),
+                new ItemCondition(definition.durability(), definition.durability() - 2));
         var equipment = List.of(worn, healthy).stream().map(item -> ExactEquipmentState.fresh(
                 new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item,
                 Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)))).toList();
@@ -619,13 +620,19 @@ class OwnedProductionDemandTest {
         var deficit = EquipmentStockProjection.deficits(rules.tools(), List.of(
                 new EquipmentStockProjection.Unit(worn.id(), kind, worn.condition()),
                 new EquipmentStockProjection.Unit(healthy.id(), kind, healthy.condition())), List.of(need)).getFirst();
-        assertEquals(0, deficit.missingUnits(), "a healthy tool still covers the current worker");
+        assertEquals(0, deficit.missingUnits(), "the working tool can still perform a whole operation");
         assertTrue(deficit.missingWear() > 0, "the next work already requires replenishment");
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), rules.residentLife());
         var forge = station("wooden_maintenance", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION);
         var input = new OwnedProductionDemand.Input(rules, HOME, materials.stock(), materials.stores(), List.of(need), equipment,
                 household, List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000));
+        var unspent = List.of(worn, healthy.withCondition(definition.pristine())).stream().map(item -> ExactEquipmentState.fresh(
+                new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item,
+                Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)))).toList();
+        var beforeWear = OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(rules, HOME, materials.stock(), materials.stores(), List.of(need),
+                unspent, household, List.of(forge), List.of(worker), Map.of(), List.of(), 0, new SupplyPlanningWindow(24000)));
+        assertTrue(beforeWear.requests().isEmpty(), "a distant optional wear forecast does not require immediate repair of every spare");
         var selected = OwnedProductionDemand.calculate(input);
         var repair = selected.requests().stream().filter(request -> request.maintenance().isPresent()).findFirst().orElseThrow(() ->
                 new AssertionError(diagnostic(selected) + "; services=" + selected.portfolio().map(value -> value.serviceDemands()).orElse(List.of())));
@@ -1110,7 +1117,8 @@ class OwnedProductionDemandTest {
         assertEquals(1, input.stock().resources().totalQuantity(HOME, "pale_mirror:cloth"));
     }
     @Test void realSpruceAndOreSelectTheirUpstreamRecipesWithoutInventingOakOrReadyTools() {
-        var result = demand(Map.of("minecraft:spruce_log", 1, "minecraft:raw_iron", 2, "minecraft:coal", 4), new ResourceCustody.Container(STORE));
+        var ironWork = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 2, 1)), 1, 1, 10);
+        var result = demand(Map.of("minecraft:spruce_log", 1, "minecraft:raw_iron", 2, "minecraft:coal", 4), new ResourceCustody.Container(STORE), ironWork, false);
         assertTrue(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:spruce_planks") && request.inputsReady()), () -> diagnostic(result));
         assertTrue(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:iron_ingot") && request.inputsReady()));
         assertTrue(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:iron_hoe") && !request.inputsReady()));
@@ -1118,7 +1126,8 @@ class OwnedProductionDemandTest {
         assertTrue(result.rawShortfalls().isEmpty());
     }
     @Test void carriedIntermediatesCoverDemandButCannotBackAReadyRecipe() {
-        var result = demand(Map.of("minecraft:spruce_planks", 4, "minecraft:iron_ingot", 2, "minecraft:coal", 4), new ResourceCustody.Actor(BOOTSTRAP.settlements().getFirst().residents().getFirst().id()));
+        var ironWork = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 2, 1)), 1, 1, 10);
+        var result = demand(Map.of("minecraft:spruce_planks", 4, "minecraft:iron_ingot", 2, "minecraft:coal", 4), new ResourceCustody.Actor(BOOTSTRAP.settlements().getFirst().residents().getFirst().id()), ironWork, false);
         assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().endsWith("_planks")), () -> diagnostic(result));
         assertTrue(result.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady), "a carrier is not a withdrawable warehouse");
         assertTrue(result.rawShortfalls().isEmpty());

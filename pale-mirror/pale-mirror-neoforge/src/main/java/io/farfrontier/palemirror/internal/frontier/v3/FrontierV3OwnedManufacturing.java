@@ -894,7 +894,7 @@ final class FrontierV3OwnedManufacturing {
             return Map.of("selected", choice.selected(), "commonWitness", choice.commonWitness(), "optimal", choice.optimal(), "scoreUpperBound", choice.scoreUpperBound(), "query", choice.query(),
                     "alternatives", choice.alternatives().stream().map(value -> Map.of("serviceValueRaw", value.service(), "cashRaw", value.cash(),
                             "productionExpenseRaw", value.expenditure(), "serviceUseExpenseRaw", value.useExpense(), "purchaseOpportunityExpenseRaw", value.purchaseExpense(),
-                            "scoreRaw", value.score(), "materials", value.materials(),
+                            "scoreRaw", value.score(), "minimumCapability", Map.of("units", value.capabilityService(), "continuityWear", value.continuityService()), "materials", value.materials(),
                             "essentialTargets", value.essentialTargets(), "essentialCoverage", value.essentialCoverage())).toList());
         }
         private static Map<String, Object> attempt(Map<String, Object> assessment) {

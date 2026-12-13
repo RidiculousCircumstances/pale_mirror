@@ -26,12 +26,30 @@ public final class EquipmentWearValuation {
         return Math.ceilDiv(Math.multiplyExact(Math.multiplyExact(demand.labourTicksPerWear(), 1000L), labourValuePerTick), tool.speedPermille());
     }
 
+    /** Nominal continuation reserve: one whole operation per worker plus the
+     * forecast consumption while compatible equipment is replenished. This is
+     * not a dated proof of peak work or a grant of the whole forecast. */
+    public static long continuityWear(EquipmentDemand demand, FrontierRuleset rules, long windowTicks) {
+        if (windowTicks < 1) throw new IllegalArgumentException("invalid equipment renewal window");
+        if (demand.plannedWear() == 0) return 0;
+        long lead = rules.tools().definitions().values().stream().filter(demand::supports)
+                .filter(tool -> demand.usableWear(tool, tool.pristine()) > 0)
+                .map(tool -> rules.goodsTrade().supplyPlanning().commodities().get(tool.itemKind())).filter(Objects::nonNull)
+                .mapToLong(io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPolicy::leadTicks).min().orElse(0);
+        long operation = demand.requirements().stream().filter(EquipmentRequirement.Operation.class::isInstance)
+                .map(EquipmentRequirement.Operation.class::cast).mapToLong(value -> value.requirement().wear()).max().orElse(1);
+        long batch = Math.multiplyExact(demand.concurrentUnits(), operation);
+        long duringLead = Math.ceilDiv(Math.multiplyExact(demand.plannedWear(), Math.min(lead, windowTicks)), windowTicks);
+        return Math.min(demand.plannedWear(), Math.addExact(batch, duringLead));
+    }
+
     /** Initial finite policy shared by all providers of one demand. The
-     * reference is catalogue technology, not a locally selected recipe, seller
-     * ask or treasury. Productive work is included in the reference benefit and
-     * charged separately at the actual provider's speed on assigned work only. */
-    public record ServiceAnchor(long unitValue, long wearValue) { }
-    public static ServiceAnchor serviceAnchor(EquipmentDemand demand, FrontierRuleset rules) {
+     * work reference is the working technology, with a basic compatible fallback;
+     * acquisition uses catalogue material/heat/work, never a seller's ask or
+     * treasury. Capital and productive work are distinct benefits. Actual use is
+     * charged at the provider's speed on assigned work only. */
+    public record ServiceAnchor(long unitValue, long wearValue, long workValue) { }
+    public static ServiceAnchor serviceAnchor(EquipmentDemand demand, FrontierRuleset rules, Collection<EquipmentStockProjection.Unit> working) {
         var prices = new HashMap<String, FixedScalar>();
         rules.goodsTrade().policies().getOrDefault(GoodsPolicyKind.PUBLIC_SETTLEMENT, List.of())
                 .forEach(commodity -> prices.put(commodity.itemKind(), commodity.minimumSellPrice()));
@@ -53,11 +71,15 @@ public final class EquipmentWearValuation {
             var price = prices.get(tool.itemKind());
             if (price != null) anchors.put(tool.itemKind(), Math.max(price.raw(), manufacture.getOrDefault(tool.itemKind(), price.raw())));
         }
-        var reference = anchors.entrySet().stream().min(Map.Entry.<String, Long>comparingByValue().thenComparing(Map.Entry.comparingByKey()))
+        var current = working.stream().filter(unit -> anchors.containsKey(unit.kind())
+                && demand.usableWear(rules.tools().require(unit.kind()), unit.condition()) > 0).map(EquipmentStockProjection.Unit::kind)
+                .collect(java.util.stream.Collectors.toSet());
+        var reference = anchors.entrySet().stream().filter(entry -> current.isEmpty() || current.contains(entry.getKey()))
+                .min(Comparator.<Map.Entry<String, Long>>comparingInt(entry -> rules.tools().require(entry.getKey()).speedPermille()).thenComparing(Map.Entry.comparingByKey()))
                 .orElseThrow(() -> new IllegalArgumentException("equipment service has no catalogue reference: " + demand.pool()));
         var tool = rules.tools().require(reference.getKey());
-        long wearValue = Math.addExact(Math.ceilDiv(reference.getValue(), demand.usableWear(tool, tool.pristine())), workPerWear(demand, tool, labour));
-        return new ServiceAnchor(reference.getValue(), wearValue);
+        long wearValue = Math.ceilDiv(reference.getValue(), demand.usableWear(tool, tool.pristine()));
+        return new ServiceAnchor(reference.getValue(), wearValue, workPerWear(demand, tool, labour));
     }
 
     public static Map<String, Long> read(FrontierRuleset rules, Collection<ProductionStationSpec> stations) {

@@ -5,6 +5,24 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SupplyPlannerTest {
+    @Test void alternativeInquiriesDeductSharedMaterialOnceAndStopAtCoveredIntermediates() {
+        var forge = new SupplyPlanner.Process("forge", "tool", 1, Map.of("metal", 1), 0, Map.of(), 0, 1, 1, 4);
+        var smelt = new SupplyPlanner.Process("smelt", "metal", 1, Map.of("ore", 2), 0, Map.of(), 0, 1, 1, 4);
+        var stocks = Map.of("tool", stock(0, 0, 0, 0, MATERIAL), "metal", stock(0, 1, 0, 0, MATERIAL),
+                "ore", stock(0, 0, 0, 0, MATERIAL));
+        var covered = new SupplyPlanner().quoteAlternatives(stocks, List.of(forge, smelt), Map.of("tool", 1L), List.of(), 100);
+        assertEquals(1, covered.get("tool").purchase());
+        assertFalse(covered.containsKey("metal"));
+        assertFalse(covered.containsKey("ore"), "carried metal must not order the ore that would make the same metal again");
+
+        var metric = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(1, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)));
+        var pools = List.of(new ProductionServiceDemand("field", Map.of("tool", 1L), List.of(metric)),
+                new ProductionServiceDemand("forest", Map.of("tool", 1L), List.of(metric)));
+        var shared = new SupplyPlanner().quoteAlternatives(stocks, List.of(forge, smelt), Map.of(), pools, 100);
+        assertEquals(2, shared.get("tool").purchase());
+        assertEquals(1, shared.get("metal").purchase(), "one carried intermediate cannot cover two independent consumer inquiries");
+    }
     @Test void reserveCompletionDoesNotInventAnImmediateInputShortage() {
         var stocks = Map.of("bread", stock(19, 0, 300, 1, FOOD),
                 "wheat", stock(414, 0, 0, 0, MATERIAL), "coal", stock(0, 0, 0, 0, MATERIAL));

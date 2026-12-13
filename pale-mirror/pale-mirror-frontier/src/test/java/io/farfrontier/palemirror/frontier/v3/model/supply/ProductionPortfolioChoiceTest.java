@@ -63,6 +63,57 @@ class ProductionPortfolioChoiceTest {
         assertEquals(120, chosen.service());
     }
     private static final Set<String> BAKE = Set.of("bake");
+    @Test void aLargeContinuityReserveCannotDisplaceAnAbsentWorkingTool() {
+        var missingUnit = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false, ProductionServiceDemand.Minimum.AVAILABILITY);
+        var reserve = new ProductionServiceDemand.Metric("continuity", 100, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
+                Map.of("better", new ProductionServiceDemand.Contribution(100, 0)), false, ProductionServiceDemand.Minimum.CONTINUITY);
+        var roots = List.of(new ProductionChainAllocation.Request("tool", 1, 100, Set.of("make_tool"), 1),
+                new ProductionChainAllocation.Request("better", 1, 100, Set.of("make_better"), 1));
+        var alternative = services(workshop(1, true), roots, List.of(new ProductionServiceDemand("working-place", Map.of("tool", 1L), List.of(missingUnit)),
+                new ProductionServiceDemand("already-working-place", Map.of("better", 1L), List.of(reserve))));
+        var result = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1L, "better", 1L));
+        assertTrue(result.commonWitness());
+        var chosen = result.alternatives().getFirst();
+        assertEquals(1, chosen.allocation().quantities().get("tool"));
+        assertEquals(0, chosen.allocation().quantities().get("better"));
+        assertEquals(1, chosen.capabilityService());
+        assertEquals(0, chosen.continuityService());
+    }
+    @Test void minimumAvailabilityAndIndependentWorkBudgetDoNotDisappearInsideCapitalValue() {
+        var unit = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(1, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)), false, ProductionServiceDemand.Minimum.AVAILABILITY);
+        var wear = new ProductionServiceDemand.Metric("wear", 1, new ProductionPortfolioChoice.ServiceValue(0, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(60, 0)));
+        var work = new ProductionServiceDemand.Metric("work", 1, new ProductionPortfolioChoice.ServiceValue(20, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(60, 20)), true, ProductionServiceDemand.Minimum.NONE);
+        var demand = new ProductionServiceDemand("required-place", Map.of("tool", 1L), List.of(unit, wear, work));
+        var root = new ProductionChainAllocation.Request("tool", 1, 100, Set.of("make_tool"), 1);
+        var alternative = services(workshop(1, false), List.of(root), List.of(demand));
+        var chosen = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1L)).alternatives().getFirst();
+        assertEquals(1, chosen.capabilityService(), "a declared minimum has priority over discretionary monetary return");
+        assertEquals(21, chosen.service(), "replacement capital and the independent work budget are distinct benefits");
+        assertEquals(20, chosen.useExpense());
+        assertEquals(-1, chosen.score());
+        assertEquals(chosen.service(), alternative.service(chosen.allocation(), Map.of("tool", 1L)));
+    }
+    @Test void localOnlyServiceCannotReuseProductionAlreadyCommittedToAFreshLoad() {
+        var prefix = workshop(1, false).allocateNewOutput("tool", 1, 100, Set.of("make_tool")).next();
+        var metric = new ProductionServiceDemand.Metric("units", 1, new ProductionPortfolioChoice.ServiceValue(1000, Map.of()),
+                Map.of("tool", new ProductionServiceDemand.Contribution(1, 0)));
+        var demand = new ProductionServiceDemand("local-post", Map.of("tool", 1L), List.of(metric), Set.of("tool"));
+        var root = new ProductionChainAllocation.Request("tool", 1, 100, Set.of("make_tool"), 1);
+        var alternative = services(prefix, List.of(root), List.of(demand));
+        var offer = new SourcingMarket.Offer("import:tool", "tool", 1, 1, 1, 1, 0);
+        var purchases = new ProductionPurchaseOptions(1, List.of(new ProductionPurchaseOptions.Lot(offer, false)));
+        alternative = new ProductionPortfolioChoice.Alternative(alternative.production().withPurchaseOptions(purchases), Map.of(), Map.of(), 0,
+                Map.of(), List.of(demand));
+        var chosen = ProductionPortfolioChoice.optimize(alternative, Map.of("tool", 1000L)).alternatives().getFirst();
+        assertEquals(0, chosen.allocation().quantities().get("tool"));
+        assertEquals(0, chosen.service(), "one made tool already backs the fresh load; an import cannot back local-only service");
+        assertTrue(chosen.allocation().purchases().isEmpty());
+        assertEquals(1, chosen.materials().get("tool").produced());
+    }
     @Test void productiveUseCostFavorsTheFasterToolAndSurvivesIncumbentReplay() {
         var value = new ProductionPortfolioChoice.ServiceValue(20, Map.of());
         var metric = new ProductionServiceDemand.Metric("wear", 10, value, Map.of(

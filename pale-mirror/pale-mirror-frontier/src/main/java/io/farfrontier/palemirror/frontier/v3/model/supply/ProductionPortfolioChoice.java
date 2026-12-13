@@ -23,12 +23,17 @@ public final class ProductionPortfolioChoice {
     }
     public record Alternative(ProductionChainAllocation.PortfolioProblem production,
             Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash,
-            Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands) {
+            Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands, long capabilityCredit, long continuityCredit) {
+        public Alternative(ProductionChainAllocation.PortfolioProblem production, Map<String, Long> serviceCredits,
+                Map<String, Long> serviceLimits, long cash, Map<String, Long> essentialServices, List<ProductionServiceDemand> serviceDemands) {
+            this(production, serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, 0, 0);
+        }
         public Alternative(ProductionChainAllocation.PortfolioProblem production,
                 Map<String, Long> serviceCredits, Map<String, Long> serviceLimits, long cash) {
             this(production, serviceCredits, serviceLimits, cash, Map.of(), List.of());
         }
         public Alternative {
+            if (capabilityCredit < 0 || continuityCredit < 0) throw new IllegalArgumentException("negative capability service credit");
             serviceDemands = List.copyOf(serviceDemands);
             var separatelyCredited = Set.copyOf(serviceLimits.keySet());
             if (serviceDemands.stream().map(ProductionServiceDemand::key).distinct().count() != serviceDemands.size()
@@ -45,7 +50,7 @@ public final class ProductionPortfolioChoice {
             return values.getOrDefault(item, 0L);
         }
         public Alternative withIncumbent(ProductionChainAllocation.JointSelection selected) {
-            return new Alternative(production.withIncumbent(selected), serviceCredits, serviceLimits, cash, essentialServices, serviceDemands);
+            return new Alternative(production.withIncumbent(selected), serviceCredits, serviceLimits, cash, essentialServices, serviceDemands, capabilityCredit, continuityCredit);
         }
         private long commodityService(Map<String, Long> quantities, Map<String, Long> values) {
             long result = 0;
@@ -67,6 +72,29 @@ public final class ProductionPortfolioChoice {
                     demand.useExpense(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of())));
             return expense;
         }
+        public long capabilityService(ProductionChainAllocation.JointSelection allocation) {
+            long result = capabilityCredit;
+            for (var demand : serviceDemands) for (var metric : demand.metrics()) if (metric.minimum() == ProductionServiceDemand.Minimum.AVAILABILITY)
+                result = Math.addExact(result, metric.coverage(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of())));
+            return result;
+        }
+        public long maximumCapability() {
+            long result = capabilityCredit;
+            for (var demand : serviceDemands) for (var metric : demand.metrics()) if (metric.minimum() == ProductionServiceDemand.Minimum.AVAILABILITY) result = Math.addExact(result, metric.maximum());
+            return result;
+        }
+        public long continuityService(ProductionChainAllocation.JointSelection allocation) {
+            long result = continuityCredit;
+            for (var demand : serviceDemands) for (var metric : demand.metrics()) if (metric.minimum() == ProductionServiceDemand.Minimum.CONTINUITY)
+                result = Math.addExact(result, metric.coverage(allocation.serviceAssignments().getOrDefault(demand.key(), Map.of())));
+            return result;
+        }
+        public long maximumContinuity() {
+            long result = continuityCredit;
+            for (var demand : serviceDemands) for (var metric : demand.metrics()) if (metric.minimum() == ProductionServiceDemand.Minimum.CONTINUITY)
+                result = Math.addExact(result, metric.maximum());
+            return result;
+        }
         /** Household allocation only: loading/export roots are not service.
          * Targets name service at this frame's horizon, not a guarantee of earlier delivery. */
         public Map<String, Long> essentialCoverage(Map<String, Long> quantities) {
@@ -85,7 +113,7 @@ public final class ProductionPortfolioChoice {
                 throw new IllegalArgumentException("unbalanced portfolio material");
         }
     }
-    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score,
+    public record Evaluation(ProductionChainAllocation.JointSelection allocation, long service, long cash, long expenditure, long useExpense, long purchaseExpense, long score, long capabilityService, long continuityService,
             Map<String, MaterialBalance> materials, Map<String, Long> essentialTargets, Map<String, Long> essentialCoverage) {
         public Evaluation { materials = Map.copyOf(materials); essentialTargets = Map.copyOf(essentialTargets); essentialCoverage = Map.copyOf(essentialCoverage); }
         public long essentialService() { return essentialCoverage.values().stream().reduce(0L, Math::addExact); }
@@ -93,7 +121,11 @@ public final class ProductionPortfolioChoice {
     /** The same order governs solver incumbents, refinements and actual adoption. */
     public static int compare(Evaluation first, Evaluation second) {
         int essential = Long.compare(first.essentialService(), second.essentialService());
-        return essential != 0 ? essential : Long.compare(first.score(), second.score());
+        if (essential != 0) return essential;
+        int capability = Long.compare(first.capabilityService(), second.capabilityService());
+        if (capability != 0) return capability;
+        int continuity = Long.compare(first.continuityService(), second.continuityService());
+        return continuity != 0 ? continuity : Long.compare(first.score(), second.score());
     }
     /** commonWitness=false retains the domestic incumbent without proving a
      * rejection or projecting independently obtained alternative witnesses. */

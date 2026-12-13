@@ -386,6 +386,78 @@ public final class SupplyPlanner {
         }
         return new Plan(demands, Map.of(), spending, bought, inputs, Optional.empty(), Map.of());
     }
+    /** Acquisition inquiries over alternative bills of materials. Alternatives
+     * in one consumer pool use the per-item maximum; independent pools add.
+     * Shared warehouse coverage is deducted once. No cash, work or stock is
+     * assigned by this upper-bound discovery projection. */
+    public Map<String, Demand> quoteAlternatives(Map<String, Stock> facts, List<Process> capacities,
+            Map<String, Long> directTargets, List<ProductionServiceDemand> services, long horizon) {
+        var remaining = new TreeMap<String, Long>(); facts.forEach((item, stock) -> remaining.put(item, stock.covered()));
+        var combined = new TreeMap<>(quotePrepared(facts, capacities, directTargets, Set.of(), horizon));
+        for (var service : services) {
+            var alternatives = new TreeMap<String, Demand>();
+            for (var option : service.optionLimits().entrySet()) {
+                var branch = quotePrepared(facts, capacities, Map.of(option.getKey(), option.getValue()), service.localOnlyOptions(), horizon);
+                branch.forEach((item, need) -> alternatives.merge(item, need, (first, second) -> quoteNeed(first, second, false)));
+            }
+            alternatives.forEach((item, need) -> combined.merge(item, need, (first, second) -> quoteNeed(first, second, true)));
+        }
+        var result = new TreeMap<String, Demand>();
+        combined.forEach((item, need) -> {
+            long quantity = Math.max(0, need.purchase() - remaining.getOrDefault(item, 0L));
+            if (quantity > 0) result.put(item, new Demand(quantity, 0, 0, 0, need.deadlineTicks(), need.reasons(), Optional.empty(),
+                    Math.min(quantity, need.urgentPurchase())));
+        });
+        return Map.copyOf(result);
+    }
+    private record QuoteKey(Map<String, Stock> facts, List<Process> capacities, Map<String, Long> targets, Set<String> localOnly, long horizon)
+            implements ProductionPlanningContinuation.ValueKey<Map<String, Demand>> {
+        QuoteKey { facts = Map.copyOf(facts); capacities = List.copyOf(capacities); targets = Map.copyOf(targets); localOnly = Set.copyOf(localOnly); }
+        @Override public int hashCode() { return Objects.hash(targets, localOnly, horizon); }
+    }
+    private Map<String, Demand> quotePrepared(Map<String, Stock> facts, List<Process> capacities,
+            Map<String, Long> targets, Set<String> localOnly, long horizon) {
+        return ProductionPlanningContinuation.prepared(new QuoteKey(facts, capacities, targets, localOnly, horizon),
+                () -> quoteBranch(facts, capacities, targets, localOnly, horizon));
+    }
+    private static Demand quoteNeed(Demand first, Demand second, boolean independent) {
+        long quantity = independent ? Math.addExact(first.purchase(), second.purchase()) : Math.max(first.purchase(), second.purchase());
+        long urgent = independent ? Math.addExact(first.urgentPurchase(), second.urgentPurchase()) : Math.max(first.urgentPurchase(), second.urgentPurchase());
+        var reasons = EnumSet.noneOf(Reason.class); reasons.addAll(first.reasons()); reasons.addAll(second.reasons());
+        return new Demand(quantity, 0, 0, 0, Math.min(first.deadlineTicks(), second.deadlineTicks()), reasons, Optional.empty(), Math.min(quantity, urgent));
+    }
+    private Map<String, Demand> quoteBranch(Map<String, Stock> facts, List<Process> capacities,
+            Map<String, Long> targets, Set<String> localOnly, long horizon) {
+        if (targets.isEmpty()) return new TreeMap<>();
+        var required = new HashSet<>(targets.keySet()); boolean changed;
+        do {
+            changed = false;
+            for (var process : capacities) if (required.contains(process.product())) {
+                changed |= required.addAll(process.inputs().keySet()); changed |= required.addAll(process.fuels().keySet());
+            }
+        } while (changed);
+        var selected = capacities.stream().filter(process -> required.contains(process.product())).toList();
+        var inquiry = new TreeMap<String, Stock>(); var policy = facts.values().iterator().next().policy();
+        var keys = new HashSet<>(facts.keySet()); keys.addAll(required);
+        for (var item : keys) {
+            var original = facts.get(item); long target = targets.getOrDefault(item, 0L);
+            long deadline = original == null ? horizon : Math.min(horizon, original.deadline());
+            // An inquiry may count carried/promised intermediates to avoid
+            // ordering their raw ingredients again. This grants no dated input
+            // or physical readiness to the actual production allocation.
+            inquiry.put(item, new Stock(original == null ? 0 : original.covered(), 0, 0, target, 0, 0, 1, original == null ? policy : original.policy(), List.of(), OptionalLong.empty(),
+                    target > 0 ? Optional.of(new ProductionRequirement(target, deadline)) : Optional.empty()));
+        }
+        var plan = assessScoped(inquiry, selected, List.of(), SourcingMarket.none(), Map.of(), targets, Map.of()).plan();
+        var result = new TreeMap<String, Demand>();
+        plan.demands().forEach((item, need) -> {
+            if (!facts.containsKey(item) || localOnly.contains(item)) return;
+            long quantity = Math.max(Math.addExact(targets.getOrDefault(item, 0L), plan.inputRequirements().getOrDefault(item, 0L)),
+                    Math.addExact(need.production(), Math.max(need.purchase(), need.recoveryProduction())));
+            if (quantity > 0) result.put(item, new Demand(quantity, 0, 0, 0, need.deadlineTicks(), need.reasons(), Optional.empty(), Math.min(quantity, need.urgentPurchase())));
+        });
+        return result;
+    }
     private Assessment assess(Map<String, Stock> facts, List<Process> capacities, List<Dependency> commitments,
             Map<String, Long> directUses, SourcingMarket.Allocation sourcing, Map<String, ProductionChainAllocation.ProcessStock> local,
             Map<String, Long> unsecuredOutput) {
