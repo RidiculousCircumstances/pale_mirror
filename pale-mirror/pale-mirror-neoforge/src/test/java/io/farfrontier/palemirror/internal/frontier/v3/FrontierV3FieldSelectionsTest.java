@@ -8,6 +8,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3FieldSelectionsTest {
+    @Test void oldHarvestScopeCannotSelectNewCellsAndFreshScopeReopensAnEmptyChoice() {
+        var origin = SurfaceAnchor.at(0, 63, 0); var oldId = new ResourceFieldLayout.CellId(1); var newId = new ResourceFieldLayout.CellId(2);
+        var oldCell = new ResourceFieldLayout.Cell(oldId, origin.support().offset(0, 1, 0), origin, origin);
+        var at = origin.offset(1, 0, 0); var newCell = new ResourceFieldLayout.Cell(newId, at.support().offset(0, 1, 0), at, at);
+        var layout = new ResourceFieldLayout(1, 2, List.of(oldCell), List.of());
+        var cycle = ResourceFieldCycle.seeded(new SubjectId("site:extended-choice"), layout, 1);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowthStage();
+        var ground = Map.of(newId, ResourceFieldCycle.Soil.DIRT);
+        cycle = cycle.extended(layout.extend(List.of(newCell), 3, ground), ground);
+        cycle = cycle.withSowing(cycle.sowing().revise(Set.of(oldId, newId))).tilled(newId).planted(newId);
+        for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowth(newId);
+        var ripe = cycle; var results = new ArrayList<FrontierV3FieldSelections.Choice>();
+        var demand = new FieldWorkRules.Demand(3, 3, 0, 100, 3, 30, 0, 0, 0); var actor = new SubjectId("resident:scope");
+        try (var sessions = new FrontierV3FieldSelections.Sessions()) {
+            var old = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, at, demand, Set.of(), true, Set.of(), 2)), sessions, results::add);
+            old.advance().orElseThrow();
+            assertEquals(oldId, results.removeFirst().target().orElseThrow().cellId(), "the closer appended crop is outside the accepted forecast");
+            var occupiedOld = Set.of(oldId);
+            var waiting = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, at, demand, occupiedOld, true, Set.of(), 2)), sessions, results::add);
+            waiting.advance().orElseThrow(); var empty = results.removeFirst();
+            assertTrue(empty.target().isEmpty());
+            assertTrue(empty.current(ripe, at, true, 2, occupiedOld));
+            assertEquals(Optional.of("HARVEST_CELL_SCOPE_CHANGED"), empty.rejection(ripe, at, true, 3, occupiedOld),
+                    "fresh source authority must wake selection even though both booleans are true and crops did not change");
+            var refreshed = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(actor, ripe, at, demand, occupiedOld, true, Set.of(), 3)), sessions, results::add);
+            refreshed.advance().orElseThrow();
+            assertEquals(newId, results.removeFirst().target().orElseThrow().cellId());
+        }
+    }
     @Test void emptyChoiceBeforeSourceAdmissionMustBeReconsideredEvenWithUnchangedRipeCells() {
         var origin = SurfaceAnchor.at(0, 63, 0);
         var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), origin.support().offset(0, 1, 0), origin, origin);
@@ -17,11 +46,11 @@ class FrontierV3FieldSelectionsTest {
         var demand = new FieldWorkRules.Demand(3, 3, 0, 100, 3, 30, 0, 0, 0);
         try (var sessions = new FrontierV3FieldSelections.Sessions()) {
             var batch = new FrontierV3FieldSelections(List.of(() -> new FrontierV3FieldSelections.Request(new SubjectId("resident:waiting-source"),
-                    ripe, origin, demand, Set.of(), false)), sessions, result::add);
+                    ripe, origin, demand, Set.of(), false, Set.of(), 0)), sessions, result::add);
             assertEquals(1, batch.advance().orElseThrow());
             var choice = result.getFirst(); assertTrue(choice.target().isEmpty());
-            assertTrue(choice.current(ripe, origin, false, Set.of()));
-            assertFalse(choice.current(ripe, origin, true, Set.of()), "a newly admitted harvest must wake the same chooser without a body or crop mutation");
+            assertTrue(choice.current(ripe, origin, false, 0, Set.of()));
+            assertFalse(choice.current(ripe, origin, true, ripe.layout().nextCellId(), Set.of()), "a newly admitted harvest must wake the same chooser without a body or crop mutation");
         }
     }
     @Test void yieldingCohortDoesNotDoubleBookCellsAndRechecksOnlyTheSelectedFacts() {
@@ -46,8 +75,8 @@ class FrontierV3FieldSelectionsTest {
         try {
             var delivered = new LinkedHashMap<SubjectId, FrontierV3FieldSelections.Choice>();
             var batch = new FrontierV3FieldSelections(List.of(
-                    () -> new FrontierV3FieldSelections.Request(first, before, origin, demand, Set.of()),
-                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of())), sessions, choice -> assertNull(delivered.put(choice.request().actor(), choice)));
+                    () -> new FrontierV3FieldSelections.Request(first, before, origin, demand, Set.of(), true, Set.of(), before.layout().nextCellId()),
+                    () -> new FrontierV3FieldSelections.Request(second, before, origin, demand, Set.of(), true, Set.of(), before.layout().nextCellId())), sessions, choice -> assertNull(delivered.put(choice.request().actor(), choice)));
             assertTrue(batch.advance().isEmpty());
             assertEquals(Set.of(first), delivered.keySet(), "the first worker receives a choice while the second still waits");
             var a = delivered.remove(first);
@@ -57,10 +86,10 @@ class FrontierV3FieldSelectionsTest {
             var aCell = a.target().orElseThrow().cellId(); var bCell = b.target().orElseThrow().cellId();
             assertNotEquals(aCell, bCell, "workers prepared across separate CPU slices must receive distinct cells");
             var changed = before.planted(aCell);
-            assertFalse(a.current(changed, origin, true, Set.of()), "a crop planted during preparation cannot be planted twice");
-            assertTrue(b.current(changed, origin, true, Set.of()), "another worker's progress must not invalidate an independent prepared cell");
-            assertFalse(b.current(before, origin, true, Set.of(bCell)), "a newly occupied cell requires another selection");
-            assertFalse(b.current(before, origin.offset(2, 0, 0), true, Set.of()), "spatial selection cannot follow an old body origin");
+            assertFalse(a.current(changed, origin, true, changed.layout().nextCellId(), Set.of()), "a crop planted during preparation cannot be planted twice");
+            assertTrue(b.current(changed, origin, true, changed.layout().nextCellId(), Set.of()), "another worker's progress must not invalidate an independent prepared cell");
+            assertFalse(b.current(before, origin, true, before.layout().nextCellId(), Set.of(bCell)), "a newly occupied cell requires another selection");
+            assertFalse(b.current(before, origin.offset(2, 0, 0), true, before.layout().nextCellId(), Set.of()), "spatial selection cannot follow an old body origin");
             sessions.close();
             var stopped = new FrontierV3FieldSelections(List.of(() -> { throw new AssertionError("closed world cannot resume a queued preparation"); }), sessions, ignored -> { });
             assertEquals(0, stopped.advance().orElseThrow().intValue());

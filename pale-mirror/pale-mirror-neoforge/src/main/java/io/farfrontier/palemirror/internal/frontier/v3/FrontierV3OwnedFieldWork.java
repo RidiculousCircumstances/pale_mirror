@@ -662,6 +662,7 @@ final class FrontierV3OwnedFieldWork {
         var harvestAdmission = CultivationProductionRequests.admission(currentStock, state, retained.site(),
                 authority.profile().orElseThrow(), tool.state().orElseThrow().item(), bootstrap.ruleset(), currentTools);
         boolean harvestAdmitted = harvestDemand && harvestAdmission.use().isPresent();
+        long harvestCellLimit = harvestAdmitted ? harvestAdmission.cellIdLimit() : 0;
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var readiness = OrdinaryWorkReadiness.admission(bootstrap.ruleset(), household, authority.profile().orElseThrow(), level.getGameTime());
         boolean ordinary = readiness.permitted();
@@ -694,7 +695,7 @@ final class FrontierV3OwnedFieldWork {
             } else {
                 if (prepared == null && home.selectingActors.contains(actor)) return;
                 var rejection = prepared == null ? Optional.of("NOT_PREPARED") : !selectionApplies(home.selectionJobs.get(actor), job)
-                        ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestAdmitted, occupied);
+                        ? Optional.of("JOB_CHANGED") : prepared.rejection(cycle, body.body().location().supportingSurface(), harvestAdmitted, harvestCellLimit, occupied);
                 if (rejection.isPresent()) {
                     ActivityTrace.record(home.traceScope, job.admission().successor(), "field-cell-adoption", ActivityTrace.Kind.DECISION,
                             "RETRY", rejection.orElseThrow(), job.site().value(), level.getGameTime(), state.revision(), "", Map.of(
@@ -719,6 +720,9 @@ final class FrontierV3OwnedFieldWork {
                     factsForRules.put("preparedOffThread", true); factsForRules.put("preparedBeforePreviousClose", home.selectionJobs.get(actor).phase() == CultivationJob.Phase.ACKNOWLEDGE);
                     factsForRules.put("harvestAdmission", harvestAdmission.reason().name()); factsForRules.put("actualRate", harvestAdmission.actualRate());
                     factsForRules.put("quotedRate", harvestAdmission.quotedRate()); factsForRules.put("tool", tool.state().orElseThrow().item().id().value());
+                    factsForRules.put("harvestCellLimit", prepared.request().harvestCellLimit());
+                    factsForRules.put("layoutRevision", cycle.layout().revision()); factsForRules.put("layoutCellLimit", cycle.layout().nextCellId());
+                    factsForRules.put("harvestSource", harvestAdmission.use().map(use -> use.id().value()).orElse(""));
                     ActivityTrace.record(scope, job.admission().successor(), "field-rules", ActivityTrace.Kind.DECISION, "ELIGIBLE", "INDEPENDENT_CELL_FACTS", job.site().value(),
                             level.getGameTime(), state.revision(), "", factsForRules);
                 }
@@ -1125,8 +1129,10 @@ final class FrontierV3OwnedFieldWork {
             var excluded = Set.copyOf(occupied);
             var authority = person.authorityView().map(value -> value.state());
             var equipment = Optional.ofNullable(bindings.equipment().get(job.toolClaim().target().subject())).flatMap(value -> value.state());
-            boolean harvestAdmitted = advice.missing().getOrDefault(kind, 0L) > 0 && authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.flatMap(item ->
-                    CultivationProductionRequests.bind(stock, state, job.site(), profile, item.item(), bootstrap.ruleset(), tools))).isPresent();
+            var harvestAdmission = authority.flatMap(ResidentAuthorityState::profile).flatMap(profile -> equipment.map(item ->
+                    CultivationProductionRequests.admission(stock, state, job.site(), profile, item.item(), bootstrap.ruleset(), tools)));
+            boolean harvestAdmitted = advice.missing().getOrDefault(kind, 0L) > 0 && harvestAdmission.flatMap(CultivationProductionRequests.Admission::use).isPresent();
+            long harvestCellLimit = harvestAdmitted ? harvestAdmission.orElseThrow().cellIdLimit() : 0;
             long lead = bootstrap.ruleset().goodsTrade().supplyPlanning().require(kind == ResourceSiteKind.WHEAT_FIELD ? FoodCatalog.BREAD : kind.resourceKind()).leadTicks();
             requests.add(() -> {
                 var support = new CultivationToolSupport(state, stock, bootstrap.ruleset(), tools);
@@ -1143,7 +1149,7 @@ final class FrontierV3OwnedFieldWork {
                 }
                 var dispatch = OwnedCropDemand.dispatch(state, stock, containers, kind, advice.batches().get(kind), job.actor(), departures, deliveries);
                 var demand = FieldWorkRules.Demand.from(advice.missing().get(kind), advice.immediateMissing().getOrDefault(kind, 0L), Math.max(0, advice.deadlines().get(kind) - Math.max(0, tick - advice.atTick())), lead, dispatch);
-                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted, unsupported);
+                return new FrontierV3FieldSelections.Request(job.actor(), cycle, origin, demand, excluded, harvestAdmitted, unsupported, harvestCellLimit);
             });
             expected.put(job.actor(), job);
         }

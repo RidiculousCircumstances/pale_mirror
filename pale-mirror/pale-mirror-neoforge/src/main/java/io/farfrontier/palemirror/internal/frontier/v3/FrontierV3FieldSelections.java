@@ -20,28 +20,33 @@ final class FrontierV3FieldSelections {
         }
     }
     record Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin,
-            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted, Set<ResourceFieldLayout.CellId> unsupported) {
-        Request { occupied = Set.copyOf(occupied); unsupported = Set.copyOf(unsupported); }
-        Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin, FieldWorkRules.Demand demand,
-                Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted) { this(actor, cycle, origin, demand, occupied, harvestAdmitted, Set.of()); }
-        Request(SubjectId actor, ResourceFieldCycle cycle, SurfaceAnchor origin, FieldWorkRules.Demand demand,
-                Set<ResourceFieldLayout.CellId> occupied) { this(actor, cycle, origin, demand, occupied, true); }
+            FieldWorkRules.Demand demand, Set<ResourceFieldLayout.CellId> occupied, boolean harvestAdmitted, Set<ResourceFieldLayout.CellId> unsupported, long harvestCellLimit) {
+        Request {
+            occupied = Set.copyOf(occupied); unsupported = Set.copyOf(unsupported);
+            if (harvestAdmitted ? harvestCellLimit < 2 : harvestCellLimit != 0)
+                throw new IllegalArgumentException("field choice requires explicit admitted cell scope");
+        }
     }
     record Choice(Request request, Optional<ResourceFieldWorkTarget> target, int sowEligible, int harvestEligible,
             int occupied, int mature, String reason) {
         int eligible() { return sowEligible + harvestEligible; }
         boolean current(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
-                Set<ResourceFieldLayout.CellId> occupied) {
-            return rejection(cycle, origin, harvestDemand, occupied).isEmpty();
+                long harvestCellLimit, Set<ResourceFieldLayout.CellId> occupied) {
+            return rejection(cycle, origin, harvestDemand, harvestCellLimit, occupied).isEmpty();
         }
         Optional<String> rejection(ResourceFieldCycle cycle, SurfaceAnchor origin, boolean harvestDemand,
-                Set<ResourceFieldLayout.CellId> occupied) {
+                long harvestCellLimit, Set<ResourceFieldLayout.CellId> occupied) {
             if (!request.origin().equals(origin)) return Optional.of("ORIGIN_CHANGED");
             if (request.harvestAdmitted() != harvestDemand) return Optional.of("HARVEST_ADMISSION_CHANGED");
-            if (target.isEmpty()) return request.cycle() == cycle ? Optional.empty() : Optional.of("EMPTY_CHOICE_CYCLE_CHANGED");
+            if (target.isEmpty()) {
+                if (request.harvestCellLimit() != harvestCellLimit) return Optional.of("HARVEST_CELL_SCOPE_CHANGED");
+                return request.cycle() == cycle ? Optional.empty() : Optional.of("EMPTY_CHOICE_CYCLE_CHANGED");
+            }
             var selected = target.orElseThrow();
             if (!selected.current(cycle)) return Optional.of("TARGET_GENERATION_CHANGED");
             if (!FieldWorkDemand.allowed(cycle, selected.cellId(), harvestDemand)) return Optional.of("CELL_DEMAND_CHANGED");
+            if (cycle.expectedWorkOutcome(selected.cellId()) == ResourceFieldCycle.WorkOutcome.HARVESTED && selected.cellId().value() >= harvestCellLimit)
+                return Optional.of("TARGET_OUTSIDE_HARVEST_SCOPE");
             return occupied.contains(selected.cellId()) ? Optional.of("TARGET_OCCUPIED") : Optional.empty();
         }
     }
@@ -77,14 +82,19 @@ final class FrontierV3FieldSelections {
             }).toList());
             var occupied = new HashSet<>(request.occupied()); occupied.addAll(tentative.getOrDefault(site, Set.of()));
             var selector = rules.computeIfAbsent(site, ignored -> new FieldWorkRules());
-            var eligible = selector.update(cells, request.demand(), occupied, request.harvestAdmitted(), request.unsupported());
+            var unsupported = new HashSet<>(request.unsupported());
+            var unquoted = cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && cell.id().value() >= request.harvestCellLimit())
+                    .map(FieldWorkRules.Cell::id).toList();
+            unsupported.addAll(unquoted);
+            var eligible = selector.update(cells, request.demand(), occupied, request.harvestAdmitted(), unsupported);
             var target = selector.select(cycle, request.origin());
             target.ifPresent(value -> tentative.computeIfAbsent(site, ignored -> new HashSet<>()).add(value.cellId()));
             var choice = new Choice(request, target,
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.PREPARE_OR_SOW).count(),
                     (int) eligible.values().stream().filter(kind -> kind == FieldWorkRules.Kind.HARVEST).count(), occupied.size(),
                     (int) cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE && !cell.accounted()).count(),
-                    target.isEmpty() && !request.unsupported().isEmpty() ? "SOURCE_TOOL_CAPACITY" : selector.selectionReason());
+                    target.isEmpty() && request.harvestAdmitted() && !unquoted.isEmpty() ? "SOURCE_CELL_SCOPE"
+                            : target.isEmpty() && !request.unsupported().isEmpty() ? "SOURCE_TOOL_CAPACITY" : selector.selectionReason());
             computed.accept(choice);
         }
         return next == requests.size() ? Optional.of(next) : Optional.empty();

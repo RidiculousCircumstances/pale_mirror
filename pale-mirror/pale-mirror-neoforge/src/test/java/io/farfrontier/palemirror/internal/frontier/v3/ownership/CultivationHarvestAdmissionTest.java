@@ -14,6 +14,49 @@ import static io.farfrontier.palemirror.internal.frontier.v3.ownership.Cultivati
 class CultivationHarvestAdmissionTest {
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
 
+    @Test void acceptedOldCellsKeepWorkingAcrossExtensionsButNewAndDestructiveLayoutsNeedFreshAuthority() {
+        var f = fixture(); var supply = cropSupply(f); var old = f.job();
+        var selected = old.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 2);
+        // Geometry grows between farmer batches. The accepted economic quote
+        // survives that interval; the next farmer arrives at the newer layout.
+        var seed = f.fields();
+        var owner = new CultivationOwnerState(seed.owner(), seed.revision(), seed.landRevision(), seed.fields(), seed.grants(), Optional.empty(), 0, 0,
+                Map.of(), seed.surfaces(), seed.plantTick(), seed.produced(), seed.harvests());
+        var fields = owner.fields(); var cycle = fields.cycle(old.site()); var oldId = cycle.layout().cells().getFirst().id();
+        for (int index = 2; index <= 3; index++) {
+            var at = old.returnTo().offset(index, 0, 0); var id = new ResourceFieldLayout.CellId(index);
+            var cell = new ResourceFieldLayout.Cell(id, at.support().offset(0, 1, 0), at, at); var ground = Map.of(id, ResourceFieldCycle.Soil.DIRT);
+            fields = fields.extend(old.site(), cycle.layout().extend(List.of(cell), index + 1L, ground), ground); cycle = fields.cycle(old.site());
+            var sowing = new HashSet<>(cycle.sowing().cells()); sowing.add(id);
+            cycle = cycle.withSowing(cycle.sowing().revise(sowing)).tilled(id).planted(id);
+            for (int stage = 0; stage < 7; stage++) cycle = cycle.advanceGrowth(id);
+            fields = fields.replace(fields.site(old.site()), cycle);
+        }
+        owner = new CultivationOwnerState.Changed(owner.revision(), fields, owner.grants(), Optional.empty(), 0).apply(owner);
+        owner = io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(owner));
+        owner = new CultivationOwnerState(owner.owner(), owner.revision(), owner.landRevision(), owner.fields(), owner.grants(), Optional.empty(), 0, 1,
+                Map.of(selected.actor(), selected), owner.surfaces(), owner.plantTick(), owner.produced(), owner.harvests());
+        var admission = CultivationProductionRequests.admission(supply.stock(), owner, old.site(), supply.person(), f.resources().tool().item(), RULES, List.of(f.resources().tool()));
+        assertEquals(Optional.of(supply.request().use()), admission.forCell(oldId).use());
+        var oldHarvest = harvest(f, supply, owner, cycle.target(oldId)).orElseThrow().next().orElseThrow();
+        assertEquals(CultivationJob.Phase.TO_CELL, oldHarvest.phase());
+        assertEquals(Optional.of(supply.request().use()), oldHarvest.work().orElseThrow().sourceUse());
+        var newId = new ResourceFieldLayout.CellId(3);
+        assertEquals(CultivationProductionRequests.AdmissionReason.CELL_OUTSIDE_QUOTE, admission.forCell(newId).reason());
+        assertTrue(harvest(f, supply, owner, cycle.target(newId)).isEmpty(), "owner admission independently refuses an unquoted appended cell");
+        var renewed = cropSupply(new Fixture(f.resources(), owner, selected, f.completion(), f.stock()));
+        assertEquals(Optional.of(renewed.request().use()), harvest(f, renewed, owner, cycle.target(newId)).orElseThrow().next().orElseThrow().work().orElseThrow().sourceUse());
+        var removed = cycle.layout().revise(cycle.layout().revision() + 1, cycle.layout().nextCellId(),
+                cycle.layout().cells().stream().filter(cell -> !cell.id().equals(oldId)).toList(), cycle.layout().irrigationSlots());
+        var revised = cycle.revised(removed, Set.of(oldId));
+        var changed = new CultivationOwnerState(owner.owner(), owner.revision() + 1, owner.landRevision() + 1,
+                new ResourceSiteState(owner.fields().declarations(), owner.fields().sites(), Map.of(old.site(), revised)), owner.grants(), Optional.empty(), 0, 1,
+                Map.of(), Map.of(), owner.plantTick(), owner.produced(), owner.harvests());
+        assertEquals(CultivationProductionRequests.AdmissionReason.FIELD_CHANGED,
+                CultivationProductionRequests.admission(supply.stock(), changed, old.site(), supply.person(), f.resources().tool().item(), RULES, List.of(f.resources().tool())).reason());
+    }
+
     @Test void retainedFarmerWithNewBetterHoeStartsTheAcceptedHarvestWithoutRewritingItsPromise() {
         var f = fixture(); var supply = cropSupply(f); var grant = f.resources().grant();
         var replacement = replacement(f, "minecraft:iron_hoe");
@@ -105,6 +148,18 @@ class CultivationHarvestAdmissionTest {
         var plan = new SettlementProductionPlan(previous.owner(), previous.sequence() + 1, previous.stores(), needs.keySet(), List.of(), needs,
                 List.of(), previous.supply(), needs, List.of(), List.of(), List.of(), requests);
         return stock.apply(new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+    }
+    private static Optional<CultivationOwnerState.JobChanged> harvest(Fixture f, CropSupply supply, CultivationOwnerState owner, ResourceFieldWorkTarget target) {
+        var job = owner.jobs().get(f.job().actor());
+        var authority = new ResidentAuthorityState(job.admission().target(), Optional.empty(), Map.of(owner.owner(), job.admission().operation().sequence()),
+                Map.of(owner.owner(), Set.of(ActorActivityKind.FIELD_HARVEST)), job.admission().successor().generation(), Optional.of(f.resources().grant()),
+                List.of(), Optional.empty(), Optional.of(job.admission()), Optional.of(supply.person()));
+        var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(owner.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.owner().subject()),
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(job.actor()))));
+        return CultivationWorkReview.review(owner, RULES, new CultivationWorkReview.Input(job.actor(), Optional.of(job), authority, f.resources().body(), economy, f.resources().tool(), supply.stock(),
+                Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.resources().body(), f.resources().vacancy())), Optional.empty(), Optional.of(target),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty(), 1,
+                List.of(f.resources().tool())));
     }
     private static ExactEquipmentState replacement(Fixture f, String kind) {
         var original = f.resources().claim().expectedItem();

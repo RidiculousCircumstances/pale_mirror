@@ -64,8 +64,22 @@ public final class CultivationProductionRequests {
         return Math.max(0, request.quantity() - Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore()));
     }
     public enum AdmissionReason { ADMITTED, NO_ACCEPTED_SOURCE, FIELD_CHANGED, TOOL_UNAVAILABLE,
-        TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, RATE_BELOW_QUOTE, QUOTA_PENDING }
-    public record Admission(Optional<SourceProductionRequest.Use> use, AdmissionReason reason, int actualRate, int quotedRate) { }
+        TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, RATE_BELOW_QUOTE, QUOTA_PENDING, CELL_OUTSIDE_QUOTE }
+    public record Admission(Optional<SourceProductionRequest.Use> use, AdmissionReason reason, int actualRate, int quotedRate, long cellIdLimit) {
+        public Admission forCell(ResourceFieldLayout.CellId cell) {
+            return use.isPresent() && cell.value() >= cellIdLimit
+                    ? new Admission(Optional.empty(), AdmissionReason.CELL_OUTSIDE_QUOTE, actualRate, quotedRate, cellIdLimit) : this;
+        }
+    }
+    /** Extension history is constructor-validated proof of preserved geometry
+     * and monotonically allocated cell IDs. A destructive revision has no such
+     * proof. This interprets an existing quote, not a new land authorization. */
+    private static long quotedCellLimit(ResourceFieldLayout layout, Long quotedRevision) {
+        if (quotedRevision == null) return 0;
+        if (layout.revision() == quotedRevision) return layout.nextCellId();
+        return layout.extensions().stream().filter(value -> value.predecessorRevision() == quotedRevision)
+                .mapToLong(FieldLayoutExtension::predecessorNextCellId).findFirst().orElse(0);
+    }
     /** The quote fixes a productive rate and wear pools, not a permanent loan of
      * every quoted item. A real replacement may execute at least that rate;
      * per-cell wear admission still protects the ORIGINAL future pools. */
@@ -78,13 +92,14 @@ public final class CultivationProductionRequests {
                 && actual.reservation().map(loan -> loan.operation().producer().equals(owner.owner())).orElse(true)
                 && (tool.custody().equals(new InventoryCustody.Actor(worker.id()))
                     || tool.custody() instanceof InventoryCustody.ContainerSlot slot && stock.sources().containers().containsKey(slot.containerId()));
-        var rejection = new Admission(Optional.empty(), AdmissionReason.NO_ACCEPTED_SOURCE, 0, 0);
+        var rejection = new Admission(Optional.empty(), AdmissionReason.NO_ACCEPTED_SOURCE, 0, 0, 0);
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
             var declaration = owner.fields().declarations().get(site);
             if (declaration == null || declaration.kind() != witness.crop()) continue;
             AdmissionReason reason; int rate = 0, quotedRate = 0;
-            if (!Objects.equals(witness.layouts().get(site), owner.fields().cycle(site).layout().revision())) reason = AdmissionReason.FIELD_CHANGED;
+            long cellLimit = quotedCellLimit(owner.fields().cycle(site).layout(), witness.layouts().get(site));
+            if (cellLimit == 0) reason = AdmissionReason.FIELD_CHANGED;
             else if (!available) reason = AdmissionReason.TOOL_UNAVAILABLE;
             else if (!FieldEquipment.requirements(witness.crop()).serviceable(rules.tools(), tool)) reason = AdmissionReason.TOOL_UNSERVICEABLE;
             else {
@@ -107,17 +122,13 @@ public final class CultivationProductionRequests {
                                 witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
                         if (rate < quotedRate) reason = AdmissionReason.RATE_BELOW_QUOTE;
                         else if (remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
-                        else return new Admission(Optional.of(request.use()), AdmissionReason.ADMITTED, rate, quotedRate);
+                        else return new Admission(Optional.of(request.use()), AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
                     }
                 }
             }
-            rejection = new Admission(Optional.empty(), reason, rate, quotedRate);
+            rejection = new Admission(Optional.empty(), reason, rate, quotedRate, cellLimit);
         }
         return rejection;
-    }
-    public static Optional<SourceProductionRequest.Use> bind(ResourceStockState stock, CultivationOwnerState owner, SubjectId site,
-            ResidentProfile worker, ExactItemStack tool, FrontierRuleset rules, List<ExactEquipmentState> equipment) {
-        return admission(stock, owner, site, worker, tool, rules, equipment).use();
     }
     static long pendingOutput(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
         return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
