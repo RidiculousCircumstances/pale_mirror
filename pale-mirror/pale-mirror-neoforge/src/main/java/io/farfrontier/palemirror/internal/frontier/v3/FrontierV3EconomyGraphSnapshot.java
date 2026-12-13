@@ -13,7 +13,17 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
         Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
         Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
-        Map<CanonicalOwnerId, OwnerWait> stationContinuations) {
+        Map<CanonicalOwnerId, OwnerWait> stationContinuations, Map<CanonicalOwnerId, ActorBodyOwnerState> bodies) {
+    FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
+            List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
+            Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
+            List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
+            Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, Optional<ClinicalOwnerState> clinical,
+            Optional<GuardRecruitmentState> security, List<ExactEquipmentState> equipment, Deliveries deliveries, Map<String, Object> productionPreparation,
+            Map<CanonicalOwnerId, OwnerWait> stationContinuations) {
+        this(incarnation, world, home, tick, rules, bindings, publications, stock, stores, household, living, staffing, stations,
+                fields, forest, mining, clinical, security, equipment, deliveries, productionPreparation, stationContinuations, Map.of());
+    }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
             List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
             Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
@@ -33,7 +43,12 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 fields, forest, mining, clinical, security, equipment, deliveries, Map.of());
     }
     record Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
-            List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock) {
+            List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock,
+            List<FrontierV3OwnedLogisticsPlanning.PreparationState> preparations) {
+        Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
+                List<FrontierV3ActivityContinuations.Observation> continuations, Optional<ResourceStockChange> refusedStock) {
+            this(state, needs, trade, money, continuations, refusedStock, List.of());
+        }
         Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money,
                 List<FrontierV3ActivityContinuations.Observation> continuations) {
             this(state, needs, trade, money, continuations, Optional.empty());
@@ -41,7 +56,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
         Deliveries(Optional<LogisticsOwnerState> state, List<CargoDeliveryNeed> needs, Optional<TradeOwnerState> trade, Optional<FinanceOwnerState> money) {
             this(state, needs, trade, money, List.of(), Optional.empty());
         }
-        Deliveries { needs = List.copyOf(needs); continuations = List.copyOf(continuations); }
+        Deliveries { needs = List.copyOf(needs); continuations = List.copyOf(continuations); preparations = List.copyOf(preparations); }
     }
     FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
         List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
@@ -56,7 +71,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
     FrontierV3EconomyGraphSnapshot {
         bindings = List.copyOf(bindings); publications = List.copyOf(publications); stores = List.copyOf(stores);
         living = List.copyOf(living); stations = List.copyOf(stations); equipment = List.copyOf(equipment);
-        productionPreparation = Map.copyOf(productionPreparation); stationContinuations = Map.copyOf(stationContinuations);
+        productionPreparation = Map.copyOf(productionPreparation); stationContinuations = Map.copyOf(stationContinuations); bodies = Map.copyOf(bodies);
     }
     static FrontierV3EconomyGraphSnapshot capture(FrontierV3PersistentHost host, SubjectId home, long tick) {
         var declaration = host.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst()
@@ -103,6 +118,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
             publications.add(new Publication(station.owner, state.map(ProductionStationOwnerState::revision).orElse(-1L), status(station.failed(), state.isPresent())));
         }
         var living = new ArrayList<ResidentProfile>();
+        var bodies = new HashMap<CanonicalOwnerId, ActorBodyOwnerState>();
         for (var person : declaration.residents()) {
             var resident = host.residents().get(person.id());
             if (resident == null) {
@@ -110,6 +126,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 continue;
             }
             var authority = resident.authorityView(); var body = resident.bodyView();
+            body.ifPresent(value -> bodies.put(resident.bodyId(), value.state()));
             publications.add(new Publication(resident.authorityId(), authority.map(value -> value.sequence()).orElse(-1L), status(resident.failed(), authority.isPresent())));
             publications.add(new Publication(resident.bodyId(), body.map(value -> value.sequence()).orElse(-1L), status(resident.failed(), body.isPresent())));
             authority.filter(value -> value.state().alive()).flatMap(value -> value.state().profile())
@@ -128,8 +145,9 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                 stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
                 household, living, staffing, stations, fields, forest, mining, clinical, security, equipment, new Deliveries(logistics, courier == null ? List.of() : courier.demands, trade, money,
                         courier == null ? List.of() : courier.continuations.get(),
-                        courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock)),
-                economy == null ? Map.of() : economy.productionPreparation, stationContinuations);
+                        courierPublication.flatMap(io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentLogistics.Projection::refusedStock),
+                        courier == null ? List.of() : courier.preparations.get()),
+                economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies);
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }

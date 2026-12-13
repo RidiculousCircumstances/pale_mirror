@@ -58,6 +58,8 @@ final class FrontierV3OwnedLogisticsPlanning {
         Step(Optional<PreparedJob> job) { this(job, false); }
     }
     record PreparationEvent(String phase, String reason, java.util.function.Supplier<Map<String, Object>> facts) { }
+    record PreparationState(CargoDeliveryNeed need, UnitNavigationProfile profile, PedestrianPreparationWaitIndex.Key key,
+            long lifetime, String phase, Optional<OwnerWait> condition, OptionalLong retryAtTick, String failure) { }
     private record Completion(Object future, long atNanos) { }
     private static final java.util.concurrent.atomic.AtomicLong LIFETIMES = new java.util.concurrent.atomic.AtomicLong();
     static int comparePickupEffort(long leftDistance, int leftQuantity, long rightDistance, int rightQuantity) {
@@ -116,6 +118,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         CargoDeliveryNeed currentNeed;
         FrontierWorldState geometry;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Step>>> future;
+        final FrontierV3PreparationContinuation continuation = new FrontierV3PreparationContinuation();
         List<ShipmentEndpoint> sources, receivers, latestSources, latestReceivers;
         final List<Endpoint> pickups = new ArrayList<>(), destinations = new ArrayList<>();
         // Stable virtual indices over supported endpoint pairs; memory is
@@ -135,7 +138,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         Map<SubjectId, Set<Integer>> occupiedSlots = Map.of();
         final Map<ShipmentEndpoint, Integer> receivingRoom = new HashMap<>();
         long readyWaitMillis = -1;
-        boolean waiting, exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
+        boolean exhausted, catalogRefresh, consumerTurn, initialCatalogComplete;
         boolean compactedCatalog, allContacts, primaryCatalog;
         String portionPhase = "PREPARING_ENDPOINTS";
         PedestrianTransferSelection<Transfer, Worker> selection;
@@ -638,6 +641,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     private final Runnable ready, preparedReady;
     private final java.util.function.Consumer<PreparationEvent> observer;
     private final Map<Key, Planning> tasks = new LinkedHashMap<>();
+    private final Map<Key, PreparationState> failures = new LinkedHashMap<>();
     private final Map<Key, Long> retryAfter = new HashMap<>();
     private final DeliveryTurns discovery = new DeliveryTurns();
     private final DeliveryTurns completions = new DeliveryTurns();
@@ -660,6 +664,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         var keys = needs.stream().map(Need::key).collect(java.util.stream.Collectors.toSet());
         tasks.entrySet().removeIf(entry -> { if (keys.contains(entry.getKey())) return false; event("RETIRED", "REQUEST_OR_PROFILE_WITHDRAWN", entry.getValue()); retire(entry.getValue()); return true; });
         retryAfter.keySet().retainAll(keys);
+        failures.keySet().retainAll(keys);
         return needs;
     }
     Optional<LogisticsJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick, boolean canAdmit) {
@@ -733,14 +738,15 @@ final class FrontierV3OwnedLogisticsPlanning {
             if (needs.stream().anyMatch(value -> runnable(value, tick, canAdmit))) ready.run();
         }
     }
-    private static boolean completed(Planning cursor) { return cursor != null && cursor.future != null && cursor.future.isDone(); }
+    private static boolean completed(Planning cursor) { return cursor != null && cursor.future != null && cursor.continuation.completed(cursor.future); }
     private static boolean continuation(Planning cursor, boolean canAdmit) {
-        return cursor != null && (completed(cursor) || cursor.waiting && FrontierV3ResidentNavigation.nativeReady(cursor.key)
+        return cursor != null && (completed(cursor) || cursor.continuation.inputsReady()
                 || canAdmit && cursor.offer != null);
     }
     boolean readyContinuation(boolean canAdmit) { return tasks.values().stream().anyMatch(cursor -> continuation(cursor, canAdmit)); }
     private void signalCompleted() { preparedReady.run(); ready.run(); }
     private boolean runnable(Need need, long tick, boolean canAdmit) {
+        if (failures.containsKey(need.key())) return false;
         if (tick < retryAfter.getOrDefault(need.key(), Long.MIN_VALUE)) return false;
         var cursor = tasks.get(need.key());
         if (cursor == null) {
@@ -752,7 +758,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         if (completed(cursor)) return true;
         if (cursor.waitingForWorker) return hasEligibleWorker(need.profile());
         boolean poolChanged = !cursor.latest.workers().equals(witness.workers()) || cursor.latest.stock().revision() != witness.stock().revision();
-        return cursor.future == null && (!cursor.waiting || FrontierV3ResidentNavigation.nativeReady(cursor.key)
+        return cursor.future == null && (!cursor.continuation.awaitingInputs() || cursor.continuation.inputsReady()
                 || poolChanged || !KnownPedestrianRouteKnowledge.sameGeometryInputs(cursor.geometry, witness.geometry()));
     }
     private boolean hasEligibleWorker(UnitNavigationProfile profile) {
@@ -792,13 +798,28 @@ final class FrontierV3OwnedLogisticsPlanning {
                 .ifPresent(future -> {
                     cursor.trace.mark("PORTION_GRANTED");
                     if (cursor.waitingForWorker) cursor.trace.mark("WORKER_WAIT_RESUMED");
-                    cursor.waiting = false; cursor.waitingForWorker = false; cursor.future = future;
-                    future.whenComplete((ignored, error) -> { cursor.completed = new Completion(future, System.nanoTime()); signalCompleted(); });
+                    cursor.waitingForWorker = false; cursor.future = future;
+                    cursor.continuation.submitted(future, "DELIVERY_PREPARATION", tick,
+                            () -> { cursor.completed = new Completion(future, System.nanoTime()); signalCompleted(); });
                 });
         return Optional.empty();
     }
     private void harvest(Input input, long tick, Planning cursor, boolean canAdmit) {
-        var prepared = cursor.future.join(); var completion = cursor.completed;
+        PedestrianRoutePlanning.Prepared<Optional<Step>> prepared;
+        try { prepared = cursor.future.join(); }
+        catch (java.util.concurrent.CompletionException | java.util.concurrent.CancellationException failed) {
+            var condition = cursor.continuation.observation().orElseThrow().condition();
+            String phase = cursor.future.isCancelled() ? "CANCELLED" : "FAILED";
+            var cause = failed.getCause() == null ? failed : failed.getCause();
+            String description = cause.getClass().getName() + ": " + String.valueOf(cause.getMessage());
+            failures.put(cursor.selected.key(), new PreparationState(cursor.selected.value(), cursor.selected.profile(), cursor.key, cursor.lifetime,
+                    phase, Optional.of(condition), OptionalLong.empty(), description.substring(0, Math.min(512, description.length()))));
+            event(phase, "CALCULATION_NOT_A_ROUTE_RESULT", cursor);
+            tasks.remove(cursor.selected.key()); retire(cursor);
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_DELIVERY_PREPARATION_FAILED request={} retry=REQUEST_REPLACEMENT_OR_OWNER_RESTART", cursor.selected.value().id(), cause);
+            return;
+        }
+        var attempt = cursor.continuation.consume(cursor.future); var completion = cursor.completed;
         FrontierV3DelayTrace.observed(cursor.future);
         cursor.readyWaitMillis = completion != null && completion.future() == cursor.future ? Math.max(0, (System.nanoTime() - completion.atNanos()) / 1_000_000) : -1;
         cursor.future = null; event("COMPLETED", "RESULT_READY", cursor);
@@ -821,7 +842,7 @@ final class FrontierV3OwnedLogisticsPlanning {
             event("OFFER_PREPARED", gate, cursor);
             return;
         }
-        cursor.waiting = FrontierV3ResidentNavigation.awaitNative(cursor.key, prepared, this::signalCompleted);
+        cursor.continuation.awaitInputs(attempt, cursor.key, prepared, "DELIVERY_NAVIGATION_INPUT", tick, this::signalCompleted);
     }
     private Optional<LogisticsJob> takeOffer(Input input, long tick, Planning cursor) {
         var prepared = cursor.offer;
@@ -880,6 +901,24 @@ final class FrontierV3OwnedLogisticsPlanning {
         retryAfter.put(cursor.selected.key(), tick + Math.max(1, input.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
     }
     Map<String, Object> observation() { return observed == null ? Map.of("gate", "NO_RETAINED_SELECTION", "requests", tasks.size()) : observation(observed); }
+    /** Copies actual retained gates, not only the last cursor selected for a visit.
+     * No readiness predicate, native query, matching or new admission runs here. */
+    List<PreparationState> preparationStates() {
+        var result = new ArrayList<PreparationState>(failures.values());
+        for (var cursor : tasks.values()) {
+            var wait = cursor.continuation.observation();
+            String phase = wait.map(FrontierV3PreparationContinuation.Observation::state).orElse(cursor.offer != null
+                    ? "OFFER_PREPARED" : cursor.waitingForWorker ? "WAITING_FOR_WORKER" : "CALCULATION_NOT_ADMITTED");
+            result.add(new PreparationState(cursor.selected.value(), cursor.selected.profile(), cursor.key, cursor.lifetime, phase,
+                    wait.map(FrontierV3PreparationContinuation.Observation::condition), OptionalLong.empty(), ""));
+        }
+        if (witness != null) retryAfter.forEach((key, tick) -> witness.needs().stream().filter(need -> RequestKey.of(need).equals(key.request())).findFirst()
+                .ifPresent(need -> result.add(new PreparationState(need, key.profile(),
+                        new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, witness.owner().owner().subject()),
+                                new CommandId("executor:delivery-plan/" + UUID.nameUUIDFromBytes(key.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)))),
+                        -1, "RETRY_SCHEDULED", Optional.empty(), OptionalLong.of(tick), ""))));
+        return List.copyOf(result);
+    }
     private Map<String, Object> observation(Planning cursor) {
         var view = cursor.observation; var facts = new LinkedHashMap<String, Object>();
         facts.put("lifetime", cursor.lifetime); facts.put("completionWaitMillis", cursor.readyWaitMillis); facts.put("gate", view.phase());
@@ -887,7 +926,7 @@ final class FrontierV3OwnedLogisticsPlanning {
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("catalogProgress", view.catalog());
-        facts.put("waiting", cursor.waiting); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
+        facts.put("waiting", cursor.continuation.awaitingInputs()); facts.put("preparationPending", cursor.future != null && !cursor.future.isDone());
         facts.put("deadlineRejectedDetours", cursor.deadlineRejectedDetours);
         facts.put("workerWaitProven", cursor.waitingForWorker);
         facts.put("routeWait", FrontierV3ResidentNavigation.diagnostic(cursor.key, 1));
@@ -917,10 +956,11 @@ final class FrontierV3OwnedLogisticsPlanning {
     private void retire(Planning cursor) {
         if (observed == cursor) observed = null;
         cursor.trace.mark("PREPARATION_RETIRED");
+        cursor.continuation.clear();
         if (cursor.future != null) cursor.future.cancel(false);
         FrontierV3ResidentNavigation.releaseNative(cursor.key);
     }
     private void event(String phase, String reason, Planning cursor) { observer.accept(new PreparationEvent(phase, reason, () -> observation(cursor))); }
     void clear() { clear("OWNER_RELEASED"); }
-    void clear(String reason) { tasks.values().forEach(cursor -> { event("RETIRED", reason, cursor); retire(cursor); }); tasks.clear(); retryAfter.clear(); witness = null; observed = null; }
+    void clear(String reason) { tasks.values().forEach(cursor -> { event("RETIRED", reason, cursor); retire(cursor); }); tasks.clear(); failures.clear(); retryAfter.clear(); witness = null; observed = null; }
 }

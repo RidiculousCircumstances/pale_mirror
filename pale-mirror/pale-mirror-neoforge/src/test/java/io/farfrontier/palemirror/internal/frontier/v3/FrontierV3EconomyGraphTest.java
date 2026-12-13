@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import java.nio.file.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,62 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomyGraphTest {
+    @Test void retainedSegmentClockIsVisibleWithoutInventingDeliveryOrArrivalFromItsEndpoint() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var actor = resident().id(); var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);
+        var physical = owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var acquire = new ResidentAuthorityChange.Acquire(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
+                new OwnerOperationId(logistics, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.COURIER, new SubjectId("work:graph-travel"),
+                        ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var start = SurfaceAnchor.at(0, 64, 0); var end = SurfaceAnchor.at(1, 64, 0);
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(grant.execution().activityOwnerId(), actor, 1, 1,
+                List.of(end), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var travel = new ActorBodyTravel(grant, new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, List.of(start, end), 10, 40, 1),
+                new ActorBodyTravel.Vacancy(physical, ActorBodyTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var body = new ActorBodyState(physical, ActorLocation.standingOn(start, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+        for (long tick : List.of(20L, 60L)) {
+            for (var retained : List.of(Optional.of(travel), Optional.<ActorBodyTravel>empty())) {
+                var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), tick, input.rules(), input.bindings(),
+                        List.of(new FrontierV3EconomyGraphSnapshot.Publication(physical, 0, "PUBLISHED")), input.stock(), input.stores(), input.household(), input.living(),
+                        input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(), input.clinical(), input.security(), input.equipment(), input.deliveries(),
+                        Map.of(), Map.of(), Map.of(physical, new ActorBodyOwnerState(body, Optional.empty(), retained)));
+                var graph = FrontierV3EconomyGraph.build(captured); var journey = node(graph, "body-journey:" + actor.value());
+                assertEquals(retained.isEmpty() ? "NO_RETAINED_JOURNEY" : tick < 50 ? "SEGMENT_CLOCK_PENDING" : "SEGMENT_CLOCK_DUE", journey.observation());
+                assertEquals(retained.isPresent(), journey.facts().containsKey("arrivalTick"));
+                assertTrue(journey.facts().get("arrivalMeaning").toString().contains("NOT_SERVICE_OR_PHYSICAL_HOT_ARRIVAL"));
+                assertFalse(graph.edges().stream().anyMatch(edge -> edge.relation().equals("EXACT_EXECUTION_JOURNEY")), "a body clock cannot create a missing consumer job");
+            }
+        }
+    }
+    @Test void everyRetainedRequestPreparationKeepsItsActualAttemptAndFailureInsteadOfOnlyLastSelection() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var station = input.stations().getFirst();
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, station.station(), ActorContainerItemOrder.StationPort.INPUT, station.station().workerStation());
+        var executor = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME);
+        var states = new java.util.ArrayList<FrontierV3OwnedLogisticsPlanning.PreparationState>();
+        for (int n = 1; n <= 2; n++) {
+            var need = new CargoDeliveryNeed(station.owner(), new SubjectId("delivery:preparation-" + n), new CargoDeliveryNeed.Supply(endpoint),
+                    new CargoDeliveryNeed.Material("minecraft:wheat", 3), true);
+            var key = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key(executor, new CommandId("executor:preparation-" + n));
+            var attempt = new OwnerCalculationDependency("test:preparation", n, executor, Optional.of(key.command()));
+            var condition = new OwnerWait(attempt, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "DELIVERY_PREPARATION", 10);
+            states.add(new FrontierV3OwnedLogisticsPlanning.PreparationState(need, UnitNavigationProfile.VILLAGER, key, n,
+                    n == 1 ? "CALCULATING" : "FAILED", Optional.of(condition), java.util.OptionalLong.empty(), n == 1 ? "" : "invalid captured input"));
+        }
+        var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), states);
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), deliveries);
+        var graph = FrontierV3EconomyGraph.build(captured);
+        assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).count());
+        assertEquals("CALCULATING", node(graph, "calculation-result:test:preparation/1").observation());
+        assertEquals("FAILED", node(graph, "calculation-result:test:preparation/2").observation());
+        assertTrue(graph.nodes().stream().anyMatch(node -> node.kind().equals("DELIVERY_REQUEST") && node.reasons().contains("NEED_PUBLICATION_NOT_CORRELATED")));
+        assertTrue(graph.nodes().stream().noneMatch(node -> node.observation().equals("NO_PATH")), "an exception is not a passability result");
+    }
     @Test void courierGraphUsesTheSameExactRequestResponseAndForwardedRefusalAsExecution() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME); var actor = resident().id();

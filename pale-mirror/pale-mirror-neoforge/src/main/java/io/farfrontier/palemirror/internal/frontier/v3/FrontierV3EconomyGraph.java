@@ -42,7 +42,9 @@ final class FrontierV3EconomyGraph {
         commitments();
         sourceCommitments();
         deliveryDependencies();
+        deliveryPreparations();
         continuationDependencies();
+        bodyJourneys();
         for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
         annotateProducers();
         var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
@@ -63,6 +65,33 @@ final class FrontierV3EconomyGraph {
         node(key, "OWNER", id.kind() + ": " + id.subject().value(), revision < 0 ? "UNKNOWN" : "CONNECTED",
                 revision < 0 ? "UNKNOWN" : "PUBLISHED", List.of(), row("owner", id.toString(), "revision", revision));
         return key;
+    }
+    /** The same immutable body publication supplies the retained clock and pose.
+     * A segment deadline is neither final delivery nor physical HOT contact. */
+    private void bodyJourneys() {
+        snapshot.bodies().forEach((producer, state) -> {
+            String physicalOwner = publishedOwner(producer);
+            String id = "body-journey:" + producer.subject().value();
+            var facts = row("producer", producer.toString(), "bodySequence", state.sequence(), "evidenceTick", snapshot.tick(),
+                    "statusSource", "CAPTURED_BODY_OWNER_PUBLICATION", "pose", state.poseAt(snapshot.tick()).toString(),
+                    "clock", "WORLD_GAME_TIME", "arrivalMeaning", "CURRENT_SEGMENT_CLOCK_NOT_SERVICE_OR_PHYSICAL_HOT_ARRIVAL");
+            String phase = "NO_RETAINED_JOURNEY";
+            if (state.travel().isPresent()) {
+                var retained = state.travel().orElseThrow(); var journey = retained.journey();
+                facts.put("execution", retained.grant().execution().toString());
+                facts.put("departedAtTick", journey.departedAtTick()); facts.put("arrivalTick", journey.arrivalTick());
+                facts.put("remainingTicks", Math.max(0, journey.arrivalTick() - snapshot.tick()));
+                facts.put("waypoints", journey.waypointCount()); facts.put("movementOrder", journey.order().toString());
+                facts.put("coldClockAuthority", retained.coldAuthority().isPresent());
+                phase = journey instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.GeographicJourney geographic && geographic.paused()
+                        ? "JOURNEY_CLOCK_PAUSED" : retained.coldAuthority().isEmpty() ? "NATIVE_DRIVEN_JOURNEY"
+                        : journey.arrivedBy(snapshot.tick()) ? "SEGMENT_CLOCK_DUE" : "SEGMENT_CLOCK_PENDING";
+                String execution = deliveryExecutionId(retained.grant().execution());
+                if (nodes.containsKey(execution)) edge(execution, id, "EXACT_EXECUTION_JOURNEY", 0, "identity_not_delivery_receipt");
+            }
+            node(id, "BODY_JOURNEY", producer.subject().value(), "CONNECTED", phase, List.of(), facts);
+            edge(physicalOwner, id, "RETAINED_BODY_PUBLICATION", 0, "identity");
+        });
     }
     private List<String> economicPreparations(String economicOwner) {
         var result = new ArrayList<String>();
@@ -436,6 +465,33 @@ final class FrontierV3EconomyGraph {
     }
     private static String deliveryExecutionId(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution) {
         return "delivery-execution:" + execution.actorId().value() + "/" + execution.activityOwnerId().value() + "/" + execution.generation();
+    }
+    private void deliveryPreparations() {
+        for (var preparation : snapshot.deliveries().preparations()) {
+            var need = preparation.need();
+            String request = deliveryRequestId(need.requester(), need.id());
+            if (!nodes.containsKey(request)) node(request, "DELIVERY_REQUEST", need.id().value(), "UNKNOWN", "UNKNOWN",
+                    List.of("NEED_PUBLICATION_NOT_CORRELATED"), row("requester", need.requester().toString(), "request", need.id().value()));
+            String id = "delivery-preparation:" + preparation.key().command().value() + "/" + preparation.lifetime();
+            var facts = row("requester", need.requester().toString(), "request", need.id().value(), "profile", preparation.profile().toString(),
+                    "lifetime", preparation.lifetime(), "executor", preparation.key().owner().toString(), "command", preparation.key().command().value(),
+                    "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_RETAINED_PREPARATION_CURSOR",
+                    "outcomeMeaning", "PREPARATION_NOT_WORKER_OR_RESOURCE_ADMISSION");
+            if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            preparation.retryAtTick().ifPresent(tick -> facts.put("retryAtGameTick", tick));
+            var reasons = preparation.condition().isPresent() ? List.<String>of()
+                    : List.of("DOMAIN_GATE_WITHOUT_COMMON_WAIT_CONTRACT");
+            node(id, "DELIVERY_PREPARATION", need.id().value(), "CONNECTED", preparation.phase(), reasons, facts);
+            edge(request, id, "RETAINED_PREPARATION", 0, "identity_not_confirmation_of_current_payload");
+            preparation.condition().ifPresent(condition -> {
+                retainedWait(id, condition, preparation.phase());
+                if (condition.dependency() instanceof OwnerCalculationDependency calculation) {
+                    String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
+                    var result = nodes.get(key);
+                    nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), preparation.phase(), result.reasons(), result.facts()));
+                }
+            });
+        }
     }
     /** These edges describe the scheduler's actual retained condition. No
      * readiness predicate, native read or business-policy inference runs here. */
