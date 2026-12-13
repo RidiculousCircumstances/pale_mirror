@@ -9,6 +9,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** The real NeoForge filesystem provider, with the actual shaded artifact. */
 class PackagedNativeLoadingTest {
+    @Test void failedNativeExtractionCannotPublishSuccessfulInitializationOrLoseItsCause() throws Exception {
+        var artifact = Path.of(System.getProperty("packagedRuntime"));
+        var jna = com.sun.jna.Platform.class.getProtectionDomain().getCodeSource().getLocation();
+        try (var loader = new URLClassLoader(new URL[] { artifact.toUri().toURL(), jna }, ClassLoader.getPlatformClassLoader()) {
+            @Override public URL getResource(String name) {
+                if (!name.startsWith("ortools-")) return super.getResource(name);
+                try { return new URL("jar:" + artifact.toUri() + "!/missing-native-resources/"); }
+                catch (MalformedURLException failure) { throw new IllegalStateException(failure); }
+            }
+        }) {
+            var load = loader.loadClass("com.google.ortools.Loader").getMethod("loadNativeLibraries");
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var invocation = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> load.invoke(null));
+                var failure = assertInstanceOf(UnsatisfiedLinkError.class, invocation.getCause());
+                assertTrue(java.util.Arrays.stream(failure.getSuppressed()).anyMatch(cause -> cause instanceof java.io.IOException),
+                        "the extraction failure must survive instead of surfacing as a later missing JNI function");
+            }
+        }
+    }
     @Test void solvesUsingAnAlreadyMountedNeoForgeResourceFilesystem() throws Exception {
         var artifact = Path.of(System.getProperty("packagedRuntime"));
         var provider = (UnionFileSystemProvider) FileSystemProvider.installedProviders().stream()

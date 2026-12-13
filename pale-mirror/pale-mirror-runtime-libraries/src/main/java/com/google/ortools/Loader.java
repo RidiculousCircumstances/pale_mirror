@@ -117,13 +117,15 @@ public class Loader {
     if (loaded) {
       return;
     }
+    UnsatisfiedLinkError failure = new UnsatisfiedLinkError(
+        "Unable to load OR-Tools native libraries for " + RESOURCE_PATH);
     try {
       // System.out.println("System.loadLibrary(\"jniortools\")");
       System.loadLibrary("jniortools");
       loaded = true;
       return;
     } catch (UnsatisfiedLinkError e) {
-      // Do nothing.
+      failure.addSuppressed(e);
       // System.out.println("Can't System.loadLibrary(jniortools)");
     }
     try {
@@ -138,7 +140,7 @@ public class Loader {
       loaded = true;
       return;
     } catch (IOException | UnsatisfiedLinkError e) {
-      // Do nothing.
+      failure.addSuppressed(e);
       // System.out.println("Can't System.load(jniortools)");
     }
 
@@ -178,9 +180,13 @@ public class Loader {
         loaded = true;
         return;
       } catch (IOException e) {
-        // Do nothing.
+        failure.addSuppressed(e);
         // System.out.println("unpack failed");
       }
     }
+    // Upstream v9.15 silently returned after every strategy failed. That made
+    // the caller's initialization guard succeed and hid the actual load error
+    // behind an unrelated first JNI method. Never publish false readiness.
+    throw failure;
   }
 }
