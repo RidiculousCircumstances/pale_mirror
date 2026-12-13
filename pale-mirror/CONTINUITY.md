@@ -15,20 +15,40 @@ changes need approved local patch;current work LOCAL. CanonicalAGENTS/protocol a
 
 ## Source and runtime
 
-Source0b1216980d5338fce66f0aa5167e231b970fa1c4 clean/detached;tree
-bc714619b3d79bb85f0675f8cd9991878a31f30d. New field-selection contract DELIVERED.
-Pack /home/rd/proj/minecraft trackedclean;preexisting.f0v-baseline untouched.
-Governance checkpoint includesledger,field-selection-continuation map,operations-map
-clarification. Separate histories;no push.
+Source5cfdf14a429e748a362af17f4f9786aa21449027 detached/CLEAN,DELIVERED:
+datedsharedlabour/calendar through physicalplanning,valuationandtrade. Prior2d42fca34
+preservesknownfailingcounterexample,notdeployment. Tree9445f0cd1df9705ccf35dc2aab6a670cbc41af6f.
+Original37308actualFAIL;26483firstfixPASS;99490connected55PASS/1NEWfixtureerror
+(Arrivalargumentsreversed),36256correctedlatewindow+NeoForgecompilePASS. Final62806
+110selectedtestsPASS(88OwnedProductionDemand,21EconomicPlanner,1longwork/noDeadline).
+Package72672PASS/collected:jar,isolatedruntime,verifyPackagedJar. Deploy71312PASS/
+collected,normalpackpreflight/publish/nativecleansave/install/compatiblepairresume.
+Indexcell2567TERMINAL/collected,current5cf1797199160,7nonJava partial/0unusableJava.
+Packtrackedclean/.f0v-baselinepreserved;governance WIPledger+admission/datedmaps.
 
-Service far-frontier-v3-live.service /home/rd/far-frontier-server LIVE0b.
+Servicefar-frontier-v3-live.service /home/rd/far-frontier-server LIVE5cf.
 Worldnatural-station-completion-seed140-20261213,DBpm_main_station_completion_20261213,
 namespacec321ccf9-5a4f-441d-9324-c3fcb1ad512f. Java22/RustABI6/GenZGC hard12GiB,
 softtarget8GiB/cgroup20GiB. Schema375/extraction7/resource34/economy13/cultivation12/
-forestry5/checkpoint7 unchanged. Receiptbuild/economy-causality-migration/
-e2-field-selection-deployment.json;sha256fb5d7a68e3cbcf08b6e307b23cf031bd2e5099796fa1ace9deefba19f3a2f771.
-Freshprocess58c0802d-a53d-4dfb-8d36-a5aa9469f2f5/JVM3364347,tick18307,
-330recovered/0failed/no bodyconflicts. verifylog+after-status retained.
+forestry5/checkpoint7 unchanged. Receipte2-dated-labour-deployment.json,
+sha2564b8d9a7d8548cb49077281f3eb57a1d9f9311691290001b490751dc4ccc31801.
+Freshprocessf96cbe89-e808-45db-8076-3e3f0e5b8e8a,tick89666,
+330recovered/0failed/no bodyconflicts. No rollback/grants.
+
+Observer80078TERMINAL/PASS/collected:e2-dated-labour-native/finding.json,
+capture0f8ef742-4421-4b67-ac3c-9cb49158beb4,1919completeevents/no gaps/errors.
+96107–96861,3harvest1sow,5confirmedtransfers,2stationstarts,1actualbreadrecipe.
+Modelplan707→714,fieldjobs9→15. Ordinary20TPS after100TPSonlytoWORK,noHOT/gifts.
+No throughput/balanceclaim ornewharvest→breadlotjoin fromthisshorttrace.
+Observer59248RUNNING (~sample4tick123241 reached):e2-dated-labour-recurrence-observer.log,48kautonomousCOLD100TPS
+with6000ticksamples across12homes. Existingobserver/explicitstop-requestedpath;
+restores20finally. Purpose:repeatgrowth/harvest/baking/meals/fuel/tools,no gifts/jobs.
+If decisiveactualblockeridentified,requeststop via exactout/stop-requested;don'twait
+outgrowthwindow foralreadyexplainedfailure. No new deployments whileidentitypinned. JFRsolver60scomplete,177solves/25UNKNOWN,
+111.823summedworkerwallsec,median3749/max41904vars;notmatchedCPUcomparison.
+Mainnowchecksquotaexhaustion→newadmission acrossWORK;home1renewed495quota at123241,
+home9still0/215ripe. AdviserexperimentreviewDONE:premisevalid,48knotfullcyclefor
+everyfield;ownercountersnotatomicflowinterval. No extraobserverrequired.
 
 Paired checkpointstop-1797194650-1782a370 at18243 PASS15.834s;directory
 /home/rd/proj/pale-mirror-work/main-station-completion-checkpoints-20261213/stop-1797194650-1782a370.
@@ -58,14 +78,32 @@ CHOICE_USED share actual key. Sourcecommit0b;26focused testsPASS(4attempt,3choos
 fixed. These provefault/causality behavior,not normal fieldthroughput bottleneck.
 Initialcompile missedoneadoptCompleted caller signature;corrected.
 
-Observer91509 TERMINAL/PASS and collected; e2-field-selection-live/finding.json.
-Ordinary20TPS after100TPSpreparation toWORK;capture82d7ec85/ticks24085–248xx,
-750events/complete/no gaps/errors.5PART_READY,4CHOICE_USED exactsamekeys/executions/
-generations;3till4sow. Fifthchoicecensored,notlost.0players/noHOT/no grants/reset.
-No activeclients/recorders/toolcells. Nativekeyadoptionproved,not foodbalance/HOT/
-throughput or injectedfault. Next raw farmer-admission future joinsunchecked
-before currentjobs; map failure/retirement andreusecommonhelper. Lastsubstantive
-report21:11UTC;fullETAunknown.
+Observers91509+29611 TERMINAL/PASS/collected;noactiveclients/recorders.
+0b e2-field-selection-live:capture82d7ec85,750events/complete/no gaps/errors;
+5PART_READY,4CHOICE_USED exactsamekeys/executions/generations;3till4sow. Fifthcensored.
+64 e2-field-admission-live:capture6e197854,593events/complete/no gaps/errors;
+3newADMITTINGjobs48112/48195/48382+2till. BeforegraphactualRESULT_READY,afterPART_READY.
+Bothordinary20TPS after100TPSonlytoWORK;0players/noHOT/no grants/reset. No nativefault
+injection,HOT,throughput/balanceclaim. Mapfield-worker-preparation-cut-20261213.md.
+Final19preparation/graph67689PASS/collected (prior26PASS);advisercommand-identity and
+Linkagecalendarfence fixes included64. Admissionhistory alias stilllegacyselection;
+graph usesactual key;don'tclaim fullhistoryjoin for thisboundary yet.
+
+Current datedlabour cut:independent sources spent sameworker's laterbudget onearly
+releases. NeutralLabourCalendar captures current schedule/phase in Basis/Definition/
+EconomicSnapshot/replacementvaluation and preservedcopies/querykeys. Existing total
+budgets remain;unionabsence subtracts only scheduledoverlap,notdoublefromtotal.
+Eachworkcontribution bounded by availablework in ownvariable start/end; globalcap
+and perprocess/privatecap retained. Candidateoracle adds validvariable subset window
+cuts sum(use)<=A(maxend)-A(minstart),yields before bounded re-solve;avoidsfixeddate
+one-tickladder. Longhumanservice maypauseacrossFREE whileholdingmachine. ReserveLabour
+undatedonlytotal,notfakeearlydeadline. Sameexactchecks inpriority/cost/date/portfolio;
+relaxedbounds optimistic. Hint only oldresponsevariables aftercutsappendaux.
+Adviser reviewed4realissues (oldhintbounds,longoperation,privateworkerbudget,
+fixedcutladder),allfixedinWIP. No second scheduler/no nativeacceptance orquantitative
+regionalhungerclaim. Connectedchecks+commit/package/deploy/nativeprogressPASS;recurrenceobserveractive. Sourceenvelope necessary,notexactphysical
+cellassignment orfullbiologicalreadinessproof. Lastsubstantivereport22:13UTC;
+nearestmilestone recurrencecounters (~10minutes if100TPS sustained),fullETAunknown.
 
 ## Retained decisive evidence / next uncertainty
 
@@ -110,11 +148,11 @@ New intervals afterrollback cannot spliceold48kcounters.8GiBsofttargetNOT hardRA
 
 ## Tools / resources
 
-Codebase0b currentindexed1797195758,cell2454TERMINAL/collected;7nonJava partial,
-0unusableJava. Usequalifiedsymbols fromsearch;generic same-name heuristic edges
-arenotownership evidence. Serena initialinstructions read/correctroot;lastreference
-call transportclosed (continuecurrent source,do notinfer absence). Free~86GiBfloor64,
-rawproof2.8GiBcap64,host14GiBavailable/swapnearlyfull. No extraheavyJVM/index while
-liveheadroomlow. ResolveactualcgroupJava beforejcmd;serviceMainPID maybelaunderwrapper.
+Codebase5cf currentindexed1797199160,cell2567TERMINAL/collected;7nonJava partial,
+0unusableJava. Qualifiedtrace forFieldWorkForecast.travelstillhas falsegenericLSP/
+heuristichints(e.g.ParcelRecord.min);verifycurrent source,notownershipproof. Serena
+initialinstructionsread/correctroot,freshsymbolPASS. Free~83GiBfloor64,rawproof2.8GiB
+cap64,host15GiBavailable/swapfull. No extraheavyJVM/index whileheadroomlow. Resolve
+actualcgroupJava beforejcmd;serviceMainPID maybelaunchwrapper.
 Next afternativefieldkeyproof:reconcile actualfieldtime/quotas/staffing with selected
 capacity and workclock beforeanotherlongregionalbalanceexperiment;E2–E5remainopen.
