@@ -2027,3 +2027,66 @@ cut: publish actual immutable completed monetary witness before optional date
 refinement through EXISTING permitted domestic handoff; not arbitrary first
 FEASIBLE. Exact proposal/evidence from adviser; neither implemented yet. Full
 regional deficit cause and M3-M6 remain open.
+
+
+### Bounded reuse, crop identity and actual local continuation — fd07bd242
+
+49b79118c retains relaxation outcomes only within unchanged full Query; essential
+bounds also require the same money ceiling. Stronger incumbents trigger a new
+assessment. Initial unconditional inheritance passed116 behavior checks but slowed
+real borrowed-axe/wood-species callers to12-13s; rejected,never deployed. Scoped
+version:28portfolio+6actual caller checks PASS (caller sum1.304s,portfolio1.323s).
+This is component evidence,not globalCPU or regional throughput improvement.
+
+467f4ee57 removes duplicate historical crop commitment projection. Generic accepted
+SourceProductionRequest owns one identity,linked to actual field source. Seven
+graph checks and native home1 export verified unique identity and closed endpoints.
+
+Autonomous49 COLD10034057..82080:48023ticks/556.9s,694wheat EXTRACTION,372wheat
+INPUT,124bread OUTPUT,120bread MEAL,49hoes,zerosales,hungry330->326. No gifts,
+forcedjobs,loading or reset. Exact admin interval covered without gaps/errors/cap;
+restored20TPS. Evidence m4-bound-recurring-food-contour. First-growing transient
+following earlier recovery rollback,not steady balance or matched optimization.
+WORKpaused60001 at69k was FREE calendar; nextday73k harvest resumed. Do not infer
+COLD deadlock from aggregate first-source flag. At82k home1 bakery62 had actual
+grants2oaklogs+grain; future exhausted forestry quota cannot explain that funded
+operation. Current115k observation shows later work:home1 bread3 transformed and
+waiting output pickup,home9 two active attended baking operations,home11 wheat2
+unassigned/no bread. No same-subject timing inferred across those orders.
+
+Source-proved lost continuation: calculateLocalRenewal used observerless
+Continuation while normal DOMESTIC used DomesticPrefix; adoption required done.
+fd07bd242 shares the existing observer, labels LOCAL_RENEWAL for the completed
+bounded common witness, accepts that prefix and promotes SAMEfuture/cursor into
+primary refinement after successful Plan receipt. Sharedgeneration advances;
+rejected prefixes retain old authority; cancelled old replies cannot regain it.
+Normal URGENT incumbent fence stays. No new workflow/state store or CP solve in
+adoption. Three actual local/URGENT/SUPPLY checks,JFR5,analyzer17,packaging PASS.
+
+Full CropDemand41checks had5 failures reproduced with pre49CP plus same market.
+One stale DOMESTIC_OPTIMIZATION marker assertion removed; real prefix-before-final
+and bread-order assertions retained. FOUR remain OPEN for M5:lateFoodDelivery
+purchaseCapacityAt; sellingCoal firstphysicalstep; finiteFuelImport organizer
+approval changed; jointTrip UNKNOWN versus expectedINFEASIBLE. Baseline attribution
+is not acceptance and does not retire those contracts.
+
+Native m4-local-prefix-native pins home11task32368 (traceProcess
+3902644/1797162205842):LOCALgen2/visits2 -> primaryDOMESTICgen3/visits13,readyfalse;
+stock/economyplan971aligned,LOCAL_RENEWAL and actual admitted repair/bread steps.
+Closed scoped120s JFR m4-local-prefix-profile has2754EconomicPreparationPoint+
+847existing solve events,noDataLoss. Same task PREFIX_OBSERVED15.409s,12matched
+calculation slices,laterCANCELLED55.758s. Refinement resumed after prefix;
+pre-recording creation and no fullclockcoverage forbid total latency/food claims.
+Stableidjoins and actual consumption are verified,not finalfuture or stable meals.
+
+Installed fd07bd24212461af68fbafd284b5fcd60f206870,
+tree d5d0503934c5a2708e42736129b98d1b9dd6aed4,
+SHA25603057cb936bc24921ace1edfdf33756e59452a4999e912891a09b68d55b8da10,
+process5c7daa62-b6d5-4e04-8545-cfaa6a2bcb87,same375pair,330recovered/0failed.
+No further world rollback. Indexfd07current,78440nodes/863652edges.
+
+Next map boundary: graph currently hides actual delivery requests/jobs in lists.
+Derive explicit request and execution nodes from the existing publications, preserve
+exact requester+request/economic-use identity and typed ports. Do not infer delivery
+success from CLEARING,missing need,age or mixed publications. Then use those joins
+to follow funded inputs and completed outputs before another long balance run.
