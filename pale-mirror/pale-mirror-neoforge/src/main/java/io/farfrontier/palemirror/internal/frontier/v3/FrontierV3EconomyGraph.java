@@ -19,6 +19,8 @@ final class FrontierV3EconomyGraph {
     private final FrontierV3EconomyGraphSnapshot snapshot;
     private final Map<String, Node> nodes = new TreeMap<>();
     private final List<Edge> edges = new ArrayList<>();
+    private record Retained(String consumer, OwnerWait condition, String phase) { }
+    private final Map<String, Retained> retained = new TreeMap<>();
     private final Map<String, Integer> available = new TreeMap<>();
     private final boolean complete;
     private HouseholdFoodDemand.Demand food;
@@ -51,8 +53,10 @@ final class FrontierV3EconomyGraph {
                 "settlement", snapshot.home().value(), "worldTick", snapshot.tick(), "ruleset", snapshot.rules().id(),
                 "consistency", "INDEPENDENT_OWNER_PUBLICATIONS", "allCapturedPublicationsReady", complete,
                 "publications", snapshot.publications(), "registeredServices", snapshot.bindings(),
+                "executionFrontier", executionFrontier(),
                 "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
                         "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
+                        "A supported wait is not proof of technical stagnation; frontier covers actual retained waits, not every admission gate",
                         "Source adapters in this export: cultivation, forestry and native mining; other source/consumer domains remain outside observation scope"));
         return new Graph(metadata, List.copyOf(nodes.values()), edges.stream().distinct().sorted(Comparator.comparing(Edge::from)
                 .thenComparing(Edge::to).thenComparing(Edge::relation)).toList());
@@ -511,6 +515,7 @@ final class FrontierV3EconomyGraph {
     }
     private void retainedWait(String consumer, OwnerWait condition, String phase) {
         String id = consumer + "/wait";
+        retained.put(id, new Retained(consumer, condition, phase));
         var facts = row("reason", condition.reason(), "expectedResult", condition.expectedResult().name(),
                 "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()),
                 "evidenceTick", snapshot.tick(), "statusSource", "ACTUAL_CONTINUATION_REGISTRY",
@@ -593,8 +598,101 @@ final class FrontierV3EconomyGraph {
             });
         } else for (var producer : condition.dependency().producers()) edge(id, publishedOwner(producer), "OBSERVES_PUBLICATION", 0, "identity");
     }
+    private record Evidence(String status, String outcome, List<String> references, List<String> missing) {
+        static Evidence known(String status, String outcome, String reference) { return new Evidence(status, outcome, List.of(reference), List.of()); }
+        static Evidence unknown(String missing) { return new Evidence("UNKNOWN", "EVIDENCE_NOT_CAPTURED", List.of(), List.of(missing)); }
+        Evidence or(Evidence alternative) {
+            var references = new ArrayList<>(this.references); references.addAll(alternative.references);
+            var missing = new ArrayList<>(this.missing); missing.addAll(alternative.missing);
+            var selected = status.equals("READY_FOR_REVIEW") ? this : alternative.status.equals("READY_FOR_REVIEW") ? alternative
+                    : status.equals("UNKNOWN") ? this : alternative.status.equals("UNKNOWN") ? alternative : this;
+            return new Evidence(selected.status, selected.outcome, List.copyOf(references), List.copyOf(missing));
+        }
+    }
+    /** First supported dependency at each actual execution wait, not a guessed
+     * root cause obtained by walking the recipe catalogue. Pure captured facts
+     * reuse the consumer contracts; live readiness suppliers are never invoked. */
+    private List<Map<String, Object>> executionFrontier() {
+        var result = new ArrayList<Map<String, Object>>();
+        retained.forEach((id, wait) -> {
+            var condition = wait.condition();
+            var evidence = wait.phase().equals("QUEUED_FOR_REVIEW")
+                    ? Evidence.known("READY_FOR_REVIEW", "SERVICE_ALREADY_QUEUED", id) : dependencyEvidence(condition.dependency());
+            var facts = row("consumer", wait.consumer(), "wait", id, "reason", condition.reason(), "phase", wait.phase(),
+                    "status", evidence.status(), "outcome", evidence.outcome(), "evidence", evidence.references(), "missing", evidence.missing(),
+                    "sinceTick", condition.sinceTick(), "ageTicks", Math.max(0, snapshot.tick() - condition.sinceTick()), "evidenceTick", snapshot.tick(),
+                    "expectedWake", condition.expectedResult().name(), "producers", condition.dependency().producers().stream().map(Object::toString).sorted().toList(),
+                    "scope", "FIRST_RETAINED_EXECUTION_DEPENDENCY_NOT_FULL_BUSINESS_ROOT", "readyMeaning", "BOUNDED_REVIEW_NOT_SUCCESS");
+            var consumer = nodes.get(wait.consumer());
+            if (consumer != null) for (var producer : condition.dependency().producers()) {
+                var body = snapshot.bodies().get(producer);
+                if (body == null || body.travel().isEmpty()) continue;
+                var execution = body.travel().orElseThrow().grant().execution();
+                if (execution.toString().equals(consumer.facts().get("execution"))) facts.put("matchingBodyJourney", "body-journey:" + producer.subject().value());
+            }
+            result.add(Collections.unmodifiableMap(facts));
+        });
+        return List.copyOf(result);
+    }
+    private Evidence versionsEvidence(OwnerVersionDependency versions) {
+        var captured = new HashMap<CanonicalOwnerId, Long>();
+        snapshot.publications().stream().filter(value -> value.status().equals("PUBLISHED")).forEach(value -> captured.put(value.owner(), value.revision()));
+        var missing = versions.producers().stream().filter(owner -> !captured.containsKey(owner)).map(Object::toString).sorted().toList();
+        boolean changed = versions.changed(owner -> captured.getOrDefault(owner, -1L));
+        return new Evidence(changed ? "READY_FOR_REVIEW" : !missing.isEmpty() ? "UNKNOWN" : "WAITING_SUPPORTED",
+                changed ? "OBSERVED_PUBLICATION_CHANGED" : !missing.isEmpty() ? "PUBLICATION_NOT_CAPTURED" : "OBSERVED_VERSIONS_UNCHANGED",
+                versions.producers().stream().filter(captured::containsKey).map(owner -> "owner:" + owner.kind() + "/" + owner.subject().value()).sorted().toList(), missing);
+    }
+    private Evidence dependencyEvidence(OwnerDependency dependency) {
+        if (dependency instanceof OwnerVersionDependency versions) return versionsEvidence(versions);
+        if (dependency instanceof OwnerReviewDependency review) {
+            var versions = versionsEvidence(review.publications());
+            return review.deadline().isPresent() && snapshot.tick() >= review.deadline().getAsLong()
+                    ? versions.or(Evidence.known("READY_FOR_REVIEW", "REVIEW_CLOCK_DUE", "game-tick:" + review.deadline().getAsLong())) : versions;
+        }
+        if (dependency instanceof OwnerResultDependency result) return dependencyEvidence(result.result()).or(versionsEvidence(result.reconsideration()));
+        if (dependency instanceof OwnerStockRequestDependency result) {
+            var request = result.request();
+            var consumer = snapshot.deliveries().state().filter(state -> state.owner().equals(result.replyOwner()));
+            if (consumer.filter(state -> !result.retainedBy(state.stock())).isPresent())
+                return Evidence.known("READY_FOR_REVIEW", "CONSUMER_REQUEST_REPLACED", result.resultKey());
+            var stock = snapshot.stock().filter(state -> state.owner().equals(request.target()));
+            if (stock.isEmpty()) return Evidence.unknown("stock:" + request.target());
+            var observation = ResourceStockResponses.observe(stock.orElseThrow(), request, consumer.flatMap(ignored -> snapshot.deliveries().refusedStock()));
+            // A forwarded refusal requires its forwarding publication; absence
+            // in the stock receipt alone cannot establish that it is still waiting.
+            if (!observation.ready() && consumer.isEmpty()) return Evidence.unknown("reply-owner:" + result.replyOwner());
+            return Evidence.known(observation.ready() ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", observation.name(), result.resultKey());
+        }
+        if (dependency instanceof OwnerOperationDependency result) {
+            var receipt = snapshot.stock().filter(stock -> stock.owner().equals(result.producer()))
+                    .map(stock -> stock.stationUses().get(result.operation().producer())).filter(value -> value.operation().equals(result.operation()));
+            return receipt.isPresent() ? Evidence.known("READY_FOR_REVIEW", "EXACT_APPLIED_RECEIPT", result.resultKey())
+                    : Evidence.unknown("exact-receipt:" + result.resultKey());
+        }
+        if (dependency instanceof OwnerNativeEffectDependency result) {
+            var stock = snapshot.stock().filter(state -> state.owner().equals(result.producer()));
+            if (stock.isEmpty()) return Evidence.unknown("stock:" + result.producer());
+            try {
+                var observation = ResourceStockNativeResponses.observe(result, stock.orElseThrow());
+                return Evidence.known(ResourceStockNativeResponses.ready(observation) ? "READY_FOR_REVIEW" : "WAITING_SUPPORTED", observation.name(), result.resultKey());
+            } catch (IllegalArgumentException conflict) { return Evidence.unknown("native-identity-conflict:" + result.resultKey()); }
+        }
+        if (dependency instanceof OwnerCalculationDependency calculation) {
+            String key = "calculation-result:" + calculation.process() + "/" + calculation.sequence();
+            var node = nodes.get(key); String state = node == null ? "RESULT_NOT_CAPTURED" : node.observation();
+            return switch (state) {
+                case "FAILED", "CANCELLED" -> Evidence.known("FAILED", state, key);
+                case "RESULT_READY" -> Evidence.known("READY_FOR_REVIEW", state, key);
+                case "QUEUED_OR_COMPUTING" -> Evidence.known("WAITING_SUPPORTED", state, key);
+                default -> Evidence.unknown(key);
+            };
+        }
+        return Evidence.unknown(dependency instanceof OwnerNavigationDependency inputs ? "exact-navigation-reads:" + inputs.consumer().command().value() : dependency.toString());
+    }
     private String calculationResult(OwnerCalculationDependency result, OwnerWait.ExpectedResult expected) {
         String key = "calculation-result:" + result.process() + "/" + result.sequence();
+        if (nodes.containsKey(key)) return key; // Do not erase an actually captured future outcome.
         node(key, "CALCULATION_RESULT", result.command().map(value -> value.value()).orElse("OWNER_PREPARATION"), "CONNECTED",
                 "RESULT_NOT_CAPTURED", List.of(), row("process", result.process(), "sequence", result.sequence(),
                         "executor", result.executor().toString(), "command", result.command().map(value -> value.value()).orElse(""),

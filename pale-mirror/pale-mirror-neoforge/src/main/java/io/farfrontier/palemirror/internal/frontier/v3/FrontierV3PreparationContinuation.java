@@ -56,7 +56,7 @@ final class FrontierV3PreparationContinuation {
         if (registration == null) return Optional.empty();
         var future = registration.future();
         String state = future == null ? "NAVIGATION_INPUT_REGISTERED" : future.isCancelled() ? "CANCELLED"
-                : future.isCompletedExceptionally() ? "FAILED" : future.isDone() ? "RESULT_READY" : "CALCULATING";
+                : future.isCompletedExceptionally() ? "FAILED" : future.isDone() ? "RESULT_READY" : "QUEUED_OR_COMPUTING";
         return Optional.of(new Observation(registration.condition(), state));
     }
     void clear() { current = null; }

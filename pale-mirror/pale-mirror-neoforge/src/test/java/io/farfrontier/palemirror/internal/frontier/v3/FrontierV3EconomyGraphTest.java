@@ -57,7 +57,7 @@ class FrontierV3EconomyGraphTest {
             var attempt = new OwnerCalculationDependency("test:preparation", n, executor, Optional.of(key.command()));
             var condition = new OwnerWait(attempt, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "DELIVERY_PREPARATION", 10);
             states.add(new FrontierV3OwnedLogisticsPlanning.PreparationState(need, UnitNavigationProfile.VILLAGER, key, n,
-                    n == 1 ? "CALCULATING" : "FAILED", Optional.of(condition), java.util.OptionalLong.empty(), n == 1 ? "" : "invalid captured input"));
+                    n == 1 ? "QUEUED_OR_COMPUTING" : "FAILED", Optional.of(condition), java.util.OptionalLong.empty(), n == 1 ? "" : "invalid captured input"));
         }
         var deliveries = new FrontierV3EconomyGraphSnapshot.Deliveries(Optional.empty(), List.of(), Optional.empty(), Optional.empty(), List.of(), Optional.empty(), states);
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
@@ -65,8 +65,10 @@ class FrontierV3EconomyGraphTest {
                 input.clinical(), input.security(), input.equipment(), deliveries);
         var graph = FrontierV3EconomyGraph.build(captured);
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).count());
-        assertEquals("CALCULATING", node(graph, "calculation-result:test:preparation/1").observation());
+        assertEquals("QUEUED_OR_COMPUTING", node(graph, "calculation-result:test:preparation/1").observation());
         assertEquals("FAILED", node(graph, "calculation-result:test:preparation/2").observation());
+        var frontiers = (List<?>) graph.metadata().get("executionFrontier");
+        assertEquals(Set.of("FAILED", "WAITING_SUPPORTED"), frontiers.stream().map(value -> ((Map<?, ?>) value).get("status")).collect(java.util.stream.Collectors.toSet()));
         assertTrue(graph.nodes().stream().anyMatch(node -> node.kind().equals("DELIVERY_REQUEST") && node.reasons().contains("NEED_PUBLICATION_NOT_CORRELATED")));
         assertTrue(graph.nodes().stream().noneMatch(node -> node.observation().equals("NO_PATH")), "an exception is not a passability result");
     }
@@ -129,6 +131,8 @@ class FrontierV3EconomyGraphTest {
                         input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                         input.clinical(), input.security(), input.equipment(), deliveries);
                 var graph = FrontierV3EconomyGraph.build(captured);
+                var frontier = (Map<?, ?>) ((List<?>) graph.metadata().get("executionFrontier")).getFirst();
+                assertEquals(queued ? "READY_FOR_REVIEW" : "UNKNOWN", frontier.get("status"), "missing exact receipt/read is not an active-search proof");
                 var waiting = graph.nodes().stream().filter(value -> value.kind().equals("CONTINUATION_WAIT")).findFirst().orElseThrow();
                 assertEquals(queued ? "QUEUED_FOR_REVIEW" : "WAITING", waiting.observation());
                 assertEquals(10L, waiting.facts().get("sinceTick")); assertEquals(20L, waiting.facts().get("ageTicks"));
@@ -158,20 +162,26 @@ class FrontierV3EconomyGraphTest {
     @Test void stationGraphProjectsTheSameAlternativeFactAndClockCondition() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var station = input.stations().getFirst();
-        var facts = new OwnerVersionDependency(Map.of(STOCK, 0L, station.owner(), station.revision()));
+        for (long tick : List.of(11L, 12L)) for (long observedStock : List.of(-1L, 0L)) {
+        var facts = new OwnerVersionDependency(Map.of(STOCK, observedStock, station.owner(), station.revision()));
         var condition = new OwnerWait(new OwnerReviewDependency(facts, OptionalLong.of(12)),
                 OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE, "STATION_NATIVE_CONTACT_RECHECK", 4);
-        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 12, input.rules(), input.bindings(), input.publications(),
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), tick, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(station.owner(), condition));
         var graph = FrontierV3EconomyGraph.build(captured);
         var wait = node(graph, "station:" + station.owner().subject().value() + "/wait");
         assertEquals("ANY_CHANGED_PUBLICATION_OR_DEADLINE", wait.facts().get("wakeMode"));
         assertEquals("RETAINED_FOR_REVIEW", wait.observation());
-        assertEquals("DUE", node(graph, wait.id() + "/clock").observation());
+        assertEquals(tick >= 12 ? "DUE" : "PENDING", node(graph, wait.id() + "/clock").observation());
+        var frontier = (Map<?, ?>) ((List<?>) graph.metadata().get("executionFrontier")).getFirst();
+        assertEquals(observedStock < 0 || tick >= 12 ? "READY_FOR_REVIEW" : "UNKNOWN", frontier.get("status"),
+                "a proven alternative wins; otherwise a missing station publication stays unknown");
+        assertFalse(((List<?>) frontier.get("missing")).isEmpty(), "missing alternative evidence stays visible even when another trigger is ready");
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_PUBLICATION")));
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(wait.id()) && edge.relation().equals("ALTERNATIVE_CLOCK")));
         for (var edge : graph.edges()) { assertNotNull(node(graph, edge.from())); assertNotNull(node(graph, edge.to())); }
+        }
     }
     private static final FrontierRuleset RULES = FrontierRulesets.installed("frontier-v3-natural-resources-r41");
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("test:economy-graph"), 140);
