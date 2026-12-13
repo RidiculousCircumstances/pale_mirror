@@ -405,7 +405,8 @@ final class FrontierV3OwnedForestryWork {
         void wake(ActorExecutionId execution) {
             if (continuations.signal(execution)) ready.run();
         }
-        private record HandoffAttempt(ForestryJob job, long accessSequence, long bodySequence, long authorityGeneration, DepositTransfer prepared) { }
+        private record HandoffAttempt(ForestryJob job, long accessSequence, long bodySequence, long authorityGeneration,
+                Optional<ActorContainerItemOrder> receiver, DepositTransfer prepared) { }
         final Map<SubjectId, HandoffAttempt> reviewedHandoffs = new HashMap<>();
         int nativeCursor;
         long nextPlan;
@@ -493,8 +494,8 @@ final class FrontierV3OwnedForestryWork {
         return new DepositTransfer(transfer, coldTransfer, unavailable);
     }
 
-    /** Only a retained stock consequence or an arrived deposit. No worker,
-     * source, receiving contact, route or felling preparation runs here. */
+    /** Retained cargo preparation and stock consequences. No worker admission,
+     * source discovery, new receiver catalogue or felling selection runs here. */
     private boolean resumeStock(ServerLevel level, FrontierV3ResidentEnvironment environment,
             FrontierV3SecurityOwners.ForestryHandle owner, Home home, FrontierV3PhysicalTransitionBudget budget) {
         var resources = bindings.resources().get(owner.owner.subject()); var economy = bindings.economies().get(owner.owner.subject());
@@ -514,7 +515,11 @@ final class FrontierV3OwnedForestryWork {
         for (var job : state.jobs().values().stream().sorted(Comparator.comparing(ForestryJob::actor)).toList()) {
             if (job.phase() == ForestryJob.Phase.EFFECT || job.phase() == ForestryJob.Phase.ACKNOWLEDGE) continue;
             var request = job.stock().orElse(null);
-            if (request == null && job.phase() != ForestryJob.Phase.TO_STORE && job.phase() != ForestryJob.Phase.DEPOSIT) continue;
+            var held = stock.resources().accounts().get(job.cargoAccount());
+            boolean receiving = request == null && job.phase() == ForestryJob.Phase.DRAIN
+                    && held != null && !held.lotQuantities().isEmpty() && held.claimQuantities().isEmpty()
+                    && home.cargo.preparationReady(job.admission().successor());
+            if (request == null && !receiving && job.phase() != ForestryJob.Phase.TO_STORE && job.phase() != ForestryJob.Phase.DEPOSIT) continue;
             // A resource-side Release can already be accepted while the owner
             // still retains it. Do not memoize another job's failed Borrow in
             // that interval: clearing the holder does not change accessSequence.
@@ -545,8 +550,18 @@ final class FrontierV3OwnedForestryWork {
             if (job.goal().isPresent() && hot.isPresent() && entity instanceof Villager nativeBody
                     && FrontierV3SemanticMovement.arrived(level, nativeBody, job.goal().orElseThrow()))
                 arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), job.goal().orElseThrow()));
-            if (request == null && (job.goal().filter(body.body().location().supportingSurface()::equals).isEmpty()
+            if (request == null && !receiving && (job.goal().filter(body.body().location().supportingSurface()::equals).isEmpty()
                     || arrival.isEmpty() && coldActor.isEmpty())) continue;
+            var receiver = Optional.<ActorContainerItemOrder>empty();
+            if (receiving) {
+                if (grant == null || hot.isEmpty() && coldActor.isEmpty()) continue;
+                receiver = home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount(), List.of(job.returnTo())),
+                        coldActor.isPresent(), true).order();
+                if (receiver.isEmpty()) {
+                    if (home.cargo.needsDiscovery(job.actor())) home.ready.run();
+                    continue;
+                }
+            }
             var placing = prepareDeposit(level, owner, resources, home, job, body, hot, arrival, coldActor, grant);
             boolean attending = body.travel().isEmpty() && job.goal().filter(body.body().location().supportingSurface()::equals).isPresent()
                     && (arrival.isPresent() || coldActor.isPresent());
@@ -556,10 +571,10 @@ final class FrontierV3OwnedForestryWork {
                     && authority.permitsActuation(loan.activity().execution()) && attending && !placing.unavailable()
                     && placing.transfer().isEmpty() && placing.coldTransfer().isEmpty()) continue;
             var attempt = new Home.HandoffAttempt(job, stock.accessSequences().getOrDefault(state.owner(), 0L),
-                    body.sequence(), authority.generation(), placing);
+                    body.sequence(), authority.generation(), receiver, placing);
             if (attempt.equals(home.reviewedHandoffs.get(job.actor()))) continue;
             var input = new ForestryWorkReview.Input(job.actor(), Optional.of(job), authority, body, economy.state().orElseThrow(),
-                    tool.state().orElseThrow(), stock, arrival, coldActor, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    tool.state().orElseThrow(), stock, arrival, coldActor, Optional.empty(), Optional.empty(), Optional.empty(), receiver,
                     placing.transfer(), placing.coldTransfer(), placing.unavailable(), false, level.getGameTime(), Optional.empty(), false,
                     Optional.empty(), Optional.empty(), false, exitReady);
             placing.coldTransfer().ifPresent(prepared -> { resources.prepareCold(prepared); home.coldStock.put(job.actor(), prepared); });

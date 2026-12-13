@@ -190,6 +190,11 @@ final class FrontierV3OwnedCargo {
         boolean exhausted;
         ResourceStockState exhaustedStock;
         long unavailableUntil = Long.MAX_VALUE;
+        boolean preparationReady() {
+            return selected.isPresent() || preparing != null && preparing.isDone()
+                    || waiting && key != null && FrontierV3ResidentNavigation.nativeReady(key)
+                    || forecastWait != null && (localWake.get() || forecastWait.dependency.map(CompletableFuture::isDone).orElse(true));
+        }
     }
     private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
@@ -472,6 +477,13 @@ final class FrontierV3OwnedCargo {
     boolean needsDiscovery(SubjectId actor) {
         var choice = choices.get(actor);
         return choice == null || choice.plan == null && choice.selected.isEmpty();
+    }
+    /** Readiness only: the consumer must still supply its current job to
+     * destination. A ready receiver never grants movement or stock authority. */
+    boolean preparationReady(ActorExecutionId execution) {
+        var choice = choices.get(execution.actorId());
+        return choice != null && choice.plan != null
+                && choice.plan.job.admission().successor().equals(execution) && choice.preparationReady();
     }
 
     /** A route may use only an execution mode the requesting adapter actually supports. */

@@ -10,6 +10,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ReceivingContinuationTest {
+    @Test void completedPreparationAndAnEarlyLocalWakeAreVisibleWithoutStartingAnotherSearch() {
+        var choice = new FrontierV3OwnedCargo.Choice();
+        choice.preparing = new CompletableFuture<>();
+        assertFalse(choice.preparationReady());
+        choice.preparing.completeExceptionally(new IllegalStateException("preparation failed"));
+        assertTrue(choice.preparationReady(), "a completed failure must reach its normal consumer, not disappear as a wait");
+        choice.preparing = null;
+        var forecast = new CompletableFuture<Void>();
+        choice.forecastWait = new FrontierV3GeographicTravel.Waiting(Optional.of(forecast));
+        assertFalse(choice.preparationReady());
+        choice.localReady();
+        assertTrue(choice.preparationReady(), "a ready local receiver cannot wait for the distant forecast");
+        assertFalse(forecast.isDone());
+        assertFalse(choice.waitsForForecast());
+        assertFalse(choice.preparationReady(), "consumed readiness cannot turn into an ordinary polling loop");
+    }
     @Test void anExternalWaitWithoutNativeReadsPublishesItsContinuationAndParksUntilReady() {
         PedestrianRoutePlanner unused = (geometry, from, target) -> { throw new AssertionError("no native route is needed"); };
         var future = new CompletableFuture<Void>();
