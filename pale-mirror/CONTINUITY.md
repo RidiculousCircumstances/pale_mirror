@@ -19,12 +19,13 @@ Not goal completion; no completion/blocked audit passed.
 
 ## Current source/runtime
 
-HEAD2fcd0240115267119880b3013b00eac9d723af2b CLEAN, installed SAME.
+HEADc5f1c5d95 private C1 checkpoint CLEAN, NOT packaged/deployed.
+Installed remains2fcd0240115267119880b3013b00eac9d723af2b.
 Tree700e4d2cd44069df945bf1ed24166d66f8b35c93. Receipt
 build/economy-causality-migration/m4-renewal-dedup-deployment.json full SHA512;
 SHA256ca485f3571687fa5d542f6aa6372ecdaf2cbda292c843ca5d12826b71736f1a7.
 Deployment35279 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
-Pack tracked clean; preexisting .f0v-baseline preserved. No source WIP.
+Pack tracked clean; preexisting .f0v-baseline preserved. No uncommitted source WIP. C1 is an intermediate checkpoint, not migration acceptance.
 
 Service far-frontier-v3-live.service; runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212; DB pm_main_mining_contract_20261212;
@@ -37,11 +38,15 @@ Checkpoint root project/main-mining-contract-checkpoints-20261212 (~423MB).
 Older373pair STOPPED. Never rerun deploy-m2e.py/genesis blindly. Adapt latest
 ignored deploy script using actual installed receipt oldSHA, clean ref/package.
 
-No observer/trace/build/deploy/index confirmed live at this ledger update.
-Last20820 collected terminal0; earlier95423/28585/35279 collected terminal0.
+No observer/trace/build/deploy/index/test confirmed live at this ledger update.
+Last88203/35489/77163 collected terminal0; old94699 failed only invalid empty-value
+fixture (corrected,not product relaxation). Live read-only adviser may be running
+new optional-purchase design question; inspect mailbox before reusing. Last20820
+observer terminal0. Server rechecked522785:REGISTERED/330/same process,20TPS/hash.
 Codebase native index488 TERMINAL at02:37:55UTC, source2fcd02401 content_current=true/
 refresh_required=false,78215nodes/859872edges,7nonJava partial/0unusable.
-Java LSP ready correct root. Service caller inventory now in source/proof map. Exact graph names required; similarity hints are advisory,
+Java LSP ready correct root. Service caller inventory now in source/proof map. Index predates C1 and is stale
+for its new APIs; source remains authoritative. Refresh when updated graph needed. Exact graph names required; similarity hints are advisory,
 source authoritative. No per-edit/commit indexing ritual or Stream Miner graph.
 Disk67GiBfree(floor64); latest RAM12GiBavailable/swap8GiBfull. No unrelatedservices.
 Raw new M4proof ~14MB; retain exact useful data, no duplicate terrain/history dumps.
@@ -111,36 +116,62 @@ adoption sample. Proves advancement after renewal, not exact effect origin or
 stable balance/full crop cycle/ordinary20 latency comparison. Evidence under
 m4-renewal-dedup/region-day/{finding,interval,samples,ordinary-successor}.
 
-## Next concrete cut (mapped, not implemented)
+## C1 checkpoint and next connected cut
 
-Remove equipment preselection/funding CP loop coherently, not just its call.
-OwnedProductionDemand.calculate(boolean) ~982..1095 builds EquipmentChoice list,
-per-alternative equipmentBudget.allocateNewOutput, manually decrements deficits,
-selects concrete item roots/exact repairs BEFORE common food allocation/portfolio.
-Native renewals showed crossbow/axe/hoe queries before essential-service, often
-unfinished after accelerated day. Calculations progressed: not a deadlock claim,
-COLD100 doesn't accelerate solver wall time. Separate funding is not authority;
-final planner solves shared backing again and excluded alternatives cannot compete.
+c5f1c5d95 introduces neutral ProductionServiceDemand: finite option quantities,
+capped alternative metrics for the SAME benefit (units/wear valued by max,not sum).
+Joint CP assigns each additional actual consumer output once across service pools;
+selected assignments survive JointSelection, PortfolioProblem key/incumbent and
+refinement. Whole-witness scoring replaces public partial quantity-only scoring.
+PortfolioAdvice.alternative(cash) and Alternative.withIncumbent carry complete data.
 
-Prepare bounded options per EquipmentDemand: manufacture/exact repair, useful
-wear, restored concurrency, real station/material scope/count. Feed SAME CP-SAT
-before first allocation; common essential food first, bounded equipment service
-and other money criteria next. Project ONLY chosen recipe/material/station/target
-witness; delete old funding loop/manual hypothetical deficit spending. ServiceCost
-only orders hints. Existing FiniteProductionService token<=1/value insufficient:
-need aggregate concurrency AND wear cap/utility across heterogeneous alternatives,
-no duplicate concurrency/wear credit between demand pools, globally max1 exact
-repair across stations/pools. Legitimate sequential tool reuse retains finite wear
-and work windows; do not blanket-ban it. Don't give each alternative an independently valuable root, scalarize
-units+wear unsafely, or retain first unavailable tool after deleting presolves.
-Actual source capacity still actual tools; planned tool gives no free harvest.
+Real consumer groups CURRENTLY PRESELECTED manufacture+exact repairs per original
+EquipmentStockProjection.Deficit. FiniteProductionService now only provider scope;
+removed obsolete provider value and old PortfolioAdvice/Alternative.serviceValues
+maps. Native domestic/foreign comparisons consume the same grouped contract.
+Old funding while/allocateNewOutput remains temporarily. Do NOT call presolves
+removed or all tool alternatives offered. No deployment until connected C2.
 
-Map live FiniteProductionService/ServiceValue/PortfolioAdvice/Alternative callers,
-CP goal/material balance, projection/reconciliation/cancellation and tests before
-editing. More detail in source/proof map M4next section and updated plan. Reuse
-scarce input/exact repair/selected material/port/portfolio cases; add meaningful
-shared-pool/quantity/liveness checks. No second workflow framework/canonical ledger.
-Full recurring balance/otherchains/trade/legacy still required by unchanged goal.
+40focused checks passed before metadata-tail changes:15portfolio,3finite provider,
+12repair/source-material/loan cases,10architecture. Final28portfolio/provider/arch
+plus native compile passed40s after tail. Three new business cases: one output
+cannot close two concurrency pools, multiple needed units can be made while
+unit/wear benefit counted once, heterogeneous wear variants cannot each earn a
+separate full demand. Selected-material/exact-ID/cancellation checks reused.
+Initial new fixture Map.empty violated existing nonempty economic-values contract;
+fixed fixture only. Logs m4-service-{wip,assignment,contract,contract-final}-check.
+Not packaged/native accepted; server remains2fcd. No schema changes.
+
+C2 must close TWO further boundaries before exposing all alternatives:
+1. Selected result assembly. Current calculate performs SupplyPlanner assess on
+preliminary item targets -> purchases/arrivals, then project returns old plan/roots/
+sourcing selections even if common CP chose another chain. projectExecution is
+NOT a selected-root assembler: retains proposal.targets/selections, only selected
+processes, SourcingMarket.none. Postfiltering requests cannot fix early cash spend.
+Need original consumer roots separate from option bounds, chosen services/purchases,
+public targets/plan/requests/shortfalls/source witnesses assembled consistently.
+Confirmed loads/contracts/arrivals persist; speculative intents are not backing.
+2. Consumer utility. workPerWear is user work EXPENSE (inverse tool speed) but old
+positive wear value reuses it. Offering wood/iron choices that way rewards slower
+work; per-kind unit anchors also pay differently for same concurrent slot. Need
+one frozen unit/wear anchor per demand pool, option-specific productive-use work
+charged separately on actual capped assigned wear, identically in solve/replay/
+bounds. No imaginary source output from prospective tools. Adviser confirmed.
+
+Mapped old funding chain: equipment while -> per-option allocateNewOutput ->
+manual deficit decrement -> concrete targets/services -> SupplyPlanner assessment
+-> common food allocation/portfolio. Remove this whole preselection coherently.
+ServiceCost can order hints, never eliminate the only feasible alternative.
+
+Pending material design decision: explicit nonbinding sourcing hints + selected
+assembler versus optional captured purchase quantities in existing CP (Source
+quantity already LinearArgument; current basis.purchases/cash are fixed). Adviser
+examining bounded cost/scope tradeoff, no edits/tests/runtime. Don't expand all
+alternatives into early assess: would buy/protect for all. Don't exclude gear from
+sourcing entirely: would lose purchased tools/repair ingredients. Exact freight
+uses LotTransportCost, not proportional repricing; retain signed commitments.
+Source/proof map contains C1 details and actual live API/caller inventory.
+Full M4recurrence/admin/M5families+trade/M6legacy remain OPEN.
 
 ## Operational references
 
@@ -150,7 +181,7 @@ Admin jobs omit couriers; stockExecution exposes actual deliveries. Existing gra
 export is readonly, one at a time; not an admin causal-UI completion claim.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd;
 save.__globals__[evidence] for graph output. inspect forest is view_not_ported.
-Latest substantive report02:32UTC:403/428 food still stock-depleting; renewal
-admission and ordinary successor proved; next joint equipment-service cut mapped.
-Nearest estimate requires service/CP/projection caller inventory; whole-goal ETA
-unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.
+Latest substantive report03:08UTC:C1 shared allocation compiled/tested/checkpointed,
+not deployed; old presolves remain until sourcing assembly+utility inversion are
+closed. Next milestone estimate depends on resolving optional purchase representation;
+whole-goal ETA unknown until recurring food and real trade are demonstrated. Goal remains ACTIVE.

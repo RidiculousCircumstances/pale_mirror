@@ -1273,3 +1273,50 @@ multiple required units can be made, a shared exact repair/output is not reused
 as independent concurrent service, and selected work really projects to ordinary
 requests without an extra funding solve. Tests of record construction alone would
 not prove this migration. No unconnected general-purpose service API first.
+
+
+## C1 checkpoint — Shared capped equipment service, c5f1c5d95
+
+Intermediate only; no package/deployment. Current server2fcd unchanged. Added
+ProductionServiceDemand option limits and capped unit/wear metrics to the existing
+joint model, with output assignment across consumer pools. Metadata survives
+incumbent/replay/query/refinement. Real consumer groups the OLD preselected
+manufacture/repair work per original deficit. Removed obsolete provider utility
+and old serviceValues map; provider physical scope and consumer policy separate.
+Native comparisons now receive whole PortfolioAdvice.alternative(cash); refinement
+uses Alternative.withIncumbent. No second planner/owner/store/schema.
+
+Old per-tool funding still remains. This checkpoint must not expand candidates
+or be described as complete presolve removal. 40focused checks pass, final28after
+metadata tail/native compile pass. New semantic cases exercise shared output,
+multiple concurrent units, capped heterogeneous wear, not DTO construction.
+
+Source review exposed two REQUIRED C2 boundaries. Preliminary SupplyPlanner assess
+already chooses purchases/spends planning cash before joint selection. Existing
+project retains old plan/targets/sourcing even after changing selected chain;
+projectExecution retains proposal roots/selections and is NOT an assembler of a
+newly selected choice. Need original consumer roots versus option bounds, chosen
+service assignments and purchases, then coherent targets/plan/requests/shortfalls/
+source witnesses. Preserve actual contracted loads/arrivals. Just deleting unused
+requests afterward cannot refund cash or repair the earlier candidate choice.
+
+Existing CP supplies withPurchases as fixed amounts and Alternative.cash fixed.
+Either keep explicit NONBINDING sourcing hints separate from accepted results, or
+model bounded optional purchases jointly. Excluding all gear from initial assess
+would lose purchased tools/missing repair materials; including all alternatives
+would buy/reserve for all. Current SourcingMarket.retained can reduce quantities,
+but its proportional spend projection is not exact nonlinear freight pricing.
+LotTransportCost.quote/funded is authoritative for invoice rounding/lot bands.
+Pending adviser scope question compares these two coherent designs; no new trade
+execution or workflow service is required merely for captured solver options.
+
+Also freeze one consumer-pool unit and wear value before offering alternatives.
+EquipmentWearValuation.workPerWear = nominalWork*1000*labour/tool.speed is a cost,
+and ServiceCost adds it to acquisition. Old positive wear utility would reward
+slow tools if reused across alternatives. Per-kind commodity unit values likewise
+pay different benefit for one slot. HouseholdServiceValuation has item anchors,
+not an existing complete equipment-service price. Reuse EquipmentDemand.Wear's
+common work basis, a shared frozen anchor, and separate option-specific productive-
+use expense on capped assigned wear in objective/replay/bounds. Do not charge full
+unused durability, invent future harvest, or hide work cost as positive benefit.
+C1 keeps prior option valuation provisionally and is therefore NOT C2 acceptance.
