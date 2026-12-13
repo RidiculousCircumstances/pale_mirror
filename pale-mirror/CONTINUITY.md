@@ -18,12 +18,15 @@ checks/scoped commit/deployment/native. Not completion.
 
 ## Source and runtime
 
-HEADc6a9fca927d029a6669eac22d6ea079a53596942,source CLEAN,installed SAME.
+HEAD41e6e9736: crop-source diagnostic increment committed, focused admission checks pass; NOT yet installed.
+M4 backing-renewal WIP: OwnedProductionDemand.Execution.unbackedProcesses, native
+allocation caller/review/diagnostic plus real depleted-input regression in progress.
+Installed remains c6a9fca927d029a6669eac22d6ea079a53596942.
 Tree2cc68933942bfe3baf40e8dd6f49c8867085ef3d. Current receipt
 build/economy-causality-migration/m3g-field-scope-deployment.json has full SHA512;
 SHA2565765a2f241bca3b8048e735267515341cd430a42163d81bc5669be20d522524a.
 Deployment52894 DONE0;330recovered/0failed/bodyConflicts0/12economic+securityowners.
-Pack tracked clean;preexisting .f0v-baseline preserved. No source WIP.
+Pack tracked clean;preexisting .f0v-baseline preserved. Source WIP as above.
 
 Service far-frontier-v3-live.service;runtime /home/rd/far-frontier-server.
 World natural-mining-contract-seed140-20261212;DB pm_main_mining_contract_20261212;
@@ -131,30 +134,34 @@ Oldprefix/newcell/recovery behavior proved in source/regression. No gifts/jobs/
 loading/HOT/player;timeprep notused(targetsame). Native finalclock20/traceSAVED before next run.
 Proof m3g-field-scope/native/*. No active trace/build/deploy; regional run below active.
 
-REGIONAL observer63149/PID513638 CONFIRMED LIVE at01:48UTC. Script/log
-build/economy-causality-migration/m3g-field-scope/region-72k/observe.py/log.
-Begin343598,target415598(72000ticks),samec6/source/process780/worldnamespace;
-COLD100target,finallyrestores20. Firstsample347603/51.58s:hungry244,wheat1707,bread43,
-cumulativegrain15892,meals3037;not a terminal balance result. No gifts/forcedwork/
-reset/loading/player/HOT/trace. Finite1800wallhangbound,stop-requested supported.
-Do NOT launch a second observer on timeout. Poll SAME handle/PID/log. If terminal,
-inspect finding and SAME interval coverage, allowner counterstamps/flows/toolwear/
-fieldstates. Any actual technical blocker redirects diagnosis early, not a rerun.
-Prior home7 exhaustedgraintranche+supply remains to diagnose if it recurs; source
-SOURCE_*renewal hint alone isn't failure. Full M3exit/M4renewal+diagnosis/M5chains+
-trade/M6legacy remain OPEN.72000>63000maxgrowth,elapsedalone isn't proof of balance.
-Possible next M4 diagnostic refinement: distinguish a preserved append footprint
-needing forecast renewal from destructive loss; current FIELD_LAYOUT_CHANGED label
-can coexist with valid old-prefix work. Don't weaken real authority or add stores.
+REGIONAL63149/PID513638 TERMINAL TARGET_REACHED (handle collected, PID absent).
+343598->415645,72047ticks/822.25s,COLD100 restored20. Same c6/process780/world;
+0intervalgaps/errors,notcapped,no gifts/jobs/reset/HOT/loading/player/trace.
+3321ownerwheat/harvests;flow3315wheat out/3654in,1218bread out/1225MEAL;
+stockwheat-333,bread-7,816mealclosures;hungry248->269(min163),ripe2619->3928,
+0sales. Independent owner stamps explain possible boundary differences, not a
+proved conservation failure. Horizon exceeds63000growth but NOT sustainable.
+Evidence m3g-field-scope/region-72k/{finding,flow-summary,after-model-*}. No observer.
 
+Exact next blocker: home1 allowance29bread remains unexpired until448580,
+old wheat tranche94 has produced178/remaining0,actualwheat1,641ripe,zero station/
+supply/delivery steps. needsLocalRenewal looks only at already-admitted stock
+rawRequirements (empty), then requires recipe allowance0/expiry. Thus positive
+allowance suppresses replenishing its spent backing. Existing finite execution
+reconciliation already jointly computes backedRecipes. Reuse its unsupported
+selected remainder as renewal signal; do not build a second requirements graph.
+Preserve current-work execution, semantic retry guard, incoming/pending/custody.
+Read-only adviser confirmed this direction; no extra review gate. Main implements.
+Focused Gradle session70948 live at02:13UTC; log m4-backing-check.log; first
+regression only, no deployment/package yet. Diagnostic check45904 terminal0.
+M3 full exit/M4recurrence+causaladmin/M5chains+trade/M6legacy remain OPEN.
 Next regional proof must cover SAME admin from/to,allowner asOfTicks and gaps;
 API to clamps to world.last_tick,latest ignores requestedinterval. Growth proof
 needs actualcycle horizon, not arbitrary48k. Use explicit counters, not hungry alone.
 Trace can be incomplete; positive retained effects valid but not exhaustive timing.
 RCON helper build/hunger-live-20261127/observe.py needs implementation cwd and
-save.__globals__[evidence]. One graph exporter/trace at a time. No active build/
-deploy/index. Disk68GiBfree(floor64),RAM14GiBavailable,swap8GiBfull. No unrelatedservices.
-Latest substantive report01:44UTC:M3G delivered/native,72000regionalrun next.
-Nearest recurrence result about15min at observed80-90TPS if no earlier blocker;
-fullgoal ETA unknown until residual joins/recurringfood/trade measured.
+save.__globals__[evidence]. One graph exporter/trace at a time. No deploy/index/trace active; test handle above. Disk67GiBfree(floor64);swap8GiBfull. No unrelatedservices.
+Latest substantive report02:13UTC:72k unsustainable,diagnostic committed, backing
+renewal fix/regression in progress. Nearest verified/deployed increment15-25min
+if checks hold;fullgoal ETA unknown until residual joins/recurringfood/trade measured.
 Goal ACTIVE. Governance carries the regional result separately from source.
