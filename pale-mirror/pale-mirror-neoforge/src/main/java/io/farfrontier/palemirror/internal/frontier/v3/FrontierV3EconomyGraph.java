@@ -79,7 +79,10 @@ final class FrontierV3EconomyGraph {
         snapshot.stock().ifPresent(stock -> stock.allocations().plan().flatMap(SettlementProductionPlan::materialProgramme).ifPresent(programme -> {
             var progress = stock.allocations().materialProgress();
             boolean matching = progress.programme().filter(programme::equals).isPresent();
-            var fulfilled = matching ? progress.fulfilled() : Map.<String, Long>of();
+            var fulfillment = matching ? progress.fulfillment() : List.<ProductionMaterialProgress.Fulfillment>of();
+            var fulfilled = new TreeMap<String, Long>();
+            fulfillment.forEach(value -> fulfilled.merge(value.event(), value.quantity(), Math::addExact));
+            var unboundArrivals = programme.unboundArrivals();
             String root = "production-plan:" + stock.allocations().sequence();
             String prefix = root + "/material/";
             String witness = prefix + "witness";
@@ -87,7 +90,7 @@ final class FrontierV3EconomyGraph {
             node(witness, "SELECTED_MATERIAL_PROGRAMME", flows.invocation(), "CONNECTED", "SELECTED_NOT_PHYSICAL_STOCK", List.of(),
                     row("statusSource", "ADMITTED_EXECUTION_MATERIAL_WITNESS", "invocation", flows.invocation(), "query", programme.query().orElse(""),
                             "capturedAtTick", programme.capturedAtTick(), "receiptCaptureComplete", matching && progress.complete(),
-                            "unboundArrivals", programme.unboundArrivals(), "evidenceTick", snapshot.tick()));
+                            "unboundArrivals", unboundArrivals, "evidenceTick", snapshot.tick()));
             edge(root, witness, "SELECTED_MATERIAL_PROGRAMME", 0, "identity");
             for (var event : flows.events()) {
                 var producer = programme.producers().get(event.id());
@@ -106,7 +109,7 @@ final class FrontierV3EconomyGraph {
                 var source = flows.supplies().get(transfer.source()); var need = flows.requirements().get(transfer.consumer());
                 String from = source.event().map(id -> prefix + id).orElse(prefix + "supply/" + transfer.source());
                 String to = need.event().map(id -> prefix + id).orElse(prefix + "consumer/" + transfer.consumer());
-                if (source.event().isEmpty()) node(from, "MATERIAL_SOURCE", source.item(), programme.unboundArrivals().contains(transfer.source()) ? "UNKNOWN" : "CONNECTED", "CAPTURED_" + source.origin(), List.of(),
+                if (source.event().isEmpty()) node(from, "MATERIAL_SOURCE", source.item(), unboundArrivals.contains(transfer.source()) ? "UNKNOWN" : "CONNECTED", "CAPTURED_" + source.origin(), List.of(),
                         row("item", source.item(), "capturedQuantity", source.capturedQuantity(), "availableAfterCaptureTicks", source.availableAt(),
                                 "scope", source.scope().orElse(""), "statusSource", "SELECTED_FLOW_NOT_CURRENT_AVAILABILITY"));
                 if (need.event().isEmpty()) node(to, "MATERIAL_CONSUMER", need.item(), "CONNECTED", "SELECTED_REQUIREMENT", List.of(),
@@ -127,7 +130,7 @@ final class FrontierV3EconomyGraph {
                                 "statusSource", "STOCK_OWNER_APPLIED_EFFECT", "receiptIsInventory", false));
                 edge(witness, id, "ACKNOWLEDGED_PREDECESSOR_EFFECT", receipt.quantity(), receipt.item());
             }
-            if (matching) for (var assignment : progress.fulfillment())
+            if (matching) for (var assignment : fulfillment)
                 edge(prefix + "effect/" + assignment.receipt(), prefix + assignment.event(), "FULFILLS_SELECTED_EVENT", assignment.quantity(), "items_not_inventory");
             if (flows.transfers().size() > 4096) node(prefix + "truncated", "OBSERVATION_LIMIT", "material flows", "UNKNOWN", "EXPORT_TRUNCATED", List.of("MATERIAL_FLOW_EXPORT_LIMIT"),
                     row("total", flows.transfers().size(), "shown", 4096));

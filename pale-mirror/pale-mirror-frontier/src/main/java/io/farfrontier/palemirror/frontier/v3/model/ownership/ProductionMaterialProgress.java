@@ -97,6 +97,9 @@ public record ProductionMaterialProgress(Optional<ProductionMaterialProgramme> p
         if (programme.isEmpty()) return List.of();
         var selected = programme.orElseThrow(); var result = new TreeMap<String, Long>();
         var assignments = new ArrayList<Fulfillment>();
+        var inputs = new HashMap<String, Map<String, Long>>();
+        for (var need : selected.witness().requirements()) if (need.use() == ProductionMaterialWitness.Use.INPUT)
+            need.event().ifPresent(event -> inputs.computeIfAbsent(event, ignored -> new TreeMap<>()).merge(need.item(), need.quantity(), Math::addExact));
         var events = selected.witness().events().stream().sorted(Comparator.comparingLong(ProductionMaterialWitness.Event::releasedAt)
                 .thenComparingLong(ProductionMaterialWitness.Event::startsAt).thenComparing(ProductionMaterialWitness.Event::id)).toList();
         for (var receipt : receipts.values().stream().sorted(Comparator.comparing(Receipt::identity)).toList()) {
@@ -110,9 +113,7 @@ public record ProductionMaterialProgress(Optional<ProductionMaterialProgramme> p
                     matches = order != null && order.producer().subject().equals(station.station()) && order.recipe().equals(station.recipe())
                             && station.continuing().map(value -> value.output().equals(order.output())).orElse(true);
                     if (matches) {
-                        var required = new TreeMap<String, Long>();
-                        selected.witness().requirements().stream().filter(need -> need.use() == ProductionMaterialWitness.Use.INPUT && need.event().filter(event.id()::equals).isPresent())
-                                .forEach(need -> required.merge(need.item(), need.quantity(), Math::addExact));
+                        var required = inputs.getOrDefault(event.id(), Map.of());
                         matches = required.keySet().equals(receipt.materials().keySet()) && required.entrySet().stream().allMatch(need ->
                                 Math.multiplyExact(need.getValue(), receipt.quantity()) == Math.multiplyExact(receipt.materials().get(need.getKey()), event.output()));
                     }

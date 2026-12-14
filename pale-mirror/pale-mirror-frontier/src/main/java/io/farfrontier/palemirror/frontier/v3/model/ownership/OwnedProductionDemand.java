@@ -191,9 +191,6 @@ public final class OwnedProductionDemand {
         public Definition withTransport(TradeMarketPricing.Offer operation) {
             return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests, completions, observedProduction, stage, labourCalendar, materialProgramme);
         }
-        public Definition withMaterialProgramme(Optional<ProductionMaterialProgramme> programme) {
-            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, transport, exchange, sourceRequests, completions, observedProduction, stage, labourCalendar, programme);
-        }
         public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport); Objects.requireNonNull(exchange);
             Objects.requireNonNull(window); Objects.requireNonNull(stage); Objects.requireNonNull(labourCalendar); Objects.requireNonNull(materialProgramme);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
