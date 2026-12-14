@@ -21,6 +21,24 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void admissionReasonsAndTheirClockSurviveTheRealRecordingWithoutSerializingInternalOptionals(@TempDir Path dir) throws Exception {
+        var owner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.CULTIVATION, SCOPE.settlement());
+        var rules = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+        var outside = OrdinaryWorkReadiness.workWindow(rules.residentLife(), owner, 7, 18000);
+        var clock = (OwnerReviewDependency) outside.condition().orElseThrow().dependency();
+        var file = dir.resolve("admission.jfr");
+        try (var trace = start(file)) {
+            ActivityTrace.record(SCOPE, null, "worker-admission", ActivityTrace.Kind.STATE, outside.state().name(), outside.reason(),
+                    "field", 18000, 7, "", OwnerAdmissionTrace.facts(outside));
+        }
+        var report = ActivityTraceReport.write(file);
+        assertTrue(report.get("completeCapture").getAsBoolean());
+        assertEquals(0, report.get("producerErrors").getAsInt());
+        var row = Files.readAllLines(Path.of(file + ".events.jsonl")).stream().map(com.google.gson.JsonParser::parseString)
+                .map(com.google.gson.JsonElement::getAsJsonObject).filter(value -> value.get("component").getAsString().equals("worker-admission")).findFirst().orElseThrow();
+        assertEquals("OUTSIDE_WORK_WINDOW", row.get("reason").getAsString());
+        assertEquals(clock.deadline().orElseThrow(), row.getAsJsonObject("facts").get("deadline").getAsLong());
+    }
     @Test void repeatedWorkOnOneSubjectCannotEraseAnotherOrderGeneration(@TempDir Path dir) throws Exception {
         var producer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge"));
         var stockOwner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());

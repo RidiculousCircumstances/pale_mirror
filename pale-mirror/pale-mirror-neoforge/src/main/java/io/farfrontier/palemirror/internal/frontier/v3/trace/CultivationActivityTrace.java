@@ -36,7 +36,7 @@ public final class CultivationActivityTrace {
                 : input.authority().pending().isPresent() ? "AUTHORITY_PENDING" : "REVIEWED";
         var facts = new TreeMap<String, Object>();
         facts.put("jobPhase", job == null ? "OFFER" : job.phase().name());
-        admission.ifPresent(value -> facts.put("admission", value));
+        admission.ifPresent(value -> facts.put("admission", OwnerAdmissionTrace.facts(value)));
         facts.put("selectedCell", input.selection().isPresent()); facts.put("returnDestination", input.toolReturn().isPresent());
         facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());

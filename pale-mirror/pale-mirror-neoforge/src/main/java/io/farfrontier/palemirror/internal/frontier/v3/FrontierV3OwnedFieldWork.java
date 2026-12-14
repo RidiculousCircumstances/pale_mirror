@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.OwnerAdmissionTrace;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -1168,19 +1169,12 @@ final class FrontierV3OwnedFieldWork {
         home.admissionSources = resources == null ? List.of() : owner.state().stream().flatMap(state -> resources.state().stream()
                 .flatMap(stock -> CultivationProductionRequests.read(stock, state).stream())).map(SourceProductionRequest::use).toList();
         if (!ActivityTrace.enabled(home.traceScope)) return;
-        var facts = new TreeMap<String, Object>();
+        var facts = new TreeMap<String, Object>(OwnerAdmissionTrace.facts(decision));
         facts.put("decisionAtTick", decision.evaluatedAtTick()); facts.put("fieldRevision", home.admissionFieldRevision);
         facts.put("stockRevision", home.admissionStockRevision); facts.put("exclusions", decision.exclusions());
-        facts.put("sources", home.admissionSources.stream().map(value -> value.id().value()).toList());
+        facts.put("sources", home.admissionSources.stream().map(value -> value.id().value()).limit(8).toList());
+        facts.put("sourcesTruncated", home.admissionSources.size() > 8);
         facts.put("scope", "NEW_WORKER_ADMISSION_NOT_ALL_CURRENT_WORK");
-        home.admission.condition().ifPresent(wait -> {
-            facts.put("expectedResult", wait.expectedResult().name()); facts.put("dependencyType", wait.dependency().getClass().getSimpleName());
-            facts.put("producers", wait.dependency().producers().stream().map(value -> value.kind() + "/" + value.subject().value()).sorted().limit(8).toList());
-            facts.put("producersTruncated", wait.dependency().producers().size() > 8);
-            if (wait.dependency() instanceof OwnerReviewDependency review) facts.put("deadline", review.deadline().orElse(-1));
-            if (wait.dependency() instanceof OwnerCalculationDependency calculation) facts.put("resultKey", calculation.resultKey());
-            if (wait.dependency() instanceof OwnerReplyDependency reply) facts.put("resultKey", reply.resultKey());
-        });
         ActivityTrace.record(home.traceScope, null, "worker-admission", ActivityTrace.Kind.STATE, decision.state().name(), decision.reason(),
                 "field:" + owner.owner.subject().value(), home.visitTick, home.admissionFieldRevision, "EXECUTION_DECISION", facts);
     }

@@ -67,6 +67,9 @@ state, first reason, actual dependency (when one exists), evaluation tick and bo
 counts of examined exclusions. It grants nothing and stores no workflow. The field
 adapter retains this value even when no job/calculation was admitted. The graph
 and optional JFR project it; switching off recording does not remove the decision.
+Their shared scalar projection avoids reflecting into Java Optional internals or
+serializing navigation geometry/providers. Dependencies are separate typed graph
+nodes; observations never serialize the entire execution object graph.
 
 The connected field boundary covers missing owner publications, household/demand
 inputs, work schedule, the exclusive owner reply lane, calculation admission and

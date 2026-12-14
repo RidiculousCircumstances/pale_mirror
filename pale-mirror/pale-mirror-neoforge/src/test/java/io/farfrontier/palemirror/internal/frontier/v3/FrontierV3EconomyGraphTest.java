@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3EconomyGraphTest {
-    @Test void aReadyFieldPartRemainsReadyWhenItsParentFailsAndSiblingHasNoOutput() {
+    @Test void aReadyFieldPartRemainsReadyWhenItsParentFailsAndSiblingHasNoOutput(@TempDir Path directory) throws Exception {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var parent = new OwnerCalculationDependency("test:field-parts", 1,
                 new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
@@ -48,8 +48,9 @@ class FrontierV3EconomyGraphTest {
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(ready.resultKey()) && edge.to().equals(parent.resultKey())
                 && edge.relation().equals("COMPUTED_IN")));
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("FIELD_CELL_SELECTION")).count());
+        assertDoesNotThrow(() -> FrontierV3EconomyGraphCommands.write(directory, graph));
     }
-    @Test void offWorkAdmissionWithoutJobOrCalculationStillHasItsRealClockInTheGraph() {
+    @Test void offWorkAdmissionWithoutJobOrCalculationStillHasItsRealClockInTheGraph(@TempDir Path directory) throws Exception {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var controller = owner(CanonicalOwnerId.Kind.CULTIVATION, HOME);
         long outside = 18000;
@@ -69,7 +70,11 @@ class FrontierV3EconomyGraphTest {
         var graph = FrontierV3EconomyGraph.build(captured);
         var gate = node(graph, "field-worker-preparation:" + HOME.value());
         assertEquals("OUTSIDE_WORK_WINDOW", gate.observation());
-        assertEquals(decision, gate.facts().get("decision"));
+        assertEquals(decision.reason(), ((Map<?, ?>) gate.facts().get("decision")).get("reason"));
+        var exported = JsonParser.parseString(Files.readString(FrontierV3EconomyGraphCommands.write(directory, graph))).getAsJsonObject();
+        assertTrue(exported.getAsJsonArray("nodes").asList().stream().map(value -> value.getAsJsonObject())
+                .anyMatch(value -> value.get("kind").getAsString().equals("FIELD_WORKER_PREPARATION")
+                        && value.getAsJsonObject("facts").getAsJsonObject("decision").get("reason").getAsString().equals("OUTSIDE_WORK_WINDOW")));
         assertTrue(graph.nodes().stream().noneMatch(value -> value.kind().equals("CALCULATION_RESULT")));
         var clock = node(graph, gate.id() + "/wait/clock");
         assertEquals(opening, ((Number) clock.facts().get("atTick")).longValue());

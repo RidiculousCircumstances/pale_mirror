@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationSourceView;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.SourceProductionView;
 import java.util.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.OwnerAdmissionTrace;
 
 /** Read-only dependency projection. Recipes retain AND inputs and OR alternatives;
  * retained phases are observations, never proof of progress or successful execution. */
@@ -671,15 +672,18 @@ final class FrontierV3EconomyGraph {
             String id = "field-worker-preparation:" + snapshot.home().value();
             node(id, "FIELD_WORKER_PREPARATION", snapshot.home().value(), "CONNECTED", preparation.phase(), List.of(),
                     row("failure", preparation.failure(), "statusSource", "ACTUAL_FIELD_ADMISSION_DECISION", "meaning", "NEW_WORKER_GATE_NOT_ALL_CURRENT_WORK",
-                            "decision", preparation.decision(), "fieldRevision", preparation.fieldRevision(), "stockRevision", preparation.stockRevision(),
-                            "sources", preparation.sources(), "lastPreparationOutcome", preparation.lastPreparation(), "lastOwnerReviews", preparation.lastOwnerReviews(), "routes", preparation.routes()));
+                            "decision", OwnerAdmissionTrace.facts(preparation.decision()), "fieldRevision", preparation.fieldRevision(), "stockRevision", preparation.stockRevision(),
+                            "sources", preparation.sources(), "lastPreparationOutcome", preparation.lastPreparation().map(OwnerAdmissionTrace::facts).orElse(Map.of()),
+                            "lastOwnerReviews", preparation.lastOwnerReviews().stream().map(value -> row("actor", value.actor().value(), "execution", value.execution().toString(),
+                                    "decision", OwnerAdmissionTrace.facts(value.decision()))).toList(), "routes", preparation.routes().map(value -> row("next", value.next(), "discovered", value.discovered(), "pending", value.pending(),
+                                            "inspected", value.inspected(), "lastStatus", value.lastStatus(), "lastReason", value.lastReason())).orElse(Map.of())));
             edge(publishedOwner(controller), id, "RETAINED_WORKER_PREPARATION", 0, "identity_not_admission");
             for (var source : preparation.sources()) edge("source-request:" + source.id().value(), id, "SOURCE_WORKER_ADMISSION_DECISION", 0, "exact_captured_source_use_not_all_current_work");
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
             for (var reviewed : preparation.lastOwnerReviews()) {
                 String result = "field-admission-review:" + reviewed.execution();
                 node(result, "FIELD_ADMISSION_REVIEW", reviewed.actor().value(), "CONNECTED", reviewed.decision().state().name(),
-                        List.of(reviewed.decision().reason()), row("execution", reviewed.execution().toString(), "decision", reviewed.decision(),
+                        List.of(reviewed.decision().reason()), row("execution", reviewed.execution().toString(), "decision", OwnerAdmissionTrace.facts(reviewed.decision()),
                                 "statusSource", "ACTUAL_ADOPTED_OWNER_REPLY", "meaning", "PREVIOUS_OFFER_REVIEW_NOT_CURRENT_GATE"));
                 edge(id, result, "PREVIOUS_OWNER_ADMISSION_RESULT", 0, "same_adapter_not_current_blocker");
                 edge(result, publishedOwner(controller), "REVIEWED_BY", 0, "identity_not_current_ownership");
