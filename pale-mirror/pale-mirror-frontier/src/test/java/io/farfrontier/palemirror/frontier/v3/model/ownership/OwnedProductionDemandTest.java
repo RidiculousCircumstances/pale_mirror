@@ -14,6 +14,7 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlannin
 import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPlanningIncomplete;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -827,6 +828,7 @@ class OwnedProductionDemandTest {
                 || selected.definition().orElseThrow().completions().stream().anyMatch(value -> value.preparation().filter(order::equals).isPresent()),
                 () -> diagnostic(selected));
         assertEquals(58, gear.item().condition().damage());
+
     }
 
     @Test void anUnfundedPreparedRepairDoesNotHideAnotherStationsFeasibleRepairOfTheSameFreeTarget() {
@@ -893,6 +895,28 @@ class OwnedProductionDemandTest {
         assertTrue(selected.definition().orElseThrow().completions().stream().anyMatch(value -> value.operation().filter(operation.id()::equals).isPresent()),
                 () -> diagnostic(selected));
         assertTrue(selected.requests().isEmpty(), "a bound continuation is not another manufacture or repair request");
+        if (repair) {
+            String product = "service:repair:" + target.id().value() + "/" + target.condition() + "/" + recipe.id().value();
+            var remainder = new ProductionRemainder(new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME),
+                    "retained-repair", 0, Map.of(), Map.of(new ProductionRemainder.Station(forge.station().id(), recipe.id().value(), Optional.of(target.id()), product), 1L));
+            var compatible = new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), needs, List.of(gear), household,
+                    List.of(forge), List.of(worker), Map.of(), List.of(), 0, input.window(), Map.of(), ProductionCommitments.NONE.preserving(remainder));
+            var frame = OwnedProductionDemand.prepareComparison(compatible, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+            var advice = frame.portfolio().orElseThrow();
+            var choice = ProductionPortfolioChoice.optimize(advice.alternative(0), Map.of(product, 100L));
+            assertTrue(choice.commonWitness(), "moving the same exact repair into its bound completion must preserve its producer minimum");
+            var retained = advice.project(choice.alternatives().getFirst().allocation());
+            assertTrue(retained.definition().orElseThrow().completions().stream().anyMatch(value -> value.operation().filter(operation.id()::equals).isPresent()));
+            assertTrue(retained.requests().isEmpty(), "an already bound repair is continued, not ordered a second time");
+            String otherCondition = "service:repair:" + target.id().value() + "/" + new ItemCondition(59, 57) + "/" + recipe.id().value();
+            var changed = new ProductionRemainder(remainder.owner(), remainder.programme(), 0, Map.of(), Map.of(
+                    new ProductionRemainder.Station(forge.station().id(), recipe.id().value(), Optional.of(target.id()), otherCondition), 1L));
+            var incompatible = new OwnedProductionDemand.Input(rules, HOME, stock, f.stores(), needs, List.of(gear), household,
+                    List.of(forge), List.of(worker), Map.of(), List.of(), 0, input.window(), Map.of(), ProductionCommitments.NONE.preserving(changed));
+            assertThrows(ProductionPlanningIncomplete.class,
+                    () -> OwnedProductionDemand.prepareComparison(incompatible, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY),
+                    "a later repair of the same item at another wear state is a different obligation");
+        }
         assertTrue(selected.supply().preferredPurchaseQuantities().isEmpty());
         int speed = StationSupplyPlanning.provisioningSpeed(rules, recipe, List.of(worker));
         assertEquals(Math.ceilDiv(full - completed, speed), selected.coverage().orElseThrow().expenditure().orElseThrow().productiveTicks(),

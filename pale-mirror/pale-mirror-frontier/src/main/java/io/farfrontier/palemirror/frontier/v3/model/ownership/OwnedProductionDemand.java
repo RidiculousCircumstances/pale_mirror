@@ -700,14 +700,20 @@ public final class OwnedProductionDemand {
             for (var entry : remainder.stations().entrySet()) {
                 var station = entry.getKey(); var candidates = new TreeMap<String, Long>();
                 for (var process : processes) {
-                    if (!station.product().equals(process.product())) continue;
+                    var service = services.get(recipes.getOrDefault(process.id(), process.id()));
+                    boolean sameProduct = station.product().equals(process.product()) || service != null && station.maintenance().isPresent()
+                            && (station.product().equals(repairServiceProduct(service.request(), false))
+                                || station.product().equals(repairServiceProduct(service.request(), true)));
+                    if (!sameProduct) continue;
                     var key = workplaceKey(process.id()); var binding = completions.get(process.id());
                     boolean same = key.filter(value -> value.station().equals(station.station()) && value.recipe().equals(station.recipe())
                             && value.maintenanceTarget().equals(station.maintenance())).isPresent();
                     if (!same && binding != null) {
                         var recipe = binding.preparation().map(StationSupplyOrder::recipe).orElseGet(() -> binding.operation().orElseThrow().recipeId());
+                        var maintenance = binding.preparation().flatMap(StationSupplyOrder::maintenance)
+                                .or(() -> binding.operation().flatMap(operation -> operation.inputCustody().maintenanceTarget())).map(ExactItemStack::id);
                         same = binding.station().station().id().equals(station.station()) && recipe.value().equals(station.recipe())
-                                && binding.preparation().flatMap(StationSupplyOrder::maintenance).map(ExactItemStack::id).equals(station.maintenance());
+                                && maintenance.equals(station.maintenance());
                     }
                     if (same) candidates.put(process.id(), (long) process.outputPerBatch());
                 }
@@ -1043,7 +1049,7 @@ public final class OwnedProductionDemand {
             if (input.equipment().stream().flatMap(state -> state.currentItem().stream()).noneMatch(item -> item.id().equals(target.id())
                     && item.itemKind().equals(target.itemKind()) && item.condition().equals(target.condition()))) continue;
             var request = new Request(recipe, 1, false, Optional.of(target));
-            String key = "service:repair-completion:" + target.id().value() + "/" + target.condition() + "/" + recipe.id().value();
+            String key = repairServiceProduct(request, true);
             String id = key + "@" + station.station().id().value();
             var materials = preparation.map(order -> recipe.allocate(order.materials(), 1).orElseThrow().quantities()).orElse(Map.of());
             var base = process(recipe, materials);
@@ -1068,7 +1074,7 @@ public final class OwnedProductionDemand {
     }
     private RepairService repairService(Request request, Map<String, Integer> materials) {
         var target = request.maintenance().orElseThrow(); var recipe = request.recipe();
-        String key = "service:repair:" + target.id().value() + "/" + target.condition() + "/" + recipe.id().value();
+        String key = repairServiceProduct(request, false);
         var template = process(recipe, materials);
         var alternatives = new ArrayList<SupplyPlanner.Process>();
         var workplaces = new TreeMap<String, ProductionChainAllocation.ProcessStock>();
@@ -1083,6 +1089,10 @@ public final class OwnedProductionDemand {
             workplaces.put(id, localStock(station));
         }
         return new RepairService(request, new FiniteProductionService(key, alternatives, workplaces, input.window().ticks()));
+    }
+    private static String repairServiceProduct(Request request, boolean completion) {
+        var target = request.maintenance().orElseThrow();
+        return (completion ? "service:repair-completion:" : "service:repair:") + target.id().value() + "/" + target.condition() + "/" + request.recipe().id().value();
     }
     private long heat(ProductionRecipe recipe) {
         if (!recipe.requiresCombustion()) return 0;
