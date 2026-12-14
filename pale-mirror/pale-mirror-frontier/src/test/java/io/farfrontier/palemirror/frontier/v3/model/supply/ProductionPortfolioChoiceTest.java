@@ -293,7 +293,7 @@ class ProductionPortfolioChoiceTest {
             var solver = new com.google.ortools.sat.CpSolver();
             solver.getParameters().setMaxDeterministicTime(0);
             return solver;
-        });
+        }, true);
         for (int visit = 0; visit < 16 && !calculation.complete(); visit++) {
             calculation.advance();
             assertTrue(calculation.checkpoint().isEmpty(), "an unknown search or a relaxed bound cannot publish a physical programme");
@@ -319,9 +319,18 @@ class ProductionPortfolioChoiceTest {
                         .setStopAfterFirstSolution(true);
             }
             return solver;
-        });
-        for (int visit = 0; visit < 32 && !calculation.complete(); visit++) calculation.advance();
+        }, true);
+        var continuation = new ProductionPlanningContinuation();
+        var checkpoints = new ArrayList<ProductionPortfolioChoice.Result>();
+        boolean publishedDuringValue = false;
+        for (int visit = 0; visit < 32 && !calculation.complete(); visit++) {
+            var done = continuation.advance(() -> ProductionPlanningContinuation.evaluate(query, () -> calculation, checkpoints::add));
+            publishedDuringValue |= done.isEmpty() && !checkpoints.isEmpty() && calculation.nextPhase().startsWith("joint-value");
+        }
         assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
+        assertTrue(publishedDuringValue, "an opted-in local programme need not wait for value escalation or date refinement");
+        assertEquals(1, checkpoints.getFirst().alternatives().getFirst().allocation().quantities().get("bread"));
+        assertFalse(checkpoints.getFirst().optimal());
         var result = calculation.result();
         assertTrue(first.get().objectiveValue() < 2.0 * result.alternatives().getFirst().score(),
                 "the interrupted first witness must actually be economically worse than the refined programme");
@@ -460,12 +469,15 @@ class ProductionPortfolioChoiceTest {
                 else solver.getParameters().setMaxDeterministicTime(0);
             }
             return solver;
-        });
+        }, true);
         var continuation = new ProductionPlanningContinuation();
         var checkpoints = new ArrayList<ProductionPortfolioChoice.Result>();
         boolean publishedBeforeCompletion = false;
+        boolean valueAttempted = false;
         for (int visit = 0; visit < 128 && !calculation.complete(); visit++) {
+            valueAttempted |= calculation.nextPhase().startsWith("joint-value");
             var done = continuation.advance(() -> ProductionPlanningContinuation.evaluate(query, () -> calculation, checkpoints::add));
+            if (!valueAttempted) assertTrue(checkpoints.isEmpty(), "essential-only work has not chosen its resource expenditure");
             publishedBeforeCompletion |= done.isEmpty() && !checkpoints.isEmpty();
         }
         assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());

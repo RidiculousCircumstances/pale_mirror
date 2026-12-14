@@ -900,6 +900,7 @@ final class CpSatProductionPlanning {
         private ProductionPortfolioChoice.Result retainedWitness;
         private int phase = -1;
         private final boolean relaxed;
+        private final boolean valueCheckpoints;
         private final int eventSlots;
         private final boolean hasEssential;
         private final long earlyScale, foodScale, availabilityScale;
@@ -934,12 +935,19 @@ final class CpSatProductionPlanning {
         PortfolioCalculation(ProductionPortfolioChoice.Query query) {
             this(query, ignored -> solver());
         }
+        PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean valueCheckpoints) {
+            this(query, ignored -> solver(), valueCheckpoints);
+        }
         PortfolioCalculation(ProductionPortfolioChoice.Query query, java.util.function.Function<String, CpSolver> solvers) {
-            this(query, false, 1, Double.POSITIVE_INFINITY, Bounds.NONE, solvers);
+            this(query, solvers, false);
+        }
+        PortfolioCalculation(ProductionPortfolioChoice.Query query, java.util.function.Function<String, CpSolver> solvers, boolean valueCheckpoints) {
+            this(query, false, 1, Double.POSITIVE_INFINITY, Bounds.NONE, solvers, valueCheckpoints);
         }
         private PortfolioCalculation(ProductionPortfolioChoice.Query query, boolean relaxed, int eventSlots, double upper, Bounds inheritedBounds,
-                java.util.function.Function<String, CpSolver> solvers) {
+                java.util.function.Function<String, CpSolver> solvers, boolean valueCheckpoints) {
             Native.load(); this.query = query; this.solvers = Objects.requireNonNull(solvers);
+            this.valueCheckpoints = valueCheckpoints;
             if (query.alternatives().size() != 1) throw new IllegalArgumentException("one physical programme per calculation");
             this.relaxed = relaxed; this.eventSlots = eventSlots; bounds = inheritedBounds.forProblem(query, upper);
             this.upper = Math.min(upper, bounds.monetary() == null ? Double.POSITIVE_INFINITY : bounds.monetary().ceiling());
@@ -1227,7 +1235,7 @@ final class CpSatProductionPlanning {
                         .mapToInt(Integer::intValue).max().orElse(1);
                 int next = Math.multiplyExact(Math.max(eventSlots, retained), 2);
                 if (next <= MAX_BATCH_EVENTS) try {
-                    expanded = new PortfolioCalculation(query, false, next, upper, bounds, solvers);
+                    expanded = new PortfolioCalculation(query, false, next, upper, bounds, solvers, valueCheckpoints);
                     frames.clear(); witness = null; model = null; objective = null; essentialObjective = null;
                     return false;
                 } catch (ProductionPlanningIncomplete bounded) { /* Unknown at the retained event/flow bound. */ }
@@ -1239,15 +1247,52 @@ final class CpSatProductionPlanning {
             result = new ProductionPortfolioChoice.Result(0, List.of(retained), retained.feasible(), false, Optional.empty(), id);
             return true;
         }
+        private List<ProductionPortfolioChoice.Evaluation> readEvaluations(CpSolver solver) {
+            var evaluated = new ArrayList<ProductionPortfolioChoice.Evaluation>();
+            for (var frame : frames) {
+                var quantities = new TreeMap<String, Long>();
+                frame.roots().forEach(root -> quantities.put(root.goal().item(), solver.value(root.quantity())));
+                var first = frame.roots().isEmpty() ? null : frame.roots().getFirst();
+                var outcome = frame.draft().read(solver, first == null ? frame.zero() : first.quantity(), first == null ? frame.zero() : first.ready(),
+                        first == null ? null : first.need(), false, false, id);
+                var assignments = new TreeMap<String, Map<String, Long>>();
+                frame.serviceAssignments().forEach((service, options) -> {
+                    var assigned = new TreeMap<String, Long>();
+                    options.forEach((item, quantity) -> { if (solver.value(quantity) > 0) assigned.put(item, solver.value(quantity)); });
+                    assignments.put(service, Map.copyOf(assigned));
+                });
+                var purchases = frame.purchases().variables().stream().filter(value -> solver.value(value.quantity()) > 0)
+                        .map(value -> new ProductionPurchaseOptions.Choice(value.lot(), solver.value(value.quantity()), value.tariff())).toList();
+                var allocation = frame.alternative().production().selection(outcome, quantities, id, purchases).withServiceAssignments(assignments);
+                if (!frame.timely().isEmpty()) {
+                    var early = new TreeMap<String, Long>(); frame.timely().forEach((item, quantity) -> early.put(item, solver.value(quantity)));
+                    allocation = allocation.withNearTerm(early);
+                }
+                long purchaseCash = solver.value(frame.purchases().cash());
+                evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, solver.value(frame.service()), Math.subtractExact(frame.alternative().cash(), purchaseCash),
+                        outcome.monetaryCost(), solver.value(frame.useExpense()), solver.value(frame.purchases().economic()) - purchaseCash,
+                        solver.value(frame.score()), solver.value(frame.capability()), solver.value(frame.continuity()), frame.draft().materials(solver),
+                        frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()), frame.alternative().earlyCoverage(allocation)));
+            }
+            return List.copyOf(evaluated);
+        }
+        private ProductionPortfolioChoice.Result readCheckpoint(CpSolver solver) {
+            return new ProductionPortfolioChoice.Result(0, readEvaluations(solver), true, false,
+                    Double.isFinite(upper) ? Optional.of(Math.floor((upper + 1) / 2)) : Optional.empty(), id);
+        }
+        private void retainCheckpoint(ProductionPortfolioChoice.Result next) {
+            if (retainedWitness == null || ProductionPortfolioChoice.compare(next.alternatives().getFirst(),
+                    retainedWitness.alternatives().getFirst()) > 0) retainedWitness = next;
+        }
         @Override public String nextPhase() { return expanded != null ? expanded.nextPhase() : switch (phase) {
             case -3 -> "essential-bound"; case -2 -> "essential-service/events:" + eventSlots;
             case -1 -> "material-bound"; case 0 -> "joint-value/events:" + eventSlots;
             default -> "release-refinement"; }; }
         @Override public boolean complete() { return result != null || expanded != null && expanded.complete(); }
         @Override public Optional<ProductionPortfolioChoice.Result> checkpoint() {
-            // Only a completed bounded programme crosses this boundary. An
-            // arbitrary first solution of the essential/value phase may still
-            // spend scarce resources on unchosen discretionary work.
+            // An essential-only candidate has not selected its expenditures.
+            // Opted-in local consumers may also receive a labour-valid value
+            // witness before value escalation and the optional date tie-break.
             var next = expanded == null ? Optional.<ProductionPortfolioChoice.Result>empty() : expanded.checkpoint();
             if (retainedWitness == null) return next;
             return next.filter(value -> value.commonWitness() && ProductionPortfolioChoice.compare(
@@ -1270,7 +1315,7 @@ final class CpSatProductionPlanning {
             if (expanded != null) return expanded.advance();
             if (bounds.infeasible()) { infeasibleRelaxation = true; return finishWithoutWitness(CpSolverStatus.INFEASIBLE); }
             if (phase == -3) {
-                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers);
+                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers, false);
                 bound.model.maximize(bound.essentialObjective);
                 var solver = solvers.apply("portfolio-essential-bound");
                 var status = run(solver, bound.model, "portfolio-essential-bound", id);
@@ -1305,7 +1350,7 @@ final class CpSatProductionPlanning {
                 return finishWithoutWitness(status);
             }
             if (phase == -1) {
-                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers); bound.model.maximize(bound.objective);
+                var bound = new PortfolioCalculation(query, true, 1, upper, Bounds.NONE, solvers, false); bound.model.maximize(bound.objective);
                 var solver = solvers.apply("portfolio-material-bound"); var status = run(solver, bound.model, "portfolio-material-bound", id);
                 if (status == CpSolverStatus.MODEL_INVALID) throw new IllegalArgumentException("invalid portfolio bound: " + bound.model.validate());
                 var assessment = Bound.observed(status, solver, query, upper);
@@ -1332,6 +1377,7 @@ final class CpSatProductionPlanning {
             if (status == CpSolverStatus.FEASIBLE || status == CpSolverStatus.OPTIMAL) {
                 witness = solver;
                 if (phase == 0) {
+                    if (valueCheckpoints) retainCheckpoint(readCheckpoint(solver));
                     // FEASIBLE may still omit profitable, physically backed
                     // production. Refine value within the existing bounded
                     // allowance before switching to the optional date tie-break.
@@ -1359,32 +1405,7 @@ final class CpSatProductionPlanning {
                 // domestic work retains its original valid witness.
                 return finishWithoutWitness(status);
             }
-            var evaluated = new ArrayList<ProductionPortfolioChoice.Evaluation>();
-            for (var frame : frames) {
-                var quantities = new TreeMap<String, Long>();
-                frame.roots().forEach(root -> quantities.put(root.goal().item(), witness.value(root.quantity())));
-                var first = frame.roots().isEmpty() ? null : frame.roots().getFirst();
-                var outcome = frame.draft().read(witness, first == null ? frame.zero() : first.quantity(), first == null ? frame.zero() : first.ready(),
-                        first == null ? null : first.need(), false, false, id);
-                var assignments = new TreeMap<String, Map<String, Long>>();
-                frame.serviceAssignments().forEach((service, options) -> {
-                    var assigned = new TreeMap<String, Long>();
-                    options.forEach((item, quantity) -> { if (witness.value(quantity) > 0) assigned.put(item, witness.value(quantity)); });
-                    assignments.put(service, Map.copyOf(assigned));
-                });
-                var purchases = frame.purchases().variables().stream().filter(value -> witness.value(value.quantity()) > 0)
-                        .map(value -> new ProductionPurchaseOptions.Choice(value.lot(), witness.value(value.quantity()), value.tariff())).toList();
-                var allocation = frame.alternative().production().selection(outcome, quantities, id, purchases).withServiceAssignments(assignments);
-                if (!frame.timely().isEmpty()) {
-                    var early = new TreeMap<String, Long>(); frame.timely().forEach((item, quantity) -> early.put(item, witness.value(quantity)));
-                    allocation = allocation.withNearTerm(early);
-                }
-                long purchaseCash = witness.value(frame.purchases().cash());
-                evaluated.add(new ProductionPortfolioChoice.Evaluation(allocation, witness.value(frame.service()), Math.subtractExact(frame.alternative().cash(), purchaseCash),
-                        outcome.monetaryCost(), witness.value(frame.useExpense()), witness.value(frame.purchases().economic()) - purchaseCash,
-                        witness.value(frame.score()), witness.value(frame.capability()), witness.value(frame.continuity()), frame.draft().materials(witness),
-                        frame.alternative().essentialServices(), frame.alternative().essentialCoverage(allocation.quantities()), frame.alternative().earlyCoverage(allocation)));
-            }
+            var evaluated = readEvaluations(witness);
             int selected = 0;
             optimal |= essentialOptimal && Math.subtractExact(Math.multiplyExact(evaluated.get(selected).score(), 2), selected) >= upper;
             var proven = new ProductionPortfolioChoice.Result(selected, evaluated, true, optimal,
@@ -1406,8 +1427,8 @@ final class CpSatProductionPlanning {
                         alternatives.add(old.withIncumbent(evaluated.get(i).allocation()));
                     }
                     try {
-                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, bounds, solvers);
-                        retainedWitness = proven;
+                        expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, bounds, solvers, valueCheckpoints);
+                        retainCheckpoint(proven);
                         // The child now owns the suspended search. No old
                         // IntVar/expression may keep its ancestor model alive.
                         frames.clear(); witness = null; model = null; objective = null; essentialObjective = null;
