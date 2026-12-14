@@ -811,6 +811,20 @@ class CultivationOwnerContinuationTest {
         assertEquals(CultivationWorkReview.FieldBoundary.RESUME_CELL, CultivationWorkReview.fieldBoundary(rules, state, unloaded,
                 economy, tool, f.resources().stock(), true, true, 64));
         assertEquals(1000, unloaded.work().orElseThrow().progress().completedAt(24000), "waiting and hauling add no field labour");
+        var before = cycle.cell(partial.target().cellId());
+        var drift = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0,
+                before.accounted(), before.yielded(), before.workAccessBlocked());
+        state = CultivationOwnerState.SurfaceCaptured.from(state, job.site(), ResourceFieldPhysicalSurface.chunkOf(partial.cell()),
+                Map.of(partial.target().cellId(), drift)).apply(state);
+        state = new CultivationOwnerState.JobChanged(job.actor(), Optional.of(state.jobs().get(job.actor())), Optional.of(unloaded)).apply(state);
+        state = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(state));
+        var resume = new CultivationWorkReview.Input(job.actor(), Optional.of(unloaded), authority, f.resources().body(), economy, tool,
+                f.resources().stock(), Optional.empty(), input.coldActor(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 24000, Optional.empty(), Optional.empty());
+        var reselecting = CultivationWorkReview.review(state, rules, resume).orElseThrow().apply(state).jobs().get(job.actor());
+        assertEquals(CultivationJob.Phase.SELECT_CELL, reselecting.phase());
+        assertTrue(reselecting.work().isEmpty(), "an invalidated retained cell must release selection without waiting for nonexistent advice");
+        assertEquals(unloaded.toolClaim(), reselecting.toolClaim());
     }
     @Test void aClosingFieldVisitDrainsItsLastCropAfterStaffingHasBeenWithdrawn() {
         var f = fixture();

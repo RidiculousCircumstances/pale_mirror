@@ -254,12 +254,19 @@ public final class CultivationWorkReview {
         }
         if (job.phase() == CultivationJob.Phase.SELECT_STORE) return prepareDeposit(input, job);
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
+            if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty() && !currentCell(state, work)).isPresent())
+                return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
             var next = fieldBoundary(rules, state, job, input.economy(), tool, input.stock(), input.ordinaryWork(),
                     input.harvestDemand(), input.harvestDeliveryQuantity());
             if (next == FieldBoundary.DELIVER) return prepareDeposit(input, job);
             if (next == FieldBoundary.RETURN_TOOL) return returnTool(input, job);
             if (next == FieldBoundary.WAIT_NEXT_SHIFT) return Optional.empty();
             if (next == FieldBoundary.RESUME_CELL) return change(input, Optional.of(job.phase(CultivationJob.Phase.TO_CELL, tick)));
+            // A column capture may invalidate saved labour during unloading.
+            // Retire that cursor before requesting selection: the adapter
+            // deliberately does not prepare a second cell for retained work.
+            if (job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()).isPresent())
+                return change(input, Optional.of(job.transition(job.phase(), job.toolRequest(), Optional.empty(), job.stock(), job.delivery(), job.release(), tick)));
             var target = input.selection().orElse(null); if (target == null || !target.siteId().equals(job.site())) return Optional.empty();
             var cycle = state.fields().cycle(job.site());
             if (!target.current(cycle) || !FieldWorkDemand.allowed(cycle, target.cellId(), input.harvestDemand()) || state.jobs().values().stream().filter(value -> !value.actor().equals(input.actor()))
@@ -449,8 +456,7 @@ public final class CultivationWorkReview {
         var kind = state.fields().declarations().get(job.site()).kind();
         var partial = job.work().filter(work -> work.execution().isEmpty() && work.completed().isEmpty()
                 && !work.progress().running() && work.progress().completedMilliWork() > 0 && !work.progress().complete()
-                && work.target().current(state.fields().cycle(job.site()))
-                && work.before().equals(state.fields().cycle(job.site()).cell(work.target().cellId())));
+                && currentCell(state, work));
         if (partial.isPresent() && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item()))
             return ordinaryWork ? FieldBoundary.RESUME_CELL : held > 0 ? FieldBoundary.DELIVER : FieldBoundary.WAIT_NEXT_SHIFT;
@@ -478,6 +484,10 @@ public final class CultivationWorkReview {
     private static boolean hasCargo(ResourceStockState stock, CultivationJob job) {
         var cargo = stock.resources().accounts().get(job.cargoAccount());
         return cargo != null && !cargo.lotQuantities().isEmpty();
+    }
+    private static boolean currentCell(CultivationOwnerState state, CultivationJob.CellWork work) {
+        var cycle = state.fields().cycle(work.target().siteId());
+        return work.target().current(cycle) && work.before().equals(cycle.cell(work.target().cellId()));
     }
     private static Optional<CultivationOwnerState.JobChanged> depositBeforeReturn(Input input, CultivationJob job) {
         // SELECT_CELL owns cargo disposition. It returns the hoe only after its
