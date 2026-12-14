@@ -56,7 +56,7 @@ public final class OwnedForestryWork {
                 prepared.part().itemKind(), prepared.part().quantity()));
         var output = new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,
                 stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1), prepared.access(), effect,
-                prepared.extraction().output().getFirst(), prepared.part(), prepared.account(), prepared.slot(), observed);
+                prepared.extraction().output().getFirst(), prepared.part(), prepared.account(), prepared.slot(), observed, job.sourceUse());
         if (nativeResult.isEmpty() && (!used.current(tool) || !output.current(stock))) throw new IllegalArgumentException("COLD forestry lost its current resource consequences");
         return new ForestryJob.Completion(effect, used, output);
     }

@@ -39,7 +39,7 @@ final class ResourceConsumptionClaims {
     private static ResourceAllocationState receipts(ResourceAllocationState state,
             Map<CanonicalOwnerId, ResourceConsumptionReceipt> receipts) {
         if (state.consumptions().equals(receipts)) return state;
-        return new ResourceAllocationState(state.plan(), state.remaining(), state.unassigned(), state.shortfalls(), receipts, state.householdConsumed());
+        return new ResourceAllocationState(state.plan(), state.remaining(), state.unassigned(), state.shortfalls(), receipts, state.householdConsumed(), state.materialProgress());
     }
 
     /** Resolve actual units after a plan or stock consequence. References point

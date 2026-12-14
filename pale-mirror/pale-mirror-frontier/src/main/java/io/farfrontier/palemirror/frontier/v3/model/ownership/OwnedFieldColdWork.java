@@ -90,7 +90,7 @@ public final class OwnedFieldColdWork {
                 tool.acceptedSequences().getOrDefault(effect.activity().controller(), 0L) + 1), value.reservation(), value.use(), effect));
         var output = execution.output().map(value -> new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,
                 stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1), value.access(), effect,
-                value.extraction().output().getFirst(), value.part(), value.account(), value.slot(), Optional.empty()));
+                value.extraction().output().getFirst(), value.part(), value.account(), value.slot(), Optional.empty(), work.sourceUse()));
         if (used.filter(value -> !value.current(tool)).isPresent() || output.filter(value -> !value.current(stock)).isPresent()) throw new IllegalArgumentException("COLD work lost its reserved current consequences");
         return new CultivationJob.Completion(effect, used, output);
     }

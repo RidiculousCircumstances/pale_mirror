@@ -156,7 +156,14 @@ public final class OwnedProductionDemand {
     public record Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses,
             List<SupplyPlanner.Process> processes, Map<String, Long> costs, SupplyPlanningWindow window,
             ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport, Optional<EconomicExchangePlanning.Cycle> exchange,
-            List<SourceProductionRequest> sourceRequests, List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage, Optional<LabourCalendar> labourCalendar) {
+            List<SourceProductionRequest> sourceRequests, List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage, Optional<LabourCalendar> labourCalendar,
+            Optional<ProductionMaterialProgramme> materialProgramme) {
+        public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
+                Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport,
+                Optional<EconomicExchangePlanning.Cycle> exchange, List<SourceProductionRequest> sourceRequests,
+                List<ProductionCompletion> completions, Set<SubjectId> observedProduction, ProgrammeStage stage, Optional<LabourCalendar> labourCalendar) {
+            this(sources, sourceExpenses, processes, costs, window, commitments, transport, exchange, sourceRequests, completions, observedProduction, stage, labourCalendar, Optional.empty());
+        }
         public Definition(List<SupplyPlanner.Process> sources, Map<String, Long> sourceExpenses, List<SupplyPlanner.Process> processes,
                 Map<String, Long> costs, SupplyPlanningWindow window, ProductionCommitments commitments, Optional<TradeMarketPricing.Offer> transport,
                 Optional<EconomicExchangePlanning.Cycle> exchange, List<SourceProductionRequest> sourceRequests,
@@ -182,10 +189,13 @@ public final class OwnedProductionDemand {
             this(sources, sourceExpenses, processes, costs, window, ProductionCommitments.NONE, Optional.empty());
         }
         public Definition withTransport(TradeMarketPricing.Offer operation) {
-            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests, completions, observedProduction, stage, labourCalendar);
+            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, Optional.of(operation), exchange, sourceRequests, completions, observedProduction, stage, labourCalendar, materialProgramme);
+        }
+        public Definition withMaterialProgramme(Optional<ProductionMaterialProgramme> programme) {
+            return new Definition(sources, sourceExpenses, processes, costs, window, commitments, transport, exchange, sourceRequests, completions, observedProduction, stage, labourCalendar, programme);
         }
         public Definition { Objects.requireNonNull(commitments); Objects.requireNonNull(transport); Objects.requireNonNull(exchange);
-            Objects.requireNonNull(window); Objects.requireNonNull(stage); Objects.requireNonNull(labourCalendar);
+            Objects.requireNonNull(window); Objects.requireNonNull(stage); Objects.requireNonNull(labourCalendar); Objects.requireNonNull(materialProgramme);
             sources = List.copyOf(sources); sourceExpenses = Map.copyOf(sourceExpenses);
             processes = List.copyOf(processes); costs = Map.copyOf(costs); sourceRequests = List.copyOf(sourceRequests); completions = List.copyOf(completions); observedProduction = Set.copyOf(observedProduction);
         }
@@ -349,7 +359,7 @@ public final class OwnedProductionDemand {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, conditional, valuation, chain, targets, capacityRestoration,
                     consumptions, sourcingSelections, independentFoodSupply, sourceCapacity, List.of(cycle.sale()), foodOutlook,
                     workplaces, pendingAssessments, equipmentNeeds, Optional.of(new Definition(old.sources(), old.sourceExpenses(), old.processes(), old.costs(), old.window(),
-                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar())), coverage, portfolio, quoteNeeds);
+                            old.commitments(), old.transport(), Optional.of(cycle), old.sourceRequests(), old.completions(), old.observedProduction(), old.stage(), old.labourCalendar(), old.materialProgramme())), coverage, portfolio, quoteNeeds);
         }
         public Result consumptions(List<ResourceConsumptionCommitment> values) {
             return new Result(requests, rawShortfalls, blocked, toolDeficits, supply, valuation, chain, targets, capacityRestoration, values, sourcingSelections, independentFoodSupply, sourceCapacity, exportOrders, foodOutlook, workplaces, pendingAssessments, equipmentNeeds, definition, coverage, portfolio, quoteNeeds);
@@ -602,6 +612,40 @@ public final class OwnedProductionDemand {
             }
             return new ScopedAllocation(planner.withServices(additions.stream().map(RepairService::service).toList()),
                     Map.copyOf(aliases), List.copyOf(all), Map.copyOf(stocks), Map.copyOf(keys), Map.copyOf(bindings));
+        }
+        Optional<ProductionMaterialProgramme> materialProgramme(ProductionChainAllocation selected, List<SourceProductionRequest> requests,
+                CanonicalOwnerId stockOwner, long capturedAt, Optional<String> query) {
+            return selected.materialWitness().map(witness -> {
+                var producers = new TreeMap<String, ProductionMaterialProgramme.Producer>();
+                var selectedCompletions = selectedCompletions(selected);
+                var firstEvents = new HashMap<String, String>();
+                witness.events().stream().sorted(Comparator.comparingLong(ProductionMaterialWitness.Event::releasedAt)
+                        .thenComparingLong(ProductionMaterialWitness.Event::startsAt).thenComparing(ProductionMaterialWitness.Event::id))
+                        .forEach(event -> firstEvents.putIfAbsent(event.process(), event.id()));
+                for (var event : witness.events()) {
+                    var original = recipes.getOrDefault(event.process(), event.process());
+                    var binding = completions.get(event.process());
+                    var workplace = workplaceKey(event.process());
+                    ProductionMaterialProgramme.Producer producer;
+                    if (binding != null && event.id().equals(firstEvents.get(event.process()))) {
+                        var output = binding.preparation().map(StationSupplyOrder::output).orElseGet(() -> binding.operation().orElseThrow().outputId());
+                        var completion = selectedCompletions.stream().filter(value -> value.producer().equals(binding.station().owner()) && value.output().equals(output)).findFirst();
+                        var service = services.get(original);
+                        producer = completion.<ProductionMaterialProgramme.Producer>map(value -> new ProductionMaterialProgramme.Station(value.producer().subject(), value.recipe().value(),
+                                service == null ? Optional.empty() : service.request().maintenance().map(ExactItemStack::id), Optional.of(value)))
+                                .orElseGet(() -> new ProductionMaterialProgramme.Unbound("EXISTING_COMPLETION_NOT_SELECTED"));
+                    } else if (workplace.isPresent()) {
+                        var key = workplace.orElseThrow();
+                        producer = new ProductionMaterialProgramme.Station(key.station(), key.recipe(), key.maintenanceTarget(), Optional.empty());
+                    } else {
+                        producer = requests.stream().filter(request -> request.witness().process().equals(original) && request.witness().item().equals(event.product()))
+                                .findFirst().<ProductionMaterialProgramme.Producer>map(request -> ProductionMaterialProgramme.Source.of(request))
+                                .orElseGet(() -> new ProductionMaterialProgramme.Unbound("NO_SELECTED_PRODUCER_FOR_EVENT"));
+                    }
+                    producers.put(event.id(), producer);
+                }
+                return new ProductionMaterialProgramme(stockOwner, capturedAt, query, witness, producers);
+            });
         }
         SourcingMarket market(SourcingMarket source) {
             var costs = new TreeMap<String, Long>();
@@ -1125,7 +1169,7 @@ public final class OwnedProductionDemand {
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
                 Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar()))), continuing, completionFuels);
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar(), old.materialProgramme()))), continuing, completionFuels);
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients
@@ -1618,10 +1662,13 @@ public final class OwnedProductionDemand {
                     Math.min(input.window().ticks(), input.rules().goodsTrade().supplyPlanning().require(FoodCatalog.BREAD).leadTicks()))) : Map.<String, ProductionRequirement>of();
             var earlyCredits = immediate > 0 ? Map.of(FoodCatalog.BREAD, Math.addExact(carriedBread,
                     input.commitments().urgentCoverage().getOrDefault(FoodCatalog.BREAD, 0L))) : Map.<String, Long>of();
+            var selectedSourceRequests = SourceProductionRequest.select(input.sourceWitnesses(), selectedChain);
+            var materialProgramme = witnessed ? scoped.materialProgramme(shared, selectedSourceRequests, input.stock().owner(), input.tick(), domestic.query())
+                    : Optional.<ProductionMaterialProgramme>empty();
             return new Result(requests, raw, blocked, deficits, publishedPlan,
                     GoodsProductionPricing.assess(valuations, processes, plan, costs), selectedChain, executionRoots, restores, List.of(), selectedPurchases,
                     independent, sourceCapacity, exportOrders, outlook, scoped.workplaces(shared, input.tick()), pendingAssessments, input.equipmentNeeds(), Optional.of(new Definition(input.sources(), input.sourceExpenses(), processes, costs, input.window(), input.commitments(), Optional.empty(), Optional.empty(),
-                            SourceProductionRequest.select(input.sourceWitnesses(), selectedChain), witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST, labourCalendar())), Optional.of(coverage))
+                            selectedSourceRequests, witnessed ? scoped.selectedCompletions(shared) : List.of(), observedProduction(), ProgrammeStage.FORECAST, labourCalendar(), materialProgramme)), Optional.of(coverage))
                     .withQuoteNeeds(new SupplyPlanner.Plan(discovery))
                     .withPortfolio(new PortfolioAdvice(problem, this, retainedExports, serviceCredits, serviceLimits, essential, equipmentServices, capabilityCredit, continuityCredit, earlyServices, earlyCredits));
         }

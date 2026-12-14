@@ -11,7 +11,14 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         Set<SubjectId> stores, Set<String> managedItems, List<Step> steps, Map<String, Long> shortfalls,
         List<ProductionChainAllocation.PlannedProcess> chain, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
         List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent,
-        List<SourceProductionRequest> sourceRequests) {
+        List<SourceProductionRequest> sourceRequests, Optional<ProductionMaterialProgramme> materialProgramme) {
+    public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores, Set<String> managedItems,
+            List<Step> steps, Map<String, Long> shortfalls, List<ProductionChainAllocation.PlannedProcess> chain,
+            io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
+            List<Allocation> allocations, List<ResourceConsumptionCommitment> consumptions, List<EconomicCoverageFloor> minimumUrgent,
+            List<SourceProductionRequest> sourceRequests) {
+        this(owner, sequence, stores, managedItems, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimumUrgent, sourceRequests, Optional.empty());
+    }
     public SettlementProductionPlan(CanonicalOwnerId owner, long sequence, Set<SubjectId> stores, Set<String> managedItems,
             List<Step> steps, Map<String, Long> shortfalls, List<ProductionChainAllocation.PlannedProcess> chain,
             io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan supply, Map<String, Long> targets,
@@ -80,6 +87,9 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
         }
     }
     public SettlementProductionPlan {
+        Objects.requireNonNull(materialProgramme);
+        if (materialProgramme.filter(value -> !value.stockOwner().world().equals(owner.world())
+                || !value.stockOwner().subject().equals(owner.subject())).isPresent()) throw new IllegalArgumentException("foreign material programme");
         sourceRequests = List.copyOf(sourceRequests); minimumUrgent = List.copyOf(minimumUrgent);
         consumptions = List.copyOf(consumptions);
         targets = Map.copyOf(targets); Objects.requireNonNull(supply); Objects.requireNonNull(owner); stores = Set.copyOf(stores); managedItems = Set.copyOf(managedItems); steps = List.copyOf(steps); shortfalls = Map.copyOf(shortfalls); chain = List.copyOf(chain); allocations = List.copyOf(allocations);
@@ -140,6 +150,6 @@ public record SettlementProductionPlan(CanonicalOwnerId owner, long sequence,
     private boolean sameDecisionExceptSteps(SettlementProductionPlan other) {
         return owner.equals(other.owner) && stores.equals(other.stores) && managedItems.equals(other.managedItems)
                 && shortfalls.equals(other.shortfalls) && chain.equals(other.chain) && supply.equals(other.supply) && targets.equals(other.targets)
-                && allocations.equals(other.allocations) && consumptions.equals(other.consumptions) && sourceRequests.equals(other.sourceRequests);
+                && allocations.equals(other.allocations) && consumptions.equals(other.consumptions) && sourceRequests.equals(other.sourceRequests) && materialProgramme.equals(other.materialProgramme);
     }
 }

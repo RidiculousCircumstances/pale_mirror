@@ -47,6 +47,7 @@ final class FrontierV3EconomyGraph {
         nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
         commitments();
         sourceCommitments();
+        materialCommitments();
         deliveryDependencies();
         deliveryPreparations();
         workerPreparations();
@@ -71,6 +72,66 @@ final class FrontierV3EconomyGraph {
                         "Source adapters in this export: cultivation, forestry and native mining; other source/consumer domains remain outside observation scope"));
         return new Graph(metadata, List.copyOf(nodes.values()), edges.stream().distinct().sorted(Comparator.comparing(Edge::from)
                 .thenComparing(Edge::to).thenComparing(Edge::relation)).toList());
+    }
+    /** Positive flows and actual receipts share the selected execution contract.
+     * Acknowledged output is deliberately not labelled present or allocated. */
+    private void materialCommitments() {
+        snapshot.stock().ifPresent(stock -> stock.allocations().plan().flatMap(SettlementProductionPlan::materialProgramme).ifPresent(programme -> {
+            var progress = stock.allocations().materialProgress();
+            boolean matching = progress.programme().filter(programme::equals).isPresent();
+            var fulfilled = matching ? progress.fulfilled() : Map.<String, Long>of();
+            String root = "production-plan:" + stock.allocations().sequence();
+            String prefix = root + "/material/";
+            String witness = prefix + "witness";
+            var flows = programme.witness();
+            node(witness, "SELECTED_MATERIAL_PROGRAMME", flows.invocation(), "CONNECTED", "SELECTED_NOT_PHYSICAL_STOCK", List.of(),
+                    row("statusSource", "ADMITTED_EXECUTION_MATERIAL_WITNESS", "invocation", flows.invocation(), "query", programme.query().orElse(""),
+                            "capturedAtTick", programme.capturedAtTick(), "receiptCaptureComplete", matching && progress.complete(),
+                            "unboundArrivals", programme.unboundArrivals(), "evidenceTick", snapshot.tick()));
+            edge(root, witness, "SELECTED_MATERIAL_PROGRAMME", 0, "identity");
+            for (var event : flows.events()) {
+                var producer = programme.producers().get(event.id());
+                long produced = fulfilled.getOrDefault(event.id(), 0L);
+                var facts = row("event", event.id(), "process", event.process(), "product", event.product(), "selectedOutput", event.output(),
+                        "acknowledgedOutput", produced, "startsAfterCaptureTicks", event.startsAt(), "releaseAfterCaptureTicks", event.releasedAt(),
+                        "binding", producer.toString(), "statusSource", "SELECTED_FLOW_AND_STOCK_APPLIED_EFFECTS", "receiptIsInventory", false);
+                String state = producer instanceof ProductionMaterialProgramme.Unbound ? "PRODUCER_UNBOUND"
+                        : produced >= event.output() ? "OUTPUT_ACKNOWLEDGED" : produced > 0 ? "PARTIAL_OUTPUT_ACKNOWLEDGED" : "SELECTED_OUTPUT_UNACKNOWLEDGED";
+                node(prefix + event.id(), "MATERIAL_EVENT", event.process(), producer instanceof ProductionMaterialProgramme.Unbound ? "UNKNOWN" : "CONNECTED", state, List.of(), facts);
+                edge(witness, prefix + event.id(), "SELECTED_EVENT", event.output(), "items");
+            }
+            int shown = 0;
+            for (var transfer : flows.transfers()) {
+                if (shown++ == 4096) break;
+                var source = flows.supplies().get(transfer.source()); var need = flows.requirements().get(transfer.consumer());
+                String from = source.event().map(id -> prefix + id).orElse(prefix + "supply/" + transfer.source());
+                String to = need.event().map(id -> prefix + id).orElse(prefix + "consumer/" + transfer.consumer());
+                if (source.event().isEmpty()) node(from, "MATERIAL_SOURCE", source.item(), programme.unboundArrivals().contains(transfer.source()) ? "UNKNOWN" : "CONNECTED", "CAPTURED_" + source.origin(), List.of(),
+                        row("item", source.item(), "capturedQuantity", source.capturedQuantity(), "availableAfterCaptureTicks", source.availableAt(),
+                                "scope", source.scope().orElse(""), "statusSource", "SELECTED_FLOW_NOT_CURRENT_AVAILABILITY"));
+                if (need.event().isEmpty()) node(to, "MATERIAL_CONSUMER", need.item(), "CONNECTED", "SELECTED_REQUIREMENT", List.of(),
+                        row("item", need.item(), "quantity", need.quantity(), "neededAfterCaptureTicks", need.neededAt()));
+                edge(from, to, "SELECTED_" + need.use(), transfer.quantity(), source.item());
+            }
+            for (var heat : flows.heat()) {
+                String from = heat.predecessor().map(id -> prefix + id).orElse(prefix + "heat/" + heat.scope());
+                if (heat.predecessor().isEmpty()) node(from, "MATERIAL_HEAT", heat.scope(), "CONNECTED", "CAPTURED_STATION_HEAT", List.of(),
+                        row("sourceHeat", heat.sourceHeat(), "availableAfterCaptureTicks", heat.availableAt()));
+                edge(from, prefix + heat.consumer(), "SELECTED_DATED_HEAT", heat.quantity(), "burn_ticks");
+            }
+            if (matching) for (var receipt : progress.receipts().values()) {
+                String id = prefix + "effect/" + receipt.identity();
+                node(id, "MATERIAL_FULFILLMENT", receipt.item(), "CONNECTED", "STOCK_EFFECT_APPLIED", List.of(),
+                        row("identity", receipt.identity(), "operation", receipt.effect().toString(), "quantity", receipt.quantity(), "actualMaterials", receipt.materials(),
+                                "sourceUse", receipt.source().map(Object::toString).orElse(""), "physicalOutput", receipt.output().map(SubjectId::value).orElse(""),
+                                "statusSource", "STOCK_OWNER_APPLIED_EFFECT", "receiptIsInventory", false));
+                edge(witness, id, "ACKNOWLEDGED_PREDECESSOR_EFFECT", receipt.quantity(), receipt.item());
+            }
+            if (matching) for (var assignment : progress.fulfillment())
+                edge(prefix + "effect/" + assignment.receipt(), prefix + assignment.event(), "FULFILLS_SELECTED_EVENT", assignment.quantity(), "items_not_inventory");
+            if (flows.transfers().size() > 4096) node(prefix + "truncated", "OBSERVATION_LIMIT", "material flows", "UNKNOWN", "EXPORT_TRUNCATED", List.of("MATERIAL_FLOW_EXPORT_LIMIT"),
+                    row("total", flows.transfers().size(), "shown", 4096));
+        }));
     }
     private void storedInputs() {
         snapshot.stock().ifPresent(stock -> available.putAll(OwnedStockAvailability.stored(stock, snapshot.stores())));

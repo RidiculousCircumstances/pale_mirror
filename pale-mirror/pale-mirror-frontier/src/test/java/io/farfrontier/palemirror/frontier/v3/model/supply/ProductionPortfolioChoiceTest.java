@@ -482,7 +482,10 @@ class ProductionPortfolioChoiceTest {
         }
         assertEquals(com.google.ortools.sat.CpSolverStatus.FEASIBLE, first.get().response().getStatus());
         assertTrue(publishedBeforeCompletion, "the feasible local programme must be available while later event models still wait");
+        var invocation = calculation.result().alternatives().getFirst().allocation().next().materialWitness().orElseThrow().invocation();
         for (var checkpoint : checkpoints) {
+            assertEquals(invocation, checkpoint.alternatives().getFirst().allocation().next().materialWitness().orElseThrow().invocation(),
+                    "event expansion keeps its physical programme identity independently of solver query IDs");
             assertTrue(checkpoint.commonWitness());
             assertFalse(checkpoint.optimal(), "a useful bounded programme is not proof of the expanded optimum");
             assertTrue(checkpoint.alternatives().getFirst().essentialService() >= 2);

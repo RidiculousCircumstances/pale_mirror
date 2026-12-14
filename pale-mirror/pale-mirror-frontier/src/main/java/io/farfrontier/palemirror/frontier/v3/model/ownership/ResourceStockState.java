@@ -273,6 +273,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                         || pending.values().stream().anyMatch(loan -> !Collections.disjoint(loan.request().accounts(), value.use().accounts())))
                     throw new IllegalArgumentException("COLD station consequence has a stale source, sequence or competing effect");
                 nextResources = value.use().apply(owner, resources);
+                nextAllocations = nextAllocations.produced(value.operation(), value.use(), resources);
                 nextStationUses = ImmutableLookupMap.withEntry(stationUses, value.use().producer(), value);
             }
             case ResourceStockSourceChange value -> {
@@ -281,6 +282,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             case ResourceExtractionAccrued value -> {
                 if (!value.current(this)) throw new IllegalArgumentException("extraction accrual lost its exact loan or carried predecessor");
                 nextResources = value.apply(resources);
+                nextAllocations = nextAllocations.extracted(value);
                 nextExtractions = ImmutableLookupMap.withEntry(extractions, value.operation().producer(), value);
                 nextSequences = ImmutableLookupMap.withEntry(operationSequences, new Requester(value.operation().producer(), value.operation().kind()), value.operation().sequence());
             }
@@ -296,8 +298,11 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                     prepared.effect().apply(owner,resources);
                 }
                 nextNative=nativeEffects.apply(value);
-                if(value instanceof ResourceStockNativeChange.Observed observed && observed.outcome()==ResourceStockChange.Outcome.APPLIED)
+                if(value instanceof ResourceStockNativeChange.Observed observed && observed.outcome()==ResourceStockChange.Outcome.APPLIED) {
                     nextResources=observed.request().effect().apply(owner,resources);
+                    if (observed.request().effect() instanceof StationStockNative station)
+                        nextAllocations = nextAllocations.produced(observed.request().operation(), station.use(), resources);
+                }
             }
         }
         var successor = new ResourceStockState(owner,Math.incrementExact(revision),nextResources,nextSources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed,nextUnattempted,nextCold,nextStationUses,nextNative,

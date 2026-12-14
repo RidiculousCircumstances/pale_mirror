@@ -243,7 +243,8 @@ public final class SettlementProductionPlanning {
         return new SettlementProductionPlan(economy.owner(), economy.production().map(SettlementProductionPlan::sequence).orElse(0L) + 1,
                 warehouses, managed, withBuffers, demand.rawShortfalls(), demand.chain(), demand.supply(), demand.targets(), allocation.groups(), demand.consumptions(),
                 demand.definition().map(value -> value.commitments().minimumUrgent()).orElse(List.of()),
-                demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()));
+                demand.definition().map(OwnedProductionDemand.Definition::sourceRequests).orElse(List.of()),
+                demand.definition().flatMap(OwnedProductionDemand.Definition::materialProgramme));
     }
 
     private static boolean retainOrder(ProductionStationOwnerState station, StationSupplyOrder order,

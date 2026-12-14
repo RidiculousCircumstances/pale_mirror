@@ -31,6 +31,7 @@ final class SettlementProductionPlanCodec {
         }
         out.writeInt(value.sourceRequests().size());
         for (var request : value.sourceRequests()) SourceProductionRequestCodec.write(out, request);
+        ProductionMaterialProgrammeCodec.optional(out, value.materialProgramme());
         SupplyPlanCodec.write(out, value.supply()); quantities(out, value.targets());
         quantities(out, value.shortfalls());
         out.writeInt(value.chain().size());
@@ -65,6 +66,7 @@ final class SettlementProductionPlanCodec {
         for (int i = 0, n = count(in, 256); i < n; i++) minimum.add(new EconomicCoverageFloor(in.readUTF(), in.readLong(), in.readLong(), in.readLong()));
         var sourceRequests = new ArrayList<SourceProductionRequest>();
         for (int i = 0, n = count(in, 256); i < n; i++) sourceRequests.add(SourceProductionRequestCodec.read(in));
+        var materialProgramme = ProductionMaterialProgrammeCodec.optional(in);
         var supply = SupplyPlanCodec.read(in); var targets = quantities(in);
         var shortfalls = quantities(in); var chain = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess>();
         for (int i = 0, n = count(in, 256); i < n; i++) chain.add(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionChainAllocation.PlannedProcess(in.readUTF(), in.readUTF(), in.readLong(), quantities(in), quantities(in)));
@@ -75,7 +77,7 @@ final class SettlementProductionPlanCodec {
             for (int j = 0, m = count(in, 256); j < m; j++) unique(operationMaterials, in.readUTF(), in.readInt());
             allocations.add(new SettlementProductionPlan.Allocation(step, required, materials, fuel, batches, operationMaterials));
         }
-        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimum, sourceRequests);
+        return new SettlementProductionPlan(owner, sequence, stores, items, steps, shortfalls, chain, supply, targets, allocations, consumptions, minimum, sourceRequests, materialProgramme);
     }
     static void use(DataOutputStream out, EconomicResourceUse use) throws IOException {
         out.writeUTF(use.step().value()); ResidentAuthorityCodec.owner(out, use.producer());
@@ -105,6 +107,7 @@ final class SettlementProductionPlanCodec {
                 ActorExecutionStateCodec.writeId(out, pending.execution()); out.writeBoolean(pending.applied());
             }
         }
+        ProductionMaterialProgrammeCodec.progress(out, value.materialProgress());
     }
     static ResourceAllocationState assignments(DataInputStream in) throws IOException {
         var plan = in.readBoolean() ? Optional.of(plan(in)) : Optional.<SettlementProductionPlan>empty();
@@ -124,7 +127,7 @@ final class SettlementProductionPlanCodec {
                     : Optional.<ResourceConsumptionReceipt.Pending>empty();
             unique(receipts, owner, new ResourceConsumptionReceipt(use, loaded, refs, pending));
         }
-        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, receipts, household);
+        return new ResourceAllocationState(plan, remaining, unassigned, shortfalls, receipts, household, ProductionMaterialProgrammeCodec.progress(in, plan));
     }
     static void consumptionUse(DataOutputStream out, ResourceConsumptionCommitment.Use value) throws IOException {
         out.writeUTF(value.id().value()); out.writeUTF(value.justification().value()); ResidentAuthorityCodec.owner(out, value.consumer());
@@ -156,10 +159,10 @@ final class SettlementProductionPlanCodec {
         if (!(FungibleResourceStateCodec.readResourceCustody(in) instanceof ResourceCustody.Container value)) throw new IOException("economic endpoint must be a container");
         return value;
     }
-    private static void quantities(DataOutputStream out, Map<String, Long> values) throws IOException {
+    static void quantities(DataOutputStream out, Map<String, Long> values) throws IOException {
         out.writeInt(values.size()); for (var entry : new TreeMap<>(values).entrySet()) { out.writeUTF(entry.getKey()); out.writeLong(entry.getValue()); }
     }
-    private static Map<String, Long> quantities(DataInputStream in) throws IOException {
+    static Map<String, Long> quantities(DataInputStream in) throws IOException {
         var result = new TreeMap<String, Long>(); for (int i = 0, n = count(in, 256); i < n; i++) unique(result, in.readUTF(), in.readLong()); return result;
     }
     private static int count(DataInputStream in, int bound) throws IOException { return UnitGroupStateCodec.count(in, bound); }

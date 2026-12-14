@@ -10,10 +10,17 @@ import java.util.*;
  * the bounded carried lot. No field, mine or forestry job belongs here. */
 public record ResourceExtractionAccrued(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access,
         OwnedWorkEffect effect, BlockExtraction.Output output, ResourceLot part, SubjectId account, ActorItemSlot slot,
-        Optional<FungiblePhysicalObservation.Stack> observed) implements ResourceStockChange {
+        Optional<FungiblePhysicalObservation.Stack> observed, Optional<SourceProductionRequest.Use> sourceUse) implements ResourceStockChange {
+    public ResourceExtractionAccrued(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access,
+            OwnedWorkEffect effect, BlockExtraction.Output output, ResourceLot part, SubjectId account, ActorItemSlot slot,
+            Optional<FungiblePhysicalObservation.Stack> observed) {
+        this(target, operation, access, effect, output, part, account, slot, observed, Optional.empty());
+    }
     public ResourceExtractionAccrued {
         Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(access); Objects.requireNonNull(effect);
-        Objects.requireNonNull(output); Objects.requireNonNull(part); Objects.requireNonNull(account); Objects.requireNonNull(slot); Objects.requireNonNull(observed);
+        Objects.requireNonNull(output); Objects.requireNonNull(part); Objects.requireNonNull(account); Objects.requireNonNull(slot); Objects.requireNonNull(observed); Objects.requireNonNull(sourceUse);
+        if (sourceUse.filter(use -> !use.producer().equals(operation.producer())).isPresent())
+            throw new IllegalArgumentException("extraction selected source belongs to another producer");
         if (target.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || !target.equals(access.target())
                 || operation.kind() != OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED || !operation.producer().equals(access.client())
                 || !effect.activity().equals(access.activity()) || !target.world().equals(effect.activity().controller().world())

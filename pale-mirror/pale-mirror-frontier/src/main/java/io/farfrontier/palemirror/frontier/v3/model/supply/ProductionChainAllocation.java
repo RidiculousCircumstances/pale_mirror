@@ -225,6 +225,7 @@ public final class ProductionChainAllocation {
     }
     public List<PlannedProcess> plannedProcesses() { return outcome.planned(); }
     public List<Release> releases() { return outcome.releases(); }
+    public Optional<ProductionMaterialWitness> materialWitness() { return outcome.materialWitness(); }
     /** Hypothetical solver allocations, never a withdrawal or an end-of-world inventory. */
     public record Footprint(Map<String, Long> stockDraw, Map<String, Long> localDraw,
             Map<String, Long> unallocatedSharedSupply, Map<String, Long> workerTicks, Map<String, Long> processTicks) {

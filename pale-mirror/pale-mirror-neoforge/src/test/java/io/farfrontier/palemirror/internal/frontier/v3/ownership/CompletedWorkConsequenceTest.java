@@ -51,12 +51,38 @@ class CompletedWorkConsequenceTest {
         var effect=new OwnedWorkEffect(UUID.randomUUID(),f.grant(),new OwnedWorkEffect.ColdResult(f.body(),f.vacancy()),
                 new OwnedWorkEffect.NativeResult(controller,UUID.randomUUID(),"d".repeat(64),1));
         var borrow=new ResourceStockChange.Borrow(f.stock().owner(),new OwnerOperationId(controller,OwnerOperationId.Kind.RESOURCE_BORROW,1),controller,f.grant());
-        var change=extracted(f,borrow,effect,1,1,1);var stock=f.stock().apply(borrow).apply(change);
+        var currentUse = new SourceProductionRequest.Use(new SubjectId("source-work:current"), controller, "source:wheat", 0);
+        var oldUse = new SourceProductionRequest.Use(new SubjectId("source-work:continued"), controller, "source:wheat", 0);
+        var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness("invocation:crop",
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Event("crop", "source:wheat", Optional.empty(), Optional.empty(), "minecraft:wheat", 4, 4, 0, 0, 20)),
+                List.of(), List.of(), List.of(), List.of());
+        var programme = new ProductionMaterialProgramme(f.stock().owner(), 0, Optional.of("query:crop"), witness,
+                Map.of("crop", new ProductionMaterialProgramme.Source(currentUse, Set.of(oldUse))));
+        var owner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, controller.subject());
+        var plan = new SettlementProductionPlan(owner, 1, Set.of(), Set.of("minecraft:wheat"), List.of(), Map.of(), List.of(),
+                new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(), List.of(), Optional.of(programme));
+        var base = extracted(f,borrow,effect,1,1,1);
+        var change = new ResourceExtractionAccrued(base.target(), base.operation(), base.access(), base.effect(), base.output(), base.part(), base.account(), base.slot(), base.observed(), Optional.of(oldUse));
+        var stock=f.stock().apply(new ResourceAllocationChanged(f.stock().owner(), new OwnerOperationId(owner, OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan)).apply(borrow).apply(change);
         stock=ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
         assertEquals(1,stock.resources().totalQuantity(controller.subject(),"minecraft:wheat"));
         assertTrue(stock.resources().bindings().isEmpty(),"a native source receipt cannot create a nonexistent actor inventory");
         assertEquals(effect,stock.extractions().get(controller).effect());
         assertSame(stock,stock.apply(change),"a source/actor split must retain duplicate-effect protection after recovery");
+        assertEquals(Map.of("crop", 1L), stock.allocations().materialProgress().fulfilled(), "an explicitly continued old Use fulfills the selected source");
+        var nextEffect = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), effect.actor(), effect.source());
+        var next = extracted(f, borrow, nextEffect, 2, 3, 2);
+        next = new ResourceExtractionAccrued(next.target(), next.operation(), next.access(), next.effect(), next.output(), next.part(), next.account(), next.slot(), next.observed(), Optional.of(oldUse));
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(next)));
+        assertEquals(Map.of("crop", 3L), stock.allocations().materialProgress().fulfilled(), "only new extraction is credited, never cumulative cargo again");
+        assertSame(stock, stock.apply(next));
+        var foreignUse = new SourceProductionRequest.Use(new SubjectId("source-work:unrelated"), controller, "source:wheat", 0);
+        var foreignEffect = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), effect.actor(), effect.source());
+        var unrelated = extracted(f, borrow, foreignEffect, 1, 4, 3);
+        unrelated = new ResourceExtractionAccrued(unrelated.target(), unrelated.operation(), unrelated.access(), unrelated.effect(), unrelated.output(), unrelated.part(), unrelated.account(), unrelated.slot(), unrelated.observed(), Optional.of(foreignUse));
+        stock = stock.apply(unrelated);
+        assertEquals(4, stock.resources().totalQuantity(controller.subject(), "minecraft:wheat"));
+        assertEquals(Map.of("crop", 3L), stock.allocations().materialProgress().fulfilled(), "a different old Use cannot fulfill this selected source");
         var wrong=new CanonicalOwnerId(controller.world(),controller.kind(),new SubjectId("settlement:foreign"));
         assertThrows(IllegalArgumentException.class,()->new OwnedWorkEffect(effect.intent(),f.grant(),effect.actor(),
                 new OwnedWorkEffect.NativeResult(wrong,UUID.randomUUID(),"e".repeat(64),1)));

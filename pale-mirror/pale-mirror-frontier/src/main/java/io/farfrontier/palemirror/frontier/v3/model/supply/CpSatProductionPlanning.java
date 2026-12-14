@@ -10,8 +10,8 @@ final class CpSatProductionPlanning {
     private static final int MAX_BATCH_EVENTS = 512, MAX_MATERIAL_FLOWS = 32768;
     record Outcome(long quantity, long existingStock, long requestReady, Map<String, Long> produced,
             List<ProductionChainAllocation.PlannedProcess> planned, boolean coverageOptimal, Map<String, List<ProductionChainAllocation.Carry>> carry, Map<String, Integer> events,long monetaryCost, List<ProductionChainAllocation.Release> releases, Optional<ProductionChainAllocation.Footprint> footprint,
-            Optional<ProductionChainAllocation.Expenditure> expenditure) {
-        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of(), Optional.empty(), Optional.empty());
+            Optional<ProductionChainAllocation.Expenditure> expenditure, Optional<ProductionMaterialWitness> materialWitness) {
+        static final Outcome EMPTY = new Outcome(0, 0, 0, Map.of(), List.of(), true, Map.of(), Map.of(),0, List.of(), Optional.empty(), Optional.empty(), Optional.empty());
         Outcome { produced = Map.copyOf(produced); planned = List.copyOf(planned); carry = Map.copyOf(carry); events = Map.copyOf(events); releases = List.copyOf(releases); }
     }
     private static final class Native { static { Loader.loadNativeLibraries(); } static void load() { } }
@@ -26,6 +26,7 @@ final class CpSatProductionPlanning {
             IntVar labour, IntVar service, BoolVar active, Map<String, IntVar> fuels) { }
     private record HeatSource(String scope, String event, LinearArgument quantity, long maximum, LinearArgument date) { }
     private record HeatNeed(Work work, String scope, IntVar input, IntVar remainder) { }
+    private record HeatFlow(HeatSource source, HeatNeed need, IntVar quantity) { }
     private final CpModel model;
     private final ProductionChainAllocation.Basis basis;
     private final List<SupplyPlanner.Process> processes;
@@ -39,6 +40,7 @@ final class CpSatProductionPlanning {
     private final LinearExprBuilder inputExpense = LinearExpr.newBuilder(), labourExpense = LinearExpr.newBuilder(), operatingExpense = LinearExpr.newBuilder(), productiveTicks = LinearExpr.newBuilder();
     private final List<HeatSource> heatSources = new ArrayList<>();
     private final List<HeatNeed> heatNeeds = new ArrayList<>();
+    private final List<HeatFlow> heatFlows = new ArrayList<>();
     private final Map<String, String> eventProcesses = new HashMap<>();
     private final boolean relaxed;
     private final CpSatLabourEnvelope labourEnvelope;
@@ -327,6 +329,7 @@ final class CpSatProductionPlanning {
                     if (source.event() != null) model.addLessThan(ranks.get(source.event()), ranks.get(need.work().id())).onlyEnforceIf(active);
                 }
                 incoming.add(amount); predecessors.add(active);
+                heatFlows.add(new HeatFlow(source, need, amount));
                 outgoing.computeIfAbsent(source, ignored -> new ArrayList<>()).add(amount);
                 successors.computeIfAbsent(source, ignored -> new ArrayList<>()).add(active);
             }
@@ -673,7 +676,7 @@ final class CpSatProductionPlanning {
         }
         private static JointOutcome unfinished(JointOutcome value) {
             var outcome = value.outcome();
-            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases(), outcome.footprint(), outcome.expenditure()), value.quantities(), value.query());
+            return new JointOutcome(new Outcome(outcome.quantity(), outcome.existingStock(), outcome.requestReady(), outcome.produced(), outcome.planned(), false, outcome.carry(), outcome.events(),outcome.monetaryCost(), outcome.releases(), outcome.footprint(), outcome.expenditure(), outcome.materialWitness()), value.quantities(), value.query());
         }
         private boolean expand() {
             int next = Math.multiplyExact(slots, 2);
@@ -891,6 +894,7 @@ final class CpSatProductionPlanning {
         private final ProductionPortfolioChoice.Query query;
         private final java.util.function.Function<String, CpSolver> solvers;
         private final String id = UUID.randomUUID().toString();
+        private String invocation = id;
         private CpModel model = new CpModel();
         private final List<Frame> frames = new ArrayList<>();
         private LinearExpr objective;
@@ -1236,6 +1240,7 @@ final class CpSatProductionPlanning {
                 int next = Math.multiplyExact(Math.max(eventSlots, retained), 2);
                 if (next <= MAX_BATCH_EVENTS) try {
                     expanded = new PortfolioCalculation(query, false, next, upper, bounds, solvers, valueCheckpoints);
+                    expanded.invocation = invocation;
                     frames.clear(); witness = null; model = null; objective = null; essentialObjective = null;
                     return false;
                 } catch (ProductionPlanningIncomplete bounded) { /* Unknown at the retained event/flow bound. */ }
@@ -1254,7 +1259,7 @@ final class CpSatProductionPlanning {
                 frame.roots().forEach(root -> quantities.put(root.goal().item(), solver.value(root.quantity())));
                 var first = frame.roots().isEmpty() ? null : frame.roots().getFirst();
                 var outcome = frame.draft().read(solver, first == null ? frame.zero() : first.quantity(), first == null ? frame.zero() : first.ready(),
-                        first == null ? null : first.need(), false, false, id);
+                        first == null ? null : first.need(), false, false, id, invocation);
                 var assignments = new TreeMap<String, Map<String, Long>>();
                 frame.serviceAssignments().forEach((service, options) -> {
                     var assigned = new TreeMap<String, Long>();
@@ -1428,6 +1433,7 @@ final class CpSatProductionPlanning {
                     }
                     try {
                         expanded = new PortfolioCalculation(new ProductionPortfolioChoice.Query(alternatives, query.values()), false, next, upper, bounds, solvers, valueCheckpoints);
+                        expanded.invocation = invocation;
                         retainCheckpoint(proven);
                         // The child now owns the suspended search. No old
                         // IntVar/expression may keep its ancestor model alive.
@@ -1459,6 +1465,9 @@ final class CpSatProductionPlanning {
         return Map.copyOf(result);
     }
     private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query) {
+        return read(solver, quantity, ready, root, coverageOptimal, costOptimal, query, query);
+    }
+    private Outcome read(CpSolver solver, IntVar quantity, IntVar ready, Need root, boolean coverageOptimal, boolean costOptimal, String query, String invocation) {
         var produced = new TreeMap<String, Long>();
         var releases = new ArrayList<ProductionChainAllocation.Release>();
         var grouped = new TreeMap<String, ProductionChainAllocation.PlannedProcess>();
@@ -1487,7 +1496,45 @@ final class CpSatProductionPlanning {
         return new Outcome(solver.value(quantity), held, solver.value(ready), produced, List.copyOf(grouped.values()), coverageOptimal, carry, events,
                 basis.costing().isPresent()?solver.value(costs):0, releases, footprint(solver, query),
                 basis.costing().map(ignored -> new ProductionChainAllocation.Expenditure(solver.value(inputExpense), solver.value(labourExpense),
-                        solver.value(operatingExpense), solver.value(productiveTicks), costOptimal)));
+                        solver.value(operatingExpense), solver.value(productiveTicks), costOptimal)), relaxed ? Optional.empty() : Optional.of(materialWitness(solver, invocation)));
+    }
+    private ProductionMaterialWitness materialWitness(CpSolver solver, String invocation) {
+        var events = new ArrayList<ProductionMaterialWitness.Event>();
+        for (var work : works) {
+            long batches = solver.value(work.added()); if (batches == 0) continue;
+            var local = basis.local().get(work.process().id()); var scope = Optional.ofNullable(local).map(ProductionChainAllocation.ProcessStock::scope);
+            var heatScope = work.process().burnTicksPerBatch() > 0 ? Optional.of(scope.orElse(work.process().id())) : Optional.<String>empty();
+            events.add(new ProductionMaterialWitness.Event(work.id(), work.process().id(), scope, heatScope, work.process().product(), batches,
+                    Math.multiplyExact(batches, work.process().outputPerBatch()), Math.toIntExact(solver.value(ranks.get(work.id()))), solver.value(work.start()), solver.value(work.end())));
+        }
+        var sourceIds = new IdentityHashMap<Source, Integer>(); var needIds = new IdentityHashMap<Need, Integer>();
+        var supplies = new ArrayList<ProductionMaterialWitness.Supply>(); var requirements = new ArrayList<ProductionMaterialWitness.Requirement>();
+        var transfers = new ArrayList<ProductionMaterialWitness.Transfer>();
+        for (var flow : flows) {
+            long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;
+            int sourceId = sourceIds.computeIfAbsent(flow.source(), source -> {
+                var origin = source.process() != null ? ProductionMaterialWitness.Origin.PRODUCTION
+                        : source.localScope() != null ? source.fuelOnly() ? ProductionMaterialWitness.Origin.LOCAL_FUEL : ProductionMaterialWitness.Origin.LOCAL_INPUT
+                        : source.existing() ? ProductionMaterialWitness.Origin.STOCK : source.purchased() ? ProductionMaterialWitness.Origin.PURCHASE : ProductionMaterialWitness.Origin.ARRIVAL;
+                int id = supplies.size();
+                supplies.add(new ProductionMaterialWitness.Supply(origin, source.item(), solver.value(source.quantity()), solver.value(source.date()),
+                        Optional.ofNullable(source.process()), Optional.ofNullable(source.localScope()))); return id;
+            });
+            int needId = needIds.computeIfAbsent(flow.need(), need -> {
+                int id = requirements.size();
+                requirements.add(new ProductionMaterialWitness.Requirement(need.root() ? ProductionMaterialWitness.Use.CONSUMER
+                        : need.fuel() ? ProductionMaterialWitness.Use.FUEL : ProductionMaterialWitness.Use.INPUT, need.item(), solver.value(need.quantity()),
+                        solver.value(need.date()), Optional.ofNullable(need.process()), Optional.ofNullable(need.scope()))); return id;
+            });
+            transfers.add(new ProductionMaterialWitness.Transfer(sourceId, needId, quantity));
+        }
+        var heat = new ArrayList<ProductionMaterialWitness.HeatTransfer>();
+        for (var flow : heatFlows) {
+            long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;
+            heat.add(new ProductionMaterialWitness.HeatTransfer(Optional.ofNullable(flow.source().event()), flow.need().work().id(), flow.need().scope(),
+                    solver.value(flow.source().quantity()), quantity, solver.value(flow.source().date()), solver.value(flow.need().work().start())));
+        }
+        return new ProductionMaterialWitness(invocation, events, supplies, requirements, transfers, heat);
     }
     private Optional<ProductionChainAllocation.Footprint> footprint(CpSolver solver, String query) {
         var event = new WitnessEvent();

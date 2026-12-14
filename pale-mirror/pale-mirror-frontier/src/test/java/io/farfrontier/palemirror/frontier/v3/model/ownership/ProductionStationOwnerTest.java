@@ -601,6 +601,21 @@ class ProductionStationOwnerTest {
         var decoded = ProductionStationOwnerCodec.event(ProductionStationOwnerCodec.event(change.orElseThrow()));
         return ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(decoded.apply(state)));
     }
+    private static SettlementProductionPlan materialPlan(Fixture f, long sequence, String invocation, String query, String eventId) {
+        var operation = f.station().machine().operation().orElseThrow(); var spec = f.station().station();
+        var completion = new ProductionCompletion(f.station().owner(), operation.recipeId(), operation.outputId(), Optional.empty(), Optional.of(operation.id()), 1, 1, Map.of());
+        var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness(invocation,
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Event(eventId, operation.recipeId().value(), Optional.of(spec.id().value()), Optional.empty(), FoodCatalog.BREAD, 2, 2, 1, 0, 1280)),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Supply(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Origin.LOCAL_INPUT, "minecraft:wheat", 6, 0, Optional.empty(), Optional.of(spec.id().value()))),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Requirement(io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 6, 0, Optional.of(eventId), Optional.of(spec.id().value()))),
+                List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Transfer(0, 0, 6)), List.of());
+        var programme = new ProductionMaterialProgramme(f.stock().owner(), 0, Optional.of(query), witness,
+                Map.of(eventId, new ProductionMaterialProgramme.Station(spec.id(), operation.recipeId().value(), Optional.empty(), Optional.of(completion))));
+        var step = new SettlementProductionPlan.Step(operation.outputId(), f.station().owner(), operation.recipeId(), SettlementProductionPlan.Phase.WORK,
+                spec.custody(ActorContainerItemOrder.StationPort.INPUT), Optional.of(spec.custody(ActorContainerItemOrder.StationPort.FUEL)), Map.of("minecraft:wheat", 3), Optional.empty(), Map.of(), Optional.empty(), 0, 0, Map.of());
+        return new SettlementProductionPlan(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, HOME), sequence, Set.of(), Set.of("minecraft:wheat", FoodCatalog.BREAD), List.of(step),
+                Map.of(), List.of(), new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(), List.of(), Optional.of(programme));
+    }
     private static Fixture productFixture(String product, ProductionEquipment.Id equipment) {
         var base = fixture(); var recipe = RULES.production().recipes().stream().filter(value -> value.product().itemKind().equals(product)
                 && !(value.outcome() instanceof ProductionRecipeOutcome.Repair)).findFirst().orElseThrow();
@@ -865,7 +880,11 @@ class ProductionStationOwnerTest {
     }
 
     @Test void interruptedBakingSpendsRealFuelCreditsOnlyAttendedWorkAndCreatesOutputOnceAcrossRecovery() {
-        var f = fixture(); var state = review(f, f.station(), f.stock(), 0, true);
+        var original = fixture();
+        var selected = materialPlan(original, 1, "invocation:original", "query:first", "event:first");
+        var admitted = original.stock().apply(new ResourceAllocationChanged(original.stock().owner(), new OwnerOperationId(selected.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), selected));
+        var f = new Fixture(original.station(), original.installed(), admitted, original.attendance());
+        var state = review(f, f.station(), f.stock(), 0, true);
         var fuel = state.pending().orElseThrow().cold().orElseThrow(); assertInstanceOf(StationStockUse.Fuel.class, fuel.use());
         var publisher = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
         var loading = f.stock().apply(new ResourceStockSourceChange.BeginLoad(fuel.source(),
@@ -884,6 +903,16 @@ class ProductionStationOwnerTest {
         recipe.use().validate(RULES.production(), RULES.workCatalog(), stock.resources());
         stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(recipe)))));
         assertEquals(3, stock.resources().totalQuantity(HOME, "minecraft:wheat")); assertEquals(1, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD)); assertSame(stock, stock.apply(recipe));
+        assertEquals(Map.of("event:first", 1L), stock.allocations().materialProgress().fulfilled(), "only the actual one-loaf operation fulfills the selected two-loaf tranche");
+        assertEquals(1, stock.allocations().materialProgress().receipts().size());
+        var refined = materialPlan(f, 2, "invocation:original", "query:expanded", "event:renumbered");
+        stock = stock.apply(new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(refined.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 2), refined));
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock));
+        assertEquals(Map.of("event:renumbered", 1L), stock.allocations().materialProgress().fulfilled(), "event expansion preserves physical fulfillment, not old event ordinals");
+        assertSame(stock, stock.apply(recipe), "redelivery after refinement cannot credit the predecessor twice");
+        var fresh = materialPlan(f, 3, "invocation:new", "query:new", "event:new");
+        var freshStock = stock.apply(new ResourceAllocationChanged(stock.owner(), new OwnerOperationId(fresh.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 3), fresh));
+        assertTrue(freshStock.allocations().materialProgress().fulfilled().isEmpty(), "a new capture cannot spend old fulfillment as new production");
         state = review(f, state, stock, 2000, true); assertTrue(state.machine().operation().orElseThrow().transformed()); assertTrue(state.pending().isEmpty());
         assertSame(state, review(f, state, stock, 2100, true), "occupied output waits for real collection, never creates another product");
     }
@@ -908,6 +937,8 @@ class ProductionStationOwnerTest {
         assertEquals(Set.of(new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 3), new FungiblePhysicalObservation.Stack(
                 new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 3)), Set.copyOf(effect.after()));
         var hot = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(f.stock().owner(), bound, f.stock().controllers());
+        var material = materialPlan(f, 1, "invocation:native", "query:native", "event:native");
+        hot = hot.apply(new ResourceAllocationChanged(hot.owner(), new OwnerOperationId(material.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), material));
         var prepared = hot.prepareNative(UUID.randomUUID(), effect, "a".repeat(64), hot.nativeEffects().admitted());
         assertEquals(prepared, ResourceStockCodec.event(ResourceStockCodec.event(prepared)), "complete station use survives stock event recovery");
         var expected = new OwnerNativeEffectDependency(hot.owner(), prepared.intentId(), effect, OwnerNativeEffectDependency.Phase.TERMINAL);
@@ -915,6 +946,7 @@ class ProductionStationOwnerTest {
         assertFalse(ResourceStockNativeResponses.ready(expected, hot));
         hot = hot.apply(prepared);
         var admitted = hot;
+        assertTrue(hot.allocations().materialProgress().fulfilled().isEmpty(), "native preview is not actual predecessor output");
         assertFalse(ResourceStockNativeResponses.ready(expected, hot), "an admitted native effect is not terminal");
         var changedIdentity = new OwnerNativeEffectDependency(hot.owner(), prepared.intentId(),
                 new StationStockNative(use, effect.authority(), List.of(outputBinding, binding)), OwnerNativeEffectDependency.Phase.TERMINAL);
@@ -926,9 +958,11 @@ class ProductionStationOwnerTest {
         var ambiguous = new ResourceStockNativeChange.Observed(prepared, observed.operation(), ResourceStockChange.Outcome.AMBIGUOUS,
                 observed.nativeTicket(), observed.nativeFingerprint());
         hot = hot.apply(ambiguous);
+        assertTrue(hot.allocations().materialProgress().fulfilled().isEmpty(), "ambiguous physical outcome must not fulfill selected work");
         assertFalse(ResourceStockNativeResponses.ready(expected, hot), "an unresolved physical observation must remain parked");
         hot = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(hot.apply(observed).apply(closed)));
         assertEquals(ResourceStockNativeResponses.Outcome.APPLIED, ResourceStockNativeResponses.observe(expected, hot));
+        assertEquals(Map.of("event:native", 1L), hot.allocations().materialProgress().fulfilled());
         var pendingMachine = new ProductionStationOwnerState(f.station().owner(), HOME, f.station().station(), f.station().revision(),
                 f.station().machine().replace(f.station().machine().operation().orElseThrow(), operation), f.station().worker(),
                 Optional.of(new ProductionStationOwnerState.Effect(prepared.intentId(), use, Optional.empty(), Optional.of(effect), false)), required);
@@ -946,6 +980,7 @@ class ProductionStationOwnerTest {
         var unused = new ResourceStockNativeChange.UnusedBeforeNative(prepared, new OwnerOperationId(prepared.target(),
                 OwnerOperationId.Kind.RESOURCE_NATIVE_UNUSED, prepared.operation().sequence()));
         var notApplied = admitted.apply(unused);
+        assertTrue(notApplied.allocations().materialProgress().fulfilled().isEmpty(), "cancelled native preparation creates no material fulfillment");
         assertEquals(ResourceStockNativeResponses.Outcome.NOT_APPLIED, ResourceStockNativeResponses.observe(expected, notApplied));
         assertTrue(ResourceStockNativeResponses.ready(expected, notApplied));
         assertFalse(review(f, pendingMachine, notApplied, required, false).machine().operation().orElseThrow().transformed());

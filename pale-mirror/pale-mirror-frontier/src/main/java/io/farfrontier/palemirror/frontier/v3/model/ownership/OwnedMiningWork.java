@@ -477,7 +477,7 @@ public final class OwnedMiningWork {
                     cargo.part().itemKind(), cargo.part().quantity()));
             return new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED,
                     stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1), prepared.access(), effect,
-                    prepared.extraction().output().getFirst(), cargo.part(), cargo.account(), cargo.slot(), observed);
+                    prepared.extraction().output().getFirst(), cargo.part(), cargo.account(), cargo.slot(), observed, job.work().flatMap(MiningJob.Work::sourceUse));
         });
         if (nativeResult.isEmpty() && (!used.current(tool) || output.filter(value -> !value.current(stock)).isPresent()))
             throw new IllegalArgumentException("COLD mining lost its current resource consequences");

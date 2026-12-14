@@ -201,7 +201,7 @@ final class FrontierV3OwnedFieldEffect {
                     stock.operationSequences().getOrDefault(new ResourceStockState.Requester(effect.activity().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED), 0L) + 1),
                     value.access(), effect, value.extraction().output().getFirst(), value.part(), value.account(), value.slot(),
                     Optional.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorPocket(actor, ActorBodyId.entityId(stock.owner().world(), actor), value.slot().index()),
-                        value.part().itemKind(), value.part().quantity())));
+                        value.part().itemKind(), value.part().quantity())), work.sourceUse());
         });
         return new Outcome(Optional.of(new CultivationJob.Completion(effect, used, output)), false, Optional.of(receipt.ticket()));
     }
