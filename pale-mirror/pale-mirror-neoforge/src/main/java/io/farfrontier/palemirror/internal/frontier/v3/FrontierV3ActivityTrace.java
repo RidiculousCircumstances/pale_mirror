@@ -167,7 +167,7 @@ public final class FrontierV3ActivityTrace {
         }
         for(int i=0;i<files.size()-8;i++) {
             var file=files.get(i);Files.deleteIfExists(file);
-            for(var suffix:List.of(".summary.json",".txt",".events.jsonl"))Files.deleteIfExists(Path.of(file+suffix));
+            for(var suffix:List.of(".summary.json",".txt",".events.jsonl",".causal.json"))Files.deleteIfExists(Path.of(file+suffix));
         }
     }
 }

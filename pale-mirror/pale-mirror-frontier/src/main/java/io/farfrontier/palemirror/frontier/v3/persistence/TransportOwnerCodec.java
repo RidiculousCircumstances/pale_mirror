@@ -11,7 +11,7 @@ import static io.farfrontier.palemirror.frontier.v3.persistence.CombatWire.id;
 
 /** Current checkpoint mission schema; reused group, custody and fleet grammars. */
 public final class TransportOwnerCodec {
-    private static final int FORMAT = 6, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 7, MAX_BYTES = 4 * 1024 * 1024;
     private TransportOwnerCodec() { }
     public static byte[] snapshot(TransportOwnerState value) { return write(out -> state(out, value)); }
     public static TransportOwnerState snapshot(byte[] bytes) { return read(bytes, TransportOwnerCodec::state); }

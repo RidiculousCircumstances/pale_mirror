@@ -35,6 +35,8 @@ final class ProductionOperationCodec {
             }
             case ProductionOperation.SettlementInitiator institution -> { out.writeByte(3); writeString(out, institution.settlementId().value()); }
         }
+        out.writeBoolean(operation.intent().isPresent());
+        if (operation.intent().isPresent()) OwnerIntentCodec.write(out, operation.intent().orElseThrow());
     }
     static ProductionOperation read(DataInputStream in) throws IOException {
         return read(in, readString(in));
@@ -46,7 +48,7 @@ final class ProductionOperationCodec {
         int inputQuantity = in.readInt(), outputQuantity = in.readInt(); var progress = WorkStateCodec.readProgress(in);
         boolean transformed = in.readBoolean(); var attendance = StationAttendanceCodec.read(in); var initiator = readInitiator(in);
         return new ProductionOperation(operationId, station, order, recipeId, inputs, output, inputQuantity, outputQuantity,
-                progress, transformed, initiator, attendance);
+                progress, transformed, initiator, attendance, in.readBoolean() ? Optional.of(OwnerIntentCodec.read(in)) : Optional.empty());
     }
     private static ProductionOperation.InputCustody readInput(DataInputStream in) throws IOException {
         return switch (in.readUnsignedByte()) {

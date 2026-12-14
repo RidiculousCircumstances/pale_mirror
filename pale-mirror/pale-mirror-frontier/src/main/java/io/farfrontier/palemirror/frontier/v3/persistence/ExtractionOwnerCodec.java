@@ -11,7 +11,7 @@ import java.util.*;
 /** Independent surveyed-source state, reusing immutable source and land
  * grammars. No old extraction work, replica custody or whole-world journal. */
 public final class ExtractionOwnerCodec {
-    private static final int FORMAT = 9, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 10, MAX_BYTES = 16 * 1024 * 1024;
     private ExtractionOwnerCodec() { }
     public static byte[] snapshot(ExtractionOwnerState state) {
         return write(out -> {

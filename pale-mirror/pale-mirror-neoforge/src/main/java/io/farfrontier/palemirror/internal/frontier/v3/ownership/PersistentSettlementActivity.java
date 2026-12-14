@@ -35,6 +35,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final UUID lifetime = UUID.randomUUID();
     private final ActorContext<Command> context;
     private final SettlementActivityState initial;
+    private final io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope traceScope;
     private final FrontierRuleset.ResidentLife life;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
     private final ActorRef<PersistentResourceStock.Command> stock;
@@ -60,6 +61,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.HOUSEHOLD), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.context = context; this.initial = initial; this.life = life; this.residents = Map.copyOf(residents); this.stock = stock; this.stations = Map.copyOf(stations); this.publications = publications;
+        traceScope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
     }
     @Override public SettlementActivityState emptyState() { return initial; }
     @Override public CommandHandler<Command, SettlementActivityState.Changed, SettlementActivityState> commandHandler() {
@@ -91,7 +93,10 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         return Effect().reply(command.reply(), new Receipt(false, state));
                     var changed = SettlementMealReview.review(state, input, life);
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
-                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    return Effect().persist(changed.orElseThrow()).thenRun(next -> {
+                        io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceConsumption.meal(traceScope, state, next, input.tick());
+                        publishAndResume(next);
+                    }).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(ProductionReview.class, (state, command) -> {
                     var input = command.input(); var actor = input.authority().owner().subject(); var current = authority.get(actor);

@@ -43,6 +43,9 @@ class FrontierV3ResidentCalculationsTest {
             assertEquals(owner, resultAddress.executor());
             assertFalse(FrontierV3DelayTrace.pointsEnabled(), "result identity must exist before recording");
             assertTrue(entered.await(3, TimeUnit.SECONDS));
+            var admittedCalculation = (FrontierV3CalculationFuture<?>) result;
+            assertEquals("RUNNING", admittedCalculation.service().phase());
+            assertFalse(admittedCalculation.service().observed());
             recording.enable(eventType); recording.start();
             FrontierV3DelayTrace.retainedTask("UNRELATED_RETAINED", world.value(), owner, null, FrontierV3ExecutionIds.next()).mark("QUEUED");
             FrontierV3DelayTrace.prefixObserved(result, "LOCAL_RENEWAL");
@@ -52,6 +55,10 @@ class FrontierV3ResidentCalculationsTest {
             FrontierV3DelayTrace.observed(result);
             // The readiness callback may run before the final slice-end mark.
             host.prepareForecastSlices(owner, () -> Optional.of(23)).orElseThrow().get(3, TimeUnit.SECONDS);
+            var service = admittedCalculation.service();
+            assertEquals("RESULT_READY", service.phase()); assertTrue(service.observed());
+            assertEquals(2, service.slices()); assertEquals(1, service.yields());
+            assertTrue(service.runningNanos() > 0); assertTrue(service.queuedNanos() >= 0);
             recording.stop(); recording.dump(path);
             var recorded = RecordingFile.readAllEvents(path);
             if (eventType.equals("pale_mirror.EconomicPreparationPoint")) {

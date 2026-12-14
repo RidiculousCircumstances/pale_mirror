@@ -37,6 +37,17 @@ final class FrontierV3ActivityTraceSampling {
             }
         }
         host.diagnosticOwners().ifPresent(owners->{
+            var economy = owners.economies().get(scope.settlement());
+            if (economy != null) for (var preparation : economy.executionPreparations.get()) {
+                var dependency = preparation.condition().dependency();
+                if (!(dependency instanceof io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency calculation)) continue;
+                var facts = new java.util.LinkedHashMap<String, Object>();
+                facts.put("resultKey", calculation.resultKey()); facts.put("scope", preparation.scope());
+                facts.put("capturedTick", preparation.capturedTick()); facts.put("current", preparation.current());
+                preparation.service().ifPresent(service -> facts.put("service", service));
+                ActivityTrace.record(scope, null, "economic-calculation", ActivityTrace.Kind.SAMPLE, preparation.phase(), "ACTUAL_FUTURE",
+                        calculation.resultKey(), tick, preparation.generation(), "SERVICE_MEASUREMENT", facts);
+            }
             var fields=owners.cultivations().get(scope.settlement());
             if(fields!=null)fields.state().ifPresent(state->CultivationActivityTrace.state(scope,state,tick));
             var mines=owners.extractions().get(scope.settlement());

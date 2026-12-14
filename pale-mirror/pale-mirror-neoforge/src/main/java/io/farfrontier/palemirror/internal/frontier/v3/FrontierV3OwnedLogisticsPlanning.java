@@ -30,12 +30,12 @@ final class FrontierV3OwnedLogisticsPlanning {
             this(geometry, owner, stock, sources, equipment, workers, needs, Set.of());
         }
     }
-    private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload) {
+    private record RequestKey(CanonicalOwnerId requester, SubjectId id, CargoDeliveryNeed.Route route, Object payload, Optional<DeliveryObligation> obligation) {
         static RequestKey of(CargoDeliveryNeed need) {
             return new RequestKey(need.requester(), need.id(), need.route(), switch (need.payload()) {
                 case CargoDeliveryNeed.Material material -> material.kind();
                 case CargoDeliveryNeed.Equipment equipment -> equipment;
-            });
+            }, need.obligation().map(value -> value.quantity(1)));
         }
     }
     record RequestOrder(CanonicalOwnerId requester, SubjectId id) implements Comparable<RequestOrder> {
@@ -49,6 +49,7 @@ final class FrontierV3OwnedLogisticsPlanning {
     private record Key(RequestKey request, UnitNavigationProfile profile) implements Comparable<Key> {
         @Override public int compareTo(Key other) {
             int order = new RequestOrder(request.requester(), request.id()).compareTo(new RequestOrder(other.request.requester(), other.request.id()));
+            if (order == 0) order = request.obligation().toString().compareTo(other.request.obligation().toString());
             return order != 0 ? order : profile.toString().compareTo(other.profile.toString());
         }
     }
@@ -624,7 +625,7 @@ final class FrontierV3OwnedLogisticsPlanning {
                 cargo = new LogisticsJob.Materials(extraPickup(transfer, trip, material, pickup, confirmedRoute, worker));
             } else cargo = new LogisticsJob.Equipment(((CargoDeliveryNeed.Equipment) selected.value().payload()).item(), transfer.pickup().withStation(pickup), transfer.receiving().withStation(destination), Optional.empty(), Optional.empty());
             return new LogisticsJob(admission, selected.value().requester(), selected.value().id(), cargo, LogisticsJob.Phase.ADMITTING,
-                    worker.body().location().supportingSurface(), Optional.empty(), 1);
+                    worker.body().location().supportingSurface(), Optional.empty(), 1).forObligation(selected.value().obligation());
         }
     }
     private static boolean eligibleWorker(Input input, UnitNavigationProfile profile, Worker worker) {
@@ -879,7 +880,8 @@ final class FrontierV3OwnedLogisticsPlanning {
     /** Refresh only an unadmitted manifest. Its route, grant and real source
      * evidence remain subject to the existing current-state admission checks. */
     static Optional<LogisticsJob> forCurrentNeed(CargoDeliveryNeed planned, CargoDeliveryNeed current, LogisticsJob offered) {
-        if (!RequestKey.of(planned).equals(RequestKey.of(current)) || !offered.requester().equals(current.requester()) || !offered.request().equals(current.id())) return Optional.empty();
+        if (!RequestKey.of(planned).equals(RequestKey.of(current)) || !offered.requester().equals(current.requester()) || !offered.request().equals(current.id())
+                || !current.sameObligation(offered)) return Optional.empty();
         if (current.payload() instanceof CargoDeliveryNeed.Equipment equipment)
             return offered.cargo() instanceof LogisticsJob.Equipment item && item.item().equals(equipment.item()) ? Optional.of(offered) : Optional.empty();
         if (!(offered.cargo() instanceof LogisticsJob.Materials materials)) return Optional.empty();
@@ -919,6 +921,10 @@ final class FrontierV3OwnedLogisticsPlanning {
         var view = cursor.observation; var facts = new LinkedHashMap<String, Object>();
         facts.put("lifetime", cursor.lifetime); facts.put("completionWaitMillis", cursor.readyWaitMillis); facts.put("gate", view.phase());
         facts.put("requests", tasks.size()); facts.put("requester", cursor.selected.value().requester()); facts.put("request", cursor.selected.value().id());
+        cursor.selected.value().obligation().ifPresent(value -> facts.put("intentKey", value.consumer().resultKey()));
+        if (cursor.future instanceof FrontierV3CalculationFuture<?> calculation) {
+            facts.put("resultKey", calculation.identity().resultKey()); facts.put("service", calculation.service());
+        }
         facts.put("profile", cursor.selected.profile()); facts.put("sources", view.sources()); facts.put("receivers", view.receivers());
         facts.put("contactChoices", view.choices()); facts.put("contactRanges", view.ranges()); facts.put("catalogRebuilds", view.catalogRebuilds()); facts.put("catalogReviews", view.catalogReviews());
         facts.put("catalogProgress", view.catalog());

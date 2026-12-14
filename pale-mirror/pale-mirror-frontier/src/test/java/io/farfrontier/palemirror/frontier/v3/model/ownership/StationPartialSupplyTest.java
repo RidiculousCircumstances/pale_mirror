@@ -39,6 +39,18 @@ class StationPartialSupplyTest {
         assertTrue(order.permits(RECIPE, operation(batch.batches(), order.output()), batch.materials()));
         assertFalse(order.permits(RECIPE, operation(13, order.output()), Map.of("minecraft:birch_planks", 26)), "partial start cannot enlarge the promise");
         assertFalse(order.permits(RECIPE, operation(11, new SubjectId("lot:foreign")), batch.materials()), "partial start cannot replace the output identity");
+        var registration = new WorldRegistration(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:partial-supply")), UUID.randomUUID(), 1, "a".repeat(64));
+        var station = ProductionStationOwnerState.fresh(registration, HOME, STATION);
+        station = station.prepared(order).apply(station);
+        var bound = StationSupplyPlanning.bind(RULES, station, stock(22), new SubjectId("work:actual-partial"));
+        assertEquals(Optional.of(order.intent()), bound.intent());
+        var completed = bound.withProgress(new WorkProgress(1, 1, 0, 0, 0)).confirmTransformation();
+        var persisted = new ProductionStationOwnerState(OWNER, HOME, STATION, station.revision() + 1,
+                station.machine().start(completed), Optional.empty(), Optional.empty(), 0);
+        var restored = io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ProductionStationOwnerCodec.snapshot(persisted));
+        assertEquals(Optional.of(order.intent()), restored.machine().operation().orElseThrow().intent(),
+                "partial binding, work, transformation and recovery cannot change the accepted order identity");
     }
     @Test void incompleteRecipeIsNotACompleteBatchAndLeftoversAreNotConsumed() {
         assertTrue(order().readyBatch(RECIPE, stock(1), STATION, HOME).isEmpty());

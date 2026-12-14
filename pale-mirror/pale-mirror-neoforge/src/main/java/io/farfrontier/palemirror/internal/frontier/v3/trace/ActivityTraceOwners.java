@@ -18,6 +18,7 @@ public final class ActivityTraceOwners {
             facts.put("station", after.station().id().value()); facts.put("output", order.output().value());
             facts.put("orderSequence", order.sequence()); facts.put("recipe", order.recipe().value());
             facts.put("batches", order.batches()); facts.put("materials", order.materials());
+            facts.put("intentKey", order.intent().resultKey());
             facts.put("stockRevision", stock == null ? -1L : stock.revision());
             var plan = stock == null ? Optional.<SettlementProductionPlan>empty() : stock.allocations().plan();
             facts.put("observedPlanSequence", plan.map(SettlementProductionPlan::sequence).orElse(-1L));
@@ -31,6 +32,7 @@ public final class ActivityTraceOwners {
             var facts = new TreeMap<String, Object>();
             facts.put("station", after.station().id().value()); facts.put("output", operation.outputId().value());
             facts.put("operation", operation.id().value().value()); facts.put("recipe", operation.recipeId().value());
+            operation.intent().ifPresent(value -> facts.put("intentKey", value.resultKey()));
             facts.put("inputQuantity", operation.inputQuantity()); facts.put("outputQuantity", operation.outputQuantity());
             facts.put("orderSequence", before.supply().filter(order -> order.output().equals(operation.outputId()))
                     .map(StationSupplyOrder::sequence).orElse(-1L));
@@ -47,6 +49,7 @@ public final class ActivityTraceOwners {
         var facts = new TreeMap<String, Object>();
         facts.put("station", producer.subject().value()); facts.put("output", order.output().value());
         facts.put("orderSequence", order.sequence()); facts.put("recipe", order.recipe().value());
+        facts.put("intentKey", order.intent().resultKey());
         facts.put("stockRevision", stock.revision());
         facts.put("observedPlanSequence", stock.allocations().plan().map(SettlementProductionPlan::sequence).orElse(-1L));
         facts.put("gameClock", "NOT_CARRIED_BY_STOCK_PUBLICATION");
@@ -211,7 +214,10 @@ public final class ActivityTraceOwners {
         var lots = new TreeMap<String, Integer>(); use.lots().forEach((id, quantity) -> lots.put(id.value(), quantity)); facts.put("inputs", lots);
         io.farfrontier.palemirror.frontier.v3.model.ProductionOperation operation = null; String phase;
         switch (use) {
-            case StationStockUse.Fuel fuel -> { phase = "STATION_FUEL"; facts.put("fuel", fuel.burn().itemKind()); facts.put("burnTicks", fuel.burn().durationTicks()); }
+            case StationStockUse.Fuel fuel -> {
+                phase = "STATION_FUEL"; facts.put("fuel", fuel.burn().itemKind()); facts.put("burnTicks", fuel.burn().durationTicks());
+                fuel.intent().ifPresent(value -> facts.put("intentKey", value.resultKey()));
+            }
             case StationStockUse.Recipe recipe -> { phase = "STATION_RECIPE"; operation = recipe.operation(); facts.put("item", recipe.output().itemKind()); facts.put("quantity", recipe.output().quantity()); }
             case StationStockUse.Manufacture manufacture -> { phase = "STATION_MANUFACTURE"; operation = manufacture.operation(); facts.put("item", manufacture.output().itemKind()); facts.put("quantity", 1); }
             case StationStockUse.Repair repair -> {
@@ -221,6 +227,7 @@ public final class ActivityTraceOwners {
         }
         long tick = -1;
         if (operation != null) { facts.put("recipe", operation.recipeId().value()); facts.put("output", operation.outputId().value());
+            operation.intent().ifPresent(value -> facts.put("intentKey", value.resultKey()));
             facts.put("operation", operation.id().value().value()); tick = operation.progress().orElseThrow().evaluatedAtTick(); }
         String reference = use instanceof StationStockUse.Fuel fuel ? use.producer() + "/burn/" + fuel.burn().machineRevision() : operation.id().value().value();
         ActivityTrace.record(scope, null, "resource", ActivityTrace.Kind.EVENT, phase, outcome, reference, tick, revision, mode, facts);
@@ -234,6 +241,16 @@ public final class ActivityTraceOwners {
         facts.put("container", order.containerEndpoint().containerId().value());
         facts.put("resultKey", new OwnerOperationDependency(request.target(), request.operation()).resultKey());
         facts.put("stockOperation", request.operation().toString());
+        if (order.portion() instanceof ActorContainerItemOrder.Portion.Fungible material) {
+            facts.put("lots", ActivityTraceConsumption.lots(material.lotQuantities())); facts.put("sourceCustody", material.sourceCustody().toString());
+            facts.put("destinationCustody", material.destinationCustody().toString());
+        }
+        var access = request instanceof ResourceStockChange.Prepared prepared ? prepared.access()
+                : request instanceof ResourceStockColdChange cold ? cold.access() : null;
+        if (access != null) access.obligation().ifPresent(value -> {
+            facts.put("intentKey", value.consumer().resultKey()); facts.put("obligation", value);
+            facts.put("meaning", "TRANSFER_RESULT_NOT_CONSUMER_COMPLETION");
+        });
         use.ifPresent(purpose -> facts.put("economicUse", Map.of("producer", purpose.producer().toString(), "step", purpose.step().value(),
                 "destination", purpose.destination().toString(), "item", purpose.item())));
         ActivityTrace.record(scope, execution, "transfer", ActivityTrace.Kind.EVENT, phase, outcome, reference, -1, revision, mode,

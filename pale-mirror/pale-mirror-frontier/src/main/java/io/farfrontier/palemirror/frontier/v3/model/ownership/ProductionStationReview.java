@@ -152,7 +152,9 @@ public final class ProductionStationReview {
             var slices = hot ? MaterialSourceSelection.select(stock.resources(), fuelAccount.id(), fuel.itemKind(), lots) : List.<MaterialSourceSelection.Slice>of();
             var burn = new ProductionStationFuelBurn(state.station().id(), state.station().containerId(), fuelAccount.id(), machine.revision(),
                     hot ? slices.getFirst().epoch() : 0, fuel.itemKind(), lots, fuel.burnTicks(), slices, tick);
-            var use = new StationStockUse.Fuel(state.owner(), state.station(), fuelAccount, burn);
+            var use = new StationStockUse.Fuel(state.owner(), state.station(), fuelAccount, burn,
+                    machine.operation().filter(value -> !value.transformed()).flatMap(ProductionOperation::intent)
+                            .or(() -> state.supply().map(StationSupplyOrder::intent)));
             return changed(effect(state, stock, source, installed, machine.prepareFuel(burn), use, tick), Reason.EFFECT_RESULT);
         }
         var blockers = EnumSet.noneOf(Reason.class);

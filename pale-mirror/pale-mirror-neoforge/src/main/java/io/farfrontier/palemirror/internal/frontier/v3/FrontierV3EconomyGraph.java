@@ -211,6 +211,7 @@ final class FrontierV3EconomyGraph {
                     "canPublishDomesticChoice", publishes, "wakeTarget", economicOwner, "wakeEvent", "ECONOMIC_COMPLETION_READY",
                     "statusSource", "ACTUAL_ECONOMIC_RESULT_CONTINUATION", "retry", preparation.retry(), "evidenceTick", snapshot.tick());
             if (!preparation.failure().isEmpty()) facts.put("failure", preparation.failure());
+            preparation.service().ifPresent(service -> facts.put("calculationService", service));
             node(id, "PREPARATION", preparation.scope(), "CONNECTED", preparation.phase(), List.of(), facts);
             edge(economicOwner, id, "ACTIVE_PREPARATION", 0, "identity");
             if (preparation.current()) {
@@ -302,7 +303,8 @@ final class FrontierV3EconomyGraph {
                 String id = root + "/" + step.producer().subject().value() + "/" + step.id().value();
                 var station = snapshot.stations().stream().filter(value -> value.owner().equals(step.producer())).findFirst();
                 var operation = station.flatMap(value -> value.machine().operation())
-                        .filter(value -> value.outputId().equals(step.id()) && value.recipeId().equals(step.recipe()));
+                        .filter(value -> value.outputId().equals(step.id()) && value.recipeId().equals(step.recipe())
+                                && step.preparation().map(order -> value.intent().filter(order.intent()::equals).isPresent()).orElse(true));
                 var preparation = step.preparation();
                 boolean published = preparation.isPresent() && station.flatMap(ProductionStationOwnerState::supply).equals(preparation);
                 boolean authorized = preparation.filter(stock.allocations()::acceptsPreparation).isPresent();
@@ -320,6 +322,8 @@ final class FrontierV3EconomyGraph {
                 operation.ifPresent(value -> facts.put("operation", value.id().value().value()));
                 node(id, "PRODUCTION_COMMITMENT", step.recipe().value() + ": " + step.phase(), "CONNECTED", observed, reasons, facts);
                 edge(root, id, "ACCEPTED_STEP", 0, "identity");
+                preparation.ifPresent(order -> edge(id, intent(order.intent()), "EXACT_ACCEPTED_INTENT", order.batches(), "recipe_batches"));
+                operation.flatMap(ProductionOperation::intent).ifPresent(value -> edge(id, intent(value), "EXACT_ACCEPTED_INTENT", 0, "identity"));
                 edge(id, "recipe:" + step.recipe().value(), "USES_RECIPE", 0, "identity");
                 if (station.isPresent()) edge(id, "station:" + step.producer().subject().value(), "EXECUTED_BY", 0, "identity");
                 if (operation.isPresent()) edge(id, "station:" + step.producer().subject().value(), "SAME_OUTPUT_OPERATION", 0, "exact_output_and_recipe");
@@ -528,6 +532,8 @@ final class FrontierV3EconomyGraph {
                     "evidenceTick", snapshot.tick(), "waitAgeKnown", false,
                     "consistency", "INDEPENDENT_OWNER_PUBLICATIONS");
             need.timing().ifPresent(dates -> facts.put("timing", row("basis", dates.basis(), "milestones", dates.milestones())));
+            facts.put("causalCoverage", need.obligation().isPresent() ? "DECLARED_INTENT" : "UNDECLARED_INTENT");
+            need.obligation().ifPresent(value -> facts.put("obligation", value));
             boolean known = state.isPresent() && snapshot.stock().isPresent();
             String observed = "UNKNOWN";
             if (known) {
@@ -541,6 +547,7 @@ final class FrontierV3EconomyGraph {
                     known ? List.of() : List.of("DELIVERY_OR_STOCK_PUBLICATION_UNKNOWN"), facts);
             edge("need:internal-delivery", id, "CURRENT_DELIVERY_REQUEST", 0, "identity");
             edge(id, executor, "EXECUTED_BY", 0, "identity");
+            need.obligation().ifPresent(value -> edge(intent(value.consumer()), id, "REQUIRES_DELIVERY", value.quantity(), value.item()));
             switch (need.route()) {
                 case CargoDeliveryNeed.Supply supply -> deliveryPort(id, supply.receiving(), "DECLARED_RECEIVING_PORT");
                 case CargoDeliveryNeed.Collect collect -> deliveryPort(id, collect.pickup(), "DECLARED_PICKUP_PORT");
@@ -550,7 +557,7 @@ final class FrontierV3EconomyGraph {
                     deliveryPort(id, move.receiving(), "DECLARED_RECEIVING_PORT");
                 }
             }
-            if (need.payload() instanceof CargoDeliveryNeed.Material material) snapshot.stock().ifPresent(stock ->
+            if (need.obligation().isEmpty() && need.payload() instanceof CargoDeliveryNeed.Material material) snapshot.stock().ifPresent(stock ->
                     need.materialDestination().flatMap(destination -> stock.allocations().purpose(need.requester(), destination, material.kind()))
                             .ifPresent(use -> deliveryPurpose(id, use, "CURRENT_PORT_ALLOCATION")));
         }
@@ -567,10 +574,13 @@ final class FrontierV3EconomyGraph {
                         "destination", use.destination().toString(), "item", use.item()));
                 snapshot.stock().ifPresent(stock -> facts.put("retainedByCurrentAllocation", stock.allocations().retainsDelivery(use)));
             });
+            job.obligation().ifPresent(value -> facts.put("obligation", value));
             state.orElseThrow().stock().filter(request -> LogisticsOwnerState.access(request).activity().execution().equals(execution))
                     .ifPresent(request -> facts.put("pendingStockOperation", request.operation().toString()));
             node(id, "DELIVERY_EXECUTION", job.id().value(), "CONNECTED", cleanup ? "CLEANUP" : "RETAINED_WORK", List.of(), facts);
             edge(id, executor, "EXECUTED_BY", 0, "identity");
+            job.obligation().ifPresent(value -> edge(intent(value.consumer()), id,
+                    cleanup ? "CLEANUP_OF_INTENT_DELIVERY" : "CAUSED_DELIVERY_EXECUTION", 0, "manifest_not_fulfillment"));
             view.needs().stream().filter(need -> need.requester().equals(job.requester()) && need.id().equals(job.request()))
                     .forEach(need -> edge(deliveryRequestId(need.requester(), need.id()), id, "SAME_REQUEST_IDENTITY", 0, "identity_not_coverage"));
             if (!cleanup) snapshot.stock().ifPresent(stock -> view.needs().stream()
@@ -908,7 +918,7 @@ final class FrontierV3EconomyGraph {
         var responsible = new HashMap<String, List<String>>();
         edges.stream().filter(edge -> edge.relation().equals("EXECUTED_BY")).distinct()
                 .forEach(edge -> responsible.computeIfAbsent(edge.from(), ignored -> new ArrayList<>()).add(edge.to()));
-        var allowed = Set.of("SAME_OUTPUT_OPERATION", "CURRENT_PORT_DEMAND", "CURRENT_COMMITTED_DELIVERY",
+        var allowed = Set.of("SAME_OUTPUT_OPERATION", "EXACT_ACCEPTED_INTENT", "CURRENT_INTENT_EXECUTOR", "REQUIRES_DELIVERY", "CAUSED_DELIVERY_EXECUTION", "CURRENT_PORT_DEMAND", "CURRENT_COMMITTED_DELIVERY",
                 "CURRENT_REQUEST_COVERAGE", "CURRENT_REMAINDER_PREPARATION", "RETAINED_RECEIVING_APPROACH", "ACTUAL_CONTINUATION", "ACTUAL_QUEUED_REVIEW");
         edges.stream().filter(edge -> allowed.contains(edge.relation())).distinct()
                 .sorted(Comparator.comparing(Edge::from).thenComparing(Edge::to).thenComparing(Edge::relation))
@@ -935,7 +945,8 @@ final class FrontierV3EconomyGraph {
                 var next = links.getOrDefault(path.node(), List.of()).stream()
                         // Once current work is bound, replenishment may prepare a
                         // successor. It is not proof of blocking this operation.
-                        .filter(edge -> !path.node().equals(root.id()) || !operationBound || edge.relation().equals("SAME_OUTPUT_OPERATION"))
+                        .filter(edge -> !path.node().equals(root.id()) || !operationBound
+                                || edge.relation().equals("SAME_OUTPUT_OPERATION") || edge.relation().equals("EXACT_ACCEPTED_INTENT"))
                         .toList();
                 if (next.isEmpty()) {
                     var node = nodes.get(path.node());
@@ -946,6 +957,11 @@ final class FrontierV3EconomyGraph {
                     continue;
                 }
                 for (var edge : next) {
+                    if (path.nodes().contains(edge.to())) {
+                        gaps.add(row("reference", edge.to(), "status", "UNKNOWN", "reason", "CAPTURED_DEPENDENCY_CYCLE",
+                                "expectedWake", "NOT_ESTABLISHED", "commitmentPath", path.nodes()));
+                        continue;
+                    }
                     var sequence = new ArrayList<>(path.nodes()); sequence.add(edge.to());
                     work.addLast(new Path(edge.to(), List.copyOf(sequence)));
                 }
@@ -1039,7 +1055,7 @@ final class FrontierV3EconomyGraph {
             return switch (state) {
                 case "FAILED", "CANCELLED", "MISSING_OUTPUT" -> Evidence.known("FAILED", state, part.resultKey());
                 case "PART_READY", "ADVICE_READY" -> Evidence.known("READY_FOR_REVIEW", state, part.resultKey());
-                case "QUEUED_OR_COMPUTING" -> Evidence.known("WAITING_SUPPORTED", state, part.resultKey());
+                case "QUEUED_OR_COMPUTING", "QUEUED", "RUNNING" -> Evidence.known("WAITING_SUPPORTED", state, part.resultKey());
                 default -> Evidence.unknown(part.resultKey());
             };
         }
@@ -1049,7 +1065,7 @@ final class FrontierV3EconomyGraph {
             return switch (state) {
                 case "FAILED", "CANCELLED" -> Evidence.known("FAILED", state, key);
                 case "RESULT_READY" -> Evidence.known("READY_FOR_REVIEW", state, key);
-                case "QUEUED_OR_COMPUTING" -> Evidence.known("WAITING_SUPPORTED", state, key);
+                case "QUEUED_OR_COMPUTING", "QUEUED", "RUNNING" -> Evidence.known("WAITING_SUPPORTED", state, key);
                 default -> Evidence.unknown(key);
             };
         }
@@ -1067,6 +1083,17 @@ final class FrontierV3EconomyGraph {
     private String publishedOwner(CanonicalOwnerId producer) {
         var publication = snapshot.publications().stream().filter(value -> value.owner().equals(producer)).findFirst();
         return owner(producer, publication.filter(value -> value.status().equals("PUBLISHED")).map(FrontierV3EconomyGraphSnapshot.Publication::revision).orElse(-1L));
+    }
+    private String intent(OwnerIntentReference value) {
+        String key = value.resultKey();
+        if (!nodes.containsKey(key)) node(key, "OWNER_INTENT", value.subject().value(), "CONNECTED", "ACCEPTED_IDENTITY", List.of(),
+                row("owner", value.owner().toString(), "subject", value.subject().value(), "generation", value.generation(),
+                        "authority", "RETAINED_REQUEST_OR_OPERATION", "isResourcePermission", false));
+        snapshot.stations().stream().filter(station -> station.owner().equals(value.owner())
+                && (station.supply().map(StationSupplyOrder::intent).filter(value::equals).isPresent()
+                    || station.machine().operation().flatMap(ProductionOperation::intent).filter(value::equals).isPresent()))
+                .findFirst().ifPresent(station -> edge(key, "station:" + station.station().id().value(), "CURRENT_INTENT_EXECUTOR", 0, "exact_retained_intent"));
+        return key;
     }
     private void deliveryPort(String request, ShipmentEndpoint endpoint, String relation) {
         if (!(endpoint instanceof ShipmentEndpoint.ProductionPort port)) return;

@@ -33,8 +33,8 @@ public final class StationDeliveryNeeds {
         var accepted = stock.allocations().plan().flatMap(plan -> plan.step(state.owner()));
         if (accepted.isEmpty()) {
             reclaimReleasedInputs(state, stock, exterior, result);
-            return StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
-                    prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous);
+            return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
+                    prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous));
         }
         var step = accepted.orElseThrow();
         // A committed first batch can receive its materials and heat together.
@@ -78,8 +78,43 @@ public final class StationDeliveryNeeds {
                     new CargoDeliveryNeed.Supply(port(state, target, exterior)), new CargoDeliveryNeed.Material(use.item(), Math.toIntExact(Math.min(64, quantity)),
                         Math.toIntExact(Math.min(Math.min(64, quantity), Math.max(1, urgent)))), rank));
         }
-        return StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
-                prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous);
+        return obligations(state, stock, StationReplenishmentSchedule.date(rules, state, stock, speed, tick,
+                prioritizeActiveHeat(rules, state, stock, tick, couriers, result), previous));
+    }
+    private static List<CargoDeliveryNeed> obligations(ProductionStationOwnerState station, ResourceStockState stock, List<CargoDeliveryNeed> needs) {
+        var order = stock.allocations().plan().flatMap(plan -> plan.step(station.owner())).flatMap(SettlementProductionPlan.Step::preparation)
+                .or(station::supply);
+        var operation = station.machine().operation();
+        var result = new ArrayList<CargoDeliveryNeed>();
+        for (var need : needs) {
+            Optional<OwnerIntentReference> intent = Optional.empty(); DeliveryObligation.Role role = DeliveryObligation.Role.STORAGE;
+            var endpoint = need.route() instanceof CargoDeliveryNeed.Supply supply ? supply.receiving()
+                    : need.route() instanceof CargoDeliveryNeed.Relocate move ? move.receiving()
+                    : need.route() instanceof CargoDeliveryNeed.Collect collect ? collect.pickup() : null;
+            if (endpoint instanceof ShipmentEndpoint.ProductionPort port) {
+                switch (port.port()) {
+                    case INPUT -> { role = DeliveryObligation.Role.INPUT; intent = order.map(StationSupplyOrder::intent); }
+                    case FUEL -> {
+                        role = DeliveryObligation.Role.FUEL;
+                        intent = operation.filter(value -> !value.transformed()).flatMap(ProductionOperation::intent).or(() -> order.map(StationSupplyOrder::intent));
+                    }
+                    case MAINTENANCE_TARGET -> { role = DeliveryObligation.Role.EQUIPMENT; intent = order.map(StationSupplyOrder::intent); }
+                    case OUTPUT -> {
+                        role = DeliveryObligation.Role.OUTPUT;
+                        var account = stock.resources().accounts().get(ContainerResourceAccounts.id(port.custody()));
+                        if (account != null && account.lotQuantities().size() == 1) intent = operation
+                                .filter(value -> value.transformed() && account.lotQuantities().containsKey(value.outputId())).flatMap(ProductionOperation::intent);
+                    }
+                }
+            }
+            if (intent.isPresent()) {
+                String item = need.payload() instanceof CargoDeliveryNeed.Material material ? material.kind()
+                        : ((CargoDeliveryNeed.Equipment) need.payload()).item().subject().value();
+                int quantity = need.payload() instanceof CargoDeliveryNeed.Material material ? material.quantity() : 1;
+                result.add(need.forObligation(new DeliveryObligation(intent.orElseThrow(), role, item, quantity)));
+            } else result.add(need);
+        }
+        return List.copyOf(result);
     }
     private static boolean completesStationInputs(FrontierRuleset rules, ProductionStationOwnerState station,
             ResourceStockState stock, Optional<Map<String, Integer>> missing, ActorContainerItemOrder.StationPort port,

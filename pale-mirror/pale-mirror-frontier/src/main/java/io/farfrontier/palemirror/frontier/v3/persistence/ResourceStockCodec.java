@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=35,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=36,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     /** A group owns two explicitly tagged transfer purposes: unclaimed
      * provisions and reserved merchandise. The stock/claim scope still admits
@@ -37,11 +37,12 @@ public final class ResourceStockCodec {
         ResidentAuthorityCodec.owner(out,value.client());ResidentAuthorityCodec.grant(out,value.activity());
         out.writeBoolean(value.economicUse().isPresent()); if (value.economicUse().isPresent()) SettlementProductionPlanCodec.use(out, value.economicUse().orElseThrow());
         out.writeBoolean(value.consumption().isPresent()); if (value.consumption().isPresent()) SettlementProductionPlanCodec.consumptionSlice(out, value.consumption().orElseThrow());
+        OwnerIntentCodec.obligation(out, value.obligation());
     }
     static ResourceStockChange.Borrow borrow(DataInputStream in)throws IOException {
         return new ResourceStockChange.Borrow(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.grant(in),
                 in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.use(in)) : Optional.empty(),
-                in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.consumptionSlice(in)) : Optional.empty());
+                in.readBoolean() ? Optional.of(SettlementProductionPlanCodec.consumptionSlice(in)) : Optional.empty(), OwnerIntentCodec.obligation(in));
     }
     static void change(DataOutputStream out,ResourceStockChange value)throws IOException {
         switch(value) {

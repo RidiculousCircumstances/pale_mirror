@@ -24,7 +24,15 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
     /** A role owner authorizes this exact client/execution; it does not reserve any physical stock yet. */
     record Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client,
             ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse,
-            java.util.Optional<ResourceConsumptionCommitment.Slice> consumption) implements ResourceStockChange {
+            java.util.Optional<ResourceConsumptionCommitment.Slice> consumption, Optional<DeliveryObligation> obligation) implements ResourceStockChange {
+        public Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client, ResidentAuthorityState.Grant activity,
+                Optional<EconomicResourceUse> economicUse, Optional<ResourceConsumptionCommitment.Slice> consumption) {
+            this(target, operation, client, activity, economicUse, consumption, Optional.empty());
+        }
+        public Borrow forObligation(Optional<DeliveryObligation> value) {
+            if (obligation.isPresent() && !obligation.equals(value)) throw new IllegalArgumentException("cannot relabel retained stock access");
+            return new Borrow(target, operation, client, activity, economicUse, consumption, value);
+        }
         public Borrow(CanonicalOwnerId target, OwnerOperationId operation, CanonicalOwnerId client,
                 ResidentAuthorityState.Grant activity, java.util.Optional<EconomicResourceUse> economicUse) {
             this(target, operation, client, activity, economicUse, java.util.Optional.empty());
@@ -33,6 +41,9 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
             this(target, operation, client, activity, java.util.Optional.empty());
         }
         public Borrow {
+            Objects.requireNonNull(obligation);
+            if (obligation.filter(value -> !value.consumer().owner().world().equals(target.world())).isPresent())
+                throw new IllegalArgumentException("foreign consuming intent");
             economicUse = Objects.requireNonNull(economicUse); consumption = Objects.requireNonNull(consumption);
             if (consumption.filter(value -> !value.use().consumer().equals(client)
                     || !value.use().id().equals(activity.execution().activityOwnerId())).isPresent())

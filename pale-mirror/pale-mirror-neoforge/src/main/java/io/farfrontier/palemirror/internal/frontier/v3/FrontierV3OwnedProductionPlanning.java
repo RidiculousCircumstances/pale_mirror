@@ -106,7 +106,7 @@ final class FrontierV3OwnedProductionPlanning {
             var operation = new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + selected.station().id().value().replace(':', '-') + "-" + order.sequence())),
                     selected.station().id(), claim, recipe.id(), target.<ProductionOperation.InputCustody>map(item -> new ProductionOperation.RepairInput(materials, item)).orElse(materials),
                     order.output(), Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
-                    Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty());
+                    Optional.empty(), false, new ProductionOperation.SettlementInitiator(selected.home()), Optional.empty(), Optional.of(order.intent()));
             return Optional.of(new Step(Optional.of(new HouseholdProductionJob(admission, selected.station(), operation, List.of(), new HouseholdProductionJob.StationOutput(order.output()),
                     SettlementActivityState.Stage.ADMITTING, 0, HouseholdProductionJob.Phase.WORK, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty(), maintenance))));
         }

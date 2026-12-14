@@ -9,7 +9,10 @@ import java.util.Optional;
 /** Neutral delivery request. The requesting domain declares the complete route
  * policy and payload; logistics never needs its recipe, station job or role. */
 public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority,
-                                Optional<Timing> timing) {
+                                Optional<Timing> timing, Optional<DeliveryObligation> obligation) {
+    public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority, Optional<Timing> timing) {
+        this(requester, id, route, payload, priority, timing, Optional.empty());
+    }
     public enum Priority { ROUTINE, BLOCKING, LAST_INPUT }
     /** Requester-owned consumption dates. They guide service, never promise
      * arrival or grant access to stock. Basis identifies the consuming step. */
@@ -36,7 +39,8 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
     public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, Priority priority) {
         this(requester, id, route, payload, priority, Optional.empty());
     }
-    public CargoDeliveryNeed scheduled(Timing value) { return new CargoDeliveryNeed(requester, id, route, payload, priority, Optional.of(value)); }
+    public CargoDeliveryNeed scheduled(Timing value) { return new CargoDeliveryNeed(requester, id, route, payload, priority, Optional.of(value), obligation); }
+    public CargoDeliveryNeed forObligation(DeliveryObligation value) { return new CargoDeliveryNeed(requester, id, route, payload, priority, timing, Optional.of(value)); }
     public CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route route, Payload payload, boolean unblocksWork) {
         this(requester, id, route, payload, unblocksWork ? Priority.BLOCKING : Priority.ROUTINE);
     }
@@ -55,6 +59,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         if (destination.isEmpty()) return jobs.stream().anyMatch(this::indivisibleCoveredBy) ? Optional.empty() : Optional.of(this);
         var material = (Material) payload;
         long committed = jobs.stream().filter(job -> job.pendingDestination(requester, destination.orElseThrow(), material.kind()))
+                .filter(this::sameObligation)
                 .filter(job -> job.economicUse().map(allocations::retainsDelivery).orElse(true))
                 .map(job -> (LogisticsJob.Materials) job.cargo())
                 .mapToLong(cargo -> ((ActorContainerItemOrder.Portion.Fungible) cargo.trip().place().portion()).lotQuantities().values().stream().mapToLong(Integer::longValue).sum()).sum();
@@ -65,13 +70,14 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                 .orElseGet(() -> Math.toIntExact(Math.max(1, material.usefulQuantity() - committed)));
         return Optional.of(new CargoDeliveryNeed(requester, id, route, new Material(material.kind(), remaining, useful),
                 committed >= material.usefulQuantity() ? Priority.ROUTINE : priority,
-                dates));
+                dates, obligation.map(value -> value.quantity(remaining))));
     }
     public boolean fungibleCollection() {
         return route instanceof Collect && payload instanceof Material;
     }
     boolean acceptsCollection(LogisticsJob job) {
         return route instanceof Collect collect && payload instanceof Material material && job.requester().equals(requester)
+                && sameObligation(job)
                 && job.request().equals(id) && job.cargo() instanceof LogisticsJob.Materials cargo
                 && cargo.trip().following().isEmpty() && cargo.trip().gathered().isEmpty()
                 && CargoTrip.material(cargo.trip().take()).sourceCustody().equals(collect.pickup().custody())
@@ -86,6 +92,7 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
     /** An unadmitted partial manifest still belongs to this exact current request. */
     public boolean acceptsPart(LogisticsJob job) {
         if (!job.requester().equals(requester) || !job.request().equals(id) || !(payload instanceof Material material)
+                || !sameObligation(job)
                 || !(job.cargo() instanceof LogisticsJob.Materials cargo) || materialDestination().isEmpty()) return false;
         var place = CargoTrip.material(cargo.trip().place());
         int planned = cargo.trip().pendingStops().stream().map(CargoTrip::material).mapToInt(ActorContainerItemOrder.Portion.Fungible::quantity).sum();
@@ -95,8 +102,12 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
                         && CargoTrip.material(cargo.trip().take()).sourceCustody().equals(move.pickup().custody()));
     }
     private boolean indivisibleCoveredBy(LogisticsJob job) {
+        if (!sameObligation(job)) return false;
         if (job.requester().equals(requester) && job.request().equals(id)) return true;
         return payload instanceof Equipment item && job.cargo() instanceof LogisticsJob.Equipment carried && item.item().equals(carried.item());
+    }
+    public boolean sameObligation(LogisticsJob job) {
+        return obligation.isEmpty() || job.obligation().filter(obligation.orElseThrow()::samePurpose).isPresent();
     }
     public sealed interface Route permits Supply, Collect, Drain, Relocate { SubjectId home(); }
     public record Supply(ShipmentEndpoint receiving) implements Route {
@@ -128,6 +139,11 @@ public record CargoDeliveryNeed(CanonicalOwnerId requester, SubjectId id, Route 
         public Equipment { if (item.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY) throw new IllegalArgumentException("cargo is not an exact item"); }
     }
     public CargoDeliveryNeed {
+        Objects.requireNonNull(obligation);
+        if (obligation.filter(value -> !value.consumer().owner().equals(requester)
+                || payload instanceof Material material && (!value.item().equals(material.kind()) || value.quantity() != material.quantity())
+                || payload instanceof Equipment && value.quantity() != 1).isPresent())
+            throw new IllegalArgumentException("delivery obligation differs from its declared requester or quantity");
         Objects.requireNonNull(timing);
         Objects.requireNonNull(priority);
         Objects.requireNonNull(requester); Objects.requireNonNull(id); Objects.requireNonNull(route); Objects.requireNonNull(payload);

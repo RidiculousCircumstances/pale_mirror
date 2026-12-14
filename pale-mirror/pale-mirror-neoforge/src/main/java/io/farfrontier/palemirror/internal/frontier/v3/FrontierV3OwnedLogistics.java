@@ -885,7 +885,8 @@ final class FrontierV3OwnedLogistics {
                         "REQUEST", "PUBLISHED_RESULT", need.id().value(), tick, owner.state().orElseThrow().revision(), "ADVISORY",
                         Map.of("resultKey", attempt.resultKey(), "capturedAllocationSequence", selected.basis().allocation(),
                                 "requesterKind", need.requester().kind().name(), "requester", need.requester().subject().value(),
-                                "request", need.id().value()));
+                                "request", need.id().value(), "intentKey", need.obligation().map(value -> value.consumer().resultKey()).orElse(""),
+                                "requiredQuantity", need.obligation().map(DeliveryObligation::quantity).orElse(0)));
             }
         }
 
@@ -1000,7 +1001,8 @@ final class FrontierV3OwnedLogistics {
             var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             if (ActivityTrace.enabled(scope)) for (var job : state.jobs().values()) ActivityTrace.record(scope, job.admission().successor(), "logistics", ActivityTrace.Kind.STATE,
                     job.phase().name(), "", job.request().value(), level.getGameTime(), state.revision(), "OWNER_CURSOR", Map.of("requester", job.requester().subject().value(), "cargo", job.cargo() instanceof
-                            LogisticsJob.Materials ? "MATERIAL" : "EQUIPMENT", "target", job.target().toString(), "stockPending", state.stock().isPresent()));
+                            LogisticsJob.Materials ? "MATERIAL" : "EQUIPMENT", "target", job.target().toString(), "stockPending", state.stock().isPresent(),
+                            "intentKey", job.obligation().map(value -> value.consumer().resultKey()).orElse("")));
             traced = state;
         }
     }

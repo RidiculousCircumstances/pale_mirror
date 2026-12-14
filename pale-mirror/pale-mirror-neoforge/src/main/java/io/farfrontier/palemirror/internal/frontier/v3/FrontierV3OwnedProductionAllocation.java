@@ -120,7 +120,12 @@ final class FrontierV3OwnedProductionAllocation {
     private record ForecastCalculated(ProductionForecast forecast) implements Calculation { }
     private record IncompleteCalculation(String reason) implements Calculation { }
     enum PreparationScope { DOMESTIC, CURRENT_SUPPLY, LOCAL_RENEWAL, PORTFOLIO }
-    record PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry) { }
+    record PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry,
+            Optional<FrontierV3CalculationFuture.Service> service) {
+        PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry) {
+            this(scope, generation, capturedTick, condition, phase, failure, current, retry, Optional.empty());
+        }
+    }
     record PreparationFault(long generation, long capturedTick, Basis basis, FrontierV3PreparationContinuation.Failure failure) {
         boolean blocks(long currentGeneration, Basis current) {
             return failure.runtimeRestartRequired() || generation == currentGeneration
@@ -227,6 +232,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (workplace == null) continue;
             var facts = new LinkedHashMap<String, Object>();
             facts.put("station", workplace.station().value()); facts.put("recipe", workplace.recipe());
+            facts.put("intentKey", order.intent().resultKey()); facts.put("resultKey", prepared.choice().origin().resultKey());
             workplace.maintenanceTarget().ifPresent(target -> facts.put("maintenanceTarget", target.value()));
             facts.put("selectedMaterials", workplace.materials()); facts.put("selectedFuels", workplace.fuels());
             facts.put("choiceGeneration", prepared.choice().programme().generation());
@@ -1031,6 +1037,7 @@ final class FrontierV3OwnedProductionAllocation {
         facts.put("progress", preparation.continuation().progress());
         facts.put("choiceGeneration", preparation.choiceGeneration().get());
         facts.putAll(FrontierV3DelayTrace.preparationIdentity(preparation.future()));
+        if (preparation.future() instanceof FrontierV3CalculationFuture<?> calculation) facts.put("service", calculation.service());
         return Collections.unmodifiableMap(facts);
     }
     private static List<PreparationState> preparationStates(Home home) {
@@ -1039,7 +1046,7 @@ final class FrontierV3OwnedProductionAllocation {
         if (home.localRenewal != null) preparations.add(home.localRenewal);
         for (var preparation : preparations) preparation.completion().observation().ifPresent(observed ->
                 states.add(new PreparationState(preparation.scope().name(), preparation.choiceGeneration().get(), preparation.snapshot().input().tick(),
-                        observed.condition(), observed.state(), "", true, "")));
+                        observed.condition(), observed.state(), "", true, "", observed.service())));
         home.faults.forEach((scope, fault) -> states.add(new PreparationState(scope.name(), fault.generation(), fault.capturedTick(),
                 fault.failure().condition(), faulted(home, scope) ? fault.failure().state() : "SUPERSEDED_FAULT",
                 fault.failure().description(), faulted(home, scope), fault.failure().runtimeRestartRequired()

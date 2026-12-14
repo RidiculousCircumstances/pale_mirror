@@ -183,7 +183,7 @@ public final class StationSupplyPlanning {
         return new ProductionOperation(new ProductionOperation.Id(new SubjectId("production:station-" + state.station().id().value().replace(':', '-') + "-" + order.sequence())),
                 state.station().id(), work, recipe.id(), new ProductionOperation.FungibleInput(account, lots, Map.of()), order.output(),
                 Math.multiplyExact(recipe.inputUnitsPerBatch(), batch.batches()), Math.multiplyExact(recipe.product().quantity(), batch.batches()),
-                Optional.empty(), false, new ProductionOperation.SettlementInitiator(state.home()), Optional.empty());
+                Optional.empty(), false, new ProductionOperation.SettlementInitiator(state.home()), Optional.empty(), Optional.of(order.intent()));
     }
     public static boolean ready(FrontierRuleset rules, ProductionStationOwnerState station, ResourceStockState stock,
             Collection<ExactEquipmentState> equipment, int speed, long tick) {

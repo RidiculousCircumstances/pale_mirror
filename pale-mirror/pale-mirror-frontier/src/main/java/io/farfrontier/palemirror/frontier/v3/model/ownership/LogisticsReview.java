@@ -106,6 +106,11 @@ public final class LogisticsReview {
                     || offered.admission().expectedGeneration() != input.authority().generation() || offered.phase() != LogisticsJob.Phase.ADMITTING
                     || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || duplicate(state, offered, input.materialNeed(), stock)) return OwnerReviewOutcome.superseded("OFFER_NO_LONGER_ADMISSIBLE");
             if (offered.cargo() instanceof LogisticsJob.Materials material) {
+                if (input.materialNeed().isPresent() && !input.materialNeed().orElseThrow().sameObligation(offered))
+                    return OwnerReviewOutcome.superseded("CONSUMING_INTENT_CHANGED");
+                if (offered.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
+                        .flatMap(value -> stock.allocations().currentIntent(value.consumer())).filter(currentIntent -> !currentIntent).isPresent())
+                    return OwnerReviewOutcome.superseded("CONSUMING_INTENT_REPLACED");
                 try {
                     for (var pickup : material.trip().pendingStops()) ResourceStockTransferScope.requireSourcePlanningEvidence(stock, pickup);
                 } catch (IllegalArgumentException changed) { return OwnerReviewOutcome.superseded("SOURCE_EVIDENCE_CHANGED"); }
@@ -286,6 +291,9 @@ public final class LogisticsReview {
             if (arrived(input, job.target())) return changed(state, state.changed(job.advance(job.phase() == LogisticsJob.Phase.TO_SOURCE ? LogisticsJob.Phase.TAKE : LogisticsJob.Phase.PLACE), state.stock()));
             return awaiting(input.body().body().owner(), WaitReason.MOVEMENT);
         }
+        if (job.pendingPickup() && job.obligation().filter(value -> value.role() == DeliveryObligation.Role.INPUT || value.role() == DeliveryObligation.Role.FUEL)
+                .flatMap(value -> stock.allocations().currentIntent(value.consumer())).filter(currentIntent -> !currentIntent).isPresent())
+            return changed(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
         if (job.phase() == LogisticsJob.Phase.TAKE || job.phase() == LogisticsJob.Phase.PLACE) {
             if (job.phase() == LogisticsJob.Phase.TAKE && input.unavailable())
                 return changed(state, state.changed(abandonPickup(job, stock, input.body().body().location().supportingSurface()), state.stock()));
@@ -295,7 +303,7 @@ public final class LogisticsReview {
             if (stock.access().containsKey(state.owner()) || stock.pending().containsKey(state.owner())) return awaiting(stock.owner(), WaitReason.STOCK_ACCESS);
             if (input.actuation().isEmpty() && input.coldActor().isEmpty()) return awaiting(input.body().body().owner(), WaitReason.PHYSICAL_ACTUATION);
             var access = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
-                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant, job.economicUse());
+                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant, job.economicUse()).forObligation(job.obligation());
             return changed(state, state.changed(job, Optional.of(access)));
         }
         return OwnerReviewOutcome.superseded("UNSUPPORTED_PHASE");

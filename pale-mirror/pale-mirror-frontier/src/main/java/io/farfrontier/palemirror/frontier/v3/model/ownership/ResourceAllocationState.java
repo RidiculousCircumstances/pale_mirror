@@ -72,6 +72,14 @@ public record ResourceAllocationState(Optional<SettlementProductionPlan> plan,
     public boolean retains(CanonicalOwnerId producer, SubjectId stepId) {
         return plan.isEmpty() || plan.orElseThrow().step(producer).filter(step -> step.id().equals(stepId)).isPresent();
     }
+    /** Absence of the binding publication is unknown. A different accepted
+     * generation of the same output (notably a repaired item) is replaced. */
+    public Optional<Boolean> currentIntent(OwnerIntentReference intent) {
+        if (plan.isEmpty()) return Optional.empty();
+        var step = plan.orElseThrow().step(intent.owner());
+        if (step.isEmpty() || !step.orElseThrow().id().equals(intent.subject())) return Optional.of(false);
+        return step.orElseThrow().preparation().map(order -> order.intent().equals(intent));
+    }
     /** Delivery outlives a short production batch. This grants no authority to
      * start that batch again, and does not replenish a spent withdrawal. */
     public boolean retainsDelivery(EconomicResourceUse use) {

@@ -174,6 +174,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         }
         return Effect().persist(command.request()).thenRun(next->{
             ActivityTraceOwners.stock(traceScope,command.request(),next.revision());
+            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceConsumption.stock(traceScope, command.request(), next.revision());
             ActivityTraceOwners.consumptions(traceScope, state, next);
             boolean accessOnly = command.request() instanceof ResourceStockChange.Borrow || command.request() instanceof ResourceStockChange.Release;
             publish(next,clients(command.request()),!accessOnly);

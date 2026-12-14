@@ -43,6 +43,7 @@ public final class ActivityTraceReport {
         var window = window(input, eventLimit);
         var summary = new JsonObject(); var counts = new TreeMap<String, Long>(); var delivered = new TreeMap<String, Long>();
         var timeline = new ArrayList<String>();
+        var causality = new ActivityCausalGraph();
         var histories = new TreeMap<String, List<State>>(); var seen = new HashMap<String,String>(); var sequences = new HashSet<Long>();
         var captures = new HashSet<String>(); var identities = new HashSet<String>();
         long firstSequence=Long.MAX_VALUE,lastSequence=0,events=0,loss=0,duplicates=0,conflicts=0,errors=0,evictions=0;
@@ -85,6 +86,7 @@ public final class ActivityTraceReport {
                     if(component.equals("transfer") && phase.equals("OWNER_CLOSED") && e.getString("reason").equals("APPLIED")
                             && facts.get("direction").getAsString().equals("PLACE"))delivered.merge(facts.get("item").getAsString(),facts.get("quantity").getAsLong(),Long::sum);
                 }
+                causality.accept(row);
                 if(kind.equals("STATE") || kind.equals("SAMPLE") || kind.equals("DECISION")) {
                     if(states++>=MAX_STATES){statesTruncated=true;continue;}
                     String key=actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference");
@@ -117,11 +119,17 @@ public final class ActivityTraceReport {
             value.addProperty("tickRegressions",tickRegressions);value.addProperty("leftAndRightCensored",true);intervals.add(value);
         }
         summary.add("componentObservations",intervals);
+        var causalGraph = causality.finish(summary.get("completeCapture").getAsBoolean());
+        summary.addProperty("causalGraphFile", input + ".causal.json");
+        summary.add("causalCoverage", causalGraph.get("causalCoverage"));
+        summary.addProperty("causalMissingOrigins", causalGraph.getAsJsonArray("missingOrigins").size());
         Files.move(partial,streamFile,StandardCopyOption.REPLACE_EXISTING);
         Files.writeString(Path.of(input+".summary.json"),JSON.toJson(summary)+"\n");
+        Files.writeString(Path.of(input+".causal.json"), JSON.toJson(causalGraph) + "\n");
         try(var text=Files.newBufferedWriter(Path.of(input+".txt"))) {
             text.write("Activity trace: "+summary.get("identity").getAsString()+"\nWindow: "+first+" — "+last+"\n");
             text.write("Full capture: "+summary.get("completeCapture")+"; events="+events+"; missing="+missing+"; JFR loss="+loss+"; errors="+errors+"\n");
+            text.write("Causal graph: " + input + ".causal.json; coverage=" + summary.get("causalCoverage") + "; missing origins=" + summary.get("causalMissingOrigins") + "\n");
             text.write("Reported newest-sequence window: "+events+" of "+window.available()+" available activity events; limit="+eventLimit+"\n");
             text.write("A retained window or live dump can omit earlier history. STATE/SAMPLE are observations, not completed effects.\n");
             text.write("Confirmed events: "+counts+"\nConfirmed PLACE quantities: "+delivered+"\n");

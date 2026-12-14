@@ -10,6 +10,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3LogisticsPlanningDemandTest {
+    @Test void aReplacementOrderCannotInheritTheOldTripButAPartialTripAndItsCleanupRetainTheirCause() {
+        var base = need(20);
+        var before = new DeliveryObligation(new OwnerIntentReference(base.requester(), new SubjectId("item:same-repaired-hoe"), 7),
+                DeliveryObligation.Role.INPUT, "minecraft:wheat", 20);
+        var later = new DeliveryObligation(new OwnerIntentReference(base.requester(), before.consumer().subject(), 8), before.role(), before.item(), 20);
+        var planned = base.forObligation(before); var current = base.forObligation(later);
+        var offered = offer(10).forObligation(Optional.of(before));
+        assertTrue(FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, current, offered).isEmpty(),
+                "same item, request and port are insufficient when its consuming order changed");
+        assertSame(offered, FrontierV3OwnedLogisticsPlanning.forCurrentNeed(planned, planned, offered).orElseThrow());
+        var carried = offered.advance(LogisticsJob.Phase.TO_DESTINATION);
+        var remaining = planned.remainingAfter(List.of(carried)).orElseThrow();
+        assertEquals(10, ((CargoDeliveryNeed.Material) remaining.payload()).quantity());
+        assertEquals(before.consumer(), remaining.obligation().orElseThrow().consumer());
+        assertEquals(20, ((CargoDeliveryNeed.Material) current.remainingAfter(List.of(carried)).orElseThrow().payload()).quantity(),
+                "old cargo is not a confirmed contribution to the new order");
+        var access = new ResourceStockChange.Borrow(owner(CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME.value()),
+                new OwnerOperationId(offered.admission().operation().producer(), OwnerOperationId.Kind.RESOURCE_BORROW, 1),
+                offered.admission().operation().producer(), offered.grant()).forObligation(offered.obligation());
+        var state = LogisticsOwnerState.fresh(offered.admission().operation().producer(), List.of(ACTOR)).changed(carried, Optional.of(access));
+        var recovered = io.farfrontier.palemirror.frontier.v3.persistence.LogisticsOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.LogisticsOwnerCodec.snapshot(state));
+        assertEquals(Optional.of(before), recovered.jobs().get(ACTOR).advance(LogisticsJob.Phase.CLEARING).obligation());
+        assertEquals(Optional.of(before), LogisticsOwnerState.access(recovered.stock().orElseThrow()).obligation());
+    }
     @Test void aDatedBufferDoesNotRequireEveryTripAtTheFirstUsefulDeadline() {
         var base = need(63);
         var milestones = new ArrayList<CargoDeliveryNeed.Milestone>();

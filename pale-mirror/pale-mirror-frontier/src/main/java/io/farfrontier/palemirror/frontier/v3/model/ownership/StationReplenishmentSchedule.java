@@ -73,7 +73,7 @@ final class StationReplenishmentSchedule {
                         ? new CargoDeliveryNeed.Milestone(point.quantity(), Math.min(point.byTick(), old.byTick(point.quantity()))) : point);
             }
             result.add(new CargoDeliveryNeed(need.requester(), need.id(), need.route(), new CargoDeliveryNeed.Material(material.kind(), material.quantity(), useful),
-                    need.priority(), Optional.of(new CargoDeliveryNeed.Timing(basis, milestones))));
+                    need.priority(), Optional.of(new CargoDeliveryNeed.Timing(basis, milestones)), need.obligation()));
         }
         return List.copyOf(result);
     }

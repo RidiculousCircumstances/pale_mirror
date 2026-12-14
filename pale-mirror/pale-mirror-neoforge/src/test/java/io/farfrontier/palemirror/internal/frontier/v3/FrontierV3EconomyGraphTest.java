@@ -167,9 +167,9 @@ class FrontierV3EconomyGraphTest {
                     input.clinical(), input.security(), input.equipment(), deliveries);
             var graph = FrontierV3EconomyGraph.build(captured);
             var node = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_DEMAND_PREPARATION")).findFirst().orElseThrow();
-            assertEquals(failed ? "FAILED" : "QUEUED_OR_COMPUTING", node.observation());
+            assertEquals(failed ? "FAILED" : "QUEUED", node.observation());
             assertEquals(12L, node.facts().get("capturedAllocationSequence"));
-            assertEquals(failed ? "FAILED" : "QUEUED_OR_COMPUTING", node(graph, calculation.resultKey()).observation());
+            assertEquals(failed ? "FAILED" : "QUEUED", node(graph, calculation.resultKey()).observation());
             assertTrue(graph.nodes().stream().noneMatch(value -> value.kind().equals("DELIVERY_REQUEST")),
                     "an uncompleted demand calculation cannot invent a request list");
             assertEquals(actual.condition(), continuation.observation().orElseThrow().condition());
@@ -516,7 +516,13 @@ class FrontierV3EconomyGraphTest {
             }
             if (stage != 3 && stage != 5) assertFalse(((List<?>) root.get("missingJoins")).isEmpty(),
                     "a ready partial delivery or old preparation payload cannot hide unassigned remaining input");
-            if (stage == 5) assertTrue(((List<?>) root.get("missingJoins")).isEmpty(), "exact remaining preparation has a separate retained continuation");
+            if (stage == 5) {
+                var gaps = ((List<?>) root.get("missingJoins")).stream().map(value -> (Map<?, ?>) value).toList();
+                assertTrue(gaps.stream().noneMatch(gap -> "UNCOMMITTED_REQUEST_REMAINDER".equals(gap.get("reason"))),
+                        "exact remaining preparation has a separate retained continuation");
+                assertTrue(gaps.stream().anyMatch(gap -> gap.get("reference").toString().startsWith("owner-intent:")),
+                        "a stock-authorized order without its actual station publication is still an unknown branch");
+            }
             if (!preparations.isEmpty()) assertEquals(stage == 5,
                     graph.nodes().stream().filter(node -> node.kind().equals("DELIVERY_PREPARATION")).findFirst().orElseThrow().facts().get("matchesCurrentRemainder"));
             var requests = graph.nodes().stream().filter(value -> value.kind().equals("DELIVERY_REQUEST")).toList();

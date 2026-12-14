@@ -149,6 +149,7 @@ final class FrontierV3DelayTrace {
         return result instanceof TracedFuture<?> traced ? java.util.Map.of("traceTaskId", traced.trace.id, "traceProcess", PROCESS) : java.util.Map.of();
     }
     static void observed(java.util.concurrent.CompletableFuture<?> result) {
+        if (result instanceof FrontierV3CalculationFuture<?> calculation) calculation.observed();
         if (result instanceof TracedFuture<?> traced) traced.trace.mark("OBSERVED");
     }
     static void prefixObserved(java.util.concurrent.CompletableFuture<?> result, String checkpoint) {

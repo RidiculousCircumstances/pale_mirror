@@ -15,7 +15,10 @@ final class StationStockCodec {
         }); ResidentAuthorityCodec.owner(out, value.producer());
         ProductionStationSpecCodec.write(out, value.station()); FungibleResourceStateCodec.writeAccount(out, value.expected());
         switch (value) {
-            case StationStockUse.Fuel fuel -> ProductionStationFuelCodec.writeBurn(out, fuel.burn());
+            case StationStockUse.Fuel fuel -> {
+                ProductionStationFuelCodec.writeBurn(out, fuel.burn()); out.writeBoolean(fuel.intent().isPresent());
+                if (fuel.intent().isPresent()) OwnerIntentCodec.write(out, fuel.intent().orElseThrow());
+            }
             case StationStockUse.Recipe recipe -> { ProductionOperationCodec.write(out, recipe.operation()); lot(out, recipe.output()); }
             case StationStockUse.Manufacture manufacture -> { ProductionOperationCodec.write(out, manufacture.operation()); ExactItemStateCodec.write(out, manufacture.output()); }
             case StationStockUse.Repair repair -> { ProductionOperationCodec.write(out, repair.operation()); ExactEquipmentCodec.change(out, repair.maintenance()); }
@@ -25,7 +28,8 @@ final class StationStockCodec {
         int tag = in.readUnsignedByte(); var producer = ResidentAuthorityCodec.owner(in); var station = ProductionStationSpecCodec.read(in);
         var account = FungibleResourceStateCodec.readAccount(in);
         return switch (tag) {
-            case 1 -> new StationStockUse.Fuel(producer, station, account, ProductionStationFuelCodec.readBurn(in));
+            case 1 -> new StationStockUse.Fuel(producer, station, account, ProductionStationFuelCodec.readBurn(in),
+                    in.readBoolean() ? Optional.of(OwnerIntentCodec.read(in)) : Optional.empty());
             case 2 -> new StationStockUse.Recipe(producer, station, account, ProductionOperationCodec.read(in), lot(in));
             case 3 -> new StationStockUse.Manufacture(producer, station, account, ProductionOperationCodec.read(in), ExactItemStateCodec.read(in));
             case 4 -> {

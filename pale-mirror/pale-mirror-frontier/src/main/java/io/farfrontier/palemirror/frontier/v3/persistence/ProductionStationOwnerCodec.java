@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Independent station owner; reuses the existing machine and operation grammar. */
 public final class ProductionStationOwnerCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 1024 * 1024;
     private ProductionStationOwnerCodec() { }
     public static byte[] event(ProductionStationOwnerState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); content(out, event.machine(), event.worker(), event.pending(), event.nextReviewTick(), event.supply()); });

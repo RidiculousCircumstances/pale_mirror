@@ -999,7 +999,7 @@ final class FrontierV3OwnedFieldWork {
                 || !state.fields().declarations().containsKey(expected.job().site())
                 || state.fields().declarations().get(expected.job().site()).kind() != crop.crop()) return;
         var phase = attempt.phase(expected.job().actor());
-        if (!(phase.equals("QUEUED_OR_COMPUTING") || phase.equals("RESULT_READY") || phase.equals("PART_READY"))) return;
+        if (!(phase.equals("QUEUED_OR_COMPUTING") || phase.equals("QUEUED") || phase.equals("RUNNING") || phase.equals("RESULT_READY") || phase.equals("PART_READY"))) return;
         result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(attempt.condition(expected.job().actor())), phase));
     }
 

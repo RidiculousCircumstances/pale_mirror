@@ -8,7 +8,7 @@ import java.util.concurrent.CompletableFuture;
 /** One technical preparation wait. The caller owns its algorithm cursor,
  * policy, result consumption and failure handling; no queue or business state. */
 final class FrontierV3PreparationContinuation {
-    record Observation(OwnerWait condition, String state) { }
+    record Observation(OwnerWait condition, String state, Optional<FrontierV3CalculationFuture.Service> service) { }
     sealed interface Result<T> {
         record Completed<T>(T value) implements Result<T> { }
         record Failed<T>(Failure failure) implements Result<T> { }
@@ -49,6 +49,7 @@ final class FrontierV3PreparationContinuation {
         if (registration == null || registration.future() != future || !future.isDone() || !kind.isInstance(registration.condition().dependency()))
             throw new IllegalStateException("different or unfinished preparation result");
         current = null;
+        if (future instanceof FrontierV3CalculationFuture<?> calculation) calculation.observed();
         return kind.cast(registration.condition().dependency());
     }
     /** Only a completed, still-current attempt can be read. Unexpected worker
@@ -111,7 +112,10 @@ final class FrontierV3PreparationContinuation {
                 : future.isCompletedExceptionally() ? "FAILED" : future.isDone() ? "RESULT_READY" : "QUEUED_OR_COMPUTING";
         if (registration.condition().dependency() instanceof OwnerReplyDependency && state.equals("QUEUED_OR_COMPUTING")) state = "WAITING_OWNER_REPLY";
         if (registration.condition().dependency() instanceof OwnerReplyDependency && state.equals("RESULT_READY")) state = "OWNER_REPLY_READY";
-        return Optional.of(new Observation(registration.condition(), state));
+        var service = future instanceof FrontierV3CalculationFuture<?> calculation ? Optional.of(calculation.service())
+                : Optional.<FrontierV3CalculationFuture.Service>empty();
+        if (service.isPresent() && state.equals("QUEUED_OR_COMPUTING")) state = service.orElseThrow().phase();
+        return Optional.of(new Observation(registration.condition(), state, service));
     }
     void clear() { current = null; }
 }

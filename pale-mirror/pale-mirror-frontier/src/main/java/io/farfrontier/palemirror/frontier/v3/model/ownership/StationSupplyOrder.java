@@ -8,6 +8,7 @@ import java.util.*;
  * never custody or permission to consume a warehouse's stock. */
 public record StationSupplyOrder(CanonicalOwnerId producer, long sequence, ProductionRecipe.Id recipe, int batches,
         Map<String, Integer> materials, Optional<ExactItemStack> maintenance, SubjectId output) {
+    public OwnerIntentReference intent() { return new OwnerIntentReference(producer, output, sequence); }
     public StationSupplyOrder {
         Objects.requireNonNull(producer); Objects.requireNonNull(recipe); Objects.requireNonNull(output);
         materials = Map.copyOf(materials); Objects.requireNonNull(maintenance);

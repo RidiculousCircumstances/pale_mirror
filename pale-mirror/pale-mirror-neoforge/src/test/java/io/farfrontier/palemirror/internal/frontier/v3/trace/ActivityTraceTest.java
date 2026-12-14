@@ -21,6 +21,39 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void causalReportFollowsSplitPortionsWithoutCreditingTransfersOrDuplicateEffectsAsFood(@TempDir Path dir) throws Exception {
+        var file = dir.resolve("causal.jfr");
+        try (var trace = start(file)) {
+            ActivityTrace.record(SCOPE, null, "station-order", ActivityTrace.Kind.EVENT, "ADMITTED", "OWNER_COMMITTED", "batch", 1, 1, "COLD",
+                    Map.of("intentKey", "intent:batch:7", "batches", 4));
+            for (int duplicate = 0; duplicate < 2; duplicate++)
+                ActivityTrace.record(SCOPE, null, "resource", ActivityTrace.Kind.EVENT, "STATION_RECIPE", "APPLIED", "bake", 2, 2, "COLD",
+                        Map.of("intentKey", "intent:batch:7", "resultKey", "result:bake", "inputs", Map.of("grain:a", 6, "grain:b", 6), "output", "bread:batch", "quantity", 4));
+            ActivityTrace.record(SCOPE, null, "transfer", ActivityTrace.Kind.EVENT, "OWNER_CLOSED", "APPLIED", "move", 3, 3, "COLD",
+                    Map.of("intentKey", "intent:batch:7", "resultKey", "result:move", "direction", "PLACE", "item", FoodCatalog.BREAD,
+                            "quantity", 4, "lots", Map.of("bread:batch", 4)));
+            for (int actor = 1; actor <= 2; actor++) {
+                String consumed = "result:consume:" + actor;
+                ActivityTrace.record(SCOPE, execution(ActorActivityKind.MEAL, actor), "resource-consumption", ActivityTrace.Kind.EVENT, "APPLIED", "STOCK_CONFIRMED", consumed, 4, 4, "COLD",
+                        Map.of("resultKey", consumed, "lots", Map.of("bread:batch", 2)));
+                ActivityTrace.record(SCOPE, execution(ActorActivityKind.MEAL, actor), "meal-consequence", ActivityTrace.Kind.EVENT, "APPLIED", "NUTRITION_APPLIED", "nutrition:" + actor, 5, 5, "COLD",
+                        Map.of("resultKey", "result:nutrition:" + actor, "dependsOnResult", consumed, "satietyBefore", 0, "satietyAfter", 8));
+            }
+            ActivityTrace.record(SCOPE, null, "station-order", ActivityTrace.Kind.EVENT, "WITHDRAWN", "REPLACED", "old", 6, 6, "COLD",
+                    Map.of("intentKey", "intent:batch:6"));
+        }
+        var summary = ActivityTraceReport.write(file);
+        var graph = com.google.gson.JsonParser.parseString(Files.readString(Path.of(file + ".causal.json"))).getAsJsonObject();
+        var edges = graph.getAsJsonArray("edges").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject).toList();
+        assertEquals(4, edges.stream().filter(e -> e.get("relation").getAsString().equals("PRODUCED")).mapToLong(e -> e.get("quantity").getAsLong()).sum());
+        assertEquals(4, edges.stream().filter(e -> e.get("relation").getAsString().equals("CONSUMED_PORTION")).mapToLong(e -> e.get("quantity").getAsLong()).sum());
+        assertEquals(2, edges.stream().filter(e -> e.get("relation").getAsString().equals("CONFIRMED_PREDECESSOR")).count());
+        assertEquals(1, summary.get("duplicateEffects").getAsInt());
+        assertEquals("PARTIAL", graph.get("causalCoverage").getAsString(), "initial grain and the replaced order were outside capture");
+        assertTrue(graph.getAsJsonArray("missingOrigins").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .anyMatch(gap -> gap.get("id").getAsString().equals("intent:batch:6")));
+        assertFalse(edges.stream().anyMatch(e -> e.get("from").getAsString().equals("intent:batch:6")), "withdrawn generation cannot inherit its successor's execution");
+    }
     @Test void overflowRetainsTheNewestBoundedWindowAndItsEndRatherThanLosingTheWholeReport(@TempDir Path dir) throws Exception {
         var file = dir.resolve("overflow.jfr");
         try (var trace = start(file)) {

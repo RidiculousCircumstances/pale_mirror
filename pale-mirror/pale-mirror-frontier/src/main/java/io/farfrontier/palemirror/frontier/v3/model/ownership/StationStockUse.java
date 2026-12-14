@@ -17,8 +17,13 @@ public sealed interface StationStockUse permits StationStockUse.Fuel, StationSto
     FungibleResourceLedger apply(CanonicalOwnerId stock, FungibleResourceLedger resources);
 
     record Fuel(CanonicalOwnerId producer, ProductionStationSpec station, CustodyAccount expected,
-            ProductionStationFuelBurn burn) implements StationStockUse {
+            ProductionStationFuelBurn burn, Optional<OwnerIntentReference> intent) implements StationStockUse {
+        public Fuel(CanonicalOwnerId producer, ProductionStationSpec station, CustodyAccount expected, ProductionStationFuelBurn burn) {
+            this(producer, station, expected, burn, Optional.empty());
+        }
         public Fuel {
+            Objects.requireNonNull(intent);
+            if (intent.filter(value -> !value.owner().equals(producer)).isPresent()) throw new IllegalArgumentException("fuel changed its consuming owner");
             declaration(producer, station, expected, ActorContainerItemOrder.StationPort.FUEL);
             Objects.requireNonNull(burn);
             if (!burn.stationId().equals(station.id()) || !burn.containerId().equals(station.containerId()) || !burn.accountId().equals(expected.id()))

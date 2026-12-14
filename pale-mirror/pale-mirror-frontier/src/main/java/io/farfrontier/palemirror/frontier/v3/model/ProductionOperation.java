@@ -4,12 +4,19 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Map;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerIntentReference;
 
 /** One station-owned operation. An order refers to it; the resident does not own its clock. */
 public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
                                   ProductionRecipe.Id recipeId, InputCustody inputCustody, SubjectId outputId,
                                   int inputQuantity, int outputQuantity,
-                                  Optional<WorkProgress> progress, boolean transformed, Initiator initiator, Optional<ProductionStationClock.Attendance> attendance) {
+                                  Optional<WorkProgress> progress, boolean transformed, Initiator initiator, Optional<ProductionStationClock.Attendance> attendance,
+                                  Optional<OwnerIntentReference> intent) {
+    public ProductionOperation(Id id, SubjectId stationId, SubjectId orderId, ProductionRecipe.Id recipeId, InputCustody inputCustody,
+            SubjectId outputId, int inputQuantity, int outputQuantity, Optional<WorkProgress> progress, boolean transformed,
+            Initiator initiator, Optional<ProductionStationClock.Attendance> attendance) {
+        this(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity, outputQuantity, progress, transformed, initiator, attendance, Optional.empty());
+    }
     public sealed interface Initiator permits OrderInitiator, PlayerInitiator, SettlementInitiator { }
     /** Explicit institution mandate; the station owns the operation, not a retained worker/job. */
     public record SettlementInitiator(SubjectId settlementId) implements Initiator {
@@ -75,6 +82,9 @@ public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
         }
     }
     public ProductionOperation {
+        Objects.requireNonNull(intent);
+        if (intent.filter(value -> !value.owner().subject().equals(stationId) || !value.subject().equals(outputId)).isPresent())
+            throw new IllegalArgumentException("station operation changed its accepted intention");
         Objects.requireNonNull(id); Objects.requireNonNull(stationId); Objects.requireNonNull(orderId);
         Objects.requireNonNull(recipeId); Objects.requireNonNull(inputCustody); Objects.requireNonNull(outputId);
         Objects.requireNonNull(initiator); attendance = Objects.requireNonNull(attendance);
@@ -92,12 +102,12 @@ public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
     public ProductionOperation withProgress(WorkProgress value) {
         if (transformed) throw new IllegalArgumentException("transformed operation cannot accrue work");
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
-                outputQuantity, Optional.of(value), false, initiator, attendance);
+                outputQuantity, Optional.of(value), false, initiator, attendance, intent);
     }
     public ProductionOperation withAttendance(WorkProgress value, Optional<ProductionStationClock.Attendance> present) {
         if (transformed) throw new IllegalArgumentException("transformed operation cannot claim attendance");
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
-                outputQuantity, Optional.of(value), false, initiator, present);
+                outputQuantity, Optional.of(value), false, initiator, present, intent);
     }
     /** Independent stock publication may already contain this operation's
      * consumption while the station projection still precedes transformation. */
@@ -113,20 +123,21 @@ public record ProductionOperation(Id id, SubjectId stationId, SubjectId orderId,
         if (!(initiator instanceof PlayerInitiator player) || transformed)
             throw new IllegalArgumentException("attendance consent belongs only to an unfinished player operation");
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
-                outputQuantity, progress, false, new PlayerInitiator(player.playerId(), intent), attendance);
+                outputQuantity, progress, false, new PlayerInitiator(player.playerId(), intent), attendance, this.intent);
     }
     public SubjectId outputClaimId() { return outputClaimId(id); }
     public static SubjectId outputClaimId(Id id) { return new SubjectId("claim:station-output-" + id.value().value().replace(':', '-')); }
     public ProductionOperation confirmTransformation() {
         if (!complete() || transformed) throw new IllegalArgumentException("station transformation has no unconsumed completion");
         return new ProductionOperation(id, stationId, orderId, recipeId, inputCustody, outputId, inputQuantity,
-                outputQuantity, progress, true, initiator, Optional.empty());
+                outputQuantity, progress, true, initiator, Optional.empty(), intent);
     }
     /** Stable submitted plan; paid work and transformation are station-owned progress. */
     public boolean samePlan(ProductionOperation other) {
         return id.equals(other.id()) && stationId.equals(other.stationId()) && orderId.equals(other.orderId()) && recipeId.equals(other.recipeId())
                 && inputCustody.equals(other.inputCustody()) && outputId.equals(other.outputId()) && inputQuantity == other.inputQuantity()
-                && outputQuantity == other.outputQuantity() && initiator.equals(other.initiator());
+                && outputQuantity == other.outputQuantity() && initiator.equals(other.initiator()) && intent.equals(other.intent());
     }
+
 
 }
