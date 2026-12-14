@@ -129,3 +129,47 @@ SharedCapacityAllocation can resolve overlapping eligible pools. READY, expected
 predecessor wait, known support loss and missing evidence must remain distinct.
 Timber's rate-only supportChange is not a positive validity proof. Retain true
 missing seed/tool/source renewal and remove migrated re-selection paths.
+
+## Recording-dependent production facts removed
+
+New source-proven defect: SupplyPlanner.describeSelected reads stockDraw and
+localDraw from optional JFR Footprint; OwnedProductionDemand uses its
+unallocatedSharedSupply for open-source needs. With recording disabled that
+footprint is absent. A selected local input was counted as another warehouse
+requirement, and free residual supply disappeared from open-needs assessment.
+
+**a564450ea** makes the immutable material witness retain all positive available
+sources, including sources with no outgoing selected edge. Its balance derives
+stock/local draw and shared residue from the same selected quantities. Both
+production consumers now use that ordinary execution data; optional Footprint
+remains diagnostic. **29176 PASS/collected**36chain cases+existing projection
+case, two extended: local-station input/fuel is not reordered, plan equality
+with actual JFR capture off/on, and unused7units remain visible despite no
+outgoing flow. No native/deployment/balance claim. Still live edfed.
+
+Minor following WIP removes an unused Definition builder and hoists repeated
+input/arrival/fulfillment projections outside nested graph/receipt loops. It
+changes no execution authority; batch compile with the residual consumer.
+
+### Next implementation boundary from current source
+
+OwnedProductionDemand.Input currently has captured source witnesses/processes,
+not source-owner states or a positive current backing verdict. Add a bounded
+neutral source-support publication from the existing field/forest/mine adapters
+if the fixed interpreter needs it; do not smuggle domain owners into the
+programme or read missing data as valid. NeoForge Manufacturing.Input already
+has those current independent owner captures.
+
+A pure residual support check can use the existing integral shared allocator:
+actual unclaimed/held/local/delivery pools first, then finite remaining selected
+producer output (as hypothetical capacity, never ledger stock). Include all
+remaining predecessor input requirements, so an unsupported producer cannot
+cover a downstream deficit merely by its nominal output. Original ranks exclude
+cycles. Normalize active operations/heat via the existing completion path.
+Root consumption and already charged physical orders must not become new work.
+
+SupplyPlanner.describeSelected is an aggregate descriptor, not this proof. It
+can be factored to describe fixed residual stages without a new selection;
+current projectExecution instead calls reconcileScoped and independently
+reselects the branch/fuel mix. Its existing remaining allowance and exact
+currentCompletion/effectiveOrder hooks remain useful and should be preserved.
