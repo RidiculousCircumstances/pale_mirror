@@ -81,6 +81,18 @@ class FrontierV3EconomyGraphTest {
         assertEquals("PENDING", clock.observation());
         assertEquals(OwnerAdmissionDecision.State.NOT_EVALUATED, FrontierV3OwnedFieldWork.AdmissionObservation.notObserved().decision().state());
     }
+    @Test void aConsumedOwnerReplyCannotRemainTheAdmissionBlockerOrOverwriteItsIndependentGate() {
+        var controller = owner(CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        var schedule = OrdinaryWorkReadiness.workWindow(RULES.residentLife(), controller, 7, 18000);
+        var reply = new java.util.concurrent.CompletableFuture<Boolean>();
+        var wait = new OwnerWait(new OwnerReplyDependency(controller, Optional.empty(), "ReviewWorks", "pekko://test/temp/reply"),
+                OwnerWait.ExpectedResult.OWNER_RESPONSE, "CULTIVATION_OWNER_REPLY", 18001);
+        assertEquals("OWNER_REPLY_PENDING", FrontierV3OwnedFieldWork.replyAdmission(schedule, reply, wait, 18001).reason());
+        reply.complete(false);
+        assertEquals("OWNER_REPLY_READY", FrontierV3OwnedFieldWork.replyAdmission(schedule, reply, wait, 18001).reason(), "ready is not pending or accepted");
+        assertEquals(schedule, FrontierV3OwnedFieldWork.replyAdmission(schedule, null, wait, 18001),
+                "after adoption the old address/completed future cannot remain a gate; normal off-work admission survives");
+    }
     @Test void retainedSegmentClockIsVisibleWithoutInventingDeliveryOrArrivalFromItsEndpoint() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var actor = resident().id(); var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);

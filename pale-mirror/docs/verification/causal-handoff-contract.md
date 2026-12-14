@@ -100,3 +100,9 @@ This extension changes no durable checkpoint grammar; a normal clean joint
 save/resume preserves the prepared geographic world. It covers field-worker
 admission, not every domain or every transition of an already running job, and
 does not itself establish sustainable food production.
+
+A reply gate is derived from the actual retained future: pending → ready →
+adopted. Adopting it removes the gate; its old address cannot remain a blocker.
+Ready and adoption observations name the same actual reply result key, including
+response and ready-to-adoption timing. A rejected new-worker offer wakes a new
+admission review; a no-change review of existing work does not busy-poll itself.

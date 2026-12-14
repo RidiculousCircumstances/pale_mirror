@@ -433,6 +433,14 @@ final class FrontierV3OwnedFieldWork {
                 send(home, owner, Objects.requireNonNull(home.retry));
             } else {
                 var delivered = home.delivery.join(); var result = delivered.receipt();
+                if (home.deliveryCondition != null && home.deliveryCondition.dependency() instanceof OwnerReplyDependency reply)
+                    ActivityTrace.record(home.traceScope, null, "field-owner-reply", ActivityTrace.Kind.EVENT, "ADOPTED", "ACTUAL_OWNER_RESPONSE",
+                            reply.resultKey(), level.getGameTime(), result.state().revision(), "",
+                            Map.of("resultKey", reply.resultKey(), "anyChangeAccepted", result.accepted(),
+                                    "responseMillis", Math.max(0, delivered.answeredNanos() - delivered.sentNanos()) / 1_000_000L,
+                                    "readyBeforeAdoptionMillis", Math.max(0, System.nanoTime() - delivered.answeredNanos()) / 1_000_000L));
+                boolean reviewedAdmission = home.reviewInputs.stream().anyMatch(input -> input.expected().isEmpty()
+                        && result.admissions().containsKey(input.actor()) && input.offer().filter(offer -> offer.actor().equals(input.actor())).isPresent());
                 if (!result.admissions().isEmpty()) home.lastOwnerAdmissions = home.reviewInputs.stream()
                         .filter(input -> input.expected().isEmpty() && result.admissions().containsKey(input.actor())
                                 && input.offer().filter(offer -> offer.actor().equals(input.actor())).isPresent())
@@ -450,6 +458,9 @@ final class FrontierV3OwnedFieldWork {
                 for (var input : home.reviewInputs) if (!result.accepted(input.actor()) && input.selection().isPresent()
                         && input.expected().equals(Optional.ofNullable(result.state().jobs().get(input.actor())))) home.markReady(input.actor());
                 home.reviewInputs = List.of();
+                if (reviewedAdmission && home.admission.state() == OwnerAdmissionDecision.State.OFFERED)
+                    home.admission = new OwnerAdmissionDecision(OwnerAdmissionDecision.State.NOT_EVALUATED,
+                            "NEXT_WORKER_ADMISSION_NOT_REVIEWED", Optional.empty(), level.getGameTime(), Map.of());
                 owner.published(new PersistentCultivation.Projection(result.state().revision(), result.state()));
                 if (home.cancelledIntent != null && result.state().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.intent().equals(home.cancelledIntent))) {
                     home.cancelledTicket.ifPresent(ticket -> FrontierV3OwnedFieldEffect.acknowledge(level, ticket)); home.cancelledTicket = Optional.empty(); home.cancelledIntent = null;
@@ -460,7 +471,7 @@ final class FrontierV3OwnedFieldWork {
                 // Requeue changed successors and the unserved remainder of a
                 // budget-limited cohort. The reviewed NO_CHANGE worker was
                 // removed already, so it cannot create an empty-review spin.
-                if (result.accepted() || !home.readyActors.isEmpty()) home.ready.run();
+                if (result.accepted() || reviewedAdmission || !home.readyActors.isEmpty()) home.ready.run();
             }
         }
     }
@@ -527,10 +538,7 @@ final class FrontierV3OwnedFieldWork {
             var job = home.nativeTurns.nextReady(nativeJobs, CultivationJob::actor, value -> home.readyNativeActors.contains(value.actor())).orElseThrow();
             advanceNative(level, environment, owner, home, state, job); nativeVisited.add(job.actor());
         }
-        if (replyOnly) {
-            rememberAdmission(home, owner, resources, deferred(home, "OWNER_REPLY_PENDING", Optional.ofNullable(home.deliveryCondition)));
-            return;
-        }
+        if (replyOnly) return; // This actual reply overlays admission only until adopted.
         retireColdTools(home, state); retireColdStock(home, state, resources, level.getGameTime());
         var resourceActor = state.jobs().values().stream().filter(value -> value.stock().isPresent())
                 .map(CultivationJob::actor).min(Comparator.naturalOrder());
@@ -1168,6 +1176,9 @@ final class FrontierV3OwnedFieldWork {
         home.admissionStockRevision = resources == null ? -1 : resources.state().map(ResourceStockState::revision).orElse(-1L);
         home.admissionSources = resources == null ? List.of() : owner.state().stream().flatMap(state -> resources.state().stream()
                 .flatMap(stock -> CultivationProductionRequests.read(stock, state).stream())).map(SourceProductionRequest::use).toList();
+        traceAdmission(home, owner, decision);
+    }
+    private static void traceAdmission(Home home, FrontierV3SecurityOwners.CultivationHandle owner, OwnerAdmissionDecision decision) {
         if (!ActivityTrace.enabled(home.traceScope)) return;
         var facts = new TreeMap<String, Object>(OwnerAdmissionTrace.facts(decision));
         facts.put("decisionAtTick", decision.evaluatedAtTick()); facts.put("fieldRevision", home.admissionFieldRevision);
@@ -1178,15 +1189,21 @@ final class FrontierV3OwnedFieldWork {
         ActivityTrace.record(home.traceScope, null, "worker-admission", ActivityTrace.Kind.STATE, decision.state().name(), decision.reason(),
                 "field:" + owner.owner.subject().value(), home.visitTick, home.admissionFieldRevision, "EXECUTION_DECISION", facts);
     }
+    static OwnerAdmissionDecision replyAdmission(OwnerAdmissionDecision gate, CompletableFuture<?> reply, OwnerWait condition, long sentTick) {
+        if (reply == null) return gate;
+        return new OwnerAdmissionDecision(condition == null ? OwnerAdmissionDecision.State.DEFERRED : OwnerAdmissionDecision.State.WAITING,
+                reply.isDone() ? "OWNER_REPLY_READY" : "OWNER_REPLY_PENDING", Optional.ofNullable(condition), sentTick, gate.exclusions());
+    }
     private static Optional<AdmissionObservation> admissionObservation(Home home) {
         var observed = home.admissionContinuation.observation();
-        var condition = home.admission.condition();
+        var current = replyAdmission(home.admission, home.delivery, home.deliveryCondition, home.sentTick);
+        var condition = current.condition();
         // A late ready calculation is not the current gate after schedule,
         // staffing or owner-reply admission has superseded it.
         String phase = observed.filter(value -> condition.filter(wait -> wait.equals(value.condition())).isPresent())
-                .map(FrontierV3PreparationContinuation.Observation::state).orElse(home.admission.reason());
-        var decision = home.preparation == null ? home.admission : new OwnerAdmissionDecision(home.admission.state(), home.admission.reason(),
-                condition, home.admission.evaluatedAtTick(), home.preparation.exclusions());
+                .map(FrontierV3PreparationContinuation.Observation::state).orElse(current.reason());
+        var decision = home.preparation == null ? current : new OwnerAdmissionDecision(current.state(), current.reason(),
+                condition, current.evaluatedAtTick(), home.preparation.exclusions());
         return Optional.of(new AdmissionObservation(phase, condition,
                 home.admissionFailure == null ? "" : home.admissionFailure.fault().description(), decision,
                 home.admissionFieldRevision, home.admissionStockRevision, home.admissionSources, home.lastPreparationOutcome, home.lastOwnerAdmissions,
@@ -1626,6 +1643,7 @@ final class FrontierV3OwnedFieldWork {
             java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> request) {
         home.retry = request;
         home.sentTick = home.visitTick; long sentTick = home.sentTick, sentNanos = System.nanoTime();
+        home.deliveryCondition = null;
         home.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(owner.actor, reply -> {
                     var command = request.apply(reply);
                     home.deliveryCondition = new OwnerWait(new OwnerReplyDependency(owner.owner, Optional.empty(), command.getClass().getSimpleName(),
@@ -1633,8 +1651,15 @@ final class FrontierV3OwnedFieldWork {
                     return command;
                 }, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture()
                 .thenApply(receipt -> new Home.Delivery(receipt, sentTick, sentNanos, System.nanoTime()));
-        home.delivery.whenComplete((ignored, failure) -> { bindings.economicCompletionReady(owner.owner); ready.run(); });
-        rememberAdmission(home, owner, bindings.resources().get(owner.owner.subject()), deferred(home, "OWNER_REPLY_PENDING", Optional.ofNullable(home.deliveryCondition)));
+        var replyCondition = home.deliveryCondition;
+        var replyScope = home.traceScope;
+        home.delivery.whenComplete((ignored, failure) -> {
+            if (replyCondition != null && replyCondition.dependency() instanceof OwnerReplyDependency replyDependency)
+                ActivityTrace.record(replyScope, null, "field-owner-reply", ActivityTrace.Kind.EVENT, failure == null ? "READY" : "FAILED", "ACTUAL_REPLY_FUTURE",
+                        replyDependency.resultKey(), -1, -1, "", Map.of("resultKey", replyDependency.resultKey()));
+            bindings.economicCompletionReady(owner.owner); ready.run();
+        });
+        traceAdmission(home, owner, replyAdmission(home.admission, home.delivery, home.deliveryCondition, sentTick));
     }
 
 }
