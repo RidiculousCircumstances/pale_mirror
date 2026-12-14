@@ -169,7 +169,59 @@ public final class CultivationProductionRequests {
         return supportChange(owner, stock, rules, equipment, workers).isPresent()
                 || quotaNeedsRenewal(requests, stock, owner, needed);
     }
-    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST, ACTIVE_CAPACITY_CHANGED, PRODUCTIVE_RATE_CHANGED }
+    /** Biological review uses the same canonical clock in execution and its
+     * published continuation. This is a review boundary, not a harvest date. */
+    public static long nextGrowthReviewTick(CultivationOwnerState owner, FrontierRuleset rules) {
+        long interval = rules.cadence().resourceGrowthStageInterval();
+        return Math.multiplyExact(Math.addExact(Math.floorDiv(owner.plantTick(), interval), 1), interval);
+    }
+    /** Only actual plants in the accepted footprint can justify a biological
+     * wait. Newly appended/bare cells are not evidence for the old quote. */
+    public static boolean hasQuotedCrop(SourceProductionRequest request, CultivationOwnerState owner, ResourceFieldCycle.Crop condition) {
+        if (!(request.witness() instanceof CultivationProductionWitness witness) || !witness.producer().equals(owner.owner())) return false;
+        for (var entry : witness.layouts().entrySet()) {
+            var declaration = owner.fields().declarations().get(entry.getKey());
+            if (declaration == null || declaration.kind() != witness.crop()) continue;
+            var cycle = owner.fields().cycle(entry.getKey());
+            long limit = quotedCellLimit(cycle.layout(), entry.getValue());
+            for (var cell : cycle.layout().cells()) if (cell.id().value() < limit) {
+                var state = cycle.cell(cell.id());
+                if (state.soil() == ResourceFieldCycle.Soil.FARMLAND && state.crop() == condition && !state.workAccessBlocked()
+                        && (condition != ResourceFieldCycle.Crop.GROWING || CultivationGrowth.canGrowCell(owner, cycle.target(cell.id())))) return true;
+            }
+        }
+        return false;
+    }
+    /** Producer reviews only; callers supply whether the real Grow request is
+     * still retained. No second grow command, timer, reservation or grain. */
+    public static Optional<SourceProductionPursuit> reviewPursuit(SourceProductionRequest request, CultivationOwnerState owner,
+            ResourceStockState stock, FrontierRuleset rules, long tick, boolean growthApplying) {
+        if (!(request.witness() instanceof CultivationProductionWitness witness) || !witness.producer().equals(owner.owner())
+                || remaining(request, owner, stock) == 0) return Optional.empty();
+        var versions = new OwnerVersionDependency(Map.of(owner.owner(), owner.revision()));
+        var schedule = SettlementDailySchedule.from(rules.residentLife());
+        OwnerWait wait; String phase;
+        if (hasQuotedCrop(request, owner, ResourceFieldCycle.Crop.GROWING)) {
+            if (growthApplying) {
+                wait = new OwnerWait(versions, OwnerWait.ExpectedResult.PUBLICATION_CHANGE, "CROP_GROWTH_APPLYING", owner.plantTick());
+                phase = "CROP_GROWTH_APPLYING";
+            } else {
+                long at = nextGrowthReviewTick(owner, rules);
+                wait = new OwnerWait(new OwnerReviewDependency(versions, OptionalLong.of(at)), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
+                        "CROP_GROWTH", owner.plantTick());
+                phase = tick >= at ? "CROP_GROWTH_REVIEW_DUE" : "CROP_GROWTH";
+            }
+        } else if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK
+                && hasQuotedCrop(request, owner, ResourceFieldCycle.Crop.MATURE)) {
+            long at = schedule.nextWindowBoundaryAfter(tick);
+            long since = Math.addExact(schedule.calendar().at(tick).dayStart(), rules.residentLife().workTicks());
+            wait = new OwnerWait(new OwnerReviewDependency(versions, OptionalLong.of(at)), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
+                    "WORK_WINDOW", since);
+            phase = "WORK_WINDOW";
+        } else return Optional.empty();
+        return Optional.of(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(wait), phase));
+    }
+    public enum SupportChange { FIELD_LAYOUT_CHANGED, TOOL_CAPACITY_LOST, PRODUCTIVE_RATE_CHANGED }
     public static Optional<SupportChange> supportChange(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules,
             List<ExactEquipmentState> equipment, Collection<ResidentProfile> workers) {
         var structural = supportChange(owner, stock, rules, equipment);
@@ -189,20 +241,9 @@ public final class CultivationProductionRequests {
         for (var request : read(stock, owner)) if (remaining(request, owner, stock) > 0) {
             var witness = (CultivationProductionWitness) request.witness();
             if (witness.layouts().entrySet().stream().anyMatch(entry -> !owner.fields().declarations().containsKey(entry.getKey())
-                    || owner.fields().cycle(entry.getKey()).layout().revision() != entry.getValue())) return Optional.of(SupportChange.FIELD_LAYOUT_CHANGED);
-            // Current crews can change before their first source-bound harvest.
-            // They must influence the next forecast even when the old exact
-            // pools still have wear. Equivalent ready work need not wait for it.
-            if (remaining(request, owner, stock) > pendingOutput(owner, stock, witness.crop())) {
-                for (var job : owner.jobs().values()) {
-                    if (!job.retainsToolClaim() || owner.fields().declarations().get(job.site()).kind() != witness.crop()) continue;
-                    if (witness.labourCapacity().containsKey(job.actor().value()) && witness.tools().available().containsKey(job.toolClaim().target().subject().value())) continue;
-                    var tool = equipment.stream().filter(value -> value.owner().equals(job.toolClaim().target()) && !value.nativePending())
-                            .flatMap(value -> value.currentItem().stream()).filter(item -> item.economicOwnerId().equals(owner.owner().subject()))
-                            .filter(item -> FieldEquipment.requirements(witness.crop()).serviceable(rules.tools(), item)).findFirst();
-                    if (tool.isPresent()) return Optional.of(SupportChange.ACTIVE_CAPACITY_CHANGED);
-                }
-            }
+                    || quotedCellLimit(owner.fields().cycle(entry.getKey()).layout(), entry.getValue()) == 0)) return Optional.of(SupportChange.FIELD_LAYOUT_CHANGED);
+            // Extensions and extra serviceable crews can improve the next
+            // ordinary forecast; neither destroys the accepted prefix/pools.
         }
         return CultivationToolSupport.visiblyLost(owner, stock, rules, equipment) ? Optional.of(SupportChange.TOOL_CAPACITY_LOST) : Optional.empty();
     }

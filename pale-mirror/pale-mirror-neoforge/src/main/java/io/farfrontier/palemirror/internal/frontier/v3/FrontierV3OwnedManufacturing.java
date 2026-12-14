@@ -1551,7 +1551,7 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
                 trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
-                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home), bindings.materialTransits(home));
+                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home, tick), bindings.materialTransits(home));
     }
     private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var mine = bindings.extractions().get(home);

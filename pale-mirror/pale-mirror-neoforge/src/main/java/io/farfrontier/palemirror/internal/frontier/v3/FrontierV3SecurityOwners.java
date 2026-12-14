@@ -268,6 +268,7 @@ final class FrontierV3SecurityOwners {
     }
     static final class CultivationHandle {
         java.util.function.Supplier<List<SourceProductionPursuit>> sourcePursuits = List::of;
+        java.util.function.LongFunction<List<SourceProductionPursuit>> sourceReviews = tick -> List.of();
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         java.util.function.Supplier<List<FrontierV3OwnedFieldWork.SelectionObservation>> cellSelections = List::of;
         java.util.function.Supplier<Optional<FrontierV3OwnedFieldWork.AdmissionObservation>> workerPreparation = Optional::empty;
@@ -664,9 +665,9 @@ final class FrontierV3SecurityOwners {
         java.util.concurrent.CompletableFuture<Void> fieldsRecovered() { return fieldsRecovered; }
         Map<SubjectId, ResourceFieldLayout> managedFields() { return managedFields; }
         Map<SubjectId, CultivationHandle> cultivations() { return cultivations; }
-        List<SourceProductionPursuit> sourcePursuits(SubjectId home) {
+        List<SourceProductionPursuit> sourcePursuits(SubjectId home, long tick) {
             var result = new ArrayList<SourceProductionPursuit>();
-            var crop = cultivations.get(home); if (crop != null) result.addAll(crop.sourcePursuits.get());
+            var crop = cultivations.get(home); if (crop != null) { result.addAll(crop.sourcePursuits.get()); result.addAll(crop.sourceReviews.apply(tick)); }
             var forest = forestries.get(home); if (forest != null) result.addAll(forest.sourcePursuits.get());
             var mine = extractions.get(home); if (mine != null) result.addAll(mine.sourcePursuits.get());
             return result.stream().distinct().sorted(Comparator.comparing((SourceProductionPursuit value) -> value.source().id())

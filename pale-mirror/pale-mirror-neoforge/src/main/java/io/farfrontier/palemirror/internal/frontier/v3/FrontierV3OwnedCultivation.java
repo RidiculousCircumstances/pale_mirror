@@ -58,6 +58,7 @@ final class FrontierV3OwnedCultivation {
         work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready);
         sources = new FrontierV3OwnedFieldSources(bindings, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
+        homes.forEach(home -> home.sourceReviews = tick -> sourceReviews(home, tick));
     }
     int size() { return homes.size(); }
     void releaseNativeSources(ServerLevel level) { work.releaseNativeSources(level); }
@@ -76,20 +77,22 @@ final class FrontierV3OwnedCultivation {
         long tick = level.getGameTime(), next = work.nextDeadline(home, tick).orElse(Long.MAX_VALUE);
         var clock = growth.get(home.owner.subject());
         if (!state.fields().cycles().isEmpty() && (clock == null || clock.isDone())) {
-            long interval = bootstrap.ruleset().cadence().resourceGrowthStageInterval();
-            next = Math.min(next, Math.multiplyExact(Math.addExact(Math.floorDiv(state.plantTick(), interval), 1), interval));
+            next = Math.min(next, CultivationProductionRequests.nextGrowthReviewTick(state, bootstrap.ruleset()));
         }
+        var schedule = SettlementDailySchedule.from(bootstrap.ruleset().residentLife());
+        if (schedule.windowAt(tick) != SettlementDailySchedule.Window.WORK)
+            next = Math.min(next, schedule.nextWindowBoundaryAfter(tick));
         if (state.nextReviewTick() > tick) next = Math.min(next, state.nextReviewTick());
         if (next < Long.MAX_VALUE) deadline.accept(home.owner, next);
     }
     private void advanceHome(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
-        var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
+        var home = homes.get(index); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
-        if (current == null) return;
         var clock = growth.get(home.owner.subject());
         if (clock != null && clock.isDone()) {
             var receipt = clock.join(); home.published(new PersistentCultivation.Projection(receipt.state().revision(), receipt.state())); growth.remove(home.owner.subject());
         }
+        var current = home.state().orElse(null); if (current == null) return;
         if (!growth.containsKey(home.owner.subject()) && !current.fields().cycles().isEmpty()
                 && Math.floorDiv(level.getGameTime(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())
                     > Math.floorDiv(current.plantTick(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())) {
@@ -193,6 +196,16 @@ final class FrontierV3OwnedCultivation {
         cropCursors.put(id, cropIndex + 1);
         tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), decision, level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));
         prepare(environment, home, task);
+    }
+    /** Projection of the real producer's biological/calendar service. It owns
+     * no second timer or request and cannot grant grain or a harvest date. */
+    private List<SourceProductionPursuit> sourceReviews(FrontierV3SecurityOwners.CultivationHandle home, long tick) {
+        var state = home.state().orElse(null); var resource = bindings.resources().get(home.owner.subject());
+        if (state == null || home.failed() || resource == null || resource.state().isEmpty()) return List.of();
+        var stock = resource.state().orElseThrow();
+        return CultivationProductionRequests.read(stock, state).stream()
+                .flatMap(request -> CultivationProductionRequests.reviewPursuit(request, state, stock, bootstrap.ruleset(), tick,
+                        growth.containsKey(home.owner.subject())).stream()).toList();
     }
     private void prepare(FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle home, Task task) {
         environment.<CultivationLandPlanning.Result>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()),

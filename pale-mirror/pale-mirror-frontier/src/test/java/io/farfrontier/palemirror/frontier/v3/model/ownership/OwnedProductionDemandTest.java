@@ -94,6 +94,15 @@ class OwnedProductionDemandTest {
         assertFalse(waiting.materialContinuation().awaiting().isEmpty(), () -> waiting.materialContinuation().toString());
         assertTrue(waiting.unbackedProcesses().isEmpty(), () -> waiting.unbackedProcesses() + " " + waiting.materialContinuation());
         assertEquals(Set.of(calculation.resultKey()), waiting.materialContinuation().results());
+        var publications = new OwnerVersionDependency(Map.of(selected.witness().producer(), 7L));
+        var clockWait = new OwnerWait(new OwnerReviewDependency(publications, OptionalLong.of(100)),
+                OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE, "PRODUCER_REVIEW", 0);
+        var clockPursuit = new SourceProductionPursuit(selected, Optional.empty(), Optional.empty(), Optional.of(clockWait), "WAITING_REVIEW");
+        var timed = OwnedProductionDemand.projectExecution(current.apply(stock, List.of(clockPursuit)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
+        assertTrue(timed.unbackedProcesses().isEmpty());
+        assertEquals(Set.of(clockPursuit.resultKey()), timed.materialContinuation().results());
+        assertTrue(timed.materialContinuation().current(99));
+        assertFalse(timed.materialContinuation().current(100), "a timed producer wait must be revalidated at its actual service boundary");
         assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:oak_log"), "expected source output is never inventory");
         var physical = SettlementProductionPlanning.choose(RULES, guardEconomy(0), stock, held.stores(), List.of(), List.of(worker),
                 house, List.of(oven), List.of(), waiting, 1);

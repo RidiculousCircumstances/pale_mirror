@@ -222,7 +222,7 @@ record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId
                         courier == null ? Optional.empty() : courier.demandPreparation.get()),
                 economy == null ? Map.of() : economy.productionPreparation, stationContinuations, bodies, activity == null ? List.of() : activity.workerPreparations.get(),
                 economy == null ? EconomicExecution.EMPTY : new EconomicExecution(economy.executionPreparations.get(), economy.planDelivery.get()),
-                cultivation == null ? CultivationPreparations.EMPTY : new CultivationPreparations(cultivation.cellSelections.get(), cultivation.workerPreparation.get()), owners.sourcePursuits(home), owners.materialTransits(home));
+                cultivation == null ? CultivationPreparations.EMPTY : new CultivationPreparations(cultivation.cellSelections.get(), cultivation.workerPreparation.get()), owners.sourcePursuits(home, tick), owners.materialTransits(home));
     }
     private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
 }

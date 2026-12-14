@@ -112,6 +112,10 @@ public final class ProductionMaterialContinuation {
         var boundOutputs = new HashSet<SubjectId>(); var supportedEvents = new HashSet<String>();
         var currentHeat = new HashMap<String, Long>();
         long reviewAtTick = Long.MAX_VALUE;
+        for (var pursuit : input.sourcePursuits()) if (pursuit.preparation().isPresent()
+                && pursuit.preparation().orElseThrow().dependency() instanceof OwnerReviewDependency review
+                && review.deadline().isPresent() && review.deadline().getAsLong() > input.tick())
+            reviewAtTick = Math.min(reviewAtTick, review.deadline().getAsLong());
         stations.values().forEach(station -> currentHeat.put(station.owner().subject().value(), station.machine().burnRemaining(input.tick())));
         var requirements = new HashMap<String, List<Integer>>();
         for (int i = 0; i < witness.requirements().size(); i++) {

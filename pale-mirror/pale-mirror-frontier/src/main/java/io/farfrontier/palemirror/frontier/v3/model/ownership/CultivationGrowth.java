@@ -58,6 +58,15 @@ public final class CultivationGrowth {
         return state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(target.siteId())
                 && work.target().cellId().equals(target.cellId()) && work.execution().isPresent());
     }
+    /** Shared with producer wait publication: a green semantic cell alone
+     * cannot progress without its saved predecessor or while an effect owns it. */
+    public static boolean canGrowCell(CultivationOwnerState state, ResourceFieldWorkTarget target) {
+        var cycle = state.fields().cycle(target.siteId()); var source = state.surfaces().get(target.siteId());
+        if (!target.current(cycle) || source == null || !source.saved().containsKey(target.cellId())
+                || cycle.pendingPlayerBreaks().containsKey(target.cellId()) || protectedCell(state, target)) return false;
+        var before = cycle.cell(target.cellId());
+        return before.soil() == ResourceFieldCycle.Soil.FARMLAND && before.crop() == ResourceFieldCycle.Crop.GROWING;
+    }
     public static Optional<Advanced> advance(FrontierBootstrap bootstrap, CultivationOwnerState state, long atTick) {
         return advance(bootstrap, state, atTick, Map.of());
     }
@@ -72,8 +81,7 @@ public final class CultivationGrowth {
             var cycle = entry.getValue(); var source = state.surfaces().get(entry.getKey()); if (source == null) continue;
             for (var cell : cycle.layout().cells()) {
                 var before = cycle.cell(cell.id()); var target = cycle.target(cell.id());
-                if (before.soil() != ResourceFieldCycle.Soil.FARMLAND || before.crop() != ResourceFieldCycle.Crop.GROWING || protectedCell(state, target)
-                        || cycle.pendingPlayerBreaks().containsKey(cell.id()) || !source.saved().containsKey(cell.id())) continue;
+                if (!canGrowCell(state, target)) continue;
                 // Loading freezes the physical predecessor, not biological time.
                 // SurfacePresented rejects an overtaken age and the source loader
                 // reprojects from the same saved preimage using the current plant.

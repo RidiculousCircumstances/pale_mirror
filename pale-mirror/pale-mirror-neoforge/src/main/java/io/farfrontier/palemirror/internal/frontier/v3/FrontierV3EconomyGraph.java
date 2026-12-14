@@ -99,7 +99,7 @@ final class FrontierV3EconomyGraph {
                     row("sourceUse", pursuit.source().toString(), "selectedQuantity", pursuit.quantity(),
                             "actualUse", pursuit.actualUse().map(Object::toString).orElse(""),
                             "execution", pursuit.execution().map(Object::toString).orElse(""), "resultKey", pursuit.resultKey(),
-                            "statusSource", "ACTUAL_SOURCE_WORK_CONTINUATION", "guaranteesWholeQuota", false, "evidenceTick", snapshot.tick()));
+                            "statusSource", "ACTUAL_PRODUCER_CONTINUATION", "guaranteesWholeQuota", false, "evidenceTick", snapshot.tick()));
             edge(source, id, "PRODUCER_PURSUING_SELECTED_SOURCE", pursuit.quantity(), "conditional_selected_quantity_not_inventory");
             pursuit.preparation().ifPresent(condition -> preparationWait(id, condition, pursuit.phase()));
         }

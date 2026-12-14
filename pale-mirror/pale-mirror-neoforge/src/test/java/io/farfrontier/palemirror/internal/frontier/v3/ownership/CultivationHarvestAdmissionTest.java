@@ -43,6 +43,8 @@ class CultivationHarvestAdmissionTest {
         assertEquals("SELECTED", diagnostic.get("status"));
         assertEquals(1, diagnostic.get("preservedPrefixCount"));
         assertEquals(true, diagnostic.get("scopeReviewRequired"), "reviewing expansion does not refuse the accepted prefix");
+        assertTrue(CultivationProductionRequests.supportChange(owner, supply.stock(), RULES, List.of(f.resources().tool())).isEmpty(),
+                "a preserved prefix must not cancel the material programme that can still harvest it");
         var oldHarvest = harvest(f, supply, owner, cycle.target(oldId)).orElseThrow().next().orElseThrow();
         assertEquals(CultivationJob.Phase.TO_CELL, oldHarvest.phase());
         assertEquals(Optional.of(supply.request().use()), oldHarvest.work().orElseThrow().sourceUse());
@@ -59,6 +61,64 @@ class CultivationHarvestAdmissionTest {
                 Map.of(), Map.of(), owner.plantTick(), owner.produced(), owner.harvests());
         assertEquals(CultivationProductionRequests.AdmissionReason.FIELD_CHANGED,
                 CultivationProductionRequests.admission(supply.stock(), changed, old.site(), supply.person(), f.resources().tool().item(), RULES, List.of(f.resources().tool())).reason());
+        assertEquals(Optional.of(CultivationProductionRequests.SupportChange.FIELD_LAYOUT_CHANGED),
+                CultivationProductionRequests.supportChange(changed, supply.stock(), RULES, List.of(f.resources().tool())));
+    }
+
+    @Test void actualQuotedPlantsWaitForTheirProducerClockButBareOrUnquotedCellsCannotBackAnOldSource() {
+        var f = fixture(); var supply = cropSupply(f); var site = f.job().site();
+        var original = f.fields().fields().cycle(site); var id = original.layout().cells().getFirst().id();
+        var growing = ResourceFieldCycle.restore(site, original.layout(), original.epoch(), Map.of(id,
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.GROWING, 1, false, false)));
+        var fields = f.fields().fields().replace(f.fields().fields().site(site), growing);
+        var seed = f.fields();
+        var unknown = new CultivationOwnerState(seed.owner(), seed.revision() + 1, seed.landRevision(), fields, seed.grants(), Optional.empty(),
+                0, seed.workSequence(), Map.of(), Map.of(), seed.plantTick(), seed.produced(), seed.harvests());
+        assertTrue(CultivationProductionRequests.reviewPursuit(supply.request(), unknown, supply.stock(), RULES, 1, false).isEmpty(),
+                "semantic plants without saved preimages cannot promise biological progress");
+        var image = CultivationSurface.empty(growing).captured(growing, ResourceFieldPhysicalSurface.chunkOf(growing.layout().cells().getFirst()),
+                Map.of(id, ResourceFieldPhysicalSurface.Condition.of(growing.cell(id))));
+        var owner = new CultivationOwnerState(seed.owner(), seed.revision() + 1, seed.landRevision(), fields, seed.grants(), Optional.empty(),
+                0, seed.workSequence(), Map.of(), Map.of(site, image), seed.plantTick(), seed.produced(), seed.harvests());
+        var pursuit = CultivationProductionRequests.reviewPursuit(supply.request(), owner, supply.stock(), RULES, 1, false).orElseThrow();
+        var review = (OwnerReviewDependency) pursuit.preparation().orElseThrow().dependency();
+        long boundary = CultivationProductionRequests.nextGrowthReviewTick(owner, RULES);
+        assertEquals(OptionalLong.of(boundary), review.deadline());
+        assertFalse(review.ready(boundary - 1, ignored -> owner.revision()));
+        assertTrue(review.ready(boundary, ignored -> owner.revision()), "the actual growth service is due, not a completed harvest");
+        assertTrue(review.ready(1, ignored -> owner.revision() + 1), "interference invalidates the captured plants before the timer");
+        assertEquals(pursuit, CultivationProductionRequests.reviewPursuit(supply.request(), owner, supply.stock(), RULES, 2, false).orElseThrow(),
+                "clock-only captures must not manufacture new source identities");
+        var applying = CultivationProductionRequests.reviewPursuit(supply.request(), owner, supply.stock(), RULES, boundary, true).orElseThrow();
+        assertInstanceOf(OwnerVersionDependency.class, applying.preparation().orElseThrow().dependency());
+        assertNotEquals(pursuit.resultKey(), applying.resultKey(), "an in-flight Grow waits for its real owner publication, not an elapsed timer");
+        assertEquals(0, supply.stock().resources().totalQuantity(owner.owner().subject(), supply.request().witness().item()));
+        var at = f.job().returnTo().offset(2, 0, 0); var nextId = new ResourceFieldLayout.CellId(original.layout().nextCellId());
+        var cell = new ResourceFieldLayout.Cell(nextId, at.support().offset(0, 1, 0), at, at);
+        var ground = Map.of(nextId, ResourceFieldCycle.Soil.DIRT);
+        var expanded = original.layout().extend(List.of(cell), nextId.value() + 1, ground);
+        var after = ResourceFieldCycle.restore(site, expanded, original.epoch(), Map.of(
+                id, new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0, false, false),
+                nextId, new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.GROWING, 1, false, false)));
+        var afterImage = CultivationSurface.empty(after).captured(after, ResourceFieldPhysicalSurface.chunkOf(cell),
+                Map.of(nextId, ResourceFieldPhysicalSurface.Condition.of(after.cell(nextId))));
+        var extendedFields = fields.extend(site, expanded, ground);
+        var appended = new CultivationOwnerState(owner.owner(), owner.revision() + 1, owner.landRevision() + 1, extendedFields.replace(extendedFields.site(site), after),
+                owner.grants(), Optional.empty(), 0, owner.workSequence(), Map.of(), Map.of(site, afterImage), owner.plantTick(), owner.produced(), owner.harvests());
+        assertTrue(CultivationGrowth.canGrowCell(appended, after.target(nextId)), "the appended plant really is eligible, but isn't part of the accepted quote");
+        assertFalse(CultivationProductionRequests.hasQuotedCrop(supply.request(), appended, ResourceFieldCycle.Crop.GROWING));
+        assertTrue(CultivationProductionRequests.reviewPursuit(supply.request(), appended, supply.stock(), RULES, 1, false).isEmpty(),
+                "a growing plant outside the quote and a bare accepted cell cannot retain this request");
+        var breaking = growing.preparePlayerBreak(id, new ResourceFieldCycle.PendingPlayerBreak(UUID.randomUUID(), "test:break", ResourceFieldPhysicalSurface.Condition.of(growing.cell(id))));
+        var pendingBreak = new CultivationOwnerState.Changed(owner.revision(), fields.replace(fields.site(site), breaking), owner.grants(), Optional.empty(), 0).apply(owner);
+        assertTrue(CultivationProductionRequests.reviewPursuit(supply.request(), pendingBreak, supply.stock(), RULES, boundary, false).isEmpty(),
+                "an actual clock boundary cannot grow a plant held by a pending player break");
+        var free = RULES.residentLife().workTicks();
+        var offShift = CultivationProductionRequests.reviewPursuit(supply.request(), f.fields(), supply.stock(), RULES, free, false).orElseThrow();
+        assertEquals("WORK_WINDOW", offShift.phase());
+        assertEquals(OptionalLong.of(RULES.residentLife().dayTicks()), ((OwnerReviewDependency) offShift.preparation().orElseThrow().dependency()).deadline());
+        assertTrue(CultivationProductionRequests.reviewPursuit(supply.request(), f.fields(), supply.stock(), RULES, 1, false).isEmpty(),
+                "a mature crop during WORK needs an actual worker/preparation, not a fabricated calendar continuation");
     }
 
     @Test void retainedFarmerWithNewBetterHoeStartsTheAcceptedHarvestWithoutRewritingItsPromise() {
@@ -70,9 +130,8 @@ class CultivationHarvestAdmissionTest {
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), old.returnTo(), Optional.empty(), 2);
         var owner = new CultivationOwnerState.JobChanged(old.actor(), Optional.of(old), Optional.of(job)).apply(f.fields());
         var tools = List.of(f.resources().tool(), replacement);
-        assertEquals(Optional.of(CultivationProductionRequests.SupportChange.ACTIVE_CAPACITY_CHANGED),
-                CultivationProductionRequests.supportChange(owner, supply.stock(), RULES, tools),
-                "a new current tool must renew the forecast before it earns its first source-bound harvest");
+        assertTrue(CultivationProductionRequests.supportChange(owner, supply.stock(), RULES, tools).isEmpty(),
+                "an extra serviceable tool improves opportunity without invalidating the still-backed source");
         var admission = CultivationProductionRequests.admission(supply.stock(), owner, job.site(), supply.person(), replacement.item(), RULES, tools);
         assertEquals(Optional.of(supply.request().use()), admission.use());
         var authority = new ResidentAuthorityState(job.admission().target(), Optional.empty(), Map.of(owner.owner(), job.admission().operation().sequence()),

@@ -38,8 +38,15 @@ public record SourceProductionPursuit(SourceProductionRequest.Use source, long q
             case OwnerCalculationDependency calculation -> calculation.resultKey();
             case OwnerCalculationPartDependency part -> part.resultKey();
             case OwnerNavigationDependency navigation -> navigation.calculation().resultKey() + "/inputs";
-            default -> throw new IllegalStateException("source preparation must identify its actual calculation");
+            case OwnerVersionDependency publications -> "publication:" + versionKey(publications);
+            case OwnerReviewDependency review -> "review:" + preparation.orElseThrow().reason() + ":" + versionKey(review.publications())
+                    + "/at:" + (review.deadline().isPresent() ? review.deadline().getAsLong() : "publication");
+            default -> throw new IllegalStateException("source preparation must identify its actual continuation");
         };
+    }
+    private static String versionKey(OwnerVersionDependency publications) {
+        return publications.observed().entrySet().stream().sorted(Comparator.comparing(entry -> entry.getKey().toString()))
+                .map(entry -> entry.getKey() + "@" + entry.getValue()).collect(java.util.stream.Collectors.joining(","));
     }
 
 }
