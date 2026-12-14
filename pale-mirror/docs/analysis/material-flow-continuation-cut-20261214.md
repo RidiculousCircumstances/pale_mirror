@@ -173,3 +173,67 @@ can be factored to describe fixed residual stages without a new selection;
 current projectExecution instead calls reconcileScoped and independently
 reselects the branch/fuel mix. Its existing remaining allowance and exact
 currentCompletion/effectiveOrder hooks remain useful and should be preserved.
+
+SourceProductionView currently computes SELECTED from admitted quota + source
+progress alone for timber/mining; that is diagnostic status, not complete
+positive tool/worker backing. Reuse/extract its useful owner/adoption/progress
+facts, but do not promote SELECTED blindly into execution support. Existing
+CultivationToolSupport.deficit and MiningToolSupport.impaired cover actual
+quoted wear/held work; timber canExecute checks exact tool/skill but rate-only
+supportChange is weaker. Unknown exact-owner publications must stay unknown.
+
+### Producer assessment decision (adviser + source, 01:40 UTC)
+
+Do NOT add another persisted source-admission state or duplicate source tool/ACK
+logic in economy. Minimal systemic path is a keyed assessment from existing
+source preparation/review, associated with exact Use/explicit continuations and
+its captured attempt. ACTIVE uses canonical linked jobs; PREPARING uses actual
+calculation/native waits; AWAITING includes an actual condition/review date;
+REVIEW_REQUIRED/UNSUPPORTED only after corresponding search is exhausted;
+UNKNOWN before assessment or after invalidation. A rejected single candidate
+is not rejection of the source request; crop growth is biological waiting.
+
+Keep bounded assessment with existing Home/preparation slot. Restart discards
+it to UNKNOWN; canonical jobs and stock receipts already retain consequences.
+Reuse actual OwnerCalculationDependency/OwnerNavigationDependency/work-result
+references, NOT invented OwnerOperationId for a quota Use. Source revision alone
+cannot wake a preparation completion with no canonical mutation. Same assessment
+must also govern source preparation/continuation, not be a new diagnostic truth.
+ACTIVE/PREPARING means accepted continuation, not a guarantee of the full quota.
+
+Implementation entry points: ForestryWork.Home (~373), preparation/plan adopt
+(~705–790); MiningWork.Home (~146), plan adopt (~240–295). Their current
+planning futures are actual FrontierV3CalculationFuture identities; native
+waits use PedestrianPreparationWaitIndex.Key and existing OwnerNavigationDependency.
+These are work controllers, not OwnedForestry/OwnedMining source-discovery
+controllers. Fields use OwnedFieldWork + FieldSelectionAttempt/FieldSelections;
+FieldSelectionAttempt already exposes actual per-actor calculation part/wait.
+SourceProductionView.SELECTED currently lacks full producer acceptance; derive
+its new readiness from the same execution-owned assessment once connected.
+
+Work-controller WIP now uses FrontierV3PreparationContinuation in forest/mine
+admission itself: the same actual future/input registration controls yielding,
+resumption and retirement. prepareAssignedSlices with existing stable Home key
+gives the real command identity; bare prepareOwnerSlices had no command, which
+cannot satisfy OwnerNavigationDependency's exact calculation/key contract.
+No new queue or persistent admission owner.99000 compiles/tests this WIP.
+
+**3d2f0e6ce checkpoint**,99000 PASS/collected: PreparationContinuation3 and
+ForestryOwnerContinuation2 pass,1preexisting skipped, both modules compile.
+Includes875 projection refactor and shared-only unused-source capture. No
+full-suite, source-admission-in-world or sustainability claim; not deployed.
+Next connect source keyed assessments and residual programme interpreter.
+
+Existing bridge pattern confirmed: CultivationHandle already has
+workerPreparation/cellSelections Supplier views, registered by OwnedFieldWork
+(~441); AdmissionObservation/FieldSelectionAttempt expose the actual wait.
+LogisticsHandle/ActivityHandle/EconomyHandle use analogous preparation Suppliers.
+Reuse that publication pattern for keyed source assessments; no new global
+registry. Snapshot immutable assessment data for economic calculations; graph
+reads the same data. Keep request quantity/context as well as Use (Use identity
+does not encode the refined finite quantity).
+
+Important named-key detail fixed by3d2f: ResidentCalculations.prepareOwnerSlices
+uses null assignedOperation, so calculation.command is empty. prepareAssignedSlices
+already supplies the actual stable command and uses the existing shared action
+queue. OwnerNavigationDependency requires that exact command match its wait key.
