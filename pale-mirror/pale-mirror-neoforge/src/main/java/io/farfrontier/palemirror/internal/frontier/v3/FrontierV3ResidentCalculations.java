@@ -40,21 +40,26 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
     }
     <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
             ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
-        return prepareSlices(owner, assignedOperation, urgency, slice, false);
+        return prepareSlices(owner, assignedOperation, urgency, ignored -> slice, false);
     }
     <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, Supplier<Optional<T>> slice) {
         return prepareForecastSlices(owner, ScheduledExecutionUrgency.BACKGROUND, slice);
     }
     <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
-        return prepareSlices(owner, null, urgency, slice, true);
+        return prepareSlices(owner, null, urgency, ignored -> slice, true);
+    }
+    <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId command, ScheduledExecutionUrgency urgency,
+            java.util.function.Function<FrontierV3CalculationFuture<T>, Supplier<Optional<T>>> factory) {
+        return prepareSlices(owner, command, urgency, factory, false);
     }
     private <T> Optional<CompletableFuture<T>> prepareSlices(ScheduledExecutionOwner owner, CommandId assignedOperation,
-            ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice, boolean forecast) {
+            ScheduledExecutionUrgency urgency, java.util.function.Function<FrontierV3CalculationFuture<T>, Supplier<Optional<T>>> factory, boolean forecast) {
         requireOpen();
         var identity = new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerCalculationDependency(
                 FrontierV3ExecutionIds.PROCESS, FrontierV3ExecutionIds.next(), owner, Optional.ofNullable(assignedOperation));
         var trace = FrontierV3DelayTrace.retainedTask(forecast ? "ECONOMIC_FORECAST" : assignedOperation == null ? "OWNER_PREPARATION" : "ASSIGNED_ACTION", traceWorld, owner, assignedOperation, identity.sequence());
         FrontierV3CalculationFuture<T> result = new FrontierV3DelayTrace.TracedFuture<>(identity, trace);
+        var slice = factory.apply(result);
         trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
         if (assignedOperation != null) trace.mark("ACTION_KEY", assignedOperation.value(), 0);
@@ -62,14 +67,17 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         Runnable run = () -> trace.run(()->{
             result.sliceStarted();
             trace.mark("RUNNING");
-            try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
-            catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
-            finally { result.sliceEnded(); }
+            Optional<T> value = Optional.empty(); Throwable failure = null;
+            try { value = slice.get(); trace.mark("SLICE_END"); }
+            catch (RuntimeException | Error fault) { failure = fault; }
+            finally { result.sliceEnded(failure == null && value.isEmpty()); }
+            if (failure != null) result.completeExceptionally(failure);
+            else value.ifPresent(result::complete);
         });
         var admitted = forecast ? workers.queuedForecast(owner, urgency, result, run)
                 : assignedOperation == null ? workers.queuedAdvice(owner, urgency, result, run)
                 : workers.queuedAction(owner, assignedOperation, urgency, result, run);
-        if (admitted.isEmpty()) trace.mark("QUEUE_BUSY");
+        if (admitted.isEmpty()) { trace.mark("QUEUE_BUSY"); result.cancel(false); }
         return admitted;
     }
     void prioritize(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {

@@ -14,9 +14,7 @@ public sealed interface EquipmentRequirement permits EquipmentRequirement.Capabi
         }
         public boolean supports(ToolDefinition definition) { return definition.abilities().getOrDefault(ability, -1) >= minimumGrade; }
         public boolean serviceable(ToolCatalog catalog, ExactItemStack item) {
-            var definition = catalog.find(item.itemKind());
-            return item.count() == 1 && item.condition().durable() && definition.filter(this::supports)
-                    .filter(value -> item.condition().remaining() > value.maintenanceReserve()).isPresent();
+            return EquipmentAdmission.assess(catalog, item, this).permitted();
         }
     }
     record Operation(ToolRequirement requirement) implements EquipmentRequirement {

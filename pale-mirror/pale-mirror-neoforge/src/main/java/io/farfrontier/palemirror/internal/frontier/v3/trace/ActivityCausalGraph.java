@@ -32,11 +32,32 @@ final class ActivityCausalGraph {
         }
         if (!result.isEmpty()) {
             node(result, "RESULT"); observe(result, row);
-            if (facts.has("service") && nodes.containsKey(result)) nodes.get(result).add("service", facts.get("service"));
+            if (facts.has("service") && nodes.containsKey(result)) {
+                var target = nodes.get(result); long at = number(facts, "atNanos");
+                if (!target.has("serviceAtNanos") || at >= number(target,"serviceAtNanos")) {
+                    target.add("service", facts.get("service")); target.addProperty("serviceAtNanos", at);
+                    var service = facts.getAsJsonObject("service"); var timing = new JsonObject();
+                    for (String field : List.of("queuedNanos", "runningNanos", "completedSliceCpuNanos", "readyUnobservedNanos", "slices", "yields", "observed"))
+                        if (service.has(field)) timing.add(field, service.get(field));
+                    timing.addProperty("scope", "EXACT_CALCULATION_LIFETIME_NOT_SUM_OF_PARALLEL_TASKS");
+                    target.add("calculationTiming", timing);
+                }
+            }
             if (!intent.isEmpty()) {
                 if (component.equals("production-release")) edge(result, intent, "SELECTED_INTENT", 0, "");
                 else edge(intent, result, "HAS_EXECUTION", 0, "");
             }
+        }
+        String selection = text(facts, "selectionKey");
+        if (!selection.isEmpty() && !result.isEmpty() && !selection.equals(result)) {
+            node(selection, "SELECTION"); edge(selection, result, "SELECTION_ATTEMPT", 0, "");
+        }
+        String preparation = text(facts, "preparationKey");
+        if (!preparation.isEmpty() && !result.isEmpty() && !preparation.equals(result)) {
+            node(preparation, "RESULT"); edge(preparation, result, "PREPARED_OWNER_REQUEST", 0, "");
+        }
+        if (!result.isEmpty() && facts.has("admissionKeys")) for (var admission : facts.getAsJsonArray("admissionKeys")) {
+            String key = admission.getAsString(); node(key, "RESULT"); edge(result, key, "OWNER_REPLY_ADOPTION", 0, "");
         }
         if (!kind.equals("EVENT")) return;
         boolean confirmed = text(row, "reason").equals("APPLIED") || phase.equals("APPLIED");

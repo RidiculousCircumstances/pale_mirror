@@ -49,7 +49,7 @@ final class FrontierV3PreparationContinuation {
         if (registration == null || registration.future() != future || !future.isDone() || !kind.isInstance(registration.condition().dependency()))
             throw new IllegalStateException("different or unfinished preparation result");
         current = null;
-        if (future instanceof FrontierV3CalculationFuture<?> calculation) calculation.observed();
+        if (future instanceof FrontierV3CalculationFuture<?> calculation) { calculation.observed(); calculation.traceStage("CONSUMED"); }
         return kind.cast(registration.condition().dependency());
     }
     /** Only a completed, still-current attempt can be read. Unexpected worker
@@ -58,6 +58,7 @@ final class FrontierV3PreparationContinuation {
         var registration = current;
         if (registration == null || registration.future() != future || !future.isDone())
             throw new IllegalStateException("different or unfinished preparation result");
+        if (future instanceof FrontierV3CalculationFuture<?> calculation) calculation.observed();
         return readCompleted(future, registration.condition());
     }
     static <T> Result<T> readCompleted(CompletableFuture<T> future, OwnerWait condition) {

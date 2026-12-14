@@ -106,3 +106,29 @@ adopted. Adopting it removes the gate; its old address cannot remain a blocker.
 Ready and adoption observations name the same actual reply result key, including
 response and ready-to-adoption timing. A rejected new-worker offer wakes a new
 admission review; a no-change review of existing work does not busy-poll itself.
+
+## Exact field preparation lineage and timing
+
+Field selection receives its actual CalculationFuture identity before enqueue.
+A cursor's first real request names the selection; each resumed calculation names
+its own attempt. Queue refusal terminates its allocated future and is not a CPU
+wait. Selection/exclusion/input-wait/consumption observations carry those keys.
+An immutable OwnerPreparationOrigin follows the exact offered ActorExecutionId
+through ReviewWorks, including growth's self-requeue and retries, to the owner's
+persisted decision and actual reply adoption. No extra durable workflow is added.
+
+Optional lifecycle rows distinguish queue, running slices, yields, result ready,
+first observation, consumption and retirement. CPU/wall of the last slice finishes
+before result publication; readiness is stamped before callbacks, without invoking
+callbacks under the metrics monitor. Monotonic process time, wall timestamps and
+world ticks have separate meanings. A read offer is not yet an accepted job.
+Native input subscriptions and readiness use their actual callback; a runnable
+resubmission is not an input wait. Recording can start after a stage: that earlier
+history remains outside capture, even though lifetime service counters exist.
+
+Bounded OwnerAdmissionEvidence names examined subjects and their revisions or
+explicitly unknown revision, plus generation/body sequence or tool requirements.
+EquipmentAdmission is the same assessment consumed by serviceability decisions;
+wrong ability/grade, wear and maintenance reserve have distinct observed values.
+Evidence samples are limited and marked truncated; counts cover all examined
+exclusions. No tool or worker is accepted because it was logged.

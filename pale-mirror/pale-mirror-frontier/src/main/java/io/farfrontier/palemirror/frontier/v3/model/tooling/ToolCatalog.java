@@ -26,8 +26,7 @@ public record ToolCatalog(Map<String, ToolDefinition> definitions) {
     }
     /** Autonomous workers request service before destroying their equipment, not after it disappears. */
     public boolean serviceable(ExactItemStack item, ToolRequirement requirement) {
-        return suitable(item, requirement)
-                && item.condition().remaining() - requirement.wear() >= require(item.itemKind()).maintenanceReserve();
+        return EquipmentAdmission.assess(this, item, new EquipmentRequirement.Operation(requirement)).permitted();
     }
     public String canonicalText() {
         return definitions.values().stream().sorted(java.util.Comparator.comparing(ToolDefinition::itemKind))

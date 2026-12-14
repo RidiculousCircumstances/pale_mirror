@@ -673,7 +673,7 @@ final class FrontierV3EconomyGraph {
             node(id, "FIELD_WORKER_PREPARATION", snapshot.home().value(), "CONNECTED", preparation.phase(), List.of(),
                     row("failure", preparation.failure(), "statusSource", "ACTUAL_FIELD_ADMISSION_DECISION", "meaning", "NEW_WORKER_GATE_NOT_ALL_CURRENT_WORK",
                             "decision", OwnerAdmissionTrace.facts(preparation.decision()), "fieldRevision", preparation.fieldRevision(), "stockRevision", preparation.stockRevision(),
-                            "sources", preparation.sources(), "lastPreparationOutcome", preparation.lastPreparation().map(OwnerAdmissionTrace::facts).orElse(Map.of()),
+                            "sources", preparation.sources(), "evidence", preparation.evidence(), "calculation", preparation.calculation(), "lastPreparationOutcome", preparation.lastPreparation().map(OwnerAdmissionTrace::facts).orElse(Map.of()),
                             "lastOwnerReviews", preparation.lastOwnerReviews().stream().map(value -> row("actor", value.actor().value(), "execution", value.execution().toString(),
                                     "decision", OwnerAdmissionTrace.facts(value.decision()))).toList(), "routes", preparation.routes().map(value -> row("next", value.next(), "discovered", value.discovered(), "pending", value.pending(),
                                             "inspected", value.inspected(), "lastStatus", value.lastStatus(), "lastReason", value.lastReason())).orElse(Map.of())));
@@ -684,6 +684,7 @@ final class FrontierV3EconomyGraph {
                 String result = "field-admission-review:" + reviewed.execution();
                 node(result, "FIELD_ADMISSION_REVIEW", reviewed.actor().value(), "CONNECTED", reviewed.decision().state().name(),
                         List.of(reviewed.decision().reason()), row("execution", reviewed.execution().toString(), "decision", OwnerAdmissionTrace.facts(reviewed.decision()),
+                                "origin", reviewed.origin().map(value -> Map.of("selectionKey", value.selectionKey(), "resultKey", value.attempt().resultKey())).orElse(Map.of()),
                                 "statusSource", "ACTUAL_ADOPTED_OWNER_REPLY", "meaning", "PREVIOUS_OFFER_REVIEW_NOT_CURRENT_GATE"));
                 edge(id, result, "PREVIOUS_OWNER_ADMISSION_RESULT", 0, "same_adapter_not_current_blocker");
                 edge(result, publishedOwner(controller), "REVIEWED_BY", 0, "identity_not_current_ownership");

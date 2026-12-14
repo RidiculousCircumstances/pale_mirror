@@ -22,6 +22,20 @@ public record EquipmentRequirements(List<Set<EquipmentRequirement>> alternatives
         return alternatives.stream().anyMatch(group -> group.stream().allMatch(requirement -> requirement.supports(definition)));
     }
     public boolean serviceable(ToolCatalog catalog, ExactItemStack item) {
-        return alternatives.stream().anyMatch(group -> group.stream().allMatch(requirement -> requirement.serviceable(catalog, item)));
+        return admission(catalog, item).permitted();
+    }
+    public EquipmentAdmission admission(ToolCatalog catalog, ExactItemStack item) {
+        EquipmentAdmission first = null;
+        for (var group : alternatives) {
+            EquipmentAdmission failure = null;
+            for (var requirement : group) {
+                var checked = EquipmentAdmission.assess(catalog, item, requirement);
+                if (!checked.permitted()) { failure = checked; break; }
+            }
+            if (failure == null) return EquipmentAdmission.allowed();
+            if (first == null) first = failure;
+        }
+        return first;
+
     }
 }

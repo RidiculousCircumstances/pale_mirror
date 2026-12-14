@@ -11,6 +11,7 @@ public final class OwnerAdmissionTrace {
     public static Map<String, Object> facts(OwnerAdmissionDecision decision) {
         var result = new TreeMap<String, Object>();
         result.put("state", decision.state().name()); result.put("reason", decision.reason());
+        result.put("evidence", decision.evidence());
         result.put("evaluatedAtTick", decision.evaluatedAtTick()); result.put("exclusions", decision.exclusions());
         decision.condition().ifPresent(wait -> {
             var dependency = wait.dependency();

@@ -23,6 +23,8 @@ final class FrontierV3OwnedCropDemand {
     private CompletableFuture<Advice> pending;
     private FrontierV3OwnedManufacturing.Input basis;
     private Advice current;
+    private OwnerCalculationDependency lastIdentity;
+    Optional<OwnerCalculationDependency> lastIdentity() { return Optional.ofNullable(lastIdentity); }
     private long nextRefresh;
     Optional<Advice> current() { return Optional.ofNullable(current); }
     long nextRefresh() { return nextRefresh; }
@@ -38,7 +40,11 @@ final class FrontierV3OwnedCropDemand {
         // Advice is not a reservation/commit. Accept progress even if another
         // publication arrived, then coalesce a refresh; exact revision rejection
         // would starve this projection while residents continuously consume/work.
-        if (ready()) { current = pending.join(); pending = null; }
+        if (ready()) {
+            if (pending instanceof FrontierV3CalculationFuture<?> calculation) { calculation.observed(); calculation.traceStage("CONSUMED"); lastIdentity = calculation.identity(); }
+            else lastIdentity = null;
+            current = pending.join(); pending = null;
+        }
         if (latest.economy().production().isEmpty()) { current = null; return; }
         if (pending != null || basis != null && sameInputs(basis, latest) && latest.tick() < nextRefresh) return;
         schedule.apply(() -> Optional.of(Advice.calculate(latest))).ifPresent(future -> {

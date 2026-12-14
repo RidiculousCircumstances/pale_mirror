@@ -33,7 +33,7 @@ class FrontierV3EconomyGraphTest {
         var wait = new OwnerWait(workerCalculation, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_WORKER_PREPARATION", 10);
         var decision = new OwnerAdmissionDecision(OwnerAdmissionDecision.State.FAILED, "PREPARATION_FAILED", Optional.of(wait), 10, Map.of());
         var worker = new FrontierV3OwnedFieldWork.AdmissionObservation("FAILED", Optional.of(wait), "admission input failed",
-                decision, 0, 0, List.of(), Optional.empty(), List.of(), Optional.empty());
+                decision, 0, 0, List.of(), Optional.empty(), List.of(), Optional.empty(), List.of(), Map.of());
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),
@@ -61,7 +61,7 @@ class FrontierV3EconomyGraphTest {
         assertTrue(opening > outside);
         assertTrue(OrdinaryWorkReadiness.workWindow(input.rules().residentLife(), controller, 7, opening).permitted());
         var observation = new FrontierV3OwnedFieldWork.AdmissionObservation(decision.reason(), decision.condition(), "", decision,
-                7, 9, List.of(), Optional.empty(), List.of(), Optional.empty());
+                7, 9, List.of(), Optional.empty(), List.of(), Optional.empty(), List.of(), Map.of());
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), outside, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),

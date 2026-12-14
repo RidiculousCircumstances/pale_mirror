@@ -78,7 +78,11 @@ public final class CultivationWorkReview {
      * Batch calls this against each sequential authoritative preimage. */
     public static OwnerAdmissionDecision admission(CultivationOwnerState state, FrontierRuleset rules, Input input) {
         String reason = basisReason(state, input);
-        if (reason != null) return OwnerAdmissionDecision.declined(reason, Math.max(0, input.tick()));
+        if (reason != null) return OwnerAdmissionDecision.declined(reason, Math.max(0, input.tick())).withEvidence(List.of(
+                new OwnerAdmissionEvidence(state.owner(), state.revision(), reason, Map.of("actor", input.actor().value(),
+                        "authorityActor", input.authority().owner().subject().value(), "authorityWorld", input.authority().owner().world().value(),
+                        "bodyActor", input.body().body().owner().subject().value(), "bodyWorld", input.body().body().owner().world().value(),
+                        "economyOwner", input.economy().owner().subject().value(), "inputTick", "" + input.tick()))));
         var offered = input.offer().orElse(null); var authority = input.authority(); var tool = input.tool();
         if (state.jobs().containsKey(input.actor())) reason = "WORKER_ALREADY_ASSIGNED";
         else if (offered == null) reason = "NO_OFFER";
@@ -102,8 +106,16 @@ public final class CultivationWorkReview {
         else if (state.jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(tool.owner()))) reason = "TOOL_RETAINED_BY_ANOTHER_JOB";
         else if (!state.fields().declarations().containsKey(offered.site())) reason = "FIELD_REMOVED";
         else if (!FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())) reason = "NO_AVAILABLE_FIELD_WORK";
-        else if (!FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).serviceable(rules.tools(), tool.item())) reason = "TOOL_UNSERVICEABLE";
-        return reason == null ? OwnerAdmissionDecision.permitted(input.tick()) : OwnerAdmissionDecision.declined(reason, input.tick());
+        else {
+            var checked = FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).admission(rules.tools(), tool.item());
+            if (!checked.permitted()) return OwnerAdmissionDecision.declined("TOOL_UNSERVICEABLE", input.tick()).withEvidence(List.of(
+                    new OwnerAdmissionEvidence(tool.owner(), tool.revision(), checked.reason(), checked.facts())));
+        }
+        return reason == null ? OwnerAdmissionDecision.permitted(input.tick()) : OwnerAdmissionDecision.declined(reason, input.tick()).withEvidence(List.of(
+                new OwnerAdmissionEvidence(authority.owner(), -1, reason, Map.of("generation", "" + authority.generation(),
+                        "expectedGeneration", "" + (offered == null ? -1 : offered.admission().expectedGeneration()),
+                        "tool", tool.owner().subject().value(), "toolRevision", "" + tool.revision(), "bodySequence", "" + input.body().sequence(),
+                        "fieldRevision", "" + state.revision(), "stockRevision", "" + input.stock().revision()))));
     }
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();

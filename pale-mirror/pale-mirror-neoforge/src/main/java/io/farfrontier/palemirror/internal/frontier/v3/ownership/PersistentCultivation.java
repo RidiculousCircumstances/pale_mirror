@@ -10,6 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec;
 import java.time.Duration;
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import org.apache.pekko.actor.typed.*;
 import org.apache.pekko.actor.typed.javadsl.*;
 import org.apache.pekko.persistence.typed.*;
@@ -31,8 +32,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     public record WorkCancelled(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
     public record NativeAcknowledged(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
     public record ReviewWork(CultivationWorkReview.Input input, ActorRef<Receipt> reply) implements Command { }
-    public record ReviewWorks(List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) implements Command {
-        public ReviewWorks { inputs = List.copyOf(inputs); if (inputs.isEmpty()) throw new IllegalArgumentException("empty field review cohort"); }
+    public record ReviewWorks(List<CultivationWorkReview.Input> inputs, Map<ActorExecutionId, OwnerPreparationOrigin> origins, ActorRef<Receipt> reply) implements Command {
+        public ReviewWorks(List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) { this(inputs, Map.of(), reply); }
+        public ReviewWorks { origins = Map.copyOf(origins); inputs = List.copyOf(inputs); if (inputs.isEmpty()) throw new IllegalArgumentException("empty field review cohort"); }
     }
     public record StockChanged(ResourceStockState publication) implements Command { }
     private record StockDelivered(UUID lifetime, ResourceStockChange request, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
@@ -155,8 +157,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
-                .onCommand(ReviewWork.class, (state, command) -> reviewWorks(state, List.of(command.input()), command.reply()))
-                .onCommand(ReviewWorks.class, (state, command) -> reviewWorks(state, command.inputs(), command.reply()))
+                .onCommand(ReviewWork.class, (state, command) -> reviewWorks(state, List.of(command.input()), Map.of(), command.reply()))
+                .onCommand(ReviewWorks.class, (state, command) -> reviewWorks(state, command.inputs(), command.origins(), command.reply()))
                 .onCommand(StockChanged.class, (state, command) -> {
                     var next = command.publication();
                     if (!next.owner().subject().equals(state.owner().subject()) || !next.owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign farmer stock publication");
@@ -405,18 +407,18 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         return result.observe(Optional.ofNullable(stock), result.tool().flatMap(request -> Optional.ofNullable(equipment.get(request.target().subject())))).ready();
     }
     private Effect<CultivationOwnerState.Change, CultivationOwnerState> reviewWorks(CultivationOwnerState state,
-            List<CultivationWorkReview.Input> inputs, ActorRef<Receipt> reply) {
+            List<CultivationWorkReview.Input> inputs, Map<ActorExecutionId, OwnerPreparationOrigin> origins, ActorRef<Receipt> reply) {
         long tick = inputs.stream().mapToLong(CultivationWorkReview.Input::tick).max().orElseThrow(); traceTick = Math.max(traceTick, tick);
         var growth = CultivationGrowth.advance(bootstrap, state, tick, surveys.get());
         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume)
-                .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, reply)));
+                .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, origins, reply)));
         var decisions = CultivationWorkReview.batch(state, rules, inputs);
         var accepted = new HashMap<SubjectId, Boolean>();
         var admissions = new HashMap<SubjectId, OwnerAdmissionDecision>();
         decisions.forEach(value -> value.admission().ifPresent(admission -> admissions.put(value.input().actor(), admission)));
         decisions.forEach(value -> accepted.put(value.input().actor(), value.disposition() == CultivationWorkReview.Disposition.ACCEPTED));
         var changes = decisions.stream().flatMap(value -> value.change().stream()).map(value -> (CultivationOwnerState.Change) value).toList();
-        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name(), value.admission()));
+        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name(), value.admission(), value.input().offer().map(job -> origins.get(job.admission().successor()))));
         if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted, admissions)); }
         return Effect().persist(changes).thenRun(next -> { trace.run(); publishAndResume(next); })
                 .thenReply(reply, next -> new Receipt(true, next, accepted, admissions));

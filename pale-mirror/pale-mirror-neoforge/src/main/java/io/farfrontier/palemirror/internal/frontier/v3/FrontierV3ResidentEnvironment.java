@@ -54,6 +54,10 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareOwnerSlices(owner, urgency, slice);
     }
+    <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner, ScheduledExecutionUrgency urgency,
+            Function<FrontierV3CalculationFuture<T>, Supplier<Optional<T>>> factory) {
+        return calculations.prepareSlices(owner, null, urgency, factory);
+    }
     <T> Optional<CompletableFuture<T>> prepareForecastSlices(ScheduledExecutionOwner owner, Supplier<Optional<T>> slice) {
         return calculations.prepareForecastSlices(owner, slice);
     }
@@ -68,6 +72,10 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<T>> prepareAssignedSlices(ScheduledExecutionOwner settlement,
             CommandId command, ScheduledExecutionUrgency urgency, Supplier<Optional<T>> slice) {
         return calculations.prepareSlices(settlement, Objects.requireNonNull(command), urgency, slice);
+    }
+    <T> Optional<CompletableFuture<T>> prepareAssignedSlices(ScheduledExecutionOwner settlement, CommandId command,
+            ScheduledExecutionUrgency urgency, Function<FrontierV3CalculationFuture<T>, Supplier<Optional<T>>> factory) {
+        return calculations.prepareSlices(settlement, Objects.requireNonNull(command), urgency, factory);
     }
     void prioritizePreparation(CompletableFuture<?> future, ScheduledExecutionUrgency urgency) {
         calculations.prioritize(future, urgency);

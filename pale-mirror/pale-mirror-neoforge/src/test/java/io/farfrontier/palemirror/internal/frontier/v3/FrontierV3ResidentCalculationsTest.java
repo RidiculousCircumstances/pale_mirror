@@ -15,6 +15,46 @@ import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResidentCalculationsTest {
+    @Test @Timeout(15) void identityExistsBeforeWorkerRunsAndReadyMetricsPrecedeCallbacksEvenWhenReadBeforeRegistration() throws Exception {
+        var scope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(UUID.randomUUID(), new WorldId("test:causality"), new SubjectId("settlement:1"));
+        var file = Files.createTempFile(Files.createDirectories(java.nio.file.Path.of("build/tmp/admission-lifecycle")), "admission-lifecycle-", ".jfr");
+        var callback = new AtomicReference<FrontierV3CalculationFuture.Service>();
+        String key;
+        try (var host = new FrontierV3ResidentCalculations(scope.world().value(), 1);
+             var capture = io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.start(scope,file,java.time.Duration.ofMinutes(1),1024*1024,Map.of())) {
+            var future = host.<Integer>prepareSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, scope.settlement()),
+                    new CommandId("field:causal"), ScheduledExecutionUrgency.ORDINARY, actual -> {
+                        actual.trace(scope, Map.of("selectionKey", actual.identity().resultKey()));
+                        return () -> {
+                            io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "field-selection",
+                                    io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,"NO_CANDIDATE","CANDIDATES_EXHAUSTED","selection",0,0,"",
+                                    Map.of("resultKey",actual.identity().resultKey(),"selectionKey",actual.identity().resultKey()));
+                            return Optional.of(17);
+                        };
+                    }).orElseThrow();
+            var measured = (FrontierV3CalculationFuture<?>) future; key = measured.identity().resultKey();
+            var notified = future.whenComplete((value,failure) -> callback.set(measured.service()));
+            assertEquals(17,future.get(3,TimeUnit.SECONDS)); notified.get(3,TimeUnit.SECONDS);
+            assertEquals("RESULT_READY", callback.get().phase()); assertEquals(1, callback.get().slices()); assertEquals(0, callback.get().yields());
+            assertFalse(callback.get().observed());
+            var continuation = new FrontierV3PreparationContinuation(); var wakes = new AtomicInteger();
+            continuation.submitted(future,"FIELD_WORKER_PREPARATION",0,wakes::incrementAndGet);
+            continuation.read(future); continuation.read(future); continuation.consume(future);
+            assertEquals(1,wakes.get());
+            var observed = measured.service(); assertEquals(1, observed.slices()); assertEquals(0,observed.yields()); assertTrue(observed.observed());
+            assertTrue(observed.runningNanos()>0); assertTrue(observed.completedSliceCpuNanos()>=0);
+
+        }
+        var report = io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceReport.write(file);
+        assertTrue(report.get("completeCapture").getAsBoolean()); assertEquals(0,report.get("producerErrors").getAsInt());
+        var rows = Files.readAllLines(java.nio.file.Path.of(file+".events.jsonl")).stream().map(com.google.gson.JsonParser::parseString)
+                .map(com.google.gson.JsonElement::getAsJsonObject).filter(row -> row.getAsJsonObject("facts").has("resultKey")
+                    && row.getAsJsonObject("facts").get("resultKey").getAsString().equals(key)).toList();
+        var phases = rows.stream().map(row -> row.get("phase").getAsString()).collect(java.util.stream.Collectors.toSet());
+        assertTrue(phases.containsAll(Set.of("QUEUED","RUNNING","SLICE_FINISHED","RESULT_READY","OBSERVED","CONSUMED","NO_CANDIDATE")));
+        assertEquals(1,rows.stream().filter(row -> row.get("phase").getAsString().equals("OBSERVED")).count());
+        for (String suffix : List.of("", ".txt", ".events.jsonl", ".summary.json", ".causal.json")) Files.deleteIfExists(java.nio.file.Path.of(file + suffix));
+    }
     @ParameterizedTest @CsvSource({"true,pale_mirror.DeliveryDelayPoint", "false,pale_mirror.DeliveryDelayPoint", "true,pale_mirror.EconomicPreparationPoint"}) @Timeout(15)
     void recordingStartedAfterAdmissionSeesTheSameRetainedPreparation(boolean forecast, String eventType) throws Exception {
         var path = Files.createTempFile("pm-retained-preparation-", ".jfr");

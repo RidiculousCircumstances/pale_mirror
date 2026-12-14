@@ -27,7 +27,7 @@ public final class CultivationActivityTrace {
                     Map.of("required", value.progress().requiredMilliWork(), "completed", value.progress().completedMilliWork(), "activeUntil", value.progress().activeUntilTick(), "evaluatedAt", value.progress().evaluatedAtTick(), "rate", value.progress().ratePermille())));
         }
     }
-    public static void decision(ActivityTrace.Scope scope, CultivationOwnerState state, CultivationWorkReview.Input input, String result, java.util.Optional<OwnerAdmissionDecision> admission) {
+    public static void decision(ActivityTrace.Scope scope, CultivationOwnerState state, CultivationWorkReview.Input input, String result, java.util.Optional<OwnerAdmissionDecision> admission, Optional<OwnerPreparationOrigin> origin) {
         if (!ActivityTrace.enabled(scope)) return;
         var job = input.expected().or(() -> input.offer()).orElse(null);
         var execution = job == null ? input.authority().current().map(ResidentAuthorityState.Grant::execution).orElse(null) : job.admission().successor();
@@ -37,6 +37,10 @@ public final class CultivationActivityTrace {
         var facts = new TreeMap<String, Object>();
         facts.put("jobPhase", job == null ? "OFFER" : job.phase().name());
         admission.ifPresent(value -> facts.put("admission", OwnerAdmissionTrace.facts(value)));
+        origin.ifPresent(value -> {
+            facts.put("selectionKey", value.selectionKey()); facts.put("preparationKey", value.attempt().resultKey());
+            facts.put("resultKey", "field-admission-review:" + execution);
+        });
         facts.put("selectedCell", input.selection().isPresent()); facts.put("returnDestination", input.toolReturn().isPresent());
         facts.put("ordinaryWork", input.ordinaryWork()); facts.put("staffing", input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor()));
         facts.put("authorityPermits", execution != null && input.authority().permitsActuation(execution)); facts.put("arrival", input.arrival().isPresent());
