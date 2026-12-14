@@ -811,7 +811,7 @@ final class FrontierV3SecurityOwners {
         void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
         SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
         // Published results and admitted activity continuations share a bounded
-        // lane. This never authorizes worker admission or background exploration.
+        // lane. Only an already prepared offer may reach admission here; no background exploration.
         private final java.util.concurrent.ConcurrentLinkedQueue<EconomicReady> economicCompleted = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<CanonicalOwnerId> economicCompletionQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         void economicCompletionReady(CanonicalOwnerId owner) { if (economicCompletionQueued.add(owner)) economicCompleted.offer(new EconomicReady(owner, System.nanoTime())); }

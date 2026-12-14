@@ -134,3 +134,17 @@ EquipmentAdmission is the same assessment consumed by serviceability decisions;
 wrong ability/grade, wear and maintenance reserve have distinct observed values.
 Evidence samples are limited and marked truncated; counts cover all examined
 exclusions. No tool or worker is accepted because it was logged.
+
+## Ready field admission continuation
+
+A completed worker preparation wakes the existing bounded result-adoption lane.
+It is read before unrelated native observations and current-job housekeeping.
+The future retains a positive offer until that exact actor is included in the
+owner's ReviewWorks command; observing readiness is not consuming or accepting it.
+The same bounded continuation can prepare the already selected offer's fresh
+Input alongside current workers, using fair turns and the unchanged final owner
+predicate, schedule, staffing, body, tool and stock checks. Origin follows that
+actual command. A closed work window retires a late offer. A failed or empty
+result cannot block current jobs. Candidate discovery and new route calculation
+submissions stay in the ordinary lane, including resumption after input readiness.
+No completed diagnostic observation grants work or inventory ownership.
