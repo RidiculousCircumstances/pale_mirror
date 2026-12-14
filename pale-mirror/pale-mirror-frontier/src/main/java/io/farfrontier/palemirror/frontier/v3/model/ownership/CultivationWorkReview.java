@@ -44,7 +44,7 @@ public final class CultivationWorkReview {
     }
     public enum Disposition { ACCEPTED, NO_CHANGE, OVERTAKEN }
     public record Decision(Input input, CultivationOwnerState before,
-            Optional<CultivationOwnerState.JobChanged> change, Disposition disposition) { }
+            Optional<CultivationOwnerState.JobChanged> change, Disposition disposition, Optional<OwnerAdmissionDecision> admission) { }
     /** Different workers share preparation cost, never an obsolete predecessor.
      * A rejected input cannot discard another worker's independent progress. */
     public static List<Decision> batch(CultivationOwnerState state, FrontierRuleset rules, List<Input> inputs) {
@@ -55,34 +55,60 @@ public final class CultivationWorkReview {
         for (var input : inputs) {
             var before = state;
             try {
-                var changed = review(before, rules, input);
+                var admission = before.jobs().containsKey(input.actor()) ? Optional.<OwnerAdmissionDecision>empty()
+                        : Optional.of(admission(before, rules, input));
+                var changed = admission.isPresent() ? admission.orElseThrow().permitted() ? change(input, input.offer())
+                        : Optional.<CultivationOwnerState.JobChanged>empty() : review(before, rules, input);
                 if (changed.isPresent()) state = changed.orElseThrow().apply(before);
-                decisions.add(new Decision(input, before, changed, changed.isPresent() ? Disposition.ACCEPTED : Disposition.NO_CHANGE));
+                decisions.add(new Decision(input, before, changed, changed.isPresent() ? Disposition.ACCEPTED : Disposition.NO_CHANGE, admission));
             } catch (IllegalArgumentException overtaken) {
-                decisions.add(new Decision(input, before, Optional.empty(), Disposition.OVERTAKEN));
+                decisions.add(new Decision(input, before, Optional.empty(), Disposition.OVERTAKEN, Optional.of(OwnerAdmissionDecision.declined("OVERTAKEN_INPUT", Math.max(0, input.tick())))));
             }
         }
         return List.copyOf(decisions);
     }
+    private static String basisReason(CultivationOwnerState state, Input input) {
+        if (!Optional.ofNullable(state.jobs().get(input.actor())).equals(input.expected())) return "EXPECTED_JOB_CHANGED";
+        if (!input.authority().owner().subject().equals(input.actor()) || !input.authority().owner().world().equals(state.owner().world())) return "FOREIGN_RESIDENT";
+        if (!input.body().body().owner().subject().equals(input.actor()) || !input.body().body().owner().world().equals(state.owner().world())) return "FOREIGN_BODY";
+        if (!input.economy().owner().subject().equals(state.owner().subject()) || !input.economy().owner().world().equals(state.owner().world())) return "FOREIGN_ECONOMY";
+        return input.tick() < 0 ? "INVALID_TICK" : null;
+    }
+    /** The same first refusal controls actual admission and its explanation.
+     * Batch calls this against each sequential authoritative preimage. */
+    public static OwnerAdmissionDecision admission(CultivationOwnerState state, FrontierRuleset rules, Input input) {
+        String reason = basisReason(state, input);
+        if (reason != null) return OwnerAdmissionDecision.declined(reason, Math.max(0, input.tick()));
+        var offered = input.offer().orElse(null); var authority = input.authority(); var tool = input.tool();
+        if (state.jobs().containsKey(input.actor())) reason = "WORKER_ALREADY_ASSIGNED";
+        else if (offered == null) reason = "NO_OFFER";
+        else if (!offered.actor().equals(input.actor())) reason = "OFFER_ACTOR_CHANGED";
+        else if (!authority.alive()) reason = "WORKER_NOT_ALIVE";
+        else if (authority.current().isPresent()) reason = "WORKER_BUSY";
+        else if (authority.pending().isPresent()) reason = "AUTHORITY_PENDING";
+        else if (!authority.continuations().isEmpty()) reason = "WORKER_HAS_CONTINUATION";
+        else if (!input.ordinaryWork()) reason = "ORDINARY_WORK_NOT_PERMITTED";
+        else if (!input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())) reason = "NO_STAFFING_PERMISSION";
+        else if (!offered.admission().operation().producer().equals(state.owner())) reason = "OFFER_PRODUCER_CHANGED";
+        else if (offered.admission().expectedGeneration() != authority.generation()) reason = "OFFER_GENERATION_CHANGED";
+        else if (offered.phase() != CultivationJob.Phase.ADMITTING) reason = "OFFER_PHASE_CHANGED";
+        else if (!offered.returnTo().equals(input.body().body().location().supportingSurface())) reason = "WORKER_ORIGIN_CHANGED";
+        else if (!offered.toolClaim().target().equals(tool.owner())) reason = "OFFER_TOOL_CHANGED";
+        else if (offered.toolClaim().expectedRevision() != tool.revision()) reason = "TOOL_REVISION_CHANGED";
+        else if (!offered.toolClaim().expectedItem().equals(tool.lastItem())) reason = "TOOL_ITEM_CHANGED";
+        else if (tool.retired()) reason = "TOOL_RETIRED";
+        else if (tool.nativePending()) reason = "TOOL_NATIVE_PENDING";
+        else if (tool.reservation().isPresent()) reason = "TOOL_RESERVED";
+        else if (state.jobs().values().stream().anyMatch(job -> job.retainsToolClaim() && job.toolClaim().target().equals(tool.owner()))) reason = "TOOL_RETAINED_BY_ANOTHER_JOB";
+        else if (!state.fields().declarations().containsKey(offered.site())) reason = "FIELD_REMOVED";
+        else if (!FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())) reason = "NO_AVAILABLE_FIELD_WORK";
+        else if (!FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).serviceable(rules.tools(), tool.item())) reason = "TOOL_UNSERVICEABLE";
+        return reason == null ? OwnerAdmissionDecision.permitted(input.tick()) : OwnerAdmissionDecision.declined(reason, input.tick());
+    }
     public static Optional<CultivationOwnerState.JobChanged> review(CultivationOwnerState state, FrontierRuleset rules, Input input) {
         var job = state.jobs().get(input.actor()); var authority = input.authority(); var tool = input.tool(); long tick = input.tick();
-        if (!Optional.ofNullable(job).equals(input.expected()) || !authority.owner().subject().equals(input.actor()) || !authority.owner().world().equals(state.owner().world())
-                || !input.body().body().owner().subject().equals(input.actor()) || !input.body().body().owner().world().equals(state.owner().world())
-                || !input.economy().owner().subject().equals(state.owner().subject()) || !input.economy().owner().world().equals(state.owner().world()) || tick < 0) return Optional.empty();
-        if (job == null) {
-            var offered = input.offer().orElse(null);
-            if (offered == null || !offered.actor().equals(input.actor()) || !authority.alive() || authority.current().isPresent() || authority.pending().isPresent()
-                    || !authority.continuations().isEmpty() || !input.ordinaryWork() || !input.economy().permissions().permits(ResidentWorkKind.AGRICULTURE, input.actor())
-                    || !offered.admission().operation().producer().equals(state.owner()) || offered.admission().expectedGeneration() != authority.generation()
-                    || offered.phase() != CultivationJob.Phase.ADMITTING || !offered.returnTo().equals(input.body().body().location().supportingSurface())
-                    || !offered.toolClaim().target().equals(tool.owner()) || offered.toolClaim().expectedRevision() != tool.revision() || !offered.toolClaim().expectedItem().equals(tool.lastItem())
-                    || tool.retired() || tool.nativePending() || tool.reservation().isPresent()
-                    || state.jobs().values().stream().anyMatch(value -> value.retainsToolClaim() && value.toolClaim().target().equals(tool.owner()))
-                    || !state.fields().declarations().containsKey(offered.site())
-                    || !FieldWorkDemand.available(state.fields().cycle(offered.site()), input.harvestDemand())
-                    || !FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).serviceable(rules.tools(), tool.item())) return Optional.empty();
-            return change(input, Optional.of(offered));
-        }
+        if (job == null) return admission(state, rules, input).permitted() ? change(input, input.offer()) : Optional.empty();
+        if (basisReason(state, input) != null) return Optional.empty();
         if (!job.toolClaim().target().equals(tool.owner())) return Optional.empty();
         // Completed effects settle before responding to a later suspension/death.
         if (job.phase() == CultivationJob.Phase.EFFECT || job.phase() == CultivationJob.Phase.ACKNOWLEDGE) return Optional.empty();

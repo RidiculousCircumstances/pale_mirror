@@ -670,9 +670,20 @@ final class FrontierV3EconomyGraph {
         snapshot.cultivationPreparations().worker().ifPresent(preparation -> {
             String id = "field-worker-preparation:" + snapshot.home().value();
             node(id, "FIELD_WORKER_PREPARATION", snapshot.home().value(), "CONNECTED", preparation.phase(), List.of(),
-                    row("failure", preparation.failure(), "statusSource", "ACTUAL_FIELD_ADMISSION_PREPARATION", "meaning", "PREPARATION_NOT_WORKER_OR_TOOL_ADMISSION"));
+                    row("failure", preparation.failure(), "statusSource", "ACTUAL_FIELD_ADMISSION_DECISION", "meaning", "NEW_WORKER_GATE_NOT_ALL_CURRENT_WORK",
+                            "decision", preparation.decision(), "fieldRevision", preparation.fieldRevision(), "stockRevision", preparation.stockRevision(),
+                            "sources", preparation.sources(), "lastPreparationOutcome", preparation.lastPreparation(), "lastOwnerReviews", preparation.lastOwnerReviews(), "routes", preparation.routes()));
             edge(publishedOwner(controller), id, "RETAINED_WORKER_PREPARATION", 0, "identity_not_admission");
+            for (var source : preparation.sources()) edge("source-request:" + source.id().value(), id, "SOURCE_WORKER_ADMISSION_DECISION", 0, "exact_captured_source_use_not_all_current_work");
             preparation.condition().ifPresent(condition -> preparationWait(id, condition, preparation.phase()));
+            for (var reviewed : preparation.lastOwnerReviews()) {
+                String result = "field-admission-review:" + reviewed.execution();
+                node(result, "FIELD_ADMISSION_REVIEW", reviewed.actor().value(), "CONNECTED", reviewed.decision().state().name(),
+                        List.of(reviewed.decision().reason()), row("execution", reviewed.execution().toString(), "decision", reviewed.decision(),
+                                "statusSource", "ACTUAL_ADOPTED_OWNER_REPLY", "meaning", "PREVIOUS_OFFER_REVIEW_NOT_CURRENT_GATE"));
+                edge(id, result, "PREVIOUS_OWNER_ADMISSION_RESULT", 0, "same_adapter_not_current_blocker");
+                edge(result, publishedOwner(controller), "REVIEWED_BY", 0, "identity_not_current_ownership");
+            }
         });
         for (var selection : snapshot.cultivationPreparations().cells()) {
             var part = (OwnerCalculationPartDependency) selection.condition().dependency();
@@ -809,7 +820,7 @@ final class FrontierV3EconomyGraph {
         } else if (dependency instanceof OwnerReplyDependency reply) {
             String key = reply.resultKey();
             node(key, "OWNER_REPLY_RESULT", reply.phase(), "CONNECTED", "REPLY_NOT_CAPTURED", List.of(),
-                    row("producer", reply.producer().toString(), "origin", reply.origin().resultKey(), "replyAddress", reply.replyAddress(),
+                    row("producer", reply.producer().toString(), "origin", reply.origin().map(OwnerCalculationDependency::resultKey).orElse("DIRECT_OWNER_REQUEST"), "replyAddress", reply.replyAddress(),
                             "resultKey", key, "meaning", "REPLY_REQUIRES_DOMAIN_INTERPRETATION"));
             edge(id, key, "AWAITS_EXACT_REPLY", 0, "actual_retained_ask");
             edge(key, publishedOwner(reply.producer()), "REPLIED_BY", 0, "identity");

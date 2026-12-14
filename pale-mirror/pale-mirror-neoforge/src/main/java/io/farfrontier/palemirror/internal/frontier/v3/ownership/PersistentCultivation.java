@@ -53,9 +53,9 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     public record Read(ActorRef<Receipt> reply) implements Command { }
     private record Delivered(UUID lifetime, CultivationOwnerState.PendingLand request, PersistentLandUse.Receipt receipt, Throwable failure) implements Command { }
     private enum Retry implements Command { INSTANCE }
-    public record Receipt(boolean accepted, CultivationOwnerState state, Map<SubjectId, Boolean> reviews) {
-        public Receipt(boolean accepted, CultivationOwnerState state) { this(accepted, state, Map.of()); }
-        public Receipt { reviews = Map.copyOf(reviews); }
+    public record Receipt(boolean accepted, CultivationOwnerState state, Map<SubjectId, Boolean> reviews, Map<SubjectId, OwnerAdmissionDecision> admissions) {
+        public Receipt(boolean accepted, CultivationOwnerState state) { this(accepted, state, Map.of(), Map.of()); }
+        public Receipt { reviews = Map.copyOf(reviews); admissions = Map.copyOf(admissions); }
         public boolean accepted(SubjectId actor) { return reviews.getOrDefault(actor, accepted); }
     }
     public record Projection(long sequence, CultivationOwnerState state, UUID processEpoch) {
@@ -412,12 +412,14 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .thenRun(next -> context.getSelf().tell(new ReviewWorks(inputs, reply)));
         var decisions = CultivationWorkReview.batch(state, rules, inputs);
         var accepted = new HashMap<SubjectId, Boolean>();
+        var admissions = new HashMap<SubjectId, OwnerAdmissionDecision>();
+        decisions.forEach(value -> value.admission().ifPresent(admission -> admissions.put(value.input().actor(), admission)));
         decisions.forEach(value -> accepted.put(value.input().actor(), value.disposition() == CultivationWorkReview.Disposition.ACCEPTED));
         var changes = decisions.stream().flatMap(value -> value.change().stream()).map(value -> (CultivationOwnerState.Change) value).toList();
-        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name()));
-        if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted)); }
+        Runnable trace = () -> decisions.forEach(value -> CultivationActivityTrace.decision(traceScope, value.before(), value.input(), value.disposition().name(), value.admission()));
+        if (changes.isEmpty()) { trace.run(); resume(state); return Effect().reply(reply, new Receipt(false, state, accepted, admissions)); }
         return Effect().persist(changes).thenRun(next -> { trace.run(); publishAndResume(next); })
-                .thenReply(reply, next -> new Receipt(true, next, accepted));
+                .thenReply(reply, next -> new Receipt(true, next, accepted, admissions));
     }
     @Override public EventHandler<CultivationOwnerState, CultivationOwnerState.Change> eventHandler() {
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state));

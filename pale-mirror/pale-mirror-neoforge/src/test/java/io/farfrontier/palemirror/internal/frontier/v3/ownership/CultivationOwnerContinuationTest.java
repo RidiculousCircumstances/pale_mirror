@@ -523,6 +523,10 @@ class CultivationOwnerContinuationTest {
         var decisions = CultivationWorkReview.batch(f.fields(), rules, List.of(first, conflicting, independent));
         assertEquals(List.of(CultivationWorkReview.Disposition.ACCEPTED, CultivationWorkReview.Disposition.NO_CHANGE,
                 CultivationWorkReview.Disposition.ACCEPTED), decisions.stream().map(CultivationWorkReview.Decision::disposition).toList());
+        assertEquals("TOOL_RETAINED_BY_ANOTHER_JOB", decisions.get(1).admission().orElseThrow().reason());
+        assertFalse(decisions.get(1).admission().orElseThrow().permitted());
+        assertTrue(decisions.get(0).admission().orElseThrow().permitted());
+        assertTrue(decisions.get(2).admission().orElseThrow().permitted());
         var result = f.fields();
         for (var decision : decisions) if (decision.change().isPresent()) result = decision.change().orElseThrow().apply(result);
         assertEquals(Set.of(f.job().actor(), first.actor(), independent.actor()), result.jobs().keySet());

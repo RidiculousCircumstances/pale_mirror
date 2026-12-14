@@ -30,8 +30,10 @@ class FrontierV3EconomyGraphTest {
                 new FrontierV3OwnedFieldWork.SelectionObservation(resident().id(), execution,
                         new OwnerWait(failed, OwnerWait.ExpectedResult.CALCULATION_PART, "FIELD_CELL_SELECTION", 10), "FAILED", "FAILED", "broken sibling"));
         var workerCalculation = new OwnerCalculationDependency(parent.process(), 2, parent.executor(), Optional.empty());
-        var worker = new FrontierV3OwnedFieldWork.AdmissionObservation("FAILED", Optional.of(new OwnerWait(workerCalculation,
-                OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_WORKER_PREPARATION", 10)), "admission input failed");
+        var wait = new OwnerWait(workerCalculation, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_WORKER_PREPARATION", 10);
+        var decision = new OwnerAdmissionDecision(OwnerAdmissionDecision.State.FAILED, "PREPARATION_FAILED", Optional.of(wait), 10, Map.of());
+        var worker = new FrontierV3OwnedFieldWork.AdmissionObservation("FAILED", Optional.of(wait), "admission input failed",
+                decision, 0, 0, List.of(), Optional.empty(), List.of(), Optional.empty());
         var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), 30, input.rules(), input.bindings(), input.publications(),
                 input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
                 input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),
@@ -46,6 +48,33 @@ class FrontierV3EconomyGraphTest {
         assertTrue(graph.edges().stream().anyMatch(edge -> edge.from().equals(ready.resultKey()) && edge.to().equals(parent.resultKey())
                 && edge.relation().equals("COMPUTED_IN")));
         assertEquals(2, graph.nodes().stream().filter(node -> node.kind().equals("FIELD_CELL_SELECTION")).count());
+    }
+    @Test void offWorkAdmissionWithoutJobOrCalculationStillHasItsRealClockInTheGraph() {
+        var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
+        var controller = owner(CanonicalOwnerId.Kind.CULTIVATION, HOME);
+        long outside = 18000;
+        var decision = OrdinaryWorkReadiness.workWindow(input.rules().residentLife(), controller, 7, outside);
+        assertFalse(decision.permitted());
+        var review = (OwnerReviewDependency) decision.condition().orElseThrow().dependency();
+        long opening = review.deadline().orElseThrow();
+        assertTrue(opening > outside);
+        assertTrue(OrdinaryWorkReadiness.workWindow(input.rules().residentLife(), controller, 7, opening).permitted());
+        var observation = new FrontierV3OwnedFieldWork.AdmissionObservation(decision.reason(), decision.condition(), "", decision,
+                7, 9, List.of(), Optional.empty(), List.of(), Optional.empty());
+        var captured = new FrontierV3EconomyGraphSnapshot(input.incarnation(), input.world(), input.home(), outside, input.rules(), input.bindings(), input.publications(),
+                input.stock(), input.stores(), input.household(), input.living(), input.staffing(), input.stations(), input.fields(), input.forest(), input.mining(),
+                input.clinical(), input.security(), input.equipment(), input.deliveries(), Map.of(), Map.of(), Map.of(), List.of(),
+                FrontierV3EconomyGraphSnapshot.EconomicExecution.EMPTY, new FrontierV3EconomyGraphSnapshot.CultivationPreparations(List.of(), Optional.of(observation)));
+        // No recorder and no preparation are needed to explain actual admission.
+        var graph = FrontierV3EconomyGraph.build(captured);
+        var gate = node(graph, "field-worker-preparation:" + HOME.value());
+        assertEquals("OUTSIDE_WORK_WINDOW", gate.observation());
+        assertEquals(decision, gate.facts().get("decision"));
+        assertTrue(graph.nodes().stream().noneMatch(value -> value.kind().equals("CALCULATION_RESULT")));
+        var clock = node(graph, gate.id() + "/wait/clock");
+        assertEquals(opening, ((Number) clock.facts().get("atTick")).longValue());
+        assertEquals("PENDING", clock.observation());
+        assertEquals(OwnerAdmissionDecision.State.NOT_EVALUATED, FrontierV3OwnedFieldWork.AdmissionObservation.notObserved().decision().state());
     }
     @Test void retainedSegmentClockIsVisibleWithoutInventingDeliveryOrArrivalFromItsEndpoint() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());

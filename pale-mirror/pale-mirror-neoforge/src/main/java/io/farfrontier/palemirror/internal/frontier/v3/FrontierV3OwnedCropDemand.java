@@ -28,6 +28,11 @@ final class FrontierV3OwnedCropDemand {
     long nextRefresh() { return nextRefresh; }
     boolean ready() { return pending != null && pending.isDone(); }
     boolean pending() { return pending != null; }
+    Optional<io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait> condition(long tick) {
+        if (!(pending instanceof FrontierV3CalculationFuture<?> calculation)) return Optional.empty();
+        return Optional.of(new io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait(calculation.identity(),
+                io.farfrontier.palemirror.frontier.v3.model.ownership.OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "FIELD_DEMAND", tick));
+    }
     void advance(FrontierV3OwnedManufacturing.Input latest,
             Function<Supplier<Optional<Advice>>, Optional<CompletableFuture<Advice>>> schedule, Runnable wake) {
         // Advice is not a reservation/commit. Accept progress even if another

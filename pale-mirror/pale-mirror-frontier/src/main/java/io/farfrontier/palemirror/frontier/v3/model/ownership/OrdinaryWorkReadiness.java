@@ -8,9 +8,15 @@ import java.util.Optional;
  * review. This owns no task, stock, appointment or activity grant. */
 public final class OrdinaryWorkReadiness {
     private OrdinaryWorkReadiness() { }
+    public enum Reason { PERMITTED, OUTSIDE_WORK_WINDOW, HOUSEHOLD_MEMBER_NOT_OBSERVED, MEAL_IN_PROGRESS }
     public record Admission(SettlementDailySchedule.Window window, Optional<SettlementActivityState.Person> member) {
         public boolean checked() { return member.isPresent() && window == SettlementDailySchedule.Window.WORK; }
-        public boolean permitted() { return checked() && member.orElseThrow().meal().isEmpty(); }
+        public Reason reason() {
+            return window != SettlementDailySchedule.Window.WORK ? Reason.OUTSIDE_WORK_WINDOW
+                    : member.isEmpty() ? Reason.HOUSEHOLD_MEMBER_NOT_OBSERVED
+                    : member.orElseThrow().meal().isPresent() ? Reason.MEAL_IN_PROGRESS : Reason.PERMITTED;
+        }
+        public boolean permitted() { return reason() == Reason.PERMITTED; }
 
         public Observation observe(FrontierRuleset rules, ResidentProfile person, FungibleResourceLedger stock,
                 Collection<ContainerRecord> containers, long tick) {
@@ -21,6 +27,16 @@ public final class OrdinaryWorkReadiness {
                     rules.residentLife().foods(), containers);
             return new Observation(this, hungry, absent);
         }
+    }
+    /** Same clock predicate for execution and explanation before any worker exists. */
+    public static OwnerAdmissionDecision workWindow(FrontierRuleset.ResidentLife rules, CanonicalOwnerId owner, long revision, long tick) {
+        var schedule = SettlementDailySchedule.from(rules);
+        if (schedule.windowAt(tick) == SettlementDailySchedule.Window.WORK) return OwnerAdmissionDecision.permitted(tick);
+        var wait = new OwnerWait(new OwnerReviewDependency(new OwnerVersionDependency(java.util.Map.of(owner, revision)),
+                java.util.OptionalLong.of(schedule.nextWindowBoundaryAfter(tick))), OwnerWait.ExpectedResult.PUBLICATION_OR_DEADLINE,
+                Reason.OUTSIDE_WORK_WINDOW.name(), tick);
+        return new OwnerAdmissionDecision(OwnerAdmissionDecision.State.WAITING, Reason.OUTSIDE_WORK_WINDOW.name(),
+                Optional.of(wait), tick, java.util.Map.of());
     }
     public record Observation(Admission admission, boolean hungry, boolean foodStockAbsent) {
         public boolean permitted() { return admission.permitted(); }

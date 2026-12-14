@@ -59,3 +59,41 @@ renewal, all-domain causal coverage, HOT physical execution or increased capacit
 Checkpoint grammar changed; use a fresh paired world/database, without save
 migrations. Component checks cover replacement generation, partial cargo/cleanup,
 codec recovery, slice timing, duplicate effects and split portions in the report.
+
+## Admission before a field job exists
+
+`OwnerAdmissionDecision` is a neutral value of the predicate consumed by execution:
+state, first reason, actual dependency (when one exists), evaluation tick and bounded
+counts of examined exclusions. It grants nothing and stores no workflow. The field
+adapter retains this value even when no job/calculation was admitted. The graph
+and optional JFR project it; switching off recording does not remove the decision.
+
+The connected field boundary covers missing owner publications, household/demand
+inputs, work schedule, the exclusive owner reply lane, calculation admission and
+failure, queued/running/ready calculation, missing navigation input, retry deadline,
+worker/body/authority/staffing/readiness, source/tool/return access, current field
+work, tool serviceability, pickup contacts and route rejection. Source/quota checks
+for harvest remain distinct from useful soil and sowing work. Route progress and
+candidate counts describe examined choices; unexamined candidates are not refused.
+One unobserved resident excludes that candidate rather than cancelling the whole
+worker capture; the economic demand snapshot still requires its whole household.
+
+`CultivationWorkReview.batch` evaluates final admission against each sequential
+owner preimage. Its receipt retains the actual refusal per resident; one accepted
+input cannot turn a sibling's refusal into acceptance. The adopter retains the
+review's resident and offered execution identity separately from the current gate.
+A late reply/calculation cannot overwrite a newer off-work decision. A direct
+Pekko ask names its actual reply address and has no fictional calculation origin.
+
+The no-attempt schedule uses the same predicate as execution and publishes its
+real next review boundary. Retry/executor deferral is included in the adapter's
+next deadline; an existing reply wakes through its completion callback. Missing
+publications without a created operation are `NOT_EVALUATED`, not an invented
+calculation wait. Current field/source revisions and exact source Uses link this
+new-worker gate to accepted requests without saying it stops every existing worker.
+An admission observation is not a productive source pursuit or a supply guarantee.
+
+This extension changes no durable checkpoint grammar; a normal clean joint
+save/resume preserves the prepared geographic world. It covers field-worker
+admission, not every domain or every transition of an already running job, and
+does not itself establish sustainable food production.

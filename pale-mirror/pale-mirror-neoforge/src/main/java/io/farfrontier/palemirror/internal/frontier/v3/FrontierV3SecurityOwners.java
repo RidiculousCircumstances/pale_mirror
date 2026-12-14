@@ -272,7 +272,7 @@ final class FrontierV3SecurityOwners {
         java.util.function.LongFunction<List<SourceProductionPursuit>> sourceReviews = tick -> List.of();
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         java.util.function.Supplier<List<FrontierV3OwnedFieldWork.SelectionObservation>> cellSelections = List::of;
-        java.util.function.Supplier<Optional<FrontierV3OwnedFieldWork.AdmissionObservation>> workerPreparation = Optional::empty;
+        java.util.function.Supplier<Optional<FrontierV3OwnedFieldWork.AdmissionObservation>> workerPreparation = () -> Optional.of(FrontierV3OwnedFieldWork.AdmissionObservation.notObserved());
         private volatile PersistentCultivation.Projection view; private volatile boolean failed;
         volatile UUID processEpoch;
         CultivationHandle(CanonicalOwnerId owner, ActorRef<PersistentCultivation.Command> actor) { this.owner = owner; this.actor = actor; }
