@@ -148,7 +148,8 @@ final class FrontierV3OwnedMiningWork {
         final FrontierV3ActivityContinuations cargoContinuations = new FrontierV3ActivityContinuations();
         final PedestrianPreparationWaitIndex.Key key;
         Preparation preparation;
-        boolean waiting, admissionRetired;
+        boolean admissionRetired;
+        final FrontierV3PreparationContinuation preparationWait = new FrontierV3PreparationContinuation();
         List<SourceProductionRequest> sourceRequests = List.of();
         Map<SubjectId, ExtractionSite> declarations = Map.of();
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
@@ -199,7 +200,7 @@ final class FrontierV3OwnedMiningWork {
             home.sourceRequests = requests; home.declarations = state.sourceDeclarations();
             home.admissionRetired = true; home.nextPlan = level.getGameTime();
             if (home.planning == null) {
-                home.preparation = null; home.waiting = false; FrontierV3ResidentNavigation.releaseNative(home.key);
+                home.preparation = null; home.preparationWait.clear(); FrontierV3ResidentNavigation.releaseNative(home.key);
             }
         }
         home.returning.entrySet().removeIf(entry -> {
@@ -238,15 +239,17 @@ final class FrontierV3OwnedMiningWork {
                 == SettlementDailySchedule.Window.WORK;
         if (!admissionOpen && home.preparation != null) home.admissionRetired = true;
         var offer = Optional.<MiningJob>empty();
-        if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
+        if (home.preparationWait.inputsReady()) home.preparationWait.clear();
         if (home.planning != null && home.planning.isDone()) {
-            var step = home.planning.join(); home.planning = null;
+            var future = home.planning;
+            var attempt = home.preparationWait.consume(future);
+            home.planning = null; var step = future.join();
             if (!admissionOpen || home.admissionRetired) {
-                home.preparation = null; home.waiting = false;
+                home.preparation = null; home.preparationWait.clear();
                 FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime();
             } else if (step.observation().result().isEmpty()) {
-                home.waiting = FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready);
+                home.preparationWait.awaitInputs(attempt, home.key, step, "SOURCE_WORK_SELECTION_INPUTS", level.getGameTime(), home.ready);
             } else {
                 offer = step.observation().result().orElseThrow().job().filter(job -> economy.state().orElseThrow().permissions().permits(ResidentWorkKind.EXTRACTION, job.actor()));
                 home.preparation = null; FrontierV3ResidentNavigation.releaseNative(home.key);
@@ -256,11 +259,11 @@ final class FrontierV3OwnedMiningWork {
         // Retire only speculative admission. Existing jobs must still deposit,
         // return tools and release ownership outside the work window.
         if (!admissionOpen && home.planning == null) {
-            home.preparation = null; home.waiting = false;
+            home.preparation = null; home.preparationWait.clear();
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.preparationWait.awaitingInputs() && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
@@ -286,9 +289,9 @@ final class FrontierV3OwnedMiningWork {
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
-            environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+            environment.prepareAssignedSlices(home.key.owner(), home.key.command(), ScheduledExecutionUrgency.ORDINARY,
                     () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(preparation::advance)))
-                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> home.ready.run()); });
+                    .ifPresent(future -> { home.planning = future; home.preparationWait.submitted(future, "SOURCE_WORK_SELECTION", preparation.input.tick(), home.ready); });
         }
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
         var offeredActor = offer.map(MiningJob::actor);

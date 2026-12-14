@@ -1531,7 +1531,7 @@ final class CpSatProductionPlanning {
         }
         // Residual usable supply matters to other obligations even when this
         // witness did not consume it. Never derive that fact from JFR recording.
-        for (var source : sources) if (solver.value(source.quantity()) > 0) sourceIds.computeIfAbsent(source, captureSource);
+        for (var source : sources) if (source.localScope() == null && solver.value(source.quantity()) > 0) sourceIds.computeIfAbsent(source, captureSource);
         var heat = new ArrayList<ProductionMaterialWitness.HeatTransfer>();
         for (var flow : heatFlows) {
             long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;

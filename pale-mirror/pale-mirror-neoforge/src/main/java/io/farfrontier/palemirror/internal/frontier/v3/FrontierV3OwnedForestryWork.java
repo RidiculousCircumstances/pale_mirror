@@ -376,7 +376,8 @@ final class FrontierV3OwnedForestryWork {
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> planning;
         final PedestrianPreparationWaitIndex.Key key;
         final Runnable ready;
-        boolean waiting, admissionRetired;
+        boolean admissionRetired;
+        final FrontierV3PreparationContinuation preparationWait = new FrontierV3PreparationContinuation();
         Home(CanonicalOwnerId owner, Runnable ready) {
             this.ready = ready;
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()),
@@ -435,7 +436,7 @@ final class FrontierV3OwnedForestryWork {
     Map<String, Object> routeStatus(SubjectId id) {
         var home = homes.get(id);
         if (home == null) return Map.of();
-        return Map.of("waiting", home.waiting, "planning", home.planning != null,
+        return Map.of("waiting", home.preparationWait.awaitingInputs(), "planning", home.planning != null,
                 "routeWait", FrontierV3ResidentNavigation.diagnostic(home.key));
     }
 
@@ -706,15 +707,17 @@ final class FrontierV3OwnedForestryWork {
                 || !TimberProductionRequests.sameSelection(TimberProductionRequests.read(home.preparation.input.stock(), home.preparation.input.forest()),
                         TimberProductionRequests.read(resources.state().orElseThrow(), state)))) home.admissionRetired = true;
         var offer = Optional.<ForestryJob>empty();
-        if (home.waiting && FrontierV3ResidentNavigation.nativeReady(home.key)) home.waiting = false;
+        if (home.preparationWait.inputsReady()) home.preparationWait.clear();
         if (home.planning != null && home.planning.isDone()) {
-            var step = home.planning.join(); home.planning = null;
+            var future = home.planning;
+            var attempt = home.preparationWait.consume(future);
+            home.planning = null; var step = future.join();
             if (!admissionOpen || home.admissionRetired) {
-                home.preparation = null; home.waiting = false;
+                home.preparation = null; home.preparationWait.clear();
                 FrontierV3ResidentNavigation.releaseNative(home.key);
                 home.nextPlan = level.getGameTime();
             } else if (step.observation().result().isEmpty()) {
-                home.waiting = FrontierV3ResidentNavigation.awaitNative(home.key, step, home.ready);
+                home.preparationWait.awaitInputs(attempt, home.key, step, "SOURCE_WORK_SELECTION_INPUTS", level.getGameTime(), home.ready);
             } else {
                 var result = step.observation().result().orElseThrow();
                 var currentStock = resources.state().orElseThrow();
@@ -746,11 +749,11 @@ final class FrontierV3OwnedForestryWork {
         // Retire only speculative admission. Existing jobs must still deposit,
         // return tools and release ownership outside the work window.
         if ((!admissionOpen || home.admissionRetired) && home.planning == null) {
-            home.preparation = null; home.waiting = false;
+            home.preparation = null; home.preparationWait.clear();
             FrontierV3ResidentNavigation.releaseNative(home.key);
             home.nextPlan = level.getGameTime();
         }
-        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.waiting && level.getGameTime() >= home.nextPlan) {
+        if (admissionOpen && offer.isEmpty() && home.planning == null && !home.preparationWait.awaitingInputs() && level.getGameTime() >= home.nextPlan) {
             if (home.preparation == null) {
                 home.admissionRetired = false;
                 var people = new ArrayList<Person>();
@@ -781,9 +784,9 @@ final class FrontierV3OwnedForestryWork {
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
             var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(home.key);
-            environment.prepareOwnerSlices(home.key.owner(), ScheduledExecutionUrgency.ORDINARY,
+            environment.prepareAssignedSlices(home.key.owner(), home.key.command(), ScheduledExecutionUrgency.ORDINARY,
                     () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(preparation::advance)))
-                    .ifPresent(future -> { home.planning = future; future.whenComplete((ignored, failure) -> home.ready.run()); });
+                    .ifPresent(future -> { home.planning = future; home.preparationWait.submitted(future, "SOURCE_WORK_SELECTION", preparation.input.tick(), home.ready); });
         }
         if (state.jobs().isEmpty() && offer.isEmpty()) return;
         var addressed = home.continuations.eligible(actor -> {
