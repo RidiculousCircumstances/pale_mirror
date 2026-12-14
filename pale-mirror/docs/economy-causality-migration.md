@@ -81,6 +81,33 @@ iteration. Reconcile selected quantities/capacity/dates with actual allocation,
 work and receipts. Fix measured stalls and expose real capacity limits. A carried
 portion or hypothetical source is not completed household service.
 
+#### E2 material witness and predecessor continuation
+
+Current fixed-chain cut, detailed in
+[material-flow continuation](analysis/material-flow-continuation-cut-20261214.md):
+
+1. Preserve positive material and heat flows from the **same qualified solver
+   witness**, including event identity, quantities, dates, scope, stock/arrival/
+   purchase provenance. This is ordinary immutable plan data, independent of JFR.
+2. Bind those references to existing selected source uses, completion/output
+   identities, canonical allocation uses and physical orders. Scope aliases,
+   partial batches and later programme refinements must not duplicate funding or
+   reinterpret an old order as a different CP event.
+3. Project executable work from that selected dependency programme. Distinguish
+   ready input, waiting selected predecessor and lost/unknown support. Waiting
+   does not create stock permission or trigger another economic choice by itself;
+   lost seed/tool/producer, insufficient allowance and forecast drift still do.
+   Remove migrated independent recipe/fuel re-selection and readiness-as-loss.
+4. Derive graph/trace from the same admitted programme, bindings and receipts.
+   Missing/mixed evidence remains unknown; no diagnostic-only business truth.
+5. Verify source→intermediate→bread waits without repeated renewal, real seed or
+   producer loss causes review, and actual intermediate receipt replaces the
+   promised input once. Then check recurring geographic execution and recovery.
+
+Do not replace this cut with an `if (quota > 0)` exemption, add hypothetical
+output to spendable stock, or invent another workflow/inventory/coverage owner.
+Existing owners retain authority. No new giant station Step union is required.
+
 ### E3 — Remaining existing production and regional trade
 
 Migrate mining/metallurgy, textile/medicine, arms/ammunition and remaining active
