@@ -678,9 +678,11 @@ final class FrontierV3EconomyGraph {
     }
     private void preparationWait(String id, OwnerWait condition, String phase) {
         retainedWait(id, condition, phase);
-        if (condition.dependency() instanceof OwnerCalculationDependency || condition.dependency() instanceof OwnerCalculationPartDependency) {
+        if (condition.dependency() instanceof OwnerCalculationDependency || condition.dependency() instanceof OwnerCalculationPartDependency
+                || condition.dependency() instanceof OwnerReplyDependency) {
             String key = condition.dependency() instanceof OwnerCalculationDependency calculation ? calculation.resultKey()
-                    : ((OwnerCalculationPartDependency) condition.dependency()).resultKey();
+                    : condition.dependency() instanceof OwnerCalculationPartDependency part ? part.resultKey()
+                    : ((OwnerReplyDependency) condition.dependency()).resultKey();
             var result = nodes.get(key);
             nodes.put(key, new Node(result.id(), result.kind(), result.label(), result.connection(), phase, result.reasons(), result.facts()));
         }
@@ -794,6 +796,13 @@ final class FrontierV3EconomyGraph {
                 edge(key, operation.resultKey(), "REQUIRED_RESULT", 0, "all");
                 edge(operation.resultKey(), publishedOwner(operation.producer()), "PRODUCED_BY", 0, "identity");
             });
+        } else if (dependency instanceof OwnerReplyDependency reply) {
+            String key = reply.resultKey();
+            node(key, "OWNER_REPLY_RESULT", reply.phase(), "CONNECTED", "REPLY_NOT_CAPTURED", List.of(),
+                    row("producer", reply.producer().toString(), "origin", reply.origin().resultKey(), "replyAddress", reply.replyAddress(),
+                            "resultKey", key, "meaning", "REPLY_REQUIRES_DOMAIN_INTERPRETATION"));
+            edge(id, key, "AWAITS_EXACT_REPLY", 0, "actual_retained_ask");
+            edge(key, publishedOwner(reply.producer()), "REPLIED_BY", 0, "identity");
         } else if (dependency instanceof OwnerOperationDependency result) {
             var operation = result.operation();
             String key = result.resultKey();
@@ -969,6 +978,13 @@ final class FrontierV3EconomyGraph {
                 versions.producers().stream().filter(captured::containsKey).map(owner -> "owner:" + owner.kind() + "/" + owner.subject().value()).sorted().toList(), missing);
     }
     private Evidence dependencyEvidence(OwnerDependency dependency) {
+        if (dependency instanceof OwnerReplyDependency reply) {
+            var observed = nodes.get(reply.resultKey());
+            if (observed == null || observed.observation().equals("REPLY_NOT_CAPTURED")) return Evidence.unknown("actor-reply:" + reply.resultKey());
+            if (observed.observation().equals("OWNER_REPLY_READY")) return Evidence.known("READY_FOR_REVIEW", "REPLY_READY_NOT_ACCEPTANCE", reply.resultKey());
+            if (observed.observation().equals("WAITING_OWNER_REPLY")) return Evidence.known("WAITING_SUPPORTED", "ACTUAL_RETAINED_REPLY", reply.resultKey());
+            return Evidence.unknown("actor-reply-technical-outcome:" + observed.observation() + ":" + reply.resultKey());
+        }
         if (dependency instanceof OwnerWorkResultDependency result) {
             var observed = workObservation(result);
             var missing = List.of(observed.material(), observed.tool()).stream().filter(part -> part.status() == OwnerWorkResultDependency.Status.PUBLICATION_UNKNOWN)

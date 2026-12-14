@@ -19,7 +19,13 @@ final class FrontierV3PreparationContinuation {
 
     void submitted(CompletableFuture<?> future, String reason, long tick, Runnable wake) {
         if (!(future instanceof FrontierV3CalculationFuture<?> calculation)) throw new IllegalArgumentException("assigned calculation identity required");
-        var registration = new Registration(new OwnerWait(calculation.identity(), OwnerWait.ExpectedResult.CALCULATION_COMPLETION, reason, tick), future);
+        register(future, new OwnerWait(calculation.identity(), OwnerWait.ExpectedResult.CALCULATION_COMPLETION, reason, tick), wake);
+    }
+    void submittedReply(CompletableFuture<?> future, OwnerReplyDependency reply, String reason, long tick, Runnable wake) {
+        register(future, new OwnerWait(reply, OwnerWait.ExpectedResult.OWNER_RESPONSE, reason, tick), wake);
+    }
+    private void register(CompletableFuture<?> future, OwnerWait condition, Runnable wake) {
+        var registration = new Registration(condition, future);
         current = registration; // Arm before attaching a possibly already completed future.
         future.whenComplete((result, failure) -> { if (current == registration) wake.run(); });
     }
@@ -33,10 +39,17 @@ final class FrontierV3PreparationContinuation {
         return registration != null && registration.condition() == condition;
     }
     OwnerCalculationDependency consume(CompletableFuture<?> future) {
+        return consumeDependency(future, OwnerCalculationDependency.class);
+    }
+    OwnerReplyDependency consumeReply(CompletableFuture<?> future) {
+        return consumeDependency(future, OwnerReplyDependency.class);
+    }
+    private <D extends OwnerDependency> D consumeDependency(CompletableFuture<?> future, Class<D> kind) {
         var registration = current;
-        if (registration == null || registration.future() != future || !future.isDone()) throw new IllegalStateException("different or unfinished preparation result");
+        if (registration == null || registration.future() != future || !future.isDone() || !kind.isInstance(registration.condition().dependency()))
+            throw new IllegalStateException("different or unfinished preparation result");
         current = null;
-        return (OwnerCalculationDependency) registration.condition().dependency();
+        return kind.cast(registration.condition().dependency());
     }
     /** Only a completed, still-current attempt can be read. Unexpected worker
      * faults are distinct outcomes; a damaged JVM is never a business refusal. */
@@ -60,7 +73,8 @@ final class FrontierV3PreparationContinuation {
                     description.substring(0, Math.min(512, description.length())), cause instanceof LinkageError);
             var dependency = condition.dependency();
             String reference = dependency instanceof OwnerCalculationDependency calculation ? calculation.resultKey()
-                    : dependency instanceof OwnerProductionPlanDependency plan ? plan.resultKey() : dependency.toString();
+                    : dependency instanceof OwnerProductionPlanDependency plan ? plan.resultKey()
+                    : dependency instanceof OwnerReplyDependency reply ? reply.resultKey() : dependency.toString();
             org.slf4j.LoggerFactory.getLogger(FrontierV3PreparationContinuation.class)
                     .warn("PMV3_PREPARATION_FAILED attempt={} state={}", reference, failure.state(), cause);
             return new Result.Failed<>(failure);
@@ -95,6 +109,8 @@ final class FrontierV3PreparationContinuation {
         var future = registration.future();
         String state = future == null ? "NAVIGATION_INPUT_REGISTERED" : future.isCancelled() ? "CANCELLED"
                 : future.isCompletedExceptionally() ? "FAILED" : future.isDone() ? "RESULT_READY" : "QUEUED_OR_COMPUTING";
+        if (registration.condition().dependency() instanceof OwnerReplyDependency && state.equals("QUEUED_OR_COMPUTING")) state = "WAITING_OWNER_REPLY";
+        if (registration.condition().dependency() instanceof OwnerReplyDependency && state.equals("RESULT_READY")) state = "OWNER_REPLY_READY";
         return Optional.of(new Observation(registration.condition(), state));
     }
     void clear() { current = null; }

@@ -33,10 +33,15 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
             return new Source(next, operation, areas, grants, Optional.of(image));
         }
     }
-    public record Pending(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas, Optional<Source> predecessor) {
+    public record Pending(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas, Optional<Source> predecessor,
+            Optional<String> development) {
+        public Pending(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas, Optional<Source> predecessor) {
+            this(site, operation, areas, predecessor, Optional.empty());
+        }
         public Pending(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas) { this(site, operation, areas, Optional.empty()); }
         public Pending {
-            areas = Map.copyOf(areas); requireLand(site, operation, areas); Objects.requireNonNull(predecessor);
+            areas = Map.copyOf(areas); requireLand(site, operation, areas); Objects.requireNonNull(predecessor); Objects.requireNonNull(development);
+            if (development.filter(id -> id.isBlank() || id.length() > 1024).isPresent()) throw new IllegalArgumentException("invalid selected development identity");
             var retainedAreas = areas;
             predecessor.ifPresent(before -> {
                 var prior = before.deposit().site(); site.layout().requireExtensionOf(prior.layout());
@@ -46,6 +51,7 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
                     throw new IllegalArgumentException("mining extension replaced an admitted source or operating right");
             });
         }
+        public Pending withDevelopment(String selected) { return new Pending(site, operation, areas, predecessor, Optional.of(selected)); }
         public LandUseOwnerState.Admit request() { return new LandUseOwnerState.Admit(site.settlementId(), Map.of(operation, areas.keySet())); }
     }
     private static void requireLand(ExtractionSite site, SiteUseState.Operation operation, Map<SubjectId, SiteUseState.Area> areas) {

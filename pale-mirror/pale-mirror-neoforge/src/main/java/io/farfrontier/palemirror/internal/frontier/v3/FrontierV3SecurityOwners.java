@@ -127,6 +127,7 @@ final class FrontierV3SecurityOwners {
     record MiningColumn(ExtractionHandle owner, SubjectId site) { }
     static final class ExtractionHandle {
         java.util.function.Supplier<List<SourceProductionPursuit>> sourcePursuits = List::of;
+        java.util.function.LongFunction<List<SourceProductionPursuit>> sourceAdmissions = tick -> List.of();
         final FrontierV3MiningOpportunities opportunities = new FrontierV3MiningOpportunities();
         final CanonicalOwnerId owner; final ActorRef<PersistentExtraction.Command> actor;
         private volatile PersistentExtraction.Projection view; private volatile boolean failed;
@@ -669,7 +670,7 @@ final class FrontierV3SecurityOwners {
             var result = new ArrayList<SourceProductionPursuit>();
             var crop = cultivations.get(home); if (crop != null) { result.addAll(crop.sourcePursuits.get()); result.addAll(crop.sourceReviews.apply(tick)); }
             var forest = forestries.get(home); if (forest != null) result.addAll(forest.sourcePursuits.get());
-            var mine = extractions.get(home); if (mine != null) result.addAll(mine.sourcePursuits.get());
+            var mine = extractions.get(home); if (mine != null) { result.addAll(mine.sourcePursuits.get()); result.addAll(mine.sourceAdmissions.apply(tick)); }
             return result.stream().distinct().sorted(Comparator.comparing((SourceProductionPursuit value) -> value.source().id())
                     .thenComparing(SourceProductionPursuit::resultKey)).toList();
         }

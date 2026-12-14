@@ -18,6 +18,21 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Nonbinding source advice must survive unrelated development but lose its
  * validity when its own selected inputs change. No native excavation is asserted. */
 class FrontierV3MiningOpportunitiesTest {
+    @Test void exactPendingProjectSurvivesRecoveryAndReadReconciliationRequiresItsActualResult() {
+        var proposal = OPPORTUNITY.proposal().withDevelopment(OPPORTUNITY.processId());
+        var offered = STATE.offer(Map.of(), proposal, 100).apply(STATE);
+        var recovered = io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ExtractionOwnerCodec.snapshot(offered));
+        assertEquals(Optional.of(OPPORTUNITY.processId()), recovered.pending().orElseThrow().development());
+        assertTrue(FrontierV3OwnedMining.admittedProposal(recovered, proposal));
+        assertFalse(FrontierV3OwnedMining.admittedProposal(recovered, proposal.withDevelopment("mining-opportunity:another-project")));
+        var newer = new ExtractionOwnerState(STATE.owner(), 20, STATE.sources(), Optional.empty(), 100, STATE.workSequence(), STATE.jobs());
+        assertFalse(FrontierV3OwnedMining.admittedProposal(newer, proposal), "a newer revision alone cannot reconcile a lost offer reply");
+        var grant = new SiteUseState.Grant(AREA, SiteUseState.Kind.EXTRACTION, HOME, 1);
+        var admitted = new ExtractionOwnerState.LandAnswered(proposal, Set.of(grant), 100).apply(recovered);
+        assertTrue(admitted.pending().isEmpty()); assertTrue(FrontierV3OwnedMining.admittedProposal(admitted, proposal),
+                "land admission may finish before the offer reply is adopted; the exact resulting site is authoritative");
+    }
     private static final WorldId WORLD = new WorldId("test:mineral-review");
     private static final SubjectId HOME = new SubjectId("settlement:1"), PEER = new SubjectId("settlement:2"), AREA = new SubjectId("area:coal");
     private static final Region LOCAL = new Region(0, 0), NEIGHBOR = new Region(-1, 0), REMOTE = new Region(99, 99);

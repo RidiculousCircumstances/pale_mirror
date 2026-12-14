@@ -165,7 +165,7 @@ public final class MiningProductionRequests {
     public static Map<String, Long> constrain(List<SourceProductionRequest> requests, ResourceStockState stock, ExtractionOwnerState owner, Map<String, Long> allowances) {
         var result = new HashMap<>(allowances);
         for (var request : requests) if (request.witness() instanceof MiningProductionWitness && request.witness().producer().equals(owner.owner()))
-            result.computeIfPresent(request.witness().process(), (ignored, count) -> Math.min(count, progress(request, stock, owner).availableBatches()));
+            result.computeIfPresent(request.witness().process(), (ignored, count) -> Math.min(count, progress(request, stock, owner).remainingBatches()));
         return Map.copyOf(result);
     }
     public static boolean needsRenewal(List<SourceProductionRequest> requests, ResourceStockState stock, ExtractionOwnerState owner, Map<String, Long> needed) {

@@ -38,6 +38,7 @@ public record SourceProductionPursuit(SourceProductionRequest.Use source, long q
             case OwnerCalculationDependency calculation -> calculation.resultKey();
             case OwnerCalculationPartDependency part -> part.resultKey();
             case OwnerNavigationDependency navigation -> navigation.calculation().resultKey() + "/inputs";
+            case OwnerReplyDependency reply -> reply.resultKey();
             case OwnerVersionDependency publications -> "publication:" + versionKey(publications);
             case OwnerReviewDependency review -> "review:" + preparation.orElseThrow().reason() + ":" + versionKey(review.publications())
                     + "/at:" + (review.deadline().isPresent() ? review.deadline().getAsLong() : "publication");

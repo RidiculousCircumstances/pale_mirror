@@ -29,7 +29,7 @@ final class FrontierV3OwnedMining {
         List<String> requested = List.of();
         volatile boolean preview;
         boolean reconsider;
-        Optional<MiningSourceOpportunity> acceptedOpportunity = Optional.empty();
+        volatile Optional<MiningSourceOpportunity> acceptedOpportunity = Optional.empty();
         Preparation(Input input) { this.input = input; latestGeometry = input.geometry(); }
         Optional<Optional<ExtractionOwnerState.Pending>> advance() {
             if (selection == null) {
@@ -60,7 +60,13 @@ final class FrontierV3OwnedMining {
     private static final class Task {
         final Preparation cursor;
         final PedestrianPreparationWaitIndex.Key key;
-        boolean waiting;
+        final FrontierV3PreparationContinuation preparation = new FrontierV3PreparationContinuation();
+        final FrontierV3PreparationContinuation reply = new FrontierV3PreparationContinuation();
+        OwnerCalculationDependency attempt;
+        OwnerReplyDependency replyIdentity;
+        ExtractionOwnerState.Pending offered;
+        FrontierV3PreparationContinuation.Failure failure;
+        boolean reconciling;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>> planning;
         CompletableFuture<PersistentExtraction.Receipt> delivery;
         Task(Input input) {
@@ -87,6 +93,7 @@ final class FrontierV3OwnedMining {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bindings.extractions().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
         sources = new FrontierV3OwnedMiningSources(bootstrap, bindings, system, ready); work = new FrontierV3OwnedMiningWork(bootstrap, bindings, residents, system, ready);
+        homes.forEach(home -> home.sourceAdmissions = tick -> sourceAdmissions(home, tick));
     }
     void resumeCurrent(ServerLevel level, FrontierV3ResidentEnvironment environment, int index, FrontierV3PhysicalTransitionBudget budget) {
         var home = homes.get(index);
@@ -98,16 +105,17 @@ final class FrontierV3OwnedMining {
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("mining/land owner stopped");
         if (state == null || land == null || land.state().isEmpty()) return;
         sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
+        if (task != null && task.failure != null) return;
         if (home.opportunities.expire(state, land.state().orElseThrow().rights(), bindings.managedFields(), land.state().orElseThrow().surveys(), tick)) {
             bindings.staffingReady(id); ready.run();
         }
         if (task != null && task.cursor.preview && (task.planning == null || task.planning.isDone()) && (!state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations())
                 || economyNeedsOpening(id, state, tick))) {
-            FrontierV3ResidentNavigation.releaseNative(task.key); tasks.remove(id); nextReview.remove(id); return;
+            discard(id, task); nextReview.remove(id); return;
         }
         if (task != null && task.delivery == null && (task.planning == null || task.planning.isDone())
                 && task.cursor.acceptedOpportunity.filter(o -> !accepted(o, state, land.state().orElseThrow().rights(), tick)).isPresent()) {
-            FrontierV3ResidentNavigation.releaseNative(task.key); tasks.remove(id); nextReview.remove(id);
+            discard(id, task); nextReview.remove(id);
             bindings.staffingReady(id); ready.run(); return;
         }
         var prospect = prospects.get(id);
@@ -119,31 +127,38 @@ final class FrontierV3OwnedMining {
             task.cursor.latestGeometry = environment.geometry();
             task.cursor.traceScope = FrontierV3ActivityTrace.scope(level, id);
             if (task.delivery != null) {
-                if (!task.delivery.isDone()) return;
-                if (task.delivery.isCompletedExceptionally()) { tasks.remove(id); nextReview.remove(id); return; }
-                var receipt = task.delivery.join(); if (!receipt.accepted()) nextReview.remove(id);
-                admission(task, receipt.state(), receipt.accepted() ? "ACCEPTED" : "OWNER_REFUSED");
-                home.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); tasks.remove(id); return;
+                adoptReply(home, task, tick); return;
             }
-            if (task.waiting && !FrontierV3ResidentNavigation.nativeReady(task.key)) return;
-            task.waiting = false;
+            if (task.preparation.awaitingInputs()) {
+                if (!task.preparation.inputsReady()) return;
+                task.preparation.clear();
+            }
             if (task.planning == null) {
                 var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
-                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareOwnerSlices(task.key.owner(), task.cursor.preview ? ScheduledExecutionUrgency.BACKGROUND : ScheduledExecutionUrgency.ORDINARY,
+                environment.<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>prepareAssignedSlices(task.key.owner(), task.key.command(), task.cursor.preview ? ScheduledExecutionUrgency.BACKGROUND : ScheduledExecutionUrgency.ORDINARY,
                         () -> FrontierV3ResidentNavigation.captureStep(view, reads, () -> ImmutablePlanningScope.within(task.cursor::advance)))
-                        .ifPresent(future -> { task.planning = future; future.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); });
+                        .ifPresent(future -> { task.planning = future; task.preparation.submitted(future, "MINERAL_SOURCE_SELECTION", tick, () -> bindings.signalEconomicReady(home.owner, ready)); });
                 return;
             }
-            if (!task.planning.isDone()) return;
-            var step = task.planning.join(); task.planning = null;
+            if (!task.preparation.completed(task.planning)) return;
+            var result = task.preparation.read(task.planning);
+            task.attempt = task.preparation.consume(task.planning); task.planning = null;
+            if (result instanceof FrontierV3PreparationContinuation.Result.Failed<?> failed) {
+                admission(task, state, "PREPARATION_FAILED", tick);
+                if (failed.failure().runtimeRestartRequired()) task.failure = failed.failure();
+                else { discard(id, task); nextReview.put(id, tick + bootstrap.ruleset().extraction().reviewTicks()); }
+                return;
+            }
+            var step = ((FrontierV3PreparationContinuation.Result.Completed<PedestrianRoutePlanning.Prepared<Optional<Optional<ExtractionOwnerState.Pending>>>>) result).value();
             if (step.observation().result().isEmpty()) {
-                task.waiting = FrontierV3ResidentNavigation.awaitNative(task.key, step, bindings.economicContinuation(home.owner, ready));
+                boolean blocking = task.preparation.awaitInputs(task.attempt, task.key, step, "MINERAL_SOURCE_NAVIGATION_INPUT", tick, bindings.economicContinuation(home.owner, ready));
+                if (!blocking) bindings.signalEconomicReady(home.owner, ready);
                 return;
             }
             var selected = step.observation().result().orElseThrow();
             FrontierV3ResidentNavigation.releaseNative(task.key);
             if (task.cursor.reconsider) {
-                tasks.remove(id); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
+                discard(id, task); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
             }
             String invalid = !state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations()) ? "SOURCE_DECLARATIONS_CHANGED"
                     : state.pending().isPresent() ? "PENDING_OFFER"
@@ -153,8 +168,8 @@ final class FrontierV3OwnedMining {
                             ? "SOURCE_RIGHTS_CHANGED"
                     : selected.filter(value -> !NativeMiningBlueprint.avoidsFields(value.site().layout(), bindings.managedFields().values())).isPresent() ? "FIELD_COLUMN_CONFLICT" : "";
             if (!invalid.isEmpty()) {
-                admission(task, state, invalid);
-                tasks.remove(id); nextReview.remove(id); return;
+                admission(task, state, invalid, tick);
+                discard(id, task); nextReview.remove(id); return;
             }
             nextReview.put(id, tick + bootstrap.ruleset().extraction().reviewTicks());
             if (task.cursor.preview) {
@@ -167,7 +182,7 @@ final class FrontierV3OwnedMining {
                 ActivityTrace.record(task.cursor.traceScope, null, "mining-opportunity", ActivityTrace.Kind.DECISION,
                         opportunity.isPresent() ? "PUBLISHED" : "UNAVAILABLE", task.cursor.selection.gate(), "source-forecast",
                         tick, state.revision(), "", Map.of("product", product, "process", opportunity.map(MiningSourceOpportunity::processId).orElse("")));
-                tasks.remove(id); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
+                discard(id, task); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
             }
             if (selected.isEmpty()) {
                 var selection = task.cursor.selection;
@@ -182,15 +197,14 @@ final class FrontierV3OwnedMining {
                         survey.request(selection.wanted(), SiteUseState.Kind.EXTRACTION, land.state().orElseThrow(), tick, environment, () -> bindings.signalEconomicReady(home.owner, ready));
                     }
                 }
-                tasks.remove(id);
+                discard(id, task);
                 return;
             }
             if (task.cursor.acceptedOpportunity.filter(o -> !accepted(o, state, land.state().orElseThrow().rights(), tick)).isPresent()) {
-                tasks.remove(id); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
+                discard(id, task); nextReview.remove(id); bindings.staffingReady(id); ready.run(); return;
             }
-            task.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(home.actor,
-                    reply -> new PersistentExtraction.Offer(task.cursor.input.mines().sourceDeclarations(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            task.delivery.whenComplete((ignored, error) -> bindings.signalEconomicReady(home.owner, ready)); return;
+            task.offered = task.cursor.acceptedOpportunity.map(opportunity -> selected.orElseThrow().withDevelopment(opportunity.processId())).orElseGet(selected::orElseThrow);
+            sendReply(home, task, tick, false); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
         var stock = bindings.resources().get(id); var household = bindings.activities().get(id);
@@ -208,6 +222,76 @@ final class FrontierV3OwnedMining {
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick, residents), fuel,
                 home.opportunities.next(bootstrap.ruleset(), state, land.state().orElseThrow().rights(), bindings.managedFields(), land.state().orElseThrow().surveys(), tick))));
+        bindings.signalEconomicReady(home.owner, ready);
+    }
+    private void discard(SubjectId home, Task task) {
+        task.preparation.clear(); task.reply.clear(); FrontierV3ResidentNavigation.releaseNative(task.key);
+        tasks.remove(home, task);
+    }
+    private void sendReply(FrontierV3SecurityOwners.ExtractionHandle home, Task task, long tick, boolean reconcile) {
+        task.reconciling = reconcile;
+        String phase = reconcile ? "MINERAL_SOURCE_READ" : "MINERAL_SOURCE_OFFER";
+        task.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(home.actor, reply -> {
+            task.replyIdentity = new OwnerReplyDependency(home.owner, Objects.requireNonNull(task.attempt), phase, reply.path().toSerializationFormat());
+            return reconcile ? new PersistentExtraction.Read(reply)
+                    : new PersistentExtraction.Offer(task.cursor.input.mines().sourceDeclarations(), task.offered, nextReview.get(home.owner.subject()), reply);
+        }, Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        task.reply.submittedReply(task.delivery, task.replyIdentity, phase, tick, () -> bindings.signalEconomicReady(home.owner, ready));
+    }
+    /** A timed-out Ask is not a rejection. Read the actual owner after the
+     * original offer, without submitting another write to discover its result. */
+    private void adoptReply(FrontierV3SecurityOwners.ExtractionHandle home, Task task, long tick) {
+        var current = home.state().orElseThrow();
+        if (admittedProposal(current, task.offered)) {
+            admission(task, current, "CANONICAL_ADMISSION_CONFIRMED", tick); discard(home.owner.subject(), task); return;
+        }
+        if (!task.reply.completed(task.delivery)) return;
+        var result = task.reply.read(task.delivery); task.reply.consumeReply(task.delivery); task.delivery = null;
+        if (result instanceof FrontierV3PreparationContinuation.Result.Failed<?> failed) {
+            admission(task, current, "OWNER_REPLY_UNCERTAIN", tick);
+            if (failed.failure().runtimeRestartRequired()) task.failure = failed.failure();
+            else sendReply(home, task, tick, true);
+            return;
+        }
+        var receipt = ((FrontierV3PreparationContinuation.Result.Completed<PersistentExtraction.Receipt>) result).value();
+        home.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state()));
+        current = home.state().orElseThrow();
+        boolean accepted = admittedProposal(current, task.offered);
+        if (!accepted && !task.reconciling && receipt.accepted()) {
+            admission(task, current, "OWNER_REPLY_WITHOUT_MATCHING_RESULT", tick); sendReply(home, task, tick, true); return;
+        }
+        admission(task, current, accepted ? "CANONICAL_ADMISSION_CONFIRMED" : task.reconciling ? "NO_CURRENT_ADMISSION" : "OWNER_REFUSED", tick);
+        if (!accepted) nextReview.remove(home.owner.subject());
+        discard(home.owner.subject(), task);
+        bindings.signalEconomicReady(home.owner, ready);
+    }
+    static boolean admittedProposal(ExtractionOwnerState state, ExtractionOwnerState.Pending proposal) {
+        if (proposal == null) return false;
+        if (state.pending().filter(proposal::equals).isPresent()) return true;
+        var source = state.sources().get(proposal.site().id());
+        return source != null && source.deposit().site().equals(proposal.site()) && source.operation().equals(proposal.operation())
+                && source.areas().equals(proposal.areas());
+    }
+    private List<SourceProductionPursuit> sourceAdmissions(FrontierV3SecurityOwners.ExtractionHandle home, long tick) {
+        var state = home.state().orElse(null); var resource = bindings.resources().get(home.owner.subject());
+        if (state == null || home.failed() || resource == null || resource.state().isEmpty()) return List.of();
+        var result = new ArrayList<SourceProductionPursuit>(); var task = tasks.get(home.owner.subject());
+        for (var request : MiningProductionRequests.read(resource.state().orElseThrow(), state)) {
+            var witness = (MiningProductionWitness) request.witness();
+            if (witness.development().isEmpty() || MiningProductionRequests.progress(request, resource.state().orElseThrow(), state).awaitingAdmission() == 0) continue;
+            if (state.pending().filter(pending -> pending.development().equals(witness.development())).isPresent()) {
+                var wait = new OwnerWait(new OwnerVersionDependency(Map.of(home.owner, state.revision())), OwnerWait.ExpectedResult.PUBLICATION_CHANGE,
+                        "MINERAL_LAND_ADMISSION", Math.max(0, state.nextReviewTick() - bootstrap.ruleset().extraction().reviewTicks()));
+                result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(wait), "LAND_ADMISSION_PENDING"));
+                continue;
+            }
+            if (task == null || task.failure != null || task.cursor.preview
+                    || task.cursor.acceptedOpportunity.filter(opportunity -> witness.development().equals(Optional.of(opportunity.processId()))).isEmpty()) continue;
+            var observed = task.delivery != null ? task.reply.observation() : task.preparation.observation();
+            observed.filter(value -> !value.state().equals("FAILED") && !value.state().equals("CANCELLED"))
+                    .ifPresent(value -> result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(value.condition()), value.state())));
+        }
+        return List.copyOf(result);
     }
     private boolean accepted(MiningSourceOpportunity opportunity, ExtractionOwnerState state, SiteUseState rights, long tick) {
         var economy = bindings.economies().get(state.owner().subject());
@@ -236,10 +320,12 @@ final class FrontierV3OwnedMining {
         return materials.stream().anyMatch(p -> missing.getOrDefault(p, 0L) > remaining.getOrDefault(p, 0L))
                 || fuel.needsSources(materials, remaining);
     }
-    private static void admission(Task task, ExtractionOwnerState current, String reason) {
+    private static void admission(Task task, ExtractionOwnerState current, String reason, long tick) {
         ActivityTrace.record(task.cursor.traceScope, null, "mining-admission", ActivityTrace.Kind.DECISION,
-                reason.equals("ACCEPTED") ? "ACCEPTED" : "DISCARDED", reason, "source-admission", task.cursor.input.manufacturing().tick(), current.revision(), "",
+                reason.equals("CANONICAL_ADMISSION_CONFIRMED") ? "ACCEPTED" : "OBSERVED", reason, "source-admission", tick, current.revision(), "",
                 Map.of("preparedRevision", task.cursor.input.mines().revision(), "currentRevision", current.revision(),
-                        "process", task.cursor.acceptedOpportunity.map(MiningSourceOpportunity::processId).orElse("")));
+                        "process", task.cursor.acceptedOpportunity.map(MiningSourceOpportunity::processId).orElse(""),
+                        "capturedTick", task.cursor.input.manufacturing().tick(),
+                        "resultKey", task.replyIdentity != null ? task.replyIdentity.resultKey() : task.attempt != null ? task.attempt.resultKey() : ""));
     }
 }

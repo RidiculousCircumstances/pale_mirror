@@ -47,7 +47,7 @@ final class FrontierStateSchema {
     // Resident ownership is intrinsic; the old per-person runtime selector is removed.
     // Retained last-seen approach and search deadlines are distinct from contact freshness.
     // Typed unsupported poses and retained water transitions require a fresh disposable world.
-    static final int VERSION = 376;
+    static final int VERSION = 377;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

@@ -15,6 +15,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import static io.farfrontier.palemirror.frontier.v3.model.ownership.MiningToolRenewalTest.*;
 
 class MiningProductionContractTest {
+    @Test void selectedDevelopmentRetainsItsUnfulfilledQuantityWhileNoUndeclaredCutBecomesPhysicalWork() {
+        var declared = mines(1, true); var person = worker();
+        var quote = coal(OwnedMiningWork.capacity(RULES, declared, Map.of(person.id().value(), 100_000L), cell -> 0,
+                requirement -> 0, healthyTools(), List.of(person), 0));
+        var future = quote.named("mining-opportunity:pending-source", quote.finite());
+        var request = SourceProductionRequest.selected(future, 1); var empty = ExtractionOwnerState.fresh(declared.owner());
+        var stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(admit(empty, request)));
+        var progress = MiningProductionRequests.progress(request, stock, empty);
+        assertEquals(1, progress.awaitingAdmission()); assertEquals(0, progress.availableBatches()); assertEquals(1, progress.remainingBatches());
+        assertEquals(1L, MiningProductionRequests.constrain(List.of(request), stock, empty, Map.of(future.process(), 1L)).get(future.process()));
+        assertFalse(MiningProductionRequests.needsRenewal(List.of(request), stock, empty, Map.of(future.item(), 1L)));
+        assertTrue(new MiningProductionRequests.Selection(stock, empty).advance(PreparationSliceBudget.inline()).orElseThrow().isEmpty(),
+                "a retained expected project cannot issue a cut from an undeclared source");
+        assertEquals(0, stock.resources().totalQuantity(HOME, future.item()));
+    }
     private static ResidentProfile worker() { return LIVING.stream().filter(person -> person.capability(HumanCapability.EXTRACTION) > 0).findFirst().orElseThrow(); }
     private static MiningProductionWitness coal(OwnedMiningWork.Capacity capacity) {
         return capacity.witnesses().values().stream().filter(quote -> quote.item().equals("minecraft:coal")).findFirst().orElseThrow();

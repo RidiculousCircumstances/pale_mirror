@@ -10,6 +10,34 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PreparationContinuationTest {
+    @Test void unchangedStateRefusalAndPrecompletedReplyWakeButCannotMasqueradeAsCalculationOrReviveARetiredAsk() {
+        var producer = new CanonicalOwnerId(new WorldId("test:reply"), CanonicalOwnerId.Kind.EXTRACTION, new SubjectId("settlement:1"));
+        var state = ExtractionOwnerState.fresh(producer);
+        var continuation = new FrontierV3PreparationContinuation(); var wakes = new AtomicInteger();
+        var reply = new OwnerReplyDependency(producer, identity(1), "SOURCE_OFFER", "pekko://fixture/temp/first");
+        var complete = java.util.concurrent.CompletableFuture.completedFuture(
+                new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction.Receipt(false, state));
+        continuation.submittedReply(complete, reply, "SOURCE_OFFER", 10, wakes::incrementAndGet);
+        assertEquals(1, wakes.get()); assertEquals("OWNER_REPLY_READY", continuation.observation().orElseThrow().state());
+        var received = (io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction.Receipt)
+                assertInstanceOf(FrontierV3PreparationContinuation.Result.Completed.class, continuation.read(complete)).value();
+        assertFalse(received.accepted()); assertSame(state, received.state()); assertEquals(0, received.state().revision());
+        assertThrows(IllegalStateException.class, () -> continuation.consume(complete), "a reply is a different result kind from its finished preparation");
+        assertTrue(continuation.completed(complete)); assertEquals(reply, continuation.consumeReply(complete));
+        var old = new java.util.concurrent.CompletableFuture<Boolean>(); var current = new java.util.concurrent.CompletableFuture<Boolean>();
+        continuation.submittedReply(old, reply, "SOURCE_OFFER", 11, wakes::incrementAndGet);
+        var replacement = new OwnerReplyDependency(producer, identity(1), "SOURCE_READ", "pekko://fixture/temp/reconcile");
+        assertNotEquals(reply.resultKey(), replacement.resultKey());
+        continuation.submittedReply(current, replacement, "SOURCE_READ", 12, wakes::incrementAndGet);
+        old.complete(false); assertEquals(1, wakes.get()); assertFalse(continuation.completed(old));
+        current.completeExceptionally(new java.util.concurrent.TimeoutException("reply unknown"));
+        var failed = assertInstanceOf(FrontierV3PreparationContinuation.Result.Failed.class, continuation.read(current)).failure();
+        assertEquals(2, wakes.get()); assertEquals("FAILED", failed.state()); assertFalse(failed.runtimeRestartRequired());
+        assertEquals(replacement, continuation.consumeReply(current));
+        var retired = new java.util.concurrent.CompletableFuture<Boolean>();
+        continuation.submittedReply(retired, reply, "SOURCE_OFFER", 13, wakes::incrementAndGet);
+        continuation.clear(); retired.complete(true); assertEquals(2, wakes.get()); assertTrue(continuation.observation().isEmpty());
+    }
     private static OwnerCalculationDependency identity(long sequence) {
         return new OwnerCalculationDependency("test:preparation", sequence,
                 new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:test")),
