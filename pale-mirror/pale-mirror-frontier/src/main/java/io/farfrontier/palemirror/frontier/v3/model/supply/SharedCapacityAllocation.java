@@ -9,6 +9,40 @@ import org.pcollections.TreePMap;
 /** Immutable hypothetical allocation over overlapping eligible resource pools.
  * Uses the existing integral Dinic matching for contested assignments. */
 public final class SharedCapacityAllocation {
+    /** The same integral matching with a finite cap on each selected
+     * resource-to-consumer edge. Used when only part of a programme remains. */
+    public static long boundedDeficit(Map<String, Long> capacity, Map<String, Map<String, Long>> eligibility, Map<String, Long> demand) {
+        boolean bounded = demand.entrySet().stream().anyMatch(consumer -> eligibility.getOrDefault(consumer.getKey(), Map.of()).entrySet().stream()
+                .anyMatch(edge -> edge.getValue() < Math.min(consumer.getValue(), capacity.getOrDefault(edge.getKey(), 0L))));
+        if (!bounded) {
+            var edges = new HashMap<String, Set<String>>();
+            eligibility.forEach((consumer, resources) -> edges.put(consumer, resources.keySet()));
+            return deficit(capacity, edges, demand);
+        }
+        record Resource(String id) { }
+        record Consumer(String id) { }
+        var graph = new DefaultDirectedWeightedGraph<Object, DefaultWeightedEdge>(DefaultWeightedEdge.class);
+        Object source = new Object(), sink = new Object(); graph.addVertex(source); graph.addVertex(sink);
+        long total = 0;
+        for (var entry : demand.entrySet()) {
+            long wanted = entry.getValue();
+            if (wanted < 0) throw new IllegalArgumentException("negative shared capacity demand");
+            total = Math.addExact(total, wanted);
+            if (wanted == 0) continue;
+            var consumer = new Consumer(entry.getKey()); graph.addVertex(consumer);
+            graph.setEdgeWeight(graph.addEdge(consumer, sink), wanted);
+            for (var eligible : eligibility.getOrDefault(entry.getKey(), Map.of()).entrySet()) {
+                long held = capacity.getOrDefault(eligible.getKey(), 0L), limit = eligible.getValue();
+                if (held < 0 || limit < 0) throw new IllegalArgumentException("negative shared capacity edge");
+                if (held == 0 || limit == 0) continue;
+                var resource = new Resource(eligible.getKey());
+                if (graph.addVertex(resource)) graph.setEdgeWeight(graph.addEdge(source, resource), Math.min(held, 1L << 53));
+                graph.setEdgeWeight(graph.addEdge(resource, consumer), Math.min(held, Math.min(wanted, limit)));
+            }
+        }
+        if (total > (1L << 53)) throw new ArithmeticException("pooled forecast exceeds exact integral flow range");
+        return total == 0 ? 0 : total - Math.round(new DinicMFImpl<>(graph).getMaximumFlow(source, sink).getValue());
+    }
     /** Uncovered shared units after maximum integral matching. This is a pure
      * capacity fact, not a reservation or a second resource ledger. */
     public static long deficit(Map<String, Long> capacity, Map<String, Set<String>> eligibility, Map<String, Long> demand) {

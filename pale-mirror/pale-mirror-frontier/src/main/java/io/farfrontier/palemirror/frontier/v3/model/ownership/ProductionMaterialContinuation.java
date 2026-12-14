@@ -1,0 +1,223 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.*;
+import java.util.*;
+
+/** Rechecks the chosen material edges, without selecting another recipe or
+ * spending a resource. Expected output is conditional on a real current
+ * producer continuation; neither a quota nor an old receipt is inventory. */
+public final class ProductionMaterialContinuation {
+    private ProductionMaterialContinuation() { }
+    public record Assessment(Map<String, Long> awaiting, Set<SubjectId> stations,
+            Set<String> results, Map<String, String> unknown, long reviewAtTick) {
+        public static final Assessment UNKNOWN = new Assessment(Map.of(), Set.of(), Set.of(), Map.of(), Long.MAX_VALUE);
+        public Assessment {
+            awaiting = Map.copyOf(awaiting); stations = Set.copyOf(stations);
+            results = Set.copyOf(results); unknown = Map.copyOf(unknown);
+        }
+        public boolean covers(String process, long batches) { return awaiting.getOrDefault(process, 0L) >= batches; }
+        public boolean current(long tick) { return tick < reviewAtTick; }
+    }
+    private record Pool(String item, Optional<String> scope, boolean fuel, Optional<String> event, boolean expected) { }
+
+    static Assessment assess(OwnedProductionDemand.Input input, OwnedProductionDemand.Result selected,
+            Map<String, Long> remaining, Map<CanonicalOwnerId, ProductionCompletion> completions) {
+        var programme = selected.definition().flatMap(OwnedProductionDemand.Definition::materialProgramme).orElse(null);
+        return programme == null ? Assessment.UNKNOWN : assess(input, programme,
+                selected.definition().orElseThrow().sourceRequests(), remaining, completions);
+    }
+    static Assessment assess(OwnedProductionDemand.Input input, ProductionMaterialProgramme programme,
+            List<SourceProductionRequest> sourceRequests, Map<String, Long> remaining,
+            Map<CanonicalOwnerId, ProductionCompletion> completions) {
+        var progress = input.stock().allocations().materialProgress();
+        if (programme == null || !progress.complete() || progress.programme().filter(current -> current.equals(programme)).isEmpty())
+            return Assessment.UNKNOWN;
+        var witness = programme.witness(); var fulfilled = progress.fulfilled();
+        var capacities = new HashMap<String, Long>(); var pools = new HashMap<String, Pool>();
+        var free = new TreeMap<>(OwnedStockAvailability.stored(input.stock(), input.stores()));
+        // Cargo earmarked for an unrelated commitment is not free shared input.
+        for (var account : input.stock().resources().accounts().values()) if (input.commitments().earmarkedAccounts().contains(account.id()))
+            account.lotQuantities().forEach((lot, count) -> free.computeIfPresent(input.stock().resources().lots().get(lot).itemKind(),
+                    (item, quantity) -> Math.max(0, quantity - count)));
+        input.commitments().inputs().forEach((item, count) -> free.computeIfPresent(item, (ignored, quantity) -> (int) Math.max(0, quantity - count)));
+        free.forEach((item, count) -> add(capacities, pools, "stock:" + item, count, new Pool(item, Optional.empty(), false, Optional.empty(), false)));
+        var stations = new HashMap<SubjectId, ProductionStationOwnerState>();
+        for (var station : input.stations()) {
+            stations.put(station.owner().subject(), station);
+            for (var port : List.of(ActorContainerItemOrder.StationPort.INPUT, ActorContainerItemOrder.StationPort.FUEL)) {
+                if (port == ActorContainerItemOrder.StationPort.FUEL && station.station().fuelSlot().isEmpty()) continue;
+                var account = input.stock().resources().accounts().get(ContainerResourceAccounts.id(station.station().custody(port)));
+                if (account == null) continue;
+                for (var lot : account.lotQuantities().keySet()) {
+                    String item = input.stock().resources().lots().get(lot).itemKind();
+                    String id = "port:" + account.id() + "/" + item;
+                    if (!pools.containsKey(id)) {
+                        long quantity = input.stock().resources().unclaimedQuantity(account.id(), input.home(), item);
+                        if (port == ActorContainerItemOrder.StationPort.INPUT) {
+                            var bound = station.machine().operation().filter(operation -> !operation.transformed()
+                                    && operation.materialsPresent(input.stock().resources())).flatMap(operation -> operation.inputCustody().materials());
+                            if (bound.isPresent()) for (var part : bound.orElseThrow().lots().entrySet())
+                                if (input.stock().resources().lots().get(part.getKey()).itemKind().equals(item)) quantity = Math.max(0, quantity - part.getValue());
+                        }
+                        add(capacities, pools, id, quantity,
+                                new Pool(item, Optional.of(station.owner().subject().value()), port == ActorContainerItemOrder.StationPort.FUEL, Optional.empty(), false));
+                    }
+                }
+            }
+        }
+        var requests = new HashMap<SourceProductionRequest.Use, SourceProductionRequest>();
+        sourceRequests.forEach(request -> requests.put(request.use(), request));
+        var pursued = new HashMap<SourceProductionRequest.Use, Set<String>>();
+        for (var pursuit : input.sourcePursuits()) {
+            var request = requests.get(pursuit.source());
+            if (request == null || pursuit.quantity() != request.quantity()
+                    || pursuit.actualUse().filter(use -> !ProductionMaterialProgramme.Source.of(request).accepts(use)).isPresent()) continue;
+            pursued.computeIfAbsent(request.use(), ignored -> new TreeSet<>()).add(pursuit.resultKey());
+        }
+        var demanded = new TreeMap<String, Long>(); var eligibility = new HashMap<String, Map<String, Long>>();
+        var allowed = new HashMap<>(remaining); var supported = new TreeMap<String, Long>();
+        var failed = new HashSet<String>(); var unknown = new TreeMap<String, String>();
+        var results = new TreeSet<String>();
+        var supportedStations = new HashSet<SubjectId>(); var failedStations = new HashSet<SubjectId>();
+        var boundOutputs = new HashSet<SubjectId>(); var supportedEvents = new HashSet<String>();
+        var currentHeat = new HashMap<String, Long>();
+        long reviewAtTick = Long.MAX_VALUE;
+        stations.values().forEach(station -> currentHeat.put(station.owner().subject().value(), station.machine().burnRemaining(input.tick())));
+        var requirements = new HashMap<String, List<Integer>>();
+        for (int i = 0; i < witness.requirements().size(); i++) {
+            final int index = i;
+            witness.requirements().get(i).event().ifPresent(event -> requirements.computeIfAbsent(event, ignored -> new ArrayList<>()).add(index));
+        }
+        var transfers = new HashMap<Integer, List<ProductionMaterialWitness.Transfer>>();
+        witness.transfers().forEach(flow -> transfers.computeIfAbsent(flow.consumer(), ignored -> new ArrayList<>()).add(flow));
+        var heat = new HashMap<String, ProductionMaterialWitness.HeatTransfer>(); witness.heat().forEach(flow -> heat.put(flow.consumer(), flow));
+        for (var event : witness.events().stream().sorted(Comparator.comparingInt(ProductionMaterialWitness.Event::rank)
+                .thenComparingLong(ProductionMaterialWitness.Event::startsAt).thenComparing(ProductionMaterialWitness.Event::id)).toList()) {
+            var producer = programme.producers().get(event.id());
+            String process = producer instanceof ProductionMaterialProgramme.Source source ? source.use().process()
+                    : producer instanceof ProductionMaterialProgramme.Station station ? station.recipe() : event.process();
+            long completed = Math.min(event.batches(), fulfilled.getOrDefault(event.id(), 0L) / (event.output() / event.batches()));
+            Optional<ProductionCompletion> completion = Optional.empty();
+            if (producer instanceof ProductionMaterialProgramme.Station binding && stations.containsKey(binding.station())) {
+                var station = stations.get(binding.station());
+                completion = Optional.ofNullable(completions.get(station.owner())).filter(value -> value.recipe().value().equals(binding.recipe())
+                        && !boundOutputs.contains(value.output()) && value.matches(station, input.stock())
+                        && progress.orders().containsKey(value.output()));
+            }
+            Optional<StationSupplyOrder> order = completion.flatMap(ProductionCompletion::preparation);
+            if (completion.isEmpty() && producer instanceof ProductionMaterialProgramme.Station binding && stations.containsKey(binding.station()))
+                order = StationSupplyPlanning.promisedOrder(stations.get(binding.station()), input.stock())
+                        .filter(value -> value.recipe().value().equals(binding.recipe()) && !boundOutputs.contains(value.output())
+                                && progress.orders().containsKey(value.output()));
+            long batches = Math.min(event.batches() - completed, completion.map(value -> value.outputQuantity() / (event.output() / event.batches()))
+                    .orElse(order.map(value -> (long) value.batches()).orElse(allowed.getOrDefault(process, 0L))));
+            if (batches == 0) continue;
+            if (completion.isPresent()) boundOutputs.add(completion.orElseThrow().output());
+            else if (order.isPresent()) boundOutputs.add(order.orElseThrow().output());
+            else allowed.merge(process, -batches, Math::addExact);
+            String failure = null; boolean waiting = false; long heatDraw = 0;
+            var currentFuels = new HashMap<Integer, Long>();
+            boolean running = completion.flatMap(ProductionCompletion::operation).isPresent();
+            if (producer instanceof ProductionMaterialProgramme.Source source) {
+                if (!pursued.containsKey(source.use())) failure = "SOURCE_CONTINUATION_UNKNOWN";
+                else { waiting = true; results.addAll(pursued.get(source.use())); }
+            } else if (producer instanceof ProductionMaterialProgramme.Station binding) {
+                var station = stations.get(binding.station());
+                if (station == null) failure = "STATION_MISSING";
+                else if (!station.canPrepare() && completion.isEmpty() && (order.isEmpty() || station.machine().operation().filter(value -> !value.transformed()).isPresent()))
+                    failure = "CURRENT_COMPLETION_REQUIRES_RECONCILIATION";
+                else if (running && station.machine().operation().filter(value -> value.materialsPresent(input.stock().resources())).isEmpty())
+                    failure = "CURRENT_COMPLETION_INPUT_LOST";
+                else if (input.rules().production().recipes().stream().noneMatch(recipe -> recipe.id().value().equals(binding.recipe())
+                        && OwnedProductionDemand.supports(input.rules().production(), station.station(), recipe))) failure = "STATION_RECIPE_CHANGED";
+            } else failure = "PRODUCER_UNKNOWN";
+            if (failure == null && (completion.isPresent() || order.isPresent()) && producer instanceof ProductionMaterialProgramme.Station binding) {
+                var station = stations.get(binding.station()); var recipe = input.rules().production().require(new ProductionRecipe.Id(binding.recipe()));
+                int speed = StationSupplyPlanning.provisioningSpeed(input.rules(), recipe, input.workers());
+                if (speed == 0 && recipe.processingMode() != ProductionRecipe.ProcessingMode.AUTOMATIC) failure = "COMPLETION_WORKER_UNAVAILABLE";
+                if (recipe.requiresCombustion() && failure == null) {
+                    long neededHeat = running ? ProductionFuelPolicy.remainingBurnTicks(input.rules().workCatalog(), recipe, station.machine(), speed > 0 ? speed : 1000, input.tick())
+                            : Math.multiplyExact(batches, ProductionFuelPolicy.batchBurnTicks(input.rules().workCatalog(), recipe, speed > 0 ? speed : 1000));
+                    heatDraw = Math.min(neededHeat, currentHeat.getOrDefault(binding.station().value(), 0L));
+                    neededHeat -= heatDraw;
+                    for (int index : requirements.getOrDefault(event.id(), List.of())) {
+                        var need = witness.requirements().get(index);
+                        if (need.use() != ProductionMaterialWitness.Use.FUEL) continue;
+                        long burn = input.rules().production().requireFuel(need.item()).burnTicks();
+                        long count = Math.min(need.quantity(), Math.ceilDiv(neededHeat, burn));
+                        currentFuels.put(index, count); neededHeat = Math.max(0, neededHeat - Math.multiplyExact(count, burn));
+                    }
+                    if (neededHeat > 0) failure = "COMPLETION_EXCEEDS_SELECTED_HEAT";
+                }
+            }
+            var additions = new TreeMap<String, Long>(); var candidates = new HashMap<String, Map<String, Long>>();
+            if (failure == null) for (int index : requirements.getOrDefault(event.id(), List.of())) {
+                var need = witness.requirements().get(index);
+                if (running && need.use() == ProductionMaterialWitness.Use.INPUT) continue;
+                long quantity = currentFuels.getOrDefault(index, Math.ceilDiv(Math.multiplyExact(need.quantity(), batches), event.batches()));
+                if (quantity == 0) continue;
+                var ids = new HashMap<String, Long>();
+                // Past effects can consume any of the originally assigned
+                // inputs. The residual is not the prefix of that old list.
+                for (var transfer : transfers.getOrDefault(index, List.of())) {
+                    var source = witness.supplies().get(transfer.source());
+                    for (var pool : pools.entrySet()) {
+                        var value = pool.getValue();
+                        if (!value.item().equals(need.item())) continue;
+                        if (value.event().isPresent()) {
+                            if (!value.event().equals(source.event())) continue;
+                            ids.merge(pool.getKey(), transfer.quantity(), Math::addExact);
+                        } else {
+                            if (value.scope().isPresent() && (!value.scope().equals(need.scope()) || value.fuel() != (need.use() == ProductionMaterialWitness.Use.FUEL))) continue;
+                            ids.put(pool.getKey(), quantity);
+                        }
+                        waiting |= value.expected();
+                    }
+                }
+                String id = event.id() + "/" + index;
+                additions.put(id, quantity); candidates.put(id, Map.copyOf(ids));
+
+            }
+            if (failure == null && completion.isEmpty() && order.isEmpty() && heat.containsKey(event.id())) {
+                var flow = heat.get(event.id());
+                boolean expectedHeat = flow.predecessor().filter(supportedEvents::contains).isPresent();
+                boolean presentHeat = currentHeat.getOrDefault(flow.scope(), 0L) >= flow.quantity();
+                if (!expectedHeat && !presentHeat) failure = "DATED_HEAT_NO_LONGER_SUPPORTED";
+                if (!expectedHeat && presentHeat) heatDraw = flow.quantity();
+                waiting |= expectedHeat;
+            }
+            if (failure == null) {
+                var total = new TreeMap<>(demanded); total.putAll(additions);
+                var edges = new HashMap<>(eligibility); edges.putAll(candidates);
+                if (SharedCapacityAllocation.boundedDeficit(capacities, edges, total) != 0) failure = "SELECTED_INPUT_UNAVAILABLE";
+                else { demanded = total; eligibility = edges; }
+            }
+            if (failure != null) {
+                failed.add(process); unknown.put(event.id(), failure);
+                if (producer instanceof ProductionMaterialProgramme.Station station) failedStations.add(station.station());
+                continue;
+            }
+            if (heatDraw > 0 && producer instanceof ProductionMaterialProgramme.Station station) {
+                reviewAtTick = Math.min(reviewAtTick, Math.addExact(input.tick(),
+                        Math.max(1, currentHeat.getOrDefault(station.station().value(), 0L) - heatDraw + 1)));
+                currentHeat.merge(station.station().value(), -heatDraw, Math::addExact);
+            }
+            if (waiting) {
+                supported.merge(process, batches, Math::addExact);
+                if (producer instanceof ProductionMaterialProgramme.Station station) supportedStations.add(station.station());
+            }
+            // Original leftover heat is not the remainder after some of this
+            // event has already completed and its combustion may have cooled.
+            if (completed == 0 && batches == event.batches() && !running) supportedEvents.add(event.id());
+            add(capacities, pools, "event:" + event.id(), Math.multiplyExact(event.output() / event.batches(), batches),
+                    new Pool(event.product(), Optional.empty(), false, Optional.of(event.id()), true));
+        }
+        failed.forEach(supported::remove); supportedStations.removeAll(failedStations);
+        return new Assessment(supported, supportedStations, results, unknown, reviewAtTick);
+    }
+    private static void add(Map<String, Long> capacities, Map<String, Pool> pools, String id, long quantity, Pool pool) {
+        if (quantity > 0) { capacities.put(id, quantity); pools.put(id, pool); }
+    }
+}

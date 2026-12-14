@@ -116,7 +116,7 @@ class FrontierV3OwnedCropDemandTest {
                 step.phase(), step.input(), step.fuelPort(), step.materials(), step.preparation(), step.fuels(), step.preferredFuel(),
                 step.heat() + 1, step.currentHeat() + 1, step.dependencies())).toList();
         var clockOnly = new SettlementProductionPlan(first.owner(), first.sequence() + 1, first.stores(), first.managedItems(), clockOnlySteps,
-                first.shortfalls(), first.chain(), first.supply(), first.targets(), first.allocations(), first.consumptions(), first.minimumUrgent());
+                first.shortfalls(), first.chain(), first.supply(), first.targets(), first.allocations(), first.consumptions(), first.minimumUrgent(), first.sourceRequests(), first.materialProgramme());
         assertFalse(first.sameDecision(clockOnly));
         assertTrue(first.sameSupplyDecision(clockOnly), "burn-time drift alone must not republish the resource plan after unrelated stock changes");
         assertTrue(FrontierV3OwnedProductionAllocation.addsSupplyWork(replenishment, Optional.empty()),

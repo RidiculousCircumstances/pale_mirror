@@ -77,21 +77,32 @@ public final class OwnedProductionDemand {
     }
     /** Current completion obligations and additional work are distinct. A retained
      * admitted order is not counted again in demand.chain(). */
-    public record Execution(Result demand, Set<SubjectId> continuing, Map<SubjectId, Map<String, Long>> completionFuels) {
+    public record Execution(Result demand, Set<SubjectId> continuing, Map<SubjectId, Map<String, Long>> completionFuels,
+            ProductionMaterialContinuation.Assessment materialContinuation) {
+        public Execution(Result demand, Set<SubjectId> continuing, Map<SubjectId, Map<String, Long>> completionFuels) {
+            this(demand, continuing, completionFuels, ProductionMaterialContinuation.Assessment.UNKNOWN);
+        }
         public Execution(Result demand, Set<SubjectId> continuing) { this(demand, continuing, Map.of()); }
         public Execution {
-            Objects.requireNonNull(demand); continuing = Set.copyOf(continuing);
+            Objects.requireNonNull(demand); Objects.requireNonNull(materialContinuation); continuing = Set.copyOf(continuing);
             completionFuels = completionFuels.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
                     Map.Entry::getKey, entry -> Map.copyOf(entry.getValue())));
         }
         public Execution consumptions(List<ResourceConsumptionCommitment> values) {
-            return new Execution(demand.consumptions(values), continuing, completionFuels);
+            return new Execution(demand.consumptions(values), continuing, completionFuels, materialContinuation);
         }
         /** The same finite reconciliation that prepares work also reports its
          * unsupported remainder. Recipe allowance is not material backing.
          * Quantities refer only to this selected, re-netted chain, not an
          * additional household target or a promise of station output. */
         public Map<String, Long> unbackedProcesses() {
+            var result = new TreeMap<>(unreadyProcesses());
+            result.entrySet().removeIf(entry -> materialContinuation.covers(entry.getKey(), entry.getValue()));
+            return Map.copyOf(result);
+        }
+        /** Current readiness is retained separately from conditional support so
+         * expiration of physical heat cannot leave a cached empty deficit. */
+        public Map<String, Long> unreadyProcesses() {
             var result = new TreeMap<String, Long>();
             for (var process : demand.chain()) {
                 long missing = process.batches() - demand.supply().backedRecipes().getOrDefault(process.process(), 0L);
@@ -1178,7 +1189,7 @@ public final class OwnedProductionDemand {
         return new Execution(new Result(requests, raw, proposal.blocked(), currentDeficits, plan, proposal.valuation(), chain, roots,
                 proposal.capacityRestoration(), proposal.consumptions(), proposal.sourcingSelections(), IndependentFoodSupply.EMPTY,
                 Map.of(), proposal.definition().flatMap(Definition::exchange).isPresent() ? proposal.exportOrders() : List.of(), Optional.empty(), workplaces, pending, proposal.equipmentNeeds(), proposal.definition().map(old -> new Definition(input.sources(), input.sourceExpenses(),
-                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar(), old.materialProgramme()))), continuing, completionFuels);
+                        processes, costs, input.window(), input.commitments(), old.transport(), old.exchange(), old.sourceRequests(), currentCompletions, old.observedProduction(), ProgrammeStage.EXECUTION, labourCalendar(), old.materialProgramme()))), continuing, completionFuels, ProductionMaterialContinuation.assess(input, proposal, remainingBatches, physicalCompletions));
     }
     /** Missing inputs of admitted work use the existing supply dependency path.
      * Port contents stay local; neither an output promise nor its ingredients

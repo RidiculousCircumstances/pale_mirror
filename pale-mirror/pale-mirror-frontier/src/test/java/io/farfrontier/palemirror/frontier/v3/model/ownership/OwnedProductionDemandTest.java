@@ -14,6 +14,7 @@ import io.farfrontier.palemirror.frontier.v3.model.economy.EconomicExportPlannin
 import io.farfrontier.palemirror.frontier.v3.model.market.DeliveryCost;
 import java.util.*;
 import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionPortfolioChoice;
+import io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -55,6 +56,155 @@ class OwnedProductionDemandTest {
         var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), held.stock(), held.stores(), List.of(), living,
                 household, List.of(oven), List.of(), projected, 0);
         assertEquals(feasible, plan.step(oven.owner()).isPresent(), "forecast and actual station admission must agree on this same log");
+    }
+
+    @Test void currentSourcePreparationKeepsTheChosenBreadChainButCannotFundAnOven() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var house = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("source_continuation", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:wheat", 12));
+        var source = new SupplyPlanner.Process("forest:bread-continuation", "minecraft:oak_log", 1, Map.of(), 0, Map.of(), 0,
+                8, 8, 12, 8, Map.of(worker.id().value(), 12000L));
+        var tree = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 32)), 1,
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0));
+        var quoted = new TimberProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME),
+                source.id(), source.product(), 0, worker.id(), new SubjectId("item:quoted-axe"), source.product(), 1000,
+                List.of(new TimberProductionWitness.Visit(tree, 0, 12, 96, 96)));
+        var original = new OwnedProductionDemand.Input(RULES, HOME, held.stock(), held.stores(), List.of(), List.of(), house,
+                List.of(oven), List.of(worker), Map.of(FoodCatalog.BREAD, 4L), List.of(source), 0, new SupplyPlanningWindow(24000))
+                .withSourceWitnesses(Map.of(source.id(), quoted));
+        var decision = OwnedProductionDemand.calculateDomestic(original, SourcingMarket.none(), Map.of(), OwnedProductionDemand.TimedSupply.EMPTY);
+        var selected = decision.definition().orElseThrow().sourceRequests().getFirst();
+        var limits = ProductionExecutionProgramme.limits(decision);
+        var plan = SettlementProductionPlanning.choose(RULES, guardEconomy(0), held.stock(), held.stores(), List.of(), List.of(worker),
+                house, List.of(oven), List.of(), decision, 0);
+        var stock = held.stock().apply(new ResourceAllocationChanged(STOCK,
+                new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, plan.sequence()), plan));
+        var calculation = new OwnerCalculationDependency("source-test-process", 1,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.empty());
+        var wait = new OwnerWait(calculation, OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "actual worker admission", 0);
+        var pursuit = new SourceProductionPursuit(selected, Optional.empty(), Optional.empty(), Optional.of(wait));
+        java.util.function.BiFunction<ResourceStockState, List<SourceProductionPursuit>, OwnedProductionDemand.Input> current = (resources, pursuits) ->
+                new OwnedProductionDemand.Input(RULES, HOME, resources, held.stores(), List.of(), List.of(), house,
+                        List.of(oven), List.of(worker), original.consumableTargets(), original.sources(), 1, original.window())
+                        .withSourcePursuits(pursuits);
+        var waiting = OwnedProductionDemand.projectExecution(current.apply(stock, List.of(pursuit)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
+        assertFalse(waiting.materialContinuation().awaiting().isEmpty(), () -> waiting.materialContinuation().toString());
+        assertTrue(waiting.unbackedProcesses().isEmpty(), () -> waiting.unbackedProcesses() + " " + waiting.materialContinuation());
+        assertEquals(Set.of(calculation.resultKey()), waiting.materialContinuation().results());
+        assertEquals(0, stock.resources().totalQuantity(HOME, "minecraft:oak_log"), "expected source output is never inventory");
+        var physical = SettlementProductionPlanning.choose(RULES, guardEconomy(0), stock, held.stores(), List.of(), List.of(worker),
+                house, List.of(oven), List.of(), waiting, 1);
+        assertTrue(physical.steps().stream().flatMap(step -> step.preparation().stream()).noneMatch(physical::authorizesPreparation),
+                "a conditional predecessor must not authorize spending missing fuel");
+        var retired = OwnedProductionDemand.projectExecution(current.apply(stock, List.of()), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
+        assertFalse(retired.unbackedProcesses().isEmpty(), "retiring or failing preparation must expose the unsupported chain again");
+        var ready = new SourceProductionPursuit(selected, Optional.empty(), Optional.empty(), Optional.of(wait), "RESULT_READY");
+        assertTrue(OwnedProductionDemand.projectExecution(current.apply(stock, List.of(ready)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits)
+                .unbackedProcesses().isEmpty(), "a ready calculation is still only a continuation, not harvested stock");
+        var stale = new SourceProductionPursuit(new SourceProductionRequest.Use(new SubjectId("source:retired-selection"),
+                selected.use().producer(), selected.use().process(), selected.use().capturedAtTick()), selected.quantity(),
+                Optional.empty(), Optional.empty(), Optional.of(wait), "PREPARING");
+        assertFalse(OwnedProductionDemand.projectExecution(current.apply(stock, List.of(stale)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits)
+                .unbackedProcesses().isEmpty(), "another generation of the same source process is not this predecessor");
+        var empty = batchStock();
+        var lost = new ResourceStockState(stock.owner(), stock.revision(), empty.stock().resources(), stock.sources(), stock.controllers(),
+                stock.access(), stock.accessSequences(), stock.operationSequences(), stock.pending(), stock.closed(), stock.unattempted(),
+                stock.cold(), stock.stationUses(), stock.nativeEffects(), stock.extractions(), stock.cargo(), stock.mobile(), stock.allocations());
+        assertFalse(OwnedProductionDemand.projectExecution(current.apply(lost, List.of(pursuit)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits)
+                .unbackedProcesses().isEmpty(), "pursuing fuel cannot hide genuinely missing grain");
+    }
+
+    @Test void selectedTransferCapsStillLimitAContestedResidualPool() {
+        assertEquals(1L, io.farfrontier.palemirror.frontier.v3.model.supply.SharedCapacityAllocation.boundedDeficit(
+                Map.of("shared-source", 3L), Map.of("first", Map.of("shared-source", 1L), "second", Map.of("shared-source", 3L)),
+                Map.of("first", 2L, "second", 1L)), "enough total production cannot enlarge its chosen edge to the first consumer");
+        assertEquals(1L, io.farfrontier.palemirror.frontier.v3.model.supply.SharedCapacityAllocation.boundedDeficit(
+                Map.of("shared-source", 3L), Map.of("first", Map.of("shared-source", 2L), "second", Map.of("shared-source", 2L)),
+                Map.of("first", 2L, "second", 2L)), "separate eligible consumers cannot spend the same output twice");
+    }
+
+    @Test void aPartialBatchUsesRemainingSelectedTransfersAndDoesNotReuseItsOldHeat() {
+        var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
+        var house = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
+        var oven = station("partial_source", ProductionEquipment.BENCH, ProductionStationSpec.Capability.BAKING);
+        var held = batchStock(Map.of("minecraft:wheat", 6));
+        var tree = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 33)), 1,
+                new io.farfrontier.palemirror.frontier.v3.model.forestry.ForestRegion(0, 0));
+        var quoted = new TimberProductionWitness(new CanonicalOwnerId(BOOTSTRAP.worldId(), CanonicalOwnerId.Kind.FORESTRY, HOME),
+                "forest:partial", "minecraft:oak_log", 0, worker.id(), new SubjectId("item:partial-axe"), "minecraft:oak_log", 1000,
+                List.of(new TimberProductionWitness.Visit(tree, 0, 1, 10, 10)));
+        var request = SourceProductionRequest.selected(quoted, 1);
+        var bake = RULES.production().require(BakeryRecipes.BREAD); String scope = oven.owner().subject().value();
+        var source = new ProductionMaterialWitness.Event(
+                "logs", quoted.process(), Optional.empty(), Optional.empty(), quoted.item(), 1, 1, 0, 0, 1);
+        var batch = new ProductionMaterialWitness.Event(
+                "batch", "captured:oven", Optional.of(scope), Optional.of(scope), FoodCatalog.BREAD, 2, 2, 1, 1, 2);
+        var next = new ProductionMaterialWitness.Event(
+                "next", "captured:oven", Optional.of(scope), Optional.of(scope), FoodCatalog.BREAD, 1, 1, 2, 3, 4);
+        var calculation = new OwnerCalculationDependency("partial-process", 1,
+                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME), Optional.empty());
+        var pursuit = new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(new OwnerWait(calculation,
+                OwnerWait.ExpectedResult.CALCULATION_COMPLETION, "actual preparation", 10)));
+        for (boolean successor : List.of(false, true)) {
+            var witness = new ProductionMaterialWitness("partial-invocation",
+                    successor ? List.of(source, batch, next) : List.of(source, batch),
+                    List.of(new ProductionMaterialWitness.Supply(
+                                    ProductionMaterialWitness.Origin.STOCK, "minecraft:wheat", 9, 0, Optional.empty(), Optional.empty()),
+                            new ProductionMaterialWitness.Supply(
+                                    ProductionMaterialWitness.Origin.STOCK, quoted.item(), 1, 0, Optional.empty(), Optional.empty()),
+                            new ProductionMaterialWitness.Supply(
+                                    ProductionMaterialWitness.Origin.PRODUCTION, quoted.item(), 1, 1, Optional.of(source.id()), Optional.empty())),
+                    successor ? List.of(new ProductionMaterialWitness.Requirement(
+                                    ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 6, 1, Optional.of(batch.id()), Optional.of(scope)),
+                            new ProductionMaterialWitness.Requirement(
+                                    ProductionMaterialWitness.Use.FUEL, quoted.item(), 2, 1, Optional.of(batch.id()), Optional.of(scope)),
+                            new ProductionMaterialWitness.Requirement(
+                                    ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 3, 3, Optional.of(next.id()), Optional.of(scope)))
+                            : List.of(new ProductionMaterialWitness.Requirement(
+                                    ProductionMaterialWitness.Use.INPUT, "minecraft:wheat", 6, 1, Optional.of(batch.id()), Optional.of(scope)),
+                            new ProductionMaterialWitness.Requirement(
+                                    ProductionMaterialWitness.Use.FUEL, quoted.item(), 2, 1, Optional.of(batch.id()), Optional.of(scope))),
+                    successor ? List.of(new ProductionMaterialWitness.Transfer(0, 0, 6),
+                            new ProductionMaterialWitness.Transfer(1, 1, 1),
+                            new ProductionMaterialWitness.Transfer(2, 1, 1),
+                            new ProductionMaterialWitness.Transfer(0, 2, 3))
+                            : List.of(new ProductionMaterialWitness.Transfer(0, 0, 6),
+                            new ProductionMaterialWitness.Transfer(1, 1, 1),
+                            new ProductionMaterialWitness.Transfer(2, 1, 1)),
+                    successor ? List.of(new ProductionMaterialWitness.HeatTransfer(
+                            Optional.of(batch.id()), next.id(), scope, 200, 100, 2, 3)) : List.of());
+            var producers = new HashMap<String, ProductionMaterialProgramme.Producer>();
+            producers.put(source.id(), ProductionMaterialProgramme.Source.of(request));
+            producers.put(batch.id(), new ProductionMaterialProgramme.Station(oven.owner().subject(), bake.id().value(), Optional.empty(), Optional.empty()));
+            if (successor) producers.put(next.id(), producers.get(batch.id()));
+            var programme = new ProductionMaterialProgramme(STOCK, 0, Optional.empty(), witness, producers);
+            var output = new SubjectId("output:first-real-bread");
+            var progress = new ProductionMaterialProgress(Optional.of(programme), Map.of(output,
+                    new ProductionMaterialProgress.Order(oven.owner(), bake.id().value(), output, 1)),
+                    Map.of("actual-first-bread", new ProductionMaterialProgress.Receipt("actual-first-bread",
+                            new OwnerOperationId(oven.owner(), OwnerOperationId.Kind.RESOURCE_STATION_USE, 1), FoodCatalog.BREAD, 1,
+                            Optional.empty(), Optional.of(output), Map.of("minecraft:wheat", 3L))), true);
+            var plan = new SettlementProductionPlan(guardEconomy(0).owner(), 1, Set.of(), Set.of(), List.of(), Map.of(), List.of(),
+                    new SupplyPlanner.Plan(Map.of()), Map.of(), List.of(), List.of(), List.of(), List.of(request), Optional.of(programme));
+            var allocation = new ResourceAllocationState(Optional.of(plan), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), progress);
+            var before = held.stock();
+            var stock = new ResourceStockState(STOCK, before.revision(), before.resources(), before.sources(), before.controllers(), before.access(),
+                    before.accessSequences(), before.operationSequences(), before.pending(), before.closed(), before.unattempted(), before.cold(),
+                    before.stationUses(), before.nativeEffects(), before.extractions(), before.cargo(), before.mobile(), allocation);
+            var input = new OwnedProductionDemand.Input(RULES, HOME, stock, held.stores(), List.of(), List.of(), house,
+                    List.of(oven), List.of(worker), Map.of(), List.of(), 10, new SupplyPlanningWindow(24000)).withSourcePursuits(List.of(pursuit));
+            var result = ProductionMaterialContinuation.assess(input, programme, List.of(request),
+                    Map.of(quoted.process(), 1L, bake.id().value(), successor ? 2L : 1L), Map.of());
+            assertFalse(result.unknown().containsKey(batch.id()), "spent stock fuel must not hide the remaining selected source transfer");
+            if (successor) assertEquals("DATED_HEAT_NO_LONGER_SUPPORTED", result.unknown().get(next.id()),
+                    "a partial event is not evidence that its original leftover combustion survives");
+            else assertEquals(1L, result.awaiting().get(bake.id().value()));
+        }
     }
 
     @Test void capturedIndexesDoNotHideChangedSourcesOrCompetingSlotOccupants() {
