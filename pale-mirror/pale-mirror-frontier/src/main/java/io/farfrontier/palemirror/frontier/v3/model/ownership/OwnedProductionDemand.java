@@ -1597,7 +1597,7 @@ public final class OwnedProductionDemand {
             });
             var openServices = equipmentServices.stream().flatMap(service -> service.remaining(
                     domestic.serviceAssignments().getOrDefault(service.key(), Map.of())).stream()).toList();
-            var residual = shared.footprint().map(ProductionChainAllocation.Footprint::unallocatedSharedSupply).orElse(Map.of());
+            var residual = shared.materialWitness().map(value -> value.balance().unallocatedSharedSupply()).orElse(Map.of());
             var residualFacts = new TreeMap<String, SupplyPlanner.Stock>();
             facts.forEach((item, stock) -> residualFacts.put(item, new SupplyPlanner.Stock(residual.getOrDefault(item, 0L), Math.max(0, backedCoverage.getOrDefault(item, 0L)), 0,
                     0, 0, 0, 1, stock.policy())));

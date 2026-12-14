@@ -96,6 +96,27 @@ public record ProductionMaterialWitness(String invocation, List<Event> events, L
             });
         }
     }
+    /** Execution accounting is independent of optional JFR footprint capture.
+     * Shared residue includes unassigned captured supply, not just used edges. */
+    public record Balance(Map<String, Long> stockDraw, Map<String, Long> localDraw, Map<String, Long> unallocatedSharedSupply) {
+        public static final Balance EMPTY = new Balance(Map.of(), Map.of(), Map.of());
+        public Balance { stockDraw = Map.copyOf(stockDraw); localDraw = Map.copyOf(localDraw); unallocatedSharedSupply = Map.copyOf(unallocatedSharedSupply); }
+    }
+    public Balance balance() {
+        var stock = new TreeMap<String, Long>(); var local = new TreeMap<String, Long>(); var residue = new TreeMap<String, Long>();
+        var used = new long[supplies.size()];
+        for (var flow : transfers) {
+            used[flow.source()] = Math.addExact(used[flow.source()], flow.quantity());
+            var source = supplies.get(flow.source());
+            if (source.origin() == Origin.STOCK) stock.merge(source.item(), flow.quantity(), Math::addExact);
+            else if (source.scope().isPresent()) local.merge(source.item(), flow.quantity(), Math::addExact);
+        }
+        for (int i = 0; i < supplies.size(); i++) {
+            var source = supplies.get(i); long remaining = source.capturedQuantity() - used[i];
+            if (source.scope().isEmpty() && remaining > 0) residue.merge(source.item(), remaining, Math::addExact);
+        }
+        return new Balance(stock, local, residue);
+    }
     private static Event require(Map<String, Event> events, String id) {
         var event = events.get(id); if (event == null) throw new IllegalArgumentException("unknown material event " + id); return event;
     }

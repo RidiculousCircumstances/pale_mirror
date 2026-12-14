@@ -1510,16 +1510,17 @@ final class CpSatProductionPlanning {
         var sourceIds = new IdentityHashMap<Source, Integer>(); var needIds = new IdentityHashMap<Need, Integer>();
         var supplies = new ArrayList<ProductionMaterialWitness.Supply>(); var requirements = new ArrayList<ProductionMaterialWitness.Requirement>();
         var transfers = new ArrayList<ProductionMaterialWitness.Transfer>();
-        for (var flow : flows) {
-            long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;
-            int sourceId = sourceIds.computeIfAbsent(flow.source(), source -> {
+        java.util.function.Function<Source, Integer> captureSource = source -> {
                 var origin = source.process() != null ? ProductionMaterialWitness.Origin.PRODUCTION
                         : source.localScope() != null ? source.fuelOnly() ? ProductionMaterialWitness.Origin.LOCAL_FUEL : ProductionMaterialWitness.Origin.LOCAL_INPUT
                         : source.existing() ? ProductionMaterialWitness.Origin.STOCK : source.purchased() ? ProductionMaterialWitness.Origin.PURCHASE : ProductionMaterialWitness.Origin.ARRIVAL;
                 int id = supplies.size();
                 supplies.add(new ProductionMaterialWitness.Supply(origin, source.item(), solver.value(source.quantity()), solver.value(source.date()),
                         Optional.ofNullable(source.process()), Optional.ofNullable(source.localScope()))); return id;
-            });
+        };
+        for (var flow : flows) {
+            long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;
+            int sourceId = sourceIds.computeIfAbsent(flow.source(), captureSource);
             int needId = needIds.computeIfAbsent(flow.need(), need -> {
                 int id = requirements.size();
                 requirements.add(new ProductionMaterialWitness.Requirement(need.root() ? ProductionMaterialWitness.Use.CONSUMER
@@ -1528,6 +1529,9 @@ final class CpSatProductionPlanning {
             });
             transfers.add(new ProductionMaterialWitness.Transfer(sourceId, needId, quantity));
         }
+        // Residual usable supply matters to other obligations even when this
+        // witness did not consume it. Never derive that fact from JFR recording.
+        for (var source : sources) if (solver.value(source.quantity()) > 0) sourceIds.computeIfAbsent(source, captureSource);
         var heat = new ArrayList<ProductionMaterialWitness.HeatTransfer>();
         for (var flow : heatFlows) {
             long quantity = solver.value(flow.quantity()); if (quantity == 0) continue;

@@ -152,7 +152,7 @@ class ProductionChainAllocationTest {
     }
     @Test void requiredFeasibilityCannotPromiseFoodBeyondTheAvailableGrain() {
         var bake = new SupplyPlanner.Process("bake", "bread", 1, Map.of("grain", 3), 0, Map.of(), 0, 1, 1, 10);
-        var stock = Map.of("bread", 0L, "grain", 3L);
+        var stock = Map.of("bread", 0L, "grain", 3L, "unused", 7L);
         var allocation = new ProductionChainAllocation(List.of(bake), stock, Map.of(), Map.of(), Map.of(), stock);
         var selected = withAllocationWitness(() -> allocation.allocateRequiredAll(List.of(new ProductionChainAllocation.Request("bread", 2, 10, Set.of("bake"), 0))));
         assertEquals(1, selected.quantities().get("bread"));
@@ -160,6 +160,11 @@ class ProductionChainAllocationTest {
         var footprint = selected.next().footprint().orElseThrow();
         assertEquals(3, footprint.stockDraw().get("grain"));
         assertEquals(0, footprint.unallocatedSharedSupply().getOrDefault("grain", 0L));
+        var balance = selected.next().materialWitness().orElseThrow().balance();
+        assertEquals(footprint.stockDraw(), balance.stockDraw());
+        assertEquals(footprint.localDraw(), balance.localDraw());
+        assertEquals(footprint.unallocatedSharedSupply(), balance.unallocatedSharedSupply());
+        assertEquals(7, balance.unallocatedSharedSupply().get("unused"), "unused shared supply must remain visible without a positive outgoing edge");
         assertEquals(0, selected.next().allocateNewOutput("bread", 1, 10, Set.of("bake")).quantity(),
                 "the partial result still consumes the same finite grain");
     }
@@ -608,6 +613,17 @@ class ProductionChainAllocationTest {
                 Map.of("bread", 1L, "other", 1L, "wheat", 1L, "coal", 1L), Map.of(a.id(), scopeA, b.id(), scopeB, other.id(), scopeA));
         var selected = original.allocate("bread", 2, 100, Set.of(a.id(), b.id()));
         assertEquals(2, selected.quantity());
+        var policy = new SupplyPolicy(1000, 1, 1, 10, 100, false);
+        var empty = new SupplyPlanner.Stock(0, 0, 0, 0, 0, 0, 1, policy);
+        var facts = Map.of("wheat", empty, "coal", empty, "bread", new SupplyPlanner.Stock(0, 0, 0, 2, 0, 0, 1, policy));
+        var described = SupplyPlanner.describeSelected(facts, List.of(a, b, other), selected.next(), Set.of(), List.of(), Map.of());
+        assertEquals(0, described.demands().get("wheat").purchase(), "local station input is not a second warehouse shortage");
+        assertEquals(0, described.demands().get("wheat").protectedInput());
+        assertEquals(0, described.demands().get("coal").purchase(), "station-local fuel is already accounted for");
+        var recorded = withAllocationWitness(() -> original.allocate("bread", 2, 100, Set.of(a.id(), b.id())));
+        assertTrue(recorded.next().footprint().isPresent(), "exercise actual enabled JFR witness capture");
+        assertEquals(described, SupplyPlanner.describeSelected(facts, List.of(a, b, other), recorded.next(), Set.of(), List.of(), Map.of()),
+                "recording a planning witness cannot change executable supply demand");
         assertEquals(0, selected.next().allocate("other", 1, 100, Set.of(other.id())).quantity());
         var wrong = new ProductionChainAllocation(List.of(a, b), stock, Map.of(), Map.of(), Map.of(),
                 Map.of("bread", 1L, "other", 1L, "wheat", 1L, "coal", 1L), Map.of(a.id(),

@@ -355,8 +355,8 @@ public final class SupplyPlanner {
         }
         // Station-local inputs already belong to their physical scopes. Their
         // consumption must not order or protect a second warehouse quantity.
-        selected.footprint().ifPresent(footprint -> footprint.localDraw().forEach((item, quantity) ->
-                inputs.computeIfPresent(item, (ignored, required) -> Math.max(0, required - quantity))));
+        var balance = selected.materialWitness().map(ProductionMaterialWitness::balance).orElse(ProductionMaterialWitness.Balance.EMPTY);
+        balance.localDraw().forEach((item, quantity) -> inputs.computeIfPresent(item, (ignored, required) -> Math.max(0, required - quantity)));
         var bought = new TreeMap<String, Long>(); var spending = new TreeMap<String, Long>();
         for (var purchase : purchases) if (purchase.departure() == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY) {
             bought.merge(purchase.item(), purchase.quantity(), Math::addExact);
@@ -380,7 +380,7 @@ public final class SupplyPlanner {
             }
             if (input > 0 && deadline <= stock.policy().leadTicks()) reasons.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
             long urgent = deadline <= stock.policy().leadTicks() ? purchase : 0;
-            long draw = selected.footprint().map(footprint -> footprint.stockDraw().getOrDefault(item, 0L)).orElse(0L);
+            long draw = balance.stockDraw().getOrDefault(item, 0L);
             demands.put(item, new Demand(purchase, output, 0, Math.max(input, draw), deadline, reasons,
                     Optional.ofNullable(identities.get(item)), urgent));
         }
