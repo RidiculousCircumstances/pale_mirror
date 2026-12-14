@@ -375,8 +375,9 @@ final class FrontierV3OwnedProductionAllocation {
         var incumbent = Optional.ofNullable(home.choice).filter(choice ->
                 choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse()).equals("READY")
                 && choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false).equals("READY"));
-        if (!refiningAccepted && keepsIncumbent(selected.orElseThrow().checkpoint(), incumbent.map(Choice::programme),
-                incumbent.map(choice -> choice.advice().demand().requests()).orElse(List.of()), tick)) {
+        boolean canonicalIncumbent = keepsCanonicalIncumbent(selected.orElseThrow().checkpoint(), snapshot.input());
+        if (!refiningAccepted && (canonicalIncumbent || keepsIncumbent(selected.orElseThrow().checkpoint(), incumbent.map(Choice::programme),
+                incumbent.map(choice -> choice.advice().demand().requests()).orElse(List.of()), tick))) {
             home.outcome = "KEEPING_PROGRAMME_DURING_URGENT_PREFIX";
             var scope = FrontierV3ActivityTrace.scope(level, home.id);
             if (io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.enabled(scope))
@@ -384,7 +385,8 @@ final class FrontierV3OwnedProductionAllocation {
                     io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION, "DEFERRED", "INCUMBENT_REMAINDER",
                     Long.toString(home.choiceGeneration), tick, economy.state().orElseThrow().revision(), "ADVISORY",
                     Map.of("checkpoint", selected.orElseThrow().checkpoint().name(), "pending", selected.orElseThrow().demand().pendingAssessments(),
-                            "remaining", home.choice.programme().remaining()));
+                            "remaining", home.choice == null ? Map.of() : home.choice.programme().remaining(),
+                            "canonicalIncumbent", canonicalIncumbent, "canonicalPlanSequence", snapshot.input().economy().productionAdmitted()));
             describe(home, economy); return;
         }
         home.incomplete.remove(preparation.purpose());
@@ -651,12 +653,7 @@ final class FrontierV3OwnedProductionAllocation {
         // A local renewal overtakes an older optional search, not a second
         // copy of the calculation just started from these same physical facts.
         if (snapshot.basis().sameRenewalInputs(tail.snapshot().basis())) return;
-        var sourceChange = snapshot.input().field().flatMap(field -> CultivationProductionRequests.supportChange(field, snapshot.input().stock(),
-                snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name))
-                .or(() -> snapshot.input().mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, snapshot.input().stock(),
-                        snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name)))
-                .or(() -> snapshot.input().forest().flatMap(forest -> TimberProductionRequests.supportChange(forest, snapshot.input().stock(),
-                        snapshot.input().rules(), snapshot.input().equipment(), snapshot.input().living()).map(Enum::name)));
+        var sourceChange = sourceSupportChange(snapshot.input());
         boolean sourceLost = sourceChange.isPresent();
         if (tick < home.nextLocalRenewal && !sourceLost) return;
         // An already selected journey is a real economic commitment, not the
@@ -793,6 +790,60 @@ final class FrontierV3OwnedProductionAllocation {
         if (!programme.current(programme.generation(), tick)) return false;
         var remaining = programme.remaining();
         return requests.stream().anyMatch(request -> remaining.getOrDefault(request.recipe().id().value(), 0L) > 0);
+    }
+    private static Optional<String> sourceSupportChange(FrontierV3OwnedManufacturing.Input input) {
+        return input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name))
+                .or(() -> input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name)))
+                .or(() -> input.forest().flatMap(forest -> TimberProductionRequests.supportChange(forest, input.stock(), input.rules(), input.equipment(), input.living()).map(Enum::name)));
+    }
+    /** Recovery discards transient allowances, not admitted owner work. An
+     * urgent-only prefix has not compared this continuing canonical remainder.
+     * Keep it intact; never union its quotas with a new bootstrap allowance. */
+    static boolean keepsCanonicalIncumbent(DomesticCheckpoint checkpoint, FrontierV3OwnedManufacturing.Input input) {
+        if (checkpoint != DomesticCheckpoint.URGENT) return false;
+        var plan = input.economy().production().orElse(null);
+        if (plan == null || input.economy().productionAdmitted() != plan.sequence()
+                || input.stock().allocations().plan().filter(plan::equals).isEmpty()) return false;
+        // Rate drift calls for a fresh forecast, not erasure of work still
+        // allowed to proceed at its actual rate. Only lost physical backing
+        // bypasses protection before the ordinary comparison has completed.
+        var cropChange = input.field().flatMap(field -> CultivationProductionRequests.supportChange(field, input.stock(), input.rules(), input.equipment()));
+        var miningChange = input.mining().flatMap(mines -> MiningProductionRequests.supportChange(mines, input.stock(), input.rules(), input.equipment()));
+        boolean toolFacts = canonicalSourceToolsKnown(plan, input.equipment());
+        if (cropChange.filter(change -> change == CultivationProductionRequests.SupportChange.FIELD_LAYOUT_CHANGED || toolFacts).isPresent()
+                || miningChange.filter(change -> change == MiningProductionRequests.SupportChange.DEPLETED || toolFacts).isPresent()) return false;
+        for (var step : plan.steps()) for (var station : input.stations()) if (step.producer().equals(station.owner())) {
+            if (station.machine().operation().filter(operation -> !operation.transformed() && operation.outputId().equals(step.id())).isPresent()) return true;
+            if (step.preparation().filter(order -> StationSupplyPlanning.promisedOrder(station, input.stock()).filter(order::equals).isPresent()).isPresent()) return true;
+        }
+        if (plan.materialProgramme().isPresent()) {
+            var material = plan.materialProgramme().orElseThrow(); var progress = input.stock().allocations().materialProgress();
+            // A source can be fulfilled while its actual cargo or downstream
+            // transformation is still pending. Preserve the chosen remainder,
+            // not just the source counter. Unknown receipts are not completion.
+            if (!progress.complete() || progress.programme().filter(material::equals).isEmpty()) return true;
+            if (material.witness().events().stream().anyMatch(event -> progress.fulfilled().getOrDefault(event.id(), 0L) < event.output())) return true;
+        }
+        for (var request : plan.sourceRequests()) {
+            Optional<Long> remaining = switch (request.witness()) {
+                case CultivationProductionWitness ignored -> input.field().map(field -> CultivationProductionRequests.remaining(request, field, input.stock()));
+                case TimberProductionWitness ignored -> input.forest().map(forest -> TimberProductionRequests.progress(request, input.stock(), forest).remaining());
+                case MiningProductionWitness ignored -> input.mining().map(mines -> MiningProductionRequests.progress(request, input.stock(), mines).remainingBatches());
+            };
+            // Before the first producer turn, no job/pursuit/publication may
+            // exist yet. UNKNOWN is not exhaustion and grants nothing new.
+            if (remaining.isEmpty() || remaining.orElseThrow() > 0) return true;
+        }
+        return false;
+    }
+    private static boolean canonicalSourceToolsKnown(SettlementProductionPlan plan, List<ExactEquipmentState> equipment) {
+        var known = equipment.stream().filter(item -> !item.nativePending()).map(item -> item.owner().subject().value())
+                .collect(java.util.stream.Collectors.toSet());
+        return plan.sourceRequests().stream().allMatch(request -> switch (request.witness()) {
+            case CultivationProductionWitness crop -> known.containsAll(crop.tools().available().keySet());
+            case TimberProductionWitness forest -> known.contains(forest.tool().value());
+            case MiningProductionWitness mine -> mine.cuts().values().stream().allMatch(cut -> known.contains(cut.tool().value()));
+        });
     }
     /** Worker-only qualification of an immutable proposal, including early prefixes. */
     private static Calculation qualify(Home home, Snapshot snapshot, OwnedProductionDemand.Result result) {

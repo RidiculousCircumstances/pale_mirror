@@ -20,6 +20,81 @@ class FrontierV3OwnedCropDemandTest {
     private static CanonicalOwnerId owner(CanonicalOwnerId.Kind kind) { return new CanonicalOwnerId(BOOT.worldId(), kind, HOME); }
     private static final ResidentProfile PERSON = HumanPopulation.initialProfile(BOOT, BOOT.settlements().getFirst().residents().getFirst(), 0);
     private static final SettlementActivityState HOUSE = SettlementActivityState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY), List.of(PERSON.id()), RULES.residentLife());
+    @Test void recoveredAdmittedCropWaitCannotBeReplacedByAnUncomparedUrgentToolPrefix() {
+        var base = input(0, 1); var producer = owner(CanonicalOwnerId.Kind.CULTIVATION);
+        var site = new SubjectId("site:recovered-wheat"); var cell = new ResourceFieldLayout.CellId(1);
+        var at = new SurfaceAnchor(BOOT.settlements().getFirst().anchor());
+        var layout = new ResourceFieldLayout(1, 2, List.of(new ResourceFieldLayout.Cell(cell, at.support().offset(0, 1, 0), at, at)), List.of());
+        var declaration = new ResourceSiteDeclaration(site, HOME, new SubjectId("structure:recovered-farm"), ResourceSiteKind.WHEAT_FIELD,
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(cell, ResourceFieldCycle.Soil.DIRT)));
+        var cycle = ResourceFieldCycle.restore(site, layout, 1, Map.of(cell,
+                new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
+        var fields = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, cycle);
+        cycle = cycle.tilled(cell).planted(cell).advanceGrowth(cell);
+        fields = fields.replace(fields.site(site), cycle);
+        var operation = new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION, site);
+        var grant = new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Grant(new SubjectId("land:recovered-field"), operation.kind(), HOME, 1);
+        var image = CultivationSurface.empty(cycle).captured(cycle, ResourceFieldPhysicalSurface.chunkOf(layout.cells().getFirst()),
+                Map.of(cell, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell))));
+        var field = new CultivationOwnerState(producer, 1, 1, fields, Map.of(operation, Set.of(grant)), Optional.empty(), 0, 0, Map.of(), Map.of(site, image), 0, Map.of(), Map.of());
+        field = io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec.snapshot(field));
+        var toolId = new SubjectId("item:recovered-hoe");
+        var item = new ExactItemStack(toolId, HOME, "minecraft:stone_hoe", 1, new InventoryCustody.Actor(PERSON.id()), new ItemCondition(131, 0));
+        var tool = ExactEquipmentState.fresh(new CanonicalOwnerId(BOOT.worldId(), CanonicalOwnerId.Kind.EXACT_CUSTODY, toolId), item, Map.of(producer, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var limits = List.of(new FiniteProductionCapacity.Limit(3, 3));
+        var witness = new CultivationProductionWitness(producer, ResourceSiteKind.WHEAT_FIELD, 0, 0, 0, Map.of(site, 1L), 1000,
+                Map.of(PERSON.id().value(), 48000L), List.of(new SupplyPlanner.OutputRelease(100, 3)), limits,
+                new FiniteProductionCapacity(Map.of(toolId.value(), 100L), limits), limits, List.of());
+        var request = SourceProductionRequest.selected(witness, 3);
+        var plan = new SettlementProductionPlan(base.economy().owner(), 1, Set.of(), Set.of(witness.item()), List.of(), Map.of(witness.item(), 3L),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(witness.item(), 3L), List.of(), List.of(), List.of(), List.of(request));
+        var stock = base.stock().apply(new ResourceAllocationChanged(base.stock().owner(), new OwnerOperationId(plan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), plan));
+        stock = io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec.snapshot(stock));
+        var economy = new SettlementEconomyState(plan.owner(), 1, ResidentWorkPermissions.none(), 0, 0, Optional.empty(), Optional.empty(), Optional.of(plan), 1);
+        var pursuit = CultivationProductionRequests.reviewPursuit(request, field, stock, RULES, 1, false).orElseThrow();
+        var recovered = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        var urgent = FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT;
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, recovered),
+                "no transient Java choice/allowance survived recovery, but the admitted producer wait did");
+        assertTrue(CultivationProductionRequests.admission(stock, field, site, PERSON, item, RULES, List.of(tool)).use().isPresent());
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPLETE, recovered),
+                "normal economic comparison can still replace the canonical programme");
+        var lost = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, lost), "an absent tool publication is UNKNOWN, not confirmed loss");
+        var brokenItem = new ExactItemStack(toolId, HOME, item.itemKind(), 1, item.custody(), new ItemCondition(131, 131));
+        var broken = ExactEquipmentState.fresh(tool.owner(), brokenItem, tool.permittedUses());
+        var impaired = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(broken), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(field), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, impaired), "actual lost harvest wear permits urgent repair/replanning");
+        var ripe = cycle;
+        while (ripe.cell(cell).crop() != ResourceFieldCycle.Crop.MATURE) ripe = ripe.advanceGrowth(cell);
+        var mature = new CultivationOwnerState(field.owner(), 2, field.landRevision(), fields.replace(fields.site(site), ripe), field.grants(), Optional.empty(), 0, 0,
+                Map.of(), field.surfaces(), field.plantTick(), Map.of(), Map.of());
+        var queued = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(mature), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of());
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, queued),
+                "recovery before the first producer review cannot erase a real mature crop's admitted source");
+        assertTrue(CultivationProductionRequests.admission(stock, mature, site, PERSON, item, RULES, List.of(tool)).use().isPresent());
+        var unpublished = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.empty(), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of());
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, unpublished), "an absent producer image is UNKNOWN, not remaining zero");
+        var finished = new CultivationOwnerState(field.owner(), 2, field.landRevision(), field.fields(), field.grants(), Optional.empty(), 0, 0, Map.of(), field.surfaces(),
+                field.plantTick(), Map.of(ResourceSiteKind.WHEAT_FIELD, 3L), Map.of(ResourceSiteKind.WHEAT_FIELD, 1L));
+        var exhausted = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stock, List.of(), List.of(tool), HOUSE, List.of(), List.of(PERSON),
+                base.clinical(), economy, base.security(), Optional.of(finished), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
+                base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, exhausted), "a late old pursuit cannot revive fulfilled source allowance");
+    }
     @Test void changedSourceCanRenewWithoutANewStationOrderButCaptureClockAloneCannot() {
         var source = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
                 new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeId(new UUID(0, 1)), 1,
@@ -525,6 +600,17 @@ class FrontierV3OwnedCropDemandTest {
         var early = Objects.requireNonNull(first.get(), "the local programme must not wait for optional trade comparison");
         assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.URGENT, early.checkpoint());
         var accepted = market.calculate(input, OwnedProductionDemand.Purpose.DOMESTIC);
+        var canonical = SettlementProductionPlanning.choose(RULES, input.economy(), input.stock(), input.stores(), input.equipment(), input.living(),
+                input.activities(), input.stations(), List.of(), accepted, input.tick());
+        assertTrue(canonical.materialProgramme().isPresent());
+        var admittedStock = input.stock().apply(new ResourceAllocationChanged(input.stock().owner(),
+                new OwnerOperationId(canonical.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, canonical.sequence()), canonical));
+        var admittedEconomy = new SettlementEconomyState(canonical.owner(), input.economy().revision() + 1, input.economy().permissions(), 0, 0,
+                Optional.empty(), Optional.empty(), Optional.of(canonical), canonical.sequence());
+        var recovered = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, admittedStock, input.stores(), input.equipment(), input.activities(), input.stations(),
+                input.living(), input.clinical(), admittedEconomy, input.security(), input.field(), input.forest(), input.mining(), input.tick(), input.incoming());
+        assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(early.checkpoint(), recovered),
+                "available raw materials do not finish the old bread programme; its transformation must survive loss of the transient choice");
         var programme = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, accepted);
         assertTrue(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.of(programme), accepted.requests(), 0),
                 "a due-only frame cannot cancel the unstarted remainder of an accepted programme");
