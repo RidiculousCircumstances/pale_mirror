@@ -93,6 +93,24 @@ class FrontierV3EconomyGraphTest {
         assertEquals(schedule, FrontierV3OwnedFieldWork.replyAdmission(schedule, null, wait, 18001),
                 "after adoption the old address/completed future cannot remain a gate; normal off-work admission survives");
     }
+    @Test void aReplyCannotBorrowTheOriginOfAConcurrentOrReplacementPreparation() {
+        var executor = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, HOME);
+        var before = new OwnerCalculationDependency("test:lineage", 1, executor, Optional.empty());
+        var after = new OwnerCalculationDependency("test:lineage", 2, executor, Optional.empty());
+        var submitted = new OwnerPreparationOrigin(before, before);
+        var concurrent = new OwnerPreparationOrigin(after, after);
+        var reply = Optional.of(new OwnerWait(new OwnerReplyDependency(owner(CanonicalOwnerId.Kind.CULTIVATION, HOME),
+                Optional.empty(), "ReviewWorks", "pekko://test/temp/lineage"),
+                OwnerWait.ExpectedResult.OWNER_RESPONSE, "CULTIVATION_OWNER_REPLY", 10));
+        assertTrue(FrontierV3OwnedFieldWork.admissionOrigin(reply, List.of(), Optional.of(concurrent)).isEmpty(),
+                "existing-work commands have no new-worker origin even while another preparation runs");
+        assertEquals(Optional.of(submitted), FrontierV3OwnedFieldWork.admissionOrigin(reply, List.of(submitted), Optional.of(concurrent)));
+        assertEquals(Optional.of(submitted), FrontierV3OwnedFieldWork.admissionOrigin(reply, List.of(submitted), Optional.empty()),
+                "retiring preparation before submission does not erase actual command lineage");
+        assertTrue(FrontierV3OwnedFieldWork.admissionOrigin(reply, List.of(submitted, concurrent), Optional.of(concurrent)).isEmpty());
+        assertEquals(Optional.of(concurrent), FrontierV3OwnedFieldWork.admissionOrigin(Optional.empty(), List.of(submitted), Optional.of(concurrent)));
+    }
     @Test void retainedSegmentClockIsVisibleWithoutInventingDeliveryOrArrivalFromItsEndpoint() {
         var input = snapshot(true, new ResourceCustody.Actor(resident().id()), List.of());
         var actor = resident().id(); var logistics = owner(CanonicalOwnerId.Kind.LOGISTICS, HOME);

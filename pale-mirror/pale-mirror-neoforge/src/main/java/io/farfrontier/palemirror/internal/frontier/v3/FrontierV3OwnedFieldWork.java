@@ -1255,13 +1255,22 @@ final class FrontierV3OwnedFieldWork {
         facts.put("sources", home.admissionSources.stream().map(value -> value.id().value()).limit(8).toList());
         facts.put("sourcesTruncated", home.admissionSources.size() > 8);
         facts.put("scope", "NEW_WORKER_ADMISSION_NOT_ALL_CURRENT_WORK");
-        if (home.preparation != null && home.preparation.origin != null) {
-            facts.putIfAbsent("resultKey", home.preparation.origin.attempt().resultKey());
-            facts.put("preparationKey", home.preparation.origin.attempt().resultKey());
-            facts.put("selectionKey", home.preparation.origin.selectionKey());
-        }
+        admissionOrigin(decision.condition(), home.sentOrigins.values(),
+                home.preparation == null ? Optional.empty() : Optional.ofNullable(home.preparation.origin)).ifPresent(origin -> {
+            facts.putIfAbsent("resultKey", origin.attempt().resultKey());
+            facts.put("preparationKey", origin.attempt().resultKey());
+            facts.put("selectionKey", origin.selectionKey());
+        });
         ActivityTrace.record(home.traceScope, null, "worker-admission", ActivityTrace.Kind.STATE, decision.state().name(), decision.reason(),
                 "field:" + owner.owner.subject().value(), home.visitTick, home.admissionFieldRevision, "EXECUTION_DECISION", facts);
+    }
+    /** A reply belongs to its submitted command, never to a concurrent preparation.
+     * Mixed-origin batches keep their per-actor links instead of inventing one parent. */
+    static Optional<OwnerPreparationOrigin> admissionOrigin(Optional<OwnerWait> condition,
+            Collection<OwnerPreparationOrigin> submitted, Optional<OwnerPreparationOrigin> current) {
+        if (condition.filter(wait -> wait.dependency() instanceof OwnerReplyDependency).isEmpty()) return current;
+        var distinct = submitted.stream().distinct().limit(2).toList();
+        return distinct.size() == 1 ? Optional.of(distinct.getFirst()) : Optional.empty();
     }
     static OwnerAdmissionDecision replyAdmission(OwnerAdmissionDecision gate, CompletableFuture<?> reply, OwnerWait condition, long sentTick) {
         if (reply == null) return gate;
