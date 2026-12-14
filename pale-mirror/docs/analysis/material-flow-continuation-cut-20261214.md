@@ -237,3 +237,49 @@ Important named-key detail fixed by3d2f: ResidentCalculations.prepareOwnerSlices
 uses null assignedOperation, so calculation.command is empty. prepareAssignedSlices
 already supplies the actual stable command and uses the existing shared action
 queue. OwnerNavigationDependency requires that exact command match its wait key.
+
+Adjacent execution boundary confirmed: Manufacturing.Input.projectExecution
+(~1429) limits forest/mining source allowances with current progress.available
+/availableBatches before reconciliation. Mining.needsRenewal instead includes
+awaitingAdmission. Thus a legitimately selected development may be erased from
+execution projection while still awaiting its real source admission. The fixed
+interpreter must retain the selected dependency, separate present physical
+availability from pending producer support, and preserve ordinary work admission.
+For mineral development the producer assessment may need the REAL source
+admission task in OwnedMining (acceptedOpportunity/project), not only MiningWork
+admission; don't report work's no-declared-face result as refusal of a still
+preparing project. This is a connected missing boundary, not another source-
+validation algorithm to duplicate in economy.
+
+## Actual source pursuit WIP (02:16 UTC)
+
+Use conditional producer pursuit, not another economic proof of future wear.
+The adviser explicitly unblocked this: real productive canonical job or current
+preparation is enough for AWAITING_SELECTED_PREDECESSOR. Missing/failed/retired
+pursuit remains UNKNOWN; explicit support loss still reviews; material/receipt
+quantity accounting stays independent and single-use. Don't solve every calendar
+/discovery/exhaustive negative search before connecting the first cut.
+
+New SourceProductionPursuit is immutable, selected Use+quantity plus execution/
+actualUse OR actual calculation/native/part wait, phase/resultKey. It references
+no whole source witness in equality/hash. Existing source handle Suppliers
+produce it from real forest/mine work preparation and productive jobs, and from
+field worker preparation/actual cohort parts. Field attempt captures its source
+requests and uses existing per-actor revision/current-job guards. Quota alone,
+discovery, DRAIN/tool-return/finished work are not positive pursuit.
+
+The same snapshots reach Manufacturing.Input→execution Input, Allocation
+Basis.sameExecution/sameRenewalInputs (not semantic forecast invalidation), and
+economy graph. Future phase change therefore affects continuation without
+requiring a canonical source revision.71750 preliminary compile PASS; latest
+projected-use-key16399 running. **needsLocalRenewal/support consumer still old**,
+next implement this narrowly with the fixed selected edges and actual quantities.
+No runtime/deployment claim.
+
+## Connected consumer checkpoint4cee397e0
+
+Source pursuit publication is now consumed by ProductionMaterialContinuation, not just drawn. It evaluates residual chosen edges using current free/local pools and positive exact producer pursuits. Bounded selected edge matching reuses SharedCapacityAllocation/JGraphT, with its previous fast path when no edge limit binds. Output expectation neither changes stock nor grants physical admission. Execution retains raw unready quantities and separately reports conditional support; allocation renewal and existing diagnostic facts consume that assessment.
+
+Review corrected two residual errors: partially fulfilled work cannot reuse the old transfer-list prefix, and partial completion cannot inherit the full old leftover heat. Current running work uses physicalCompletions, actual bound inputs and remaining burn requirement. Current heat is charged once and creates a review tick; an expired assessment cannot leave a cached empty deficit. No identity from a quota is synthesized. Source retirement/failure/generation mismatch and missing physical seed/input keep the renewal path.
+
+91278 targeted final checks PASS:3frontier/2NeoForge, including real CP selected timber→bread, pending calculation vs no physical fuel grant, cancellation/stale source, missing wheat, partial receipts/heat and contested shared edge capacity. Clock-only fixture adapted to retain the new existing programme/source fields; no production equality weakened. Packaging92008 ongoing; source not yet deployed. Next native discriminator starts a fresh joint world/database for schemas376/8/35/14/13/6/7 and observes source waiting→stock receipt→bake, without gifts or manual jobs. Recurrence/balance/trade remain open; a passing helper is not completion.
