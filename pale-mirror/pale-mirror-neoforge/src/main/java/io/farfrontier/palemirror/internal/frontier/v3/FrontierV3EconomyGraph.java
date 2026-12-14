@@ -47,6 +47,7 @@ final class FrontierV3EconomyGraph {
         nutrition(); clinical(); logistics(); trade(); ammunition(); weapons(); fields(); forest(); mining();
         commitments();
         sourceCommitments();
+        sourceExecutionPursuits();
         materialCommitments();
         deliveryDependencies();
         deliveryPreparations();
@@ -75,6 +76,19 @@ final class FrontierV3EconomyGraph {
     }
     /** Positive flows and actual receipts share the selected execution contract.
      * Acknowledged output is deliberately not labelled present or allocated. */
+    private void sourceExecutionPursuits() {
+        for (var pursuit : snapshot.sourcePursuits()) {
+            String source = "source-request:" + pursuit.source().id().value();
+            String id = source + "/pursuit/" + pursuit.resultKey();
+            node(id, "SOURCE_EXECUTION_PURSUIT", pursuit.source().process(), "CONNECTED", pursuit.phase(), List.of(),
+                    row("sourceUse", pursuit.source().toString(), "selectedQuantity", pursuit.quantity(),
+                            "actualUse", pursuit.actualUse().map(Object::toString).orElse(""),
+                            "execution", pursuit.execution().map(Object::toString).orElse(""), "resultKey", pursuit.resultKey(),
+                            "statusSource", "ACTUAL_SOURCE_WORK_CONTINUATION", "guaranteesWholeQuota", false, "evidenceTick", snapshot.tick()));
+            edge(source, id, "PRODUCER_PURSUING_SELECTED_SOURCE", pursuit.quantity(), "conditional_selected_quantity_not_inventory");
+            pursuit.preparation().ifPresent(condition -> preparationWait(id, condition, pursuit.phase()));
+        }
+    }
     private void materialCommitments() {
         snapshot.stock().ifPresent(stock -> stock.allocations().plan().flatMap(SettlementProductionPlan::materialProgramme).ifPresent(programme -> {
             var progress = stock.allocations().materialProgress();

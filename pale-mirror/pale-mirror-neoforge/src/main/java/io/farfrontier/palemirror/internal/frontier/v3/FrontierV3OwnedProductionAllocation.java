@@ -33,7 +33,8 @@ final class FrontierV3OwnedProductionAllocation {
             List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, List<ProductionStationSpec> stationDeclarations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
-            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand) {
+            Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, HouseholdFoodDemand.Demand foodDemand,
+            List<SourceProductionPursuit> sourcePursuits) {
         boolean same(Basis other) {
             return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
@@ -45,14 +46,14 @@ final class FrontierV3OwnedProductionAllocation {
                     && deliveries.equals(other.deliveries);
         }
         boolean sameExecution(Basis other) {
-            return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+            return other != null && sourcePursuits.equals(other.sourcePursuits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && stations.equals(other.stations) && equipment.equals(other.equipment) && foodDemand.equals(other.foodDemand)
                     && availableStores.equals(other.availableStores) && deliveries.equals(other.deliveries) && permissions.equals(other.permissions)
                     && incoming.equals(other.incoming);
         }
         /** Clock/market changes alone cannot retry a fruitless local renewal. */
         boolean sameRenewalInputs(Basis other) {
-            return other != null && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
+            return other != null && sourcePursuits.equals(other.sourcePursuits) && resources == other.resources && stockBorrows == other.stockBorrows && stockPending == other.stockPending
                     && field == other.field && forest == other.forest && mine == other.mine
                     && equipment.equals(other.equipment) && stations.equals(other.stations) && incoming.equals(other.incoming)
                     && availableStores.equals(other.availableStores) && permissions.equals(other.permissions)
@@ -83,6 +84,7 @@ final class FrontierV3OwnedProductionAllocation {
             if (!market.equals(before.market)) changes.add("MARKET");
             if (!weapons.equals(before.weapons)) changes.add("GUARD_POLICY");
             if (!consumptions.equals(before.consumptions)) changes.add("CONSUMPTION_INTENT");
+            if (!sourcePursuits.equals(before.sourcePursuits)) changes.add("SOURCE_EXECUTION_PURSUIT");
             if (!peerSelections.equals(before.peerSelections)) changes.add("PEER_SELECTION");
             return Set.copyOf(changes);
         }
@@ -855,7 +857,7 @@ final class FrontierV3OwnedProductionAllocation {
                         station.canPrepare() ? station.revision() : -1L)).toList(), stations.stream().map(ProductionStationOwnerState::station).toList(),
                 List.of(input.incoming(), input.shipment()), sourcing.basis(),
                 SettlementProductionPlanning.deliveryCommitments(couriers), sourcing.activeConsumptions(), sourcing.peerSelections(),
-                HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()));
+                HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, activity, state, level.getGameTime()), input.sourcePursuits());
         return new Snapshot(input, sourcing, couriers, basis);
     }
     private static void describe(Home home, FrontierV3SecurityOwners.EconomyHandle economy) {

@@ -182,7 +182,32 @@ final class FrontierV3OwnedMiningWork {
     FrontierV3OwnedMiningWork(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        bindings.extractions().values().forEach(owner -> owner.sourcePursuits = () -> sourcePursuits(owner));
     }
+    private List<SourceProductionPursuit> sourcePursuits(FrontierV3SecurityOwners.ExtractionHandle owner) {
+        var state = owner.state().orElse(null); var resources = bindings.resources().get(owner.owner.subject());
+        if (state == null || resources == null || resources.state().isEmpty()) return List.of();
+        var requests = MiningProductionRequests.read(resources.state().orElseThrow(), state);
+        var home = homes.get(owner.owner.subject());
+        var result = new ArrayList<SourceProductionPursuit>();
+        for (var request : requests) {
+            var selected = ProductionMaterialProgramme.Source.of(request);
+            for (var job : state.jobs().values()) {
+                if (!(switch (job.phase()) {
+                        case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK, EFFECT, ACKNOWLEDGE -> true;
+                        default -> false;
+                    }) || job.work().isEmpty() || job.work().orElseThrow().completed().isPresent()) continue;
+                job.work().flatMap(MiningJob.Work::sourceUse).filter(selected::accepts).ifPresent(use -> result.add(new SourceProductionPursuit(request,
+                        Optional.of(job.admission().successor()), Optional.of(use), Optional.empty())));
+            }
+            if (home == null || home.admissionRetired || home.preparation == null
+                    || !MiningProductionRequests.read(home.preparation.input.stock(), home.preparation.input.mines()).contains(request)) continue;
+            home.preparationWait.observation().filter(observation -> !observation.state().equals("FAILED") && !observation.state().equals("CANCELLED"))
+                    .ifPresent(observation -> result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(observation.condition()), observation.state())));
+        }
+        return List.copyOf(result);
+    }
+
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.ExtractionHandle owner) {
         var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (owner.state().isEmpty() || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;

@@ -23,6 +23,7 @@ final class FrontierV3FieldSelectionAttempt {
             Set<SubjectId> missing) { }
 
     final long cohort, tick;
+    final List<SourceProductionRequest> sourceRequests;
     private final Map<SubjectId, Expected> expected;
     private final Runnable ready;
     private final FrontierV3PreparationContinuation continuation = new FrontierV3PreparationContinuation();
@@ -36,6 +37,10 @@ final class FrontierV3FieldSelectionAttempt {
     private String terminalPhase = "";
 
     FrontierV3FieldSelectionAttempt(long cohort, long tick, Map<SubjectId, Expected> expected, Runnable ready) {
+        this(cohort, tick, expected, ready, List.of());
+    }
+    FrontierV3FieldSelectionAttempt(long cohort, long tick, Map<SubjectId, Expected> expected, Runnable ready, List<SourceProductionRequest> sourceRequests) {
+        this.sourceRequests = List.copyOf(sourceRequests);
         this.cohort = cohort; this.tick = tick; this.expected = Map.copyOf(expected); this.ready = Objects.requireNonNull(ready);
         if (expected.isEmpty()) throw new IllegalArgumentException("field cohort has no outputs");
     }

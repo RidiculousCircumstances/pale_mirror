@@ -95,6 +95,7 @@ final class FrontierV3SecurityOwners {
     }
     record ForestryColumn(ForestryHandle owner, TreeReference tree) { }
     static final class ForestryHandle {
+        java.util.function.Supplier<List<SourceProductionPursuit>> sourcePursuits = List::of;
         final CanonicalOwnerId owner; final ActorRef<PersistentForestry.Command> actor;
         private volatile PersistentForestry.Projection view; private volatile boolean failed;
         ForestryHandle(CanonicalOwnerId owner, ActorRef<PersistentForestry.Command> actor) { this.owner = owner; this.actor = actor; }
@@ -125,6 +126,7 @@ final class FrontierV3SecurityOwners {
     }
     record MiningColumn(ExtractionHandle owner, SubjectId site) { }
     static final class ExtractionHandle {
+        java.util.function.Supplier<List<SourceProductionPursuit>> sourcePursuits = List::of;
         final FrontierV3MiningOpportunities opportunities = new FrontierV3MiningOpportunities();
         final CanonicalOwnerId owner; final ActorRef<PersistentExtraction.Command> actor;
         private volatile PersistentExtraction.Projection view; private volatile boolean failed;
@@ -265,6 +267,7 @@ final class FrontierV3SecurityOwners {
         }
     }
     static final class CultivationHandle {
+        java.util.function.Supplier<List<SourceProductionPursuit>> sourcePursuits = List::of;
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         java.util.function.Supplier<List<FrontierV3OwnedFieldWork.SelectionObservation>> cellSelections = List::of;
         java.util.function.Supplier<Optional<FrontierV3OwnedFieldWork.AdmissionObservation>> workerPreparation = Optional::empty;
@@ -661,6 +664,14 @@ final class FrontierV3SecurityOwners {
         java.util.concurrent.CompletableFuture<Void> fieldsRecovered() { return fieldsRecovered; }
         Map<SubjectId, ResourceFieldLayout> managedFields() { return managedFields; }
         Map<SubjectId, CultivationHandle> cultivations() { return cultivations; }
+        List<SourceProductionPursuit> sourcePursuits(SubjectId home) {
+            var result = new ArrayList<SourceProductionPursuit>();
+            var crop = cultivations.get(home); if (crop != null) result.addAll(crop.sourcePursuits.get());
+            var forest = forestries.get(home); if (forest != null) result.addAll(forest.sourcePursuits.get());
+            var mine = extractions.get(home); if (mine != null) result.addAll(mine.sourcePursuits.get());
+            return result.stream().distinct().sorted(Comparator.comparing((SourceProductionPursuit value) -> value.source().id())
+                    .thenComparing(SourceProductionPursuit::resultKey)).toList();
+        }
         Map<Region, SurveyedTerrain> landSurveys() {
             return land().flatMap(LandHandle::state).map(LandUseOwnerState::surveys).orElse(Map.of());
         }

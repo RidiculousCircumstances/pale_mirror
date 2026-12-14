@@ -440,6 +440,7 @@ final class FrontierV3OwnedFieldWork {
             });
             owner.cellSelections = () -> selectionObservations(created);
             owner.workerPreparation = () -> admissionObservation(created);
+            owner.sourcePursuits = () -> sourcePursuits(owner, created);
             return created;
         });
         home.visitTick = level.getGameTime(); home.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());
@@ -964,6 +965,44 @@ final class FrontierV3OwnedFieldWork {
         // return above. Consume this exact interval only after its review left.
         if (boundary != null && boundary.progress().activeUntilTick() <= level.getGameTime()) home.dispatchedWork.put(actor, boundary);
     }
+    private List<SourceProductionPursuit> sourcePursuits(FrontierV3SecurityOwners.CultivationHandle owner, Home home) {
+        var state = owner.state().orElse(null); var resources = bindings.resources().get(owner.owner.subject());
+        if (state == null || resources == null || resources.state().isEmpty()) return List.of();
+        var requests = CultivationProductionRequests.read(resources.state().orElseThrow(), state);
+        var result = new ArrayList<SourceProductionPursuit>();
+        for (var request : requests) {
+            var selected = ProductionMaterialProgramme.Source.of(request);
+            for (var job : state.jobs().values()) {
+                boolean productive = switch (job.phase()) {
+                    case TO_CELL, WORK, EFFECT, ACKNOWLEDGE -> true;
+                    default -> false;
+                };
+                if (!productive || job.work().isEmpty() || job.work().orElseThrow().completed().isPresent()) continue;
+                job.work().orElseThrow().sourceUse().filter(selected::accepts).ifPresent(use -> result.add(new SourceProductionPursuit(request,
+                        Optional.of(job.admission().successor()), Optional.of(use), Optional.empty())));
+            }
+            if (home.preparation != null && CultivationProductionRequests.read(home.preparation.input.stock(), home.preparation.input.field()).contains(request))
+                home.admissionContinuation.observation().filter(observed -> !observed.state().equals("FAILED") && !observed.state().equals("CANCELLED"))
+                        .ifPresent(observed -> result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(observed.condition()), observed.state())));
+            if (request.witness() instanceof CultivationProductionWitness crop) {
+                if (home.selecting != null) for (var actor : home.selecting.actors())
+                    sourceCellPursuit(result, request, crop, state, home, home.selecting, home.selecting.expected(actor));
+                for (var part : home.selections.values()) sourceCellPursuit(result, request, crop, state, home, part.attempt(), part.expected());
+            }
+        }
+        return result.stream().distinct().toList();
+    }
+    private static void sourceCellPursuit(List<SourceProductionPursuit> result, SourceProductionRequest request, CultivationProductionWitness crop,
+            CultivationOwnerState state, Home home, FrontierV3FieldSelectionAttempt attempt, FrontierV3FieldSelectionAttempt.Expected expected) {
+        var current = state.jobs().get(expected.job().actor());
+        if (!attempt.sourceRequests.contains(request) || !expected.adviceCurrent(current, home.selectionInputsRevision)
+                || !state.fields().declarations().containsKey(expected.job().site())
+                || state.fields().declarations().get(expected.job().site()).kind() != crop.crop()) return;
+        var phase = attempt.phase(expected.job().actor());
+        if (!(phase.equals("QUEUED_OR_COMPUTING") || phase.equals("RESULT_READY") || phase.equals("PART_READY"))) return;
+        result.add(new SourceProductionPursuit(request, Optional.empty(), Optional.empty(), Optional.of(attempt.condition(expected.job().actor())), phase));
+    }
+
     record AdmissionObservation(String phase, Optional<OwnerWait> condition, String failure) { }
     private record AdmissionFailure(FrontierV3PreparationContinuation.Failure fault, OwnerVersionDependency basis, FrontierWorldState geometry) { }
     private static Optional<AdmissionObservation> admissionObservation(Home home) {
@@ -1241,7 +1280,7 @@ final class FrontierV3OwnedFieldWork {
         if (requests.isEmpty()) return;
         long requestedNanos = System.nanoTime(), cohort = ++home.selectionCohort;
         var traceScope = FrontierV3ActivityTrace.scope(level, state.owner().subject());
-        var attempt = new FrontierV3FieldSelectionAttempt(cohort, tick, expected, home.currentReady);
+        var attempt = new FrontierV3FieldSelectionAttempt(cohort, tick, expected, home.currentReady, home.observedSourceRequests);
         var calculation = new FrontierV3FieldSelections(requests, home.fieldRules, choice -> {
             if (ActivityTrace.enabled(traceScope)) ActivityTrace.record(traceScope, expected.get(choice.request().actor()).job().admission().successor(),
                     "field-cell-preparation", ActivityTrace.Kind.DECISION, "CHOICE_COMPUTED", "CURRENT_COHORT", "cohort:" + cohort,

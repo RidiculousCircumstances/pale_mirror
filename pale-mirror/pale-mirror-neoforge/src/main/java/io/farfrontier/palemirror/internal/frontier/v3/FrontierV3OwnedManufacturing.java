@@ -973,7 +973,17 @@ final class FrontierV3OwnedManufacturing {
             List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
             Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
             Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
-            SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+            SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies,
+            List<SourceProductionPursuit> sourcePursuits) implements ProductionPlanningContinuation.Preparation<Input.Prepared> {
+        Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
+                List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
+                Optional<CultivationOwnerState> field, Optional<ForestryOwnerState> forest, Optional<ExtractionOwnerState> mining, long tick, Map<String, Long> incoming,
+                Map<Region, SurveyedTerrain> surveys, TradeOwnerState.ShipmentOutlook shipment, List<MiningSourceOpportunity> mineralOpportunities,
+                SupplyPlanningWindow window, Map<SubjectId, ActorBodyOwnerState> sourceBodies) {
+            this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining,
+                    tick, incoming, surveys, shipment, mineralOpportunities, window, sourceBodies, List.of());
+        }
         Input(FrontierBootstrap bootstrap, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<ExactEquipmentState> equipment, SettlementActivityState activities, List<ProductionStationOwnerState> stations,
                 List<ResidentProfile> living, ClinicalOwnerState clinical, SettlementEconomyState economy, GuardRecruitmentState security,
@@ -1007,7 +1017,7 @@ final class FrontierV3OwnedManufacturing {
             this(bootstrap, home, stock, stores, equipment, activities, stations, living, clinical, economy, security, field, forest, mining, tick, incoming, Map.of(), TradeOwnerState.ShipmentOutlook.EMPTY);
         }
         Input {
-            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies);
+            Objects.requireNonNull(window); sourceBodies = Map.copyOf(sourceBodies); sourcePursuits = List.copyOf(sourcePursuits);
             surveys = Map.copyOf(surveys); mineralOpportunities = List.copyOf(mineralOpportunities);
             incoming = Map.copyOf(incoming); stores = List.copyOf(stores); equipment = List.copyOf(equipment); stations = List.copyOf(stations); living = List.copyOf(living);
         }
@@ -1036,7 +1046,7 @@ final class FrontierV3OwnedManufacturing {
         private Input withWindow(SupplyPlanningWindow next) {
             return window.equals(next) ? this : ProductionPlanningContinuation.prepared(new WindowKey(this, next), () ->
                     new Input(bootstrap, home, stock, stores, equipment, activities, stations, living,
-                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies));
+                            clinical, economy, security, field, forest, mining, tick, incoming, surveys, shipment, mineralOpportunities, next, sourceBodies, sourcePursuits));
         }
         long resultHorizon(OwnedProductionDemand.Result result) {
             return result.definition().map(value -> value.window().ticks()).orElseGet(() -> result.supply().economy().map(value -> value.horizonTicks())
@@ -1424,7 +1434,7 @@ final class FrontierV3OwnedManufacturing {
             var definition = decision.definition().orElseThrow(() -> new IllegalArgumentException("execution proposal has no compiled definition"));
             var food = HouseholdFoodDemand.calculate(rules(), living, activities, stock, tick);
             var current = new OwnedProductionDemand.Input(rules(), home, stock, stores, decision.equipmentNeeds(), equipment, activities,
-                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), planningCommitments(commitments));
+                    stations, living, consumableTargets(breadTarget(food, provisions)), definition.sources(), tick, window(), definition.sourceExpenses(), planningCommitments(commitments)).withSourcePursuits(sourcePursuits);
             var supplies = supplies();
             var sourceRemainder = forest.map(value -> TimberProductionRequests.constrain(definition.sourceRequests(), stock, value, remainingBatches))
                     .orElse(remainingBatches);
@@ -1532,7 +1542,7 @@ final class FrontierV3OwnedManufacturing {
                 Optional.ofNullable(bindings.extractions().get(home)).flatMap(FrontierV3SecurityOwners.ExtractionHandle::state), tick,
                             trade.map(TradeOwnerState::incoming).orElse(Map.of()), bindings.landSurveys(),
                 trade.map(state -> state.shipment(shipment, stock, tick)).orElse(TradeOwnerState.ShipmentOutlook.EMPTY),
-                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies);
+                mineralOpportunities(bindings, home, tick), Input.baseWindow(bootstrap.ruleset()), bodies, bindings.sourcePursuits(home));
     }
     private static List<MiningSourceOpportunity> mineralOpportunities(FrontierV3SecurityOwners.Bindings bindings, SubjectId home, long tick) {
         var mine = bindings.extractions().get(home);
