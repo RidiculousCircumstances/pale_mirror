@@ -12,8 +12,11 @@ public record ProductionMaterialProgramme(CanonicalOwnerId stockOwner, long capt
     public record Source(SourceProductionRequest.Use use, Set<SourceProductionRequest.Use> continuations) implements Producer {
         public Source {
             Objects.requireNonNull(use); continuations = Set.copyOf(continuations);
-            if (continuations.size() > 4096 || continuations.stream().anyMatch(old -> !old.producer().equals(use.producer()) || !old.process().equals(use.process())))
-                throw new IllegalArgumentException("foreign continued material source");
+            // A selected physical witness can retain work from an older plan,
+            // including a project renamed after admission. Its exact old Use,
+            // not the new forecast's process label, identifies that work.
+            if (continuations.size() > 4096 || continuations.stream().anyMatch(old -> !old.producer().equals(use.producer())))
+                throw new IllegalArgumentException("foreign continued material source: selected=" + use + ", continuations=" + continuations);
         }
         public boolean accepts(SourceProductionRequest.Use actual) { return use.equals(actual) || continuations.contains(actual); }
         public static Source of(SourceProductionRequest request) {

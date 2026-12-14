@@ -1117,6 +1117,7 @@ final class FrontierV3OwnedFieldWork {
     private boolean currentReady(CultivationOwnerState state, Home home, CultivationJob job) {
         if (job.stock().isPresent() || job.phase() == CultivationJob.Phase.SELECT_STORE) return true;
         if (job.phase() == CultivationJob.Phase.SELECT_CELL) {
+            if (job.work().isPresent()) return true;
             if (hasHarvest(state, job) || home.selections.containsKey(job.actor())) return true;
             var resident = residents.get(job.actor());
             return resident != null && resident.bodyView().flatMap(view -> localRenewal(home, job,
@@ -1224,7 +1225,7 @@ final class FrontierV3OwnedFieldWork {
         CultivationJob next = null;
         for (var job : state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList()) {
             if (home.selections.containsKey(job.actor()) || home.selectionFailures.containsKey(job.actor()) || !home.readyActors.contains(job.actor())) continue;
-            if (job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty()) current.add(job);
+            if (job.phase() == CultivationJob.Phase.SELECT_CELL && job.stock().isEmpty() && job.work().isEmpty()) current.add(job);
             else if (next == null && job.phase() == CultivationJob.Phase.ACKNOWLEDGE) next = job;
         }
         // Reuse the same bounded selection work. Speculate on a single applied

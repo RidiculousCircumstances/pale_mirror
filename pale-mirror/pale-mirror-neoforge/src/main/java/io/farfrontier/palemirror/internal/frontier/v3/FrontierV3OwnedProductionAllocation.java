@@ -29,7 +29,7 @@ final class FrontierV3OwnedProductionAllocation {
                 Choice choice, boolean continuation) { this(plan, demand, basis, reprojected, choice, continuation, null); }
     }
     private record StationBasis(SubjectId station, Optional<StationSupplyOrder> supply, Optional<SubjectId> output, boolean transformed, boolean needsFuel, long idleRevision) { }
-    private record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
+    record Basis(Object resources, Object stockBorrows, Object stockPending, Object field, Object forest, Object mine,
             List<MiningSourceOpportunity> mineralOpportunities, ProductionSourceCatalog catalog, Object permissions, long bandages, Object weapons, long arrows, Set<SubjectId> availableStores,
             List<ExactEquipmentState> equipment, List<ResidentProfile> living, List<StationBasis> stations, List<ProductionStationSpec> stationDeclarations, Object incoming, Object market,
             List<SettlementProductionPlanning.DeliveryCommitment> deliveries, List<ResourceConsumptionCommitment> consumptions,
@@ -121,7 +121,12 @@ final class FrontierV3OwnedProductionAllocation {
     private record IncompleteCalculation(String reason) implements Calculation { }
     enum PreparationScope { DOMESTIC, CURRENT_SUPPLY, LOCAL_RENEWAL, PORTFOLIO }
     record PreparationState(String scope, long generation, long capturedTick, OwnerWait condition, String phase, String failure, boolean current, String retry) { }
-    private record PreparationFault(long generation, long capturedTick, FrontierV3PreparationContinuation.Failure failure) { }
+    record PreparationFault(long generation, long capturedTick, Basis basis, FrontierV3PreparationContinuation.Failure failure) {
+        boolean blocks(long currentGeneration, Basis current) {
+            return failure.runtimeRestartRequired() || generation == currentGeneration
+                    && (current == null || basis.same(current) && basis.sameExecution(current));
+        }
+    }
     // The owner advances this invocation's generation only after admitting its
     // own prefix; publication alone cannot supersede another economic choice.
     private record Preparation(Snapshot snapshot, OwnedProductionDemand.Purpose purpose,
@@ -150,6 +155,7 @@ final class FrontierV3OwnedProductionAllocation {
         final EnumMap<PreparationScope, PreparationFault> faults = new EnumMap<>(PreparationScope.class);
         Prepared delivering;
         Basis acceptedBasis;
+        Basis observedBasis;
         Basis continuationBasis;
         Map<String, Long> unreadyProcesses = Map.of();
         ProductionMaterialContinuation.Assessment materialContinuation = ProductionMaterialContinuation.Assessment.UNKNOWN;
@@ -475,7 +481,7 @@ final class FrontierV3OwnedProductionAllocation {
     private static Calculation calculation(Home home, Preparation preparation) {
         var outcome = preparation.completion().read(preparation.future());
         if (outcome instanceof FrontierV3PreparationContinuation.Result.Failed<Calculation> failed) {
-            home.faults.put(preparation.scope(), new PreparationFault(preparation.choiceGeneration().get(), preparation.snapshot().input().tick(), failed.failure()));
+            home.faults.put(preparation.scope(), new PreparationFault(preparation.choiceGeneration().get(), preparation.snapshot().input().tick(), preparation.snapshot().basis(), failed.failure()));
             if (preparation.scope() == PreparationScope.LOCAL_RENEWAL) home.localRenewalBasis = null;
             if (preparation.scope() == PreparationScope.CURRENT_SUPPLY) home.consideredSupply = Optional.empty();
             // No change to the accepted choice/assessment, no false zero capacity
@@ -487,7 +493,7 @@ final class FrontierV3OwnedProductionAllocation {
     }
     private static boolean faulted(Home home, PreparationScope scope) {
         var fault = home.faults.get(scope);
-        return fault != null && (fault.failure().runtimeRestartRequired() || fault.generation() == home.choiceGeneration);
+        return fault != null && fault.blocks(home.choiceGeneration, home.observedBasis);
     }
     private void arm(Home home, FrontierV3SecurityOwners.EconomyHandle economy, Preparation preparation, long tick) {
         home.faults.remove(preparation.scope());
@@ -545,6 +551,7 @@ final class FrontierV3OwnedProductionAllocation {
         var home = homes.get(index); var economy = bindings.economies().get(home.id);
         if (economy == null || !admitted(economy)) return;
         var snapshot = capture(level, home); if (snapshot == null) return;
+        home.observedBasis = snapshot.basis();
         home.latestMarket.set(snapshot.market());
         long tick = level.getGameTime();
         var currentSupply = snapshot.market().currentSupply(home.id);
@@ -1020,7 +1027,7 @@ final class FrontierV3OwnedProductionAllocation {
         home.faults.forEach((scope, fault) -> states.add(new PreparationState(scope.name(), fault.generation(), fault.capturedTick(),
                 fault.failure().condition(), faulted(home, scope) ? fault.failure().state() : "SUPERSEDED_FAULT",
                 fault.failure().description(), faulted(home, scope), fault.failure().runtimeRestartRequired()
-                        ? "RUNTIME_RESTART" : "NEW_ACCEPTED_CHOICE_GENERATION_OR_OWNER_RESTART")));
+                        ? "RUNTIME_RESTART" : "CHANGED_INPUTS_OR_NEW_ACCEPTED_CHOICE_GENERATION")));
         return List.copyOf(states);
     }
     private static void retainMarketAssessment(Home home, Preparation preparation) {

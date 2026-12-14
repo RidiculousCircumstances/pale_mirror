@@ -21,6 +21,8 @@ public record TimberProductionWitness(CanonicalOwnerId producer, String process,
     public TimberProductionWitness {
         Objects.requireNonNull(producer); Objects.requireNonNull(process); Objects.requireNonNull(item);
         Objects.requireNonNull(worker); Objects.requireNonNull(tool); Objects.requireNonNull(workKind); visits = List.copyOf(visits);
+        if (visits.stream().flatMap(visit -> visit.continuation().stream()).anyMatch(use -> !use.producer().equals(producer)))
+            throw new IllegalArgumentException("timber continuation belongs to another producer");
         if (producer.kind() != CanonicalOwnerId.Kind.FORESTRY || process.isBlank() || item.isBlank()
                 || capturedAtTick < 0 || workKind.isBlank() || workSpeedPermille < 1 || visits.isEmpty() || visits.size() > 4096
                 || visits.stream().map(Visit::source).distinct().count() != visits.size()

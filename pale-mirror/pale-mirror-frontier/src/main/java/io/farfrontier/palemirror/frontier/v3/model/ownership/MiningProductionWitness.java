@@ -37,6 +37,8 @@ public record MiningProductionWitness(CanonicalOwnerId producer, String process,
                 || finite.maximumRecipes() != targets.size() || releases.getLast().recipes() != targets.size())
             throw new IllegalArgumentException("invalid captured mining alternative");
         var targetIds = new HashSet<Key>();
+        if (cuts.values().stream().flatMap(cut -> cut.continuation().stream()).anyMatch(use -> !use.producer().equals(producer)))
+            throw new IllegalArgumentException("mining continuation belongs to another producer");
         for (var target : targets) if (!targetIds.add(target.key()) || !cuts.keySet().containsAll(target.required())
                 || !cuts.get(target.key()).material().coldOutput().equals(List.of(new BlockExtraction.Output(item, outputPerBatch))))
             throw new IllegalArgumentException("mining output differs from selected target");

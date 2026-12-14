@@ -141,8 +141,9 @@ class MiningProductionContractTest {
                 MiningProductionRequests.supportChange(retained, stock, RULES, equipment, List.of(slowed)));
         assertTrue(MiningProductionRequests.performance(request, retained, RULES, equipment, List.of()).isEmpty(),
                 "missing profile publication cannot invent a nominal actual rate");
-        var next = coal(OwnedMiningWork.capacity(RULES, retained, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
-                List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10));
+        var nextCapacity = OwnedMiningWork.capacity(RULES, retained, Map.of(person.id().value(), 100_000L), cell -> 0, requirement -> 0,
+                List.of(borrowed.withCustody(new InventoryCustody.Actor(person.id())), newer, healthyTools().get(1)), List.of(person), 10);
+        var next = coal(nextCapacity);
         var renewed = SourceProductionRequest.selected(next, 1);
         assertNotEquals(request.id(), renewed.id());
         assertTrue(MiningProductionRequests.performance(renewed, retained, RULES, equipment, List.of(slowed)).getFirst().slower(),
@@ -151,6 +152,16 @@ class MiningProductionContractTest {
         assertEquals(borrowed.id(), cut.tool(), "already admitted work cannot silently change to the fresh faster item");
         assertTrue(cut.minimumRate() <= currentRate); assertTrue(cut.workTicks() >= Math.ceilDiv(work.progress().requiredMilliWork() - half, currentRate));
         assertEquals(Optional.of(use), cut.continuation());
+        var continuedStone = nextCapacity.witnesses().values().stream().filter(value -> value.item().equals("minecraft:cobblestone")).findFirst().orElseThrow();
+        var renamed = SourceProductionRequest.selected(continuedStone.named("mining-opportunity:continued-cut", continuedStone.finite()), 1);
+        assertFalse(ProductionMaterialProgramme.Source.of(renewed).accepts(use), "the unfinished stone cut is not the coal output target");
+        var materialSource = ProductionMaterialProgramme.Source.of(renamed);
+        assertTrue(materialSource.accepts(use), "admitted capacity can continue the exact work quoted under an earlier project name");
+        assertFalse(materialSource.accepts(new SourceProductionRequest.Use(new SubjectId("source-work:unselected"), use.producer(), use.process(), use.capturedAtTick())),
+                "a matching process label alone does not identify selected work");
+        var otherProducer = new CanonicalOwnerId(use.producer().world(), use.producer().kind(), new SubjectId("settlement:foreign"));
+        assertThrows(IllegalArgumentException.class, () -> new ProductionMaterialProgramme.Source(renamed.use(),
+                Set.of(new SourceProductionRequest.Use(use.id(), otherProducer, use.process(), use.capturedAtTick()))));
         var paid = work.labour(new WorkProgress(work.progress().requiredMilliWork(), work.progress().requiredMilliWork(), 10, 0, 10));
         var paidJob = job.transition(job.phase(), job.toolRequest(), Optional.of(paid), job.stock(), job.delivery(), job.release(), 10);
         var paidOwner = new ExtractionOwnerState.JobChanged(person.id(), Optional.of(job), Optional.of(paidJob)).apply(retained);

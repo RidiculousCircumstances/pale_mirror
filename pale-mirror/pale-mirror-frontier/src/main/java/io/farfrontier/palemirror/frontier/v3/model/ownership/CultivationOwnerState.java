@@ -116,8 +116,9 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             var next = growth ? cycle.observedGrowth(target.cellId(), ResourceFieldPhysicalSurface.Condition.of(after)) : cycle.observedInterference(target.cellId(), after);
             var jobs = new HashMap<>(state.jobs());
             state.jobs().forEach((actor, job) -> job.work().filter(work -> work.target().equals(target)).ifPresent(work ->
-                    jobs.put(actor, job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(),
-                            job.stock(), Optional.empty(), job.release(), job.changedAt()))));
+                    jobs.put(actor, job.transition(job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK
+                                    ? CultivationJob.Phase.SELECT_CELL : job.phase(), job.toolRequest(), Optional.empty(),
+                            job.stock(), job.delivery(), job.release(), job.changedAt()))));
             // Any unused stock loan remains a real continuation. The normal
             // SELECT_CELL review releases it before another cell is admitted.
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(),

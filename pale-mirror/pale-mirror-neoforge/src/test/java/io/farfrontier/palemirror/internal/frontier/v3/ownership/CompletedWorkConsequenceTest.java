@@ -52,7 +52,7 @@ class CompletedWorkConsequenceTest {
                 new OwnedWorkEffect.NativeResult(controller,UUID.randomUUID(),"d".repeat(64),1));
         var borrow=new ResourceStockChange.Borrow(f.stock().owner(),new OwnerOperationId(controller,OwnerOperationId.Kind.RESOURCE_BORROW,1),controller,f.grant());
         var currentUse = new SourceProductionRequest.Use(new SubjectId("source-work:current"), controller, "source:wheat", 0);
-        var oldUse = new SourceProductionRequest.Use(new SubjectId("source-work:continued"), controller, "source:wheat", 0);
+        var oldUse = new SourceProductionRequest.Use(new SubjectId("source-work:continued"), controller, "source:previous-wheat-plan", 0);
         var witness = new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness("invocation:crop",
                 List.of(new io.farfrontier.palemirror.frontier.v3.model.supply.ProductionMaterialWitness.Event("crop", "source:wheat", Optional.empty(), Optional.empty(), "minecraft:wheat", 4, 4, 0, 0, 20)),
                 List.of(), List.of(), List.of(), List.of());
