@@ -499,8 +499,9 @@ final class CpSatProductionPlanning {
     @jdk.jfr.Category("Pale Mirror")
     @jdk.jfr.Enabled(false)
     static final class ProblemEvent extends jdk.jfr.Event {
-        String query, phase, protobufBase64;
+        String query, phase, protobufBase64, labourProperties;
         int variables, constraints;
+        double maxSolveSeconds;
     }
     // Bounded distinct hard failures in the observed enabled period. Solver
     // calls made while recording is disabled reset this diagnostic budget.
@@ -509,13 +510,18 @@ final class CpSatProductionPlanning {
         synchronized (problemCaptured) { return problemCaptured.size() < 8 && problemCaptured.add(query); }
     }
     private static void captureProblem(CpModel model, String phase, String query) {
+        captureProblem(model, phase, query, null, 0);
+    }
+    private static void captureProblem(CpModel model, String phase, String query, CpSatLabourEnvelope labour, double maxSolveSeconds) {
         var problem = new ProblemEvent();
         if (!problem.isEnabled() || !captureProblem(query)) return;
         byte[] bytes = model.getBuilder().build().toByteArray();
-        if (bytes.length > 2 * 1024 * 1024) return;
+        String companion = labour == null ? "" : labour.snapshot();
+        if ((long) bytes.length + companion.length() * 2L > 2 * 1024 * 1024) return;
         problem.query = query; problem.phase = phase;
+        problem.maxSolveSeconds = maxSolveSeconds;
         problem.variables = model.getBuilder().getVariablesCount(); problem.constraints = model.getBuilder().getConstraintsCount();
-        problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.commit();
+        problem.protobufBase64 = Base64.getEncoder().encodeToString(bytes); problem.labourProperties = companion; problem.commit();
     }
     private static CpSolverStatus run(CpSolver solver, CpModel model, String phase, String query) {
         var event = new SolveEvent(); event.phase = phase; event.query = query;
@@ -1276,6 +1282,7 @@ final class CpSatProductionPlanning {
             }
             if (phase == -2) {
                 model.maximize(essentialObjective);
+                captureProblem(model, "household-essential/events:" + eventSlots, id, frames.getFirst().draft().labourEnvelope, .2 * scale);
                 var solver = solvers.apply(nextPhase()); solver.getParameters().setMaxTimeInSeconds(.2 * scale);
                 var status = run(solver, model, nextPhase(), id);
                 if (refineLabour(solver, status)) return false;

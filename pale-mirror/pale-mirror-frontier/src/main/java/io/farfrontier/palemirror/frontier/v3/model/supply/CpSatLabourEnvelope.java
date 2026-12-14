@@ -38,6 +38,50 @@ final class CpSatLabourEnvelope {
             model.addLessOrEqual(sum, capacity(worker, horizon));
         });
     }
+    /** Diagnostic companion to the frozen CP model. The protobuf alone omits
+     * the worker/window associations used by subsequent separation rounds. */
+    String snapshot() {
+        var facts = new Properties(); facts.setProperty("version", "1");
+        facts.setProperty("datedTerms", Integer.toString(datedTerms)); facts.setProperty("sequence", Integer.toString(sequence));
+        if (calendar.isPresent()) {
+            var value = calendar.orElseThrow(); var segments = value.schedule().segments();
+            facts.setProperty("calendar.phase", Long.toString(value.phase()));
+            facts.setProperty("calendar.dayTicks", Integer.toString(value.schedule().dayTicks()));
+            facts.setProperty("calendar.segments", Integer.toString(segments.size()));
+            for (int i = 0; i < segments.size(); i++) {
+                var segment = segments.get(i);
+                facts.setProperty("calendar.segment." + i, segment.startInclusive() + "," + segment.endExclusive() + "," + segment.window().name());
+            }
+        }
+        facts.setProperty("workers", Integer.toString(contributions.size())); int worker = 0;
+        for (var entry : contributions.entrySet()) {
+            String prefix = "worker." + worker++ + ".";
+            facts.setProperty(prefix + "id", entry.getKey());
+            facts.setProperty(prefix + "budget", Long.toString(budgets.getOrDefault(entry.getKey(), 0L)));
+            var dates = absences.getOrDefault(entry.getKey(), List.of()); facts.setProperty(prefix + "absences", Integer.toString(dates.size()));
+            for (int i = 0; i < dates.size(); i++) facts.setProperty(prefix + "absence." + i, dates.get(i).from() + "," + dates.get(i).until());
+            var rows = entry.getValue(); facts.setProperty(prefix + "rows", Integer.toString(rows.size()));
+            for (int i = 0; i < rows.size(); i++) {
+                var row = rows.get(i); facts.setProperty(prefix + "row." + i, row.start().getIndex() + "," + row.end().getIndex() + "," + row.use().getIndex());
+            }
+        }
+        scheduled.forEach((time, value) -> facts.setProperty("cache.scheduled." + time, Integer.toString(value.getIndex())));
+        int index = 0;
+        for (var entry : available.entrySet()) facts.setProperty("cache.available." + index++,
+                Base64.getEncoder().encodeToString(entry.getKey().worker().getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                    + "," + entry.getKey().time() + "," + entry.getValue().getIndex());
+        index = 0;
+        for (var entry : clipped.entrySet()) facts.setProperty("cache.clipped." + index++,
+                entry.getKey().time() + "," + entry.getKey().until() + "," + entry.getValue().getIndex());
+        index = 0;
+        for (var entry : cuts.entrySet()) for (var cut : entry.getValue()) facts.setProperty("cut." + index++,
+                Base64.getEncoder().encodeToString(entry.getKey().getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ","
+                    + cut.stream().map(Object::toString).collect(java.util.stream.Collectors.joining(",")));
+        var out = new java.io.StringWriter();
+        try { facts.store(out, "Frozen production labour envelope; diagnostic only"); }
+        catch (java.io.IOException impossible) { throw new java.io.UncheckedIOException(impossible); }
+        return out.toString();
+    }
     /** Separate a violated shared-service window from the current candidate.
      * The stronger subset inequality uses variable start/end dates, avoiding
      * a one-tick ladder of fixed-date solves during date minimization. */
