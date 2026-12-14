@@ -42,6 +42,9 @@ class ActivityTraceTest {
         try (var trace = start(file)) {
             ActivityTrace.record(SCOPE, null, "station-order", ActivityTrace.Kind.EVENT, "ADMITTED", "OWNER_COMMITTED", "batch", 1, 1, "COLD",
                     Map.of("intentKey", "intent:batch:7", "batches", 4));
+            for (int part : List.of(2, 1))
+                ActivityTrace.record(SCOPE, null, "resource", ActivityTrace.Kind.EVENT, "EXTRACTION_ACCRUED", "APPLIED", "harvest:" + part, 1, part, "COLD",
+                        Map.of("resultKey", "result:harvest:" + part, "lot", "grain:a", "quantity", 3, "carriedQuantity", part * 3));
             for (int duplicate = 0; duplicate < 2; duplicate++)
                 ActivityTrace.record(SCOPE, null, "resource", ActivityTrace.Kind.EVENT, "STATION_RECIPE", "APPLIED", "bake", 2, 2, "COLD",
                         Map.of("intentKey", "intent:batch:7", "resultKey", "result:bake", "inputs", Map.of("grain:a", 6, "grain:b", 6), "output", "bread:batch", "quantity", 4));
@@ -61,11 +64,16 @@ class ActivityTraceTest {
         var summary = ActivityTraceReport.write(file);
         var graph = com.google.gson.JsonParser.parseString(Files.readString(Path.of(file + ".causal.json"))).getAsJsonObject();
         var edges = graph.getAsJsonArray("edges").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject).toList();
-        assertEquals(4, edges.stream().filter(e -> e.get("relation").getAsString().equals("PRODUCED")).mapToLong(e -> e.get("quantity").getAsLong()).sum());
+        assertEquals(4, edges.stream().filter(e -> e.get("relation").getAsString().equals("PRODUCED") && e.get("to").getAsString().equals("lot/bread:batch")).mapToLong(e -> e.get("quantity").getAsLong()).sum());
+        assertEquals(6, edges.stream().filter(e -> e.get("relation").getAsString().equals("PRODUCED") && e.get("to").getAsString().equals("lot/grain:a")).mapToLong(e -> e.get("quantity").getAsLong()).sum(),
+                "incremental yields cannot credit cumulative carried quantities again");
         assertEquals(4, edges.stream().filter(e -> e.get("relation").getAsString().equals("CONSUMED_PORTION")).mapToLong(e -> e.get("quantity").getAsLong()).sum());
         assertEquals(2, edges.stream().filter(e -> e.get("relation").getAsString().equals("CONFIRMED_PREDECESSOR")).count());
         assertEquals(1, summary.get("duplicateEffects").getAsInt());
         assertEquals("PARTIAL", graph.get("causalCoverage").getAsString(), "initial grain and the replaced order were outside capture");
+        assertTrue(graph.getAsJsonArray("missingOrigins").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
+                .noneMatch(gap -> gap.get("id").getAsString().equals("lot/grain:a")),
+                "JFR read order cannot turn a captured first yield into a missing origin");
         assertTrue(graph.getAsJsonArray("missingOrigins").asList().stream().map(com.google.gson.JsonElement::getAsJsonObject)
                 .anyMatch(gap -> gap.get("id").getAsString().equals("intent:batch:6")));
         assertFalse(edges.stream().anyMatch(e -> e.get("from").getAsString().equals("intent:batch:6")), "withdrawn generation cannot inherit its successor's execution");
@@ -247,16 +255,19 @@ class ActivityTraceTest {
         var file=dir.resolve("loss.jfr");
         try(var trace=start(file)) {
             ActivityTrace.record(SCOPE,null,"job",ActivityTrace.Kind.STATE,"WORK","","",0,0,"",Map.of("tooLarge","x".repeat(5000)));
+            ActivityTrace.record(SCOPE,null,"job",ActivityTrace.Kind.STATE,"WORK","","",1,1,"",Map.of("tooLarge","x".repeat(6000)));
             ActivityTrace.record(SCOPE,null,"capture",ActivityTrace.Kind.CAPTURE,"SAMPLE_FAILED","test","",0,0,"",Map.of());
             ActivityTrace.record(SCOPE,null,"broken-serializer",ActivityTrace.Kind.STATE,"READ","","request:bad",1,1,"",null);
             ActivityTrace.record(SCOPE,null,"sound-sibling",ActivityTrace.Kind.EVENT,"APPLIED","","request:sound",2,2,"",Map.of());
         }
         var report=ActivityTraceReport.write(file);
-        assertEquals(3,report.get("producerErrors").getAsInt());assertFalse(report.get("completeCapture").getAsBoolean());
+        assertEquals(4,report.get("producerErrors").getAsInt());assertFalse(report.get("completeCapture").getAsBoolean());
+        assertEquals(0, report.get("duplicateEffects").getAsInt(), "separate observer failures are not repeated gameplay effects");
+        assertEquals(0, report.get("conflictingEffects").getAsInt());
         var rows = Files.readAllLines(Path.of(file + ".events.jsonl")).stream()
                 .map(com.google.gson.JsonParser::parseString).map(com.google.gson.JsonElement::getAsJsonObject).toList();
         var rejected = rows.stream().filter(row -> row.get("phase").getAsString().equals("PRODUCER_ERROR")).toList();
-        assertEquals(2, rejected.size());
+        assertEquals(3, rejected.size());
         assertTrue(rejected.stream().anyMatch(row -> row.getAsJsonObject("facts").get("producerComponent").getAsString().equals("job")
                 && row.get("reason").getAsString().equals("FACTS_TOO_LARGE") && row.getAsJsonObject("facts").get("factCharacters").getAsInt() > 4096));
         assertTrue(rejected.stream().anyMatch(row -> row.getAsJsonObject("facts").get("producerComponent").getAsString().equals("broken-serializer")

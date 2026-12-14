@@ -79,6 +79,9 @@ public final class ActivityTraceReport {
                 }
                 if(kind.equals("EVENT")) {
                     String key=actor+"/"+e.getString("execution")+"/"+e.getLong("generation")+"/"+component+"/"+e.getString("reference")+"/"+phase;
+                    // Observer failures are individual diagnostics, not replayed
+                    // business effects. Several failures may share a subject.
+                    if (component.equals("capture")) key += "/" + sequence;
                     String payload=e.getString("reason")+"/"+e.getString("mode")+"/"+facts;
                     var prior=seen.putIfAbsent(key,payload);
                     if(prior!=null){duplicates++;if(!prior.equals(payload))conflicts++;continue;}

@@ -34,6 +34,11 @@ The chain is order → delivery preparation/transfer → recipe consumption/outp
 lot → actual portion consumption → separate nutrition consequence. Transfers do
 not create product credit. Recipe and consumption effects are deduplicated.
 Nutrition names the exact confirmed stock operation, not merely a resident.
+Shared stock extraction contributes incremental yields, never the cumulative
+carried stack a second time. Stock revisions establish the first captured yield
+independently of JFR buffer order. Preexisting quantities remain explicit gaps.
+Large trade route details have a separate observation; diagnostic failures are
+counted individually rather than misclassified as repeated game effects.
 Each node carries its last phase/reason and bounded transition history; calculation
 service includes actual queue/run/CPU measurements. The live economy graph uses
 exact current intent and retained continuations, reports uncommitted remainders

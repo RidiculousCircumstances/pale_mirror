@@ -12,6 +12,8 @@ final class ActivityCausalGraph {
     private final Set<String> declared = new HashSet<>(), producedLots = new HashSet<>(), consumedLots = new HashSet<>(), applied = new HashSet<>();
     private final Set<String> seenEffects = new HashSet<>();
     private final Set<String> requiredResults = new HashSet<>();
+    private record LotOrigin(long stockRevision, long preexistingQuantity) { }
+    private final Map<String, LotOrigin> firstYields = new HashMap<>();
     private final Map<String, String> scope = new TreeMap<>();
     private boolean truncated;
     private record Edge(String from, String to, String relation, long quantity, String effect) { }
@@ -42,7 +44,16 @@ final class ActivityCausalGraph {
         applied.add(result);
         String parent = text(facts, "dependsOnResult");
         if (!parent.isEmpty()) { node(parent, "RESULT"); requiredResults.add(parent); edge(parent, result, "CONFIRMED_PREDECESSOR", 0, result); }
-        if (component.equals("resource") && phase.equals("STATION_RECIPE")) {
+        if (component.equals("resource") && phase.equals("EXTRACTION_ACCRUED")) {
+            String lot = "lot/" + text(facts, "lot"); node(lot, "LOT");
+            long quantity = number(facts, "quantity");
+            // Carried quantity is the cumulative physical part, not this yield.
+            // JFR buffers from different worker threads need not be read in
+            // owner order. The stock revision selects the earliest receipt.
+            var origin = new LotOrigin(number(row, "revision"), Math.max(0, number(facts, "carriedQuantity") - quantity));
+            firstYields.merge(lot, origin, (before, next) -> before.stockRevision() <= next.stockRevision() ? before : next);
+            producedLots.add(lot); edge(result, lot, "PRODUCED", quantity, result);
+        } else if (component.equals("resource") && phase.equals("STATION_RECIPE")) {
             lots(facts, "inputs", result, "CONSUMED_INPUT", true);
             String output = text(facts, "output");
             if (!output.isEmpty()) {
@@ -97,11 +108,14 @@ final class ActivityCausalGraph {
         for (var entry : nodes.entrySet()) {
             String key = entry.getKey(), kind = text(entry.getValue(), "kind");
             String reason = kind.equals("INTENT") && !declared.contains(key) ? "INTENT_ORIGIN_OUTSIDE_CAPTURE"
-                    : kind.equals("LOT") && consumedLots.contains(key) && !producedLots.contains(key) ? "LOT_ORIGIN_OUTSIDE_CAPTURE"
+                    : kind.equals("LOT") && consumedLots.contains(key) && firstYields.containsKey(key) && firstYields.get(key).preexistingQuantity() > 0 ? "PART_OF_LOT_PREDATES_FIRST_CAPTURED_YIELD"
+                    : kind.equals("LOT") && consumedLots.contains(key) && !producedLots.contains(key) ? "LOT_ORIGIN_NOT_JOINED_IN_CAPTURE"
                     : kind.equals("RESULT") && requiredResults.contains(key) && !applied.contains(key) ? "PREDECESSOR_EFFECT_OUTSIDE_CAPTURE" : "";
-            if (!reason.isEmpty()) { var gap = new JsonObject(); gap.addProperty("id", key); gap.addProperty("reason", reason); missing.add(gap); }
+            if (!reason.isEmpty()) { var gap = new JsonObject(); gap.addProperty("id", key); gap.addProperty("reason", reason);
+                if (firstYields.containsKey(key)) gap.addProperty("preexistingQuantity", firstYields.get(key).preexistingQuantity()); missing.add(gap); }
         }
         result.addProperty("schema", 1); result.addProperty("completeCapture", completeCapture);
+        result.addProperty("projectionScope", "Station intents, neutral deliveries, applied stock yields/recipes/consumption and nutrition; not all producer-work links or game admission conditions.");
         result.add("scope", new Gson().toJsonTree(scope));
         result.addProperty("truncated", truncated); result.addProperty("causalCoverage", nodes.isEmpty() ? "NO_CAUSAL_RECORDS"
                 : completeCapture && !truncated && missing.isEmpty() ? "CAPTURED_REFERENCES_RESOLVED" : "PARTIAL");

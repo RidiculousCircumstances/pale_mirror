@@ -215,12 +215,18 @@ final class FrontierV3OwnedGroupTrade {
     private void selection(ServerLevel level, TradeOwnerState state, String phase, String gate) {
         var scope = FrontierV3ActivityTrace.scope(level, owner.owner.subject()); if (!ActivityTrace.enabled(scope)) return;
         var details = new LinkedHashMap<String, Object>(planning.observation());
+        // The route has its own bounded observation. Embedding it in the
+        // selection dropped both records when several approaches were pending.
+        var route = details.remove("routeWait");
         if (prepared != null) {
             details.put("quantity", prepared.agreement().quantity()); details.put("priceRaw", prepared.agreement().price().raw());
             details.put("transportCostRaw", prepared.agreement().transportCost().raw()); details.put("landedUnitCost", FrontierV3OwnedGroupTradePlanning.cost(prepared));
             details.put("dispatcher", prepared.proposal().controller().subject().value()); details.put("pack", prepared.proposal().asset().isPresent());
         }
         ActivityTrace.record(scope, null, "group-trade-selection", ActivityTrace.Kind.DECISION, phase, "", owner.owner.subject().value(), level.getGameTime(), state.revision(), gate, details);
+        if (route != null) ActivityTrace.record(scope, null, "group-trade-route", ActivityTrace.Kind.DECISION, phase, "",
+                owner.owner.subject().value(), level.getGameTime(), state.revision(), gate,
+                Map.of("selection", owner.owner.subject().value(), "routeWait", route));
         for (var accepted : planning.acceptedObservations())
             ActivityTrace.record(scope, null, "group-trade-accepted", ActivityTrace.Kind.STATE, phase, "",
                     accepted.get("quote").toString(), level.getGameTime(), state.revision(), "ADMITTED_SELECTION", accepted);
