@@ -21,6 +21,22 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void repeatedWorkOnOneSubjectCannotEraseAnotherOrderGeneration(@TempDir Path dir) throws Exception {
+        var producer = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.PRODUCTION_STATION, new SubjectId("station:forge"));
+        var stockOwner = new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, SCOPE.settlement());
+        var stock = ResourceStockState.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(new CanonicalOwnerId(SCOPE.world(), CanonicalOwnerId.Kind.LOGISTICS, SCOPE.settlement()), Set.of(ActorActivityKind.COURIER)), ResourceStockSources.fresh(List.of()));
+        var output = new SubjectId("item:same-repaired-axe");
+        var first = new StationSupplyOrder(producer, 1, BakeryRecipes.BREAD, 1, Map.of("minecraft:wheat", 3), Optional.empty(), output);
+        var next = new StationSupplyOrder(producer, 3, first.recipe(), 1, first.materials(), Optional.empty(), output);
+        var file = dir.resolve("repeated-subject.jfr");
+        try (var trace = start(file)) {
+            for (var order : List.of(first, next, first)) ActivityTraceOwners.stationOrderWithdrawn(SCOPE, order, producer, order.sequence(), stock);
+        }
+        var report = ActivityTraceReport.write(file);
+        assertEquals(2, report.getAsJsonObject("confirmedEvents").get("station-order:WITHDRAWN:STOCK_ALLOCATION_WITHDRAWN").getAsInt());
+        assertEquals(1, report.get("duplicateEffects").getAsInt());
+        assertEquals(0, report.get("conflictingEffects").getAsInt(), "same subject is not the same order");
+    }
     @Test void causalReportFollowsSplitPortionsWithoutCreditingTransfersOrDuplicateEffectsAsFood(@TempDir Path dir) throws Exception {
         var file = dir.resolve("causal.jfr");
         try (var trace = start(file)) {

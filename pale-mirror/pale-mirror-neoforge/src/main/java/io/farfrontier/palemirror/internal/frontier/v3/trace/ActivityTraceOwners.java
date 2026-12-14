@@ -25,7 +25,7 @@ public final class ActivityTraceOwners {
             facts.put("observedPlanStep", plan.flatMap(value -> value.step(after.owner())).map(value -> value.id().value()).orElse(""));
             facts.put("stockAdmitsOrder", stock == null ? "UNKNOWN" : stock.allocations().acceptsPreparation(order));
             ActivityTrace.record(scope, null, "station-order", ActivityTrace.Kind.EVENT, "ADMITTED", "OWNER_COMMITTED",
-                    order.output().value(), tick, after.revision(), "CANONICAL", facts);
+                    order.intent().resultKey(), tick, after.revision(), "CANONICAL", facts);
         });
         after.machine().operation().filter(operation -> before.machine().operation()
                 .filter(previous -> previous.id().equals(operation.id())).isEmpty()).ifPresent(operation -> {
@@ -37,7 +37,7 @@ public final class ActivityTraceOwners {
             facts.put("orderSequence", before.supply().filter(order -> order.output().equals(operation.outputId()))
                     .map(StationSupplyOrder::sequence).orElse(-1L));
             ActivityTrace.record(scope, after.worker().map(ResidentAuthorityState.Grant::execution).orElse(null),
-                    "station-operation", ActivityTrace.Kind.EVENT, "STARTED", "OWNER_COMMITTED", operation.outputId().value(),
+                    "station-operation", ActivityTrace.Kind.EVENT, "STARTED", "OWNER_COMMITTED", operation.id().value().value(),
                     tick, after.revision(), "CANONICAL", facts);
         });
     }
@@ -54,7 +54,7 @@ public final class ActivityTraceOwners {
         facts.put("observedPlanSequence", stock.allocations().plan().map(SettlementProductionPlan::sequence).orElse(-1L));
         facts.put("gameClock", "NOT_CARRIED_BY_STOCK_PUBLICATION");
         ActivityTrace.record(scope, null, "station-order", ActivityTrace.Kind.EVENT, "WITHDRAWN", "STOCK_ALLOCATION_WITHDRAWN",
-                order.output().value(), -1, revision, "CANONICAL", facts);
+                order.intent().resultKey(), -1, revision, "CANONICAL", facts);
     }
     public static void allocation(ActivityTrace.Scope scope, ResourceStockState state) {
         if (!ActivityTrace.enabled(scope) || state.allocations().plan().isEmpty()) return;
