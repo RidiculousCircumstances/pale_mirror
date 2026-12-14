@@ -50,7 +50,7 @@ class FrontierV3CalculationFuture<T> extends CompletableFuture<T> {
         facts.put("resultKey", identity.resultKey()); facts.put("service", service());
         facts.put("clock", "MONOTONIC_PROCESS_NANOS"); facts.put("atNanos", System.nanoTime());
         io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(traceScope, null, "calculation-lifecycle",
-                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.EVENT, stage, "ACTUAL_FUTURE", identity.resultKey(), -1, -1, "", facts);
+                io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.STATE, stage, "ACTUAL_FUTURE", identity.resultKey(), -1, -1, "", facts);
         } catch (RuntimeException observerFailure) { /* Optional tracing cannot strand a result. */ }
     }
     private synchronized void terminal(String outcome) {

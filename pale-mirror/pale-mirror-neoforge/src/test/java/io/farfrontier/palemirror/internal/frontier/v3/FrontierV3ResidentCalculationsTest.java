@@ -9,13 +9,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ResidentCalculationsTest {
-    @Test @Timeout(15) void identityExistsBeforeWorkerRunsAndReadyMetricsPrecedeCallbacksEvenWhenReadBeforeRegistration() throws Exception {
+    @ParameterizedTest @ValueSource(ints = {1, 3}) @Timeout(15)
+    void identityExistsBeforeWorkerRunsAndReadyMetricsPrecedeCallbacksEvenWhenReadBeforeRegistration(int slices) throws Exception {
         var scope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(UUID.randomUUID(), new WorldId("test:causality"), new SubjectId("settlement:1"));
         var file = Files.createTempFile(Files.createDirectories(java.nio.file.Path.of("build/tmp/admission-lifecycle")), "admission-lifecycle-", ".jfr");
         var callback = new AtomicReference<FrontierV3CalculationFuture.Service>();
@@ -25,7 +27,9 @@ class FrontierV3ResidentCalculationsTest {
             var future = host.<Integer>prepareSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, scope.settlement()),
                     new CommandId("field:causal"), ScheduledExecutionUrgency.ORDINARY, actual -> {
                         actual.trace(scope, Map.of("selectionKey", actual.identity().resultKey()));
+                        var cursor = new AtomicInteger();
                         return () -> {
+                            if (cursor.incrementAndGet() < slices) return Optional.empty();
                             io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.record(scope, null, "field-selection",
                                     io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Kind.DECISION,"NO_CANDIDATE","CANDIDATES_EXHAUSTED","selection",0,0,"",
                                     Map.of("resultKey",actual.identity().resultKey(),"selectionKey",actual.identity().resultKey()));
@@ -35,18 +39,19 @@ class FrontierV3ResidentCalculationsTest {
             var measured = (FrontierV3CalculationFuture<?>) future; key = measured.identity().resultKey();
             var notified = future.whenComplete((value,failure) -> callback.set(measured.service()));
             assertEquals(17,future.get(3,TimeUnit.SECONDS)); notified.get(3,TimeUnit.SECONDS);
-            assertEquals("RESULT_READY", callback.get().phase()); assertEquals(1, callback.get().slices()); assertEquals(0, callback.get().yields());
+            assertEquals("RESULT_READY", callback.get().phase()); assertEquals(slices, callback.get().slices()); assertEquals(slices - 1, callback.get().yields());
             assertFalse(callback.get().observed());
             var continuation = new FrontierV3PreparationContinuation(); var wakes = new AtomicInteger();
             continuation.submitted(future,"FIELD_WORKER_PREPARATION",0,wakes::incrementAndGet);
             continuation.read(future); continuation.read(future); continuation.consume(future);
             assertEquals(1,wakes.get());
-            var observed = measured.service(); assertEquals(1, observed.slices()); assertEquals(0,observed.yields()); assertTrue(observed.observed());
+            var observed = measured.service(); assertEquals(slices, observed.slices()); assertEquals(slices - 1,observed.yields()); assertTrue(observed.observed());
             assertTrue(observed.runningNanos()>0); assertTrue(observed.completedSliceCpuNanos()>=0);
 
         }
         var report = io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceReport.write(file);
         assertTrue(report.get("completeCapture").getAsBoolean()); assertEquals(0,report.get("producerErrors").getAsInt());
+        assertEquals(0,report.get("duplicateEffects").getAsInt()); assertEquals(0,report.get("conflictingEffects").getAsInt());
         var rows = Files.readAllLines(java.nio.file.Path.of(file+".events.jsonl")).stream().map(com.google.gson.JsonParser::parseString)
                 .map(com.google.gson.JsonElement::getAsJsonObject).filter(row -> row.getAsJsonObject("facts").has("resultKey")
                     && row.getAsJsonObject("facts").get("resultKey").getAsString().equals(key)).toList();

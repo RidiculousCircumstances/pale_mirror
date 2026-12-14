@@ -117,7 +117,9 @@ An immutable OwnerPreparationOrigin follows the exact offered ActorExecutionId
 through ReviewWorks, including growth's self-requeue and retries, to the owner's
 persisted decision and actual reply adoption. No extra durable workflow is added.
 
-Optional lifecycle rows distinguish queue, running slices, yields, result ready,
+Optional lifecycle STATE rows are repeatable observations, not uniquely applied
+business effects. Repeated slices must not trigger effect-conflict deduplication.
+They distinguish queue, running slices, yields, result ready,
 first observation, consumption and retirement. CPU/wall of the last slice finishes
 before result publication; readiness is stamped before callbacks, without invoking
 callbacks under the metrics monitor. Monotonic process time, wall timestamps and
