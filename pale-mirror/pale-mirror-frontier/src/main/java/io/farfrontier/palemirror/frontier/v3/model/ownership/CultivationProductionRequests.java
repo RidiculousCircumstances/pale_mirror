@@ -63,6 +63,76 @@ public final class CultivationProductionRequests {
         var witness = (CultivationProductionWitness) request.witness();
         return Math.max(0, request.quantity() - Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore()));
     }
+    public static Set<SubjectId> activeWorkers(CultivationOwnerState owner, ResourceStockState stock) {
+        return owner.jobs().values().stream().filter(job -> job.work().isPresent() || job.stock().isPresent()
+                || Optional.ofNullable(stock.resources().accounts().get(job.cargoAccount()))
+                    .filter(account -> !account.lotQuantities().isEmpty()).isPresent())
+                .map(CultivationJob::actor).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+    /** Current finite harvest scope for staffing. Potential forecasts must not
+     * use this filter: no current quota is not proof of no future capacity. */
+    public static CultivationWorkload.ExecutionScope staffingScope(FrontierBootstrap bootstrap, CultivationOwnerState owner,
+            ResourceStockState stock, Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,
+                    io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain> surveys) {
+        var requests = read(stock, owner);
+        var available = new HashMap<SubjectId, Long>();
+        requests.forEach(request -> available.put(request.id(), Math.max(0, remaining(request, owner, stock)
+                - pendingOutput(owner, stock, ((CultivationProductionWitness) request.witness()).crop()))));
+        var cropAvailable = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
+        requests.forEach(request -> cropAvailable.merge(((CultivationProductionWitness) request.witness()).crop(),
+                available.get(request.id()), Math::max));
+        var active = activeWorkers(owner, stock);
+        var occupied = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
+        for (var job : owner.jobs().values()) {
+            job.work().ifPresent(work -> {
+                occupied.computeIfAbsent(job.site(), ignored -> new HashSet<>()).add(work.target().cellId());
+            });
+        }
+        if (cropAvailable.values().stream().noneMatch(quota -> quota > 0))
+            return new CultivationWorkload.ExecutionScope(Map.of(), active);
+        var cells = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
+        for (var declaration : owner.fields().declarations().values().stream().sorted(Comparator.comparing(ResourceSiteDeclaration::id)).toList()) {
+            var phase = owner.fields().site(declaration.id()).phase();
+            if (phase == ResourceSitePhase.DESTROYED || phase == ResourceSitePhase.CONFLICT
+                    || cropAvailable.getOrDefault(declaration.kind(), 0L) == 0) continue;
+            var cycle = owner.fields().cycle(declaration.id());
+            for (var cell : cycle.layout().cells()) {
+                if (cropAvailable.getOrDefault(declaration.kind(), 0L) == 0) break;
+                if (cycle.cell(cell.id()).crop() != ResourceFieldCycle.Crop.MATURE || !cycle.workAvailable(cell.id())
+                        || occupied.getOrDefault(declaration.id(), Set.of()).contains(cell.id())) continue;
+                int yield = FieldAgronomy.yield(bootstrap, declaration.kind(), cell.crop(), surveys);
+                if (yield <= 0) continue;
+                for (var request : requests) {
+                    var witness = (CultivationProductionWitness) request.witness();
+                    if (witness.crop() != declaration.kind() || cell.id().value() >= quotedCellLimit(cycle.layout(), witness.layouts().get(declaration.id()))
+                            || available.getOrDefault(request.id(), 0L) <= 0 || cropAvailable.getOrDefault(witness.crop(), 0L) <= 0) continue;
+                    // Match actual source admission: a positive remainder permits the
+                    // final whole cell. Its full output can exceed that remainder.
+                    // A cell is counted once, even if scopes overlap.
+                    cells.computeIfAbsent(declaration.id(), ignored -> new HashSet<>()).add(cell.id());
+                    available.compute(request.id(), (ignored, quota) -> Math.max(0, quota - yield));
+                    cropAvailable.compute(witness.crop(), (ignored, quota) -> Math.max(0, quota - yield));
+                    break;
+                }
+            }
+        }
+        return new CultivationWorkload.ExecutionScope(cells, active);
+    }
+    /** A boundary may wait/select only actual accepted harvest work. Existing
+     * partial work and cargo have their own continuation before this check. */
+    public static boolean harvestAvailable(CultivationOwnerState owner, ResourceStockState stock, SubjectId site) {
+        var declaration = owner.fields().declarations().get(site);
+        if (declaration == null) return false;
+        var cycle = owner.fields().cycle(site);
+        for (var request : read(stock, owner)) {
+            var witness = (CultivationProductionWitness) request.witness();
+            if (witness.crop() != declaration.kind() || remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) continue;
+            long limit = quotedCellLimit(cycle.layout(), witness.layouts().get(site));
+            if (cycle.layout().cells().stream().anyMatch(cell -> cell.id().value() < limit
+                    && cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE && cycle.workAvailable(cell.id()))) return true;
+        }
+        return false;
+    }
     public enum AdmissionReason { ADMITTED, NO_ACCEPTED_SOURCE, FIELD_CHANGED, TOOL_UNAVAILABLE,
         TOOL_UNSERVICEABLE, QUOTED_TOOL_FACTS_PENDING, WORKER_UNSKILLED, ADMITTED_WITH_RATE_DRIFT, QUOTA_PENDING, CELL_OUTSIDE_QUOTE }
     public record Admission(Optional<SourceProductionRequest.Use> use, AdmissionReason reason, int actualRate, int quotedRate, long cellIdLimit) {

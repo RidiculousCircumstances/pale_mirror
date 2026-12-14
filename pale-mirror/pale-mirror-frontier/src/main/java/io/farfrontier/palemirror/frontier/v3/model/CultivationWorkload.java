@@ -12,6 +12,16 @@ import java.util.*;
 public record CultivationWorkload(Staffing staffing, List<ResidentProfile> potentialWorkers,
                                   List<EquipmentDemand> equipmentNeeds) {
     public record Staffing(long workTicks, int cells, int targetWorkers) { }
+    /** Current execution work, distinct from potential capacity/equipment demand. */
+    public record ExecutionScope(Map<SubjectId, Set<ResourceFieldLayout.CellId>> harvestCells, Set<SubjectId> activeWorkers) {
+        public ExecutionScope {
+            var copy = new HashMap<SubjectId, Set<ResourceFieldLayout.CellId>>();
+            harvestCells.forEach((site, cells) -> copy.put(site, Set.copyOf(cells)));
+            harvestCells = Map.copyOf(copy); activeWorkers = Set.copyOf(activeWorkers);
+        }
+        public boolean permits(SubjectId site, ResourceFieldLayout.CellId cell) { return harvestCells.getOrDefault(site, Set.of()).contains(cell); }
+    }
+
     public CultivationWorkload {
         Objects.requireNonNull(staffing);
         potentialWorkers = List.copyOf(potentialWorkers); equipmentNeeds = List.copyOf(equipmentNeeds);
@@ -29,6 +39,18 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
             ResourceSiteState fields, SubjectId home, List<ResidentProfile> living,
             Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions,
             Map<ResourceSiteKind, List<BlockPosition>> stores, Map<Region, SurveyedTerrain> surveys) {
+        return assess(bootstrap, schedule, fields, home, living, missing, permissions, stores, surveys, Optional.empty());
+    }
+    public static CultivationWorkload admitted(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, SubjectId home, List<ResidentProfile> living,
+            Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions,
+            Map<ResourceSiteKind, List<BlockPosition>> stores, Map<Region, SurveyedTerrain> surveys, ExecutionScope scope) {
+        return assess(bootstrap, schedule, fields, home, living, missing, permissions, stores, surveys, Optional.of(scope));
+    }
+    private static CultivationWorkload assess(FrontierBootstrap bootstrap, SettlementDailySchedule schedule,
+            ResourceSiteState fields, SubjectId home, List<ResidentProfile> living,
+            Map<ResourceSiteKind, Long> missing, ResidentWorkPermissions permissions,
+            Map<ResourceSiteKind, List<BlockPosition>> stores, Map<Region, SurveyedTerrain> surveys, Optional<ExecutionScope> execution) {
         var rules = bootstrap.ruleset(); var workKind = ResidentWorkKind.AGRICULTURE;
         var policy = rules.labour().entries().get(workKind);
         var workers = living.stream().filter(worker -> worker.settlementId().equals(home)
@@ -49,10 +71,13 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
             boolean cropNeeded = missing.getOrDefault(kind, 0L) > 0;
             for (var cell : cycle.layout().cells()) {
                 var condition = cycle.cell(cell.id());
+                if (execution.isPresent() && (condition.crop() == ResourceFieldCycle.Crop.GROWING
+                        || condition.crop() == ResourceFieldCycle.Crop.MATURE && !execution.orElseThrow().permits(declaration.id(), cell.id()))) continue;
                 if (condition.workAccessBlocked() || cycle.pendingPlayerBreaks().containsKey(cell.id())
                         || !condition.soil().cultivable() && !condition.soil().untilled()
                         || FieldAgronomy.yield(bootstrap, kind, cell.crop(), surveys) <= 0) continue;
-                boolean actionable = FieldWorkDemand.allowed(cycle, cell.id(), cropNeeded);
+                boolean actionable = FieldWorkDemand.allowed(cycle, cell.id(), execution.isPresent()
+                        ? execution.orElseThrow().permits(declaration.id(), cell.id()) : cropNeeded);
                 if (!actionable && condition.crop() != ResourceFieldCycle.Crop.GROWING) continue;
                 cells.merge(tool, 1, Math::addExact);
                 long neededWear = tool.wear();
@@ -80,6 +105,8 @@ public record CultivationWorkload(Staffing staffing, List<ResidentProfile> poten
         long desired = Math.max(policy.targetWorkers(), Math.ceilDiv(readyWork, dailyWork));
         int target = Math.toIntExact(Math.min(Math.min(readyCells, workers.size()),
                 Math.min(ResidentWorkPermissions.MAX_WORKERS_PER_KIND, desired)));
+        if (execution.isPresent()) target = Math.min(Math.min(workers.size(), ResidentWorkPermissions.MAX_WORKERS_PER_KIND),
+                target + execution.orElseThrow().activeWorkers().size());
         boolean mayStaff = rules.goodsTrade().supplyPlanning().economics().isPresent();
         int limit = mayStaff ? Math.max(target, Math.max(permissions.workers(workKind).size(), policy.targetWorkers()))
                 : permissions.workers(workKind).size();

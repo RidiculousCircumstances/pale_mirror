@@ -110,6 +110,16 @@ public final class CultivationWorkReview {
             var checked = FieldEquipment.requirements(state.fields().declarations().get(offered.site()).kind()).admission(rules.tools(), tool.item());
             if (!checked.permitted()) return OwnerAdmissionDecision.declined("TOOL_UNSERVICEABLE", input.tick()).withEvidence(List.of(
                     new OwnerAdmissionEvidence(tool.owner(), tool.revision(), checked.reason(), checked.facts())));
+            if (!FieldWorkDemand.available(state.fields().cycle(offered.site()), false)) {
+                var source = authority.profile().map(worker -> CultivationProductionRequests.admission(input.stock(), state, offered.site(),
+                        worker, tool.item(), rules, input.tools()));
+                if (source.flatMap(CultivationProductionRequests.Admission::use).isEmpty())
+                    return OwnerAdmissionDecision.declined("NO_ADMITTED_HARVEST_WORK", input.tick()).withEvidence(List.of(
+                            new OwnerAdmissionEvidence(input.stock().owner(), input.stock().revision(),
+                                    source.map(value -> value.reason().name()).orElse("PROFILE_NOT_OBSERVED"),
+                                    Map.of("site", offered.site().value(), "fieldRevision", "" + state.revision(),
+                                            "tool", tool.owner().subject().value(), "toolRevision", "" + tool.revision()))));
+            }
         }
         return reason == null ? OwnerAdmissionDecision.permitted(input.tick()) : OwnerAdmissionDecision.declined(reason, input.tick()).withEvidence(List.of(
                 new OwnerAdmissionEvidence(authority.owner(), -1, reason, Map.of("generation", "" + authority.generation(),
@@ -500,7 +510,8 @@ public final class CultivationWorkReview {
             return ordinaryWork ? FieldBoundary.RESUME_CELL : held > 0 ? FieldBoundary.DELIVER : FieldBoundary.WAIT_NEXT_SHIFT;
         if (ordinaryWork && economy.permissions().permits(ResidentWorkKind.AGRICULTURE, job.actor())
                 && !tool.retired() && FieldEquipment.requirements(kind).serviceable(rules.tools(), tool.item())
-                && FieldWorkDemand.available(state.fields().cycle(job.site()), harvestDemand))
+                && FieldWorkDemand.available(state.fields().cycle(job.site()), harvestDemand
+                    && CultivationProductionRequests.harvestAvailable(state, stock, job.site())))
             return FieldBoundary.SELECT_CELL;
         return held > 0 ? FieldBoundary.DELIVER : FieldBoundary.RETURN_TOOL;
     }

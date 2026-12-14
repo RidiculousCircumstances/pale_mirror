@@ -148,3 +148,22 @@ actual command. A closed work window retires a late offer. A failed or empty
 result cannot block current jobs. Candidate discovery and new route calculation
 submissions stay in the ordinary lane, including resumption after input readiness.
 No completed diagnostic observation grants work or inventory ownership.
+
+## Selected field execution versus potential capacity
+
+CultivationWorkload.assess remains the potential forecast/equipment view. The
+live staffing adapter uses admitted(), with the source owner's typed execution
+scope from the stock-admitted crop requests, current preserved layout prefixes,
+remaining output and in-flight whole-cell harvests. A cell is counted once;
+growing crops are not present labour. Current work/stock/cargo retains its worker;
+idle SELECT_CELL offers are yieldable when their selected work disappears. Soil
+preparation and sowing still follow their own admitted sowing intent and do not
+need a harvest quota. Zero current permissions do not remove prospective workers
+from the future economic capacity assessment.
+
+Actual source quantity/scope and growth/sowing changes enter staffing readiness,
+so an unchanged raw-item name cannot hide a replacement quota. A new harvest-only
+job also requires the actual source admission predicate; abstract food demand is
+not a grant. Diagnostic rows expose admitted harvest-cell and active-worker counts.
+The allocator still chooses the economic programme; staffing grants no extra
+source output and does not force a bread or repair decision.

@@ -594,6 +594,11 @@ class CultivationOwnerContinuationTest {
         var controller = f.fields().owner();
         var authority = ResidentAuthorityState.vacant(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, actor),
                 Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        // These tests isolate concurrent worker/tool claims, with a real
+        // admitted crop tranche and the quoted tool metadata already present.
+        var supply = cropSupply(f, 3); var profile = supply.person();
+        authority = authority.withInitialProfile(new ResidentProfile(actor, profile.householdId(), controller.subject(), profile.role(),
+                profile.name(), profile.birthTick(), profile.skills(), profile.capabilities(), profile.characteristics(), profile.combatStyle(), profile.combatProfile()));
         var body = new ActorBodyOwnerState(new ActorBodyState(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
                 f.resources().body().body().location(), FencedRecoveryState.empty()), Optional.empty());
         var acquire = new ResidentAuthorityChange.Acquire(authority.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
@@ -603,10 +608,15 @@ class CultivationOwnerContinuationTest {
         var offered = new CultivationJob(acquire, f.job().site(), CultivationJob.Phase.ADMITTING, claim,
                 new CultivationJob.ToolReturn(claim.source(), (InventoryCustody.ContainerSlot) tool.item().custody()), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 body.body().location().supportingSurface(), Optional.empty(), 2);
+        var basis = supply.stock();
+        var sources = ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(basis.owner(), claim.source().containerId())));
+        var stock = new ResourceStockState(basis.owner(), basis.revision(), basis.resources(), sources, basis.controllers(), basis.access(),
+                basis.accessSequences(), basis.operationSequences(), basis.pending(), basis.closed(), basis.unattempted(), basis.cold(),
+                basis.stationUses(), basis.nativeEffects(), basis.extractions(), basis.cargo(), basis.mobile(), basis.allocations());
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, controller.subject()),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.AGRICULTURE, Set.of(actor))));
-        return new CultivationWorkReview.Input(actor, Optional.empty(), authority, body, economy, tool, f.stock(), Optional.empty(), Optional.empty(), Optional.of(offered),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty());
+        return new CultivationWorkReview.Input(actor, Optional.empty(), authority, body, economy, tool, stock, Optional.empty(), Optional.empty(), Optional.of(offered),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, true, true, 64, 3, Optional.empty(), Optional.empty(), 0, List.of(tool, f.resources().tool()));
     }
     @Test void admittedVisitRequestsItsToolWithoutExternalCoordination() {
         var f = fixture(); var prior = f.job();
