@@ -241,6 +241,13 @@ class OwnedProductionDemandTest {
             var stock = new ResourceStockState(STOCK, before.revision(), before.resources(), before.sources(), before.controllers(), before.access(),
                     before.accessSequences(), before.operationSequences(), before.pending(), before.closed(), before.unattempted(), before.cold(),
                     before.stationUses(), before.nativeEffects(), before.extractions(), before.cargo(), before.mobile(), allocation);
+            var remainder = ProductionRemainder.capture(plan, stock, Map.of(request.use(), request.quantity())).orElseThrow();
+            assertEquals(successor ? 2L : 1L, remainder.stations().values().stream().mapToLong(Long::longValue).sum(),
+                    "confirmed output is subtracted before importing the unfinished producer, not counted again as required production");
+            assertTrue(ProductionRemainder.capture(plan, stock, Map.of()).isEmpty(), "missing source publication is not a zero remainder");
+            var settled = new ProductionRemainder(remainder.owner(), remainder.programme(), remainder.capturedAt(), Map.of(), Map.of());
+            assertTrue(remainder.covers(settled)); assertFalse(settled.covers(remainder));
+            assertFalse(remainder.covers(new ProductionRemainder(remainder.owner(), "different-programme", remainder.capturedAt(), Map.of(), Map.of())));
             var input = new OwnedProductionDemand.Input(RULES, HOME, stock, held.stores(), List.of(), List.of(), house,
                     List.of(oven), List.of(worker), Map.of(), List.of(), 10, new SupplyPlanningWindow(24000)).withSourcePursuits(List.of(pursuit));
             var result = ProductionMaterialContinuation.assess(input, programme, List.of(request),

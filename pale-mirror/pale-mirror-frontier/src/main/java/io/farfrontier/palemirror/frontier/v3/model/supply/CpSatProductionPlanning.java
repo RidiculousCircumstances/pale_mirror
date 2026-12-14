@@ -1044,6 +1044,16 @@ final class CpSatProductionPlanning {
                     problem.arrivals, problem.reservations, eventSlots, relaxed,
                     problem.purchaseOptions.lots().stream().mapToLong(lot -> lot.offer().deliveryTicks()).max().orElse(0));
             var purchases = purchases(draft, problem.purchaseOptions);
+            for (var minimum : problem.productionMinima) {
+                var throughput = LinearExpr.newBuilder();
+                long prior = 0;
+                for (var entry : minimum.processes().entrySet()) {
+                    var count = draft.counts.get(entry.getKey());
+                    if (count != null) throughput.addTerm(count, entry.getValue());
+                    prior = Math.addExact(prior, Math.multiplyExact(problem.basis.used().getOrDefault(entry.getKey(), 0L), entry.getValue()));
+                }
+                model.addGreaterOrEqual(throughput, Math.addExact(prior, minimum.quantity()));
+            }
             var household = Collections.newSetFromMap(new IdentityHashMap<Need, Boolean>());
             for (int index = 0; index < problem.accepted.size(); index++) {
                 var goal = problem.accepted.get(index);

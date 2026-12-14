@@ -10,7 +10,13 @@ import java.util.*;
 public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks,
                                     Set<SubjectId> earmarkedAccounts, Map<String, Long> deadlines,
                                     Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
-                                    List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent, Map<SubjectId, RetainedWork> retainedWork) {
+                                    List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent, Map<SubjectId, RetainedWork> retainedWork,
+                                    Optional<ProductionRemainder> remainder) {
+    public ProductionCommitments(Map<String, Long> inputs, Map<String, Long> workerTicks, Set<SubjectId> earmarkedAccounts,
+            Map<String, Long> deadlines, Map<String, Long> coveredDemand, Map<String, Long> urgentCoverage, Map<String, Long> addedTargets,
+            List<Loading> loading, Map<String, List<Absence>> absences, List<EconomicCoverageFloor> minimumUrgent, Map<SubjectId, RetainedWork> retainedWork) {
+        this(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences, minimumUrgent, retainedWork, Optional.empty());
+    }
     public record RetainedWork(String worker, long workTicks, List<Absence> dates) {
         public RetainedWork { dates = List.copyOf(dates); if (worker.isBlank() || workTicks < 0) throw new IllegalArgumentException("invalid retained work"); }
     }
@@ -34,7 +40,7 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     public static final ProductionCommitments NONE = new ProductionCommitments(Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), Map.of(), Map.of());
     public ProductionCommitments {
-        retainedWork = Map.copyOf(retainedWork); minimumUrgent = List.copyOf(minimumUrgent);
+        Objects.requireNonNull(remainder); retainedWork = Map.copyOf(retainedWork); minimumUrgent = List.copyOf(minimumUrgent);
         var calendars = new TreeMap<String, List<Absence>>(); absences.forEach((person, dates) -> calendars.put(person, List.copyOf(dates))); absences = Map.copyOf(calendars);
         loading = List.copyOf(loading);
         var total = new TreeMap<String, Long>(); loading.forEach(lot -> total.merge(lot.item(), lot.quantity(), Math::addExact));
@@ -52,7 +58,11 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
      * from an earlier compiled definition. The current capture replaces its dates. */
     public ProductionCommitments withRetainedWork(Map<SubjectId, RetainedWork> current) {
         return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets,
-                loading, absences, minimumUrgent, current);
+                loading, absences, minimumUrgent, current, remainder);
+    }
+    public ProductionCommitments preserving(ProductionRemainder current) {
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets,
+                loading, absences, minimumUrgent, retainedWork, Optional.of(current));
     }
     @Override public Map<String, Long> workerTicks() {
         var result = new TreeMap<>(workerTicks);
@@ -79,6 +89,8 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
     }
     public ProductionCommitments plus(ProductionCommitments other) {
         if (!compatibleWith(other)) throw new IllegalArgumentException("two operations need the same absent worker");
+        if (remainder.isPresent() && other.remainder.isPresent() && !remainder.equals(other.remainder))
+            throw new IllegalArgumentException("different canonical production remainders");
         var lots = new ArrayList<>(loading); lots.addAll(other.loading);
         var accounts = new HashSet<>(earmarkedAccounts); accounts.addAll(other.earmarkedAccounts);
         var due = new TreeMap<>(deadlines); other.deadlines.forEach((item, date) -> due.merge(item, date, Math::min));
@@ -97,14 +109,15 @@ public record ProductionCommitments(Map<String, Long> inputs, Map<String, Long> 
         });
         return new ProductionCommitments(sum(inputs, other.inputs), sum(workerTicks, other.workerTicks), accounts, due,
                 sum(coveredDemand, other.coveredDemand), sum(urgentCoverage, other.urgentCoverage), sum(addedTargets, other.addedTargets), lots, calendars,
-                java.util.stream.Stream.concat(minimumUrgent.stream(), other.minimumUrgent.stream()).distinct().toList(), retained);
+                java.util.stream.Stream.concat(minimumUrgent.stream(), other.minimumUrgent.stream()).distinct().toList(), retained,
+                remainder.or(() -> other.remainder));
     }
     public ProductionCommitments away(Map<String, List<Absence>> dates) {
-        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent, retainedWork);
+        return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, dates, minimumUrgent, retainedWork, remainder);
     }
     public ProductionCommitments protectUrgent(List<EconomicCoverageFloor> minimum) {
         return new ProductionCommitments(inputs, workerTicks, earmarkedAccounts, deadlines, coveredDemand, urgentCoverage, addedTargets, loading, absences,
-                java.util.stream.Stream.concat(minimumUrgent.stream(), minimum.stream()).distinct().toList(), retainedWork);
+                java.util.stream.Stream.concat(minimumUrgent.stream(), minimum.stream()).distinct().toList(), retainedWork, remainder);
     }
     public ProductionCommitments cargo(String item, long quantity, long afterTicks) {
         var extra = new ProductionCommitments(Map.of(item, quantity), Map.of(), Set.of(), Map.of(item, afterTicks), Map.of(), Map.of(), Map.of());

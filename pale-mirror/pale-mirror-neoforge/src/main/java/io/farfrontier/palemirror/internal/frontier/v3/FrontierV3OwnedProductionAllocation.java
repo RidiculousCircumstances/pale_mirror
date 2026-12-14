@@ -378,6 +378,13 @@ final class FrontierV3OwnedProductionAllocation {
         // Bootstrap/expired/exhausted programmes still admit urgent work early.
         if (home.choice != null) home.choice = home.choice.observed(snapshot.input().stations(), bootstrap.ruleset().production());
         boolean refiningAccepted = home.choice != null && preparation.identity().equals(home.choice.origin());
+        if (!refiningAccepted && selected.orElseThrow().checkpoint() == DomesticCheckpoint.COMPATIBLE) {
+            var preserved = selected.orElseThrow().demand().definition().flatMap(value -> value.commitments().remainder());
+            if (preserved.isEmpty() || snapshot.input().canonicalRemainder().filter(preserved.orElseThrow()::covers).isEmpty()) {
+                home.outcome = "CANONICAL_REMAINDER_CHANGED";
+                describe(home, economy); return;
+            }
+        }
         var incumbent = Optional.ofNullable(home.choice).filter(choice ->
                 choice.basis().continuationGate(snapshot.basis(), choice.advice().sourceUse()).equals("READY")
                 && choice.market().selectedGate(snapshot.market(), choice.advice().demand(), false).equals("READY"));
@@ -392,7 +399,8 @@ final class FrontierV3OwnedProductionAllocation {
                     Long.toString(home.choiceGeneration), tick, economy.state().orElseThrow().revision(), "ADVISORY",
                     Map.of("checkpoint", selected.orElseThrow().checkpoint().name(), "pending", selected.orElseThrow().demand().pendingAssessments(),
                             "remaining", home.choice == null ? Map.of() : home.choice.programme().remaining(),
-                            "canonicalIncumbent", canonicalIncumbent, "canonicalPlanSequence", snapshot.input().economy().productionAdmitted()));
+                            "canonicalIncumbent", canonicalIncumbent, "canonicalPlanSequence", snapshot.input().economy().productionAdmitted(),
+                            "recipes", selected.orElseThrow().demand().requests().stream().map(request -> request.recipe().id().value() + ":" + request.batches()).toList()));
             describe(home, economy); return;
         }
         home.incomplete.remove(preparation.purpose());
@@ -443,8 +451,16 @@ final class FrontierV3OwnedProductionAllocation {
         // the resource owner grants only actual stock, never the old CP image.
         var plan = SettlementProductionPlanning.choose(bootstrap.ruleset(), input.economy(), input.stock(), input.stores(),
                 input.equipment(), input.living(), input.activities(), input.stations(), snapshot.couriers(), execution, tick);
+        if (selected.orElseThrow().checkpoint() == DomesticCheckpoint.COMPATIBLE
+                && selected.orElseThrow().demand().definition().filter(definition -> definition.materialProgramme().equals(plan.materialProgramme())
+                    && definition.sourceRequests().equals(plan.sourceRequests())).isEmpty()) {
+            home.outcome = "CANONICAL_REMAINDER_PROJECTION_CHANGED";
+            describe(home, economy); return;
+        }
         var existing = ProductionExecutionProgramme.existing(input.economy(), input.stations());
-        var allowance = (refinedAllowance != null ? refinedAllowance : ProductionExecutionProgramme.open(economy.owner, home.choiceGeneration + 1, expiresAt, result))
+        // Readiness selects this pass's physical prefix. It cannot shrink the
+        // accepted economic intention or erase its unstarted finite budget.
+        var allowance = (refinedAllowance != null ? refinedAllowance : ProductionExecutionProgramme.open(economy.owner, home.choiceGeneration + 1, expiresAt, proposal))
                 .admit(plan, existing);
         if (allowance.isEmpty() || tick >= expiresAt) {
             home.acceptedBasis = null; home.nextAudit = 0; home.outcome = "EXECUTION_ALLOWANCE_REVIEW_REQUIRED";
@@ -454,7 +470,7 @@ final class FrontierV3OwnedProductionAllocation {
                 && !addsSupplyWork(plan, input.economy().production())) {
             home.outcome = "LOCAL_RENEWAL_NO_NEW_ORDER"; describe(home, economy); return;
         }
-        var choice = new Choice(new Advice(result, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow(), preparation.identity());
+        var choice = new Choice(new Advice(proposal, expiresAt, selected.orElseThrow().sourceUse(), selected.orElseThrow().checkpoint()), snapshot.basis(), snapshot.market(), allowance.orElseThrow(), preparation.identity());
         submit(home, economy, new Prepared(plan, result, snapshot.basis(), reproject, choice, false, prefix || localRenewal ? preparation : null), tick);
         describe(home, economy);
     }

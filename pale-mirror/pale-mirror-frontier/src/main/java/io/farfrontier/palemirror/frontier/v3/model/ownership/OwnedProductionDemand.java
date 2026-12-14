@@ -679,6 +679,43 @@ public final class OwnedProductionDemand {
                 return new ProductionMaterialProgramme(stockOwner, capturedAt, query, witness, producers);
             });
         }
+        List<ProductionChainAllocation.ProductionMinimum> productionMinima(ProductionRemainder remainder,
+                Map<String, ProductionSourceWitness> witnesses) {
+            var result = new ArrayList<ProductionChainAllocation.ProductionMinimum>();
+            var sourceUses = new HashMap<String, SourceProductionRequest.Use>();
+            for (var source : remainder.sources().values()) {
+                var candidates = new TreeMap<String, Long>();
+                for (var process : processes) {
+                    var witness = witnesses.get(recipes.getOrDefault(process.id(), process.id()));
+                    if (witness != null && source.matches(witness)) {
+                        var prior = sourceUses.putIfAbsent(process.id(), source.request().use());
+                        if (prior != null && !prior.equals(source.request().use()))
+                            throw new ProductionPlanningIncomplete("CANONICAL_SOURCE_ALIAS_OVERLAP/" + process.id());
+                        candidates.put(process.id(), (long) process.outputPerBatch());
+                    }
+                }
+                if (candidates.isEmpty()) throw new ProductionPlanningIncomplete("CANONICAL_SOURCE_UNAVAILABLE/" + source.request().use().id().value());
+                result.add(new ProductionChainAllocation.ProductionMinimum("source:" + source.request().use().id().value(), candidates, source.quantity()));
+            }
+            for (var entry : remainder.stations().entrySet()) {
+                var station = entry.getKey(); var candidates = new TreeMap<String, Long>();
+                for (var process : processes) {
+                    if (!station.product().equals(process.product())) continue;
+                    var key = workplaceKey(process.id()); var binding = completions.get(process.id());
+                    boolean same = key.filter(value -> value.station().equals(station.station()) && value.recipe().equals(station.recipe())
+                            && value.maintenanceTarget().equals(station.maintenance())).isPresent();
+                    if (!same && binding != null) {
+                        var recipe = binding.preparation().map(StationSupplyOrder::recipe).orElseGet(() -> binding.operation().orElseThrow().recipeId());
+                        same = binding.station().station().id().equals(station.station()) && recipe.value().equals(station.recipe())
+                                && binding.preparation().flatMap(StationSupplyOrder::maintenance).map(ExactItemStack::id).equals(station.maintenance());
+                    }
+                    if (same) candidates.put(process.id(), (long) process.outputPerBatch());
+                }
+                if (candidates.isEmpty()) throw new ProductionPlanningIncomplete("CANONICAL_STATION_UNAVAILABLE/" + station);
+                result.add(new ProductionChainAllocation.ProductionMinimum("station:" + station, candidates, entry.getValue()));
+            }
+            return List.copyOf(result);
+        }
         SourcingMarket market(SourcingMarket source) {
             var costs = new TreeMap<String, Long>();
             recipes.forEach((alias, original) -> costs.put(alias, source.processUnitCosts().getOrDefault(original, Long.MAX_VALUE)));
@@ -1491,7 +1528,9 @@ public final class OwnedProductionDemand {
         var purchaseOptions = new ProductionPurchaseOptions(sourcing.availableMoney(), sourcing.offers().stream()
                 .filter(offer -> offer.departure() == io.farfrontier.palemirror.frontier.v3.model.market.ProcurementSelection.Departure.READY)
                 .map(ProductionPurchaseOptions.Lot::new).toList());
-        var capturedProblem = prefix.requiredPortfolio(productionRoots, requirements).withPurchaseOptions(purchaseOptions);
+        var baseProblem = prefix.requiredPortfolio(productionRoots, requirements).withPurchaseOptions(purchaseOptions);
+        var capturedProblem = input.commitments().remainder().map(remainder -> baseProblem.withProductionMinima(
+                scoped.productionMinima(remainder, input.sourceWitnesses()))).orElse(baseProblem);
         var project = new AllocationProjection() {
         @Override public Result project(ProductionChainAllocation.JointSelection domestic, Optional<ExportRetention> retained, boolean witnessed) {
             var shared = domestic.next();

@@ -94,6 +94,43 @@ class FrontierV3OwnedCropDemandTest {
                 base.clinical(), economy, base.security(), Optional.of(finished), Optional.empty(), Optional.empty(), 1, Map.of(), Map.of(),
                 base.shipment(), List.of(), base.window(), Map.of(), List.of(pursuit));
         assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(urgent, exhausted), "a late old pursuit cannot revive fulfilled source allowance");
+        var readyBakery = bakery(12, 4, 0, 2); var fresh = readyBakery.stock();
+        // The earlier recovery fixture deliberately has a future three-unit
+        // promise. Here there is one physically ripe cell, hence one real unit.
+        var livePlan = new SettlementProductionPlan(plan.owner(), 1, Set.of(), Set.of(witness.item()), List.of(), Map.of(witness.item(), 1L),
+                List.of(), new SupplyPlanner.Plan(Map.of()), Map.of(witness.item(), 1L), List.of(), List.of(), List.of(), List.of(SourceProductionRequest.selected(witness, 1)));
+        var stocked = fresh.apply(new ResourceAllocationChanged(fresh.owner(),
+                new OwnerOperationId(livePlan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, 1), livePlan));
+        var liveEconomy = new SettlementEconomyState(livePlan.owner(), 1, ResidentWorkPermissions.none(), 0, 0,
+                Optional.empty(), Optional.empty(), Optional.of(livePlan), 1);
+        var ripeSurface = CultivationSurface.empty(ripe).captured(ripe, ResourceFieldPhysicalSurface.chunkOf(layout.cells().getFirst()),
+                Map.of(cell, ResourceFieldPhysicalSurface.Condition.of(ripe.cell(cell))));
+        var observedMature = new CultivationOwnerState(mature.owner(), 3, mature.landRevision(), mature.fields(), mature.grants(), Optional.empty(),
+                0, 0, Map.of(), Map.of(site, ripeSurface), mature.plantTick(), Map.of(), Map.of());
+        var combined = new FrontierV3OwnedManufacturing.Input(BOOT, HOME, stocked, readyBakery.stores(), List.of(tool), readyBakery.activities(),
+                readyBakery.stations(), readyBakery.living(), readyBakery.clinical(), liveEconomy, readyBakery.security(), Optional.of(observedMature),
+                Optional.empty(), Optional.empty(), 1, Map.of());
+        var pricing = RULES.goodsTrade().supplyPlanning().sourcing().orElseThrow();
+        var local = new FrontierV3OwnedManufacturing.Market(1, 0, List.of(), List.of(), List.of(), 0,
+                pricing.switchingSavingsPermille(), pricing.labourValuePerTick(), List.of(), Map.of());
+        var published = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+        var preparation = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+                value -> published.compareAndSet(null, value));
+        Optional<OwnedProductionDemand.Result> finishedCalculation = Optional.empty();
+        for (int visit = 0; visit < 512 && published.get() == null && finishedCalculation.isEmpty(); visit++)
+            finishedCalculation = preparation.advance(() -> local.calculate(combined, OwnedProductionDemand.Purpose.DOMESTIC));
+        var compatible = Objects.requireNonNull(published.get());
+        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
+        var execution = local.projectExecution(combined, compatible.demand());
+        var nextPlan = SettlementProductionPlanning.choose(RULES, liveEconomy, stocked, combined.stores(), combined.equipment(), combined.living(),
+                combined.activities(), combined.stations(), List.of(), execution, combined.tick());
+        assertTrue(nextPlan.steps().stream().flatMap(step -> step.preparation().stream()).anyMatch(order ->
+                order.recipe().equals(BakeryRecipes.BREAD)), "a new bakery batch can be admitted before broad refinement");
+        assertTrue(nextPlan.sourceRequests().stream().anyMatch(value -> value.witness() instanceof CultivationProductionWitness && value.quantity() >= 1),
+                "admitting current bread cannot erase the unfinished crop tranche");
+        var admittedNext = stocked.apply(new ResourceAllocationChanged(stocked.owner(),
+                new OwnerOperationId(nextPlan.owner(), OwnerOperationId.Kind.RESOURCE_ALLOCATE, nextPlan.sequence()), nextPlan));
+        assertEquals(Optional.of(nextPlan), admittedNext.allocations().plan());
     }
     @Test void changedSourceCanRenewWithoutANewStationOrderButCaptureClockAloneCannot() {
         var source = new io.farfrontier.palemirror.frontier.v3.model.forestry.TreeReference(
@@ -611,6 +648,19 @@ class FrontierV3OwnedCropDemandTest {
                 input.living(), input.clinical(), admittedEconomy, input.security(), input.field(), input.forest(), input.mining(), input.tick(), input.incoming());
         assertTrue(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(early.checkpoint(), recovered),
                 "available raw materials do not finish the old bread programme; its transformation must survive loss of the transient choice");
+        var afterRecovery = new java.util.concurrent.atomic.AtomicReference<FrontierV3OwnedManufacturing.Market.DomesticPrefix>();
+        var recovery = new ProductionPlanningContinuation(FrontierV3OwnedManufacturing.Market.DomesticPrefix.class,
+                prefix -> afterRecovery.compareAndSet(null, prefix));
+        Optional<OwnedProductionDemand.Result> recoveredDecision = Optional.empty();
+        for (int visit = 0; visit < 512 && afterRecovery.get() == null && recoveredDecision.isEmpty(); visit++)
+            recoveredDecision = recovery.advance(() -> market.calculate(recovered, OwnedProductionDemand.Purpose.DOMESTIC));
+        var compatible = Objects.requireNonNull(afterRecovery.get(), "saved unfinished bread must permit a compatible early decision");
+        assertEquals(FrontierV3OwnedManufacturing.Market.DomesticCheckpoint.COMPATIBLE, compatible.checkpoint());
+        var preserved = compatible.demand().definition().orElseThrow().commitments().remainder().orElseThrow();
+        assertTrue(preserved.covers(recovered.canonicalRemainder().orElseThrow()));
+        assertTrue(compatible.demand().chain().stream().anyMatch(step -> step.product().equals(FoodCatalog.BREAD) && step.batches() > 0));
+        assertFalse(FrontierV3OwnedProductionAllocation.keepsCanonicalIncumbent(compatible.checkpoint(), recovered),
+                "a jointly solved continuation must not wait for optional trade refinement");
         var programme = ProductionExecutionProgramme.open(input.economy().owner(), 1, 100_000, accepted);
         assertTrue(FrontierV3OwnedProductionAllocation.keepsIncumbent(early.checkpoint(), Optional.of(programme), accepted.requests(), 0),
                 "a due-only frame cannot cancel the unstarted remainder of an accepted programme");

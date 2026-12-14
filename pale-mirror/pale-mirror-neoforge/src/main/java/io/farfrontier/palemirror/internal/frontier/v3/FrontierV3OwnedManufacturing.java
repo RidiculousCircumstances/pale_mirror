@@ -72,7 +72,7 @@ final class FrontierV3OwnedManufacturing {
             Map<SubjectId, List<SourcingMarket.Selection>> peerSelections, List<TransportJob> activeOperations, Optional<TradeExchangeIntent> exchange,
             Optional<Publications> publications) {
         record QuoteKey(SubjectId reference, boolean prospective) { }
-        enum DomesticCheckpoint { URGENT, LOCAL_RENEWAL, SUPPLY, COMPLETE }
+        enum DomesticCheckpoint { URGENT, COMPATIBLE, LOCAL_RENEWAL, SUPPLY, COMPLETE }
         record DomesticWitness(ProductionPortfolioChoice.Alternative basis, Map<String, Long> values,
                 ProductionPortfolioChoice.Evaluation evaluation) { }
         record DomesticPrefix(OwnedProductionDemand.Result demand, DomesticCheckpoint checkpoint,
@@ -784,6 +784,7 @@ final class FrontierV3OwnedManufacturing {
                 return new DomesticBaseline(decision, HouseholdServiceValuation.read(input.rules(),
                         decision.definition().orElseThrow().processes(), decision.coverage().orElseThrow()), Optional.empty());
             }
+            if (checkpointScope == DomesticCheckpoint.URGENT) publishCompatibleBaseline(input, load, purpose, resources);
             var frame = input.prepareComparisonFixed(SourcingMarket.none(), exports, load, OptionalLong.of(receivables), purpose, resources);
             // Scarcity is captured before solving, not recalculated from the
             // optimizer's output. The same values govern the later trip pair.
@@ -802,6 +803,28 @@ final class FrontierV3OwnedManufacturing {
             }
             return new DomesticBaseline(frame.withoutPlanningWitness(choice.alternatives().getFirst().feasibility())
                     .withPendingAssessment("DOMESTIC_COMMON_OBJECTIVE"), values, Optional.of(choice));
+        }
+        private void publishCompatibleBaseline(Input input, long load, OwnedProductionDemand.Purpose purpose, ProductionCommitments resources) {
+            var remainder = input.canonicalRemainder(); if (remainder.isEmpty()) return;
+            try {
+                var frame = input.prepareComparisonFixed(SourcingMarket.none(), List.of(), load, OptionalLong.of(receivables), purpose,
+                        resources.preserving(remainder.orElseThrow()));
+                var values = HouseholdServiceValuation.read(input.rules(), frame.definition().orElseThrow().processes(), frame.coverage().orElseThrow());
+                var advice = frame.portfolio().orElseThrow(); var alternative = advice.alternative(cashValue(input, frame));
+                var choice = ProductionPortfolioChoice.optimize(alternative, values.unitValues(), checkpoint -> {
+                    if (checkpoint.commonWitness()) publishDomesticPrefix(advice.project(checkpoint.alternatives().getFirst().allocation()),
+                            DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
+                            Optional.of(new DomesticWitness(alternative, values.unitValues(), checkpoint.alternatives().getFirst())));
+                });
+                observeChoice(purpose, input, "canonicalContinuation", choice);
+                if (choice.commonWitness()) publishDomesticPrefix(advice.project(choice.alternatives().getFirst().allocation()),
+                        DomesticCheckpoint.COMPATIBLE, "CANONICAL_REMAINDER_PRESERVED",
+                        Optional.of(new DomesticWitness(alternative, values.unitValues(), choice.alternatives().getFirst())));
+            } catch (ProductionPlanningIncomplete unavailable) {
+                // A missing compatible mapping is not failure of the ordinary
+                // replacement calculation below, nor permission to omit a floor.
+                observe(Map.of("purpose", purpose.name(), "stage", "CANONICAL_REMAINDER_UNAVAILABLE", "reason", unavailable.getMessage()));
+            }
         }
         private record ForeignContext(Input input, List<TradeMarketPricing.Offer> lanes, List<SourcingMarket.Offer> offers,
                 HouseholdServiceValuation values, boolean currentSupply) { }
@@ -1509,6 +1532,25 @@ final class FrontierV3OwnedManufacturing {
             var capacity = OwnedForestrySupplyCapacity.read(rules, forest, FrontierWorldStateSupport.settlement(bootstrap, home).anchor(),
                     living, tools, receivers, window(), tick, wearCosts, retainedTimber().visits());
             return capacity;
+        }
+        Optional<ProductionRemainder> canonicalRemainder() {
+            var plan = economy.production().filter(value -> economy.productionAdmitted() == value.sequence()
+                    && stock.allocations().plan().filter(value::equals).isPresent()).orElse(null);
+            if (plan == null) return Optional.empty();
+            var remaining = new LinkedHashMap<SourceProductionRequest.Use, Long>();
+            for (var request : plan.sourceRequests()) {
+                Optional<Long> quantity = switch (request.witness()) {
+                    case CultivationProductionWitness ignored -> field.filter(owner -> owner.owner().equals(request.witness().producer()))
+                            .map(owner -> CultivationProductionRequests.remaining(request, owner, stock));
+                    case TimberProductionWitness ignored -> forest.filter(owner -> owner.owner().equals(request.witness().producer()))
+                            .map(owner -> TimberProductionRequests.progress(request, stock, owner).remaining());
+                    case MiningProductionWitness ignored -> mining.filter(owner -> owner.owner().equals(request.witness().producer()))
+                            .map(owner -> MiningProductionRequests.progress(request, stock, owner).remainingBatches());
+                };
+                if (quantity.isEmpty()) return Optional.empty();
+                remaining.put(request.use(), quantity.orElseThrow());
+            }
+            return ProductionRemainder.capture(plan, stock, remaining);
         }
         private ProductionCommitments planningCommitments(ProductionCommitments proposed) {
             var physical = retainedTimber().commitments();
