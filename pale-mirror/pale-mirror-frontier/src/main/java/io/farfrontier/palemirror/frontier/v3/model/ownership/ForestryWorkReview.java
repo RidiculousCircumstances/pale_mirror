@@ -207,16 +207,8 @@ public final class ForestryWorkReview {
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
                 return change(input, job.transition(ForestryJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
             }
-            if (job.work().isPresent() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())) {
-                var work = job.work().orElseThrow();
-                var source = state.sources().get(work.felling().tree().id());
-                if (source != null && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
-                        && !tool.retired() && rules.tools().serviceable(tool.item(), rules.forestry().tool())
-                        && !(unworked(work) && (tool.nativePending()
-                            || !tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
-                            || StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject()))))
-                    return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
-            }
+            if (canResumeAfterDeposit(rules, state, job, input.economy(), tool, input.stock()))
+                return input.ordinaryWork() ? change(input, job.phase(ForestryJob.Phase.TO_TREE, tick)) : Optional.empty();
             if (input.ordinaryWork() && input.economy().permissions().permits(ResidentWorkKind.FORESTRY, input.actor())
                     && !StationSupplyPlanning.maintenanceBacked(input.stock(), job.toolClaim().target().subject())
                     && !tool.retired() && !tool.nativePending() && tool.reservation().equals(Optional.of(job.toolClaim()))
@@ -353,6 +345,18 @@ public final class ForestryWorkReview {
                 && job.work().filter(ForestryWorkReview::unworked).isPresent();
     }
 
+    /** Reused by source publication; only an actual retained cut supports the
+     * source while delivery is in progress, never an unrelated return trip. */
+    public static boolean canResumeAfterDeposit(FrontierRuleset rules, ForestryOwnerState state, ForestryJob job,
+            SettlementEconomyState economy, ExactEquipmentState tool, ResourceStockState stock) {
+        var work = job.work().orElse(null);
+        if (work == null || tool == null || !economy.permissions().permits(ResidentWorkKind.FORESTRY, job.actor())) return false;
+        var source = state.sources().get(work.felling().tree().id());
+        return source != null && work.felling().matchesProgress(source.tree(), work.applied(), rules.forestry())
+                && !tool.retired() && rules.tools().serviceable(tool.item(), rules.forestry().tool())
+                && !(unworked(work) && (tool.nativePending() || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))
+                    || StationSupplyPlanning.maintenanceBacked(stock, job.toolClaim().target().subject())));
+    }
     private static boolean unworked(ForestryJob.Work work) {
         return work.applied() == 0 && !work.progress().running() && work.progress().completedMilliWork() == 0
                 && work.execution().isEmpty() && work.completed().isEmpty();

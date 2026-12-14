@@ -199,6 +199,19 @@ public final class OwnedMiningWork {
         }
         return selected == null ? Optional.empty() : Optional.of(new NextCut(selected, completed ? selected.id() : finished.targetCell()));
     }
+    /** The owner retains the next cut while incompatible cargo is unloaded.
+     * Cleanup without work, a changed source/tool or revoked work permission is
+     * not a promise to continue the selected project. */
+    public static boolean canResumeAfterDeposit(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
+            SettlementEconomyState economy, ExactEquipmentState tool) {
+        var next = job.work().orElse(null);
+        return next != null && next.execution().isEmpty() && next.completed().isEmpty() && job.toolRequest().isEmpty()
+                && economy.permissions().permits(ResidentWorkKind.EXTRACTION, job.actor())
+                && state.sources().containsKey(next.site()) && next.matchesCurrent(state.sources().get(next.site()))
+                && tool != null && !tool.retired() && !tool.nativePending()
+                && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))
+                && rules.tools().serviceable(tool.item(), next.extraction().definition().toolRequirement());
+    }
     /** Pure acknowledgement decision shared by the live owner and edge checks. */
     public static MiningJob acknowledged(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
             ExactEquipmentState tool, ResourceStockState stock, Optional<ResidentProfile> worker, List<ExactEquipmentState> equipment, long tick) {

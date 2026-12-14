@@ -193,12 +193,20 @@ final class FrontierV3OwnedMiningWork {
         for (var request : requests) {
             var selected = ProductionMaterialProgramme.Source.of(request);
             for (var job : state.jobs().values()) {
-                if (!(switch (job.phase()) {
-                        case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK, EFFECT, ACKNOWLEDGE -> true;
-                        default -> false;
-                    }) || job.work().isEmpty() || job.work().orElseThrow().completed().isPresent()) continue;
+                boolean unloading = job.phase() == MiningJob.Phase.DRAIN || job.phase() == MiningJob.Phase.TO_STORE || job.phase() == MiningJob.Phase.DEPOSIT;
+                boolean productive = switch (job.phase()) {
+                    case ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, TO_FACE, WORK, EFFECT, ACKNOWLEDGE -> true;
+                    default -> false;
+                };
+                if (unloading) {
+                    var economy = bindings.economies().get(owner.owner.subject());
+                    var tool = bindings.equipment().get(job.toolClaim().target().subject());
+                    productive = economy != null && economy.state().isPresent() && tool != null && tool.state().isPresent()
+                            && OwnedMiningWork.canResumeAfterDeposit(bootstrap.ruleset(), state, job, economy.state().orElseThrow(), tool.state().orElseThrow());
+                }
+                if (!productive || job.work().isEmpty() || job.work().orElseThrow().completed().isPresent()) continue;
                 job.work().flatMap(MiningJob.Work::sourceUse).filter(selected::accepts).ifPresent(use -> result.add(new SourceProductionPursuit(request,
-                        Optional.of(job.admission().successor()), Optional.of(use), Optional.empty())));
+                        Optional.of(job.admission().successor()), Optional.of(use), Optional.empty(), unloading ? "RETAINED_CUT_AWAITING_CARGO" : "ACTIVE")));
             }
             if (home == null || home.admissionRetired || home.preparation == null
                     || !MiningProductionRequests.read(home.preparation.input.stock(), home.preparation.input.mines()).contains(request)) continue;

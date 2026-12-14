@@ -178,12 +178,7 @@ public final class MiningWorkReview {
                         || !portion.lotQuantities().equals(cargo.lotQuantities()) || !cargo.claimQuantities().isEmpty()) return Optional.empty();
                 return change(input, job.transition(MiningJob.Phase.TO_STORE, Optional.empty(), job.work(), Optional.empty(), Optional.of(order), Optional.empty(), tick));
             }
-            var next = job.work().orElse(null);
-            if (next != null && next.execution().isEmpty() && next.completed().isEmpty()
-                    && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, input.actor())
-                    && state.sources().containsKey(next.site()) && next.matchesCurrent(state.sources().get(next.site())) && !tool.retired() && !tool.nativePending()
-                    && tool.reservation().equals(Optional.of(job.toolClaim())) && tool.item().custody().equals(new InventoryCustody.Actor(input.actor()))
-                    && rules.tools().serviceable(tool.item(), next.extraction().definition().toolRequirement()))
+            if (OwnedMiningWork.canResumeAfterDeposit(rules, state, job, input.economy(), tool))
                 return input.ordinaryWork() ? change(input, job.transition(MiningJob.Phase.TO_FACE, Optional.empty(), job.work(),
                         Optional.empty(), Optional.empty(), Optional.empty(), tick)) : Optional.empty();
             return change(input, job.transition(MiningJob.Phase.TO_RETURN_TOOL, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), tick));

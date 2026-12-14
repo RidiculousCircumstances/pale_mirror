@@ -109,6 +109,42 @@ class OwnedProductionDemandTest {
                 Optional.empty(), Optional.empty(), Optional.of(wait), "PREPARING");
         assertFalse(OwnedProductionDemand.projectExecution(current.apply(stock, List.of(stale)), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits)
                 .unbackedProcesses().isEmpty(), "another generation of the same source process is not this predecessor");
+        // The source effect is now acknowledged, but the actual logs are
+        // still on the worker's retained PLACE instruction, not in a depot.
+        int logCount = Math.toIntExact(selected.quantity());
+        var log = new ResourceLot(new SubjectId("lot:actually-carried-logs"), HOME, source.product(), logCount, "actual source output", List.of());
+        var otherLog = new ResourceLot(new SubjectId("lot:other-carried-log"), HOME, source.product(), 1, "unrelated cargo", List.of());
+        var lots = new HashMap<>(stock.resources().lots()); lots.put(log.id(), log); lots.put(otherLog.id(), otherLog);
+        var actorCargo = new SubjectId("account:actual-source-cargo"); var actorCustody = new ResourceCustody.Actor(worker.id());
+        var accounts = new HashMap<>(stock.resources().accounts()); accounts.put(actorCargo,
+                new CustodyAccount(actorCargo, actorCustody, Map.of(log.id(), logCount, otherLog.id(), 1), Map.of()));
+        var resources = new FungibleResourceLedger(lots, stock.resources().claims(), accounts, stock.resources().bindings());
+        var oldProgress = stock.allocations().materialProgress();
+        var produced = new ProductionMaterialProgress(oldProgress.programme(), oldProgress.orders(), Map.of("actual-log-output",
+                new ProductionMaterialProgress.Receipt("actual-log-output", new OwnerOperationId(selected.use().producer(),
+                        OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1), source.product(), logCount, Optional.of(selected.use()), Optional.empty(), Map.of())), true);
+        var oldAllocation = stock.allocations();
+        var allocation = new ResourceAllocationState(oldAllocation.plan(), oldAllocation.remaining(), oldAllocation.unassigned(), oldAllocation.shortfalls(),
+                oldAllocation.consumptions(), oldAllocation.householdConsumed(), produced);
+        var carried = new ResourceStockState(stock.owner(), stock.revision(), resources, stock.sources(), stock.controllers(), stock.access(),
+                stock.accessSequences(), stock.operationSequences(), stock.pending(), stock.closed(), stock.unattempted(), stock.cold(),
+                stock.stationUses(), stock.nativeEffects(), stock.extractions(), stock.cargo(), stock.mobile(), allocation);
+        var actorExecution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(worker.id(), ActorActivityKind.FORESTRY,
+                new SubjectId("job:actual-source-delivery"), 1);
+        var warehouse = held.stores().getFirst(); var destination = new ResourceCustody.Container(warehouse.id());
+        var portion = new ActorContainerItemOrder.Portion.Fungible(actorCargo, actorCustody, ContainerResourceAccounts.id(destination), destination,
+                Optional.empty(), source.product(), Map.of(log.id(), logCount));
+        var place = new ActorContainerItemOrder(actorExecution.activityOwnerId(), worker.id(), ActorContainerItemOrder.Direction.PLACE, portion,
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(warehouse.id()), FLOOR, new ActorItemSlot.Pocket(0), 1, 1);
+        var transit = new ProductionMaterialTransit(actorExecution, place);
+        var delivering = current.apply(carried, List.of()).withMaterialTransits(List.of(transit, transit));
+        var inTransit = OwnedProductionDemand.projectExecution(delivering, decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits);
+        assertTrue(inTransit.unbackedProcesses().isEmpty(), () -> "owned material disappeared during delivery: " + inTransit.materialContinuation());
+        assertEquals(Set.of(transit.continuationKey()), inTransit.materialContinuation().results());
+        assertEquals(logCount, transit.heldQuantity(resources, HOME), "unrelated cargo outside the retained manifest must not enlarge the delivery");
+        assertEquals(0, OwnedStockAvailability.stored(carried, held.stores()).getOrDefault(source.product(), 0), "a carrier is not warehouse inventory");
+        assertFalse(OwnedProductionDemand.projectExecution(current.apply(carried, List.of()), decision, Map.of(), OwnedProductionDemand.TimedSupply.EMPTY, limits)
+                .unbackedProcesses().isEmpty(), "an orphaned cargo account is not a receiving continuation");
         var empty = batchStock();
         var lost = new ResourceStockState(stock.owner(), stock.revision(), empty.stock().resources(), stock.sources(), stock.controllers(),
                 stock.access(), stock.accessSequences(), stock.operationSequences(), stock.pending(), stock.closed(), stock.unattempted(),

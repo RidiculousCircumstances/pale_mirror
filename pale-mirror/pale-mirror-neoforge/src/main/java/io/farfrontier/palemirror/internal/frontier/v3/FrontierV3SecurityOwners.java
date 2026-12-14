@@ -672,6 +672,29 @@ final class FrontierV3SecurityOwners {
             return result.stream().distinct().sorted(Comparator.comparing((SourceProductionPursuit value) -> value.source().id())
                     .thenComparing(SourceProductionPursuit::resultKey)).toList();
         }
+        List<ProductionMaterialTransit> materialTransits(SubjectId home) {
+            var result = new ArrayList<ProductionMaterialTransit>();
+            var crop = cultivations.get(home);
+            if (crop != null) crop.state().ifPresent(state -> state.jobs().values().stream()
+                    .filter(job -> job.phase() == CultivationJob.Phase.TO_STORE || job.phase() == CultivationJob.Phase.DEPOSIT)
+                    .forEach(job -> job.delivery().ifPresent(order -> result.add(new ProductionMaterialTransit(job.admission().successor(), order)))));
+            var forest = forestries.get(home);
+            if (forest != null) forest.state().ifPresent(state -> state.jobs().values().stream()
+                    .filter(job -> job.phase() == ForestryJob.Phase.TO_STORE || job.phase() == ForestryJob.Phase.DEPOSIT)
+                    .forEach(job -> job.delivery().ifPresent(order -> result.add(new ProductionMaterialTransit(job.admission().successor(), order)))));
+            var mine = extractions.get(home);
+            if (mine != null) mine.state().ifPresent(state -> state.jobs().values().stream()
+                    .filter(job -> job.phase() == MiningJob.Phase.TO_STORE || job.phase() == MiningJob.Phase.DEPOSIT)
+                    .forEach(job -> job.delivery().ifPresent(order -> result.add(new ProductionMaterialTransit(job.admission().successor(), order)))));
+            var courier = logistics.get(home);
+            if (courier != null) courier.state().ifPresent(state -> state.jobs().values().stream()
+                    .filter(job -> job.phase() == LogisticsJob.Phase.TO_SOURCE || job.phase() == LogisticsJob.Phase.TAKE
+                            || job.phase() == LogisticsJob.Phase.TO_DESTINATION || job.phase() == LogisticsJob.Phase.PLACE)
+                    .filter(job -> job.cargo() instanceof LogisticsJob.Materials).forEach(job -> result.add(new ProductionMaterialTransit(
+                            job.admission().successor(), ((LogisticsJob.Materials) job.cargo()).trip().place()))));
+            return result.stream().filter(transit -> !deadBody.test(transit.execution().actorId())).distinct()
+                    .sorted(Comparator.comparing(ProductionMaterialTransit::continuationKey)).toList();
+        }
         Map<Region, SurveyedTerrain> landSurveys() {
             return land().flatMap(LandHandle::state).map(LandUseOwnerState::surveys).orElse(Map.of());
         }

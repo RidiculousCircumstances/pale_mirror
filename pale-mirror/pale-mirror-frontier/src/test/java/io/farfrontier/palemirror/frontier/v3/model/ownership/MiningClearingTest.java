@@ -275,6 +275,12 @@ class MiningClearingTest {
         var ack = mixedState.jobs().get(actor);
         var pendingCoal = OwnedMiningWork.acknowledged(rules, mixedState, ack, cutPick, stoneStock, Optional.of(person), List.of(cutPick, sparePick), 12);
         assertEquals(MiningJob.Phase.DRAIN, pendingCoal.phase(), "a common contact must not mix coal into the carried stone");
+        assertTrue(OwnedMiningWork.canResumeAfterDeposit(rules, mixedState, pendingCoal, economy, cutPick),
+                "the actual selected unpaid cut remains productive while its incompatible cargo is unloaded");
+        var cleanup = pendingCoal.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), pendingCoal.stock(),
+                pendingCoal.delivery(), Optional.empty(), pendingCoal.changedAt());
+        assertFalse(OwnedMiningWork.canResumeAfterDeposit(rules, mixedState, cleanup, economy, cutPick),
+                "returning cargo without a retained cut cannot back another unit of the quota");
         assertEquals(3L, pendingCoal.work().orElseThrow().cell(), "unrequested earlier-ID iron is not the coal project");
         assertEquals(0, pendingCoal.work().orElseThrow().progress().completedMilliWork());
         assertEquals(1, stoneStock.resources().totalQuantity(home, "minecraft:cobblestone"));

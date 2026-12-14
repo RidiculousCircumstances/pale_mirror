@@ -18,7 +18,19 @@ public final class OwnedProductionDemand {
             List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
             List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
             List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
-            ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits) {
+            ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits, List<ProductionMaterialTransit> materialTransits) {
+        public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
+                List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
+                List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
+                List<SupplyPlanner.Process> sources, long tick, SupplyPlanningWindow window, Map<String, Long> sourceExpenses,
+                ProductionCommitments commitments, Map<String, ProductionSourceWitness> sourceWitnesses, List<SourceProductionPursuit> sourcePursuits) {
+            this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, List.of());
+        }
+        public Input withMaterialTransits(List<ProductionMaterialTransit> transits) {
+            return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, sourcePursuits, transits);
+        }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
                 List<ProductionStationOwnerState> stations, List<ResidentProfile> workers, Map<String, Long> consumableTargets,
@@ -29,7 +41,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourcePursuits(List<SourceProductionPursuit> pursuits) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits);
+                    sources, tick, window, sourceExpenses, commitments, sourceWitnesses, pursuits, materialTransits);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -41,7 +53,7 @@ public final class OwnedProductionDemand {
         }
         public Input withSourceWitnesses(Map<String, ProductionSourceWitness> witnesses) {
             return new Input(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets,
-                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits);
+                    sources, tick, window, sourceExpenses, commitments, witnesses, sourcePursuits, materialTransits);
         }
         public Input(FrontierRuleset rules, SubjectId home, ResourceStockState stock, List<ContainerRecord> stores,
                 List<EquipmentDemand> equipmentNeeds, List<ExactEquipmentState> equipment, SettlementActivityState activities,
@@ -56,7 +68,7 @@ public final class OwnedProductionDemand {
             this(rules, home, stock, stores, equipmentNeeds, equipment, activities, stations, workers, consumableTargets, sources, tick, window, Map.of());
         }
         public Input {
-            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits);
+            Objects.requireNonNull(window); Objects.requireNonNull(commitments); sourceExpenses = Map.copyOf(sourceExpenses); sourceWitnesses = Map.copyOf(sourceWitnesses); sourcePursuits = List.copyOf(sourcePursuits); materialTransits = List.copyOf(materialTransits);
             stores = List.copyOf(stores); equipmentNeeds = List.copyOf(equipmentNeeds); equipment = List.copyOf(equipment);
             stations = List.copyOf(stations); workers = List.copyOf(workers); consumableTargets = Map.copyOf(consumableTargets); sources = List.copyOf(sources);
             if (tick < 0 || sourceExpenses.values().stream().anyMatch(value -> value < 0) || !stock.owner().subject().equals(home) || !activities.owner().equals(new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home))

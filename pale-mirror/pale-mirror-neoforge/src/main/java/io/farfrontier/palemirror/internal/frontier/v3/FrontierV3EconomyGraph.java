@@ -48,6 +48,7 @@ final class FrontierV3EconomyGraph {
         commitments();
         sourceCommitments();
         sourceExecutionPursuits();
+        materialTransits();
         materialCommitments();
         deliveryDependencies();
         deliveryPreparations();
@@ -76,6 +77,20 @@ final class FrontierV3EconomyGraph {
     }
     /** Positive flows and actual receipts share the selected execution contract.
      * Acknowledged output is deliberately not labelled present or allocated. */
+    private void materialTransits() {
+        snapshot.stock().ifPresent(stock -> snapshot.materialTransits().forEach(transit -> {
+            long quantity = transit.heldQuantity(stock.resources(), snapshot.home());
+            var portion = transit.portion(); String cargo = "material-cargo:" + portion.sourceAccountId();
+            String id = transit.continuationKey();
+            node(cargo, "ACTUAL_CARRIED_MATERIAL", portion.itemKind(), "CONNECTED", "CANONICAL_ACTOR_CUSTODY", List.of(),
+                    row("account", portion.sourceAccountId().value(), "quantity", quantity, "item", portion.itemKind(),
+                            "actor", transit.execution().actorId().value(), "evidenceTick", snapshot.tick(), "readyWarehouseStock", false));
+            node(id, "MATERIAL_DELIVERY_CONTINUATION", portion.itemKind(), "CONNECTED", "RETAINED_PLACE", List.of(),
+                    row("execution", transit.execution().toString(), "continuationKey", id, "destination", portion.destinationCustody().toString(),
+                            "quantity", quantity, "retainedOrderQuantity", portion.quantity(), "physicalPlacementAcknowledged", false));
+            edge(cargo, id, "ACTUAL_CARGO_AWAITING_PLACE", quantity, portion.itemKind());
+        }));
+    }
     private void sourceExecutionPursuits() {
         for (var pursuit : snapshot.sourcePursuits()) {
             String source = "source-request:" + pursuit.source().id().value();

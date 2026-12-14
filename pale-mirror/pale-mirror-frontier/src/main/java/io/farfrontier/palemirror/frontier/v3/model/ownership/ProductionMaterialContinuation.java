@@ -36,6 +36,7 @@ public final class ProductionMaterialContinuation {
             return Assessment.UNKNOWN;
         var witness = programme.witness(); var fulfilled = progress.fulfilled();
         var capacities = new HashMap<String, Long>(); var pools = new HashMap<String, Pool>();
+        var poolContinuations = new HashMap<String, String>();
         var free = new TreeMap<>(OwnedStockAvailability.stored(input.stock(), input.stores()));
         // Cargo earmarked for an unrelated commitment is not free shared input.
         for (var account : input.stock().resources().accounts().values()) if (input.commitments().earmarkedAccounts().contains(account.id()))
@@ -66,6 +67,33 @@ public final class ProductionMaterialContinuation {
                     }
                 }
             }
+        }
+        var held = new HashMap<SubjectId, ProductionMaterialTransit>(); var ambiguous = new HashSet<SubjectId>();
+        for (var transit : input.materialTransits()) {
+            var account = transit.portion().sourceAccountId();
+            var previous = held.putIfAbsent(account, transit);
+            if (previous != null && !previous.equals(transit)) ambiguous.add(account);
+        }
+        var storage = OwnedStockAvailability.supplyCustodies(input.home(), input.stores());
+        for (var transit : held.values()) {
+            var portion = transit.portion();
+            if (ambiguous.contains(portion.sourceAccountId()) || input.commitments().earmarkedAccounts().contains(portion.sourceAccountId())) continue;
+            long quantity = transit.heldQuantity(input.stock().resources(), input.home());
+            Optional<String> scope = Optional.empty(); boolean fuel = false;
+            if (transit.order().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation destination) {
+                if (!stations.containsKey(destination.spec().id()) || destination.port() == ActorContainerItemOrder.StationPort.OUTPUT) continue;
+                scope = Optional.of(destination.spec().id().value()); fuel = destination.port() == ActorContainerItemOrder.StationPort.FUEL;
+            } else if (!storage.contains(portion.destinationCustody())) continue;
+            // Attached cargo may also be in the general storage projection.
+            // Move its declared held portion between these hypothetical pools;
+            // do not count another copy of those same canonical units.
+            if (portion.sourceCustody() instanceof ResourceCustody.Container container && storage.contains(container)) {
+                String shared = "stock:" + portion.itemKind();
+                capacities.computeIfPresent(shared, (ignored, count) -> Math.max(0, count - quantity));
+            }
+            String id = "transit:" + portion.sourceAccountId();
+            add(capacities, pools, id, quantity, new Pool(portion.itemKind(), scope, fuel, Optional.empty(), true));
+            poolContinuations.put(id, transit.continuationKey());
         }
         var requests = new HashMap<SourceProductionRequest.Use, SourceProductionRequest>();
         sourceRequests.forEach(request -> requests.put(request.use(), request));
@@ -174,6 +202,7 @@ public final class ProductionMaterialContinuation {
                             ids.put(pool.getKey(), quantity);
                         }
                         waiting |= value.expected();
+                        if (poolContinuations.containsKey(pool.getKey())) results.add(poolContinuations.get(pool.getKey()));
                     }
                 }
                 String id = event.id() + "/" + index;
