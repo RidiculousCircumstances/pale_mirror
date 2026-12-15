@@ -1,8 +1,5 @@
 package io.farfrontier.palemirror.internal.world;
 
-import io.farfrontier.palemirror.api.AdapterHealth;
-import io.farfrontier.palemirror.api.Capability;
-import io.farfrontier.palemirror.api.PaleMirrorVisuals;
 import net.neoforged.fml.ModList;
 
 /** Stops a product server before canonical world data is opened in an unrepresentable profile. */
@@ -19,23 +16,10 @@ public final class ProductProfilePreflight {
         if (CORE_ONLY.equals(profile)) return;
         if (!"product".equals(profile)) throw new IllegalStateException("Unknown Pale Mirror profile " + profile);
         requireMod("pale_mirror_visuals", null);
-        requireMod("geckolib", "4.9.2");
         requireMod("supplementaries", null);
         requireMod("create", "6.0.10");
-        var provider = PaleMirrorVisuals.provider().orElseThrow(() ->
-                new IllegalStateException("Product profile requires a registered Pale Mirror Visuals provider"));
-        AdapterHealth health = provider.health();
-        if (health.status() != AdapterHealth.Status.AVAILABLE) {
-            throw new IllegalStateException("Pale Mirror Visuals preflight failed: " + health.detail());
-        }
-        var required = java.util.Set.of(Capability.AUTHORED_REGION_GENESIS,
-                Capability.MANAGED_SETTLEMENT_RESIDENTS, Capability.DYNAMIC_WORLD_PRESENTATION,
-                Capability.VISIBLE_PM_THREAT_CONTROLLER);
-        if (!health.capabilities().containsAll(required)) {
-            java.util.LinkedHashSet<Capability> missing = new java.util.LinkedHashSet<>(required);
-            missing.removeAll(health.capabilities());
-            throw new IllegalStateException("Pale Mirror Visuals is missing required product capabilities " + missing);
-        }
+        // The asset mod verifies its pinned structure bytes during mod construction,
+        // before any server world is opened. No retired runtime advertises capabilities here.
     }
 
     private static void requireMod(String id, String exactVersion) {

@@ -7,11 +7,8 @@ modId="pale_mirror_visuals"
 version="${mod_version}"
 displayName="Pale Mirror Visuals"
 description='''
-Fresh-world authored settlements, infrastructure, residents and dynamic physical state for Pale Mirror.
+Curated structure, model, animation and texture assets for the current Frontier V3 owners.
 '''
-
-[[mixins]]
-config="pale_mirror_visuals.worldgen.mixins.json"
 
 [[dependencies.pale_mirror_visuals]]
 modId="pale_mirror"
@@ -32,13 +29,6 @@ modId="minecraft"
 type="required"
 versionRange="${minecraft_version_range}"
 ordering="NONE"
-side="BOTH"
-
-[[dependencies.pale_mirror_visuals]]
-modId="geckolib"
-type="required"
-versionRange="[4.9.2]"
-ordering="AFTER"
 side="BOTH"
 
 [[dependencies.pale_mirror_visuals]]

@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
-import io.farfrontier.palemirror.internal.world.SourceGrayboxRuntime;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -34,22 +33,10 @@ class FrontierV3LaunchOwnershipTest {
         try {
             System.clearProperty(PROPERTY);
             assertFalse(FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld(),
-                    "a normal legacy launch may own its legacy graybox");
-            assertFalse(FrontierV3ServerLifecycle.freezesLegacySourceRuntime(),
-                    "a normal legacy launch may construct its selected source graybox runtime");
-            assertTrue(SourceGrayboxRuntime.availableForSelectedLaunch(),
-                    "a normal legacy launch may construct its selected source graybox runtime");
-
+                    "an unselected V3 launch does not own the physical world");
             System.setProperty(PROPERTY, "true");
             assertTrue(FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld(),
-                    "a v3 launch must exclude v2 even before startup or after a v3 quarantine");
-            assertTrue(FrontierV3ServerLifecycle.freezesLegacySourceRuntime(),
-                    "v3 must freeze the legacy source runtime before any broad callback can hydrate it");
-            assertFalse(SourceGrayboxRuntime.availableForSelectedLaunch(),
-                    "a v3 launch must reject source runtime construction before a chunk callback can deserialize v2");
-            assertFalse(io.farfrontier.palemirror.internal.PaleMirrorRuntime.availableForSelectedLaunch());
-            assertThrows(IllegalStateException.class, () -> io.farfrontier.palemirror.internal.PaleMirrorRuntime.forServer(null),
-                    "selected-launch rejection must precede even dereferencing a server or loading legacy SavedData");
+                    "launch selection owns the world before startup and after quarantine");
         } finally {
             if (prior == null) System.clearProperty(PROPERTY);
             else System.setProperty(PROPERTY, prior);
@@ -61,10 +48,10 @@ class FrontierV3LaunchOwnershipTest {
         String priorProfile = System.getProperty(FIXTURE_PROFILE_PROPERTY);
         String priorRunId = System.getProperty(FIXTURE_RUN_ID_PROPERTY);
         try {
+            var expected = FrontierV3WorldgenSettings.ruleset();
             System.setProperty(FIXTURE_PROFILE_PROPERTY, "settlement-assault");
             System.setProperty(FIXTURE_RUN_ID_PROPERTY, "an-arbitrary-live-jvm");
             WorldId world = new WorldId("frontier:production-bootstrap");
-            var expected = FrontierV3WorldgenSettings.ruleset();
             var actual = FrontierV3WorldgenSettings.ruleset();
             assertEquals(expected, actual);
         } finally {

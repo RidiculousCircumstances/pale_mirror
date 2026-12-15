@@ -9,12 +9,6 @@ contracts:
     canonical_refs: [architecture.yml]
     critical_flows: []
     verification_families: [critical-code]
-  - id: component-domain
-    owner: domain
-    paths: [pale-mirror-domain/]
-    canonical_refs: [architecture.yml]
-    critical_flows: [frontier-v3-command-event]
-    verification_families: [critical-code]
   - id: component-frontier-v3
     owner: frontier_v3
     paths: [pale-mirror-frontier/]
@@ -27,17 +21,11 @@ contracts:
     canonical_refs: [architecture.yml, docs/frontier-v3-seamless-foundation.md]
     critical_flows: [frontier-v3-hot-cold-scene, frontier-v3-restart-recovery]
     verification_families: [critical-code]
-  - id: component-adapter-api
-    owner: adapter_api
-    paths: [pale-mirror-api/]
-    canonical_refs: [architecture.yml]
-    critical_flows: []
-    verification_families: [small-code]
   - id: component-visuals
     owner: visuals
     paths: [pale-mirror-visuals/]
     canonical_refs: [architecture.yml]
-    critical_flows: [authored-frontier-genesis, foundry-materialization-audit]
+    critical_flows: [frontier-v3-authored-genesis]
     verification_families: [critical-code]
   - id: component-automodel-lab
     owner: automodel_lab

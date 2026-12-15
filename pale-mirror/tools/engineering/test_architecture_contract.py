@@ -41,15 +41,22 @@ class ArchitectureContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ContractError, "missing forbidden dependencies"):
             validate(broken)
 
-    def test_rejects_legacy_flow_without_freeze(self) -> None:
+    def test_rejects_a_reintroduced_retired_flow(self) -> None:
         broken = copy.deepcopy(self.document)
-        legacy = next(
-            flow
-            for flow in broken["critical_flows"]
-            if flow["id"] == "frontier-graybox-projection"
-        )
-        legacy.pop("lifecycle")
-        with self.assertRaisesRegex(ContractError, "must remain explicitly frozen-active"):
+        broken["critical_flows"].append({"id": "frontier-graybox-projection", "lifecycle": "frozen-active"})
+        with self.assertRaisesRegex(ContractError, "retired simulation flow"):
+            validate(broken)
+
+    def test_rejects_a_reintroduced_runtime_switch(self) -> None:
+        broken = copy.deepcopy(self.document)
+        broken["runtime_transitions"].append({"id": "frontier-v3-greenfield-cutover"})
+        with self.assertRaisesRegex(ContractError, "retired runtime transitions"):
+            validate(broken)
+
+    def test_rejects_a_reintroduced_domain_simulator(self) -> None:
+        broken = copy.deepcopy(self.document)
+        broken["components"].append({"name": "domain", "path": "pale-mirror-domain/src/main/java"})
+        with self.assertRaisesRegex(ContractError, "retired domain simulation"):
             validate(broken)
 
     def test_rejects_removed_v3_hardening_invariant(self) -> None:

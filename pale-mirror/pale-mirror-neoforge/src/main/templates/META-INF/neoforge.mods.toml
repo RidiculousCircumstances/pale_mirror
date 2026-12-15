@@ -11,10 +11,6 @@ Canonical world simulation, scenarios, materialization and reconciliation for Fa
 '''
 
 [[mixins]]
-config="pale_mirror.spore.mixins.json"
-requiredMods=["spore"]
-
-[[mixins]]
 config="pale_mirror.item_firewall.mixins.json"
 
 [[mixins]]

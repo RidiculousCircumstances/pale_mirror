@@ -33,7 +33,6 @@ V3_FLOWS = {
     "frontier-v3-hot-cold-scene",
     "frontier-v3-physical-feedback",
     "frontier-v3-restart-recovery",
-    "frontier-v3-cutover",
 }
 
 V3_FORBIDDEN_DEPENDENCIES = {
@@ -111,18 +110,11 @@ def validate(document: Any) -> None:
         "id",
         "runtime_transitions",
     )
-    transition = transitions.get("frontier-v3-greenfield-cutover")
-    if transition is None:
-        raise ContractError("frontier-v3-greenfield-cutover transition is missing")
-    expected_transition = {
-        "current_status": "frozen-active",
-        "target_runtime": "frontier_v3",
-        "target_status": "active-development",
-        "migration": "fresh-world-only",
-    }
-    for key, expected in expected_transition.items():
-        if transition.get(key) != expected:
-            raise ContractError(f"frontier transition {key} must be {expected}")
+    if transitions:
+        raise ContractError("retired runtime transitions are unsupported; Frontier V3 is the sole runtime")
+    if any(record.get("name") == "domain" or str(record.get("path", "")).startswith("pale-mirror-domain/")
+           for record in components.values()):
+        raise ContractError("retired domain simulation component is unsupported")
 
     invariant_records = _list(root.get("invariants"), "invariants")
     invariants = _unique_records(
@@ -151,11 +143,8 @@ def validate(document: Any) -> None:
             if not isinstance(flow.get(key), str) or not flow[key].strip():
                 raise ContractError(f"{flow_id}.{key} must be non-empty")
 
-    legacy = flows.get("frontier-graybox-projection")
-    if legacy is None or legacy.get("lifecycle") != (
-        "frozen-active-until-frontier-v3-cutover"
-    ):
-        raise ContractError("legacy frontier flow must remain explicitly frozen-active")
+    if {"frontier-graybox-projection", "frontier-v3-cutover"} & flows.keys():
+        raise ContractError("retired simulation flow is unsupported")
 
 
 def validate_path(path: Path) -> None:

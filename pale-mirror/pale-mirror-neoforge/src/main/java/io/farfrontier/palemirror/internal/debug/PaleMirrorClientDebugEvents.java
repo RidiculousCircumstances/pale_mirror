@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.debug;
 
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.internal.adapter.SourceItemFirewall;
-import io.farfrontier.palemirror.internal.economy.ResourceTransferRuntime;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -28,9 +27,6 @@ public final class PaleMirrorClientDebugEvents {
         SourceItemFirewall.classify(event.getItemStack()).ifPresent(blocked -> event.getToolTip().add(
                 Component.literal("[PM policy] excluded source content: " + blocked.sourceId())
                         .withStyle(ChatFormatting.RED)));
-        if (ResourceTransferRuntime.isReserved(event.getItemStack())) {
-            event.getToolTip().add(Component.literal("[PM policy] reserved by an atomic resource transfer")
-                    .withStyle(ChatFormatting.GOLD));
-        }
+
     }
 }

@@ -71,21 +71,15 @@ tasks.register('verifyJava22') {
 }
 
 def architectureFile = layout.projectDirectory.file('architecture.yml').asFile
-def domainJavaSources = fileTree('pale-mirror-domain/src/main/java') { include '**/*.java' }
 def frontierV3JavaSources = fileTree('pale-mirror-frontier/src/main/java') { include '**/*.java' }
-def apiJavaSources = fileTree('pale-mirror-api/src/main/java/io/farfrontier/palemirror/api') { include '**/*.java' }
 def playerNetworkSource = layout.projectDirectory.file('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/network/PaleMirrorNetwork.java').asFile
-def directPlayerUiAllowlist = [
-        '/internal/presentation/RegionalJournal.java',
-        '/internal/debug/RuntimeDebugNavigator.java'
-] as Set
 def visualJavaSources = fileTree('pale-mirror-visuals/src/main/java') { include '**/*.java' }
 def genericNeoForgeJavaSources = fileTree('pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror') {
     include '**/*.java'
     exclude 'internal/integration/**', 'gametest/**', 'internal/adapter/AdapterRegistry.java'
 }
 def guardedJavaSources = fileTree('.') {
-    include 'pale-mirror-domain/src/**/*.java', 'pale-mirror-frontier/src/**/*.java',
+    include 'pale-mirror-frontier/src/**/*.java',
             'pale-mirror-neoforge/src/**/*.java', 'pale-mirror-visuals/src/**/*.java'
     exclude '**/build/**'
 }
@@ -145,26 +139,22 @@ def trackedFiles = providers.exec {
 }.standardOutput.asText.map { text -> text.readLines() }
 def requiredArchitectureStatements = [
         'Pale Mirror is the only canonical owner of world progression, scenarios, and desired state; Minecraft and adapters are observed/materialized representations.',
-        'Production code mutates canonical WorldState only through a DomainCommandExecutor transaction; collection views are immutable, package-private mutation is reserved for the command processor, and persistence hydration is isolated to codecs.',
-        'Schema-v40 snapshots are accepted only after canonical aggregate and physical-projection validation; orphan references, duplicate active jobs and mismatched exact parcel bindings fail closed before save or after hydration.',
-        'Detailed domain history, terminal journeys and terminal materialization jobs have fixed upper bounds; deterministic summaries and receipts preserve aggregate causality without allowing server-lifetime growth.',
-        'Shared facility output is allocated deterministically across active routes by destination demand and explicit route weight; route identity is used only for stable remainder ordering and never as economic priority.',
-        'Domain code must not import Minecraft, NeoForge, persistence, adapters, wall-clock, or ambient random APIs.',
+        'Owner histories, receipts and work projections have explicit bounded lifecycles. Causal identity and unresolved recovery obligations survive compaction; terminal data retires only after its actual acknowledgement/ownership obligations settle, without server-lifetime retry accumulation.',
+        'Pure Frontier V3 models must not import Minecraft, NeoForge, persistence implementations, adapters, wall-clock or ambient random APIs.',
         'Materialization is performed only by NeoForge executors with persisted jobs, explicit identity, preconditions, and postconditions.',
         'Observers publish typed facts; reconciliation alone converts them into domain commands and events.',
         'Recognized player/world actions are ordinary typed domain disruptions. Unclassified or ambiguous physical drift is isolated at the smallest owner and must not be overwritten by default; only canonical invariant or persistence corruption quarantines the frontier instance.',
         'Source-specific identity, native mappings and source policy live only in isolated adapters; generic layers use source-neutral contracts.',
-        'The native Atlas and optional JourneyMap waypoints consume only a bounded server-authored read-only projection; client UI may submit intent but never owns canonical state, coordinates, scenario authority or map persistence.'
-        ,'Fresh-world visual genesis is distinct from reconciliation materialization; one dedicated coordinator uses a bounded configurable worker pool for independent terrain probes and candidate attempts, then deterministically reduces indexed results and compiles immutable manifests into chunk-addressed slices before players are admitted. A registered worldgen Feature may apply only the current slice while that chunk is naturally generating. Loaded-chunk events observe persisted generation stamps and never write static geometry; prospective chunks are never force-loaded and there is no retrofit or pre-v40 compatibility path.'
-        ,'Every authored settlement is an immutable terrain-led site plan selected from a bounded archetype catalog. Buildings have stable identity, categories, functions, local foundations, semantic slots, ports and state profiles; each curated NBT module declares its real local threshold and canonical outward facade, and module rotation, door, apron and obstacle-aware circulation derive from that one contract rather than a bounding-box midpoint. Open spaces, circulation, segmented defences, irregular managed-area unions and five parcels plus two annex easements are typed and validated, and no radial wall or global settlement terrace is synthesized as a hidden fallback.'
-        ,'The required Pale Mirror Visuals provider receives only immutable server-authored genesis facts and read-only canonical projections; it may own physical structures, resident carriers, animation, sound and particles, but never progression, economy, scenario or threat decisions.'
-        ,'Frontier v3 is a fresh-world pure-Java runtime in pale-mirror-frontier and must not import, invoke, fixture-gate or share canonical state with pale-mirror-domain, frontier.reference, SourceGraybox, Python, Minecraft or NeoForge.'
-        ,'One FrontierEngine mutation lane on the Minecraft server thread owns each v3 world\'s canonical revision; commands and due actions validate and emit immutable events before an atomic state transition, while workers, adapters, entities, renderers and persistence callbacks never mutate canonical state.'
-        ,'HOT and COLD are execution locations for the same canonical processes, actors, resources and checkpoints. Player demand may grant only bounded physical authority; it never creates work or changes its economic rules. Scene, ambient, replica and navigation leases use explicit typed causes and monotonic authority epochs to prevent duplicate execution. A current binding may be reclaimed and a safely checkpointed stale projection may be fenced so COLD autonomy never waits indefinitely for a visitor. Exact strategic ports/checkpoints remain canonical while the HOT provider may navigate locally inside their bounded envelope. Cross-chunk operations partition into exact disjoint fronts rather than one unbounded scene. Ambiguous non-replayable effects isolate only their smallest owner pending inspection; history is never replayed for presentation.'
-        ,'A persisted v3 physical intent may affect every physically reachable Minecraft block, entity or player-owned structure without a protected-zone filter; actual results are immutable typed evidence, known subjects receive semantic consequences and unknown results enter the bounded physical-delta index instead of being erased by desired-state materialization.'
-        ,'Frontier v3 persists versioned checksummed snapshots plus an ordered write-ahead log; player custody, physical leases and non-replayable effects are durable before acknowledgement or invocation, recovery never blindly replays a running effect, and compaction keeps events, schedules, receipts and physical deltas bounded.'
-        ,'Ordinary gameplay code has no direct Minecraft HUD/chat delivery: PlayerPresentation may emit only a bounded non-textual local rejection cue and an explicit inspection card; RegionalJournal is an explicit player-requested transcript and RuntimeDebugNavigator is an opt-in operator transcript. Successful gameplay changes are acknowledged by their physical result, item lore, owned boards or Atlas, while ordinary gameplay never writes the action bar, toast stream or system chat.'
-        ,'Automodel is an offline research boundary: source-pinned references and traces decide likeness, all model output remains provenance-pinned noncanonical evidence under ignored build artifacts, and no Automodel operation may write canonical Blender sources, PMMesh exports, runtime resources, server state or world state. External still staging remains MODEL_DERIVED; only an explicit complete-ring human receipt may promote secondary volume aids, while qualified DA3/VGGT disagreement is inspection-only and never mesh fusion.'
+        'Fresh-world visual genesis is distinct from reconciliation materialization. Its existing bounded preparation owner deterministically compiles immutable authored manifests into chunk-addressed slices before admission. The registered V3 worldgen Feature applies only the current slice during natural generation. Loaded-chunk events observe persisted generation stamps and never retrofit static geometry; unknown chunks are not force-loaded to satisfy a diagnostic or restore a retired profile.',
+        'Every authored settlement is an immutable terrain-led site plan selected from a bounded archetype catalog. Buildings have stable identity, categories, functions, local foundations, semantic slots, ports and state profiles; each curated NBT module declares its real local threshold and canonical outward facade, and module rotation, door, apron and obstacle-aware circulation derive from that one contract rather than a bounding-box midpoint. Open spaces, circulation, segmented defences, irregular managed-area unions and five parcels plus two annex easements are typed and validated, and no radial wall or global settlement terrace is synthesized as a hidden fallback.',
+        'Pale Mirror Visuals supplies curated immutable assets verified at mod loading. Current V3 owners alone generate and materialize the world, project resident carriers and drive presentation; the asset module never owns simulation state or progression.',
+        'Frontier v3 is a fresh-world pure-Java runtime in pale-mirror-frontier and must not import, invoke, fixture-gate or share canonical state with pale-mirror-domain, frontier.reference, SourceGraybox, Python, Minecraft or NeoForge.',
+        'One FrontierEngine mutation lane on the Minecraft server thread owns each v3 world\'s canonical revision; commands and due actions validate and emit immutable events before an atomic state transition, while workers, adapters, entities, renderers and persistence callbacks never mutate canonical state.',
+        'HOT and COLD are execution locations for the same canonical processes, actors, resources and checkpoints. Player demand may grant only bounded physical authority; it never creates work or changes its economic rules. Scene, ambient, replica and navigation leases use explicit typed causes and monotonic authority epochs to prevent duplicate execution. A current binding may be reclaimed and a safely checkpointed stale projection may be fenced so COLD autonomy never waits indefinitely for a visitor. Exact strategic ports/checkpoints remain canonical while the HOT provider may navigate locally inside their bounded envelope. Cross-chunk operations partition into exact disjoint fronts rather than one unbounded scene. Ambiguous non-replayable effects isolate only their smallest owner pending inspection; history is never replayed for presentation.',
+        'A persisted v3 physical intent may affect every physically reachable Minecraft block, entity or player-owned structure without a protected-zone filter; actual results are immutable typed evidence, known subjects receive semantic consequences and unknown results enter the bounded physical-delta index instead of being erased by desired-state materialization.',
+        'Frontier v3 persists versioned checksummed snapshots plus an ordered write-ahead log; player custody, physical leases and non-replayable effects are durable before acknowledgement or invocation, recovery never blindly replays a running effect, and compaction keeps events, schedules, receipts and physical deltas bounded.',
+        'Ordinary gameplay code has no direct Minecraft HUD/chat delivery: PlayerPresentation may emit only a bounded non-textual local rejection cue and an explicit inspection card or page. Successful gameplay changes are acknowledged by their physical result, item lore or owned boards. Operator diagnostics are explicit; ordinary gameplay never writes the action bar, toast stream or system chat.',
+        'Automodel is an offline research boundary: source-pinned references and traces decide likeness, all model output remains provenance-pinned noncanonical evidence under ignored build artifacts, and no Automodel operation may write canonical Blender sources, PMMesh exports, runtime resources, server state or world state. External still staging remains MODEL_DERIVED; only an explicit complete-ring human receipt may promote secondary volume aids, while qualified DA3/VGGT disagreement is inspection-only and never mesh fusion.'
 ]
 
 tasks.register('verifyArchitecture') {
@@ -172,7 +162,7 @@ tasks.register('verifyArchitecture') {
     description = 'Checks Pale Mirror layer boundaries and required architecture invariants.'
     inputs.file(architectureFile)
         inputs.file(playerNetworkSource)
-        inputs.files(domainJavaSources, frontierV3JavaSources, apiJavaSources, visualJavaSources)
+        inputs.files(frontierV3JavaSources, visualJavaSources)
     doLast {
         if (!architectureFile.exists()) {
             throw new GradleException('architecture.yml is missing')
@@ -186,20 +176,7 @@ tasks.register('verifyArchitecture') {
 
         if (playerNetworkSource.getText('UTF-8').contains('sendSystemMessage(')
                 || playerNetworkSource.getText('UTF-8').contains('displayClientMessage(')) {
-            throw new GradleException('Player network boundary violation: Atlas synchronization must not write directly to chat or HUD')
-        }
-
-        def forbiddenDomainReferences = [
-                'net.minecraft.', 'net.neoforged.', 'io.farfrontier.palemirror.internal.',
-                'System.currentTimeMillis', 'Instant.now', 'LocalDateTime.now', 'Math.random', 'new Random('
-        ]
-        domainJavaSources.files.each { source ->
-            String text = source.getText('UTF-8')
-            forbiddenDomainReferences.each { reference ->
-                if (text.contains(reference)) {
-                    throw new GradleException("Domain boundary violation: ${source} references ${reference}")
-                }
-            }
+            throw new GradleException('Player network boundary violation: presentation must not write directly to chat or HUD')
         }
 
         def forbiddenFrontierV3References = [
@@ -220,12 +197,6 @@ tasks.register('verifyArchitecture') {
             }
         }
 
-        apiJavaSources.files.each { source ->
-            if (source.getText('UTF-8').contains('io.farfrontier.palemirror.internal.')) {
-                throw new GradleException("API boundary violation: ${source} imports internal implementation")
-            }
-        }
-
         visualJavaSources.files.each { source ->
             String text = source.getText('UTF-8')
             ['io.farfrontier.palemirror.internal.', 'io.farfrontier.palemirror.domain.'].each { reference ->
@@ -238,22 +209,8 @@ tasks.register('verifyArchitecture') {
         genericNeoForgeJavaSources.files.each { source ->
             String text = source.getText('UTF-8')
             boolean directPlayerUi = text.contains('sendSystemMessage(') || text.contains('displayClientMessage(')
-            boolean permittedPlayerUi = directPlayerUiAllowlist.any { source.path.endsWith(it) }
-            if (directPlayerUi && !permittedPlayerUi) {
+            if (directPlayerUi) {
                 throw new GradleException("Player presentation boundary violation: ${source} writes directly to HUD/chat")
-            }
-            if (source.path.endsWith('/internal/debug/RuntimeDebugNavigator.java') && text.contains('displayClientMessage(')) {
-                throw new GradleException("Operator presentation boundary violation: RuntimeDebugNavigator must not emit periodic HUD text")
-            }
-            if (text.contains('WorldStateHydration')
-                    && !source.path.endsWith('/internal/world/PaleMirrorSavedData.java')
-                    && !source.path.endsWith('/internal/world/RegionalStateCodec.java')
-                    && !source.path.endsWith('/internal/world/JourneyStateCodec.java')) {
-                throw new GradleException("Hydration boundary violation: ${source} references WorldStateHydration")
-            }
-            def directMutation = (text =~ /\.worldState\(\)\.(put|set|clear|add)[A-Z]\w*\(/)
-            if (directMutation.find()) {
-                throw new GradleException("Canonical state mutation bypasses DomainCommandExecutor: ${source}")
             }
         }
     }
@@ -297,20 +254,8 @@ tasks.register('verifyPortableConfiguration') {
 tasks.register('verifySourceIsolation') {
     group = 'verification'
     description = 'Rejects source-specific integrations leaking into domain or generic NeoForge layers.'
-    inputs.files(domainJavaSources, genericNeoForgeJavaSources)
+    inputs.files(genericNeoForgeJavaSources)
     doLast {
-        // Lower-case biological language belongs to the source-neutral Frontier
-        // model; only the proper source-adapter identity itself is forbidden.
-        def forbiddenDomainTokens = ['Crimson', 'Spore', 'Millenaire', 'Millénaire', 'crimson', 'millenaire']
-        domainJavaSources.files.each { source ->
-            String text = source.getText('UTF-8')
-            forbiddenDomainTokens.each { token ->
-                if (text.contains(token)) {
-                    throw new GradleException("Domain source-identity leak: ${source} references ${token}")
-                }
-            }
-        }
-
         def forbiddenGenericReferences = [
                 'internal.integration.crimson.', 'internal.integration.spore.',
                 'CrimsonSandboxAdapter', 'SporeSandboxAdapter', 'CreateLogisticsAdapter', 'internal.integration.create.',

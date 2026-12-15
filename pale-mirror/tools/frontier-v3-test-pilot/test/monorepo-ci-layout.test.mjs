@@ -59,40 +59,6 @@ test('monorepo content inventory stays rooted in Pale Mirror rather than pack in
   assert(fingerprint.files.every((file) => !file.path.startsWith('../') && !file.path.split('/').includes('..')));
 });
 
-test('Visuals compile-only dependencies are resolved from exact verified pins rather than runtime server mods', async () => {
-  const [visualsBuild, properties, gecko, create, recurrence] = await Promise.all([
-    readFile(resolve(project, 'pale-mirror-visuals', 'build.gradle'), 'utf8'),
-    readFile(resolve(project, 'gradle.properties'), 'utf8'),
-    readFile(resolve(monorepo, 'mods', 'geckolib.pw.toml'), 'utf8'),
-    readFile(resolve(monorepo, 'mods', 'create.pw.toml'), 'utf8'),
-    readFile(resolve(project, 'tools', 'engineering', 'verify_visual_compile_dependencies.mjs'), 'utf8')
-  ]);
-  assert.match(visualsBuild, /resolveVisualCompileDependencies/);
-  assert.match(visualsBuild, /tasks\.named\('compileJava'\) \{ dependsOn resolveVisualCompileDependencies \}/);
-  assert.match(visualsBuild, /prepareVisualsGameTestMods.*?dependsOn resolveVisualCompileDependencies/s);
-  assert.match(visualsBuild, /outputs\.upToDateWhen \{ false \}/);
-  for (const property of ['geckolib_integration_jar', 'create_integration_jar']) {
-    assert.match(visualsBuild, new RegExp(`visualCompileArtifactsByProperty\\.${property}\\.candidate`));
-  }
-  assert.doesNotMatch(visualsBuild, /compileOnly files\(rootProject\.findProperty/);
-  for (const [name, pack] of [['geckolib', gecko], ['create', create]]) {
-    const url = pack.match(/url = "([^"]+)"/)[1];
-    const sha512 = pack.match(/hash = "([a-f0-9]{128})"/)[1];
-    assert.match(properties, new RegExp(`^${name}_integration_url=${escapeRegExp(url)}$`, 'm'));
-    assert.match(properties, new RegExp(`^${name}_integration_sha512=${sha512}$`, 'm'));
-  }
-  assert.match(visualsBuild, /SHA-512 mismatch/);
-  assert.match(visualsBuild, /Pinned \$\{artifact\.label\} JAR is missing/);
-  assertVisualsModDevFrontierSourceSet(visualsBuild);
-  assert.throws(() => assertVisualsModDevFrontierSourceSet(visualsBuild.replace(
-    "            sourceSet project(':pale-mirror-frontier').sourceSets.main\n", '')),
-  /Frontier source set/);
-  assert.match(recurrence, /normal invocation without --rerun-tasks/);
-  assert.match(recurrence, /for \(const artifact of artifacts\)/);
-  assert.match(recurrence, /mutate\(artifact\.overridePath\)/);
-  assert.match(recurrence, /unlink\(artifact\.overridePath\)/);
-  assert.match(recurrence, /mutate\(artifact\.defaultPath\)/);
-});
 
 test('prepared native launch resolves DevLaunch as an explicit isolated Gradle input', async () => {
   const build = await readFile(resolve(project, 'pale-mirror-neoforge', 'build.gradle'), 'utf8');
@@ -175,20 +141,7 @@ function assertCoreRuntimeBootstrap(core) {
   assert.match(initializerBlock, /printf '%s\\n' "\$frontier_v3_core_python_env\/bin" >> "\$GITHUB_PATH"/);
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
-function assertVisualsModDevFrontierSourceSet(visualsBuild) {
-  const entry = '        pale_mirror {\n';
-  const start = visualsBuild.indexOf(entry);
-  const end = visualsBuild.indexOf('\n        }', start);
-  assert.notEqual(start, -1, 'Visuals ModDev pale_mirror entry is missing');
-  assert.notEqual(end, -1, 'Visuals ModDev pale_mirror entry is unterminated');
-  const sourceSets = visualsBuild.slice(start, end);
-  assert.ok(sourceSets.includes("sourceSet project(':pale-mirror-frontier').sourceSets.main"),
-    'Visuals ModDev pale_mirror entry must include the Frontier source set');
-}
 
 async function mkdirTemp(prefix) {
   const root = join(tmpdir(), `${prefix}${process.pid}-${Date.now()}`);

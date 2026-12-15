@@ -17,6 +17,22 @@ public final class FrontierV3ServerLifecycle {
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
     private static final Set<MinecraftServer> RESTORING_SAVED_WORLD = Collections.newSetFromMap(new IdentityHashMap<>());
     private FrontierV3ServerLifecycle() { }
+
+    /** Reject retired campaign data before any owner or SavedData can open the world. */
+    public static void assertSupportedSave(java.nio.file.Path worldRoot) {
+        Objects.requireNonNull(worldRoot, "world root");
+        for (var directory : java.util.List.of(worldRoot.resolve("data"),
+                worldRoot.resolve("dimensions/pale_mirror/frontier_graybox/data"))) {
+            for (var name : java.util.List.of("pale_mirror.dat", "pale_mirror_frontier.dat",
+                    "pale_mirror_source_graybox_presentation.dat", "pale_mirror_visual_genesis.dat",
+                    "pale_mirror_frontier_graybox.dat")) {
+                var marker = directory.resolve(name);
+                if (java.nio.file.Files.exists(marker)) {
+                    throw new IllegalStateException("Unsupported retired Pale Mirror simulation save: " + marker);
+                }
+            }
+        }
+    }
     public static java.util.concurrent.CompletableFuture<Void> prepareSourceChunk(ServerLevel level,
             net.minecraft.world.level.chunk.ChunkAccess chunk) {
         if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return java.util.concurrent.CompletableFuture.completedFuture(null);
@@ -33,8 +49,6 @@ public final class FrontierV3ServerLifecycle {
     }
 
     static boolean v3LaunchOwnsPhysicalWorld() { return enabled(); }
-
-    public static boolean freezesLegacySourceRuntime() { return v3LaunchOwnsPhysicalWorld(); }
 
     public static boolean beforeExactSelectedDrop(ServerPlayer player) {
         return FrontierV3ServerPhysicalInteractions.beforeExactSelectedDrop(player);
@@ -239,5 +253,9 @@ public final class FrontierV3ServerLifecycle {
     public enum EntityJoinAdmission { NOT_MANAGED, RETAINED, DUPLICATE_UNINDEXED }
     public record JoinFirewallProof(EntityJoinAdmission lifecycleAdmission, boolean verifiedV3Carrier) {
         public JoinFirewallProof { Objects.requireNonNull(lifecycleAdmission); }
+        /** A legacy entity tag never substitutes for the current owner's verified carrier. */
+        public boolean rejectsMob(boolean mob) {
+            return mob && (!verifiedV3Carrier || lifecycleAdmission == EntityJoinAdmission.DUPLICATE_UNINDEXED);
+        }
     }
 }

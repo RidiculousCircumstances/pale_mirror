@@ -2,17 +2,14 @@ package io.farfrontier.palemirror.internal.world;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 
-/** Operational budgets; zero residents means the whole canonical group, as requested for the private profile. */
+/** Operational budgets for the active Frontier V3 runtime. */
 public final class PaleMirrorServerConfig {
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.IntValue JOURNEY_RESIDENT_LIMIT;
-    public static final ModConfigSpec.IntValue JOURNEY_SPAWN_BUDGET;
     public static final ModConfigSpec.DoubleValue HOSTILE_SPAWN_CHANCE;
     public static final ModConfigSpec.DoubleValue PEACEFUL_SPAWN_CHANCE;
     public static final ModConfigSpec.IntValue HOSTILE_AMBIENT_CAP_PER_PLAYER;
     public static final ModConfigSpec.IntValue PEACEFUL_AMBIENT_CAP_PER_PLAYER;
     public static final ModConfigSpec.DoubleValue RUNTIME_BUDGET_MILLIS;
-    public static final ModConfigSpec.IntValue RUNTIME_WEIGHT_BUDGET;
     public static final ModConfigSpec.IntValue NAVIGATION_WORKERS;
     public static final ModConfigSpec.IntValue ADVICE_WORKERS;
     public static final ModConfigSpec.BooleanValue DH_CACHE_ONLY_CONTROL;
@@ -24,11 +21,6 @@ public final class PaleMirrorServerConfig {
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        JOURNEY_RESIDENT_LIMIT = builder.comment(
-                        "Maximum stable residents physically shown for one nearby journey. 0 materializes the full population.")
-                .defineInRange("journeys.maxMaterializedResidents", 0, 0, 1024);
-        JOURNEY_SPAWN_BUDGET = builder.comment("Maximum journey residents spawned during one server tick.")
-                .defineInRange("journeys.spawnBudgetPerTick", 4, 1, 64);
         HOSTILE_SPAWN_CHANCE = builder.comment(
                         "Acceptance chance for an otherwise valid natural hostile spawn attempt. "
                                 + "PM encounters, structures, spawners, events and commands are exempt.")
@@ -45,9 +37,6 @@ public final class PaleMirrorServerConfig {
         RUNTIME_BUDGET_MILLIS = builder.comment(
                         "Soft Pale Mirror server-thread budget per tick. Safety-critical reconciliation may exceed it.")
                 .defineInRange("runtime.softBudgetMillis", 3.0D, 0.25D, 20.0D);
-        RUNTIME_WEIGHT_BUDGET = builder.comment(
-                        "Maximum weighted PM operations admitted per tick before background work is deferred.")
-                .defineInRange("runtime.weightBudget", 256, 16, 4096);
         ADVICE_WORKERS = builder.comment("Bounded immutable economic forecast workers; restart required. Exact preparation and owner publication remain serial.")
                 .defineInRange("runtime.adviceWorkers", 2, 1, 4);
         NAVIGATION_WORKERS = builder.comment("Bounded immutable route-search workers. Reloaded between turns; running searches continue.")
@@ -74,8 +63,4 @@ public final class PaleMirrorServerConfig {
 
     private PaleMirrorServerConfig() { }
 
-    public static int effectiveResidentLimit(int population) {
-        int configured = JOURNEY_RESIDENT_LIMIT.get();
-        return configured == 0 ? population : Math.min(population, configured);
-    }
 }
