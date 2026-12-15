@@ -11,7 +11,7 @@ public final class TradeReview {
     public record Input(ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState source, ResourceStockState destination,
             FinanceOwnerState finance, TradeOwnerState seller, SettlementEconomyState economy, Optional<ActorActuationId> actuation,
             Optional<ActorStationArrival> arrival, Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction,
-            Optional<ActorItemTransferStep> transfer, Optional<TradeJob> offer, Optional<ActorContainerItemOrder> receiving, Optional<ShipmentEndpoint> receivingEndpoint,
+            Optional<ActorItemTransferStep> transfer, Optional<ActorContainerItemOrder> receiving, Optional<ShipmentEndpoint> receivingEndpoint,
             Optional<ResourceStockChange> refusedResource, Optional<FinanceChange> refusedMoney, Optional<TradeSaleChange> refusedSale, boolean unavailable, boolean insufficientTravelFood, long tick) {
         ResourceStockState stock(CanonicalOwnerId owner) {
             if (owner.equals(source.owner())) return source;
@@ -19,31 +19,12 @@ public final class TradeReview {
             throw new IllegalArgumentException("trade continuation targets an undeclared stock owner");
         }
     }
-    /** Ready advice may wait for staffing. This is current commercial consent,
-     * not another route, production or reservation calculation. */
-    public static boolean offerCurrent(TradeOwnerState buyer, TradeOwnerState seller, FinanceOwnerState finance, TradeAgreement agreement, long tick) {
-        return seller != null && buyer.permitsPurchaseFrom(seller, agreement.item()) && agreement.buyer().equals(buyer.owner()) && agreement.seller().equals(seller.owner())
-                && agreement.sequence() == buyer.sequence() + 1 && agreement.expiresAt() > tick
-                && buyer.quoteExpires() > tick && seller.quoteExpires() > tick
-                && agreement.price().compareTo(finance.ledger().availableToReserve(buyer.owner().subject())) <= 0
-                && buyer.intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.BUY && intent.itemKind().equals(agreement.item())
-                    && intent.quantity() >= agreement.quantity() && intent.limit().compareTo(agreement.unitPrice()) >= 0)
-                && seller.intents().stream().anyMatch(intent -> intent.side() == GoodsTradeOrder.Side.SELL && intent.itemKind().equals(agreement.item())
-                    && intent.quantity() >= agreement.quantity() && intent.limit().compareTo(agreement.unitPrice()) <= 0);
-    }
     public static Optional<TradeOwnerState.Changed> review(TradeOwnerState state, Input in) {
         if (state.group().isPresent()) return Optional.empty();
-        var job = state.job().orElseGet(() -> in.offer().orElse(null)); if (job == null) return Optional.empty();
+        var job = state.job().orElse(null); if (job == null) return Optional.empty();
         if (!job.agreement().buyer().equals(state.owner()) || !job.cargo().source().equals(in.source().owner()) || !job.cargo().destination().equals(in.destination().owner())
                 || !job.agreement().seller().equals(in.seller().owner()) || !job.actor().equals(in.authority().owner().subject())
                 || !state.owner().world().equals(in.finance().owner().world()) || !state.owner().subject().equals(in.economy().owner().subject()) || in.tick() < 0) return Optional.empty();
-        if (state.job().isEmpty()) {
-            if (!in.authority().alive() || in.authority().current().isPresent() || in.authority().pending().isPresent() || !in.authority().continuations().isEmpty()
-                    || !in.economy().permissions().permits(ResidentWorkKind.LOGISTICS, job.actor()) || job.sequence() != state.sequence() + 1 || job.phase() != TradeJob.Phase.ADMITTING
-                    || job.admission().expectedGeneration() != in.authority().generation()
-                    || !offerCurrent(state, in.seller(), in.finance(), job.agreement(), in.tick())) return Optional.empty();
-            return changed(state, Optional.of(job), Optional.empty(), Optional.empty(), Optional.empty());
-        }
         if (state.money().isPresent()) {
             var request = state.money().orElseThrow();
             if (in.finance().accepted(request)) return changed(state, Optional.of(job), state.resource(), Optional.empty(), state.counterparty());

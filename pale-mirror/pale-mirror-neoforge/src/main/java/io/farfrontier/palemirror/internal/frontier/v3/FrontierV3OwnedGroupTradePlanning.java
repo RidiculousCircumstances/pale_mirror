@@ -1603,20 +1603,24 @@ final class FrontierV3OwnedGroupTradePlanning {
         this.ready = ready;
         this.economyChanged = economyChanged;
     }
+    private boolean prepareCandidates(Input input, long tick) {
+        if (!tasks.isEmpty() && (basis.buyer().sequence() != input.buyer().sequence()
+                || input.buyer().quoteExpires() <= tick)) clear();
+        if (tasks.isEmpty()) {
+            if (tick < retryAfter) return false;
+            var choices = Task.choices(input); var preparing = new ArrayList<Task>();
+            for (var choice : Task.bySupplyPriority(input, choices)) preparing.add(new Task(input, choice, nextOrdinal++, geography));
+            tasks = List.copyOf(preparing); basis = input; nextTask = 0; nextInspectionTask = 0;
+            if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return false; }
+        }
+        return true;
+    }
     Optional<GroupTradeJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick,
             Optional<java.util.function.Consumer<CandidateOutcome>> outcomes) {
         geography = environment.geographicTravel().orElseThrow();
         currentInput = input;
         refreshPreparations(input);
-        if (!tasks.isEmpty() && (basis.buyer().sequence() != input.buyer().sequence()
-                || input.buyer().quoteExpires() <= tick)) clear();
-        if (tasks.isEmpty()) {
-            if (tick < retryAfter) return Optional.empty();
-            var choices = Task.choices(input); var preparing = new ArrayList<Task>();
-            for (var choice : Task.bySupplyPriority(input, choices)) preparing.add(new Task(input, choice, nextOrdinal++, geography));
-            tasks = List.copyOf(preparing); basis = input; nextTask = 0; nextInspectionTask = 0;
-            if (tasks.isEmpty()) { retryAfter = tick + retryInterval(input); return Optional.empty(); }
-        }
+        if (!prepareCandidates(input, tick)) return Optional.empty();
         var currentOptions = reconcile(input, outcomes);
         if (tasks.isEmpty()) return Optional.empty();
         int pendingIndex = pendingRouteIndex(input);

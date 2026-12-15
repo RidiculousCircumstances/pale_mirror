@@ -349,6 +349,15 @@ class TradeJourneyTest {
             destination = ResourceStockState.fresh(TO_OWNER, FungibleResourceLedger.empty(), Map.of(HOUSE, Set.of(ActorActivityKind.MEAL)), ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(TO_OWNER, RECEIVER),
                     ResourceStockSource.fresh(TO_OWNER, new SubjectId("container:overflow")))));
         }
+        /** A historical job is already accepted by its trade owner before continuation. */
+        static Journey admitted() {
+            var journey = new Journey();
+            var accepted = journey.buyer.working(Optional.of(journey.offer), Optional.empty(), Optional.empty(), Optional.empty());
+            journey.buyer = TradeOwnerCodec.snapshot(TradeOwnerCodec.snapshot(accepted));
+            assertEquals(accepted, journey.buyer);
+            assertEquals(1, journey.tick, "recovery does not consume a simulation tick");
+            return journey;
+        }
         TradeReview.Input input() {
             var job = buyer.job().orElse(offer); var at = job.target();
             var body = new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(at, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
@@ -366,7 +375,7 @@ class TradeJourneyTest {
             }
             return new TradeReview.Input(authority, body, source, destination, finance, seller,
                     SettlementEconomyState.fresh(owner(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, BUYER), new ResidentWorkPermissions(Map.of(ResidentWorkKind.LOGISTICS, Set.of(ACTOR)))),
-                    Optional.empty(), Optional.empty(), Optional.of(actor), cold, Optional.empty(), buyer.job().isEmpty() && buyer.sequence() == 0 ? Optional.of(offer) : Optional.empty(), alternative, alternativeEndpoint,
+                    Optional.empty(), Optional.empty(), Optional.of(actor), cold, Optional.empty(), alternative, alternativeEndpoint,
                     refusedResource, refusedMoney, Optional.empty(), false, false, tick++);
         }
         void step(boolean refuseMoney) {
@@ -395,7 +404,7 @@ class TradeJourneyTest {
         void finish(boolean refuseMoney) { for (int i = 0; i < 160 && (buyer.job().isPresent() || buyer.sequence() == 0); i++) step(refuseMoney); assertTrue(buyer.job().isEmpty(), () -> buyer.toString()); }
     }
     @Test void fullColdCollectionSurvivesSuspensionDuringExportWithoutDuplicatingGoodsOrMoney() {
-        var run = new Journey(); var opening = run.finance.ledger().require(BUYER).balance();
+        var run = Journey.admitted(); var opening = run.finance.ledger().require(BUYER).balance();
         while (run.source.cargo().latest(TRADE).orElse(null) == null || run.source.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.EXPORTED) { assertTrue(run.tick < 80); run.step(false); }
         var tradeGrant = run.authority.current().orElseThrow();
         var meal = new ResidentAuthorityChange.Acquire(run.authority.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), run.authority.generation(), Optional.of(tradeGrant.execution()),
@@ -419,12 +428,12 @@ class TradeJourneyTest {
         assertTrue(run.finance.ledger().reservations().isEmpty()); assertTrue(run.destination.resources().claims().isEmpty());
     }
     @Test void unfundedRequestReleasesTheWorkerWithoutTakingStockOrLeavingSellerConsent() {
-        var run = new Journey(); var before = run.finance; run.finish(true);
+        var run = Journey.admitted(); var before = run.finance; run.finish(true);
         assertEquals(before, run.finance); assertTrue(run.seller.sales().isEmpty()); assertEquals(6, run.source.resources().totalQuantity(SELLER, "minecraft:coal"));
         assertTrue(run.authority.current().isEmpty()); assertTrue(run.destination.resources().lots().isEmpty());
     }
     @Test void fullDestinationRefusesWithoutLosingCargoThenExplicitReceiverReplacementCompletes() {
-        var run = new Journey(); run.fullReceiver = true;
+        var run = Journey.admitted(); run.fullReceiver = true;
         while (run.refusedResource.isEmpty()) { assertTrue(run.tick < 100); run.step(false); }
         assertTrue(run.finance.receipts().get(TRADE) instanceof FinanceChange.Hold);
         while (run.buyer.job().orElseThrow().phase() != TradeJob.Phase.TO_DESTINATION || run.buyer.resource().isPresent()) { assertTrue(run.tick < 120); run.step(false); }
@@ -440,7 +449,7 @@ class TradeJourneyTest {
         assertTrue(run.destination.resources().claims().isEmpty()); assertTrue(run.finance.ledger().reservations().isEmpty());
     }
     @Test void deathAfterTitleHandoffReleasesTheCargoForOrdinaryDropAndPaysSellerOnce() {
-        var run = new Journey();
+        var run = Journey.admitted();
         while (run.destination.cargo().latest(TRADE).orElse(null) == null || run.destination.cargo().latest(TRADE).orElse(null).phase() != ResourceCargoState.Phase.IMPORTED) { assertTrue(run.tick < 100); run.step(false); }
         run.authority = run.authority.died(new ResidentDeathNotice(run.authority.owner(), BODY, 1, new ActorBodyId(ACTOR, 1)));
         run.finish(false);

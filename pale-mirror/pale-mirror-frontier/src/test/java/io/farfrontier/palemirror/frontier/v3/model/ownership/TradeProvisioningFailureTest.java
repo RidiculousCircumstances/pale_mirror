@@ -9,7 +9,7 @@ import static io.farfrontier.palemirror.frontier.v3.model.ownership.TradeJourney
 
 class TradeProvisioningFailureTest {
     @Test void anUnprovisionedPrePickupCourierCanRefundWhileItsMealKeepsRunning() {
-        var f = new Journey(); var opening = f.finance.ledger().require(BUYER).balance();
+        var f = Journey.admitted(); var opening = f.finance.ledger().require(BUYER).balance();
         while (f.buyer.job().map(job -> job.phase() != TradeJob.Phase.TO_SOURCE).orElse(true) || f.buyer.resource().isPresent()) {
             assertTrue(f.tick < 80); f.step(false);
         }
@@ -33,7 +33,7 @@ class TradeProvisioningFailureTest {
     }
 
     @Test void aCompletedPickupMustBeReconciledBeforeConsideringAProvisioningFailure() {
-        var f = new Journey();
+        var f = Journey.admitted();
         while (!f.source.resources().accounts().containsKey(f.offer.cargo().cargoAccount())) { assertTrue(f.tick < 80); f.step(false); }
         assertTrue(f.buyer.resource().isPresent());
         f.buyer = TradeReview.review(f.buyer, withoutTravelFood(f.input())).orElseThrow().apply(f.buyer);
@@ -44,7 +44,7 @@ class TradeProvisioningFailureTest {
 
     private static TradeReview.Input withoutTravelFood(TradeReview.Input in) {
         return new TradeReview.Input(in.authority(), in.body(), in.source(), in.destination(), in.finance(), in.seller(), in.economy(),
-                in.actuation(), in.arrival(), in.coldActor(), in.coldAction(), in.transfer(), in.offer(), in.receiving(), in.receivingEndpoint(),
+                in.actuation(), in.arrival(), in.coldActor(), in.coldAction(), in.transfer(), in.receiving(), in.receivingEndpoint(),
                 in.refusedResource(), in.refusedMoney(), in.refusedSale(), in.unavailable(), true, in.tick());
     }
 }

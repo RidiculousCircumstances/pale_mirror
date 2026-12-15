@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Connected stock/authority/commerce protocol with positive COLD arrival inputs.
  * These input ports isolate conservation/recovery; they do not prove native movement. */
 class GroupTradeJourneyTest {
-    private static SettlementEconomyState economyWithPurchase(SettlementEconomyState economy, TradeAgreement deal, long cash) {
+    static SettlementEconomyState economyWithPurchase(SettlementEconomyState economy, TradeAgreement deal, long cash) {
         var demand = new SupplyPlanner.Demand(deal.quantity(), 0, 0, Long.MAX_VALUE, Set.of(), Optional.empty());
         var supply = new SupplyPlanner.Plan(Map.of(deal.item(), demand), Map.of(), Map.of(deal.item(), cash),
                 Map.of(deal.item(), (long) deal.quantity()), Map.of(), Optional.empty());
