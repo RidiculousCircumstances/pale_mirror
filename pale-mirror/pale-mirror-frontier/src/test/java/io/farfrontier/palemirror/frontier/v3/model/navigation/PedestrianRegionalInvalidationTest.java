@@ -188,7 +188,12 @@ class PedestrianRegionalInvalidationTest {
                                                SurfaceAnchor start, SurfaceAnchor end) {
         PedestrianRouteResult result = planner.query(geometry, start, end);
         for (int turn = 0; turn < 4_096 && result.status() == PedestrianRouteResult.Status.PLANNING; turn++) {
-            planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2); result = planner.query(geometry, start, end);
+            int budget = HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2;
+            long before = planner.workUnits();
+            planner.advance(budget);
+            long spent = planner.workUnits() - before;
+            assertTrue(spent >= 0 && spent <= budget, "each advance stays within its granted work budget");
+            result = planner.query(geometry, start, end);
         }
         assertNotEquals(PedestrianRouteResult.Status.PLANNING, result.status()); return result;
     }
@@ -209,11 +214,13 @@ class PedestrianRegionalInvalidationTest {
             assertEquals(work, planner.workUnits()); assertEquals(0, reads.get());
             var changes = planner.drainChanges();
             assertTrue(changes.isEmpty(), "reuse of unchanged consulted facts is not a new result or invalidation");
+            var cacheBefore = planner.regionCacheDiagnostic();
             var adjacent = SurfaceAnchor.at(1531, 63, 1);
             assertEquals(PedestrianRouteResult.Status.FOUND, finish(planner, current, start, adjacent).status());
             assertEquals(0, reads.get(), "an unchanged region component is shared across different local routes");
-            assertTrue(planner.workUnits() - work < PedestrianRegion.BUILD_WORK,
-                    "using an existing region cannot consume the cost of building it again");
+            var cacheAfter = planner.regionCacheDiagnostic();
+            assertEquals(cacheBefore.buildsStarted(), cacheAfter.buildsStarted(), "the adjacent route reuses built regions");
+            assertTrue(cacheAfter.completedHits() > cacheBefore.completedHits(), "the new route consumes completed region entries");
             var broken = flat(remote.changed(Set.of(new PedestrianGeometryRevision.Region(0, 0))), bounds, s -> s.x() == 8);
             assertTrue(planner.peek(broken, start, end).isEmpty());
             assertEquals(PedestrianRouteResult.Status.NO_PATH, finish(planner, broken, start, end).status());
