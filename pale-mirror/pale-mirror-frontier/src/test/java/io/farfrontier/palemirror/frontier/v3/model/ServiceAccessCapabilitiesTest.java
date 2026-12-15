@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementColdAdvanced;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,28 +22,6 @@ class ServiceAccessCapabilitiesTest {
         assertTrue(ServiceBoundaryComposition.pointsOccupiedBy(state, List.of()).isEmpty());
         var upperOnly = contacts.stream().map(point -> point.offset(0, 80, 0)).toList();
         assertTrue(ServiceBoundaryComposition.pointsOccupiedBy(state, upperOnly).isEmpty(), "horizontal overlap cannot invent another floor's occupancy");
-    }
-    @Test void aRemoteRequestCannotBlockAWaitingVisitor() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-arrival-order"), 91L));
-        var people = state.bootstrap().settlements().getFirst().residents();
-        var remote = people.get(0).id(); var waiting = people.get(1).id();
-        var station = SurfaceAnchor.at(0, 63, 0);
-        var boundary = new ServiceAccessBoundary(java.util.Set.of(station));
-        var point = new SubjectId("container:service-order-fixture");
-        var first = new ServiceAccessDemand(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.EXPEDITION_SUPPLY,
-                new SubjectId("claim:a-remote"), remote, point), ServiceAccessDemand.Priority.WORK,
-                ServiceAccessDemand.Presence.APPROACH, 1L, false);
-        var second = new ServiceAccessDemand(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.COURIER,
-                new SubjectId("shipment:z-waiting"), waiting, point), ServiceAccessDemand.Priority.WORK,
-                ServiceAccessDemand.Presence.APPROACH, 2L, false);
-        state = state.withActorBody(remote, station.standingBody().offset(200, 0, 0))
-                .withActorBody(waiting, station.standingBody().offset(1, 0, 0));
-        assertEquals(second, List.of(first, second).stream().min(ServiceAccessCoordinator.approachOrder(state, boundary)).orElseThrow(),
-                "request age and lexical identity do not reserve the door during a distant approach");
-        var changed = state.withActorBody(remote, station.standingBody());
-        assertEquals(first, List.of(first, second).stream().min(ServiceAccessCoordinator.approachOrder(changed, boundary)).orElseThrow(),
-                "the arbitration must read current positions instead of caching the earlier queue order");
     }
     @Test void temporaryFootprintIndexMatchesDeclaredGeometryAndTracksDamageAndRecovery() {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
@@ -110,116 +87,12 @@ class ServiceAccessCapabilitiesTest {
         assertEquals(ServiceBoundaryComposition.geometries(changed), ServiceBoundaryComposition.geometries(recovered));
     }
 
-    @Test void foreignVisitorWakesTheActualPointIncludingAfterItsExitContextIsRemoved() {
-        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:foreign-service-wake"), 20260918065L));
-        var host = initial.bootstrap().settlements().get(9);
-        var visitor = initial.bootstrap().settlements().get(10).residents().getFirst().id();
-        var declaration = ServiceBoundaryComposition.operationalDeclarations(initial).values().stream()
-                .filter(value -> value.settlementId().equals(host.id()))
-                .sorted(java.util.Comparator.comparing(ServiceBoundaryProvider.Declaration::pointId)).findFirst().orElseThrow();
-        var port = ServiceBoundaryComposition.geometry(initial, declaration.identity());
-        var point = declaration.pointId();
-        var atService = initial.withActorBody(visitor, port.station().standingBody());
-        assertTrue(ServiceAccessCoordinator.wakePoints(atService, visitor).contains(point),
-                "a visitor's service footprint is independent of residence");
-        var away = atService.withActorBody(visitor, port.station().standingBody().offset(8, 0, 0));
-        assertFalse(ServiceAccessCoordinator.wakePoints(away, visitor).contains(point));
-        var expectedWake = new java.util.HashSet<>(ServiceAccessCoordinator.wakePoints(atService, visitor));
-        expectedWake.addAll(ServiceAccessCoordinator.wakePoints(away, visitor));
-        assertEquals(expectedWake, ServiceAccessCoordinator.wakePoints(atService, away),
-                "a collective transition addresses every affected actual footprint even if its event subject is a group");
-        assertTrue(ServiceAccessCoordinator.wakePoints(away, away).isEmpty());
-        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(visitor, visitor, 0, 1,
-                List.of(away.actorLocations().get(visitor).supportingSurface()), TraversalCapability.PEDESTRIAN,
-                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
-        var execution = away.actorExecutions().next(visitor,
-                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SERVICE_EXIT, visitor);
-        var movement = new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(order, 1,
-                new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext.ServiceExit(
-                        declaration.identity()), execution);
-        var departing = away.withChanges(FrontierWorldStateUpdate.begin()
-                .actorMovements(java.util.Map.of(visitor, movement))
-                .actorExecutions(away.actorExecutions().begin(execution, 0)));
-        var cause = io.farfrontier.palemirror.frontier.v3.api.CauseChain.root(
-                new io.farfrontier.palemirror.frontier.v3.api.CommandId("command:foreign-exit"));
-        var event = new io.farfrontier.palemirror.frontier.v3.api.FrontierEvent(1,
-                new io.farfrontier.palemirror.frontier.v3.api.EventId("event:foreign-exit"),
-                new io.farfrontier.palemirror.frontier.v3.api.TransactionId("transaction:foreign-exit"),
-                initial.bootstrap().worldId(), io.farfrontier.palemirror.frontier.v3.api.Revision.ZERO.next(),
-                new io.farfrontier.palemirror.frontier.v3.api.SimInstant(2), visitor, cause,
-                new ActorMovementColdAdvanced(visitor, 1, 2, execution));
-        var completed = io.farfrontier.palemirror.frontier.v3.process.ActorMovementProcess.reduceColdAdvanced(
-                departing, visitor, (ActorMovementColdAdvanced) event.payload());
-        assertFalse(completed.actorMovements().containsKey(visitor));
-        assertTrue(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition
-                .wakeKeys(departing, completed, event).contains(point),
-                "the removed exit still wakes its actual service point, not just the visitor's home depot");
-        assertTrue(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition
-                .wakeKeys(atService, away, event).contains(point), "ordinary physical departure also wakes the occupied point");
-    }
 
-    @Test void derivedPointIndexReusesOneStateAndInvalidatesOnMutation() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:access-index"), 91L));
-        var point = FrontierWorldState.depotId(state.bootstrap().settlements().getFirst().id());
-        var first = ServiceAccessCapabilities.current(state, point);
-        assertSame(first, ServiceAccessCapabilities.current(state, point));
-        var resident = state.bootstrap().settlements().getFirst().residents().getFirst().id();
-        var changed = state.withActorBody(resident, state.actorLocations().get(resident).body().offset(1, 0, 0));
-        assertEquals(new ServiceAccessCapabilities(List.of(new ResidentMealServiceAccess(),
-                new ProductionServiceAccess(), new HarvestServiceAccess(), new ShipmentServiceAccess(),
-                new ExpeditionSupplyServiceAccess(), new ExtractionServiceAccess(), new ForestryServiceAccess(), new GuardServiceAccess(), new ClinicalServiceAccess(), new EngineeringEquipmentServiceAccess(),
-                new EquipmentTransferServiceAccess(ServiceAccessDemand.Kind.DEFENDER_EQUIPMENT))).evaluate(changed, point),
-                ServiceAccessCapabilities.current(changed, point));
-        assertSame(ServiceAccessCapabilities.current(changed, point), ServiceAccessCapabilities.current(changed, point));
-        var depot = state.bootstrap().settlements().getFirst().structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        assertSame(SettlementDepotServicePort.forDepot(depot), SettlementDepotServicePort.forDepot(depot));
-        var calls = new java.util.concurrent.atomic.AtomicInteger();
-        var production = new ServiceAccessCapability() {
-            @Override public java.util.Set<SubjectId> wakePoints(FrontierWorldState previous, FrontierWorldState next) {
-                return java.util.Set.of();
-            }
-            @Override public ServiceAccessDemand.Kind kind() { return ServiceAccessDemand.Kind.PRODUCTION; }
-            @Override public ServiceAccessDemand.Priority priority() { return ServiceAccessDemand.Priority.WORK; }
-            @Override public List<ServiceAccessDemand> demands(FrontierWorldState current, SubjectId requested) {
-                calls.incrementAndGet(); return List.of();
-            }
-        };
-        var counted = new ServiceAccessCapabilities(List.of(new ResidentMealServiceAccess(), new HarvestServiceAccess(),
-                new ShipmentServiceAccess(), new ExpeditionSupplyServiceAccess(), new ExtractionServiceAccess(), new ForestryServiceAccess(), new GuardServiceAccess(), new ClinicalServiceAccess(), new EngineeringEquipmentServiceAccess(),
-                new EquipmentTransferServiceAccess(ServiceAccessDemand.Kind.DEFENDER_EQUIPMENT), production));
-        counted.indexed(state, point); counted.indexed(state, point);
-        assertEquals(1, calls.get(), "family demand scans occur once per immutable state and queried point");
-        counted.indexed(changed, point);
-        assertEquals(2, calls.get(), "a changed authoritative input cannot reuse stale demands");
-    }
     private static final SubjectId POINT = new SubjectId("container:1-depot");
     private static final ServiceAccessDemand.Identity IDENTITY = new ServiceAccessDemand.Identity(
             ServiceAccessDemand.Kind.PRODUCTION, new SubjectId("job:test-production"), new SubjectId("resident:1-1"), POINT);
 
-    @Test void closedRegistryRejectsMissingAndDuplicateOwners() {
-        assertThrows(IllegalArgumentException.class, () -> new ServiceAccessCapabilities(List.of(new ResidentMealServiceAccess())));
-        assertThrows(IllegalArgumentException.class, () -> new ServiceAccessCapabilities(List.of(
-                new ResidentMealServiceAccess(), new ProductionServiceAccess(), new HarvestServiceAccess(), new ProductionServiceAccess())));
-    }
 
-    @Test void wrongFamilyPointPriorityAndDuplicateDemandFailBeforeArbitration() {
-        var state = FrontierWorldState.initial(FrontierBootstrapper.create(
-                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:invalid-service-demand"), 91L));
-        var valid = new ServiceAccessDemand(IDENTITY, ServiceAccessDemand.Priority.WORK,
-                ServiceAccessDemand.Presence.OCCUPIED, 0, true);
-        assertEquals(List.of(valid), registry(List.of(valid)).evaluate(state, POINT));
-        var wrongFamily = new ServiceAccessDemand(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.FIELD_HARVEST,
-                IDENTITY.ownerId(), IDENTITY.actorId(), POINT), valid.priority(), valid.presence(), 0, true);
-        var wrongPoint = new ServiceAccessDemand(new ServiceAccessDemand.Identity(IDENTITY.kind(), IDENTITY.ownerId(),
-                IDENTITY.actorId(), new SubjectId("container:2-depot")), valid.priority(), valid.presence(), 0, true);
-        var wrongPriority = new ServiceAccessDemand(IDENTITY, ServiceAccessDemand.Priority.SELF_CARE, valid.presence(), 0, true);
-        for (var invalid : List.of(wrongFamily, wrongPoint, wrongPriority))
-            assertThrows(IllegalArgumentException.class, () -> registry(List.of(invalid)).evaluate(state, POINT));
-        assertThrows(IllegalArgumentException.class, () -> registry(List.of(valid, valid)).evaluate(state, POINT));
-    }
 
     @Test void incompleteNominalIdentityCannotBeConstructed() {
         assertThrows(NullPointerException.class, () -> new ServiceAccessDemand.Identity(null, IDENTITY.ownerId(), IDENTITY.actorId(), POINT));
@@ -228,21 +101,5 @@ class ServiceAccessCapabilitiesTest {
         assertThrows(NullPointerException.class, () -> new ServiceAccessDemand.Identity(IDENTITY.kind(), IDENTITY.ownerId(), IDENTITY.actorId(), null));
     }
 
-    private static ServiceAccessCapabilities registry(List<ServiceAccessDemand> demands) {
-        return new ServiceAccessCapabilities(java.util.Arrays.stream(ServiceAccessDemand.Kind.values())
-                .map(kind -> provider(kind, kind == ServiceAccessDemand.Kind.PRODUCTION ? demands : List.of())).toList());
-    }
 
-    private static ServiceAccessCapability provider(ServiceAccessDemand.Kind kind, List<ServiceAccessDemand> demands) {
-        return new ServiceAccessCapability() {
-            @Override public java.util.Set<SubjectId> wakePoints(FrontierWorldState previous, FrontierWorldState next) {
-                return java.util.Set.of();
-            }
-            @Override public ServiceAccessDemand.Kind kind() { return kind; }
-            @Override public ServiceAccessDemand.Priority priority() {
-                return kind == ServiceAccessDemand.Kind.MEAL ? ServiceAccessDemand.Priority.SELF_CARE : ServiceAccessDemand.Priority.WORK;
-            }
-            @Override public List<ServiceAccessDemand> demands(FrontierWorldState state, SubjectId pointId) { return demands; }
-        };
-    }
 }

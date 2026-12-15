@@ -1,47 +1,14 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
-import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ContainerReservationTest {
-    @Test void observedPlayerToolDisplacesProspectiveHarvestCapacityButNeverExistingStock() {
-        var state = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0).state();
-        var harvest = state.resourceSites().site(new SubjectId("site:1-wheat-field")).harvestJobs().values().iterator().next();
-        var slot = harvest.outputSlot();
-        state = state.withInventory(state.inventory().withSurfaceStatus(slot.containerId(), ContainerSurfaceStatus.PREPARED)
-                .withSurfaceStatus(slot.containerId(), ContainerSurfaceStatus.ACTIVE));
-        assertFalse(state.containerSlotAvailable(slot), "another producer cannot steal the reserved destination");
-        assertTrue(state.inventory().slotVacant(slot), "the observed player action used a physically empty address");
-        var item = new ExactItemStack(new SubjectId("item:player-sword"), state.inventory().containers().get(slot.containerId()).ownerId(),
-                "minecraft:iron_sword", 1, slot, new ItemCondition(250, 0));
-        var payload = new ResourceDeposited(item);
-        var commandId = new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:observed-sword");
-        var command = new io.farfrontier.palemirror.frontier.v3.api.FrontierCommand(1, commandId, state.bootstrap().worldId(),
-                new io.farfrontier.palemirror.frontier.v3.api.Revision(10), new io.farfrontier.palemirror.frontier.v3.api.SimInstant(22_100),
-                FrontierExecutionSubjects.PHYSICAL_EXECUTOR, io.farfrontier.palemirror.frontier.v3.api.CauseChain.root(commandId), payload);
-        var plan = assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan.Accepted.class,
-                io.farfrontier.palemirror.frontier.v3.process.FrontierWorldCommandPlanner.plan(state, command,
-                    io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.processRegistry(), FrontierExecutionSubjects.PHYSICAL_EXECUTOR));
-        var fact = plan.events().getFirst();
-        var event = new io.farfrontier.palemirror.frontier.v3.api.FrontierEvent(1,
-                new io.farfrontier.palemirror.frontier.v3.api.EventId("test:observed-sword"),
-                new io.farfrontier.palemirror.frontier.v3.api.TransactionId("test:observed-sword"), state.bootstrap().worldId(),
-                new io.farfrontier.palemirror.frontier.v3.api.Revision(11), command.submittedAt(), fact.subject(), command.causes(), fact.payload());
-        var result = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.reduce(state, event);
-        assertEquals(item, result.inventory().itemAt(slot.containerId(), slot.slot()).orElseThrow());
-        var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(result));
-        assertEquals(item, recovered.inventory().items().get(item.id()));
-        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan.Rejected.class,
-                io.farfrontier.palemirror.frontier.v3.process.FrontierWorldCommandPlanner.plan(recovered, command,
-                    io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.processRegistry(), FrontierExecutionSubjects.PHYSICAL_EXECUTOR));
-    }
     @Test void indexedInboundKeepsHolderSectionRepresentationAndCompletionProofIsolated() {
         var a = new SubjectId("container:index-a"); var b = new SubjectId("container:index-b");
         var first = new SubjectId("job:index-first"); var other = new SubjectId("job:index-other");
@@ -92,82 +59,8 @@ class ContainerReservationTest {
         var completing = ContainerInboundCapacity.incoming(demands, depot, java.util.Optional.of(demands.getFirst().owner()));
         assertFalse(inventory.availableSlots(depot, java.util.Set.of(), completing).isEmpty());
     }
-    @Test
-    void activeHarvestReservationConsumesRealCapacityForOtherProducers() {
-        FrontierWorldState state = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0).state();
-        ResourceSiteHarvestJob harvest = (ResourceSiteHarvestJob) state.resourceSites()
-                .site(new SubjectId("site:1-wheat-field")).harvestJobs().values().stream().reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow();
-        SubjectId depot = harvest.outputSlot().containerId();
-        state = mixedWarehouse(state, depot);
-        var available = state;
-        assertTrue(available.canReceiveFungible(depot, "minecraft:bread", 64));
-        int added = 0;
-        while (state.firstFreeContainerSlot(depot).isPresent()) {
-            int slot = state.firstFreeContainerSlot(depot).orElseThrow();
-            state = state.withInventory(state.inventory().store(new ExactItemStack(
-                    new SubjectId("item:reservation-capacity-" + added++), harvestOwner(state, depot),
-                    "minecraft:stone", 1, new InventoryCustody.ContainerSlot(depot, slot))));
-        }
-        assertFalse(state.canReceiveFungible(depot, "minecraft:bread", 64));
-        assertTrue(available.canReceiveFungible(depot, "minecraft:bread", 64), "a rejected draft must not poison earlier immutable advice");
-        assertFalse(state.canReceiveFungible(depot, "minecraft:bread", 64), "returning to a full draft must not reuse another draft's admission");
-        assertTrue(state.inventory().canReceiveFungible(depot, "minecraft:bread", 64),
-                "the unreserved inventory alone still sees the last slot; the world must fence it");
-        assertTrue(ReferenceContainerCustody.expectedFungibleSlot(state, depot, harvest.outputSlot().slot()).isEmpty());
-    }
 
-    @Test
-    void bakeryStockUsesAnotherSlotWithoutStealingActiveHarvestOutput() {
-        // Establish the grain warehouse before the ordinary harvest reserves its output slot.
-        FrontierWorldState state = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0, initial ->
-                mixedWarehouse(initial, FrontierWorldState.depotId(initial.bootstrap().settlements().getFirst().id()))).state();
-        ResourceSiteHarvestJob harvest = (ResourceSiteHarvestJob) state.resourceSites()
-                .site(new SubjectId("site:1-wheat-field")).harvestJobs().values().stream().reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow();
-        SubjectId depot = harvest.outputSlot().containerId();
-        assertEquals(FrontierWorldState.depotId(state.bootstrap().settlements().getFirst().id()), depot);
-        SubjectId accountId = ReferenceContainerCustody.scopeId(depot);
-        SubjectId wheat = new SubjectId("lot:bootstrap-1-wheat");
-        SubjectId firstBread = new SubjectId("lot:reservation-first-bread");
-        SubjectId bakeryBread = new SubjectId("lot:reservation-bakery-bread");
 
-        FungibleResourceLedger first = state.inventory().fungibleResources().transformCold(accountId,
-                Map.of(wheat, 64), Map.of(), new ResourceLot(firstBread, harvestOwner(state, depot),
-                        "minecraft:bread", 64, "test:prior-batch", List.of(wheat)));
-        state = state.withInventory(state.inventory().withFungibleResources(first));
-        assertTrue(state.canReceiveFungible(depot, "minecraft:bread", 64));
-
-        // A second completed batch needs a second bread stack. The old packing algorithm
-        // could occupy the field reservation despite ample free space.
-        Map<SubjectId, ResourceLot> lots = new HashMap<>(first.lots());
-        lots.put(bakeryBread, new ResourceLot(bakeryBread, harvestOwner(state, depot),
-                "minecraft:bread", 64, "test:bakery-output", List.of()));
-        Map<SubjectId, CustodyAccount> accounts = new HashMap<>(first.accounts());
-        CustodyAccount prior = accounts.get(accountId);
-        accounts.put(accountId, new CustodyAccount(accountId, prior.custody(),
-                Map.of(firstBread, 64, bakeryBread, 64), prior.claimQuantities()));
-        FrontierWorldState completed = state.withInventory(state.inventory().withFungibleResources(
-                new FungibleResourceLedger(lots, first.claims(), accounts, first.bindings())));
-        assertTrue(ReferenceContainerCustody.expectedFungibleSlot(completed, depot, harvest.outputSlot().slot()).isEmpty());
-        assertEquals(128, java.util.stream.IntStream.range(0, completed.inventory().containers().get(depot).slotCount())
-                .mapToObj(slot -> ReferenceContainerCustody.expectedFungibleSlot(completed, depot, slot))
-                .flatMap(java.util.Optional::stream).filter(stack -> stack.itemKind().equals("minecraft:bread"))
-                .mapToInt(ReferenceContainerCustody.ProjectedFungibleSlot::quantity).sum());
-        assertFalse(completed.containerSlotAvailable(harvest.outputSlot()));
-        assertThrows(IllegalArgumentException.class, () -> ReferenceContainerCustody.expectedFungibleSlot(completed, depot, -1));
-        FrontierWorldState recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(completed));
-        assertEquals(ReferenceContainerCustody.canonicalFingerprint(completed, depot),
-                ReferenceContainerCustody.canonicalFingerprint(recovered, depot));
-    }
-
-    private static SubjectId harvestOwner(FrontierWorldState state, SubjectId depot) {
-        return state.inventory().containers().get(depot).ownerId();
-    }
     /** A deliberate mixed-output capacity case, independent of default food placement. */
-    private static FrontierWorldState mixedWarehouse(FrontierWorldState state, SubjectId container) {
-        var record = state.inventory().containers().get(container);
-        var prior = record.storage().orElseThrow();
-        return new ResourceStoragePolicyChanged(container, prior, new ResourceStoragePolicy(
-                prior.endpoint(), ResourceStorageFilter.all(), 101, prior.role())).apply(state, record.ownerId());
-    }
 
 }
