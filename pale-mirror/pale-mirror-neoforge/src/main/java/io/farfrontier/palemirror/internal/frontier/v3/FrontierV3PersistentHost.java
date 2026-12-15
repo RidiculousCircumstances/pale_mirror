@@ -249,7 +249,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> actors() { return actors; }
     FrontierV3ResidentBodies bodies() { return bodies; }
-    FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }
     FrontierV3OwnedStockNative stockNative(){return stockNative;}
     FrontierV3OwnedExactPickup exactPickup(){return exactPickup;}
     FrontierV3OwnedExactToss exactToss(){return exactToss;}

@@ -184,10 +184,6 @@ final class FrontierV3PersistentHosts {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
         var host = get(level.getServer()); return host == null ? null : host.security();
     }
-    static FrontierV3OwnedResourceObservation stockObservation(ServerLevel level) {
-        if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
-        var host = get(level.getServer()); return host == null ? null : host.stockObservation();
-    }
     static FrontierV3OwnedStockNative stockNative(ServerLevel level) {
         if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
         var host=get(level.getServer());return host==null?null:host.stockNative();

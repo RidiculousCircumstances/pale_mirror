@@ -1,6 +1,13 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.ActorKind;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ActorBodyState;
+import io.farfrontier.palemirror.frontier.v3.model.ActorLocation;
+import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import io.farfrontier.palemirror.frontier.v3.model.FencedRecoveryState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
@@ -21,6 +28,48 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FrontierV3ActorCarrierCompositionTest {
+    @Test void naturalReturnRequiresTheCurrentBodyOwnerAndGenerationEvenWithoutATombstone() {
+        var world = new WorldId("test:body-return-owner");
+        var actor = new SubjectId("resident:body-return");
+        var id = new ActorBodyId(actor, 1);
+        var physical = new CanonicalOwnerId(world,
+                CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+        var vacant = new ActorBodyState(physical,
+                ActorLocation.standingOn(
+                        SurfaceAnchor.at(2, 63, 4), ActorKind.RESIDENT,
+                        UnitNavigationProfile.VILLAGER),
+                FencedRecoveryState.empty());
+        var declaration = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY,
+                ActorBodyId.entityId(world, actor),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, 1);
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(vacant, declaration));
+        var prepared = vacant.prepare(id);
+        assertTrue(FrontierV3ActorBodyRecognition.declaration(prepared, declaration));
+        assertTrue(FrontierV3ActorBodyRecognition.declaration(prepared.running(id), declaration));
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(prepared, declaration.inactiveCarrier()));
+        var foreign = new SubjectId("resident:foreign-return");
+        var foreignDeclaration = new FrontierV3ActorCarrierComposition.Declaration(foreign, ActorKind.RESIDENT,
+                declaration.owner(), ActorBodyId.entityId(world, foreign),
+                declaration.representation(), 0, 1);
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(prepared, foreignDeclaration));
+        var location = prepared.location();
+        var absence = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(id,
+                location.body(), location.condition().health(), location.body(), location.condition().health(),
+                java.util.Optional.empty(), location.departurePose(), location.departurePose());
+        var savedAbsent = prepared.running(id).unloaded(absence,
+                new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(-10, -10, 30, 30));
+        assertFalse(savedAbsent.recovery().tombstones().isEmpty());
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(savedAbsent, declaration));
+        var retired = prepared.cancelPreparation(id);
+        assertTrue(retired.recovery().tombstones().isEmpty());
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(retired, declaration));
+        var successor = retired.prepare(new ActorBodyId(actor, 2));
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(successor, declaration));
+        assertTrue(FrontierV3ActorBodyRecognition.declaration(successor, declaration.liveBody(declaration.owner(), 0, 2)));
+        assertFalse(FrontierV3ActorBodyRecognition.declaration(successor, declaration.liveBody(declaration.owner(), 0, 3)));
+    }
+
     @Test void reconstructionContactDistinguishesSpatialPoseFromKnownGroundWithoutHorizontalRelocation() {
         var pose = new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(0, 65, 0);
         var ground = io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(0, 63, 0);
