@@ -948,13 +948,25 @@ class ProductionStationOwnerTest {
         long required = RULES.workCatalog().require(FoodCatalog.BREAD, WorkOperation.PRODUCE).workUnits();
         operation = operation.withProgress(WorkProgress.pending(required, 0).resume(0, 1000, required).pause(required));
         var input = f.stock().resources().accounts().get(((ProductionOperation.FungibleInput) operation.inputCustody()).accountId());
-        var output = new ResourceLot(operation.outputId(), HOME, FoodCatalog.BREAD, recipe.outputForInput(3), "recipe:" + recipe.id().value(), List.of(WHEAT));
-        var use = new StationStockUse.Recipe(f.station().owner(), f.station().station(), input, operation, output);
+        var second = new SubjectId(WHEAT.value() + "-second");
+        var consumed = Map.of(WHEAT, 2, second, 1);
+        operation = new ProductionOperation(operation.id(), operation.stationId(), operation.orderId(), operation.recipeId(),
+                new ProductionOperation.FungibleInput(input.id(), consumed, Map.of()), operation.outputId(),
+                operation.inputQuantity(), operation.outputQuantity(), operation.progress(), operation.transformed(),
+                operation.initiator(), operation.attendance(), operation.intent());
+        var lots = new HashMap<>(f.stock().resources().lots());
+        lots.put(WHEAT, new ResourceLot(WHEAT, HOME, "minecraft:wheat", 2, "first-harvest", List.of()));
+        lots.put(second, new ResourceLot(second, HOME, "minecraft:wheat", 4, "second-harvest", List.of()));
+        var accounts = new HashMap<>(f.stock().resources().accounts());
+        accounts.put(input.id(), new CustodyAccount(input.id(), input.custody(), Map.of(WHEAT, 2, second, 4), Map.of()));
+        var resources = new FungibleResourceLedger(lots, f.stock().resources().claims(), accounts, f.stock().resources().bindings());
+        var output = new ResourceLot(operation.outputId(), HOME, FoodCatalog.BREAD, recipe.outputForInput(3), "recipe:" + recipe.id().value(), List.of(WHEAT, second));
+        var use = new StationStockUse.Recipe(f.station().owner(), f.station().station(), accounts.get(input.id()), operation, output);
         var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 0));
-        var binding = new PhysicalStackBinding(new SubjectId("binding:input"), input.id(), address, 1, "minecraft:wheat", Map.of(WHEAT, 6), Map.of());
+        var binding = new PhysicalStackBinding(new SubjectId("binding:input"), input.id(), address, 1, "minecraft:wheat", Map.of(WHEAT, 2, second, 4), Map.of());
         var previous = new SubjectId("lot:previous-bread");
         var outputAccount = new CustodyAccount(use.outputAccount(), use.outputCustody(), Map.of(previous, 2), Map.of());
-        var priorLedger = f.stock().resources().issue(new ResourceLot(previous, HOME, FoodCatalog.BREAD, 2, "earned", List.of()), outputAccount);
+        var priorLedger = resources.issue(new ResourceLot(previous, HOME, FoodCatalog.BREAD, 2, "earned", List.of()), outputAccount);
         var outputAddress = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1));
         var outputBinding = new PhysicalStackBinding(new SubjectId("binding:previous-output"), outputAccount.id(), outputAddress, 1, FoodCatalog.BREAD, Map.of(previous, 2), Map.of());
         var bound = priorLedger.rebind(input.id(), 1, List.of(binding)).rebind(outputAccount.id(), 1, List.of(outputBinding));
@@ -1010,10 +1022,14 @@ class ProductionStationOwnerTest {
         assertEquals(ResourceStockNativeResponses.Outcome.NOT_APPLIED, ResourceStockNativeResponses.observe(expected, notApplied));
         assertTrue(ResourceStockNativeResponses.ready(expected, notApplied));
         assertFalse(review(f, pendingMachine, notApplied, required, false).machine().operation().orElseThrow().transformed());
+        assertEquals(consumed, ((ProductionOperation.FungibleInput) use.operation().inputCustody()).lots());
         var retainedImage = effect.after();
         var next = effect.apply(f.stock().owner(), bound);
         assertEquals(retainedImage, effect.after(), "an APPLIED stock publication cannot rebuild the physical result from consumed inputs");
         assertEquals(3, next.totalQuantity(HOME, "minecraft:wheat")); assertEquals(3, next.totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(Map.of(second, 3), next.accounts().get(input.id()).lotQuantities(),
+                "one native recipe consumes its exact allocation across both input lots");
+        assertEquals(List.of(WHEAT, second), next.lots().get(output.id()).lineage());
         assertEquals(Map.of(previous, 2, output.id(), 1), next.accounts().get(use.outputAccount()).lotQuantities());
         assertThrows(IllegalArgumentException.class, () -> effect.requirePreimage(f.stock().owner(), bound.releaseBindings(outputAccount.id(), 1)), "an unbound output is not an empty physical slot");
         assertThrows(IllegalArgumentException.class, () -> effect.apply(f.stock().owner(), next));

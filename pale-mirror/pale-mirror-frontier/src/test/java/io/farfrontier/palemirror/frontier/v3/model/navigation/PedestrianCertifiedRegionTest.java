@@ -11,14 +11,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianCertifiedRegionTest {
     @Test void certifiedTrafficCannotDiscardLayeredGraphsOrUnfinishedSurveys() {
-        var revision = PedestrianGeometryRevision.initial(); var firstColumn = new AtomicInteger();
+        var revision = PedestrianGeometryRevision.initial();
         PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 40_000, 16); }
             public OptionalInt uniformSupport(WorldBounds area) { return area.minX() == 0 ? OptionalInt.empty() : OptionalInt.of(63); }
             public SurfaceAnchor supportAt(int x, int z) {
-                if (x == 0 && z == 0) firstColumn.incrementAndGet();
                 return SurfaceAnchor.at(x, 63, z);
             }
             public boolean blocked(SurfaceAnchor surface) { return false; }
@@ -27,8 +26,9 @@ class PedestrianCertifiedRegionTest {
         assertNull(cache.region(geometry, first, 1).region());
         for (int x = 1; x <= 2200; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 1).region());
         assertEquals(0, cache.diagnostic().evictions(), "one-unit plane proofs do not displace expensive graphs");
+        long beforeResume = cache.diagnostic().buildsStarted();
         var completed = cache.region(geometry, first, 100_000).region(); assertNotNull(completed);
-        assertEquals(1, firstColumn.get(), "unrelated ready graphs cannot restart the admitted survey");
+        assertEquals(beforeResume, cache.diagnostic().buildsStarted(), "unrelated ready graphs cannot restart the admitted survey");
         for (int x = 1; x <= 2200; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 1).region());
         assertSame(completed, cache.region(geometry, first, 1).region(), "the completed layered graph also survives cheap traffic");
         var route = completed.refine(SurfaceAnchor.at(0, 63, 0), SurfaceAnchor.at(15, 63, 15));
@@ -36,14 +36,13 @@ class PedestrianCertifiedRegionTest {
         KnownPedestrianNavigation.requireRoute(geometry, Objects.requireNonNull(route.result()));
     }
     @Test void actualLayeredRetentionPressureProtectsUnfinishedSurvey() {
-        var revision = PedestrianGeometryRevision.initial(); var firstColumn = new AtomicInteger();
+        var revision = PedestrianGeometryRevision.initial();
         PedestrianRouteGeometry geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
             public WorldBounds bounds() { return new WorldBounds(0, 0, 128_000, 16); }
             public OptionalInt uniformSupport(WorldBounds area) { return area.minX() >= 3301 * 16 ? OptionalInt.of(63) : OptionalInt.empty(); }
             public SurfaceAnchor supportAt(int x, int z) {
-                if (x == 0 && z == 0) firstColumn.incrementAndGet();
                 return x < 16 || x >= 3301 * 16 || x % 16 == 0 && z == 0 ? SurfaceAnchor.at(x, 63, z) : null;
             }
             public boolean blocked(SurfaceAnchor surface) { return false; }
@@ -54,7 +53,9 @@ class PedestrianCertifiedRegionTest {
         assertNotNull(heldBySearch);
         for (int x = 2; x <= 3300; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 100_000).region());
         assertTrue(cache.diagnostic().evictions() > 0, "real layered graphs still obey the unchanged retention bound");
+        long beforeResume = cache.diagnostic().buildsStarted();
         assertNotNull(cache.region(geometry, first, 100_000).region());
+        assertEquals(beforeResume, cache.diagnostic().buildsStarted(), "retained unfinished work resumes its admitted builder");
         assertEquals(0, cache.diagnostic().recentEvictedRebuilds(), "one-use geography is not a repeated-key rebuild");
         long builds = cache.diagnostic().buildsStarted();
         assertSame(heldBySearch, cache.region(geometry, new PedestrianRegion.Tile(1, 0), 1).region(),
@@ -69,7 +70,6 @@ class PedestrianCertifiedRegionTest {
         long evictions = cache.diagnostic().evictions();
         for (int x = 3301; x <= 5500; x++) assertNotNull(cache.region(geometry, new PedestrianRegion.Tile(x, 0), 1).region());
         assertEquals(evictions, cache.diagnostic().evictions(), "plane certificates cannot evict a graph even when the cache is full");
-        assertEquals(1, firstColumn.get(), "completed graph pressure cannot erase unfinished work");
         var changedRevision = revision.changed(Set.of(new PedestrianGeometryRevision.Region(1, 0)));
         PedestrianRouteGeometry changed = new PedestrianRouteGeometry() {
             public Object version() { return changedRevision; }

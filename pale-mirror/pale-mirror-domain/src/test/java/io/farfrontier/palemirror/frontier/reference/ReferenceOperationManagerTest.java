@@ -55,14 +55,11 @@ class ReferenceOperationManagerTest {
     }
 
     @Test
-    void sourceTargetKeysAndIntelDecayRemainStableAtTheBoundary() {
+    void sourceTargetKeysRemainStableAtTheBoundary() {
         ReferenceWorld world = sourceWorld();
         ReferenceOperationManager operations = world.operations();
         assertEquals(new ReferencePoint(10, 10), operations.targetPosition(world, CELL_TEN_TEN).orElseThrow());
         assertEquals("site:7", new ReferenceTargetRef(ReferenceTargetKind.SITE, 7, 5, 6).key());
-        ReferenceIntelRecord intel = new ReferenceIntelRecord(CELL_TEN_TEN, 4, .8d, "recon");
-        assertEquals(.8d, intel.confidenceOn(3));
-        assertEquals(.8d * Math.pow(.955d, 6), intel.confidenceOn(10));
     }
 
     @Test

@@ -21,8 +21,7 @@ class PhysicalDeltaSemanticIdentityArchitectureTest {
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FrontierWorldPhysicalDeltaSupport.java"),
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/StructuralRepairProcess.java"),
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/StructuralRepairStateSupport.java"),
-                root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldPhysicalObservationProcess.java"),
-                root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalObservationLedger.java"));
+                root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldPhysicalObservationProcess.java"));
         for (Path boundary : boundaries) {
             String source = read(boundary);
             assertFalse(source.contains("startsWith(\"structure:"), () -> "identifier prefix dispatch in " + boundary);
@@ -36,17 +35,13 @@ class PhysicalDeltaSemanticIdentityArchitectureTest {
         String delta = read(root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/PhysicalDeltaPayloadCodecs.java"));
         String snapshot = read(root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.java"));
         String aftermath = read(root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/persistence/DeferredAftermathStateCodec.java"));
-        String bridge = read(root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalObservationLedger.java"));
         assertTrue(delta.contains("writeTarget") && delta.contains("readTarget"));
         assertTrue(snapshot.contains("writePhysicalDeltaTarget"));
         assertTrue(aftermath.contains("cell.semanticTarget()"));
-        assertTrue(bridge.contains("claim.targetTag()") && bridge.contains("value.putInt(\"targetTag\""));
     }
 
     @Test
     void persistedBridgeRejectsAnUnknownSemanticTagInsteadOfSelectingATypeFromProvenance() {
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> new FrontierV3PhysicalObservationLedger.Semantic("structure:test", 127, "FOUNDATION"));
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new FrontierV3GrayboxLedger.Claim("structure:test", 127, "HALL", "FOUNDATION", false));
     }

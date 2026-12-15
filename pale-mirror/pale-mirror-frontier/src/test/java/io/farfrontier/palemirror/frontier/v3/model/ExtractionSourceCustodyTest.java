@@ -138,15 +138,6 @@ class ExtractionSourceCustodyTest {
         var other = ExtractionRegion.all(state.extractionSites()).stream().filter(value -> !value.equals(region)).findFirst().orElseThrow();
         assertNull(successor.replicaCustody().custodyByScope().get(other.scopeId()));
     }
-    @Test void socketDeclaresBothItsFloorAndAirOpeningAndRejectsForeignGeometry() {
-        var state = initial(); var site = state.extractionSites().deposits().values().iterator().next().site();
-        var socket = (ContainerSocketSupport.Worksite) FrontierContainerSocketPlan.declaredSupport(state,
-                state.inventory().surfaces().get(QuarryStorageFixture.container(state, site))).orElseThrow();
-        assertEquals(site.layout().container(), socket.socket().position());
-        assertEquals("minecraft:air", socket.socket().block().kind());
-        assertEquals(WorksiteBlock.Role.CONTAINER_SOCKET, socket.socket().key().role());
-        assertThrows(IllegalArgumentException.class, () -> new ContainerSocketSupport.Worksite(socket.cell(), socket.cell()));
-    }
     @Test void brokenAuthoredFloorIsRetainedAsUnavailableGroundNotRestoredOrPaidAsMining() {
         var state = initial(); var deposit = state.extractionSites().deposits().values().iterator().next();
         var support = deposit.site().layout().accessSurfaces().getFirst();

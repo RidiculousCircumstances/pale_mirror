@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import static io.farfrontier.palemirror.frontier.reference.ReferenceSettlementFixtures.settlement;
 
 class ReferenceInfectionLegacyTest {
     @Test
@@ -43,8 +44,4 @@ class ReferenceInfectionLegacyTest {
         assertEquals(6, brood.lastProjectDay());
     }
 
-    private static ReferenceSettlement settlement(int id, int x, int y, double population) {
-        return new ReferenceSettlement(id, "Settlement " + id, x, y, population, 100.0d,
-                new ReferenceNaturalPotential(), new ReferenceFacilities(), ReferenceSimulationProfile.SOURCE_V2);
-    }
 }

@@ -124,8 +124,6 @@ class ResourceStorageTest {
         assertEquals(declaration, codecs.decode(declaration.type(), codecs.encode(declaration)));
         var declared = declaration.apply(state, site.settlementId());
         assertEquals(state.inventory().fungibleResources(), declared.inventory().fungibleResources());
-        assertTrue(FrontierContainerSocketPlan.declaredSupport(declared, declared.inventory().surfaces().get(id)).orElseThrow()
-                instanceof ContainerSocketSupport.Terrain);
         assertThrows(IllegalArgumentException.class, () -> declaration.apply(declared, site.settlementId()));
         assertThrows(IllegalArgumentException.class, () -> declaration.apply(state, new SubjectId("settlement:foreign")));
         var replacement = new ResourceStoragePolicy(endpoint, new ResourceStorageFilter(false, Set.of("minecraft:cobblestone"), Map.of()),

@@ -25,13 +25,15 @@ class PedestrianLocalRouteReuseTest {
         assertEquals(0, (planner.pendingCount() + planner.deferredCount()));
     }
     private record Detached(PedestrianRoutePlanner view, PedestrianGeometryRevision revision,
-            java.lang.ref.WeakReference<PedestrianRouteGeometry> reader) { }
+            java.lang.ref.WeakReference<PedestrianRouteGeometry> reader,
+            java.lang.ref.ReferenceQueue<PedestrianRouteGeometry> collected) { }
     private static Detached detachedAfterCacheRelease() {
         var revision = PedestrianGeometryRevision.initial("detached-reader-lifetime");
         var geometry = ground(revision, false, false, false);
         try (var planner = new CooperativePedestrianPlanner()) {
             planner.query(geometry, START, GOAL); finish(planner);
-            return new Detached(planner.readView(), revision, new java.lang.ref.WeakReference<>(geometry));
+            var collected = new java.lang.ref.ReferenceQueue<PedestrianRouteGeometry>();
+            return new Detached(planner.readView(), revision, new java.lang.ref.WeakReference<>(geometry, collected), collected);
         }
     }
     @Test void detachedAnswersOutliveTheReadersWithoutKeepingTheirCachesAlive() throws Exception {
@@ -41,7 +43,8 @@ class PedestrianLocalRouteReuseTest {
         // reference processing finish after releasing the live planner cache.
         long deadline = System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
         while (!saved.reader().refersTo(null) && System.nanoTime() < deadline) {
-            System.gc(); Thread.sleep(10);
+            System.gc();
+            saved.collected().remove(100); // Wait for reference processing, not an assumed GC duration.
         }
         try {
             assertTrue(saved.reader().refersTo(null), "completed answer snapshots must release obsolete regional readers");

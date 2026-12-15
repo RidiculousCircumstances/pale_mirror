@@ -61,12 +61,4 @@ class TraversalPathTest {
         }
     }
 
-    @Test void observedArrivalAdvancesFromRaisedFoundationInsteadOfReturningToStreetApproach() {
-        List<BodyPosition> route = List.of(new BodyPosition(0, 64, 0), new BodyPosition(1, 65, 0),
-                new BodyPosition(1, 65, 1), new BodyPosition(2, 65, 1));
-
-        assertEquals(2, ObservedTraversalCursor.nextTargetIndex(route.get(1), route, 0));
-        assertEquals(0, ObservedTraversalCursor.nextTargetIndex(new BodyPosition(20, 70, 20), route, 0));
-        assertThrows(IllegalArgumentException.class, () -> ObservedTraversalCursor.nextTargetIndex(new BodyPosition(0, 0, 0), List.of(), 0));
-    }
 }

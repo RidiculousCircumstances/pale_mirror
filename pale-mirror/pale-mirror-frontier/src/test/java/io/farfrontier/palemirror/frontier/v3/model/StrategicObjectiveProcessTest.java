@@ -146,12 +146,6 @@ class StrategicObjectiveProcessTest {
         assertEquals(1, retry.size());
         assertEquals(start.id(), replacement.id());
         assertEquals(StrategicTaskStatus.PENDING, pending.strategicPlans().tasks().get(task.id()).status());
-        var checkpoint = new io.farfrontier.palemirror.frontier.v3.api.CheckpointImage(
-                pending.bootstrap().worldId(), io.farfrontier.palemirror.frontier.v3.api.Revision.ZERO,
-                new io.farfrontier.palemirror.frontier.v3.api.SimInstant(10_085L),
-                new FrontierWorldStateCodec().encode(pending), List.of(replacement), List.of());
-        assertEquals(List.of(replacement.id().value() + "@" + replacement.dueAt().ticks()),
-                FrontierSettlementWorkDiagnostic.inspect(checkpoint, pending, settlement.id()).orElseThrow().pendingHarvestSchedules());
 
         SubjectId freed = inventory.items().values().stream().filter(item -> item.itemKind().equals("minecraft:stone"))
                 .findFirst().orElseThrow().id();

@@ -16,8 +16,8 @@ import java.util.Objects;
  */
 public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId infirmaryId,
                                                FacilityFacing facing, SurfaceAnchor interiorSurface,
-                                               SurfaceAnchor throatSurface, SurfaceAnchor approachSurface,
-                                               SurfaceAnchor exteriorApproachSurface, SurfaceAnchor patientSurface,
+                                               SurfaceAnchor throatSurface, List<SurfaceAnchor> exteriorApproach,
+                                               SurfaceAnchor patientSurface,
                                                List<SurfaceAnchor> medicSurfaces) {
     public SettlementInfirmaryTreatmentPort {
         Objects.requireNonNull(settlementId, "infirmary port settlement");
@@ -25,17 +25,17 @@ public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId
         Objects.requireNonNull(facing, "infirmary port facing");
         Objects.requireNonNull(interiorSurface, "infirmary port interior");
         Objects.requireNonNull(throatSurface, "infirmary port throat");
-        Objects.requireNonNull(approachSurface, "infirmary port approach");
-        Objects.requireNonNull(exteriorApproachSurface, "infirmary port exterior approach");
+        exteriorApproach = List.copyOf(Objects.requireNonNull(exteriorApproach, "infirmary port approach"));
+        if (exteriorApproach.isEmpty()) throw new IllegalArgumentException("infirmary approach is empty");
         Objects.requireNonNull(patientSurface, "infirmary patient surface");
         medicSurfaces = List.copyOf(Objects.requireNonNull(medicSurfaces, "infirmary medic surfaces"));
-        if (medicSurfaces.size() != 2 || !adjacent(interiorSurface, throatSurface) || !adjacent(throatSurface, approachSurface)) {
+        if (medicSurfaces.size() != 2 || !adjacent(interiorSurface, throatSurface) || !adjacent(throatSurface, exteriorApproach.getLast())) {
             throw new IllegalArgumentException("infirmary port must retain one entrance and two medic stations");
         }
         if (medicSurfaces.stream().anyMatch(surface -> surface.y() != patientSurface.y()) || medicSurfaces.contains(patientSurface)) {
             throw new IllegalArgumentException("infirmary treatment formation must use distinct same-level surfaces");
         }
-        new TraversalPath(composeArrival(facing, approachSurface, exteriorApproachSurface, throatSurface, interiorSurface));
+        new TraversalPath(composeArrival(exteriorApproach, throatSurface, interiorSurface));
     }
 
     /**
@@ -48,7 +48,7 @@ public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId
         if(infirmary.definition().representation()==io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.Representation.AUTHORED) {
             var layout=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(infirmary);var port=layout.primaryEntrance();
             return new SettlementInfirmaryTreatmentPort(infirmary.settlementId(),infirmary.id(),infirmary.facing(),port.interiorConnector(),port.thresholdSurface(),
-                    port.exteriorApproach().getLast(),port.exteriorApproach().getFirst(),layout.placement().support(layout.definition().anchor("patient")),
+                    port.exteriorApproach(),layout.placement().support(layout.definition().anchor("patient")),
                     java.util.stream.Stream.of("medic_left","medic_right").map(key->layout.placement().support(layout.definition().anchor(key))).toList());
         }
         FacilityFacing facing = infirmary.facing();
@@ -61,7 +61,7 @@ public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId
         // A surveyed terrain provider supplies a genuine grade as part of its own topology.
         SurfaceAnchor exterior = facing.step(approach, 2);
         SurfaceAnchor patient = facing.step(center, 1);
-        return new SettlementInfirmaryTreatmentPort(infirmary.settlementId(), infirmary.id(), facing, interior, throat, approach, exterior,
+        return new SettlementInfirmaryTreatmentPort(infirmary.settlementId(), infirmary.id(), facing, interior, throat, List.of(exterior, facing.step(approach, 1), approach),
                 patient, List.of(facing.stepLeft(interior, 1), facing.stepRight(interior, 1)));
     }
 
@@ -70,22 +70,23 @@ public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId
 
     /** Structure-owned access support; exterior street ground remains unowned. */
     public List<SurfaceAnchor> ownedAccessSurfaces() {
-        return composeOwnedAccess(facing, approachSurface);
+        return exteriorApproach.subList(1, exteriorApproach.size());
     }
 
     /** All ingress nodes, from naturally observed street support to internal connector. */
     public List<SurfaceAnchor> arrivalSurfaces() {
-        return composeArrival(facing, approachSurface, exteriorApproachSurface, throatSurface, interiorSurface);
+        return composeArrival(exteriorApproach, throatSurface, interiorSurface);
     }
 
     public TraversalPath arrivalPath() { return new TraversalPath(arrivalSurfaces()); }
     public FacilityTraversalPort topologyPort() {
-        return new FacilityTraversalPort(infirmaryId, facing, List.of(exteriorApproachSurface,
-                facing.step(approachSurface, 1), approachSurface), throatSurface,
+        return new FacilityTraversalPort(infirmaryId, facing, exteriorApproach, throatSurface,
                 interiorSurface, List.of(patientSurface, medicSurfaces.getFirst(), medicSurfaces.getLast()), List.of(),
                 java.util.Set.of(TraversalCapability.PEDESTRIAN));
     }
-    public List<SurfaceAnchor> ingressSurfaces() { return List.of(approachSurface, throatSurface, interiorSurface); }
+    public SurfaceAnchor approachSurface() { return exteriorApproach.getLast(); }
+    public SurfaceAnchor exteriorApproachSurface() { return exteriorApproach.getFirst(); }
+    public List<SurfaceAnchor> ingressSurfaces() { return List.of(approachSurface(), throatSurface, interiorSurface); }
 
     /** A clinical team must fit actual planned stations before admission, not after body dispatch. */
     public void requireMedicCapacity(int count) {
@@ -106,13 +107,9 @@ public record SettlementInfirmaryTreatmentPort(SubjectId settlementId, SubjectId
         return Math.abs(first.x() - second.x()) + Math.abs(first.z() - second.z()) == 1 && Math.abs(first.y() - second.y()) <= 1;
     }
 
-    private static List<SurfaceAnchor> composeOwnedAccess(FacilityFacing facing, SurfaceAnchor approach) {
-        return List.of(facing.step(approach, 1), approach);
-    }
-
-    private static List<SurfaceAnchor> composeArrival(FacilityFacing facing, SurfaceAnchor approach, SurfaceAnchor exterior,
+    private static List<SurfaceAnchor> composeArrival(List<SurfaceAnchor> approach,
                                                        SurfaceAnchor throat, SurfaceAnchor interior) {
-        List<SurfaceAnchor> values = new ArrayList<>(); values.add(exterior); values.addAll(composeOwnedAccess(facing, approach));
+        List<SurfaceAnchor> values = new ArrayList<>(approach);
         values.add(throat); values.add(interior);
         return List.copyOf(values);
     }

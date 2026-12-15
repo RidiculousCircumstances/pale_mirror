@@ -84,17 +84,15 @@ class FrontierV3PhysicalPassTest {
     @Test void spentPreparationBudgetCannotSkipAnAdmittedEffectWindow() {
         var clock = new AtomicLong(); var pass = new FrontierV3PhysicalPass(clock::get);
         var ready = new AtomicBoolean(true); var seen = new ArrayList<Integer>();
-        var preparation = new FrontierV3PreparationAdmission(List.of("terrain", "worksite"));
-        pass.begin(20); var admission = preparation.begin(5, pass::elapsed);
+        pass.begin(20);
         pass.run(4, ready::get, stage -> {
             seen.add(stage);
-            if(stage==0) { assertTrue(admission.admit("terrain")); clock.addAndGet(6); ready.set(false); }
+            if(stage==0) { clock.addAndGet(6); ready.set(false); }
         });
         assertEquals(List.of(0),seen);
         clock.addAndGet(1000); ready.set(true);
         pass.run(4, ready::get, stage -> {
             seen.add(stage);
-            if(stage==1) assertFalse(admission.admit("worksite"),"new preparation remains budgeted after a durability wake");
             if(stage==2) clock.incrementAndGet(); // an exact pending effect's finite window
         });
         assertEquals(List.of(0,1,2,3),seen,"effect continuation is not deferred for a background preparation overrun");

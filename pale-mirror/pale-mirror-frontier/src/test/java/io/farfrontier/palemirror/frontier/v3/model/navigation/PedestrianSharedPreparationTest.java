@@ -13,6 +13,7 @@ class PedestrianSharedPreparationTest {
         var revision = PedestrianGeometryRevision.initial();
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         var pause = new AtomicBoolean(true); var submissions = new AtomicInteger();
+        var readiness = new Semaphore(0);
         var geometry = new PedestrianRouteGeometry() {
             public Object version() { return revision; }
             public Optional<PedestrianGeometryRevision> regionalRevision() { return Optional.of(revision); }
@@ -33,6 +34,7 @@ class PedestrianSharedPreparationTest {
         try (var pool = Executors.newFixedThreadPool(2)) {
             java.util.concurrent.Executor executor = action -> { submissions.incrementAndGet(); pool.execute(action); };
             try (var planner = new CooperativePedestrianPlanner(executor)) {
+                planner.onReady(readiness::release);
                 var producer = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(1, 63, 1), SurfaceAnchor.at(1298, 63, 1));
                 var waiter = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(2, 63, 1), SurfaceAnchor.at(1299, 63, 1));
                 var cancelled = PedestrianRouteRequest.of(geometry, SurfaceAnchor.at(3, 63, 1), SurfaceAnchor.at(1300, 63, 1));
@@ -41,7 +43,7 @@ class PedestrianSharedPreparationTest {
                 assertTrue(entered.await(5, TimeUnit.SECONDS));
                 planner.query(waiter, PedestrianPlanningService.ORDINARY); planner.query(cancelled, PedestrianPlanningService.ORDINARY); planner.query(other, PedestrianPlanningService.ORDINARY);
                 try {
-                    drive(planner, () -> planner.inFlightCount() == 1 && planner.completedCount() == 1);
+                    drive(planner, readiness, () -> planner.inFlightCount() == 1 && planner.completedCount() == 1);
                     assertEquals(PedestrianRouteResult.Status.FOUND, planner.peek(other).orElseThrow().status(),
                             "the unrelated route must finish while the shared producer is still busy");
                     assertFalse(planner.hasReadyCalculation(), "waiting on a builder is not runnable work");
@@ -52,7 +54,7 @@ class PedestrianSharedPreparationTest {
                     // build. A released slice must let the remaining waiter help.
                     planner.discardUnobserved(producer); planner.discardUnobserved(cancelled); planner.drainChanges();
                 } finally { release.countDown(); }
-                drive(planner, () -> planner.peek(waiter).map(r -> !r.awaitable()).orElse(false));
+                drive(planner, readiness, () -> planner.peek(waiter).map(r -> !r.awaitable()).orElse(false));
                 var answer = planner.peek(waiter).orElseThrow();
                 assertEquals(PedestrianRouteResult.Status.FOUND, answer.status());
                 assertEquals(waiter.start(), answer.route().getFirst());
@@ -65,11 +67,15 @@ class PedestrianSharedPreparationTest {
             } finally { release.countDown(); }
         }
     }
-    private static void drive(CooperativePedestrianPlanner planner, java.util.function.BooleanSupplier done) throws Exception {
+    private static void drive(CooperativePedestrianPlanner planner, Semaphore readiness, java.util.function.BooleanSupplier done) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
         while (!done.getAsBoolean()) {
             assertTrue(System.nanoTime() < deadline, "shared preparation did not make progress");
-            planner.advanceReady(() -> true); Thread.sleep(1);
+            planner.advanceReady(() -> true);
+            if (done.getAsBoolean() || planner.hasReadyCalculation()) continue;
+            long remaining = deadline - System.nanoTime();
+            assertTrue(remaining > 0 && readiness.tryAcquire(remaining, TimeUnit.NANOSECONDS),
+                    "shared preparation produced no readiness signal before its deadline");
         }
     }
 }

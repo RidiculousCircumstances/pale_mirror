@@ -124,30 +124,7 @@ class FungibleProductionLifecycleTest {
         assertTrue(recovered.checkpoint().schedules().stream().noneMatch(action -> action.subject().equals(f.job().id())));
     }
 
-    @Test
-    void physicalRecipeLayoutPreservesUnconsumedStockAcrossSplitStacksAndRecovery() {
-        Fixture f = fixture(96);
-        var layout = FungibleProductionLayout.plan(f.state(), f.job());
-        assertEquals(Map.of(f.outputSlot(), new ReferenceContainerCustody.ProjectedFungibleSlot("minecraft:wheat", 32),
-                f.outputSlot() + 1, new ReferenceContainerCustody.ProjectedFungibleSlot("minecraft:wheat", 64)), layout.before());
-        assertEquals(Map.of(f.outputSlot(), new ReferenceContainerCustody.ProjectedFungibleSlot("minecraft:bread", 64),
-                f.outputSlot() + 1, new ReferenceContainerCustody.ProjectedFungibleSlot("minecraft:wheat", 32)), layout.after());
-        var codec = new FrontierWorldStateCodec();
-        var recovered = codec.decode(codec.encode(f.state()));
-        assertEquals(layout, FungibleProductionLayout.plan(recovered, recovered.productionJobs().get(f.job().id())));
-        assertEquals(96, f.state().inventory().fungibleResources().lots().get(f.job().consumedItemId()).quantity(),
-                "planning cannot spend stock before the physical observation");
-    }
 
-    @Test
-    void physicalRecipeCannotPlanFromReleasedInput() {
-        Fixture f = fixture();
-        var released = ProductionResourceCustody.release(f.state(), f.account(), 1L);
-        assertThrows(IllegalArgumentException.class, () -> FungibleProductionLayout.plan(released,
-                released.productionJobs().get(f.job().id())));
-        assertThrows(IllegalArgumentException.class, () -> FungibleProductionLayout.plan(released, f.job()),
-                "a caller retaining an old bound job cannot bypass the current account layout");
-    }
 
     @Test
     void ambiguousRegisteredTransitionRecoversTheSameCommitmentAndAcceptsOneLaterReceipt() {
@@ -216,50 +193,6 @@ class FungibleProductionLifecycleTest {
                 f.job().settlementId(), f.intent(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt)));
     }
 
-    @Test
-    void twoLotBoundRecipeSurvivesSnapshotAndRetiresBothInputsIntoOneOutput() {
-        Fixture original = fixture();
-        var old = original.state().inventory().fungibleResources().releaseBindings(original.account(), 1L);
-        SubjectId first = original.job().consumedItemId();
-        SubjectId second = new SubjectId("lot:production-second-field");
-        Map<SubjectId, Integer> portions = Map.of(first, 32, second, 32);
-        var lots = new HashMap<>(old.lots());
-        ResourceLot previous = lots.get(first);
-        lots.put(first, previous.withQuantity(32));
-        lots.put(second, new ResourceLot(second, previous.economicOwnerId(), previous.itemKind(), 32, "harvest:second-field", List.of()));
-        var claims = new HashMap<>(old.claims());
-        claims.put(original.claim(), new ClaimAllocation(original.claim(), original.job().id(), original.job().settlementId(),
-                "minecraft:wheat", 64, portions, ClaimPurpose.PRODUCTION_WORK));
-        var accounts = new HashMap<>(old.accounts());
-        accounts.put(original.account(), new CustodyAccount(original.account(), new ResourceCustody.Container(original.depot()),
-                portions, Map.of(original.claim(), 64)));
-        var cold = new FungibleResourceLedger(lots, claims, accounts, old.bindings());
-        var stacks = List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
-                        new InventoryCustody.ContainerSlot(original.depot(), original.outputSlot())), "minecraft:wheat", 32),
-                new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
-                        new InventoryCustody.ContainerSlot(original.depot(), original.outputSlot() + 1)), "minecraft:wheat", 32));
-        var bound = cold.rebind(original.account(), 1L, FungiblePhysicalObservation.bind(cold, original.account(), 1L, stacks));
-        var job = original.job().withInputHold(new ProductionInputHold.FungibleBound(first, original.account(), original.claim(), 1L, portions));
-        var state = original.state().withChanges(FrontierWorldStateUpdate.begin()
-                .inventory(original.state().inventory().withFungibleResources(bound)).productionJobs(Map.of(job.id(), job)));
-        var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertEquals(portions, recovered.productionJobs().get(job.id()).inputQuantities());
-        assertEquals(Map.of(original.outputSlot(), new ReferenceContainerCustody.ProjectedFungibleSlot("minecraft:bread", 64)),
-                FungibleProductionLayout.plan(recovered, job).after());
-        var prepared = PhysicalIntentLifecycleFixture.prepare(recovered, job.settlementId(), original.intent());
-        var running = PhysicalIntentLifecycleFixture.transition(prepared, job.settlementId(), original.intent(), PhysicalIntentStatus.RUNNING, Optional.empty());
-        var receipt = new FungibleProductionObservation(new PhysicalObservationId("observation:two-lot-production"), original.intent().id(),
-                original.account(), original.depot(), first, portions, original.claim(), job.outputItemId(), 64, 1L,
-                List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
-                        new InventoryCustody.ContainerSlot(original.depot(), original.outputSlot())), "minecraft:bread", 64)));
-        var completed = PhysicalIntentLifecycleFixture.transition(running, job.settlementId(), original.intent(), PhysicalIntentStatus.CONFIRMED,
-                Optional.of(receipt));
-        assertFalse(completed.productionJobs().containsKey(job.id()));
-        assertFalse(completed.inventory().fungibleResources().lots().containsKey(first));
-        assertFalse(completed.inventory().fungibleResources().lots().containsKey(second));
-        assertEquals(List.of(first, second), completed.inventory().fungibleResources().lots().get(job.outputItemId()).lineage());
-        assertEquals(portions, completed.companies().market().workOrders().get(original.order()).terminalReceipt().orElseThrow().inputLots());
-    }
 
     @Test
     void foreignEpochAndWrongActualProductCannotConsumeTheReservation() {

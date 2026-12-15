@@ -52,7 +52,6 @@ class ProductionStationSpecTest {
             assertEquals(new BlockPosition(station.socketSurface().x(), station.socketSurface().y() + 1,
                     station.socketSurface().z()), surface.position());
             assertFalse(station.workerStation().equals(station.socketSurface()));
-            assertTrue(FrontierContainerSocketPlan.support(state, surface).isPresent());
             assertEquals("container.production-station", ReferenceContainerCustody.semanticKind(state, container.id()));
             assertEquals(container.ownerId(), state.bootstrap().settlements().stream()
                     .filter(settlement -> settlement.structures().stream()

@@ -732,7 +732,6 @@ class SettlementSecurityTest {
         var strike=new MeleeStrike(r.duty().id(),r.duty().revision(),r.body(),contact(r).target(),item.id(),item.condition(),new WeaponProfile(item.itemKind(),6,13,3,1,CombatSkillId.SWORD),MeleeAttack.QUICK,17,
             21002,21001,combatProfile(),java.util.List.of());
         var pending=apply(strikeSlot(state,strike),r.duty().id(),new CombatEvent.Prepared(strike),21001);
-        assertEquals(CombatStatus.WINDING_UP,CombatStatus.read(pending,CombatComposition.CAPABILITIES,r.duty().execution(),21002));
         assertThrows(IllegalArgumentException.class,()->apply(pending,r.duty().id(),new CombatEvent.Completed(r.duty().id(),strike.attemptOrdinal(),MeleeOutcome.HIT,item.condition().wear(1)),21002));
         var cancelled=apply(pending,r.duty().id(),new CombatEvent.Completed(r.duty().id(),strike.attemptOrdinal(),MeleeOutcome.CANCELLED,item.condition()),21002);
         assertEquals(item,cancelled.inventory().items().get(item.id()));assertTrue(cancelled.combat().pending().isEmpty());

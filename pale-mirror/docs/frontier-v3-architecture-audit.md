@@ -1,6 +1,11 @@
 # Frontier v3 simulation architecture audit
 
-Status: accepted defect register and remediation input.
+Status: historical defect register and revision-bound evidence.
+
+The dates and revisions below delimit each finding and closure; they do not
+state the current implementation or deployment status. Active engineering
+authority is canonical AGENTS.md, CONTINUITY.md and the current contracts.
+Historical work orders in this report do not assign new work.
 
 Audit date: 2026-08-31. Audited revision: `5ca5291`. Scope: the pure v3
 kernel/model, persistence codecs, NeoForge lifecycle and physical execution

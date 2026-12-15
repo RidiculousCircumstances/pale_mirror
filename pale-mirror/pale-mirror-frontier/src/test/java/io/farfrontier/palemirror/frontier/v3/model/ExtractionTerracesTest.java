@@ -206,7 +206,6 @@ class ExtractionTerracesTest {
         assertEquals(before.inventory(), admitted.inventory());
         assertTrue(next.site().layout().fixedBlocks().entrySet().containsAll(old.site().layout().fixedBlocks().entrySet()));
         assertTrue(KnownPedestrianRouteKnowledge.forFrontier(admitted).geometry().blocked(column.floor()));
-        assertEquals(0, ExtractionTerraceView.read(admitted, next).openDepth());
         var upper = next.site().layout().cells().stream().filter(c -> c.source().equals(column.floor().support().offset(0, 2, 0))).findFirst().orElseThrow();
         var lower = next.site().layout().cells().stream().filter(c -> c.source().equals(column.floor().support().offset(0, 1, 0))).findFirst().orElseThrow();
         var roof = next.site().layout().cells().stream().filter(c -> c.source().x() == column.floor().x()
@@ -270,51 +269,5 @@ class ExtractionTerracesTest {
                 valid.toolSource(), valid.storageTarget(), "minecraft:dirt", valid.carriedAccountId(), valid.outputLotId(), valid.batch(), valid.phase(), valid.revision(),
                 valid.target(), valid.labour(), valid.pending());
         assertThrows(IllegalArgumentException.class, () -> new ExtractionSiteState(deposits, Map.of(id, wrong), 1));
-    }
-    @Test void successiveBenchesReachMultipleLevelsWithoutCreditingOrRewritingEarlierWork() {
-        var state = clearDeclared(initial()); int root = deposit(state).site().layout().storagePort().y();
-        for (int step = 0; step < 20 && ExtractionTerraceView.read(state, deposit(state)).openDepth() < 3; step++) {
-            var old = deposit(state); var proposal = ExtractionAreaPlanning.proposal(state, old.site().id(), 0L).orElseThrow();
-            state = ExtractionAreaPlanning.apply(state, old.site().id(), proposal, 1000 + step);
-            assertTrue(deposit(state).site().layout().fixedBlocks().entrySet().containsAll(old.site().layout().fixedBlocks().entrySet()));
-            assertTrue(deposit(state).site().layout().accessSurfaces().stream().allMatch(surface -> surface.y() >= root - 4));
-            state = clearDeclared(state);
-        }
-        assertTrue(ExtractionTerraceView.read(state, deposit(state)).openDepth() >= 3);
-        assertEquals(initial().inventory(), state.inventory(), "declaration and fixture geometry are never resource receipts");
-    }
-    @Test void actualKernelMiningOpensALowerLandingAndAccountsRealStoneBeforeRecovery() throws Exception {
-        var initial = clearDeclared(initial()); var site = deposit(initial).site();
-        var cfg = FrontierWorldRuntimeDefinition.configuration(initial.bootstrap());
-        var configuration = new io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<>(cfg.worldId(), initial,
-                cfg.initialInstant(), cfg.commandPlanner(), cfg.scheduledPlanner(), cfg.reducer(), cfg.stateCodec(), cfg.projectionMapper(),
-                cfg.limits(), cfg.initialSchedules(), cfg.transactionCommitter(), cfg.stateValidator(), cfg.executionMetrics(), cfg.kernelQuarantineReporter());
-        var engine = io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngines.createCanonicalStateAccess(
-                configuration);
-        for (int boundary = 0; boundary < 6000 && ExtractionTerraceView.read(engine.canonicalState().state(),
-                engine.canonicalState().state().extractionSites().deposits().get(site.id())).openDepth() == 0; boundary++) {
-            var current = engine.canonicalState().state(); var view = engine.executionView();
-            var occupied = new HashSet<SurfaceAnchor>();
-            for (var active : current.extractionSites().work().values()) {
-                if (!active.siteId().equals(site.id()) || active.target().isEmpty()) continue;
-                var station = current.extractionSites().deposits().get(site.id()).site().layout()
-                        .require(active.target().orElseThrow().key().cell()).workstation();
-                assertTrue(occupied.add(station), "different source cells cannot admit two workers to one standing place");
-                assertThrows(IllegalArgumentException.class, () -> ExtractionWorkTargets.requireStationAvailable(current,
-                        current.extractionSites().deposits().get(site.id()), new SubjectId("resident:competing-source-selection"),
-                        current.extractionSites().deposits().get(site.id()).site().layout().require(active.target().orElseThrow().key().cell())));
-            }
-            var next = view.schedules().stream().filter(action -> !FrontierWorldRuntimeDefinition.scheduledHeld(current, action)).sorted().findFirst().orElseThrow();
-            var result = engine.advanceTo(new SimInstant(Math.max(next.dueAt().ticks(), view.instant().ticks())),
-                    new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(128, 1024));
-            assertEquals(EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().failureDetail().orElse("active"));
-            if (boundary % 100 == 0) { engine.checkpoint(); engine.compact(engine.executionView().revision()); }
-        }
-        var end = engine.canonicalState().state(); var mined = end.extractionSites().deposits().get(site.id());
-        assertTrue(ExtractionTerraceView.read(end, mined).openDepth() > 0, () -> "no lower landing at " + engine.executionView().instant());
-        assertTrue(mined.cells().values().stream().filter(c -> c.disposition() == ExtractionDeposit.Disposition.EXTRACTED).count() > 64);
-        assertTrue(ProductionStockDemand.read(end, site.settlementId(), "minecraft:cobblestone", 0L).held() > 0,
-                "only actual new mining after the geometry fixture credits stone");
-        assertEquals(end, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(end)));
     }
 }

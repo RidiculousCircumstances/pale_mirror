@@ -63,14 +63,8 @@ class ProductionStationLifecycleTest {
         assertThrows(IllegalArgumentException.class, () -> install.apply(active, spec.id(), BakeryStationInstallation::installed));
         state = state.withInventory(state.inventory().withSurfaceStatus(old.id(), ContainerSurfaceStatus.PREPARED)
                 .withSurfaceStatus(old.id(), ContainerSurfaceStatus.ACTIVE).withSurfaceStatus(old.id(), ContainerSurfaceStatus.RETIRED));
-        var terminal = io.farfrontier.palemirror.frontier.v3.process.ProductionStationProgressObligation.describe(
-                state, state.productionStations().require(original.id()));
-        assertEquals(io.farfrontier.palemirror.frontier.v3.process.ProductionStationProgressObligation.Disposition.TERMINAL,
-                terminal.disposition());
-        assertEquals(io.farfrontier.palemirror.frontier.v3.process.ProductionStationProgressObligation.Next.CLOSED, terminal.next());
         var retiredCodec = new FrontierWorldStateCodec();
-        assertEquals(terminal, io.farfrontier.palemirror.frontier.v3.process.ProductionStationProgressObligation.describe(
-                retiredCodec.decode(retiredCodec.encode(state)), state.productionStations().require(original.id())));
+        assertEquals(state, retiredCodec.decode(retiredCodec.encode(state)), "retired surface ownership survives recovery");
         state = new ProductionStationRetired(original.id(), 5).apply(state, original.id());
         var priorInventory = state.inventory();
         assertThrows(IllegalArgumentException.class, () -> ProductionStationDirectory.require(priorInventory, spec.id()));
@@ -93,6 +87,7 @@ class ProductionStationLifecycleTest {
         var wal = FrontierWorldPayloadCodecs.create(); assertEquals(install, wal.decode(install.type(), wal.encode(install)));
         assertThrows(IllegalArgumentException.class, () -> install.apply(replaced, spec.id(), BakeryStationInstallation::installed));
         var confirmed = replaced.withInventory(replaced.inventory().withSurfaceStatus(record.id(), ContainerSurfaceStatus.ACTIVE));
-        assertEquals(Optional.of(spec), ProductionStationSelection.usable(confirmed, spec.facilityId(), BakeryRecipes.BREAD));
+        assertEquals(spec, ProductionStationDirectory.require(confirmed.inventory(), spec.id()).productionStation().orElseThrow(),
+                "replacement lookup uses its exact identity even when the facility has other machines");
     }
 }

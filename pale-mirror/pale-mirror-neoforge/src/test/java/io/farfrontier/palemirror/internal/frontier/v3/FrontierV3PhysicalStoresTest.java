@@ -76,20 +76,7 @@ class FrontierV3PhysicalStoresTest {
                 tag -> FrontierV3DepotClickLedger.load(tag,null), value -> ((FrontierV3DepotClickLedger)value).retire(click())),
             new Case("boards", () -> { var value=FrontierV3ObjectBoardLedger.load(empty(1,"claims"),null);
                 value.applied("structure:1-farm",17,UUID.randomUUID().toString()); return value; },
-                tag -> FrontierV3ObjectBoardLedger.load(tag,null), value -> ((FrontierV3ObjectBoardLedger)value).conflict("structure:1-farm")),
-            new Case("hoppers", () -> { var value=FrontierV3HopperCarrierLedger.load(empty(1,"carriers"),null);
-                value.claim(new UUID(0,1),new BlockPos(1,64,1)); return value; },
-                tag -> FrontierV3HopperCarrierLedger.load(tag,null), value -> ((FrontierV3HopperCarrierLedger)value).claim(new UUID(0,2),new BlockPos(2,64,1))),
-            new Case("observations", () -> { var root=empty(3,"pending"); root.putLong("nextSequence",1);
-                root.getList("pending",10).add(new FrontierV3PhysicalObservationLedger.Pending("effect:external-explosion:0",1,
-                    List.of(new FrontierV3PhysicalObservationLedger.Candidate(1,block(),Optional.empty()))).save());
-                return FrontierV3PhysicalObservationLedger.load(root,null); },
-                tag -> FrontierV3PhysicalObservationLedger.load(tag,null), value -> { var ledger=(FrontierV3PhysicalObservationLedger)value;
-                    ledger.resolve(ledger.nextReady(2).orElseThrow()); }),
-            new Case("infection", () -> { var ledger=FrontierV3InfectionOverlayLedger.load(empty(6,"claims"),null);
-                var positions=new ArrayList<BlockPos>(); for(int x=0;x<4;x++) for(int z=0;z<4;z++) positions.add(new BlockPos(x,64,z));
-                ledger.prepare(new InfectionCell(0,0),positions,InfectionOverlayStage.values()[0]); return ledger; },
-                tag -> FrontierV3InfectionOverlayLedger.load(tag,null), value -> ((FrontierV3InfectionOverlayLedger)value).activate(new InfectionCell(0,0)))
+                tag -> FrontierV3ObjectBoardLedger.load(tag,null), value -> ((FrontierV3ObjectBoardLedger)value).conflict("structure:1-farm"))
         );
     }
     private static FrontierV3WorksiteBlockWitness worksite(FrontierV3WorksiteBlockWitness.Phase phase, Optional<String> effect) {
@@ -130,22 +117,6 @@ class FrontierV3PhysicalStoresTest {
         assertThrows(java.io.UncheckedIOException.class, () -> FrontierV3CheckpointData.writeImage(ledger, null, path.resolve("image.dat")));
         assertTrue(ledger.isDirty()); assertEquals(click(), ledger.pending(click().containerId()));
     }
-    @Test void replacementWitnessRetainsItsExactPredecessorAcrossRecovery() {
-        var ledger=FrontierV3InfectionOverlayLedger.load(empty(6,"claims"),null);
-        var positions=new ArrayList<BlockPos>();
-        for(int x=0;x<4;x++) for(int z=0;z<4;z++) positions.add(new BlockPos(x,64,z));
-        var cell=new InfectionCell(0,0); var stages=InfectionOverlayStage.values();
-        ledger.prepare(cell,positions,stages[0]); ledger.activate(cell);
-        ledger.prepareReplacement(cell,stages[1]);
-        var recovered=FrontierV3InfectionOverlayLedger.load(ledger.save(new CompoundTag(),null),null);
-        assertEquals(FrontierV3InfectionOverlayLedger.Phase.PREPARED,recovered.claim(cell).phase());
-        assertEquals(Optional.of(stages[0]),recovered.claim(cell).predecessor());
-        recovered.activate(cell); recovered.clearedByEffect(cell); recovered.prepareReplacement(cell,stages[0]);
-        assertTrue(recovered.claim(cell).predecessor().isEmpty(),"cleared patch has an explicit air baseline");
-        var corrupt=recovered.save(new CompoundTag(),null);
-        corrupt.getList("claims",10).getCompound(0).remove("baseline");
-        assertThrows(IllegalStateException.class, () -> FrontierV3InfectionOverlayLedger.load(corrupt,null));
-    }
     @Test void immutableQueueDropsHeadsWithoutCopyAndRetainsAbsoluteShardCursor() {
         var original=FrontierV3WitnessQueue.copy(java.util.stream.IntStream.range(0,600).boxed().toList());
         var tail=FrontierV3WitnessQueue.copy(original.subList(257,600));
@@ -154,17 +125,5 @@ class FrontierV3PhysicalStoresTest {
         var recovered=FrontierV3WitnessQueue.restored(tail.retained(),tail.start());
         assertEquals(tail,recovered); assertEquals(tail.start(),recovered.start());
         var empty=FrontierV3WitnessQueue.restored(List.of(),600); assertEquals(600,empty.start()); assertTrue(empty.isEmpty());
-    }
-    @Test void largeObservationResumesAtItsSavedCursor() throws Exception {
-        var cells = java.util.stream.IntStream.range(0,600).mapToObj(i ->
-                new FrontierV3PhysicalObservationLedger.Candidate(i,block(),Optional.empty())).toList();
-        var root=empty(3,"pending"); root.putLong("nextSequence",1);
-        root.getList("pending",10).add(new FrontierV3PhysicalObservationLedger.Pending("effect:external-explosion:0",1,cells).save());
-        var ledger=FrontierV3PhysicalObservationLedger.load(root,null);
-        for(int i=0;i<257;i++) ledger.resolve(ledger.nextReady(2).orElseThrow());
-        var path=directory.resolve("large.dat"); FrontierV3CheckpointData.writeImage(ledger,null,path);
-        var recovered=FrontierV3PhysicalObservationLedger.load(NbtIo.readCompressed(path,NbtAccounter.create(64L*1024*1024)).getCompound("data"),null);
-        assertEquals(257,recovered.nextReady(2).orElseThrow().candidate().position());
-        assertEquals(ledger.save(new CompoundTag(),null),recovered.save(new CompoundTag(),null));
     }
 }

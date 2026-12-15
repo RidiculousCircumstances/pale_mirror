@@ -180,7 +180,7 @@ class FrontierV3PendingProjectionTest {
         assertSame(unseen, current.get(net.minecraft.world.level.ChunkPos.asLong(2, 0)));
     }
     @Test void oneMissingCellDoesNotWaitForThousandsOfSettledCells() {
-        var queue = new FrontierV3PendingProjection(); var old = new FrontierV3IndexedProbeCursor<WorksiteBlock>();
+        var queue = new FrontierV3PendingProjection();
         var chunks = new LinkedHashMap<Long, List<WorksiteBlock>>();
         for (long chunk = 0; chunk < 20; chunk++) {
             int base = (int) chunk * 512;
@@ -191,14 +191,7 @@ class FrontierV3PendingProjectionTest {
         batch(queue, key -> token, key -> Long.MAX_VALUE, 1); // establish loaded generations
         chunks.forEach((key, cells) -> cells.forEach(block -> queue.complete(key, block)));
         var target = chunks.get(19L).getLast(); queue.invalidate(19, target.position());
-        int oldTurns = 0; boolean found = false;
-        while (!found) {
-            oldTurns++;
-            for (var block : old.probes(chunks, key -> true, 64)) if (block.equals(target)) found = true;
-        }
         assertEquals(List.of(target), batch(queue, key -> token, key -> 0, 64));
-        assertEquals(160, oldTurns);
-        System.out.println("worksite scheduling same 20x512 declarations: last dirty cell old=" + oldTurns + " turns; pending queue=1 turn");
         var initial = new FrontierV3PendingProjection(); initial.update(chunks);
         int firstReady = 0;
         do {

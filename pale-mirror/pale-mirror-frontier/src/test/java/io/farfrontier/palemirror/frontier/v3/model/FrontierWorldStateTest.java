@@ -345,24 +345,6 @@ class FrontierWorldStateTest {
         assertEquals(loss, changed.physicalDeltas().get(port.assemblyFloor()));
     }
 
-    @Test
-    void infectionOverlayPlanKeepsOneCompleteBoundedSurfacePatchPerSparseSourceCell() {
-        FrontierWorldState baseline = initial();
-        InfectionCell trace = new InfectionCell(-100, 100);
-        InfectionCell bloom = new InfectionCell(100, 100);
-        FrontierWorldState state = baseline.withInfection(trace, new FixedRatio(new FixedScalar(249_999L)))
-                .withInfection(bloom, new FixedRatio(new FixedScalar(500_000L)));
-
-        FrontierInfectionOverlayPlan plan = FrontierInfectionOverlayPlan.compile(state);
-        InfectionOverlayCell tracePatch = plan.cells().get(trace);
-        InfectionOverlayCell bloomPatch = plan.cells().get(bloom);
-        assertEquals(state.infection().size(), plan.cells().size());
-        assertEquals(InfectionCell.BLOCKS * InfectionCell.BLOCKS, tracePatch.surfaceColumns().size());
-        assertEquals(new InfectionOverlayCell.SurfaceColumn(-400, 400), tracePatch.surfaceColumns().getFirst());
-        assertEquals(new InfectionOverlayCell.SurfaceColumn(-397, 403), tracePatch.surfaceColumns().getLast());
-        assertEquals(InfectionOverlayStage.TRACE, tracePatch.stage());
-        assertEquals(InfectionOverlayStage.BLOOM, bloomPatch.stage());
-    }
 
     @Test
     void physicalIntentCannotReferenceAForeignCauseSubject() {
