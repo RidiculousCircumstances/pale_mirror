@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEADae1483414 clean. Shutdown88905 installed/registered verified via
+Source HEADfaeacef3a clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -146,3 +146,19 @@ c3b8d3d1bde78133bdd7d05a80cd06c626f82ecaaa004df302b4157205995928 restored from e
 JAR into native build/cargo/release; source unchanged. Last78GiB free,leave64GiB,
 rawproof cap64GiB. Unrelated governance protocol/material-flow WIP/frozen untracked
 inputs preserved. Full suite/final metrics/repeated runtime acceptance still pending.
+
+Service-area faeacef3a complete/sourceclean:10baseline methods3KEEP/7REBASE,
+21PASS/0SKIP (10service/1ownedcourtesy/10architecture),40s. Actual body/profile
+and current demand replace global actors/meal/movement. Two reachable street
+storage fixtures preserve outgoing/reentry/recovery cases; publicDestination is
+not transientDestination. Authored public noParking floor had no actual depot
+incumbency: removed unrelated boundary and fake reentry assertions; keeps actual
+transit, no idle parking and obstruction. Three pure shared/overlap/longer legal
+path cases unchanged. No production changes or deployment required. Journal updated.
+Next remaining mixed ServiceAccessCapabilities/ContainerReservation and other
+legacy service/harvest consumers, T6 orphan closure. Old selectedParkingExitAvailable
+and requireSelectedClearancePath still referenced by global ResidentServiceExitAdvice/
+ServiceExitMovementProvider; do not delete by absent NeoForge references alone.
+Read-only adviser role tool currently unavailable; no unauthorized substitute.
+No live test/index/process handles. Server inactive at archived-pair3944; previous
+implicit archive restore documented above, no last93106-state recovery claim.
