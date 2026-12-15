@@ -298,6 +298,10 @@ final class FrontierV3OperationLedger extends FrontierV3CheckpointData {
         missing.removeAll(value.applied()); return Set.copyOf(missing);
     }
     boolean nativeOutcomeAvailable(UUID ticket) { return unverifiedNative(ticket).isEmpty(); }
+    /** Acknowledge only a known owner's ticket; interrupted removal is safe to resume. */
+    void acknowledgeOwner(UUID ticket) {
+        if (find(ticket).isPresent()) { closeOwner(ticket); forgetCheckpoint(ticket); }
+    }
     void closeOwner(UUID ticket) {
         if (cancellationChildren.containsKey(ticket)) throw new IllegalStateException("operation retains conditional child obligations");
         replace(require(ticket).closeOwner());

@@ -414,18 +414,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().wireTag(),
                 job.work().map(value -> value.target().generation() + 1).orElse(1L), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
-        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
-            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn().endpoint()));
-            job.delivery().ifPresent(delivery -> {
-                var resource = addresses.resources().get(home.owner.subject()); var source = resource == null ? null : resource.sources.get(delivery.containerEndpoint().containerId());
-                if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
-            });
-            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
-                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
-        }));
+        return sourceWalk(authority, body, geometry, grant, order, addresses, job.returnTo(), job.toolClaim().source(),
+                job.toolReturn().endpoint(), job.delivery());
     }
     private static boolean forestBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var home = addresses.forestries().get(grant.controller().subject());
@@ -448,18 +438,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().wireTag(),
                 job.movementRevision(), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
-        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
-            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn()));
-            job.delivery().ifPresent(delivery -> {
-                var resource = addresses.resources().get(home.owner.subject()); var source = resource == null ? null : resource.sources.get(delivery.containerEndpoint().containerId());
-                if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
-            });
-            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
-                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
-        }));
+        return sourceWalk(authority, body, geometry, grant, order, addresses, job.returnTo(), job.toolClaim().source(),
+                job.toolReturn(), job.delivery());
     }
     private static boolean mineBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var home = addresses.extractions().get(grant.controller().subject());
@@ -482,17 +462,24 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().wireTag(),
                 job.movementRevision(), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        return sourceWalk(authority, body, geometry, grant, order, addresses, job.returnTo(), job.toolClaim().source(),
+                job.toolReturn(), job.delivery());
+    }
+    private static Optional<FrontierV3OwnedBodyTravel.Goal> sourceWalk(ResidentAuthorityState authority, ActorBodyState body,
+            FrontierWorldState geometry, ResidentAuthorityState.Grant grant, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order,
+            FrontierV3SecurityOwners.Bindings addresses, SurfaceAnchor returnTo, ShipmentEndpoint toolSource, ShipmentEndpoint toolReturn,
+            Optional<ActorContainerItemOrder> deliveryOrder) {
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, LocomotionMode.WALK, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
-            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolClaim().source()));
-            passages.addAll(ShipmentEndpointComposition.passages(geometry, job.toolReturn()));
-            job.delivery().ifPresent(delivery -> {
-                var resource = addresses.resources().get(home.owner.subject()); var source = resource == null ? null : resource.sources.get(delivery.containerEndpoint().containerId());
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, grant.controller().subject(), returnTo));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, toolSource));
+            passages.addAll(ShipmentEndpointComposition.passages(geometry, toolReturn));
+            deliveryOrder.ifPresent(delivery -> {
+                var resource = addresses.resources().get(grant.controller().subject()); var source = resource == null ? null : resource.sources.get(delivery.containerEndpoint().containerId());
                 if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
             });
             return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
-                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(job.actor()))), authority), passages);
+                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(order.actorId()))), authority), passages);
         }));
     }
     record GuardMotion(GuardRecruitmentState.Appointment appointment, boolean grouped,

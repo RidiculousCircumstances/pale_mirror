@@ -230,6 +230,13 @@ class FrontierV3StoredBodyImageTest {
         assertFalse(FrontierV3StoredBodyImage.from(wrong).orElseThrow().matches(withWheat));
         var correct = storedChunkWithWheat(4).getList("Entities", Tag.TAG_COMPOUND).getCompound(0);
         assertTrue(FrontierV3StoredBodyImage.from(correct).orElseThrow().matches(withWheat));
+        var image = FrontierV3StoredBodyImage.from(correct).orElseThrow();
+        assertTrue(image.matches(base), "an unspecified scene hand imposes no item obligation");
+        var emptyHands = new FrontierV3ActorBodyDeparture(base.carrier().identity(), base.residenceGeneration(), base.observed(), image.body(), image.health(),
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), image.attachedStorage(), image.departurePose(), image.pockets());
+        assertFalse(image.matches(emptyHands), "an actor receipt with empty hands requires actually empty hands");
+        assertTrue(FrontierV3StoredBodyImage.from(storedChunk(9).getList("Entities", Tag.TAG_COMPOUND).getCompound(0)).orElseThrow().matches(emptyHands));
+
     }
 
     @Test void savedBakeryMainHandRequiresExactKindQuantityAndComponentsBeforeRelease() {

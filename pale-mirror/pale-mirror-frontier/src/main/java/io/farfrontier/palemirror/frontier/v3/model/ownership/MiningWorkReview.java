@@ -44,20 +44,20 @@ public final class MiningWorkReview {
                 var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(transferred)).orElse(null);
                 if (closed == null && unused == null) return Optional.empty();
                 boolean applied = closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED;
-                return change(input, job.transition(applied ? MiningJob.Phase.DRAIN : MiningJob.Phase.TO_STORE, job.toolRequest(), job.work(), release(request),
+                return change(input, job.transition(applied ? MiningJob.Phase.DRAIN : MiningJob.Phase.TO_STORE, job.toolRequest(), job.work(), MiningJob.releaseStock(request),
                         applied ? Optional.empty() : job.delivery(), job.release(), tick));
             }
             if (request instanceof ResourceStockColdChange.Transfer && stock.accepted(request))
-                return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), job.work(), release(request), Optional.empty(), job.release(), tick));
+                return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), job.work(), MiningJob.releaseStock(request), Optional.empty(), job.release(), tick));
             if (!(request instanceof ResourceStockChange.Borrow loan) || !stock.accepted(loan)) return Optional.empty();
             boolean placing = job.phase() == MiningJob.Phase.DEPOSIT;
             // Release only the unused loan; EFFECT/ACKNOWLEDGE and submitted
             // transfers above retain their existing consequence reconciliation.
             if (!authority.permitsActuation(loan.activity().execution()) || !placing && job.phase() != MiningJob.Phase.WORK
                     || job.goal().filter(target -> arrived(input, target)).isEmpty())
-                return change(input, job.transition(job.phase(), job.toolRequest(), job.work(), release(request), job.delivery(), job.release(), tick));
+                return change(input, job.transition(job.phase(), job.toolRequest(), job.work(), MiningJob.releaseStock(request), job.delivery(), job.release(), tick));
             if (placing && input.transferUnavailable())
-                return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), job.work(), release(request), Optional.empty(), job.release(), tick));
+                return change(input, job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), job.work(), MiningJob.releaseStock(request), Optional.empty(), job.release(), tick));
             if (placing && arrived(input, job.delivery().orElseThrow().station())) {
                 if (input.coldTransfer().filter(value -> value.access().equals(loan) && value.order().equals(job.delivery().orElseThrow())
                         && input.coldActor().filter(actor -> actor.actor().equals(value.actor().state()) && actor.vacancy().equals(value.actor().vacancy())).isPresent()).isPresent())
@@ -193,7 +193,7 @@ public final class MiningWorkReview {
             // earned labour and the tool loan, but release unused stock access.
             var paused = work.labour(work.progress().pause(tick));
             return change(input, job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.of(paused),
-                    job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick));
+                    job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick));
         }
         boolean attending = arrived(input, work.station())
                 && (input.arrival().isPresent() && source.surface().filter(value -> value.cold() || !value.loading().isEmpty()).isEmpty()
@@ -257,12 +257,9 @@ public final class MiningWorkReview {
         return change(input, job.transition(MiningJob.Phase.RELEASE_TOOL, Optional.of(request), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), input.tick()));
     }
     private static Optional<ExtractionOwnerState.JobChanged> drain(Input input, MiningJob job) {
-        return change(input, job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), input.tick()));
+        return change(input, job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), input.tick()));
     }
-    public static Optional<ResourceStockChange> release(ResourceStockChange use) {
-        var access = MiningJob.access(use);
-        return Optional.of(new ResourceStockChange.Release(access.target(), new OwnerOperationId(access.client(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
-    }
+
     private static Optional<ExtractionOwnerState.JobChanged> borrow(ExtractionOwnerState state, Input input, MiningJob job, ResidentAuthorityState.Grant grant) {
         if (job.stock().isPresent() || state.jobs().values().stream().anyMatch(value -> value.stock().isPresent()) || input.stock().access().containsKey(state.owner()) || input.stock().pending().containsKey(state.owner())) return Optional.empty();
         var access = new ResourceStockChange.Borrow(input.stock().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,

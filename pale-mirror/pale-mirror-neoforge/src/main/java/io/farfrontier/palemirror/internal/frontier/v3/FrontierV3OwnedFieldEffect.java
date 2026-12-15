@@ -210,8 +210,7 @@ final class FrontierV3OwnedFieldEffect {
                 && ItemStack.isSameItemSameComponents(stack, new ItemStack(stack.getItem(), stack.getCount()));
     }
     static void acknowledge(ServerLevel level, UUID ticket) {
-        var journal = FrontierV3OperationLedger.get(level);
-        if (journal.find(ticket).isPresent()) { journal.closeOwner(ticket); journal.forgetCheckpoint(ticket); }
+        FrontierV3OperationLedger.get(level).acknowledgeOwner(ticket);
     }
     private static BlockPos position(BlockPosition value) { return new BlockPos(value.x(), value.y(), value.z()); }
     private static String fingerprint(CultivationJob.CellWork work) {

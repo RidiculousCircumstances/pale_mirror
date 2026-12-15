@@ -112,8 +112,7 @@ final class FrontierInfrastructureProcessModule implements FrontierWorldProcessM
         // each switch arm above executes its owner-specific aggregate validation.
         return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(),
                 new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_APPLICABLE_RELATION), continuation,
-                carrier, commitment, transition.status() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
-                        ? PhysicalIntentRetirementAccount.LateDisposition.RETAIN_AMBIGUOUS_RECOVERY : PhysicalIntentRetirementAccount.LateDisposition.REJECT_STALE_ONCE);
+                carrier, commitment, PhysicalIntentRetirementAccount.lateDisposition(transition));
     }
 
     private static CommandPlan planEngineeringPreparation(FrontierWorldState state, FrontierCommand command, PhysicalIntentPrepared prepared) {

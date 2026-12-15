@@ -105,34 +105,28 @@ record FrontierV3StoredBodyImage(UUID id, String type, String actor, String kind
 
     boolean matches(FrontierV3SceneDeparture receipt) {
         var declaration = receipt.carrier().identity();
-        return id.equals(declaration.entityId()) && actor.equals(declaration.actorId().value())
-                && kind.equals(declaration.kind().name()) && owner.equals(declaration.owner().name())
-                && representation.equals("LIVE_BODY") && revision == declaration.authorityRevision()
-                && epoch == declaration.epoch() && residenceGeneration == receipt.residenceGeneration()
-                && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
-                && body.equals(receipt.observed().body()) && health.equals(receipt.observed().health())
+        return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed())
                 && (receipt.offhand().isEmpty() || receipt.offhand().equals(offhand))
                 && (receipt.mainhand().isEmpty() || receipt.mainhand().equals(mainhand));
     }
     boolean matches(FrontierV3AmbientDeparture receipt) {
         var declaration = receipt.carrier().identity();
-        return id.equals(declaration.entityId()) && actor.equals(declaration.actorId().value())
-                && kind.equals(declaration.kind().name()) && owner.equals(declaration.owner().name())
-                && representation.equals("LIVE_BODY") && revision == declaration.authorityRevision()
-                && epoch == declaration.epoch() && residenceGeneration == receipt.residenceGeneration()
-                && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
-                && body.equals(receipt.observed().body()) && health.equals(receipt.observed().health());
+        return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed());
     }
     boolean matches(FrontierV3ActorBodyDeparture receipt) {
         var declaration = receipt.identity();
-        return id.equals(declaration.entityId()) && actor.equals(declaration.actorId().value())
-                && kind.equals(declaration.kind().name()) && owner.equals(declaration.owner().name())
-                && representation.equals("LIVE_BODY") && revision == declaration.authorityRevision()
-                && epoch == declaration.epoch() && residenceGeneration == receipt.residenceGeneration()
-                && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
-                && body.equals(receipt.observed().body()) && health.equals(receipt.observed().health())
+        return matchesCore(declaration, receipt.residenceGeneration(), receipt.observed())
                 && offhand.equals(receipt.offhand()) && mainhand.equals(receipt.mainhand())
                 && attachedStorage.equals(receipt.attachedStorage()) && departurePose.equals(receipt.departurePose())
                 && pockets.equals(receipt.pockets());
+    }
+    private boolean matchesCore(FrontierV3ActorCarrierComposition.Declaration declaration, long residence,
+            io.farfrontier.palemirror.frontier.v3.model.SceneMemberPosition observed) {
+        return id.equals(declaration.entityId()) && actor.equals(declaration.actorId().value())
+                && kind.equals(declaration.kind().name()) && owner.equals(declaration.owner().name())
+                && representation.equals("LIVE_BODY") && revision == declaration.authorityRevision()
+                && epoch == declaration.epoch() && residenceGeneration == residence
+                && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
+                && body.equals(observed.body()) && health.equals(observed.health());
     }
 }

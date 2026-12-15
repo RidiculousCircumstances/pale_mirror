@@ -94,7 +94,7 @@ final class FrontierV3OwnedForestryEffect {
                 .map(value -> new Outcome(Optional.empty(), true, value.cancelledTicket())).orElseGet(() -> new Outcome(Optional.empty(), false, Optional.empty()));
     }
     static void acknowledge(ServerLevel level, UUID ticket) {
-        var journal = FrontierV3OperationLedger.get(level); if (journal.find(ticket).isPresent()) { journal.closeOwner(ticket); journal.forgetCheckpoint(ticket); }
+        FrontierV3OperationLedger.get(level).acknowledgeOwner(ticket);
     }
     private static boolean plain(ItemStack stack, String kind, int count) {
         return count == 0 ? stack.isEmpty() : stack.getCount() == count && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(kind)

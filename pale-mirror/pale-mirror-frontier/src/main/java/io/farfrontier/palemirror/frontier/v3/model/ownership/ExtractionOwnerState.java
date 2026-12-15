@@ -246,7 +246,7 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
             var changed = state.replace(expected, expected.changed(deposit, new MiningSurface(surface.site(), surface.generation(), image, blocked, Set.of(), false)));
             var jobs = new HashMap<>(changed.jobs());
             for (var job : changed.jobs().values()) if (job.work().filter(work -> work.site().equals(expected.deposit().site().id())).isPresent())
-                jobs.put(job.actor(), job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), job.changedAt()));
+                jobs.put(job.actor(), job.transition(MiningJob.Phase.DRAIN, job.toolRequest(), Optional.empty(), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), job.changedAt()));
             return new ExtractionOwnerState(changed.owner(), changed.revision(), changed.sources(), changed.pending(), changed.nextReviewTick(), changed.workSequence(), jobs);
         }
     }

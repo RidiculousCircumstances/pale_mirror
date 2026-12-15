@@ -133,6 +133,10 @@ public record MiningJob(ResidentAuthorityChange.Acquire admission, Phase phase,
                 WorkProgress.pending(definition.workUnits(), tick), Optional.empty(), Optional.empty());
         work.requireCurrent(source); return work;
     }
+    public static Optional<ResourceStockChange> releaseStock(ResourceStockChange use) {
+        var access = access(use);
+        return Optional.of(new ResourceStockChange.Release(access.target(), new OwnerOperationId(access.client(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
+    }
     public static ResourceStockChange.Borrow access(ResourceStockChange request) {
         return switch (request) {
             case ResourceStockChange.Borrow value -> value;

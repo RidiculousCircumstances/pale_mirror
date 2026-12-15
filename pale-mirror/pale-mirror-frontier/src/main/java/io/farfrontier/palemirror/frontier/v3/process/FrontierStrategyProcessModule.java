@@ -100,7 +100,7 @@ final class FrontierStrategyProcessModule implements FrontierWorldProcessModule 
         return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(),
                 new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_APPLICABLE_RELATION), continuation,
                 new PhysicalIntentRetirementAccount.Exact<>(intent.causeSubjectId()),
-                new PhysicalIntentRetirementAccount.Exact<>(reagent), lateDisposition(transition));
+                new PhysicalIntentRetirementAccount.Exact<>(reagent), PhysicalIntentRetirementAccount.lateDisposition(transition));
     }
 
     private static SubjectId reagent(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent) {
@@ -108,11 +108,7 @@ final class FrontierStrategyProcessModule implements FrontierWorldProcessModule 
         return intent.roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.MATERIAL);
     }
 
-    private static PhysicalIntentRetirementAccount.LateDisposition lateDisposition(PhysicalIntentTransition transition) {
-        return transition.status() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
-                ? PhysicalIntentRetirementAccount.LateDisposition.RETAIN_AMBIGUOUS_RECOVERY
-                : PhysicalIntentRetirementAccount.LateDisposition.REJECT_STALE_ONCE;
-    }
+
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return switch (event.payload()) {
             case SettlementWorkPolicyChanged changed -> SettlementStaffingComposition.reduce(state, event.subject(), changed);

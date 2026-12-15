@@ -96,7 +96,7 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                     var job = state.jobs().get(command.expected().actor());
                     if (!command.expected().equals(job) || job.phase() != MiningJob.Phase.EFFECT || job.work().orElseThrow().completed().isPresent())
                         return Effect().reply(command.reply(), new Receipt(false, state));
-                    var next = job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), command.tick());
+                    var next = job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), command.tick());
                     return Effect().persist(new ExtractionOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })

@@ -117,7 +117,7 @@ class PhysicalIntentLifecycleCompositionTest {
         FrontierWorldProcessModule unfairShare = module(Arrays.stream(PhysicalIntentLifecycleOwner.values()).map(owner -> {
             if (owner != first) return capability(owner, supported(owner));
             return new AbstractPhysicalIntentLifecycleCapability(new PhysicalIntentLifecycleDeclaration(first,
-                    PhysicalIntentLifecycleDeclaration.VERSION, supported(first), Set.of(PhysicalIntentRoleSchema.RESOURCE_SITE_HARVEST), 257, 256),
+                    PhysicalIntentLifecycleDeclaration.VERSION, supported(first), declaration(first, supported(first)).schemas(), 257, 256),
                     PhysicalIntentLifecycleRetirementPolicy.noPhysical(first), account(first),
                     PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.RESOURCE_SITE_PREPARATION) { };
         }).toList());

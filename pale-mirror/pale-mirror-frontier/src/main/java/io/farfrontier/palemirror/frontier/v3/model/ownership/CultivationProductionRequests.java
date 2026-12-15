@@ -8,24 +8,14 @@ import java.util.*;
 /** Crop source/result boundary. Jobs, custody, cells and output totals stay with their owners. */
 public final class CultivationProductionRequests {
     private CultivationProductionRequests() { }
-    static boolean credited(CultivationJob job, ResourceStockState stock) {
-        return job.phase() == CultivationJob.Phase.EFFECT && job.work().flatMap(CultivationJob.CellWork::completed)
-                .flatMap(CultivationJob.Completion::output).filter(value -> value.equals(stock.extractions().get(value.operation().producer()))).isPresent();
-    }
-    public static long output(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
-        long total = owner.produced(crop);
-        for (var job : owner.jobs().values()) if (owner.fields().declarations().get(job.site()).kind() == crop && credited(job, stock))
-            total = Math.addExact(total, job.work().orElseThrow().completed().orElseThrow().output().orElseThrow().output().quantity());
-        return total;
-    }
-    public static long harvests(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
-        return owner.harvests(crop) + owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop && credited(job, stock)).count();
-    }
+
+    public static long output(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) { return CultivationProductionProgress.output(owner, stock, crop); }
+    public static long harvests(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) { return CultivationProductionProgress.harvests(owner, stock, crop); }
     /** Pending stock-confirmed harvest is already output, not another mature crop.
      * Its next renewal remains a normal future source in this pure planning view. */
     public static ResourceSiteState forecastFields(CultivationOwnerState owner, ResourceStockState stock) {
         var fields = owner.fields();
-        for (var job : owner.jobs().values()) if (credited(job, stock)) {
+        for (var job : owner.jobs().values()) if (CultivationProductionProgress.credited(job, stock)) {
             var work = job.work().orElseThrow(); var cycle = fields.cycle(job.site());
             if (work.target().current(cycle) && work.before().equals(cycle.cell(work.target().cellId())))
                 fields = fields.replace(fields.site(job.site()), cycle.worked(work.target().cellId(), work.outcome()));
@@ -55,14 +45,8 @@ public final class CultivationProductionRequests {
         });
         return Map.copyOf(result);
     }
-    public static List<SourceProductionRequest> read(ResourceStockState stock, CultivationOwnerState owner) {
-        return stock.allocations().plan().stream().flatMap(plan -> plan.sourceRequests().stream())
-                .filter(request -> request.witness() instanceof CultivationProductionWitness && request.witness().producer().equals(owner.owner())).toList();
-    }
-    public static long remaining(SourceProductionRequest request, CultivationOwnerState owner, ResourceStockState stock) {
-        var witness = (CultivationProductionWitness) request.witness();
-        return Math.max(0, request.quantity() - Math.max(0, output(owner, stock, witness.crop()) - witness.producedBefore()));
-    }
+    public static List<SourceProductionRequest> read(ResourceStockState stock, CultivationOwnerState owner) { return CultivationProductionProgress.read(stock, owner); }
+    public static long remaining(SourceProductionRequest request, CultivationOwnerState owner, ResourceStockState stock) { return CultivationProductionProgress.remaining(request, owner, stock); }
     public static Set<SubjectId> activeWorkers(CultivationOwnerState owner, ResourceStockState stock) {
         return owner.jobs().values().stream().filter(job -> job.work().isPresent() || job.stock().isPresent()
                 || Optional.ofNullable(stock.resources().accounts().get(job.cargoAccount()))
@@ -77,7 +61,7 @@ public final class CultivationProductionRequests {
         var requests = read(stock, owner);
         var available = new HashMap<SubjectId, Long>();
         requests.forEach(request -> available.put(request.id(), Math.max(0, remaining(request, owner, stock)
-                - pendingOutput(owner, stock, ((CultivationProductionWitness) request.witness()).crop()))));
+                - CultivationProductionProgress.pendingOutput(owner, stock, ((CultivationProductionWitness) request.witness()).crop()))));
         var cropAvailable = new EnumMap<ResourceSiteKind, Long>(ResourceSiteKind.class);
         requests.forEach(request -> cropAvailable.merge(((CultivationProductionWitness) request.witness()).crop(),
                 available.get(request.id()), Math::max));
@@ -126,7 +110,7 @@ public final class CultivationProductionRequests {
         var cycle = owner.fields().cycle(site);
         for (var request : read(stock, owner)) {
             var witness = (CultivationProductionWitness) request.witness();
-            if (witness.crop() != declaration.kind() || remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) continue;
+            if (witness.crop() != declaration.kind() || remaining(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) continue;
             long limit = quotedCellLimit(cycle.layout(), witness.layouts().get(site));
             if (cycle.layout().cells().stream().anyMatch(cell -> cell.id().value() < limit
                     && cycle.cell(cell.id()).crop() == ResourceFieldCycle.Crop.MATURE && cycle.workAvailable(cell.id()))) return true;
@@ -190,7 +174,7 @@ public final class CultivationProductionRequests {
                     else {
                         quotedRate = ToolWorkRate.combine(
                                 witness.minimumWorkerSpeed(), speeds.stream().mapToInt(Integer::intValue).min().orElseThrow());
-                        if (remaining(request, owner, stock) <= pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
+                        if (remaining(request, owner, stock) <= CultivationProductionProgress.pendingOutput(owner, stock, witness.crop())) reason = AdmissionReason.QUOTA_PENDING;
                         else return new Admission(Optional.of(request.use()), rate < quotedRate
                                 ? AdmissionReason.ADMITTED_WITH_RATE_DRIFT : AdmissionReason.ADMITTED, rate, quotedRate, cellLimit);
                     }
@@ -200,21 +184,8 @@ public final class CultivationProductionRequests {
         }
         return rejection;
     }
-    static long pendingOutput(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
-        return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
-                    .filter(job -> job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK || job.phase() == CultivationJob.Phase.EFFECT)
-                    .filter(job -> !credited(job, stock)).flatMap(job -> job.work().stream())
-                    .filter(work -> work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED)
-                    .filter(work -> work.sourceUse().isPresent())
-                    .mapToLong(work -> work.execution().flatMap(CultivationJob.Execution::output)
-                            .map(value -> (long) value.extraction().output().getFirst().quantity()).orElse((long) work.expectedOutput())).sum();
-    }
-    static long pendingHarvests(CultivationOwnerState owner, ResourceStockState stock, ResourceSiteKind crop) {
-        return owner.jobs().values().stream().filter(job -> owner.fields().declarations().get(job.site()).kind() == crop)
-                .filter(job -> job.phase() == CultivationJob.Phase.TO_CELL || job.phase() == CultivationJob.Phase.WORK || job.phase() == CultivationJob.Phase.EFFECT)
-                .filter(job -> !credited(job, stock)).flatMap(job -> job.work().stream())
-                .filter(work -> work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED && work.sourceUse().isPresent()).count();
-    }
+
+
     public static Map<String, Long> constrain(List<SourceProductionRequest> requests, ResourceStockState stock,
             CultivationOwnerState owner, Map<String, Long> allowances) {
         var result = new HashMap<>(allowances);

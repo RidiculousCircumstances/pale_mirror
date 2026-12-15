@@ -110,7 +110,7 @@ class MiningClearingTest {
         drained = resumedState.jobs().get(actor);
         var economy = SettlementEconomyState.fresh(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home),
                 new ResidentWorkPermissions(Map.of(ResidentWorkKind.EXTRACTION, Set.of(actor))));
-        var settledStock = borrowed.apply(MiningWorkReview.release(access).orElseThrow());
+        var settledStock = borrowed.apply(MiningJob.releaseStock(access).orElseThrow());
         var resumed = MiningWorkReview.review(resumedState, rules, new MiningWorkReview.Input(actor, Optional.of(drained), authority, body,
                 economy, used, settledStock, Optional.empty(), Optional.of(cold), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), false, true, 13, Optional.empty())).orElseThrow().next().orElseThrow();

@@ -62,7 +62,7 @@ interface PhysicalIntentRetirementAccount {
     Binding bind(FrontierWorldState before, FrontierCommand command, PhysicalIntent intent,
                  PhysicalIntentTransition transition);
 
-    private static LateDisposition lateDisposition(PhysicalIntentTransition transition) {
+    static LateDisposition lateDisposition(PhysicalIntentTransition transition) {
         return transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
                 ? LateDisposition.RETAIN_AMBIGUOUS_RECOVERY : LateDisposition.REJECT_STALE_ONCE;
     }

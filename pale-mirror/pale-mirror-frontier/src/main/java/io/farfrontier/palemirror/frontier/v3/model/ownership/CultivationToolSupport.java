@@ -23,7 +23,7 @@ public final class CultivationToolSupport {
     private CultivationToolSupport(CultivationOwnerState owner, ResourceStockState stock, FrontierRuleset rules,
             List<ExactEquipmentState> equipment, boolean match) {
         this.owner = owner; this.stock = stock;
-        requests = CultivationProductionRequests.read(stock, owner);
+        requests = CultivationProductionProgress.read(stock, owner);
         var items = new HashMap<SubjectId, ExactItemStack>();
         equipment.stream().filter(value -> !value.nativePending())
                 .filter(value -> value.reservation().map(loan -> loan.operation().producer().equals(owner.owner())).orElse(true))
@@ -63,8 +63,8 @@ public final class CultivationToolSupport {
         var result = new HashMap<String, Long>();
         for (var request : requests) {
             var witness = (CultivationProductionWitness) request.witness();
-            long covered = request.quantity() - CultivationProductionRequests.remaining(request, owner, stock)
-                    + CultivationProductionRequests.pendingOutput(owner, stock, witness.crop()) + (witness.crop() == extraCrop ? extraOutput : 0);
+            long covered = request.quantity() - CultivationProductionProgress.remaining(request, owner, stock)
+                    + CultivationProductionProgress.pendingOutput(owner, stock, witness.crop()) + (witness.crop() == extraCrop ? extraOutput : 0);
             long wear = 0;
             if (covered < request.quantity()) {
                 long selected = 0, maximumOutput = 0, previous = 0;
@@ -72,8 +72,8 @@ public final class CultivationToolSupport {
                     maximumOutput = Math.max(maximumOutput, limit.recipes() - previous); previous = limit.recipes();
                     selected = limit.units(); if (limit.recipes() >= request.quantity()) break;
                 }
-                long operations = Math.max(0, CultivationProductionRequests.harvests(owner, stock, witness.crop()) - witness.harvestsBefore())
-                        + CultivationProductionRequests.pendingHarvests(owner, stock, witness.crop()) + (witness.crop() == extraCrop && extraOutput > 0 ? 1 : 0);
+                long operations = Math.max(0, CultivationProductionProgress.harvests(owner, stock, witness.crop()) - witness.harvestsBefore())
+                        + CultivationProductionProgress.pendingHarvests(owner, stock, witness.crop()) + (witness.crop() == extraCrop && extraOutput > 0 ? 1 : 0);
                 long perHarvest = witness.crop().crop().harvestTool().wear();
                 // Actual whole harvests can occur in another order. Keep both
                 // the selected action budget and enough actions for remaining output.

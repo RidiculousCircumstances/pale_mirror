@@ -144,7 +144,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(),
                 new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_APPLICABLE_RELATION), continuation,
                 new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_LEASE_OR_CARRIER),
-                new PhysicalIntentRetirementAccount.Exact<>(populationCommitment(state, intent, owner)), lateDisposition(transition));
+                new PhysicalIntentRetirementAccount.Exact<>(populationCommitment(state, intent, owner)), PhysicalIntentRetirementAccount.lateDisposition(transition));
     }
 
     /** Each exact-consumption owner names its item in its own retained aggregate; no subject-list search is authority. */
@@ -165,11 +165,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         };
     }
 
-    private static PhysicalIntentRetirementAccount.LateDisposition lateDisposition(PhysicalIntentTransition transition) {
-        return transition.status() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
-                ? PhysicalIntentRetirementAccount.LateDisposition.RETAIN_AMBIGUOUS_RECOVERY
-                : PhysicalIntentRetirementAccount.LateDisposition.REJECT_STALE_ONCE;
-    }
+
 
     /** Population-owned exact-consumption terminal reduction; no aggregate kind dispatch participates. */
     private static FrontierWorldState reducePopulationConsumption(FrontierWorldState state,

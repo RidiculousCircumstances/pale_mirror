@@ -230,11 +230,11 @@ public final class OwnedMiningWork {
                         && output.getFirst().quantity() <= 64 - carried.orElseThrow().quantity();
                 boolean sameVisit = carried.isEmpty() || prior.station().equals(work.station()) && fits;
                 return job.transition(sameVisit ? MiningJob.Phase.TO_FACE : MiningJob.Phase.DRAIN,
-                        Optional.empty(), Optional.of(work), job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
+                        Optional.empty(), Optional.of(work), job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
             }
         }
         return job.transition(MiningJob.Phase.DRAIN, Optional.empty(), Optional.empty(),
-                job.stock().flatMap(MiningWorkReview::release), Optional.empty(), Optional.empty(), tick);
+                job.stock().flatMap(MiningJob::releaseStock), Optional.empty(), Optional.empty(), tick);
     }
     private record Workfront(SubjectId site, SurfaceAnchor station) { }
     private record Prospect(Workfront front, long cell, List<ExtractionLayout.Cell> cuts, long labour) {

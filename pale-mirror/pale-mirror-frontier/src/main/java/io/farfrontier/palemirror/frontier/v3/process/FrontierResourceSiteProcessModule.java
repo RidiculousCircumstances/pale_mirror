@@ -118,7 +118,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(),
                     new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_APPLICABLE_RELATION), continuation,
                     new PhysicalIntentRetirementAccount.Exact<>(job.id()),
-                    new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_RESOURCE_COMMITMENT), lateDisposition(transition));
+                    new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_RESOURCE_COMMITMENT), PhysicalIntentRetirementAccount.lateDisposition(transition));
         }
         ResourceSiteHarvestLineage lineage = deferredReceipt(state, intent);
         if (lineage != null) {
@@ -128,7 +128,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(),
                     new PhysicalIntentRetirementAccount.CheckedNone<>(PhysicalIntentRetirementProof.Absence.NO_APPLICABLE_RELATION), continuation,
                     new PhysicalIntentRetirementAccount.Exact<>(lineage.workerId()),
-                    new PhysicalIntentRetirementAccount.Exact<>(lineage.depotAccountId()), lateDisposition(transition));
+                    new PhysicalIntentRetirementAccount.Exact<>(lineage.depotAccountId()), PhysicalIntentRetirementAccount.lateDisposition(transition));
         }
         ResourceSiteHarvestJob job = harvestJob(state, intent);
         // A HOT executor confirmation is not itself an engine-scheduled command, but it closes
@@ -152,7 +152,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                 FrontierDomainRelationships.declaredEdge(FrontierDomainRelationships.Kind.HARVEST_DEPOT_ACCOUNT, harvest, harvest,
                         new FrontierDomainRelationships.SubjectEndpoint(FrontierDomainRelationships.EntityKind.RESOURCE_ACCOUNT, job.depotAccountId()), FrontierDomainRelationships.Lifecycle.ACTIVE, job.id().value()));
         return new PhysicalIntentRetirementAccount.Binding(owner, intent.id(), new PhysicalIntentRetirementAccount.Exact<>(edges), continuation,
-                new PhysicalIntentRetirementAccount.Exact<>(job.workerId()), new PhysicalIntentRetirementAccount.Exact<>(job.depotAccountId()), lateDisposition(transition));
+                new PhysicalIntentRetirementAccount.Exact<>(job.workerId()), new PhysicalIntentRetirementAccount.Exact<>(job.depotAccountId()), PhysicalIntentRetirementAccount.lateDisposition(transition));
     }
 
     private static ResourceSiteHarvestJob harvestJob(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent) {
@@ -180,10 +180,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
         return job;
     }
 
-    private static PhysicalIntentRetirementAccount.LateDisposition lateDisposition(PhysicalIntentTransition transition) {
-        return transition.status() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.UNKNOWN_AFTER_RESTART
-                ? PhysicalIntentRetirementAccount.LateDisposition.RETAIN_AMBIGUOUS_RECOVERY : PhysicalIntentRetirementAccount.LateDisposition.REJECT_STALE_ONCE;
-    }
+
 
     private static FrontierWorldState reducePreparationTransition(FrontierWorldState state,
                                                                     io.farfrontier.palemirror.frontier.v3.api.SubjectId subject,

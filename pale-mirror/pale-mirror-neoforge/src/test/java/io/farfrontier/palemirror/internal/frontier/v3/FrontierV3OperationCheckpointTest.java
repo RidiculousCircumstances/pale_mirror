@@ -28,7 +28,13 @@ class FrontierV3OperationCheckpointTest {
         assertTrue(ledger.isDirty());
         var recovered = point(ledger, "applied");
         assertTrue(recovered.nativeOutcomeAvailable(operation.ticket())); assertFalse(recovered.beginAttempt(operation.ticket()));
-        recovered.closeOwner(operation.ticket()); recovered.forgetCheckpoint(operation.ticket());
+        var unrelated = recovered.prepare(declaration("unrelated", FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER));
+        recovered.acknowledgeOwner(UUID.randomUUID());
+        assertTrue(recovered.find(operation.ticket()).isPresent()); assertTrue(recovered.find(unrelated.ticket()).isPresent());
+        recovered.closeOwner(operation.ticket());
+        recovered = point(recovered, "closed-before-forget");
+        recovered.acknowledgeOwner(operation.ticket()); recovered.acknowledgeOwner(operation.ticket());
+        assertTrue(recovered.find(unrelated.ticket()).isPresent(), "acknowledgement closes only its exact UUID");
         var again = point(recovered, "closed");
         assertTrue(again.find(operation.ticket()).isEmpty());
         assertTrue(again.prepare(declaration("return", FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER)).sequence() > operation.sequence());
