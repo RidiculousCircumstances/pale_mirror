@@ -942,6 +942,38 @@ class ProductionStationOwnerTest {
         state = review(f, state, stock, 2000, true); assertTrue(state.machine().operation().orElseThrow().transformed()); assertTrue(state.pending().isEmpty());
         assertSame(state, review(f, state, stock, 2100, true), "occupied output waits for real collection, never creates another product");
     }
+    private static ProductionStationReview.Attendance deadAttendance(Fixture f) {
+        var original = f.attendance(); var body = original.body();
+        var bounds = new WorldBounds(-16, -16, 32, 32); var id = new ActorBodyId(ACTOR, 1);
+        body = body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(),
+                new ActorBodyOwnerEvent.Prepared(id)), bounds);
+        var at = body.body().location();
+        body = body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(),
+                new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(id, at.body(), at.condition().health(),
+                        at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), bounds);
+        var death = new ActorBodyDied(id, at.body(), at.condition().health(), Optional.empty(),
+                original.authority().current().map(ResidentAuthorityState.Grant::execution), "test:station-worker-death");
+        body = body.apply(new ActorBodyOwnerEvent(body.body().owner(), UUID.randomUUID(), body.sequence(),
+                new ActorBodyOwnerEvent.Observed(death)), bounds);
+        var authority = original.authority().died(new ResidentDeathNotice(original.authority().owner(),
+                body.body().owner(), body.sequence(), death.body()));
+        return new ProductionStationReview.Attendance(authority, body, false, original.speedPermille());
+    }
+
+    @Test void workerDeathCancelsUnfinishedStationWorkWithoutRequestingMaterialConsumption() {
+        var f = fixture(); var dead = deadAttendance(f);
+        assertFalse(dead.authority().alive());
+        var change = ProductionStationReview.review(f.station(), f.stock(), Optional.of(dead), f.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), 1).orElseThrow();
+        var cancelled = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(
+                ProductionStationOwnerCodec.event(ProductionStationOwnerCodec.event(change)).apply(f.station())));
+        assertTrue(cancelled.machine().operation().isEmpty());
+        assertTrue(cancelled.worker().isEmpty());
+        assertTrue(cancelled.pending().isEmpty(), "death before a material effect cannot request a stock debit");
+        assertTrue(ProductionStationReview.review(cancelled, f.stock(), Optional.of(dead), f.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), 2).isEmpty());
+    }
+
     @Test void nativeRecipeKeepsUnconsumedInputAndRequiresItsCompleteActualPortBeforeImage() {
         var f = fixture(); var operation = f.station().machine().operation().orElseThrow();
         var recipe = RULES.production().require(operation.recipeId());
@@ -961,6 +993,13 @@ class ProductionStationOwnerTest {
         accounts.put(input.id(), new CustodyAccount(input.id(), input.custody(), Map.of(WHEAT, 2, second, 4), Map.of()));
         var resources = new FungibleResourceLedger(lots, f.stock().resources().claims(), accounts, f.stock().resources().bindings());
         var output = new ResourceLot(operation.outputId(), HOME, FoodCatalog.BREAD, recipe.outputForInput(3), "recipe:" + recipe.id().value(), List.of(WHEAT, second));
+        for (var unfinished : List.of(WorkProgress.pending(required, 0),
+                WorkProgress.pending(required, 0).resume(0, 1000, required).pause(required - 1))) {
+            var incomplete = operation.withProgress(unfinished);
+            assertThrows(IllegalArgumentException.class, () -> new StationStockUse.Recipe(
+                    f.station().owner(), f.station().station(), accounts.get(input.id()), incomplete, output),
+                    "only a completed retained work cycle can authorize a material transformation");
+        }
         var use = new StationStockUse.Recipe(f.station().owner(), f.station().station(), accounts.get(input.id()), operation, output);
         var address = new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 0));
         var binding = new PhysicalStackBinding(new SubjectId("binding:input"), input.id(), address, 1, "minecraft:wheat", Map.of(WHEAT, 2, second, 4), Map.of());
@@ -971,6 +1010,12 @@ class ProductionStationOwnerTest {
         var outputBinding = new PhysicalStackBinding(new SubjectId("binding:previous-output"), outputAccount.id(), outputAddress, 1, FoodCatalog.BREAD, Map.of(previous, 2), Map.of());
         var bound = priorLedger.rebind(input.id(), 1, List.of(binding)).rebind(outputAccount.id(), 1, List.of(outputBinding));
         var effect = new StationStockNative(use, new ResourceStockLayout.Container(f.stock().owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), List.of(binding, outputBinding));
+        var swappedInput = new PhysicalStackBinding(binding.id(), binding.accountId(), outputAddress,
+                binding.authorityEpoch(), binding.itemKind(), binding.lotQuantities(), binding.claimQuantities());
+        var swappedOutput = new PhysicalStackBinding(outputBinding.id(), outputBinding.accountId(), address,
+                outputBinding.authorityEpoch(), outputBinding.itemKind(), outputBinding.lotQuantities(), outputBinding.claimQuantities());
+        assertThrows(IllegalArgumentException.class, () -> new StationStockNative(use, effect.authority(), List.of(swappedInput, swappedOutput)),
+                "retained account IDs cannot authorize swapping the physical input and output ports");
         var forgedOutput = new ResourceLot(output.id(), output.economicOwnerId(), "minecraft:cobblestone",
                 output.quantity(), output.provenance(), output.lineage());
         var forgedUse = new StationStockUse.Recipe(use.producer(), use.station(), use.expected(), use.operation(), forgedOutput);
@@ -1010,6 +1055,21 @@ class ProductionStationOwnerTest {
                 f.station().machine().replace(f.station().machine().operation().orElseThrow(), operation), f.station().worker(),
                 Optional.of(new ProductionStationOwnerState.Effect(prepared.intentId(), use, Optional.empty(), Optional.of(effect), false)), required);
         assertFalse(pendingMachine.adopted(prepared.intentId(), use));
+        var dead = deadAttendance(f);
+        for (var unresolved : List.of(admitted, admitted.apply(ambiguous), admitted.apply(observed))) {
+            var retained = ProductionStationOwnerCodec.snapshot(ProductionStationOwnerCodec.snapshot(pendingMachine));
+            assertTrue(ProductionStationReview.review(retained, unresolved, Optional.of(dead), f.installed(),
+                    RULES.production(), RULES.workCatalog(), RULES.tools(), required).isEmpty(),
+                    "death cannot abandon an admitted, ambiguous or APPLIED-but-not-Closed native effect");
+            assertFalse(retained.machine().operation().orElseThrow().transformed());
+        }
+        var afterDeath = ProductionStationReview.review(pendingMachine, hot, Optional.of(dead), f.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), required).orElseThrow().apply(pendingMachine);
+        assertTrue(afterDeath.adopted(prepared.intentId(), use));
+        assertTrue(afterDeath.machine().operation().orElseThrow().transformed());
+        assertTrue(ProductionStationReview.review(afterDeath, hot, Optional.of(dead), f.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), required + 1).isEmpty(),
+                "the exact result is adopted once while awaiting stock receipt release");
         var adopted = review(f, pendingMachine, hot, required, false);
         assertTrue(adopted.adopted(prepared.intentId(), use)); assertTrue(adopted.machine().operation().orElseThrow().transformed());
         assertEquals(closed, hot.nativeEffects().closed().get(prepared.operation().sequence()), "consumer adoption precedes resource receipt release");
@@ -1020,6 +1080,10 @@ class ProductionStationOwnerTest {
         assertTrue(ResourceStockNativeResponses.ready(released, hot));
         assertEquals(ResourceStockNativeResponses.Outcome.NOT_ADMITTED, ResourceStockNativeResponses.observe(expected, hot), "removed receipt cannot retrospectively prove application");
         assertTrue(review(f, adopted, hot, required + 1, false).pending().isEmpty());
+        var releasedAfterDeath = ProductionStationReview.review(afterDeath, hot, Optional.of(dead), f.installed(),
+                RULES.production(), RULES.workCatalog(), RULES.tools(), required + 1).orElseThrow().apply(afterDeath);
+        assertTrue(releasedAfterDeath.pending().isEmpty());
+        assertEquals(afterDeath.machine(), releasedAfterDeath.machine(), "receipt release cannot repeat or undo the completed transformation");
         var unused = new ResourceStockNativeChange.UnusedBeforeNative(prepared, new OwnerOperationId(prepared.target(),
                 OwnerOperationId.Kind.RESOURCE_NATIVE_UNUSED, prepared.operation().sequence()));
         var notApplied = admitted.apply(unused);
