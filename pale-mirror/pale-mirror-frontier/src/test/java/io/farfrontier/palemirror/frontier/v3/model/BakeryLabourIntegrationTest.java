@@ -13,7 +13,7 @@ class BakeryLabourIntegrationTest {
     record Fixture(FrontierWorldState state, ProductionJob job, long tick) { }
 
     private static Fixture loadedStation() {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-labour"), 41L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200)).stream()

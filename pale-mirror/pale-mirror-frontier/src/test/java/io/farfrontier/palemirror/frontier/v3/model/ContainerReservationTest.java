@@ -94,7 +94,7 @@ class ContainerReservationTest {
     }
     @Test
     void inputPickupProtectsItsFreedCapacityUntilExactOutputDeliveryAcrossRecovery() {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:inbound-capacity"), 41L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var depot = FrontierWorldState.depotId(task.ownerId());

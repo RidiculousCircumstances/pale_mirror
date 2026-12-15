@@ -30,7 +30,7 @@ class BakeryColdVerticalTest {
     }
 
     @Test void pendingAdmissionRetainsARecoveryWaitAndAcceptedAccessReplaysWithoutAnyPlanner() throws Exception {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-admission-access"), 41L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var action = ProductionProcess.start(task, 200L);
@@ -119,7 +119,7 @@ class BakeryColdVerticalTest {
     }
 
     @Test void retainedHotRouteFailureIsRetriedInColdWithoutClearingCustodyFailures() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-route-recovery"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -171,7 +171,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void hungryBakerYieldsAtEmptyHandAndResumesSameJobAfterColdMeal() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-resident-meal"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -275,7 +275,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void fullDepotWaitsForColdBreadDeliveryWithoutQuarantiningAndResumesAfterSpaceReturns() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-full-depot-delivery"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -483,7 +483,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void hotReleasedBakerCanRouteFromObservedRoadSupport() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-road-handoff"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -511,7 +511,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void coldHeldBakerHandRequiresOneObservedHotBodyBinding() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-cold-hand-projection"), 91L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -556,7 +556,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void loadedPickupBindsObservedDepotAndBakerHandWithoutInventingCustody() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-observed-pickup"), 91L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -594,7 +594,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void exactWheatAlsoPassesThroughStationWithoutRemoteTransformation() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(ProductionProcessTest.withLegacyExactWheat(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(ProductionProcessFixture.withLegacyExactWheat(
                 FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:bakery-exact-cold"), 92L))),
                 StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
@@ -640,7 +640,7 @@ class BakeryColdVerticalTest {
 
     @Test
     void oneFreshBreadTaskMovesWheatThroughBakerAndStationBeforeDepositingBread() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-cold-vertical"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         List<ProposedEvent> start = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L));

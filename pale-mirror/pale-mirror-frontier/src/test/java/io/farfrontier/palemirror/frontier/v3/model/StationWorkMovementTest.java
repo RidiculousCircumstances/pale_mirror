@@ -33,7 +33,7 @@ class StationWorkMovementTest {
     }
     record Fixture(FrontierWorldState state, ProductionJob job) { }
     private static Fixture started() {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:station-common-movement"), 41L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var start = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()

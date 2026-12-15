@@ -317,6 +317,6 @@ class BoundProductionAdmissionTest {
     static FrontierWorldState coldFixture() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:bound-production-admission"), 91L));
         var settlement = new SubjectId("settlement:1");
-        return ProductionProcessTest.productionTask(state, StrategicTaskStatus.PENDING);
+        return ProductionProcessFixture.productionTask(state, StrategicTaskStatus.PENDING);
     }
 }

@@ -294,8 +294,10 @@ class EconomicResourceAllocationTest {
         assertEquals(0, travelling.allocations().available(LOG, Optional.of(use)), "TAKE consumes the old permission permanently");
         assertTrue(travelling.allocations().retainsDelivery(use), "loaded cargo must keep its intended receiver");
         assertEquals(5, travelling.resources().accounts().get(CARRIED).lotQuantities().get(LOGS));
-        assertEquals(5, SettlementProductionPlanning.incoming(List.of(loaded), nextId, MILL, INPUT, LOG),
-                "the next batch must account for the same port's older loaded delivery");
+        assertEquals(5, SettlementProductionPlanning.incoming(List.of(loaded), use.step(), MILL, INPUT, LOG),
+                "loaded cargo belongs to its exact original economic step");
+        assertEquals(0, SettlementProductionPlanning.incoming(List.of(loaded), nextId, MILL, INPUT, LOG),
+                "a later step cannot count cargo still committed to its predecessor");
         assertFalse(travelling.allocations().releasesStationInputs(MILL));
         var delivered = recovered(travelling.apply(new ResourceStockColdChange.Transfer(STOCK,
                 new OwnerOperationId(COURIER, OwnerOperationId.Kind.RESOURCE_TRANSFER, 2), travelling.access().get(COURIER),

@@ -18,7 +18,7 @@ class ProductionPhysicalReleaseTest {
     @Test void exactPreparedMutationClosureRecoversOneColdContinuation() { completeAfterRelease(true); }
 
     private static void completeAfterRelease(boolean mutation) {
-        var f = ProductionProcessTest.activePhysicalProduction();
+        var f = ProductionProcessFixture.activePhysicalProduction();
         var depot = FrontierWorldState.depotId(f.job().settlementId());
         var state = ReferenceContainerCustodyFixtures.observedAndHeld(f.state(), depot);
         var config = configuration(state);
@@ -52,7 +52,7 @@ class ProductionPhysicalReleaseTest {
     }
 
     @Test void startedExactEffectCannotLoseItsCustodyThroughEitherReleaseEntryPoint() {
-        var f = ProductionProcessTest.activePhysicalProduction();
+        var f = ProductionProcessFixture.activePhysicalProduction();
         var depot = FrontierWorldState.depotId(f.job().settlementId());
         var state = ReferenceContainerCustodyFixtures.observedAndHeld(f.state(), depot);
         var engine = FrontierEngines.create(configuration(state));

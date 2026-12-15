@@ -238,7 +238,7 @@ class FungibleProductionLifecycleTest {
     }
 
     private static Fixture fixture(int inputQuantity) {
-        var base = ProductionProcessTest.activeMaterializedProduction();
+        var base = ProductionProcessFixture.activeMaterializedProduction();
         SubjectId account = new SubjectId("custody:production-lot"), claim = new SubjectId("claim:production-lot");
         SubjectId depot = FrontierWorldState.depotId(base.job().settlementId());
         var input = base.state().inventory().items().get(base.job().consumedItemId());

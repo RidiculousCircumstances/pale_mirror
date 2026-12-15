@@ -76,7 +76,7 @@ class ServiceAccessCapabilitiesTest {
     }
     @Test void coldIncomingWorkCannotDeadlockAnIncumbentsExitButParkingAndPhysicalBodiesRemainExclusive() {
         // This tests service transit, not a full field cycle and its independent work clock.
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
                 new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:service-transit"), 91L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var started = io.farfrontier.palemirror.frontier.v3.process.ProductionProcess.planStart(state,

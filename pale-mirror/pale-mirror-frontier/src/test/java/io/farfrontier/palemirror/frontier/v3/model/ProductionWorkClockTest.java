@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ProductionWorkClockTest {
     @Test void actualHotCommandsAndColdEventsEarnTheSameLaborAtEachRetainedDeadline() {
-        var fixture = ProductionProcessTest.activeMaterializedProduction();
+        var fixture = ProductionProcessFixture.activeMaterializedProduction();
         var state = fixture.state();
         var workshop = state.bootstrap().settlements().getFirst().structures().stream()
                 .filter(value -> value.id().equals(fixture.job().facilityId())).findFirst().orElseThrow();

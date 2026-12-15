@@ -38,7 +38,7 @@ class BakeryHotVerticalTest {
     @Test
     void replacingStolenExactWheatRetainsTheSameBakerAndJob() {
         WorldId world = new WorldId("frontier:bakery-exact-input-replacement");
-        FrontierWorldState state = ProductionProcessTest.productionTask(ProductionProcessTest.withLegacyExactWheat(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(ProductionProcessFixture.withLegacyExactWheat(
                 FrontierWorldState.initial(FrontierBootstrapper.create(world, 91L))), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -107,7 +107,7 @@ class BakeryHotVerticalTest {
 
     @Test
     void workerLossOrWorkshopDamageRetainsTheAcceptedPrePickupBakeryAllocation() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-local-work-loss"), 91L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -155,7 +155,7 @@ class BakeryHotVerticalTest {
 
     @Test
     void stolenWheatRetainsAcceptedBakeryJobUntilAnotherOwnedBatchIsAllocated() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-source-reallocation"), 91L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
@@ -233,7 +233,7 @@ class BakeryHotVerticalTest {
 
     @Test
     void preparedLoadedStepsKeepOneBakerAndDeliverOnlyAfterStationRecipe() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-hot-vertical"), 91L)), StrategicTaskStatus.PENDING);
         // Explicit mixed warehouse: this case verifies renewed authority when
         // input and output share an endpoint, independently of default kitchen routing.

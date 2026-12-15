@@ -35,8 +35,8 @@ class ProductionModeCompositionTest {
     private static Result run(boolean exact) {
         FrontierWorldState initial = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId(exact ? "frontier:bakery-composition-exact" : "frontier:bakery-composition-fungible"), 91L));
-        if (exact) initial = ProductionProcessTest.withLegacyExactWheat(initial);
-        FrontierWorldState state = ProductionProcessTest.productionTask(initial, StrategicTaskStatus.PENDING);
+        if (exact) initial = ProductionProcessFixture.withLegacyExactWheat(initial);
+        FrontierWorldState state = ProductionProcessFixture.productionTask(initial, StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
                 .map(ProposedEvent::payload).filter(ProductionStarted.class::isInstance)

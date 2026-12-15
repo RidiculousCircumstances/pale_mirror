@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReferenceProjectionStateSupportTest {
     @Test
     void exactColdInputAndWriteFenceTransferAtomicallyWithoutLosingPartialWork() {
-        var fixture = ProductionProcessTest.coldMarketJob();
+        var fixture = ProductionProcessFixture.coldMarketJob();
         ProductionJob job = fixture.job().withWorkProgress(ProductionWorkProgress.processing(17));
         FrontierWorldState initial = fixture.state().withChanges(FrontierWorldStateUpdate.begin().productionJobs(Map.of(job.id(), job)));
         SubjectId depot = FrontierWorldState.depotId(job.settlementId());

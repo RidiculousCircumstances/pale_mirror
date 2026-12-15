@@ -239,7 +239,7 @@ class BakeryPartialBatchTest {
         return fixture(stock, FrontierRulesets.production());
     }
     static FrontierWorldState fixture(int stock, FrontierRuleset rules) {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:partial-bakery"), 41L, rules)), StrategicTaskStatus.PENDING);
         var owner = state.bootstrap().settlements().getFirst().id();
         var depot = FrontierWorldState.depotId(owner);

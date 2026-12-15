@@ -41,7 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ProductionProcessLifecycleTest extends ProductionProcessTest {
+import static io.farfrontier.palemirror.frontier.v3.model.ProductionProcessFixture.*;
+
+class ProductionProcessLifecycleTest {
     @Test
     void delayedSchedulerCommitRetainsTheQuoteTickThatWasCurrentAtItsExactDueAction() {
         FrontierWorldState initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:market-delayed-quote"), 91L));

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BakerySourceRecoveryTest {
     @Test void unladenPickupConflictReleasesOnlyTheExactUnchangedInputAndBody() {
-        var state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        var state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:bakery-source-recovery"), 91L)), StrategicTaskStatus.PENDING);
         var task = state.strategicPlans().tasks().values().iterator().next();
         var started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()

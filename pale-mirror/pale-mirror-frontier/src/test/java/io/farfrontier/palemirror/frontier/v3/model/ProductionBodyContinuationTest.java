@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductionBodyContinuationTest {
     private record Fixture(FrontierWorldState state, ProductionJob job, SettlementWorkshopServicePort port) { }
     private static Fixture working() {
-        var fixture = ProductionProcessTest.activeMaterializedProduction();
+        var fixture = ProductionProcessFixture.activeMaterializedProduction();
         var job = fixture.job(); var state = fixture.state();
         var workshop = state.bootstrap().settlements().stream().filter(value -> value.id().equals(job.settlementId()))
                 .findFirst().orElseThrow().structures().stream().filter(value -> value.id().equals(job.facilityId()))

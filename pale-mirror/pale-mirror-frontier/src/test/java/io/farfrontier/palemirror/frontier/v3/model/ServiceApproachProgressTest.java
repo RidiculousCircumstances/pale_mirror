@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Regression for a claimant blocking the worker standing on its artificial entrance checkpoint. */
 class ServiceApproachProgressTest {
     @Test void coldMealCrossesSharedApproachButDoesNotStealAnOccupiedServiceTurn() {
-        FrontierWorldState state = ProductionProcessTest.productionTask(FrontierWorldState.initial(
+        FrontierWorldState state = ProductionProcessFixture.productionTask(FrontierWorldState.initial(
                 FrontierBootstrapper.create(new WorldId("frontier:service-approach"), 41L)), StrategicTaskStatus.PENDING);
         StrategicTask task = state.strategicPlans().tasks().values().iterator().next();
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
