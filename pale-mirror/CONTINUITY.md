@@ -60,7 +60,7 @@ Source commits:
 
 ## Current WIP and next action
 
-Source HEAD eae8db63c clean. T4ACTOR30baseline methods completed:DELETE23/
+Source latest navigation checkpoint follows eae8db63c (see Git), clean. T4ACTOR30baseline methods completed:DELETE23/
 MERGE4/REWRITE3,plus2current body negatives strengthened.3legacybody/ambientfiles
 removed;Identity4methods→2/3runs underactualproducer. Three unique gaps now pass:
 meal death before pickup;ambiguous fractional saved checkpoint→exact unload;
@@ -127,3 +127,14 @@ AST inventory-current at38fd:4492JUnit/100mainGameTest/30pilot declarations,0par
 Unrelated governance protocol/material-flow dirty and frozen untracked audits preserved.
 Last substantive report~21:29UTC. Full ETA unknown until remaining contracts mapped;
 continue independent groups without approval or claiming whole suite green.
+
+Navigation checkpoint:3old forField tests DELETE,1generic task-exclusion fixtureREBASE.
+ActualNeoForgeOwnedFieldWork usesforOwnedResident, notforField (onlyoldharvest helpers).
+Broad priorUNVERIFIED geometry run42PASS/14FAIL of56,t9-navigation-initial-results.
+14OPEN records observed-failures.tsv (KnownPedestrianRouteKnowledgeTest):mostly
+missingcanonicalresident/forActor/withActorBody;alsoauthoreddeparture/courtesy facts.
+Do not hide byexclusion/deleteforFAIL. ReturnafterCARE. CurrentSourcecheckpointrecords
+knownfailures, notacceptance. CARE28methodreviewdone: preservepure woundmaths MOVE,
+currentbandagepolicyREBASE;addrecoveryack,exactHOTcontact,nativedebitdeathclosure
+beforedeletingoldClinicalCare/MedicalEvacuation. Adviserfinalmatrixavailable;idle.
+NoCAREeditsyet. Lastsubstantiveupdate~21:39UTC.
