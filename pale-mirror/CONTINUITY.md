@@ -65,7 +65,7 @@ Source checkpoints (details and per-method replacements in journal):
 
 ## Current state and next work
 
-Source HEAD4008f2e71 clean. Shutdown88905 installed/registered verified via
+Source HEAD4a80c5f09 clean. Shutdown88905 installed/registered verified via
  t5-shutdown-retry-verify.log; actual Java747552/Temurin22/CWD verified,process
 111ac636-d138-484c-b04b-6d9c78183a8e,330/330residents12/12security,0conflicts.
 Native stop completed saved all dimensions/quiesced3944,pending0,unitinactive/PID0.
@@ -172,3 +172,17 @@ pass but current producer/consumer status pendingT6, not KEEP merelyforPASS.
 No active handles/sourceclean. Next pending SCOUT cluster HumanTacticalFunctionProjectionTest15
 andHiveSettlementAssaultProcessTest12: require per-contract current guard/security/
 combat/world-survey mapping; no NeoForge direct refs alone proves nothing.
+
+4a80c5f09 Hive/tactical29 complete:28DELETE/1MERGE,2files/net−1365lines.
+Actual ResidentWorldContent rejects active Hive; old assault scene/scheduler/doctrine/
+HumanTacticalFunction classifier are not supported current owners. Current carrier/
+world data and native guard/combat not deleted. Current guard return negative now
+covers recovered AMBIGUOUS/APPLIED without Closed with fresh valid claim Release;
+positive Closed→loan/body handoff remains.16PASS related guard/response/station,
+17PASS guard/ActorReturn/ExactOwner,0SKIP (overlap,not33unique). Doc/per-method mapping
+hive-tactical-retirement.md,methods/progress/fullfailing updated. Source clean.
+NEXT T6 old assault/defender process SCC and remaining guard/global fixtures need
+real consumer/catalog/codec proof before production deletion. Current NativeGenesis
+still uses WorldProcessCatalog fingerprint; do not blindly delete registrations or
+reset runtime. User forbids deleting worlds/data/backups; last implicit recovery
+incident and new pack clean-resume guard remain documented. No live handles.
